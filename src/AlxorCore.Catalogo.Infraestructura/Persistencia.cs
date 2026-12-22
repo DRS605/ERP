@@ -58,6 +58,8 @@ public sealed class CatalogoDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCa
 
     public DbSet<CentroCosteArticulo> CentrosCosteArticulo => Set<CentroCosteArticulo>();
 
+    public DbSet<MercanciaPeligrosa> MercanciasPeligrosas => Set<MercanciaPeligrosa>();
+
     public DbSet<Caracteristica> Caracteristicas => Set<Caracteristica>();
 
     public DbSet<CaracteristicaArticulo> CaracteristicasArticulo => Set<CaracteristicaArticulo>();
@@ -133,6 +135,14 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.Marca).HasColumnName("marca").HasMaxLength(Marca.LongitudMaximaNombre);
         builder.Property(p => p.FabricanteId).HasColumnName("fabricante_id");
         builder.Property(p => p.Fabricante).HasColumnName("fabricante").HasMaxLength(Fabricante.LongitudMaximaNombre);
+        builder.Property(p => p.Volumen).HasColumnName("volumen").HasColumnType("numeric(14,3)");
+        builder.Property(p => p.UnidadBulto).HasColumnName("unidad_bulto").HasMaxLength(UnidadMedida.LongitudMaximaCodigo);
+        builder.Property(p => p.MercanciaPeligrosaId).HasColumnName("mercancia_peligrosa_id");
+        builder.Property(p => p.AdrNombreTecnico).HasColumnName("adr_nombre_tecnico").HasMaxLength(Producto.LongitudMaximaNombreTecnico);
+        builder.Property(p => p.AdrRegimen).HasColumnName("adr_regimen").HasMaxLength(20).HasConversion<string>();
+        builder.Property(p => p.AdrCantidad).HasColumnName("adr_cantidad").HasColumnType("numeric(18,6)");
+        builder.Property(p => p.AdrContaminante).HasColumnName("adr_contaminante").IsRequired().HasDefaultValue(false);
+        builder.HasOne<MercanciaPeligrosa>().WithMany().HasForeignKey(p => p.MercanciaPeligrosaId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Marca>().WithMany().HasForeignKey(p => p.MarcaId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Fabricante>().WithMany().HasForeignKey(p => p.FabricanteId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(p => p.Activo).HasColumnName("activo").IsRequired();
@@ -151,6 +161,9 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Ignore(p => p.RequiereLoteOSerie);
         builder.Ignore(p => p.EsVariante);
         builder.Ignore(p => p.ResumenVariante);
+        builder.Ignore(p => p.VolumenEfectivo);
+        builder.Ignore(p => p.UnidadBultoEfectiva);
+        builder.Ignore(p => p.Adr);
         builder.OwnsMany(p => p.Componentes, c =>
         {
             c.ToTable("componente_articulo");
@@ -172,6 +185,7 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
             u.Property(x => x.EnUnidad).HasColumnName("en_unidad").HasMaxLength(UnidadMedida.LongitudMaximaCodigo);
             u.Property(x => x.Factor).HasColumnName("factor").HasColumnType("numeric(18,6)").IsRequired();
             u.Property(x => x.Tara).HasColumnName("tara").HasColumnType("numeric(12,3)");
+            u.Property(x => x.Volumen).HasColumnName("volumen").HasColumnType("numeric(14,3)");
             u.HasIndex("producto_id", nameof(UnidadArticulo.Unidad)).IsUnique().HasDatabaseName("ux_unidad_articulo_unidad");
         });
         // Un código de barras es de un solo artículo del grupo: si no, al leerlo no se sabría cuál es.

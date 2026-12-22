@@ -322,6 +322,7 @@ public sealed class MaestroUnidades
             Unidad = Resolver(unidadBase, true),
             UnidadCompra = Resolver(datos.UnidadCompra, false),
             UnidadVenta = Resolver(datos.UnidadVenta, false),
+            UnidadBulto = Resolver(datos.UnidadBulto, false),
             Unidades = datos.Unidades?.Select(u => u with { Unidad = Resolver(u.Unidad, false), EnUnidad = Resolver(u.EnUnidad, false) }).ToList(),
             CodigosBarras = datos.CodigosBarras?.Select(c => c with { Unidad = Resolver(c.Unidad, false) }).ToList(),
         };

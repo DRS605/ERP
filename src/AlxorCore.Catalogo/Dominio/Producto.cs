@@ -648,13 +648,14 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
 
     /// <summary>Establece la ficha logística y de comercio exterior (todos los campos opcionales).</summary>
     public void EstablecerFichaLogistica(decimal? pesoNeto, decimal? pesoBruto, decimal? alto, decimal? ancho, decimal? fondo,
-        string? paisOrigen, string? codigoIntrastat, decimal? factorSuplementario = null)
+        string? paisOrigen, string? codigoIntrastat, decimal? factorSuplementario = null, decimal? volumen = null)
     {
         PesoNeto = Positivo(pesoNeto);
         PesoBruto = Positivo(pesoBruto);
         Alto = Positivo(alto);
         Ancho = Positivo(ancho);
         Fondo = Positivo(fondo);
+        Volumen = Redondeada(volumen);
         PaisOrigen = NormalizarPais(paisOrigen);
         CodigoIntrastat = CodigoMercancia.Limpiar(codigoIntrastat) is { } codigo && CodigoMercancia.EsValido(codigo) ? codigo : TextoCorto(codigoIntrastat, 20);
         FactorSuplementario = Positivo(factorSuplementario is { } f ? Math.Round(f, CodigoMercancia.DecimalesFactor, MidpointRounding.AwayFromZero) : null);

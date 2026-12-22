@@ -8,6 +8,6 @@ export const ARTICULO: Articulo = {
   familiaId: null, actividadNegocioId: "act1", stockMinimo: 20, stockMaximo: 150, pesoNeto: 0.62, pesoBruto: null, alto: null, ancho: null, fondo: null,
   paisOrigen: "ES", codigoIntrastat: null, codigoBarras: "9788412345674", marca: null, fabricante: null, plazoEntregaDias: 10, stockSeguridad: 5,
   descripcionCorta: null, descripcion: null, alias: "manual", observaciones: null, seVende: true, seCompra: true, tieneImagen: false,
-  unidades: [{ unidad: "caja", cantidad: 12, enUnidad: null, factor: 12, tara: 0.4, pesoBruto: 7.84 }],
+  unidades: [{ unidad: "caja", cantidad: 12, enUnidad: null, factor: 12, tara: 0.4, pesoBruto: 7.84, volumen: null, volumenTotal: null }],
   codigosBarras: [{ codigo: "9788412345674", tipo: "Ean13", unidad: null, principal: true, factor: 1 }],
 };

@@ -69,7 +69,14 @@ public sealed record ProductoDto(
     OrdenSalidaLote SalidaLotes = OrdenSalidaLote.Caducidad,
     Guid? MarcaId = null,
     Guid? FabricanteId = null,
-    decimal? FactorSuplementario = null)
+    decimal? FactorSuplementario = null,
+    decimal? Volumen = null,
+    string? UnidadBulto = null,
+    Guid? MercanciaPeligrosaId = null,
+    string? AdrNombreTecnico = null,
+    RegimenAdr? AdrRegimen = null,
+    decimal? AdrCantidad = null,
+    bool AdrContaminante = false)
 {
     /// <summary>Cuántas unidades base contiene una de las unidades del artículo: 1 la base y la que no sea suya.</summary>
     public decimal FactorDe(string unidad) =>
@@ -92,20 +99,22 @@ public sealed record ProductoDto(
             p.PlazoEntregaDias, p.StockSeguridad,
             p.Clase, p.DescripcionCorta, p.Descripcion, p.Alias, p.Observaciones, p.SeVende, p.SeCompra, p.TieneImagen, p.CreadoEn, p.ActualizadoEn,
             p.Unidades.OrderBy(u => u.Factor).ThenBy(u => u.Unidad, StringComparer.OrdinalIgnoreCase)
-                .Select(u => new UnidadArticuloDto(u.Unidad, u.Cantidad, u.EnUnidad, u.Factor, u.Tara, p.PesoBrutoDe(u.Unidad))).ToList(),
+                .Select(u => new UnidadArticuloDto(u.Unidad, u.Cantidad, u.EnUnidad, u.Factor, u.Tara, p.PesoBrutoDe(u.Unidad), u.Volumen, p.VolumenDe(u.Unidad))).ToList(),
             p.CodigosBarras.Select(c => new CodigoBarrasDto(c.Codigo, c.Tipo, c.Unidad, c.Principal, p.FactorDe(c.Unidad) ?? 1m))
                 .OrderByDescending(c => c.Principal).ThenBy(c => c.Factor).ThenBy(c => c.Codigo, StringComparer.Ordinal).ToList(),
             p.CodigoIvaCompra, p.SinRecargo,
             p.AtributosEnOrden.Select(a => new AtributoVarianteDto(a.CaracteristicaId, a.Nombre, a.Valor)).ToList(),
-            p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes, p.MarcaId, p.FabricanteId, p.FactorSuplementario);
+            p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes, p.MarcaId, p.FabricanteId, p.FactorSuplementario,
+            p.Volumen, p.UnidadBulto, p.MercanciaPeligrosaId, p.AdrNombreTecnico, p.AdrRegimen, p.AdrCantidad, p.AdrContaminante);
     }
 }
 
 /// <summary>
 /// Otra unidad en la que se maneja el artículo: contiene <paramref name="Cantidad"/> <paramref name="EnUnidad"/> (null = la
-/// base), que son <paramref name="Factor"/> unidades base. <paramref name="PesoBruto"/> es el calculado con lo que contiene y su tara.
+/// base), que son <paramref name="Factor"/> unidades base. <paramref name="PesoBruto"/> es el calculado con lo que contiene y su tara;
+/// <paramref name="Volumen"/>, lo que ocupa por fuera en dm³ si se ha escrito, y <paramref name="VolumenTotal"/>, eso o lo que ocupa su contenido.
 /// </summary>
-public sealed record UnidadArticuloDto(string Unidad, decimal Cantidad, string? EnUnidad, decimal Factor, decimal? Tara, decimal? PesoBruto);
+public sealed record UnidadArticuloDto(string Unidad, decimal Cantidad, string? EnUnidad, decimal Factor, decimal? Tara, decimal? PesoBruto, decimal? Volumen = null, decimal? VolumenTotal = null);
 
 /// <summary>Código de barras del artículo. <paramref name="Unidad"/> es la que lo lleva (null = la base), con sus unidades base.</summary>
 public sealed record CodigoBarrasDto(string Codigo, TipoCodigoBarras Tipo, string? Unidad, bool Principal, decimal Factor);

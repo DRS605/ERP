@@ -1708,7 +1708,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   salen de su unidad o de su peso. La nomenclatura de cada año se importa entera, con vista previa y aviso de los códigos en uso que
   desaparecen, que se sustituyen de una vez en todos sus artículos. «Artículos incompletos» dice a cuáles les falta algo para declararlos. La
   importación de artículos lee también las unidades suplementarias. Migración `CodigosMercancia`. Ver `docs/modulos/catalogo.md`.
-- Siguiente: A7c3 volumen, mercancía peligrosa y envase · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
+- **A7c3a Volumen, bulto y mercancía peligrosa** ✅ — el artículo dice cuánto ocupa, en cuál de sus unidades se transporta y si es mercancía peligrosa:
+  su entrada del ADR, cómo viaja (completo, cantidad limitada o exento), el nombre técnico y los litros o kilos por unidad, que se calculan si
+  se puede. Maestro de mercancías peligrosas con la importación de la Tabla A del ADR (vista previa, bajas y aviso de las que están en uso) y
+  «Artículos peligrosos» con lo que le falta a cada uno. La tabla de unidades cabe en un portátil y en el móvil lleva sus títulos. La importación
+  no se ha probado con el Excel del Ministerio, solo con uno que imita sus columnas. Migración `MercanciasPeligrosas`. Ver `docs/modulos/catalogo.md`.
+- Siguiente: A7c3b carta de porte desde el albarán, con bultos, volumen y ADR · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
   procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

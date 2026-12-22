@@ -1,5 +1,6 @@
 import type { CaracteristicaEfectiva } from "./caracteristicas";
 import type { ValoresFamilia } from "./familias";
+import type { RegimenAdr } from "./peligrosas";
 import { numeroDeTexto } from "./tabla";
 import { mismaUnidad } from "./unidades";
 import { limpiarCodigo, type TipoCodigoBarras } from "./codigosBarras";
@@ -47,6 +48,9 @@ export interface UnidadArticulo {
   factor: number;
   tara: number | null;
   pesoBruto: number | null;
+  /** Lo que ocupa por fuera, en dm³, si se ha escrito; `volumenTotal`, eso o lo que ocupa lo que contiene. */
+  volumen?: number | null;
+  volumenTotal?: number | null;
 }
 
 /** Código de barras del artículo; `unidad` es la que lo lleva (null = la base). */
@@ -107,6 +111,17 @@ export interface Articulo {
   codigoIntrastat: string | null;
   /** Unidades suplementarias, las que pide su código de mercancía, por unidad del artículo. */
   factorSuplementario?: number | null;
+  /** Lo que ocupa una unidad base, en dm³. Null = lo que salga de sus medidas. */
+  volumen?: number | null;
+  /** Unidad en la que se transporta: una de cada es un bulto. Null = la de venta. */
+  unidadBulto?: string | null;
+  /** Su entrada en la lista del ADR. Null = no es mercancía peligrosa. */
+  mercanciaPeligrosaId?: string | null;
+  adrNombreTecnico?: string | null;
+  adrRegimen?: RegimenAdr | null;
+  /** Litros o kilos de mercancía peligrosa por unidad base. Null = los que se calculen. */
+  adrCantidad?: number | null;
+  adrContaminante?: boolean;
   codigoBarras: string | null;
   marca: string | null;
   fabricante: string | null;
@@ -189,6 +204,7 @@ export interface FilaUnidad {
   cantidad: string;
   en: string;
   tara: string;
+  volumen: string;
 }
 
 /** Fila editable de un código de barras; `unidad` vacía = la base. `interno`: código propio, sin dígito de control que comprobar. */
@@ -229,6 +245,8 @@ export interface FormularioArticulo {
   /** Unidad en la que se compra y en la que se vende: una de las del artículo; vacía = la base. */
   unidadCompra: string;
   unidadVenta: string;
+  /** Unidad en la que se transporta: la base u otra de las suyas; vacía = la de venta. */
+  unidadBulto: string;
   unidades: FilaUnidad[];
   pesoNeto: string;
   pesoBruto: string;
@@ -238,6 +256,12 @@ export interface FormularioArticulo {
   paisOrigen: string;
   codigoIntrastat: string;
   factorSuplementario: string;
+  volumen: string;
+  mercanciaPeligrosaId: string;
+  adrNombreTecnico: string;
+  adrRegimen: RegimenAdr;
+  adrCantidad: string;
+  adrContaminante: boolean;
   codigosBarras: FilaCodigo[];
   marca: string;
   fabricante: string;
@@ -269,6 +293,7 @@ export function formularioVacio(): FormularioArticulo {
   return {
     referencia: "", nombre: "", clase: "Mercaderia", familiaId: "", descripcionCorta: "", descripcion: "", alias: "", observaciones: "",
     seVende: true, seCompra: true, precioUnitario: "", precioCompra: "", codigoIva: "", codigoIvaCompra: "", sinRecargo: false, unidad: "", unidadCompra: "", unidadVenta: "", unidades: [], pesoNeto: "", pesoBruto: "", alto: "", ancho: "", fondo: "", paisOrigen: "", codigoIntrastat: "", factorSuplementario: "",
+    volumen: "", unidadBulto: "", mercanciaPeligrosaId: "", adrNombreTecnico: "", adrRegimen: "Completo", adrCantidad: "", adrContaminante: false,
     codigosBarras: [], marca: "", fabricante: "", controlarStock: false, seguimiento: "Ninguno", vidaUtilDias: "", diasMinimosVida: "", salidaLotes: "Caducidad",
     stockInicial: "", loteInicial: "", caducidadInicial: "", stockMinimo: "", stockMaximo: "",
     stockSeguridad: "", plazoEntregaDias: "", proveedorHabitualId: "", actividadNegocioId: "", componentes: [],
@@ -282,9 +307,11 @@ export function formularioDe(a: Articulo): FormularioArticulo {
     precioUnitario: txt(a.precioUnitario), precioCompra: txtSinCero(a.precioCompra), codigoIva: a.codigoIva ?? "", codigoIvaCompra: a.codigoIvaCompra ?? "",
     sinRecargo: !!a.sinRecargo, unidad: a.unidad ?? "ud",
     unidadCompra: a.unidadCompra ?? "", unidadVenta: a.unidadVenta ?? "",
-    unidades: (a.unidades ?? []).map((u) => ({ clave: nuevaClave(), unidad: u.unidad, cantidad: txt(u.cantidad), en: u.enUnidad ?? "", tara: txt(u.tara) })),
+    unidades: (a.unidades ?? []).map((u) => ({ clave: nuevaClave(), unidad: u.unidad, cantidad: txt(u.cantidad), en: u.enUnidad ?? "", tara: txt(u.tara), volumen: txt(u.volumen) })),
     pesoNeto: txt(a.pesoNeto), pesoBruto: txt(a.pesoBruto), alto: txt(a.alto), ancho: txt(a.ancho), fondo: txt(a.fondo),
     paisOrigen: a.paisOrigen ?? "", codigoIntrastat: a.codigoIntrastat ?? "", factorSuplementario: txt(a.factorSuplementario), marca: a.marca ?? "",
+    volumen: txt(a.volumen), unidadBulto: a.unidadBulto ?? "", mercanciaPeligrosaId: a.mercanciaPeligrosaId ?? "", adrNombreTecnico: a.adrNombreTecnico ?? "", adrRegimen: a.adrRegimen ?? "Completo",
+    adrCantidad: txt(a.adrCantidad), adrContaminante: !!a.adrContaminante,
     codigosBarras: (a.codigosBarras ?? []).map((c) => ({ clave: nuevaClave(), codigo: c.codigo, unidad: c.unidad ?? "", principal: c.principal, interno: c.tipo === "Interno" })),
     fabricante: a.fabricante ?? "", controlarStock: a.controlarStock, seguimiento: a.seguimiento ?? "Ninguno", vidaUtilDias: txt(a.vidaUtilDias), diasMinimosVida: txt(a.diasMinimosVida),
     salidaLotes: a.salidaLotes ?? "Caducidad", stockInicial: "", loteInicial: "", caducidadInicial: "",
@@ -341,19 +368,32 @@ export function factoresUnidades(f: Pick<FormularioArticulo, "unidad" | "unidade
   return new Map(f.unidades.map((u) => [u.clave, factor(u, [])]));
 }
 
-/** Peso bruto de cada unidad: el de lo que contiene más su tara. Null si falta el peso de la unidad base. */
-export function pesosUnidades(f: Pick<FormularioArticulo, "unidad" | "unidades" | "pesoBruto" | "pesoNeto">): Map<string, number | null> {
-  const base = numeroDeTexto(f.pesoBruto) ?? numeroDeTexto(f.pesoNeto);
-  const peso = (fila: FilaUnidad, vistas: FilaUnidad[]): number | null => {
+/** Lo que mide cada unidad a partir de lo que contiene; `suya` dice lo de la fila con lo que mide su contenido (null = no se sabe). */
+function medidasUnidades(f: Pick<FormularioArticulo, "unidad" | "unidades">, base: number | null, suya: (fila: FilaUnidad, contenido: number | null) => number | null): Map<string, number | null> {
+  const medida = (fila: FilaUnidad, vistas: FilaUnidad[]): number | null => {
     const n = numeroDeTexto(fila.cantidad);
-    if (n === null || n <= 0 || base === null || vistas.includes(fila)) return null;
+    if (n === null || n <= 0 || vistas.includes(fila)) return suya(fila, null);
     const dentro = !fila.en || mismaUnidad(fila.en, f.unidad) ? null : f.unidades.find((x) => mismaUnidad(x.unidad, fila.en));
-    if (dentro === undefined) return null;
-    const contenido = dentro ? peso(dentro, [...vistas, fila]) : base;
-    return contenido === null ? null : Math.round((n * contenido + (numeroDeTexto(fila.tara) ?? 0)) * 1000) / 1000;
+    const una = dentro === undefined ? null : dentro ? medida(dentro, [...vistas, fila]) : base;
+    const m = suya(fila, una === null ? null : n * una);
+    return m === null ? null : Math.round(m * 1000) / 1000;
   };
-  return new Map(f.unidades.map((u) => [u.clave, peso(u, [])]));
+  return new Map(f.unidades.map((u) => [u.clave, medida(u, [])]));
 }
+
+/** Peso bruto de cada unidad: el de lo que contiene más su tara. Null si falta el peso de la unidad base. */
+export const pesosUnidades = (f: Pick<FormularioArticulo, "unidad" | "unidades" | "pesoBruto" | "pesoNeto">) =>
+  medidasUnidades(f, numeroDeTexto(f.pesoBruto) ?? numeroDeTexto(f.pesoNeto), (fila, contenido) => (contenido === null ? null : contenido + (numeroDeTexto(fila.tara) ?? 0)));
+
+/** Volumen de una unidad base en dm³ según sus medidas. Null si falta alguna. */
+export function volumenDeMedidas(f: Pick<FormularioArticulo, "alto" | "ancho" | "fondo">): number | null {
+  const [alto, ancho, fondo] = [f.alto, f.ancho, f.fondo].map(numeroDeTexto);
+  return alto && ancho && fondo ? Math.round(alto * ancho * fondo) / 1000 : null;
+}
+
+/** Volumen de cada unidad en dm³: el escrito o el de lo que contiene. Null si no se sabe. */
+export const volumenesUnidades = (f: Pick<FormularioArticulo, "unidad" | "unidades" | "volumen" | "alto" | "ancho" | "fondo">) =>
+  medidasUnidades(f, numeroDeTexto(f.volumen) ?? volumenDeMedidas(f), (fila, contenido) => numeroDeTexto(fila.volumen) ?? contenido);
 
 /** Unidades base que hay en una unidad del formulario (1 si es la base o no se puede calcular). */
 export function factorDe(f: Pick<FormularioArticulo, "unidad" | "unidades">, unidad: string): number {
@@ -370,13 +410,15 @@ export function cambiarUnidad(f: FormularioArticulo, clave: string, unidad: stri
     unidades: f.unidades.map((u) => (u.clave === clave ? { ...u, unidad } : { ...u, en: otra(u.en) })),
     unidadCompra: otra(f.unidadCompra),
     unidadVenta: otra(f.unidadVenta),
+    unidadBulto: otra(f.unidadBulto),
     codigosBarras: f.codigosBarras.map((c) => ({ ...c, unidad: otra(c.unidad) })),
   };
 }
 
 /**
  * Quita una unidad y sus códigos de barras. Las que se contaban en ella siguen conteniendo lo mismo: al quitar la caja
- * de 6, el palé de 80 cajas pasa a ser de 480 unidades. Si se compraba o se vendía en ella, pasa a la base.
+ * de 6, el palé de 80 cajas pasa a ser de 480 unidades. Si se compraba o se vendía en ella, pasa a la base,
+ * y si se transportaba, a la de venta.
  */
 export function quitarUnidad(f: FormularioArticulo, clave: string): FormularioArticulo {
   const fila = f.unidades.find((u) => u.clave === clave);
@@ -393,6 +435,7 @@ export function quitarUnidad(f: FormularioArticulo, clave: string): FormularioAr
     }),
     unidadCompra: es(f.unidadCompra) ? "" : f.unidadCompra,
     unidadVenta: es(f.unidadVenta) ? "" : f.unidadVenta,
+    unidadBulto: es(f.unidadBulto) ? "" : f.unidadBulto,
     codigosBarras: codigos.some((c) => c.principal) ? codigos : codigos.map((c, i) => ({ ...c, principal: i === 0 })),
   };
 }
@@ -409,7 +452,7 @@ function cuerpoUnidades(f: FormularioArticulo) {
     const cantidad = numero(u.cantidad, `Cuánto contiene «${unidad}»`, "unidades") ?? 0;
     if (cantidad <= 0) throw new ErrorArticulo(`Indica cuánto contiene «${unidad}»: tiene que ser mayor que cero.`, "unidades");
     if (factores.get(u.clave) === null) throw new ErrorArticulo(`Revisa en qué se cuenta «${unidad}»: no se puede calcular cuántas unidades base son.`, "unidades");
-    return { unidad, cantidad, enUnidad: u.en && !mismaUnidad(u.en, f.unidad) ? u.en : null, tara: numero(u.tara, `Tara de «${unidad}»`, "unidades") };
+    return { unidad, cantidad, enUnidad: u.en && !mismaUnidad(u.en, f.unidad) ? u.en : null, tara: numero(u.tara, `Tara de «${unidad}»`, "unidades"), volumen: numero(u.volumen, `Volumen de «${unidad}»`, "unidades") };
   });
 }
 
@@ -428,6 +471,18 @@ function cuerpoCodigos(f: FormularioArticulo) {
     principal: c.principal,
     tipo: c.interno ? "Interno" : null,
   }));
+}
+
+/** Lo que tiene de mercancía peligrosa; un servicio no se transporta. */
+function cuerpoAdr(f: FormularioArticulo) {
+  const es = f.clase !== "Servicio" && !!f.mercanciaPeligrosaId;
+  return {
+    mercanciaPeligrosaId: es ? f.mercanciaPeligrosaId : null,
+    adrNombreTecnico: es ? f.adrNombreTecnico.trim() || null : null,
+    adrRegimen: es ? f.adrRegimen : null,
+    adrCantidad: es ? numero(f.adrCantidad, "Cantidad de mercancía peligrosa", "unidades") : null,
+    adrContaminante: es && f.adrContaminante,
+  };
 }
 
 /** Cuerpo de alta o modificación de la ficha (lo que va a POST/PUT /productos). */
@@ -457,6 +512,7 @@ export function cuerpoArticulo(f: FormularioArticulo) {
     // Los factores de compra y de venta los calcula la API con la lista de unidades.
     unidadCompra: deLasSuyas(f.unidadCompra),
     unidadVenta: deLasSuyas(f.unidadVenta),
+    unidadBulto: f.unidadBulto && mismaUnidad(f.unidadBulto, f.unidad) ? f.unidad.trim() : deLasSuyas(f.unidadBulto),
     unidades,
     pesoNeto: numero(f.pesoNeto, "Peso neto", "unidades"),
     pesoBruto: numero(f.pesoBruto, "Peso bruto", "unidades"),
@@ -466,6 +522,8 @@ export function cuerpoArticulo(f: FormularioArticulo) {
     paisOrigen: f.paisOrigen.trim().toUpperCase() || null,
     codigoIntrastat: f.codigoIntrastat.trim() || null,
     factorSuplementario: f.codigoIntrastat.trim() ? numero(f.factorSuplementario, "Unidades suplementarias", "unidades") : null,
+    volumen: numero(f.volumen, "Volumen", "unidades"),
+    ...cuerpoAdr(f),
     codigosBarras: cuerpoCodigos(f),
     marca: f.marca.trim() || null,
     fabricante: f.fabricante.trim() || null,
@@ -544,6 +602,7 @@ export function sinIva(pvp: number, porcentaje: number): number {
 export function pestanaArticulo(mensaje: string): string {
   const m = mensaje.toLowerCase();
   if (/componente|composición/.test(m)) return "composicion";
+  if (/peligrosa|\bun \d{4}\b/.test(m)) return "unidades";
   if (/stock inicial|vida útil|días mínimos|lote/.test(m)) return "almacen";
   if (/tipo de iva|recargo/.test(m)) return "fiscal";
   if (/código de barras|dígito de control|unidad/.test(m)) return "unidades";

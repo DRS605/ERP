@@ -29,6 +29,25 @@ describe("Unidades del artículo", () => {
     expect(form).toMatchObject({ unidadVenta: "caja", unidadCompra: "" });
   });
 
+  it("se transporta en lo que se vende mientras no se elija otro bulto", () => {
+    montar(formularioDe(ARTICULO));
+    expect(screen.getByLabelText("Se transporta por ud")).toBeChecked();
+    fireEvent.click(screen.getByLabelText("Se vende por caja"));
+    expect(screen.getByLabelText("Se transporta por caja")).toBeChecked();
+    fireEvent.click(screen.getByLabelText("Se transporta por ud"));
+    expect(form.unidadBulto).toBe("ud");
+    fireEvent.click(screen.getByLabelText("Se transporta por caja"));
+    expect(form.unidadBulto).toBe("");
+  });
+
+  it("enseña lo que ocupa cada unidad y deja escribirlo", () => {
+    montar({ ...formularioDe(ARTICULO), alto: "10", ancho: "10", fondo: "20" });
+    expect(screen.getByText("Lo que contiene: 24")).toBeInTheDocument();
+    poner("Volumen de caja en dm³", "26,5");
+    expect(form.unidades[0].volumen).toBe("26,5");
+    expect(screen.queryByText(/Lo que contiene/)).toBeNull();
+  });
+
   it("añade un palé contado en cajas", () => {
     montar(formularioDe(ARTICULO));
     pulsar("+ Añadir unidad");

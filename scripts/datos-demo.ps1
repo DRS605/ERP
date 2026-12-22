@@ -124,6 +124,12 @@ $mercancias = @(
     @{ codigo = "61091000"; descripcion = "T-shirts y camisetas, de punto${sep}De algodon"; unidadSuplementaria = "p/st" },
     @{ codigo = "20091200"; descripcion = "Jugos de frutas u otros frutos o de hortalizas${sep}Jugo de naranja${sep}Sin congelar, de valor Brix inferior o igual a 20" })
 foreach ($m in $mercancias) { $null = Call POST "/codigos-mercancia" $m }
+# Mercancias peligrosas del ADR que se manejan. La lista entera se importa con la Tabla A que publica el Ministerio.
+$peligrosas = @{
+    pintura = (Call POST "/mercancias-peligrosas" @{ numeroOnu = "1263"; designacion = "PINTURA"; clase = "3"; codigoClasificacion = "F1"; grupoEmbalaje = "II"; etiquetas = "3"; categoriaTransporte = 2; codigoTunel = "D/E"
+        cantidadLimitada = "5 L"; disposicionesEspeciales = "163 367 640D 650" }).id
+    contaminante = (Call POST "/mercancias-peligrosas" @{ numeroOnu = "3082"; designacion = "SUSTANCIA LIQUIDA PELIGROSA PARA EL MEDIO AMBIENTE, N.E.P."; clase = "9"; codigoClasificacion = "M6"; grupoEmbalaje = "III"
+        etiquetas = "9"; categoriaTransporte = 3; codigoTunel = "-"; cantidadLimitada = "5 L"; disposicionesEspeciales = "274 335 375 601" }).id }
 $familias = @{}
 # Los articulos nuevos toman de su familia lo que no traen (prefijo del codigo, clase, unidad, IVA, control de stock,
 # margen objetivo...), y las subfamilias heredan lo que no fijan. "Merchandising" esta de baja.
@@ -170,7 +176,7 @@ $acreedorAgente = (Call POST "/proveedores" @{ nombre = "Agentes Comerciales Med
 $agente = (Call POST "/comerciales" @{ nombre = "Agentes Comerciales Mediterraneo SL"; nifFiscal = "B46222220"; tipo = "Agente"; email = "pedidos@acmediterraneo.example";
     comisionPorcentaje = 5; proveedorId = $acreedorAgente; devengo = "AlCobrar"; calle = "Calle de Colon 12"; codigoPostal = "46004"; poblacion = "Valencia";
     comisiones = @(@{ familiaId = $familias["formacion"]; porcentaje = 8 }) }).id
-Paso "$($mercancias.Count) codigos de mercancia, 6 familias con lo que toman sus articulos nuevos (Consultoria y Diseno, subfamilias de Servicios profesionales; Libros, con su IVA del 4 %; una de baja) y 3 comerciales: jefa de ventas, vendedor que depende de ella y agente (comision al cobrar) con su ficha de acreedor comisionista"
+Paso "$($mercancias.Count) codigos de mercancia, $($peligrosas.Count) mercancias peligrosas, 6 familias con lo que toman sus articulos nuevos (Consultoria y Diseno, subfamilias de Servicios profesionales; Libros, con su IVA del 4 %; una de baja) y 3 comerciales: jefa de ventas, vendedor que depende de ella y agente (comision al cobrar) con su ficha de acreedor comisionista"
 
 # Tipos de cliente/proveedor: clasifican a los terceros para las reglas de contabilizacion, los cargos por
 # defecto y los informes. "Profesional" vale para clientes y proveedores; Minorista queda desactivado (ya no
@@ -406,10 +412,22 @@ $null = Call PUT "/productos/$caja/cuentas" @{ cuentas = @((Cuenta "Compras" "60
 $null = Call PUT "/productos/$lote/composicion" @{ componentes = @(@{ componenteId = $productos['LIBRO']; cantidad = 2 }, @{ componenteId = $caja; cantidad = 1 }) }
 $antiguo = (Call POST "/productos" @{ nombre = "Mantenimiento trimestral"; referencia = "MANT-TRI"; clase = "Servicio"; precioUnitario = 400; codigoIva = "IVA21"; observaciones = "Sustituido por el mantenimiento mensual." }).id
 $null = Call POST "/productos/$antiguo/baja"
+# Mercancia peligrosa: el esmalte va en cantidad limitada, en cajas de 4 botes; el fungicida en garrafas de 20 litros cumple el
+# ADR entero, y al de 5 litros le falta decir que contiene y cuanto (sale en "Articulos peligrosos").
+$esmalte = (Call POST "/productos" @{ nombre = "Esmalte sintetico blanco 4 l"; referencia = "ESMALTE-4L"; clase = "Mercaderia"; precioUnitario = 38; precioCompra = 21.5; codigoIva = "IVA21"; unidad = "bote"
+    pesoNeto = 5; pesoBruto = 5.4; alto = 19; ancho = 18; fondo = 18; unidades = @(@{ unidad = "caja"; cantidad = 4; tara = 0.45; volumen = 27.4 }); unidadBulto = "caja"; controlarStock = $true
+    mercanciaPeligrosaId = $peligrosas.pintura; adrRegimen = "CantidadLimitada"; adrCantidad = 4 }).id
+$fungicida = (Call POST "/productos" @{ nombre = "Fungicida de cobre 20 l"; referencia = "FUNG-20L"; clase = "Mercaderia"; precioUnitario = 96; precioCompra = 61; codigoIva = "IVA10"; unidad = "garrafa"
+    pesoNeto = 25.6; pesoBruto = 26.7; volumen = 24.5; unidades = @(@{ unidad = "palet"; cantidad = 32; tara = 22; volumen = 1150 }); controlarStock = $true
+    mercanciaPeligrosaId = $peligrosas.contaminante; adrRegimen = "Completo"; adrNombreTecnico = "oxicloruro de cobre"; adrCantidad = 20 }).id
+$null = Call POST "/productos/$esmalte/stock" @{ tipo = "Entrada"; cantidad = 40; motivo = "Existencias iniciales" }
+$null = Call POST "/productos/$fungicida/stock" @{ tipo = "Entrada"; cantidad = 64; motivo = "Existencias iniciales" }
+$null = Call POST "/productos" @{ nombre = "Fungicida de cobre 5 l"; referencia = "FUNG-5L"; clase = "Mercaderia"; precioUnitario = 29; precioCompra = 18.2; codigoIva = "IVA10"; unidad = "garrafa"
+    mercanciaPeligrosaId = $peligrosas.contaminante }
 # Papel que gasta la propia oficina: sale del almacen a su coste, para su centro de coste.
 $sitio = (Call GET "/inventario/stock/producto/$papel")[0]
 $null = Call POST "/inventario/consumo" @{ productoId = $papel; almacenId = $sitio.almacenId; ubicacionId = $sitio.ubicacionId; lote = $sitio.lote; cantidad = 2; centroCosteId = $centros["ADM"]; motivo = "Papel para la oficina" }
-Paso "12 articulos: servicios, mercaderia con stock, uno con todo lo de su familia, una camiseta con 6 variantes de talla y color, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables), los libros con sus caracteristicas y su historico, y un consumo interno"
+Paso "15 articulos: servicios, mercaderia con stock, uno con todo lo de su familia, una camiseta con 6 variantes de talla y color, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto, tres que son mercancia peligrosa y uno de baja (papel y cajas, con sus cuentas contables), los libros con sus caracteristicas y su historico, y un consumo interno"
 
 $anio = (Get-Date).Year
 $mesActual = (Get-Date).Month

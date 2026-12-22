@@ -877,6 +877,112 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.ToTable("marca", "catalogo");
                 });
 
+            modelBuilder.Entity("AlxorCore.Catalogo.Dominio.MercanciaPeligrosa", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
+                    b.Property<DateTimeOffset>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<string>("Busqueda")
+                        .IsRequired()
+                        .HasMaxLength(640)
+                        .HasColumnType("character varying(640)")
+                        .HasColumnName("busqueda");
+
+                    b.Property<string>("CantidadLimitada")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("cantidad_limitada");
+
+                    b.Property<int?>("CategoriaTransporte")
+                        .HasColumnType("integer")
+                        .HasColumnName("categoria_transporte");
+
+                    b.Property<string>("Clase")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)")
+                        .HasColumnName("clase");
+
+                    b.Property<string>("CodigoClasificacion")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("codigo_clasificacion");
+
+                    b.Property<string>("CodigoTunel")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("codigo_tunel");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<string>("Designacion")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("designacion");
+
+                    b.Property<string>("DisposicionesEspeciales")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("disposiciones_especiales");
+
+                    b.Property<string>("Etiquetas")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("etiquetas");
+
+                    b.Property<string>("GrupoEmbalaje")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("grupo_embalaje");
+
+                    b.Property<Guid>("GrupoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grupo_id");
+
+                    b.Property<string>("Medida")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("medida");
+
+                    b.Property<string>("NumeroOnu")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("numero_onu");
+
+                    b.Property<string>("NumeroPeligro")
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)")
+                        .HasColumnName("numero_peligro");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("observaciones");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GrupoId", "Busqueda")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mercancia_peligrosa_grupo_busqueda");
+
+                    b.ToTable("mercancia_peligrosa", "catalogo");
+                });
+
             modelBuilder.Entity("AlxorCore.Catalogo.Dominio.MovimientoStock", b =>
                 {
                     b.Property<Guid>("Id")
@@ -941,6 +1047,26 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.Property<DateTimeOffset>("ActualizadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
+
+                    b.Property<decimal?>("AdrCantidad")
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("adr_cantidad");
+
+                    b.Property<bool>("AdrContaminante")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("adr_contaminante");
+
+                    b.Property<string>("AdrNombreTecnico")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("adr_nombre_tecnico");
+
+                    b.Property<string>("AdrRegimen")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("adr_regimen");
 
                     b.Property<string>("Alias")
                         .HasMaxLength(60)
@@ -1053,6 +1179,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid?>("MarcaId")
                         .HasColumnType("uuid")
                         .HasColumnName("marca_id");
+
+                    b.Property<Guid?>("MercanciaPeligrosaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("mercancia_peligrosa_id");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
@@ -1170,6 +1300,11 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("unidad");
 
+                    b.Property<string>("UnidadBulto")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("unidad_bulto");
+
                     b.Property<string>("UnidadCompra")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -1184,6 +1319,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("integer")
                         .HasColumnName("vida_util_dias");
 
+                    b.Property<decimal?>("Volumen")
+                        .HasColumnType("numeric(14,3)")
+                        .HasColumnName("volumen");
+
                     b.HasKey("Id");
 
                     b.HasIndex("FabricanteId");
@@ -1192,6 +1331,8 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_producto_familia");
 
                     b.HasIndex("MarcaId");
+
+                    b.HasIndex("MercanciaPeligrosaId");
 
                     b.HasIndex("GrupoId", "Nombre")
                         .HasDatabaseName("ix_producto_grupo_nombre");
@@ -1824,6 +1965,11 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasForeignKey("MarcaId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("AlxorCore.Catalogo.Dominio.MercanciaPeligrosa", null)
+                        .WithMany()
+                        .HasForeignKey("MercanciaPeligrosaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.OwnsMany("AlxorCore.Catalogo.Dominio.AtributoVariante", "Atributos", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -1983,6 +2129,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(20)
                                 .HasColumnType("character varying(20)")
                                 .HasColumnName("unidad");
+
+                            b1.Property<decimal?>("Volumen")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("volumen");
 
                             b1.Property<Guid>("producto_id")
                                 .HasColumnType("uuid");

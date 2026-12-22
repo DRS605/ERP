@@ -370,6 +370,11 @@ los artículos que se le compran y no vienen en su tarifa. Admite hasta 50.000 f
 | `POST` | `/codigos-mercancia/importar` | permiso `producto.gestionar` | Lee la nomenclatura en Base64: `contenidoBase64`, `anadirNuevos`, `anio` (es la completa de ese año) y `previsualizar`. |
 | `POST` | `/precios-compra/modificar` | permiso `producto.gestionar` | Cambia los precios de compra de varios artículos (A5c): `condiciones`, `modo` (`Porcentaje`, `Importe`, `Descuentos`), `valor`, `valor2`, `desde`, `hasta`, `redondeo`, `costeFicha` y `previsualizar`. |
 | `POST` | `/precios-compra/importar` | permiso `producto.gestionar` | Lee la tarifa de un proveedor en Base64 (A5c): `proveedorId`, `nombre`, `contenidoBase64`, `mapa`, `desde`, `hasta`, `divisa`, `anadirNuevos`, `costeFicha` y `previsualizar`. |
+| `GET` · `POST` | `/mercancias-peligrosas` | JWT + empresa · permiso `producto.gestionar` | Busca por número ONU o por palabras de la designación (`texto`, `soloEnUso`, `soloActivas`, `limite`, 500 como mucho); da de alta una. |
+| `GET` · `PUT` · `DELETE` | `/mercancias-peligrosas/{id}` | JWT + empresa · permiso `producto.gestionar` | Ficha; con `activa=false` deja de poderse elegir; solo se elimina sin artículos. |
+| `GET` | `/mercancias-peligrosas/articulos` | JWT + empresa | Artículos peligrosos, cómo salen en la carta de porte y qué le falta a cada uno (`mercanciaId` = los de una entrada). |
+| `GET` | `/mercancias-peligrosas/{id}/comprobar` | JWT + empresa | Cómo quedaría un artículo con ella (`regimen`, `nombreTecnico`, `cantidad`, `contaminante`, `unidad`, `pesoNeto`). |
+| `POST` | `/mercancias-peligrosas/importar` | permiso `producto.gestionar` | Lee la Tabla A del ADR en Base64: `contenidoBase64`, `anadirNuevas`, `listaCompleta` (las que no vienen se dan de baja) y `previsualizar`. |
 | `GET` | `/familias` | JWT + empresa | Familias en plano (con ruta completa y nivel). |
 | `GET` | `/familias/arbol` | JWT + empresa | Árbol de familias (subfamilias anidadas). |
 | `POST` | `/familias` | permiso `producto.gestionar` | Crea una familia o subfamilia. **201** |
@@ -379,12 +384,13 @@ los artículos que se le compran y no vienen en su tarifa. Admite hasta 50.000 f
 La importación CSV admite, además de nombre, código, precio, IVA (código o porcentaje) y tipo, el **IVA de compra** (`iva compra`), el **precio de compra** (`precio compra`, `coste`), el
 **código de barras** (`codigo de barras`, `ean`), la `unidad` y las unidades de compra y venta con su factor (`unidad compra`,
 `factor compra`, `unidad venta`, `factor venta`), la `marca` y el `fabricante`, los pesos (`peso neto`, `peso bruto`), las medidas
-(`alto`, `ancho`, `fondo`), el `pais de origen`, el código de mercancía (`codigo intrastat`, `codigo mercancia`, `codigo nc`, `codigo taric`, `nomenclatura combinada`) y sus `unidades suplementarias`. Solo da de alta: una fila
+(`alto`, `ancho`, `fondo`), el `pais de origen`, el código de mercancía (`codigo intrastat`, `codigo mercancia`, `codigo nc`, `codigo taric`, `nomenclatura combinada`) y sus `unidades suplementarias`, el `volumen`,
+el `bulto` en el que se transporta y lo de mercancía peligrosa (`numero onu`, `grupo de embalaje`, `nombre tecnico`, `regimen adr`, `cantidad adr`, `contaminante`). Solo da de alta: una fila
 con un código o un código de barras que ya tenga otro artículo se devuelve como error.
 
 ## Persistencia
 
-Esquema **`catalogo`**, tablas `producto`, `familia`, `marca`, `fabricante`, `codigo_mercancia`, `unidad_medida`, `unidad_articulo`, `codigo_barras_articulo` e `historico_precio` (más `imagen_articulo`, y `existencia_simple` y
+Esquema **`catalogo`**, tablas `producto`, `familia`, `marca`, `fabricante`, `codigo_mercancia`, `mercancia_peligrosa`, `unidad_medida`, `unidad_articulo`, `codigo_barras_articulo` e `historico_precio` (más `imagen_articulo`, y `existencia_simple` y
 `movimiento_stock`, archivo de solo lectura). El repositorio ofrece escritura (`IRepositorioProductos`,
 `IRepositorioFamilias`, `IRepositorioHistoricoPrecios`) y consultas (`IConsultaProductos`,
 `IConsultaFamilias`, `IConsultaHistoricoPrecios`), que consumen **Facturación** e **Informes**. El stock
@@ -435,7 +441,9 @@ de centro); integración de alta/edición/baja y del vigente según la fecha de 
 
 Además de precio, IVA, unidades y stock, el artículo guarda su **ficha logística** (todo opcional):
 
-- **Dimensiones** (alto/ancho/fondo, cm) y **peso** neto y bruto (kg).
+- **Dimensiones** (alto/ancho/fondo, cm), **volumen** (dm³) y **peso** neto y bruto (kg).
+- **Bulto**: la unidad en la que se transporta (ver abajo).
+- **Mercancía peligrosa** (ADR): su entrada en la lista y cómo viaja (ver abajo).
 - **Marca** y **fabricante**, de sus maestros (ver abajo). Los códigos de barras están en su propia lista, por unidad.
 - **País de origen** (ISO-3166 alfa-2) y **código de mercancía** de la nomenclatura combinada (NC) o TARIC, con sus
   unidades suplementarias, para Intrastat, la aduana y el etiquetado (ver abajo).
@@ -495,6 +503,42 @@ un texto libre en la ficha: valía cualquier cosa y nada decía si seguía vigen
 
 La migración `CodigosMercancia` quita espacios y puntos de los códigos que ya había, da de alta los que lo son y deja como estaba lo que no
 lo es: esos artículos salen en «Artículos incompletos». La declaración de Intrastat se hace en el módulo de Impuestos.
+
+### Volumen y bulto (A7c3)
+
+- **Volumen**: el de la unidad base se escribe o sale de sus medidas (alto × ancho × fondo). El de cada envase se escribe; si no, es lo que
+  suma lo que contiene, que es el mínimo que puede ocupar.
+- **Bulto** (`unidadBulto`): en cuál de sus unidades se transporta. Una de ellas es un bulto en la carta de porte. Mientras no se
+  elija, la de venta. Si se cambia el nombre de la unidad, la sigue; si se quita, vuelve a ser la de venta.
+
+### Mercancías peligrosas (A7c3)
+
+Maestro del grupo (`/mercancias-peligrosas`, área Maestros → Artículos) con las entradas de la lista del ADR (la Tabla A del capítulo 3.2):
+número ONU, designación oficial de transporte, clase, código de clasificación, grupo de embalaje, etiquetas, categoría de transporte,
+restricción en túneles, cantidad limitada, disposiciones especiales y número de peligro. Un mismo número ONU tiene varias, según el
+grupo de embalaje.
+
+- **El ERP no trae la lista puesta**: cambia cada dos años (los impares) y tiene que ser la oficial. Se importa la Tabla A que publica
+  el Ministerio de Transportes en Excel, que se reconoce por el número que lleva cada columna, (1), (2), (3a)…, o una lista propia con
+  títulos. Enseña antes las nuevas, las que cambian, las filas que no se han podido leer y cuántas están prohibidas o fuera del ADR. Si
+  se dice que es **la completa**, las que no vienen se dan de baja y se avisa de las que se están usando. Lo escrito a mano (medida,
+  observaciones) se conserva. También se pueden dar de alta una a una.
+- **En el artículo** se busca por el número ONU o por la designación y se dice:
+  - **cómo se transporta** (`adrRegimen`): ADR completo; en cantidad limitada (LQ), solo si la entrada la admite; o exento por la disposición
+    especial 375, solo si la tiene (los contaminantes UN 3077 y 3082 en envases de hasta 5 litros o 5 kilos);
+  - el **nombre técnico** de lo que contiene, si la designación lo pide (las N.E.P. y las que llevan la disposición 274);
+  - los **litros o kilos** por unidad, que se calculan si se cuenta en litros o en kilos o tiene peso neto, y si no se escriben;
+  - si además es **peligrosa para el medio ambiente**.
+- La ficha enseña **la descripción que sale en la carta de porte**, en el orden que pide el ADR: `UN 3082 SUSTANCIA LÍQUIDA PELIGROSA PARA EL
+  MEDIO AMBIENTE, N.E.P. (oxicloruro de cobre), 9, III, (-)`.
+- **Artículos peligrosos** los reúne todos con lo que le falta a cada uno. Las variantes siguen a su plantilla mientras lleven la misma.
+- **Exención por cantidad** (1.1.3.6): cada litro o kilo cuenta según su categoría de transporte (×50 o ×20 la 1, ×3 la 2, ×1 la 3; la 4 no
+  cuenta y la 0 no se exime nunca). Hasta 1 000 puntos por vehículo no hacen falta el certificado ADR del conductor ni los paneles naranja.
+- Una entrada de baja no se puede poner en un artículo (`peligrosa.de_baja`); los que la llevan la conservan. Solo se elimina sin
+  artículos (`peligrosa.en_uso`).
+
+Migración `MercanciasPeligrosas`. El programa ayuda a llevar los datos; clasificar un producto le corresponde al fabricante, en la
+sección 14 de su ficha de datos de seguridad.
 
 ## Características (A4b)
 

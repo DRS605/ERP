@@ -37,6 +37,8 @@ import { FichaMarca } from "./FichaMarca";
 import { FichaFabricante } from "./FichaFabricante";
 import type { Fabricante, Marca } from "../lib/marcas";
 import { FichaMercancia } from "./FichaMercancia";
+import { FichaPeligrosa } from "./FichaPeligrosa";
+import type { MercanciaPeligrosa } from "../lib/peligrosas";
 import type { CodigoMercancia } from "../lib/mercancias";
 import { FichaFamilia } from "./FichaFamilia";
 import type { Familia } from "../lib/familias";
@@ -49,7 +51,7 @@ const RUTAS: Record<string, string> = {
   cliente: "/clientes", proveedor: "/proveedores", "forma-pago": "/formas-pago", comercial: "/comerciales", "zona-reparto": "/zonas-reparto",
   transportista: "/transportistas", "tipo-tercero": "/tipos-tercero", agricultor: "/agricultores",
   "entidad-bancaria": "/entidades-bancarias", articulo: "/productos",
-  "unidad-medida": "/unidades-medida", marca: "/marcas", fabricante: "/fabricantes", mercancia: "/codigos-mercancia", familia: "/familias", caracteristica: "/caracteristicas", tarifa: "/tarifas",
+  "unidad-medida": "/unidades-medida", marca: "/marcas", fabricante: "/fabricantes", mercancia: "/codigos-mercancia", peligrosa: "/mercancias-peligrosas", familia: "/familias", caracteristica: "/caracteristicas", tarifa: "/tarifas",
 };
 
 export function FichaEmbebida() {
@@ -188,6 +190,9 @@ export function FichaEmbebida() {
   }
   if (entidad === "mercancia") {
     return <FichaMercancia {...comun} mercancia={tercero as CodigoMercancia | null} onGuardado={(m, mensaje) => terminar("guardada", mensaje, m?.id)} />;
+  }
+  if (entidad === "peligrosa") {
+    return <FichaPeligrosa {...comun} mercancia={tercero as MercanciaPeligrosa | null} onGuardado={(m, mensaje) => terminar("guardada", mensaje, m?.id)} />;
   }
   if (entidad === "caracteristica") {
     return <FichaCaracteristica {...comun} caracteristica={tercero as Caracteristica | null} onGuardado={(c, mensaje) => terminar("guardada", mensaje, c?.id)} />;

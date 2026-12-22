@@ -267,7 +267,7 @@ public sealed class CrearVariante
 
         var variante = Producto.Crear(padre.GrupoId, codigo.Valor, nombre, padre.Tipo, precio, precioCompra, padre.CodigoIva, padre.Unidad, _reloj,
             padre.ProveedorHabitualId, padre.ControlarStock, padre.UnidadCompra, padre.FactorCompra, padre.UnidadVenta, padre.FactorVenta, padre.Seguimiento,
-            padre.Unidades.Select(u => new DatosUnidadArticulo(u.Unidad, u.Cantidad, u.EnUnidad, u.Tara)).ToList());
+            padre.Unidades.Select(u => new DatosUnidadArticulo(u.Unidad, u.Cantidad, u.EnUnidad, u.Tara, u.Volumen)).ToList());
         if (variante.EsFallo)
         {
             return variante;
@@ -282,7 +282,9 @@ public sealed class CrearVariante
         }
 
         variante.Valor.EstablecerActividad(padre.ActividadNegocioId);
-        variante.Valor.EstablecerFichaLogistica(padre.PesoNeto, padre.PesoBruto, padre.Alto, padre.Ancho, padre.Fondo, padre.PaisOrigen, padre.CodigoIntrastat, padre.FactorSuplementario);
+        variante.Valor.EstablecerFichaLogistica(padre.PesoNeto, padre.PesoBruto, padre.Alto, padre.Ancho, padre.Fondo, padre.PaisOrigen, padre.CodigoIntrastat, padre.FactorSuplementario, padre.Volumen);
+        _ = variante.Valor.EstablecerBulto(padre.UnidadBulto);
+        _ = variante.Valor.EstablecerAdr(padre.Adr);
         variante.Valor.EstablecerMarca(padre.MarcaId, padre.Marca);
         variante.Valor.EstablecerFabricante(padre.FabricanteId, padre.Fabricante);
         variante.Valor.EstablecerFiscalidadAdicional(padre.CodigoIvaCompra, padre.SinRecargo);

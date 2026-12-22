@@ -16,12 +16,14 @@ describe("lib/articulos", () => {
     const cuerpo = cuerpoArticulo(f) as Record<string, unknown>;
     // Las unidades y los códigos van sin lo que calcula la API (factor, peso bruto, tipo).
     const sinCalculados = (campo: string, valor: unknown) => (campo === "unidades"
-      ? (valor as { unidad: string }[]).map((u) => ({ ...u, factor: undefined, pesoBruto: undefined }))
+      ? (valor as { unidad: string }[]).map((u) => ({ ...u, factor: undefined, pesoBruto: undefined, volumenTotal: undefined }))
       : campo === "codigosBarras" ? (valor as { codigo: string }[]).map((c) => ({ ...c, factor: undefined, tipo: undefined })) : valor);
     for (const [campo, valor] of Object.entries(ARTICULO)) {
       if (campo in cuerpo) expect([campo, sinCalculados(campo, cuerpo[campo])]).toEqual([campo, sinCalculados(campo, valor)]);
     }
     expect(cuerpo).toMatchObject({ actividadNegocioId: "act1", clase: "Mercaderia", tipo: "Bien" });
+    const transporte = { volumen: 1.25, unidadBulto: "caja", mercanciaPeligrosaId: "m1", adrNombreTecnico: "cobre", adrRegimen: "CantidadLimitada" as const, adrCantidad: 0.75, adrContaminante: true };
+    expect(cuerpoArticulo(formularioDe({ ...ARTICULO, ...transporte }))).toMatchObject(transporte);
     expect(cambianNiveles(ARTICULO, f)).toBe(false);
     expect(cambiaComposicion(COMPOSICION, { ...f, componentes: filasComposicion(COMPOSICION) })).toBe(false);
   });

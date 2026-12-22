@@ -201,6 +201,7 @@ public class UnidadesMedidaTests
             CodigoIntrastat = "22011011", Marca = "Marca", Fabricante = "Fabricante", Clase = ClaseArticulo.ProductoTerminado, DescripcionCorta = "Agua", Descripcion = "Agua mineral",
             Alias = "water", Observaciones = "Nota", SeVende = false, SeCompra = false,
             CodigoIvaCompra = "IVA4", SinRecargo = true, VidaUtilDias = 90, DiasMinimosVida = 30, SalidaLotes = OrdenSalidaLote.Antiguedad, MarcaId = Guid.NewGuid(), FabricanteId = Guid.NewGuid(), FactorSuplementario = 0.75m,
+            Volumen = 1.9m, UnidadBulto = "caja", MercanciaPeligrosaId = Guid.NewGuid(), AdrNombreTecnico = "etanol", AdrRegimen = RegimenAdr.CantidadLimitada, AdrCantidad = 1.5m, AdrContaminante = true,
         };
 
         var datos = DatosProducto.Desde(dto);

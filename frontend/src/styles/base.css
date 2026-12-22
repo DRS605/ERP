@@ -1103,6 +1103,30 @@ html.embebida body {
 .acciones-fila .btn + .btn {
   margin-left: 6px;
 }
+/* Unidades del artículo: once columnas sin desplazar la tabla en un portátil. */
+.tabla-unidades.tabla-flota select {
+  min-width: 7.5em;
+  width: 100%;
+}
+.tabla-unidades.tabla-flota td input.num {
+  width: 5em;
+  min-width: 5em;
+}
+.tabla-unidades .nota-campo {
+  display: block;
+  margin: 2px 0 0;
+}
+@media (max-width: 720px) {
+  .tabla-unidades td:empty {
+    display: none;
+  }
+  .tabla-unidades td[data-titulo] select {
+    width: 11em;
+  }
+  .tabla-unidades td.col-marca {
+    width: auto;
+  }
+}
 /* Lector de códigos de barras de un documento: el código, su botón y lo último que se ha leído. */
 .lector-codigos {
   margin-top: 14px;
@@ -3138,6 +3162,15 @@ input.casilla-fila {
   margin-top: 6px;
 }
 /* En un diálogo la lista empuja lo de debajo: flotando se cortaría por su borde. */
+.nota-adr {
+  margin-top: 6px;
+}
+.nota-adr p {
+  margin: 0 0 4px;
+}
+.nota-adr strong {
+  color: var(--ink);
+}
 .buscador-en-linea .buscador-articulo ul {
   position: static;
   margin-top: 4px;

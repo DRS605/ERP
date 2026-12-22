@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cambiarUnidad, cuerpoArticulo, factorDe, factoresUnidades, formularioDe, formularioVacio, pesosUnidades, pestanaArticulo, quitarUnidad, type FormularioArticulo } from "./articulos";
+import { cambiarUnidad, cuerpoArticulo, factorDe, factoresUnidades, formularioDe, formularioVacio, pesosUnidades, pestanaArticulo, quitarUnidad, volumenDeMedidas, volumenesUnidades, type FormularioArticulo } from "./articulos";
 import { ARTICULO } from "./articulos.fixture";
 import { digitoControl, dun14, limpiarCodigo, revisarCodigo } from "./codigosBarras";
 import { cantidadCon, cuerpoUnidad, formularioUnidadVacio, usoEnArticulo } from "./unidades";
@@ -8,8 +8,8 @@ import { cantidadCon, cuerpoUnidad, formularioUnidadVacio, usoEnArticulo } from 
 const AGUA: FormularioArticulo = {
   ...formularioVacio(), nombre: "Agua", unidad: "botella", unidadCompra: "caja", pesoBruto: "1,55",
   unidades: [
-    { clave: "c", unidad: "caja", cantidad: "6", en: "", tara: "0,3" },
-    { clave: "p", unidad: "palé", cantidad: "80", en: "caja", tara: "25" },
+    { clave: "c", unidad: "caja", cantidad: "6", en: "", tara: "0,3", volumen: "" },
+    { clave: "p", unidad: "palé", cantidad: "80", en: "caja", tara: "25", volumen: "" },
   ],
   codigosBarras: [
     { clave: "e", codigo: "8412345678905", unidad: "", principal: true, interno: false },
@@ -44,6 +44,35 @@ describe("unidades del artículo", () => {
     expect(factorDe(AGUA, "")).toBe(1);
   });
 
+  it("el volumen es el escrito o el de lo que contiene, y el de la base sale de sus medidas", () => {
+    expect([...volumenesUnidades(AGUA).values()]).toEqual([null, null]);
+    const conMedidas = { ...AGUA, alto: "30", ancho: "8", fondo: "8,5" };
+    expect(volumenDeMedidas(conMedidas)).toBe(2.04);
+    expect([...volumenesUnidades(conMedidas).values()]).toEqual([12.24, 979.2]);
+    expect([...volumenesUnidades({ ...conMedidas, volumen: "2" }).values()]).toEqual([12, 960]);
+    const caja = { ...AGUA, unidades: [{ ...AGUA.unidades[0], volumen: "13,5" }, AGUA.unidades[1]] };
+    expect([...volumenesUnidades(caja).values()]).toEqual([13.5, 1080]);
+    expect(cuerpoArticulo(caja)).toMatchObject({ volumen: null, unidades: [{ volumen: 13.5 }, { volumen: null }] });
+    expect(volumenDeMedidas({ alto: "30", ancho: "", fondo: "8" })).toBeNull();
+  });
+
+  it("el bulto es una de sus unidades, y va con ella si se cambia o se quita", () => {
+    expect(cuerpoArticulo(AGUA).unidadBulto).toBeNull();
+    const f = { ...AGUA, unidadBulto: "caja" };
+    expect(cuerpoArticulo(f).unidadBulto).toBe("caja");
+    expect(cuerpoArticulo({ ...AGUA, unidadBulto: "Botella" }).unidadBulto).toBe("botella");
+    expect(cambiarUnidad(f, "c", "bandeja").unidadBulto).toBe("bandeja");
+    expect(quitarUnidad(f, "c").unidadBulto).toBe("");
+  });
+
+  it("solo manda lo de mercancía peligrosa si lo es y no es un servicio", () => {
+    const suyo = { ...AGUA, mercanciaPeligrosaId: "m1", adrNombreTecnico: " cobre ", adrRegimen: "Exento" as const, adrCantidad: "0,75", adrContaminante: true };
+    expect(cuerpoArticulo(suyo)).toMatchObject({ mercanciaPeligrosaId: "m1", adrNombreTecnico: "cobre", adrRegimen: "Exento", adrCantidad: 0.75, adrContaminante: true });
+    const nada = { mercanciaPeligrosaId: null, adrNombreTecnico: null, adrRegimen: null, adrCantidad: null, adrContaminante: false };
+    expect(cuerpoArticulo({ ...suyo, mercanciaPeligrosaId: "" })).toMatchObject(nada);
+    expect(cuerpoArticulo({ ...suyo, clase: "Servicio" })).toMatchObject(nada);
+  });
+
   it("una cuenta circular o sin cantidad no tiene equivalencia y no se guarda", () => {
     const circular = { ...AGUA, unidades: [{ ...AGUA.unidades[0], en: "palé" }, AGUA.unidades[1]] };
     expect([...factoresUnidades(circular).values()]).toEqual([null, null]);
@@ -75,7 +104,7 @@ describe("unidades del artículo", () => {
 
   it("quitar la caja conserva lo que contiene el palé, se lleva su código y la compra vuelve a la base", () => {
     const f = quitarUnidad(AGUA, "c");
-    expect(f.unidades).toEqual([{ clave: "p", unidad: "palé", cantidad: "480", en: "", tara: "25" }]);
+    expect(f.unidades).toEqual([{ clave: "p", unidad: "palé", cantidad: "480", en: "", tara: "25", volumen: "" }]);
     expect(f.unidadCompra).toBe("");
     expect(f.codigosBarras.map((c) => c.codigo)).toEqual(["8412345678905"]);
   });
@@ -84,6 +113,8 @@ describe("unidades del artículo", () => {
     expect(pestanaArticulo("El dígito de control de 8412345678901 no es correcto.")).toBe("unidades");
     expect(pestanaArticulo("El código de barras 123 ya lo tiene el artículo LIBRO.")).toBe("unidades");
     expect(pestanaArticulo("La unidad «saco» está de baja.")).toBe("unidades");
+    expect(pestanaArticulo("El nombre técnico de la mercancía peligrosa tiene como mucho 200 caracteres.")).toBe("unidades");
+    expect(pestanaArticulo("UN 1263 · II no se puede transportar como cantidad limitada.")).toBe("unidades");
   });
 });
 

@@ -4,7 +4,7 @@ import { conListaNueva, cuerpoProveedor, enDivisa, filaNueva, minimoPedido, neto
 
 const FORM = {
   ...formularioVacio(), unidad: "ud", unidadCompra: "caja", precioCompra: "1,2",
-  unidades: [{ clave: "u1", unidad: "caja", cantidad: "12", en: "", tara: "" }, { clave: "u2", unidad: "palé", cantidad: "40", en: "caja", tara: "" }],
+  unidades: [{ clave: "u1", unidad: "caja", cantidad: "12", en: "", tara: "", volumen: "" }, { clave: "u2", unidad: "palé", cantidad: "40", en: "caja", tara: "", volumen: "" }],
 };
 const precio = (desde: string, importe: string, mas: Partial<FilaPrecio> = {}): FilaPrecio => ({ ...precioVacio(desde), precio: importe, ...mas });
 const fila = (mas: Partial<FilaProveedor> = {}): FilaProveedor => ({ ...filaNueva(FORM), proveedorId: "v1", ...mas });

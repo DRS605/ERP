@@ -621,8 +621,16 @@ public static class EndpointsCatalogo
                 Fondo: Medida(fila.Campo("fondo", "largo", "fondo (cm)", "largo (cm)")),
                 PaisOrigen: fila.Campo("pais de origen", "pais origen", "origen"),
                 CodigoIntrastat: CodigoMercancia.DeHojaDeCalculo(fila.Campo("codigo intrastat", "intrastat", "codigo de mercancia", "codigo mercancia", "codigo nc", "codigo taric", "nomenclatura combinada")),
-                FactorSuplementario: Medida(fila.Campo("unidades suplementarias", "factor suplementario", "unidades suplementarias por unidad")));
-            filas.Add(new FilaImportacionProducto(fila.Numero, datos));
+                FactorSuplementario: Medida(fila.Campo("unidades suplementarias", "factor suplementario", "unidades suplementarias por unidad")),
+                Volumen: Medida(fila.Campo("volumen", "volumen (dm3)", "volumen (dm³)", "volumen (l)", "volumen dm3")),
+                UnidadBulto: fila.Campo("bulto", "unidad de bulto", "unidad bulto", "embalaje"),
+                AdrNombreTecnico: fila.Campo("nombre tecnico", "nombre tecnico adr"),
+                AdrRegimen: Regimen(fila.Campo("regimen adr", "adr", "transporte adr")),
+                AdrCantidad: Medida(fila.Campo("cantidad adr", "cantidad peligrosa", "contenido adr")),
+                AdrContaminante: SiONo(fila.Campo("contaminante", "peligroso para el medio ambiente")) ?? false);
+            var grupoEmbalaje = MercanciaPeligrosa.LeerGrupo(fila.Campo("grupo de embalaje", "grupo embalaje"));
+            var onu = fila.Campo("numero onu", "n onu", "nº onu", "onu");
+            filas.Add(new FilaImportacionProducto(fila.Numero, datos, onu is null || grupoEmbalaje is null ? onu : $"{onu} {grupoEmbalaje}"));
         }
 
         var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, filas, peticion.Previsualizar, ct).ConfigureAwait(false);
@@ -645,6 +653,13 @@ public static class EndpointsCatalogo
         {
             "si" or "s" or "x" or "1" => true,
             "no" or "n" or "0" => false,
+            _ => null,
+        };
+
+        static RegimenAdr? Regimen(string? texto) => LectorCsv.Normalizar(texto ?? string.Empty) switch
+        {
+            "lq" or "cantidad limitada" or "cantidades limitadas" => RegimenAdr.CantidadLimitada,
+            "exento" or "exenta" or "375" => RegimenAdr.Exento,
             _ => null,
         };
 

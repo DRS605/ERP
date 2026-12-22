@@ -35,12 +35,16 @@ public sealed class UnidadArticulo
     /// <summary>Peso del envase vacío, en kg (la caja de cartón, la tarima). Null = no se sabe.</summary>
     public decimal? Tara { get; private set; }
 
-    internal void Fijar(decimal cantidad, string? enUnidad, decimal factor, decimal? tara)
+    /// <summary>Lo que ocupa por fuera, en dm³ (litros). Null = lo que ocupa su contenido.</summary>
+    public decimal? Volumen { get; private set; }
+
+    internal void Fijar(decimal cantidad, string? enUnidad, decimal factor, decimal? tara, decimal? volumen)
     {
         Cantidad = cantidad;
         EnUnidad = enUnidad;
         Factor = factor;
         Tara = tara;
+        Volumen = volumen;
     }
 
     internal void Renombrar(string unidad) => Unidad = unidad;
@@ -49,7 +53,7 @@ public sealed class UnidadArticulo
 }
 
 /// <summary>Una unidad del artículo tal como se indica en la ficha.</summary>
-public sealed record DatosUnidadArticulo(string? Unidad, decimal Cantidad, string? EnUnidad = null, decimal? Tara = null);
+public sealed record DatosUnidadArticulo(string? Unidad, decimal Cantidad, string? EnUnidad = null, decimal? Tara = null, decimal? Volumen = null);
 
 /// <summary>Un código de barras del artículo tal como se indica en la ficha. Sin tipo, se reconoce por sus cifras.</summary>
 public sealed record DatosCodigoBarras(string? Codigo, string? Unidad = null, bool Principal = false, TipoCodigoBarras? Tipo = null);

@@ -6,7 +6,8 @@ using AlxorCore.Nucleo.Tiempo;
 namespace AlxorCore.Catalogo.Aplicacion;
 
 /// <summary>Una fila de la importación de productos, con su número de línea en el CSV.</summary>
-public sealed record FilaImportacionProducto(int Fila, DatosProducto Datos);
+/// <param name="NumeroOnu">Si es mercancía peligrosa, su número ONU y, si hace falta para saber cuál, el grupo de embalaje: «1263 II».</param>
+public sealed record FilaImportacionProducto(int Fila, DatosProducto Datos, string? NumeroOnu = null);
 
 /// <summary>
 /// Caso de uso: importar productos/artículos por lotes (desde CSV). Valida cada fila con las reglas
@@ -21,17 +22,19 @@ public sealed class ImportarProductos
     private readonly MaestroUnidades _unidades;
     private readonly MaestroMarcas _marcas;
     private readonly MaestroMercancias _mercancias;
+    private readonly MaestroPeligrosas _peligrosas;
     private readonly ICatalogoIvaEmpresa _iva;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ImportarProductos(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IConsultaFamilias familias, MaestroUnidades unidades, MaestroMarcas marcas, MaestroMercancias mercancias, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public ImportarProductos(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IConsultaFamilias familias, MaestroUnidades unidades, MaestroMarcas marcas, MaestroMercancias mercancias, MaestroPeligrosas peligrosas, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
         _iva = iva;
         _familias = familias;
         _unidades = unidades;
         _marcas = marcas;
         _mercancias = mercancias;
+        _peligrosas = peligrosas;
         _productos = productos;
         _historico = historico;
         _unidadDeTrabajo = unidadDeTrabajo;
@@ -97,7 +100,7 @@ public sealed class ImportarProductos
             }
 
             producto.Valor.EstablecerFiscalidadAdicional(d.CodigoIvaCompra, d.SinRecargo);
-            producto.Valor.EstablecerFichaLogistica(d.PesoNeto, d.PesoBruto, d.Alto, d.Ancho, d.Fondo, d.PaisOrigen, d.CodigoIntrastat, d.FactorSuplementario);
+            producto.Valor.EstablecerFichaLogistica(d.PesoNeto, d.PesoBruto, d.Alto, d.Ancho, d.Fondo, d.PaisOrigen, d.CodigoIntrastat, d.FactorSuplementario, d.Volumen);
             var marca = await _marcas.AplicarAsync(producto.Valor, d, ct).ConfigureAwait(false);
             if (marca.EsFallo)
             {
@@ -109,6 +112,15 @@ public sealed class ImportarProductos
             if (mercancia.EsFallo)
             {
                 errores.Add(new ErrorFila(fila.Fila, mercancia.Error.Mensaje));
+                continue;
+            }
+
+            var peligrosa = await _peligrosas.BuscarOnuAsync(fila.NumeroOnu, ct).ConfigureAwait(false);
+            var transporte = peligrosa.EsFallo ? Resultado.Fallo(peligrosa.Error)
+                : await _peligrosas.AplicarTransporteAsync(producto.Valor, d with { MercanciaPeligrosaId = peligrosa.Valor ?? d.MercanciaPeligrosaId }, ct).ConfigureAwait(false);
+            if (transporte.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, transporte.Error.Mensaje));
                 continue;
             }
 

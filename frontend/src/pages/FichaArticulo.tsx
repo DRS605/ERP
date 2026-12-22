@@ -5,10 +5,10 @@ import { sesion } from "../lib/sesion";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados, useObligatoriosEstandar } from "../components/CamposPersonalizados";
-import { eurPrecio, fecha } from "../lib/format";
+import { cantidad, eurPrecio, fecha } from "../lib/format";
 import { numeroDeTexto } from "../lib/tabla";
 import {
-  cambiaComposicion, cambianNiveles, CLASES_ARTICULO, conIva, conLotes, cuerpoArticulo, cuerpoComposicion, cuerpoNiveles, ErrorArticulo, factorDe, filasComposicion, formularioCopia, formularioDe, formularioVacio, leerImagen, margen, nombreClase, nuevaClave, pestanaArticulo, SALIDAS_LOTE, SEGUIMIENTOS, sinIva,
+  cambiaComposicion, cambianNiveles, CLASES_ARTICULO, conIva, conLotes, cuerpoArticulo, cuerpoComposicion, cuerpoNiveles, ErrorArticulo, factorDe, filasComposicion, formularioCopia, formularioDe, formularioVacio, leerImagen, margen, nombreClase, nuevaClave, pestanaArticulo, SALIDAS_LOTE, SEGUIMIENTOS, sinIva, volumenDeMedidas,
   type Articulo, type ClaseArticulo, type Composicion, type FamiliaArticulo, type FilaComponente, type FormularioArticulo, type HistoricoPrecio, type OrdenSalidaLote, type SeguimientoArticulo,
 } from "../lib/articulos";
 import type { Opcion } from "../lib/tipos";
@@ -16,6 +16,7 @@ import { useUnidades } from "../lib/unidades";
 import { UnidadesArticulo } from "../components/UnidadesArticulo";
 import { MarcaArticulo } from "../components/MarcaArticulo";
 import { MercanciaArticulo } from "../components/CampoMercancia";
+import { AdrArticulo } from "../components/AdrArticulo";
 import { SelectorPais } from "../components/IdentidadFiscal";
 import { FiscalArticulo } from "../components/FiscalArticulo";
 import { SelectorIva } from "../components/SelectorIva";
@@ -487,11 +488,16 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                 <Campo etiqueta="Fondo (cm)" id="ar_fondo" ancho={1}>
                   <input id="ar_fondo" className="num" inputMode="decimal" value={form.fondo} onChange={(e) => set("fondo", e.target.value)} />
                 </Campo>
+                <Campo etiqueta="Volumen (dm³)" id="ar_volumen" ancho={1}>
+                  <input id="ar_volumen" className="num" inputMode="decimal" value={form.volumen} onChange={(e) => set("volumen", e.target.value)} />
+                  {!form.volumen.trim() && volumenDeMedidas(form) !== null && <p className="nota-campo" role="note">Por sus medidas: {cantidad(volumenDeMedidas(form) ?? 0)}</p>}
+                </Campo>
                 <h3 className="seccion-ficha">Comercio exterior</h3>
                 <Campo etiqueta="País de origen" id="ar_pais">
                   <SelectorPais id="ar_pais" sinPais valor={form.paisOrigen} onCambio={(v) => set("paisOrigen", v)} />
                 </Campo>
                 <MercanciaArticulo form={form} onForm={setForm} />
+                <AdrArticulo form={form} onForm={setForm} />
               </>
             )}
           </div>

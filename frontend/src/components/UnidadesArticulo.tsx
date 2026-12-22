@@ -4,7 +4,7 @@ import { SelectorUnidad } from "./SelectorUnidad";
 import { numeroDeTexto } from "../lib/tabla";
 import { cantidadCon, mismaUnidad, type UnidadMedida } from "../lib/unidades";
 import { dun14, nombreTipoCodigo, revisarCodigo } from "../lib/codigosBarras";
-import { cambiarUnidad, factoresUnidades, nuevaClave, pesosUnidades, quitarUnidad, type FilaCodigo, type FormularioArticulo } from "../lib/articulos";
+import { cambiarUnidad, factoresUnidades, nuevaClave, pesosUnidades, quitarUnidad, volumenDeMedidas, volumenesUnidades, type FilaCodigo, type FormularioArticulo } from "../lib/articulos";
 
 interface Props {
   form: FormularioArticulo;
@@ -24,6 +24,7 @@ export function UnidadesArticulo({ form, onForm, unidades, baseGuardada }: Props
   const esServicio = form.clase === "Servicio";
   const factores = factoresUnidades(form);
   const pesos = pesosUnidades(form);
+  const volumenes = volumenesUnidades(form);
   const usadas = [base, ...form.unidades.map((u) => u.unidad)].filter(Boolean);
   const set = (cambio: Partial<FormularioArticulo>) => onForm((f) => ({ ...f, ...cambio }));
   const conPeso = !esServicio;
@@ -41,18 +42,21 @@ export function UnidadesArticulo({ form, onForm, unidades, baseGuardada }: Props
       return { ...nuevo, unidades: nuevo.unidades.map((u) => (u.clave === clave ? { ...u, cantidad: propuesta } : u)) };
     });
   }
-  const cambiar = (clave: string, cambio: Partial<{ cantidad: string; en: string; tara: string }>) =>
+  const cambiar = (clave: string, cambio: Partial<{ cantidad: string; en: string; tara: string; volumen: string }>) =>
     onForm((f) => ({ ...f, unidades: f.unidades.map((u) => (u.clave === clave ? { ...u, ...cambio } : u)) }));
 
   const esCompra = (unidad: string) => (form.unidadCompra ? mismaUnidad(form.unidadCompra, unidad) : mismaUnidad(unidad, base));
   const esVenta = (unidad: string) => (form.unidadVenta ? mismaUnidad(form.unidadVenta, unidad) : mismaUnidad(unidad, base));
+  // Si no se dice otra cosa se transporta en lo que se vende, y si cambia la venta, el bulto va con ella.
+  const esBulto = (unidad: string) => (form.unidadBulto ? mismaUnidad(form.unidadBulto, unidad) : esVenta(unidad));
+  const ponerBulto = (unidad: string) => set({ unidadBulto: esVenta(unidad) ? "" : unidad });
 
   return (
     <>
       <div className="rejilla">
         <h3 className="seccion-ficha">Unidades</h3>
         <Campo etiqueta="Unidad base" id="ar_unidad">
-          <SelectorUnidad id="ar_unidad" valor={form.unidad} unidades={unidades} excluir={form.unidades.map((u) => u.unidad)} onCambio={(unidad) => set({ unidad })} />
+          <SelectorUnidad id="ar_unidad" valor={form.unidad} unidades={unidades} excluir={form.unidades.map((u) => u.unidad)} onCambio={(unidad) => onForm((f) => ({ ...f, unidad, unidadBulto: f.unidadBulto && mismaUnidad(f.unidadBulto, f.unidad) ? unidad : f.unidadBulto }))} />
         </Campo>
         <p className="nota-campo nota-lado">En ella se cuentan el stock y los precios de la ficha.</p>
         {baseGuardada && !mismaUnidad(baseGuardada, form.unidad) && (
@@ -65,7 +69,7 @@ export function UnidadesArticulo({ form, onForm, unidades, baseGuardada }: Props
         <p className="vacio-ficha">Se compra y se vende por {base}. Añade la caja, el palé o cualquier otra unidad en la que se maneje.</p>
       ) : (
         <div className="tabla-desplazable">
-          <table className="tabla-ficha tabla-flota" aria-label="Unidades del artículo">
+          <table className="tabla-ficha tabla-flota tabla-unidades" aria-label="Unidades del artículo">
             <thead>
               <tr>
                 <th>Unidad</th>
@@ -73,26 +77,34 @@ export function UnidadesArticulo({ form, onForm, unidades, baseGuardada }: Props
                 <th>De</th>
                 <th className="num">Equivale a</th>
                 {conPeso && <th className="num">Tara (kg)</th>}
-                {conPeso && <th className="num">Peso bruto (kg)</th>}
+                {conPeso && <th className="num">Bruto (kg)</th>}
+                {conPeso && <th className="num">Volumen (dm³)</th>}
                 <th className="col-marca">Compra</th>
                 <th className="col-marca">Venta</th>
+                {conPeso && <th className="col-marca">Bulto</th>}
                 <th />
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td>{base}</td>
+                <td data-titulo="Unidad">{base}</td>
                 <td />
                 <td />
-                <td className="num">unidad base</td>
+                <td className="num" data-titulo="Equivale a">unidad base</td>
                 {conPeso && <td />}
-                {conPeso && <td className="num">{peso(numeroDeTexto(form.pesoBruto) ?? numeroDeTexto(form.pesoNeto))}</td>}
-                <td className="col-marca">
+                {conPeso && <td className="num" data-titulo="Peso bruto (kg)">{peso(numeroDeTexto(form.pesoBruto) ?? numeroDeTexto(form.pesoNeto))}</td>}
+                {conPeso && <td className="num" data-titulo="Volumen (dm³)">{peso(numeroDeTexto(form.volumen) ?? volumenDeMedidas(form))}</td>}
+                <td className="col-marca" data-titulo="Compra">
                   <input type="radio" name="ar_ucompra" aria-label={`Se compra por ${base}`} checked={esCompra(base)} onChange={() => set({ unidadCompra: "" })} />
                 </td>
-                <td className="col-marca">
+                <td className="col-marca" data-titulo="Venta">
                   <input type="radio" name="ar_uventa" aria-label={`Se vende por ${base}`} checked={esVenta(base)} onChange={() => set({ unidadVenta: "" })} />
                 </td>
+                {conPeso && (
+                  <td className="col-marca" data-titulo="Bulto">
+                    <input type="radio" name="ar_ubulto" aria-label={`Se transporta por ${base}`} checked={esBulto(base)} onChange={() => ponerBulto(base)} />
+                  </td>
+                )}
                 <td />
               </tr>
               {form.unidades.map((u, i) => {
@@ -100,13 +112,13 @@ export function UnidadesArticulo({ form, onForm, unidades, baseGuardada }: Props
                 const nombre = u.unidad || `la unidad ${i + 1}`;
                 return (
                   <tr key={u.clave}>
-                    <td>
+                    <td data-titulo="Unidad">
                       <SelectorUnidad id={`ar_u_${i}`} etiqueta={`Unidad ${i + 1}`} valor={u.unidad} unidades={unidades} excluir={usadas} onCambio={(v) => elegir(u.clave, v)} />
                     </td>
-                    <td className="num">
+                    <td className="num" data-titulo="Contiene">
                       <input className="num" inputMode="decimal" size={7} aria-label={`Cuánto contiene ${nombre}`} value={u.cantidad} onChange={(e) => cambiar(u.clave, { cantidad: e.target.value })} />
                     </td>
-                    <td>
+                    <td data-titulo="De">
                       <select aria-label={`En qué se cuenta ${nombre}`} value={u.en} onChange={(e) => cambiar(u.clave, { en: e.target.value })}>
                         <option value="">{base}</option>
                         {form.unidades.filter((x) => x.clave !== u.clave && x.unidad).map((x) => (
@@ -114,19 +126,32 @@ export function UnidadesArticulo({ form, onForm, unidades, baseGuardada }: Props
                         ))}
                       </select>
                     </td>
-                    <td className="num">{factor === null ? "—" : cantidadCon(factor, base)}</td>
+                    <td className="num" data-titulo="Equivale a">{factor === null ? "—" : cantidadCon(factor, base)}</td>
                     {conPeso && (
-                      <td className="num">
+                      <td className="num" data-titulo="Tara (kg)">
                         <input className="num" inputMode="decimal" size={6} aria-label={`Tara de ${nombre} en kg`} value={u.tara} onChange={(e) => cambiar(u.clave, { tara: e.target.value })} />
                       </td>
                     )}
-                    {conPeso && <td className="num">{peso(pesos.get(u.clave) ?? null)}</td>}
-                    <td className="col-marca">
+                    {conPeso && <td className="num" data-titulo="Peso bruto (kg)">{peso(pesos.get(u.clave) ?? null)}</td>}
+                    {conPeso && (
+                      <td className="num" data-titulo="Volumen (dm³)">
+                        <div>
+                          <input className="num" inputMode="decimal" size={6} aria-label={`Volumen de ${nombre} en dm³`} value={u.volumen} onChange={(e) => cambiar(u.clave, { volumen: e.target.value })} />
+                          {!u.volumen.trim() && volumenes.get(u.clave) != null && <span className="nota-campo">Lo que contiene: {peso(volumenes.get(u.clave) ?? null)}</span>}
+                        </div>
+                      </td>
+                    )}
+                    <td className="col-marca" data-titulo="Compra">
                       <input type="radio" name="ar_ucompra" aria-label={`Se compra por ${nombre}`} disabled={!u.unidad} checked={u.unidad !== "" && esCompra(u.unidad)} onChange={() => set({ unidadCompra: u.unidad })} />
                     </td>
-                    <td className="col-marca">
+                    <td className="col-marca" data-titulo="Venta">
                       <input type="radio" name="ar_uventa" aria-label={`Se vende por ${nombre}`} disabled={!u.unidad} checked={u.unidad !== "" && esVenta(u.unidad)} onChange={() => set({ unidadVenta: u.unidad })} />
                     </td>
+                    {conPeso && (
+                      <td className="col-marca" data-titulo="Bulto">
+                        <input type="radio" name="ar_ubulto" aria-label={`Se transporta por ${nombre}`} disabled={!u.unidad} checked={u.unidad !== "" && esBulto(u.unidad)} onChange={() => ponerBulto(u.unidad)} />
+                      </td>
+                    )}
                     <td className="acciones-fila">
                       <button type="button" className="btn small ghost" aria-label={`Quitar ${nombre}`} onClick={() => onForm((f) => quitarUnidad(f, u.clave))}>Quitar</button>
                     </td>
@@ -139,7 +164,7 @@ export function UnidadesArticulo({ form, onForm, unidades, baseGuardada }: Props
       )}
       <div className="pie-lista">
         <button type="button" className="btn small secondary"
-          onClick={() => onForm((f) => ({ ...f, unidades: [...f.unidades, { clave: nuevaClave(), unidad: "", cantidad: "", en: "", tara: "" }] }))}>
+          onClick={() => onForm((f) => ({ ...f, unidades: [...f.unidades, { clave: nuevaClave(), unidad: "", cantidad: "", en: "", tara: "", volumen: "" }] }))}>
           + Añadir unidad
         </button>
       </div>
@@ -212,7 +237,7 @@ function CodigosArticulo({ form, onForm, unidades }: Pick<Props, "form" | "onFor
         <p className="vacio-ficha">Sin códigos de barras. Cada unidad puede llevar el suyo: el EAN en {base} y el DUN-14 en la caja o el palé.</p>
       ) : (
         <div className="tabla-desplazable">
-          <table className="tabla-ficha" aria-label="Códigos de barras del artículo">
+          <table className="tabla-ficha tabla-unidades" aria-label="Códigos de barras del artículo">
             <thead>
               <tr>
                 <th>Código</th>
@@ -243,7 +268,7 @@ function CodigosArticulo({ form, onForm, unidades }: Pick<Props, "form" | "onFor
                         </p>
                       )}
                     </td>
-                    <td className="col-tipo-codigo">
+                    <td className="col-tipo-codigo" data-titulo="Tipo">
                       {tipo === "Interno" ? (
                         c.codigo.trim() ? "Interno" : "—"
                       ) : (
@@ -253,7 +278,7 @@ function CodigosArticulo({ form, onForm, unidades }: Pick<Props, "form" | "onFor
                         </select>
                       )}
                     </td>
-                    <td>
+                    <td data-titulo="Unidad que lo lleva">
                       <select aria-label={`Unidad del código ${i + 1}`} value={c.unidad} onChange={(e) => cambiar(c.clave, { unidad: e.target.value })}>
                         <option value="">{base}</option>
                         {form.unidades.filter((u) => u.unidad).map((u) => (
@@ -261,7 +286,7 @@ function CodigosArticulo({ form, onForm, unidades }: Pick<Props, "form" | "onFor
                         ))}
                       </select>
                     </td>
-                    <td className="col-marca">
+                    <td className="col-marca" data-titulo="Principal">
                       <input type="radio" name="ar_cprincipal" aria-label={`Código ${i + 1} principal`} checked={c.principal} onChange={() => cambiar(c.clave, { principal: true })} />
                     </td>
                     <td className="acciones-fila">

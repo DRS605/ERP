@@ -18,6 +18,9 @@ namespace AlxorCore.Catalogo.Aplicacion;
 /// <param name="CaducidadInicial">Caducidad del stock inicial. Null = la que salga de la vida útil.</param>
 /// <param name="MarcaId">Su marca. Sin ella vale <paramref name="Marca"/>, por su nombre: si no existe se crea. Lo mismo el fabricante.</param>
 /// <param name="FactorSuplementario">Unidades suplementarias, las que pide <paramref name="CodigoIntrastat"/>, por unidad base. Null = las que se calculen.</param>
+/// <param name="Volumen">Lo que ocupa una unidad base, en dm³. Null = lo que salga de sus medidas.</param>
+/// <param name="UnidadBulto">Unidad en la que se transporta: una de cada es un bulto. Null = la de venta.</param>
+/// <param name="MercanciaPeligrosaId">Su entrada en la lista del ADR, con lo que añade el artículo (véase <see cref="DatosAdrArticulo"/>). Null = no es mercancía peligrosa.</param>
 public sealed record DatosProducto(
     string Nombre,
     decimal PrecioUnitario,
@@ -66,10 +69,19 @@ public sealed record DatosProducto(
     DateOnly? CaducidadInicial = null,
     Guid? MarcaId = null,
     Guid? FabricanteId = null,
-    decimal? FactorSuplementario = null)
+    decimal? FactorSuplementario = null,
+    decimal? Volumen = null,
+    string? UnidadBulto = null,
+    Guid? MercanciaPeligrosaId = null,
+    string? AdrNombreTecnico = null,
+    RegimenAdr? AdrRegimen = null,
+    decimal? AdrCantidad = null,
+    bool AdrContaminante = false)
 {
     /// <summary>Cómo se llevan sus lotes, con el valor de siempre en lo que falte.</summary>
     internal ReglasLote ReglasLote => new(VidaUtilDias, DiasMinimosVida, SalidaLotes ?? OrdenSalidaLote.Caducidad);
+
+    internal DatosAdrArticulo? Adr => MercanciaPeligrosaId is { } id ? new DatosAdrArticulo(id, AdrNombreTecnico, AdrRegimen ?? RegimenAdr.Completo, AdrCantidad, AdrContaminante) : null;
 
     /// <summary>
     /// Todos los datos de una ficha tal como están, para cambiar solo alguno (<c>with { … }</c>) sin borrar los demás. El
@@ -82,10 +94,11 @@ public sealed record DatosProducto(
             p.ControlarStock, 0m, p.UnidadCompra, p.FactorCompra, p.UnidadVenta, p.FactorVenta, p.Seguimiento, p.Familia, p.FamiliaId, p.ActividadNegocioId,
             p.PesoNeto, p.PesoBruto, p.Alto, p.Ancho, p.Fondo, p.PaisOrigen, p.CodigoIntrastat, p.CodigoBarras, p.Marca, p.Fabricante,
             p.Clase, p.DescripcionCorta, p.Descripcion, p.Alias, p.Observaciones, p.SeVende, p.SeCompra,
-            p.Unidades?.Select(u => new DatosUnidadArticulo(u.Unidad, u.Cantidad, u.EnUnidad, u.Tara)).ToList(),
+            p.Unidades?.Select(u => new DatosUnidadArticulo(u.Unidad, u.Cantidad, u.EnUnidad, u.Tara, u.Volumen)).ToList(),
             p.CodigosBarras?.Select(c => new DatosCodigoBarras(c.Codigo, c.Unidad, c.Principal, c.Tipo)).ToList(),
             p.CodigoIvaCompra, p.SinRecargo, VidaUtilDias: p.VidaUtilDias, DiasMinimosVida: p.DiasMinimosVida, SalidaLotes: p.SalidaLotes,
-            MarcaId: p.MarcaId, FabricanteId: p.FabricanteId, FactorSuplementario: p.FactorSuplementario);
+            MarcaId: p.MarcaId, FabricanteId: p.FabricanteId, FactorSuplementario: p.FactorSuplementario, Volumen: p.Volumen, UnidadBulto: p.UnidadBulto,
+            MercanciaPeligrosaId: p.MercanciaPeligrosaId, AdrNombreTecnico: p.AdrNombreTecnico, AdrRegimen: p.AdrRegimen, AdrCantidad: p.AdrCantidad, AdrContaminante: p.AdrContaminante);
     }
 }
 
@@ -119,16 +132,18 @@ public sealed class CrearProducto
     private readonly MaestroUnidades _unidades;
     private readonly MaestroMarcas _marcas;
     private readonly MaestroMercancias _mercancias;
+    private readonly MaestroPeligrosas _peligrosas;
     private readonly ICatalogoIvaEmpresa _iva;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearProducto(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, ILibroExistencias existencias, IConsultaFamilias familias, MaestroUnidades unidades, MaestroMarcas marcas, MaestroMercancias mercancias, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public CrearProducto(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, ILibroExistencias existencias, IConsultaFamilias familias, MaestroUnidades unidades, MaestroMarcas marcas, MaestroMercancias mercancias, MaestroPeligrosas peligrosas, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
         _iva = iva;
         _unidades = unidades;
         _marcas = marcas;
         _mercancias = mercancias;
+        _peligrosas = peligrosas;
         _productos = productos;
         _historico = historico;
         _existencias = existencias;
@@ -198,7 +213,7 @@ public sealed class CrearProducto
         ResolverFamilia.Aplicar(producto.Valor, familia.Valor, datos.Familia);
         producto.Valor.EstablecerFiscalidadAdicional(datos.CodigoIvaCompra, datos.SinRecargo);
         producto.Valor.EstablecerActividad(datos.ActividadNegocioId);
-        producto.Valor.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.FactorSuplementario);
+        producto.Valor.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.FactorSuplementario, datos.Volumen);
         var marca = await _marcas.AplicarAsync(producto.Valor, datos, ct).ConfigureAwait(false);
         if (marca.EsFallo)
         {
@@ -209,6 +224,12 @@ public sealed class CrearProducto
         if (mercancia.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(mercancia.Error);
+        }
+
+        var transporte = await _peligrosas.AplicarTransporteAsync(producto.Valor, datos, ct).ConfigureAwait(false);
+        if (transporte.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(transporte.Error);
         }
 
         var codigosBarras = producto.Valor.EstablecerCodigosBarras(datos.CodigoBarras, datos.CodigosBarras, _reloj);
@@ -286,12 +307,13 @@ public sealed class ActualizarProducto
     private readonly MaestroUnidades _unidades;
     private readonly MaestroMarcas _marcas;
     private readonly MaestroMercancias _mercancias;
+    private readonly MaestroPeligrosas _peligrosas;
     private readonly ICatalogoIvaEmpresa _iva;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
     public ActualizarProducto(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IConsultaFamilias familias, IRepositorioProveedoresArticulo proveedores,
-        IRepositorioTarifas tarifas, MaestroUnidades unidades, MaestroMarcas marcas, MaestroMercancias mercancias, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+        IRepositorioTarifas tarifas, MaestroUnidades unidades, MaestroMarcas marcas, MaestroMercancias mercancias, MaestroPeligrosas peligrosas, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
         _proveedores = proveedores;
         _tarifas = tarifas;
@@ -299,6 +321,7 @@ public sealed class ActualizarProducto
         _unidades = unidades;
         _marcas = marcas;
         _mercancias = mercancias;
+        _peligrosas = peligrosas;
         _productos = productos;
         _historico = historico;
         _familias = familias;
@@ -341,6 +364,7 @@ public sealed class ActualizarProducto
         var tipoAnterior = producto.Tipo;
         var (familiaAnterior, marcaAnterior, fabricanteAnterior) = (producto.FamiliaId, producto.MarcaId, producto.FabricanteId);
         var exteriorAnterior = (producto.CodigoIntrastat, producto.FactorSuplementario, producto.PaisOrigen);
+        var adrAnterior = producto.Adr;
         var unidadesAnteriores = producto.Unidades.ToDictionary(u => u.Unidad, u => u.Factor, StringComparer.OrdinalIgnoreCase);
         var tipo = datos.Tipo!.Value;
 
@@ -376,7 +400,7 @@ public sealed class ActualizarProducto
 
         producto.EstablecerFiscalidadAdicional(datos.CodigoIvaCompra, datos.SinRecargo);
         producto.EstablecerActividad(datos.ActividadNegocioId);
-        producto.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.FactorSuplementario);
+        producto.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.FactorSuplementario, datos.Volumen);
         var marca = await _marcas.AplicarAsync(producto, datos, ct).ConfigureAwait(false);
         if (marca.EsFallo)
         {
@@ -387,6 +411,12 @@ public sealed class ActualizarProducto
         if (mercancia.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(mercancia.Error);
+        }
+
+        var transporte = await _peligrosas.AplicarTransporteAsync(producto, datos, ct).ConfigureAwait(false);
+        if (transporte.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(transporte.Error);
         }
 
         var codigosBarras = producto.EstablecerCodigosBarras(datos.CodigoBarras, datos.CodigosBarras, _reloj);
@@ -406,9 +436,10 @@ public sealed class ActualizarProducto
             _historico.Agregar(HistoricoPrecio.Registrar(producto.GrupoId, producto.Id, producto.PrecioUnitario, producto.PrecioCompra, _reloj.AhoraUtc));
         }
 
-        // Las variantes van con su plantilla: las que tenían su misma familia, marca, fabricante o datos de comercio exterior cambian con ella.
+        // Las variantes van con su plantilla: las que tenían su misma familia, marca, fabricante, datos de comercio exterior o de mercancía
+        // peligrosa cambian con ella.
         if (producto.EsPlantilla && ((producto.FamiliaId, producto.MarcaId, producto.FabricanteId) != (familiaAnterior, marcaAnterior, fabricanteAnterior)
-            || (producto.CodigoIntrastat, producto.FactorSuplementario, producto.PaisOrigen) != exteriorAnterior))
+            || (producto.CodigoIntrastat, producto.FactorSuplementario, producto.PaisOrigen) != exteriorAnterior || producto.Adr != adrAnterior))
         {
             foreach (var variante in await _productos.VariantesDeAsync(producto.Id, ct).ConfigureAwait(false))
             {
@@ -430,6 +461,11 @@ public sealed class ActualizarProducto
                 if ((variante.CodigoIntrastat, variante.FactorSuplementario, variante.PaisOrigen) == exteriorAnterior)
                 {
                     variante.TomarComercioExterior(producto);
+                }
+
+                if (variante.Adr == adrAnterior)
+                {
+                    _ = variante.EstablecerAdr(producto.Adr);
                 }
             }
         }

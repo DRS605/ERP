@@ -289,6 +289,7 @@ app.MapearCaracteristicas();
 app.MapearUnidadesMedida();
 app.MapearMarcas();
 app.MapearMercancias();
+app.MapearPeligrosas();
 app.MapearTiposIva();
 app.MapearFacturacion();
 app.MapearVentas();

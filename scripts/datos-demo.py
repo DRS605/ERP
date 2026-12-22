@@ -140,6 +140,13 @@ def main():
     ]
     for codigo, descripcion, unidad in mercancias:
         llamar("POST", "/codigos-mercancia", {"codigo": codigo, "descripcion": descripcion, "unidadSuplementaria": unidad})
+    #    Mercancías peligrosas del ADR que se manejan. La lista entera se importa con la Tabla A que publica el Ministerio.
+    peligrosas = {clave: llamar("POST", "/mercancias-peligrosas", datos)["id"] for clave, datos in {
+        "pintura": {"numeroOnu": "1263", "designacion": "PINTURA", "clase": "3", "codigoClasificacion": "F1", "grupoEmbalaje": "II", "etiquetas": "3", "categoriaTransporte": 2, "codigoTunel": "D/E",
+                    "cantidadLimitada": "5 L", "disposicionesEspeciales": "163 367 640D 650"},
+        "contaminante": {"numeroOnu": "3082", "designacion": "SUSTANCIA LÍQUIDA PELIGROSA PARA EL MEDIO AMBIENTE, N.E.P.", "clase": "9", "codigoClasificacion": "M6", "grupoEmbalaje": "III", "etiquetas": "9",
+                         "categoriaTransporte": 3, "codigoTunel": "-", "cantidadLimitada": "5 L", "disposicionesEspeciales": "274 335 375 601"},
+    }.items()}
     #    Los artículos nuevos toman de su familia lo que no traen (prefijo del código, clase, unidad, IVA, control de
     #    stock, margen objetivo…), y las subfamilias heredan lo que no fijan. «Merchandising» está de baja.
     familias = {}
@@ -198,7 +205,7 @@ def main():
                                               "email": "pedidos@acmediterraneo.example", "comisionPorcentaje": 5, "proveedorId": acreedor_agente, "devengo": "AlCobrar",
                                               "calle": "Calle de Colón 12", "codigoPostal": "46004", "poblacion": "Valencia",
                                               "comisiones": [{"familiaId": familias["formacion"], "porcentaje": 8}]})["id"]
-    paso(f"{len(mercancias)} códigos de mercancía, 6 familias con lo que toman sus artículos nuevos (Consultoría y Diseño, subfamilias de Servicios profesionales; Libros, con su IVA del 4 %; una de baja) y 3 comerciales: "
+    paso(f"{len(mercancias)} códigos de mercancía, {len(peligrosas)} mercancías peligrosas, 6 familias con lo que toman sus artículos nuevos (Consultoría y Diseño, subfamilias de Servicios profesionales; Libros, con su IVA del 4 %; una de baja) y 3 comerciales: "
          "jefa de ventas, vendedor que depende de ella y agente (comisión al cobrar) con su ficha de acreedor comisionista")
 
     # Tipos de cliente/proveedor: clasifican a los terceros para las reglas de contabilización, los cargos por
@@ -461,11 +468,25 @@ def main():
     antiguo = llamar("POST", "/productos", {"nombre": "Mantenimiento trimestral", "referencia": "MANT-TRI", "clase": "Servicio", "precioUnitario": 400,
                                             "codigoIva": "IVA21", "observaciones": "Sustituido por el mantenimiento mensual."})["id"]
     llamar("POST", f"/productos/{antiguo}/baja")
+    # Mercancía peligrosa: el esmalte va en cantidad limitada, en cajas de 4 botes; el fungicida en garrafas de 20 litros cumple el
+    # ADR entero, y al de 5 litros le falta decir qué contiene y cuánto (sale en «Artículos peligrosos»).
+    esmalte = llamar("POST", "/productos", {
+        "nombre": "Esmalte sintético blanco 4 l", "referencia": "ESMALTE-4L", "clase": "Mercaderia", "precioUnitario": 38, "precioCompra": 21.5, "codigoIva": "IVA21", "unidad": "bote", "pesoNeto": 5, "pesoBruto": 5.4,
+        "alto": 19, "ancho": 18, "fondo": 18, "unidades": [{"unidad": "caja", "cantidad": 4, "tara": 0.45, "volumen": 27.4}], "unidadBulto": "caja", "controlarStock": True,
+        "mercanciaPeligrosaId": peligrosas["pintura"], "adrRegimen": "CantidadLimitada", "adrCantidad": 4})["id"]
+    fungicida = llamar("POST", "/productos", {
+        "nombre": "Fungicida de cobre 20 l", "referencia": "FUNG-20L", "clase": "Mercaderia", "precioUnitario": 96, "precioCompra": 61, "codigoIva": "IVA10", "unidad": "garrafa", "pesoNeto": 25.6, "pesoBruto": 26.7,
+        "volumen": 24.5, "unidades": [{"unidad": "palé", "cantidad": 32, "tara": 22, "volumen": 1150}], "controlarStock": True,
+        "mercanciaPeligrosaId": peligrosas["contaminante"], "adrRegimen": "Completo", "adrNombreTecnico": "oxicloruro de cobre", "adrCantidad": 20})["id"]
+    for articulo, cantidad in ((esmalte, 40), (fungicida, 64)):
+        llamar("POST", f"/productos/{articulo}/stock", {"tipo": "Entrada", "cantidad": cantidad, "motivo": "Existencias iniciales"})
+    llamar("POST", "/productos", {"nombre": "Fungicida de cobre 5 l", "referencia": "FUNG-5L", "clase": "Mercaderia", "precioUnitario": 29, "precioCompra": 18.2, "codigoIva": "IVA10", "unidad": "garrafa",
+                                  "mercanciaPeligrosaId": peligrosas["contaminante"]})
     # Papel que gasta la propia oficina: sale del almacén a su coste, para su centro de coste.
     for sitio in llamar("GET", f"/inventario/stock/producto/{papel}")[:1]:
         llamar("POST", "/inventario/consumo", {"productoId": papel, "almacenId": sitio["almacenId"], "ubicacionId": sitio["ubicacionId"], "lote": sitio["lote"],
                                                "cantidad": 2, "centroCosteId": centros["ADM"], "motivo": "Papel para la oficina"})
-    paso("12 artículos: servicios, mercadería con stock, uno con todo lo de su familia, una camiseta con 6 variantes de talla y color, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto y uno de baja (papel y cajas, con sus cuentas contables), los libros con sus características y su histórico, y un consumo interno")
+    paso("15 artículos: servicios, mercadería con stock, uno con todo lo de su familia, una camiseta con 6 variantes de talla y color, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto, tres que son mercancía peligrosa y uno de baja (papel y cajas, con sus cuentas contables), los libros con sus características y su histórico, y un consumo interno")
 
     anio = date.today().year
     mes_actual = date.today().month

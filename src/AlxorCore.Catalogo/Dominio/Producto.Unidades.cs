@@ -34,7 +34,7 @@ public sealed partial class Producto
         IReadOnlyList<DatosUnidadArticulo>? unidades)
     {
         var lista = new List<FilaUnidad>();
-        foreach (var u in unidades ?? _unidades.Select(u => new DatosUnidadArticulo(u.Unidad, u.Cantidad, u.EnUnidad, u.Tara)).ToList())
+        foreach (var u in unidades ?? _unidades.Select(u => new DatosUnidadArticulo(u.Unidad, u.Cantidad, u.EnUnidad, u.Tara, u.Volumen)).ToList())
         {
             var codigo = NormalizarUnidadOpcional(u.Unidad);
             if (codigo is null)
@@ -43,7 +43,7 @@ public sealed partial class Producto
             }
 
             var en = NormalizarUnidadOpcional(u.EnUnidad);
-            lista.Add(new FilaUnidad(codigo, u.Cantidad, en is null || Iguales(en, unidad) ? null : en, u.Tara is > 0m ? decimal.Round(u.Tara.Value, 3, MidpointRounding.AwayFromZero) : null));
+            lista.Add(new FilaUnidad(codigo, u.Cantidad, en is null || Iguales(en, unidad) ? null : en, Redondeada(u.Tara), Redondeada(u.Volumen)));
         }
 
         if ((Encajar("compra", unidad, unidadCompra, factorCompra, FactorCompra, lista)
@@ -69,7 +69,7 @@ public sealed partial class Producto
                 _unidades.Add(actual);
             }
 
-            actual.Fijar(fila.Cantidad, fila.En, fila.Factor, fila.Tara);
+            actual.Fijar(fila.Cantidad, fila.En, fila.Factor, fila.Tara, fila.Volumen);
         }
 
         var compra = lista.Find(f => NormalizarUnidadOpcional(unidadCompra) is { } c && Iguales(f.Unidad, c));
@@ -78,6 +78,8 @@ public sealed partial class Producto
         FactorCompra = compra?.Factor ?? 1m;
         UnidadVenta = venta?.Unidad;
         FactorVenta = venta?.Factor ?? 1m;
+        // Si ya no se maneja en la unidad en la que se transportaba, vuelve a ser la de venta.
+        UnidadBulto = UnidadBulto is null ? null : UnidadPropia(UnidadBulto);
 
         // Un código de barras de una unidad que ya no existe pasa a la base.
         foreach (var c in _codigosBarras.Where(c => c.Unidad is { } u && !_unidades.Exists(x => Iguales(x.Unidad, u))))
@@ -107,7 +109,7 @@ public sealed partial class Producto
         var fila = lista.Find(f => Iguales(f.Unidad, codigo));
         if (fila is null)
         {
-            lista.Add(new FilaUnidad(codigo, factor, null, null) { Suelto = factor != 1m });
+            lista.Add(new FilaUnidad(codigo, factor, null, null, null) { Suelto = factor != 1m });
             return null;
         }
 
@@ -374,6 +376,7 @@ public sealed partial class Producto
         Unidad = Nueva(Unidad)!;
         UnidadCompra = Nueva(UnidadCompra);
         UnidadVenta = Nueva(UnidadVenta);
+        UnidadBulto = Nueva(UnidadBulto);
         foreach (var u in _unidades)
         {
             u.Renombrar(Nueva(u.Unidad)!);
@@ -389,6 +392,8 @@ public sealed partial class Producto
         return true;
     }
 
+    private static decimal? Redondeada(decimal? medida) => medida is > 0m ? decimal.Round(medida.Value, 3, MidpointRounding.AwayFromZero) : null;
+
     /// <summary>¿Es la misma unidad? Sin distinguir mayúsculas.</summary>
     private static bool Iguales(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
@@ -397,7 +402,7 @@ public sealed partial class Producto
     private static Resultado Fallo(string codigo, string mensaje) => Resultado.Fallo(Error.Validacion(codigo, mensaje));
 
     // Fila de trabajo mientras se comprueba la lista.
-    private sealed class FilaUnidad(string unidad, decimal cantidad, string? en, decimal? tara)
+    private sealed class FilaUnidad(string unidad, decimal cantidad, string? en, decimal? tara, decimal? volumen)
     {
         public string Unidad { get; } = unidad;
 
@@ -406,6 +411,8 @@ public sealed partial class Producto
         public string? En { get; set; } = en;
 
         public decimal? Tara { get; } = tara;
+
+        public decimal? Volumen { get; } = volumen;
 
         public decimal Factor { get; set; }
 
