@@ -229,9 +229,10 @@ valores.
 ## Histórico de precios
 
 Cada alta de producto y cada **cambio de precio** (de venta o de compra) añade una fila a
-`historico_precio` { ProductoId, PrecioVenta, PrecioCompra, RegistradoEn } (RLS por empresa,
+`historico_precio` { ProductoId, PrecioVenta, PrecioCompra, RegistradoEn, Usuario } (RLS por empresa,
 solo-inserción). Permite ver la **evolución de precios** de un artículo en el tiempo.
-`GET /productos/{id}/precios` la expone (más reciente primero).
+`GET /productos/{id}/precios` la expone (más reciente primero). Los cambios del de venta salen también en
+[Cambios de precio](tarifas.md#los-cambios-de-precio), junto a los de las tarifas y los clientes.
 
 ## Stock (existencias)
 

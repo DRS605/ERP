@@ -90,6 +90,21 @@ ficha, igual que al vender.
 
 Una tarifa que todavía no ha empezado se abre en su primer día; si se pide un día en el que no vale, lo dice.
 
+## Los cambios de precio
+
+*Ventas → Cambios de precio* junta los precios de venta que han cambiado entre dos días en todas las tarifas, en los precios especiales y en las
+fichas de los artículos: el de antes, el de ahora, cuánto cambia, desde qué día vale, quién lo cambió, cuándo y cómo (a mano, con el cálculo,
+de un fichero o al copiar una tarifa).
+
+- De entrada, los últimos 30 días. Desde el histórico de una tarifa, de un cliente o de un tipo, y desde la ficha del artículo, los de su último año.
+- Se filtra por de qué es el precio, familia, quién, cómo y texto, y por lo que ha pasado: suben, bajan, nuevos, quitados y otros (cambian las
+  fechas, o el de antes y el de ahora no se pueden comparar).
+- Se agrupa por día, tarifa o cliente, artículo, familia o quién lo cambió. Se imprime y se exporta a CSV.
+- Un precio que empieza otro día, o un tramo nuevo, dice **a cuál sustituye**: el que se aplicaba a esa cantidad ese día. Si no había ninguno, es
+  nuevo.
+- La variación se mide a igual cantidad: pasar de 1 € la unidad a 12,60 € la caja de 12 es un 5 % más.
+- El día es el de la península, no el UTC con el que se guarda.
+
 ## La tarifa de cada cliente
 
 El cliente tiene la suya en su ficha, para todas las empresas del grupo. En la pestaña *Empresa* se le puede poner **otra solo en esa
@@ -165,7 +180,7 @@ cobrar se vuelven a leer; si el total ha cambiado, se enseña y no se cobra hast
   de antes. Se guarda al aceptar cada línea. «Calcular precios» e «Importar de Excel» ponen muchos a la vez.
 - **Clientes**: los que la tienen y dónde (en su ficha, solo en esta empresa, o en su ficha pero aquí llevan otra). Ponérsela y quitársela
   a varios.
-- **Histórico**: los cambios de precio, por fechas.
+- **Histórico**: los cambios de precio, por fechas, con su variación.
 
 Acciones: copiar en otra (con los precios que aún valen), dar de baja, reactivar y eliminar (si ningún cliente la tiene).
 
@@ -197,6 +212,7 @@ estas mismas fichas.
 | `GET` | `/tarifas/resolver-precio?productoId=&clienteId=&tarifaId=&fecha=&cantidad=` | El precio que toca y de dónde sale. Con `clienteId`, los suyos. |
 | `POST` | `/precios-venta` | Lo mismo para varias líneas: `clienteId`, `fecha` y `lineas` (`productoId`, `cantidad`). |
 | `GET` | `/informes/precios-venta` · `/pdf` · `/csv` | La lista de precios, su impreso y su CSV. Parámetros en [informes](informes.md#precios-de-venta-a6c2). |
+| `GET` | `/informes/cambios-precio` · `/pdf` · `/csv` | Los precios que han cambiado, su impreso y su CSV. Parámetros en [informes](informes.md#cambios-de-precio-a6c2). |
 | `POST` | `/informes/precios-venta/correo` | Manda el PDF: `email`, `asunto` y `cuerpo`. |
 | `GET` | `/productos/{id}/tarifas` | Un artículo en todas las tarifas. |
 | `GET` | `/productos/{id}/precios-especiales` | Quién tiene un precio especial para él, suyo, por su familia o para todos. |
@@ -220,6 +236,9 @@ empresa. Al deshacerla se borran los precios especiales. `TarifaPorEmpresa` (Ter
 `UsoPreciosEspeciales` (Organización) los tiene en cuenta al eliminar clientes y tipos.
 
 Migración `DetalleCambioPrecio`: `cambio_precio_venta.detalle`, cómo se calculó el precio o de qué fichero salió.
+
+Migración `SustituyeYUsuarioEnPrecios`: `cambio_precio_venta.sustituye`, si el precio anterior es el que se aplicaba hasta entonces y no el suyo;
+`historico_precio.usuario_id` y `usuario`, quién cambió el precio de la ficha, y su índice por fecha. Los cambios de antes no los tienen.
 
 Migración `PrecioLineaSeisDecimales` (Facturación): los precios de las líneas de factura, presupuesto, pedido y periódica pasan de 4 a 6
 decimales, y la línea periódica guarda si va según tarifa (`segun_tarifa`). Al deshacerla se redondean a 4.

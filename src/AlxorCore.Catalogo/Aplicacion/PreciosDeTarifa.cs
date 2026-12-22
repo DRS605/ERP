@@ -41,14 +41,41 @@ public sealed record DatosLineaTarifa(Guid? ProductoId = null, Guid? FamiliaId =
 public sealed record ArticuloEnTarifaDto(Guid TarifaId, string Tarifa, string? Codigo, string Divisa, bool PreciosConIva, bool Vigente, bool EsDefecto, PreciosEnTarifaDto? Linea, PrecioVentaResuelto? Aplicado);
 
 /// <summary>Un cambio de precio del histórico.</summary>
-/// <param name="Anterior">Null = no lo había: se puso.</param>
+/// <param name="Anterior">El que se aplicaba hasta entonces. Null = no había ninguno.</param>
 /// <param name="Nuevo">Null = se quitó.</param>
+/// <param name="Variacion">Lo que cambia, en %, a igual cantidad. Null = no se puede comparar.</param>
+/// <param name="Sustituye">Se puso uno nuevo en lugar del anterior, que era de otra fecha o de otra cantidad; si no, se cambió ese mismo.</param>
 /// <param name="Detalle">Cómo se calculó o de qué fichero salió.</param>
 public sealed record CambioPrecioDto(DateTimeOffset RegistradoEn, string? Usuario, ProcesoPrecio Proceso, string? Detalle, AmbitoPrecio Ambito, Guid? ProductoId, Guid? FamiliaId, string Nombre, string? Codigo,
-    DateOnly? Desde, DateOnly? Hasta, decimal CantidadDesde, PrecioRegistradoDto? Anterior, PrecioRegistradoDto? Nuevo);
+    DateOnly? Desde, DateOnly? Hasta, decimal CantidadDesde, PrecioRegistradoDto? Anterior, PrecioRegistradoDto? Nuevo, decimal? Variacion, bool Sustituye);
 
 /// <summary>Un precio tal como estaba en el histórico.</summary>
-public sealed record PrecioRegistradoDto(decimal? Precio, decimal Variacion, decimal Descuento, string Unidad, decimal PrecioPor);
+public sealed record PrecioRegistradoDto(decimal? Precio, decimal Variacion, decimal Descuento, string Unidad, decimal PrecioPor)
+{
+    /// <summary>
+    /// Lo que cambia de un precio a otro, en %, a igual cantidad. Dos que solo descuentan sobre el mismo precio también se comparan; uno
+    /// propio con otro que depende del de la ficha, no.
+    /// </summary>
+    /// <param name="factor">Las unidades base que contiene cada unidad. Null = ya no se sabe.</param>
+    internal static decimal? Cambio(PrecioRegistradoDto? antes, PrecioRegistradoDto? ahora, Func<string, decimal?> factor)
+    {
+        if (antes is null || ahora is null)
+        {
+            return null;
+        }
+
+        var misma = antes.PrecioPor == ahora.PrecioPor && string.Equals(antes.Unidad, ahora.Unidad, StringComparison.OrdinalIgnoreCase);
+        decimal? Neto(PrecioRegistradoDto p)
+        {
+            var queda = 1m - (p.Descuento / 100m);
+            return p.Precio is not { } precio ? null : misma ? precio * queda : factor(p.Unidad) is > 0m and { } f ? precio * queda / (p.PrecioPor * f) : null;
+        }
+
+        var (a, n) = antes.Precio is null && ahora.Precio is null && antes.Variacion == 0m && ahora.Variacion == 0m
+            ? (1m - (antes.Descuento / 100m), 1m - (ahora.Descuento / 100m)) : (Neto(antes), Neto(ahora));
+        return a is not > 0m || n is null ? null : Math.Round(((n.Value / a.Value) - 1m) * 100m, 2, MidpointRounding.AwayFromZero);
+    }
+}
 
 /// <summary>El histórico pedido y cuántos cambios hay en total.</summary>
 public sealed record HistoricoTarifaDto(int Total, IReadOnlyList<CambioPrecioDto> Cambios);
@@ -239,19 +266,25 @@ public sealed class PreciosDeTarifa
             return Resultado.Fallo<HistoricoTarifaDto>(NoExisteTarifa);
         }
 
-        var (cambios, total) = await _tarifas.HistoricoAsync(tarifaId, filtro, ct).ConfigureAwait(false);
+        var (cambios, total) = await _tarifas.HistoricoAsync([tarifaId], filtro, ct).ConfigureAwait(false);
+        return Resultado.Ok(new HistoricoTarifaDto(total, await DescribirAsync(tarifa.GrupoId, cambios, ct).ConfigureAwait(false)));
+    }
+
+    /// <summary>Los cambios registrados, con el nombre de lo que cambia y cuánto.</summary>
+    internal async Task<IReadOnlyList<CambioPrecioDto>> DescribirAsync(Guid grupoId, IReadOnlyList<CambioPrecioVenta> cambios, CancellationToken ct)
+    {
         var ids = cambios.Select(c => c.ProductoId).OfType<Guid>().Distinct().ToList();
         var articulos = (await _productos.PorVariosIdsAsync(ids, ct).ConfigureAwait(false)).ToDictionary(a => a.Id);
-        var familias = await FamiliasAsync(tarifa.GrupoId, ct).ConfigureAwait(false);
-        return Resultado.Ok(new HistoricoTarifaDto(total, cambios.Select(c =>
+        var familias = await FamiliasAsync(grupoId, ct).ConfigureAwait(false);
+        return cambios.Select(c =>
         {
             var articulo = c.ProductoId is { } p ? articulos.GetValueOrDefault(p) : null;
             var ambito = c.ProductoId is not null ? AmbitoPrecio.Articulo : c.FamiliaId is not null ? AmbitoPrecio.Familia : AmbitoPrecio.Todos;
+            var anterior = c.DescuentoAnterior is { } da ? new PrecioRegistradoDto(c.PrecioAnterior, c.VariacionAnterior ?? 0m, da, c.UnidadAnterior ?? "", c.PrecioPorAnterior ?? 1m) : null;
+            var nuevo = c.DescuentoNuevo is { } dn ? new PrecioRegistradoDto(c.PrecioNuevo, c.VariacionNueva ?? 0m, dn, c.UnidadNueva ?? "", c.PrecioPorNuevo ?? 1m) : null;
             return new CambioPrecioDto(c.RegistradoEn, c.Usuario, c.Proceso, c.Detalle, ambito, c.ProductoId, c.FamiliaId, Nombre(ambito, articulo?.Nombre, c.FamiliaId, familias), articulo?.Referencia, c.Desde, c.Hasta,
-                c.CantidadDesde,
-                c.DescuentoAnterior is { } da ? new PrecioRegistradoDto(c.PrecioAnterior, c.VariacionAnterior ?? 0m, da, c.UnidadAnterior ?? "", c.PrecioPorAnterior ?? 1m) : null,
-                c.DescuentoNuevo is { } dn ? new PrecioRegistradoDto(c.PrecioNuevo, c.VariacionNueva ?? 0m, dn, c.UnidadNueva ?? "", c.PrecioPorNuevo ?? 1m) : null);
-        }).ToList()));
+                c.CantidadDesde, anterior, nuevo, PrecioRegistradoDto.Cambio(anterior, nuevo, u => articulo?.FactorDe(u)), c.Sustituye);
+        }).ToList();
     }
 
     private async Task<PreciosEnTarifaDto> VistaAsync(Guid empresaId, Tarifa tarifa, LineaPrecioVenta linea, CancellationToken ct)

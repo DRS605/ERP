@@ -1084,7 +1084,8 @@ html.embebida body {
     font-weight: 400;
     color: var(--muted);
   }
-  .tabla-existencias td.num:empty {
+  .tabla-existencias td.num:empty,
+  .tabla-cambios tr > td[data-titulo]:empty {
     display: none;
   }
 }
@@ -2699,6 +2700,15 @@ button.enlace {
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.quitar-elegido {
+  float: right;
+  margin-left: 8px;
+  color: var(--muted);
+}
+.pie-cambios {
+  margin: 0;
+  padding: 12px 16px;
 }
 .tabla-riesgo td.origen-precio {
   min-width: 160px;

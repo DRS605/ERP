@@ -4,9 +4,11 @@ import { api } from "../lib/cliente";
 import { hoyIso } from "../lib/cartasPorte";
 import type { Familia } from "../lib/familias";
 import { cantidad, eurPrecio, fecha, fechaHora } from "../lib/format";
-import type { LecturaTarifa } from "../lib/preciosCompra";
+import { porcentaje, type LecturaTarifa } from "../lib/preciosCompra";
 import { enDivisa } from "../lib/proveedoresArticulo";
-import { AMBITOS, porUnidad, PROCESOS, textoPrecio, type CambioPrecio, type cuerpoPrecios, type LineaPrecios, type Partida, type Tarifa } from "../lib/tarifas";
+import { useIr } from "../lib/ruta";
+import { sesion } from "../lib/sesion";
+import { AMBITOS, porUnidad, precioEnPalabras, PROCESOS, textoPrecio, type CambioPrecio, type cuerpoPrecios, type LineaPrecios, type Partida, type Tarifa } from "../lib/tarifas";
 import { CalcularPreciosVenta } from "./CalcularPreciosVenta";
 import { DataTable, useTabla, type Columna } from "./DataTable";
 import { DialogoPrecios } from "./DialogoPrecios";
@@ -149,7 +151,8 @@ export function TablaPrecios({ tarifa, lineas, puedeEditar, poner, calcular, imp
 const POR_PAGINA = 200;
 
 /** Los cambios de precio de una tarifa o de unos precios especiales: cuándo, quién, lo que había y lo que quedó. */
-export function HistoricoPrecios({ tarifa, partida = "Ficha", exportarComo }: { tarifa: Pick<Tarifa, "id" | "divisa">; partida?: Partida; exportarComo: string }) {
+export function HistoricoPrecios({ tarifa, partida = "Ficha", exportarComo, informe }: { tarifa: Pick<Tarifa, "id" | "divisa">; partida?: Partida; exportarComo: string; /** De qué es en el informe de cambios: «tarifa=…». */ informe: string }) {
+  const ir = useIr();
   const [filtro, setFiltro] = useState({ desde: "", hasta: "" });
   const [limite, setLimite] = useState(POR_PAGINA);
   const [datos, setDatos] = useState<{ total: number; cambios: CambioPrecio[] } | null>(null);
@@ -165,7 +168,7 @@ export function HistoricoPrecios({ tarifa, partida = "Ficha", exportarComo }: { 
     return () => { vigente = false; };
   }, [tarifa.id, filtro, limite]);
 
-  const enPalabras = (p: CambioPrecio["anterior"]) => (p ? `${textoPrecio(p, tarifa.divisa, partida)}${p.unidad && p.precio !== null ? ` por ${porUnidad(p.unidad, p.precioPor)}` : ""}` : "");
+  const enPalabras = (p: CambioPrecio["anterior"]) => precioEnPalabras(p, tarifa.divisa, partida);
   const columnas: Columna<CambioPrecio>[] = [
     { clave: "cuando", titulo: "Cuándo", valor: (c) => c.registradoEn, render: (c) => fechaHora(c.registradoEn) },
     { clave: "usuario", titulo: "Quién", filtro: "opciones", valor: (c) => c.usuario ?? "", render: (c) => c.usuario ?? "" },
@@ -176,6 +179,7 @@ export function HistoricoPrecios({ tarifa, partida = "Ficha", exportarComo }: { 
     },
     { clave: "antes", titulo: "Antes", filtro: false, valor: (c) => enPalabras(c.anterior), render: (c) => enPalabras(c.anterior) || "No lo había" },
     { clave: "ahora", titulo: "Ahora", filtro: false, valor: (c) => enPalabras(c.nuevo), render: (c) => enPalabras(c.nuevo) || "Quitado" },
+    { clave: "variacion", titulo: "Variación", numerica: true, filtro: false, valor: (c) => c.variacion ?? 0, render: (c) => (c.variacion ? porcentaje(c.variacion) : "") },
     { clave: "proceso", titulo: "Cómo", filtro: "opciones", valor: (c) => PROCESOS[c.proceso], render: (c) => <>{PROCESOS[c.proceso]}{c.detalle && <span className="dato-menor">{c.detalle}</span>}</> },
   ];
 
@@ -184,6 +188,7 @@ export function HistoricoPrecios({ tarifa, partida = "Ficha", exportarComo }: { 
       <div className="acciones-lista acciones-pestana">
         <label className="fecha-filtro">Desde <input type="date" value={filtro.desde} onChange={(e) => setFiltro((f) => ({ ...f, desde: e.target.value }))} /></label>
         <label className="fecha-filtro">Hasta <input type="date" value={filtro.hasta} onChange={(e) => setFiltro((f) => ({ ...f, hasta: e.target.value }))} /></label>
+        {ir && sesion.tienePermiso("informe.leer") && <button type="button" className="btn small secondary" onClick={() => ir(`/cambios-precio?${informe}`)}>Informe de cambios</button>}
       </div>
       {error && <p className="ayuda-error" role="alert">{error}</p>}
       {!datos && !error && <p className="vacio-ficha">Cargando…</p>}

@@ -304,7 +304,7 @@ function Fila({ p, datos, conFin, onAbrir }: { p: PrecioLista; datos: ListaPreci
       <td className="num" data-titulo="IVA">{p.porcentajeIva.toLocaleString("es-ES")} %</td>
       {datos.comparar && (
         <td className="num" data-titulo={`Respecto al ${fecha(datos.comparar)}`}>
-          {p.variacion === null ? "—" : <span className={p.variacion > 0 ? "neg" : p.variacion < 0 ? "bien" : undefined}>{porcentaje(p.variacion)}</span>}
+          {p.variacion === null ? "—" : porcentaje(p.variacion)}
           {p.anterior !== null && p.variacion !== 0 && <span className="detalle-cliente">antes {enDivisa(p.anterior, datos.divisa)}</span>}
         </td>
       )}

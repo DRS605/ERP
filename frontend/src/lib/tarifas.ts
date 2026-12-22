@@ -96,10 +96,12 @@ export interface CambioPrecio {
   desde: string | null;
   hasta: string | null;
   cantidadDesde: number;
-  /** null: no lo había. */
+  /** El que se aplicaba hasta entonces. null: no había ninguno. */
   anterior: PrecioRegistrado | null;
   /** null: se quitó. */
   nuevo: PrecioRegistrado | null;
+  /** Lo que cambia, en %. null: no se puede comparar. */
+  variacion: number | null;
 }
 
 export interface ClienteDeTarifa {
@@ -332,6 +334,10 @@ export function textoPrecio(p: Pick<PrecioVenta, "precio" | "descuento" | "varia
   const base = p.precio !== null ? enDivisa(p.precio, divisa) : p.variacion === 0 ? partida : `${partida} ${p.variacion > 0 ? "+" : "−"}${enDivisa(Math.abs(p.variacion), divisa)}`;
   return [base, dto].filter(Boolean).join(" ");
 }
+
+/** Un precio del histórico con su unidad: «12,00 € −5 % por caja». Vacío si no lo hay. */
+export const precioEnPalabras = (p: PrecioRegistrado | null, divisa: string, partida: Partida = "Ficha") =>
+  p ? `${textoPrecio(p, divisa, partida)}${p.unidad && p.precio !== null ? ` por ${porUnidad(p.unidad, p.precioPor)}` : ""}` : "";
 
 /** Un precio con IVA, como se cobra: con 2 decimales, salvo que no llegue al euro. */
 export const precioConIva = (n: number | null) => (n === null ? "" : Math.abs(n) >= 1 ? eur(n) : eurPrecio(n));

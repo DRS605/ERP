@@ -44,6 +44,10 @@ internal static class FormatoPrecios
     public static decimal? Variacion(decimal? nuevo, decimal? viejo) =>
         nuevo is null || viejo is null or 0m ? null : Math.Round(((nuevo.Value / viejo.Value) - 1m) * 100m, 2, MidpointRounding.AwayFromZero);
 
+    /// <summary>El nombre de un artículo con lo que lo distingue de las demás variantes, si no lo lleva ya.</summary>
+    public static string ConVariante(ProductoDto a) =>
+        a.ProductoPadreId is null || a.Variante.Length == 0 || a.Nombre.Contains(a.Variante, StringComparison.OrdinalIgnoreCase) ? a.Nombre : $"{a.Nombre} · {a.Variante}";
+
     /// <summary>Para comparar y ordenar sin mayúsculas ni tildes.</summary>
     public static string Plano(string texto) => TextoPlano.SinAcentos(texto.Trim().ToLowerInvariant());
 

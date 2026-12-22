@@ -31,6 +31,19 @@ public sealed class HistoricoPrecio : RaizAgregadoGrupo<Guid>
 
     public DateTimeOffset RegistradoEn { get; private set; }
 
+    public Guid? UsuarioId { get; private set; }
+
+    /// <summary>Nombre de quien lo cambió, tal como era entonces. Null = un proceso automático.</summary>
+    public string? Usuario { get; private set; }
+
     public static HistoricoPrecio Registrar(Guid grupoId, Guid productoId, decimal precioVenta, decimal precioCompra, DateTimeOffset registradoEn) =>
         new(Guid.NewGuid(), grupoId, productoId, precioVenta, precioCompra, registradoEn);
+
+    /// <summary>Apunta quién hizo el cambio.</summary>
+    public void Firmar(AutorCambio autor)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        UsuarioId = autor.UsuarioId;
+        Usuario = autor.Nombre is { Length: > CambioPrecioVenta.LongitudMaximaUsuario } largo ? largo[..CambioPrecioVenta.LongitudMaximaUsuario] : autor.Nombre;
+    }
 }

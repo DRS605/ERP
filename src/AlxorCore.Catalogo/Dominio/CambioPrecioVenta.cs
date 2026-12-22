@@ -15,11 +15,21 @@ public sealed record FotoPrecios(string Unidad, decimal PrecioPor, IReadOnlyList
         ArgumentNullException.ThrowIfNull(linea);
         return new FotoPrecios(linea.Unidad, linea.PrecioPor, linea.Precios.Select(p => p.Datos).ToList());
     }
+
+    /// <summary>El precio que se aplicaba un día (null = el primero) desde una cantidad. Null = ninguno.</summary>
+    internal DatosPrecioVenta? PrecioPara(DateOnly? dia, decimal cantidad)
+    {
+        var d = dia ?? DateOnly.MinValue;
+        return Precios.Where(p => Inicio(p) <= d && (p.Hasta is null || p.Hasta >= d)).GroupBy(Inicio).MaxBy(g => g.Key)
+            ?.Where(p => p.CantidadDesde <= cantidad).MaxBy(p => p.CantidadDesde);
+    }
+
+    private static DateOnly Inicio(DatosPrecioVenta p) => p.Desde ?? DateOnly.MinValue;
 }
 
 /// <summary>
 /// Un precio de venta puesto, cambiado o quitado: cómo era, cómo queda, quién lo hizo y con qué proceso. Solo se añaden: es el
-/// histórico de la tarifa. Lo anterior a null = se puso; lo nuevo a null = se quitó.
+/// histórico de la tarifa. Lo anterior a null = no había ninguno; lo nuevo a null = se quitó.
 /// </summary>
 public sealed class CambioPrecioVenta : RaizAgregadoGrupo<Guid>
 {
@@ -31,7 +41,7 @@ public sealed class CambioPrecioVenta : RaizAgregadoGrupo<Guid>
     {
     }
 
-    private CambioPrecioVenta(LineaPrecioVenta linea, FotoPrecios antes, FotoPrecios ahora, DatosPrecioVenta? anterior, DatosPrecioVenta? nuevo, ProcesoPrecio proceso, AutorCambio autor, DateTimeOffset cuando, string? detalle)
+    private CambioPrecioVenta(LineaPrecioVenta linea, FotoPrecios antes, FotoPrecios ahora, DatosPrecioVenta? anterior, DatosPrecioVenta? nuevo, ProcesoPrecio proceso, AutorCambio autor, DateTimeOffset cuando, string? detalle, bool sustituye)
         : base(Guid.NewGuid(), linea.GrupoId)
     {
         var clave = nuevo ?? anterior!;
@@ -45,6 +55,7 @@ public sealed class CambioPrecioVenta : RaizAgregadoGrupo<Guid>
         {
             (PrecioAnterior, VariacionAnterior, DescuentoAnterior) = (anterior.Precio, anterior.Variacion, anterior.Descuento);
             (UnidadAnterior, PrecioPorAnterior) = (antes.Unidad, antes.PrecioPor);
+            Sustituye = sustituye;
         }
 
         if (nuevo is not null)
@@ -72,6 +83,12 @@ public sealed class CambioPrecioVenta : RaizAgregadoGrupo<Guid>
     public DateOnly? Hasta { get; private set; }
 
     public decimal CantidadDesde { get; private set; }
+
+    /// <summary>
+    /// El precio es nuevo y lo anterior es lo que se aplicaba hasta entonces a esa cantidad: el de la lista de antes o el de un tramo
+    /// menor. Si no, es ese mismo precio cambiado.
+    /// </summary>
+    public bool Sustituye { get; private set; }
 
     public decimal? PrecioAnterior { get; private set; }
 
@@ -120,7 +137,9 @@ public sealed class CambioPrecioVenta : RaizAgregadoGrupo<Guid>
         return claves
             .Select(c => (Anterior: Buscar(antes, c), Nuevo: Buscar(ahora, c)))
             .Where(c => c.Anterior != c.Nuevo || !mismaUnidad)
-            .Select(c => new CambioPrecioVenta(linea, antes, ahora, c.Anterior, c.Nuevo, proceso, autor, cuando, detalle))
+            .Select(c => c.Anterior is null && c.Nuevo is { } puesto && antes.PrecioPara(puesto.Desde, mismaUnidad ? puesto.CantidadDesde : 0m) is { } habia
+                ? new CambioPrecioVenta(linea, antes, ahora, habia, puesto, proceso, autor, cuando, detalle, true)
+                : new CambioPrecioVenta(linea, antes, ahora, c.Anterior, c.Nuevo, proceso, autor, cuando, detalle, false))
             .ToList();
     }
 

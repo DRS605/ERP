@@ -66,6 +66,7 @@ import { Agro } from "./pages/Agro";
 import { Informes } from "./pages/Informes";
 import { PreciosCompra } from "./pages/PreciosCompra";
 import { PreciosVenta } from "./pages/PreciosVenta";
+import { CambiosPrecio } from "./pages/CambiosPrecio";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 
@@ -115,6 +116,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/pedidos-compra", element: <PedidosCompra /> },
   { path: "/precios-compra", element: <PreciosCompra /> },
   { path: "/precios-venta", element: <PreciosVenta /> },
+  { path: "/cambios-precio", element: <CambiosPrecio /> },
   { path: "/solicitudes-compra", element: <SolicitudesCompra /> },
   { path: "/aprovisionamiento", element: <Aprovisionamiento /> },
   { path: "/proyectos", element: <Proyectos /> },

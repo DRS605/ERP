@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/cliente";
+import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
@@ -57,6 +58,7 @@ const lista = <T,>(ruta: string) => api.get<T[]>(ruta).then((r) => (Array.isArra
 export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, onCambio, onAbrirArticulo, onDuplicar, pestana }: Props) {
   const [editando, setEditando] = useState<Articulo | null>(articulo);
   const [form, setForm] = useState<FormularioArticulo>(() => (articulo ? formularioDe(articulo) : copiaDe ? formularioCopia(copiaDe) : formularioVacio()));
+  const ir = useIr();
   const [siguienteCodigo, setSiguienteCodigo] = useState("");
   const [familias, setFamilias] = useState<FamiliaArticulo[]>([]);
   const { impuestos, general } = useImpuestos();
@@ -418,7 +420,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
           ) : (
             <table className="tabla-ficha" aria-label="Histórico de precios">
               <thead>
-                <tr><th>Fecha</th><th className="num">Venta</th><th className="num">Compra</th><th className="num">Margen</th></tr>
+                <tr><th>Fecha</th><th className="num">Venta</th><th className="num">Compra</th><th className="num">Margen</th><th>Quién</th></tr>
               </thead>
               <tbody>
                 {historico.map((h) => (
@@ -427,10 +429,14 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                     <td className="num">{eurPrecio(h.precioVenta)}</td>
                     <td className="num">{eurPrecio(h.precioCompra)}</td>
                     <td className="num">{(() => { const m = margen(h.precioVenta, h.precioCompra); return m === null ? "—" : `${m.toLocaleString("es-ES")} %`; })()}</td>
+                    <td>{h.usuario ?? ""}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          )}
+          {ir && editando && sesion.tienePermiso("informe.leer") && (
+            <div className="pie-lista"><button type="button" className="btn small secondary" onClick={() => ir(`/cambios-precio?articulo=${editando.id}`)}>Cambios en las tarifas y los clientes</button></div>
           )}
         </>
       ),

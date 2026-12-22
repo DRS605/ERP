@@ -37,6 +37,9 @@ public interface IRepositorioTarifas
     /// <summary>Todas las del grupo, sin los precios especiales de clientes y de tipos de cliente.</summary>
     Task<IReadOnlyList<Tarifa>> ListarAsync(CancellationToken ct = default);
 
+    /// <summary>Todas las que ve la empresa, también los precios especiales, solo para leerlas.</summary>
+    Task<IReadOnlyList<Tarifa>> TodasAsync(CancellationToken ct = default);
+
     /// <summary>Los precios especiales de un cliente y los de un tipo de cliente que ve la empresa.</summary>
     Task<IReadOnlyList<Tarifa>> EspecialesAsync(Guid? clienteId, Guid? tipoClienteId, CancellationToken ct = default);
 
@@ -80,12 +83,16 @@ public interface IRepositorioTarifas
 
     void Registrar(IEnumerable<CambioPrecioVenta> cambios);
 
-    /// <summary>Los cambios de precio de una tarifa, del último al primero, y cuántos hay en total.</summary>
-    Task<(IReadOnlyList<CambioPrecioVenta> Cambios, int Total)> HistoricoAsync(Guid tarifaId, FiltroHistoricoTarifa filtro, CancellationToken ct = default);
+    /// <summary>Los cambios de precio de esas tarifas, del último al primero, y cuántos hay en total.</summary>
+    Task<(IReadOnlyList<CambioPrecioVenta> Cambios, int Total)> HistoricoAsync(IReadOnlyCollection<Guid> tarifaIds, FiltroHistoricoTarifa filtro, CancellationToken ct = default);
 }
 
 /// <summary>Qué cambios de precio se piden. Las fechas son las del cambio.</summary>
-public sealed record FiltroHistoricoTarifa(Guid? ProductoId = null, Guid? FamiliaId = null, DateOnly? Desde = null, DateOnly? Hasta = null, int Limite = 200);
+public sealed record FiltroHistoricoTarifa(Guid? ProductoId = null, Guid? FamiliaId = null, DateOnly? Desde = null, DateOnly? Hasta = null, int Limite = 200)
+{
+    /// <summary>Más cambios no se leen de una vez.</summary>
+    public const int LimiteMaximo = 10_000;
+}
 
 /// <summary>Las tarifas de venta del grupo: alta, cambios, copia y eliminación.</summary>
 public sealed class MaestroTarifas

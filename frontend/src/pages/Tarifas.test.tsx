@@ -242,6 +242,8 @@ describe("ficha de tarifa", () => {
     expect(within(fila).getByText("Coste medio con un margen del 40 %")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2026-02-01" } });
     await waitFor(() => expect(get).toHaveBeenCalledWith("/tarifas/t1/historico?limite=200&desde=2026-02-01"));
+    expect(screen.getByRole("columnheader", { name: /Variación/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Informe de cambios" })).toBeTruthy();
   });
 
   it("se pone a varios clientes a la vez, a los que se ven con un filtro", async () => {

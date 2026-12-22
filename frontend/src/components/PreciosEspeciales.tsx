@@ -112,7 +112,7 @@ export function PreciosEspeciales({ dueno, onContar }: Props) {
       {dialogo === "consultar" && dueno.clienteId && <ConsultarPrecio clienteId={dueno.clienteId} nombre={datos.nombre} onCerrar={() => setDialogo(null)} />}
       {dialogo === "historico" && hoja && (
         <Modal titulo={`Cambios en los precios especiales de ${datos.nombre}`} ancho={1060} onCerrar={() => setDialogo(null)}>
-          <HistoricoPrecios tarifa={hoja} partida="Tarifa" exportarComo={`historico-precios-${datos.nombre}`} />
+          <HistoricoPrecios tarifa={hoja} partida="Tarifa" exportarComo={`historico-precios-${datos.nombre}`} informe={dueno.clienteId ? `cliente=${dueno.clienteId}` : `tipoCliente=${dueno.tipoClienteId}`} />
         </Modal>
       )}
     </>

@@ -60,6 +60,7 @@ export const AREAS: Area[] = [
           e("/listado-terceros?clase=Clientes", "Listado de clientes"),
           e("/riesgo-clientes", "Riesgo de clientes"),
           e("/precios-venta", "Precios de venta"),
+          e("/cambios-precio", "Cambios de precio"),
           e("/comisiones", "Comisiones"),
           e("/objetivos-venta", "Objetivos de venta"),
         ],

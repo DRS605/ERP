@@ -13,6 +13,9 @@ namespace AlxorCore.Documentos.Infraestructura;
 /// </summary>
 internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
 {
+    // Una fila de varias líneas que no cabe al pie de la página pasa entera a la siguiente. Las que ocupan más que esto se parten.
+    private const float AltoFila = 60f;
+
     public byte[] Generar(InformePdf datos, EmpresaDto emisor)
     {
         ArgumentNullException.ThrowIfNull(datos);
@@ -90,7 +93,7 @@ internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
                             for (var i = 0; i < columnas.Count; i++)
                             {
                                 var valor = i < r.Count ? (r[i] ?? string.Empty) : string.Empty;
-                                var celda = tabla.Cell().BorderTop(1).BorderColor(color).PaddingVertical(2.5f).PaddingHorizontal(2);
+                                var celda = tabla.Cell().EnsureSpace(AltoFila).BorderTop(1).BorderColor(color).PaddingVertical(2.5f).PaddingHorizontal(2);
                                 (columnas[i].Numerica ? celda.AlignRight() : celda.AlignLeft()).Text(valor).SemiBold();
                             }
 
@@ -101,7 +104,7 @@ internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
                         for (var i = 0; i < columnas.Count; i++)
                         {
                             var valor = i < r.Count ? (r[i] ?? string.Empty) : string.Empty;
-                            var celda = tabla.Cell().Background(fondo).PaddingVertical(2.5f).PaddingHorizontal(2);
+                            var celda = tabla.Cell().EnsureSpace(AltoFila).Background(fondo).PaddingVertical(2.5f).PaddingHorizontal(2);
                             (columnas[i].Numerica ? celda.AlignRight() : celda.AlignLeft()).Text(valor);
                         }
                     }
@@ -111,7 +114,7 @@ internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
                         for (var i = 0; i < columnas.Count; i++)
                         {
                             var valor = i < totales.Count ? (totales[i] ?? string.Empty) : string.Empty;
-                            var celda = tabla.Cell().BorderTop(1.3f).BorderColor(color).PaddingVertical(3).PaddingHorizontal(2);
+                            var celda = tabla.Cell().EnsureSpace(AltoFila).BorderTop(1.3f).BorderColor(color).PaddingVertical(3).PaddingHorizontal(2);
                             (columnas[i].Numerica ? celda.AlignRight() : celda.AlignLeft()).Text(valor).Bold();
                         }
                     }

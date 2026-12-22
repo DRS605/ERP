@@ -116,10 +116,13 @@ public sealed record MovimientoStockDto(DateTimeOffset Fecha, string Tipo, decim
 }
 
 /// <summary>Fila del histórico de precios de un producto.</summary>
-public sealed record HistoricoPrecioDto(DateTimeOffset RegistradoEn, decimal PrecioVenta, decimal PrecioCompra)
+public sealed record HistoricoPrecioDto(DateTimeOffset RegistradoEn, decimal PrecioVenta, decimal PrecioCompra, string? Usuario = null)
 {
-    public static HistoricoPrecioDto Desde(HistoricoPrecio h) => new(h.RegistradoEn, h.PrecioVenta, h.PrecioCompra);
+    public static HistoricoPrecioDto Desde(HistoricoPrecio h) => new(h.RegistradoEn, h.PrecioVenta, h.PrecioCompra, h.Usuario);
 }
+
+/// <summary>Un cambio del precio de venta de la ficha de un artículo.</summary>
+public sealed record CambioDeFicha(Guid ProductoId, decimal Anterior, decimal Nuevo, DateTimeOffset RegistradoEn, string? Usuario);
 
 /// <summary>
 /// Un tipo de IVA (o IGIC) que se puede elegir en la empresa. <paramref name="Porcentaje"/> es el que se repercute: 0 en los
@@ -253,6 +256,9 @@ public interface IRepositorioHistoricoPrecios
 public interface IConsultaHistoricoPrecios
 {
     Task<IReadOnlyList<HistoricoPrecioDto>> ListarPorProductoAsync(Guid productoId, CancellationToken ct = default);
+
+    /// <summary>Los artículos a los que se les cambió el precio de venta de la ficha entre dos días. El que se pone al darlos de alta no es un cambio.</summary>
+    Task<IReadOnlyList<CambioDeFicha>> CambiosDeVentaAsync(Guid grupoId, DateOnly desde, DateOnly hasta, Guid? productoId, int maximo, CancellationToken ct = default);
 }
 
 /// <summary>

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using FluentAssertions;
+using UglyToad.PdfPig;
 using Xunit;
 
 namespace AlxorCore.IntegrationTests;
@@ -130,5 +131,25 @@ public sealed class InformePdfEndpointsTests : IClassFixture<FabricaApiPruebas>
         var respuesta = await cliente.PostAsJsonAsync("/informes/pdf/email", peticion);
 
         respuesta.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Una_fila_de_varias_lineas_no_se_parte_entre_dos_paginas(int sueltas)
+    {
+        var cliente = await ClienteConEmpresaAsync();
+        var filas = Enumerable.Range(0, sueltas).Select(i => new[] { $"S{i}", "" }).Concat(Enumerable.Range(0, 40).Select(i => new[] { $"A{i}\nB{i}\nC{i}", $"{i}" })).ToArray();
+        var respuesta = await cliente.PostAsJsonAsync("/informes/pdf", new InformePdfPeticion("PRUEBA", null, [new ColumnaPeticion("Texto", false), new ColumnaPeticion("Número", true)], filas, null));
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var pdf = PdfDocument.Open(await respuesta.Content.ReadAsByteArrayAsync());
+        pdf.NumberOfPages.Should().BeGreaterThan(2);
+        var paginas = pdf.GetPages().Select(p => p.GetWords().Select(w => w.Text).ToHashSet()).ToList();
+        for (var i = 0; i < 40; i++)
+        {
+            paginas.Should().ContainSingle(p => p.Contains($"A{i}")).Which.Should().Contain([$"B{i}", $"C{i}"]);
+        }
     }
 }

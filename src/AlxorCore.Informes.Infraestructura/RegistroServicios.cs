@@ -43,6 +43,7 @@ public static class RegistroServicios
         servicios.AddScoped<ConsultarListadoTerceros>();
         servicios.AddScoped<ConsultarPreciosCompra>();
         servicios.AddScoped<ConsultarPreciosVenta>();
+        servicios.AddScoped<ConsultarCambiosPrecio>();
 
         return servicios;
     }

@@ -214,7 +214,7 @@ export function FichaTarifa({ tarifa, onCerrar, onGuardado, onCreada, onCambio, 
             ),
           },
           { id: "clientes", titulo: `Clientes${cuantos(clientes?.length)}`, contenido: <ClientesDeTarifa tarifa={editando} clientes={clientes} error={errorClientes} onAbrir={onAbrirCliente} onCambio={() => { cargarClientes(); onCambio(); }} /> },
-          { id: "historico", titulo: "Histórico", contenido: <HistoricoPrecios key={versiones} tarifa={editando} exportarComo={`historico-tarifa-${editando.codigo ?? editando.nombre}`} /> },
+          { id: "historico", titulo: "Histórico", contenido: <HistoricoPrecios key={versiones} tarifa={editando} exportarComo={`historico-tarifa-${editando.codigo ?? editando.nombre}`} informe={`tarifa=${editando.id}`} /> },
         ]
       : []),
   ];

@@ -93,6 +93,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("registrado_en");
 
+                    b.Property<bool>("Sustituye")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sustituye");
+
                     b.Property<Guid>("TarifaId")
                         .HasColumnType("uuid")
                         .HasColumnName("tarifa_id");
@@ -538,7 +542,19 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("registrado_en");
 
+                    b.Property<string>("Usuario")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("usuario");
+
+                    b.Property<Guid?>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("GrupoId", "RegistradoEn")
+                        .HasDatabaseName("ix_historico_precio_fecha");
 
                     b.HasIndex("GrupoId", "ProductoId", "RegistradoEn")
                         .HasDatabaseName("ix_historico_precio_producto");

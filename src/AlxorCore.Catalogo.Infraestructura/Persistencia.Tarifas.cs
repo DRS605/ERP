@@ -1,5 +1,6 @@
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
+using AlxorCore.Nucleo.Tiempo;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -98,6 +99,7 @@ internal sealed class ConfiguracionCambioPrecioVenta : IEntityTypeConfiguration<
         builder.Property(c => c.Desde).HasColumnName("desde");
         builder.Property(c => c.Hasta).HasColumnName("hasta");
         builder.Property(c => c.CantidadDesde).HasColumnName("cantidad_desde").HasColumnType("numeric(14,3)").IsRequired();
+        builder.Property(c => c.Sustituye).HasColumnName("sustituye").IsRequired();
         builder.Property(c => c.PrecioAnterior).HasColumnName("precio_anterior").HasColumnType("numeric(14,4)");
         builder.Property(c => c.VariacionAnterior).HasColumnName("variacion_anterior").HasColumnType("numeric(14,4)");
         builder.Property(c => c.DescuentoAnterior).HasColumnName("descuento_anterior").HasColumnType("numeric(5,2)");
@@ -133,6 +135,8 @@ internal sealed class RepositorioTarifas : IRepositorioTarifas
 
     public async Task<IReadOnlyList<Tarifa>> ListarAsync(CancellationToken ct = default) =>
         await _contexto.Tarifas.Where(t => t.ClienteId == null && t.TipoClienteId == null).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Tarifa>> TodasAsync(CancellationToken ct = default) => await _contexto.Tarifas.AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<Tarifa>> EspecialesAsync(Guid? clienteId, Guid? tipoClienteId, CancellationToken ct = default) =>
         await _contexto.Tarifas.Where(t => (clienteId != null && t.ClienteId == clienteId) || (tipoClienteId != null && t.TipoClienteId == tipoClienteId)).ToListAsync(ct).ConfigureAwait(false);
@@ -180,26 +184,26 @@ internal sealed class RepositorioTarifas : IRepositorioTarifas
 
     public void Registrar(IEnumerable<CambioPrecioVenta> cambios) => _contexto.CambiosPrecioVenta.AddRange(cambios);
 
-    public async Task<(IReadOnlyList<CambioPrecioVenta> Cambios, int Total)> HistoricoAsync(Guid tarifaId, FiltroHistoricoTarifa filtro, CancellationToken ct = default)
+    public async Task<(IReadOnlyList<CambioPrecioVenta> Cambios, int Total)> HistoricoAsync(IReadOnlyCollection<Guid> tarifaIds, FiltroHistoricoTarifa filtro, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);
-        var consulta = _contexto.CambiosPrecioVenta.AsNoTracking().Where(c => c.TarifaId == tarifaId
+        var consulta = _contexto.CambiosPrecioVenta.AsNoTracking().Where(c => tarifaIds.Contains(c.TarifaId)
             && (filtro.ProductoId == null || c.ProductoId == filtro.ProductoId) && (filtro.FamiliaId == null || c.FamiliaId == filtro.FamiliaId));
         if (filtro.Desde is { } desde)
         {
-            var inicio = new DateTimeOffset(desde.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            var inicio = HoraPeninsular.Inicio(desde);
             consulta = consulta.Where(c => c.RegistradoEn >= inicio);
         }
 
         if (filtro.Hasta is { } hasta)
         {
-            var fin = new DateTimeOffset(hasta.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            var fin = HoraPeninsular.Fin(hasta);
             consulta = consulta.Where(c => c.RegistradoEn < fin);
         }
 
         var total = await consulta.CountAsync(ct).ConfigureAwait(false);
         var cambios = await consulta.OrderByDescending(c => c.RegistradoEn).ThenByDescending(c => c.Desde).ThenBy(c => c.CantidadDesde).ThenBy(c => c.Id)
-            .Take(Math.Clamp(filtro.Limite, 1, 5000)).ToListAsync(ct).ConfigureAwait(false);
+            .Take(Math.Clamp(filtro.Limite, 1, FiltroHistoricoTarifa.LimiteMaximo)).ToListAsync(ct).ConfigureAwait(false);
         return (cambios, total);
     }
 }

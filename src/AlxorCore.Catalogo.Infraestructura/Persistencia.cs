@@ -2,6 +2,7 @@ using System.Globalization;
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Consultas;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Tiempo;
@@ -295,7 +296,10 @@ internal sealed class ConfiguracionHistoricoPrecio : IEntityTypeConfiguration<Hi
         builder.Property(h => h.PrecioVenta).HasColumnName("precio_venta").HasColumnType("numeric(14,4)").IsRequired();
         builder.Property(h => h.PrecioCompra).HasColumnName("precio_compra").HasColumnType("numeric(14,4)").IsRequired();
         builder.Property(h => h.RegistradoEn).HasColumnName("registrado_en").IsRequired();
+        builder.Property(h => h.UsuarioId).HasColumnName("usuario_id");
+        builder.Property(h => h.Usuario).HasColumnName("usuario").HasMaxLength(CambioPrecioVenta.LongitudMaximaUsuario);
 
+        builder.HasIndex(h => new { h.GrupoId, h.RegistradoEn }).HasDatabaseName("ix_historico_precio_fecha");
         builder.HasIndex(h => new { h.GrupoId, h.ProductoId, h.RegistradoEn }).HasDatabaseName("ix_historico_precio_producto");
         builder.Ignore(h => h.EventosDominio);
     }
@@ -536,9 +540,22 @@ internal sealed class RepositorioHistoricoPrecios : IRepositorioHistoricoPrecios
 {
     private readonly CatalogoDbContext _contexto;
 
-    public RepositorioHistoricoPrecios(CatalogoDbContext contexto) => _contexto = contexto;
+    private readonly IContextoEmpresa _quien;
+    private readonly IPermisosUsuario _usuario;
 
-    public void Agregar(HistoricoPrecio historico) => _contexto.HistoricoPrecios.Add(historico);
+    public RepositorioHistoricoPrecios(CatalogoDbContext contexto, IContextoEmpresa quien, IPermisosUsuario usuario)
+    {
+        _contexto = contexto;
+        _quien = quien;
+        _usuario = usuario;
+    }
+
+    public void Agregar(HistoricoPrecio historico)
+    {
+        ArgumentNullException.ThrowIfNull(historico);
+        historico.Firmar(new AutorCambio(_quien.UsuarioId, _usuario.NombreUsuario));
+        _contexto.HistoricoPrecios.Add(historico);
+    }
 
     public async Task EliminarDeProductoAsync(Guid productoId, CancellationToken ct = default)
     {
@@ -553,6 +570,26 @@ internal sealed class RepositorioHistoricoPrecios : IRepositorioHistoricoPrecios
             .OrderByDescending(h => h.RegistradoEn)
             .ToListAsync(ct).ConfigureAwait(false);
         return filas.Select(HistoricoPrecioDto.Desde).ToList();
+    }
+
+    public async Task<IReadOnlyList<CambioDeFicha>> CambiosDeVentaAsync(Guid grupoId, DateOnly desde, DateOnly hasta, Guid? productoId, int maximo, CancellationToken ct = default)
+    {
+        var (inicio, fin) = (HoraPeninsular.Inicio(desde), HoraPeninsular.Fin(hasta));
+        return await _contexto.HistoricoPrecios.AsNoTracking()
+            .Where(h => h.GrupoId == grupoId && h.RegistradoEn >= inicio && h.RegistradoEn < fin && (productoId == null || h.ProductoId == productoId))
+            .Select(h => new
+            {
+                h.ProductoId,
+                h.PrecioVenta,
+                h.RegistradoEn,
+                h.Usuario,
+                Anterior = _contexto.HistoricoPrecios.Where(a => a.GrupoId == grupoId && a.ProductoId == h.ProductoId && a.RegistradoEn < h.RegistradoEn)
+                    .OrderByDescending(a => a.RegistradoEn).Select(a => (decimal?)a.PrecioVenta).FirstOrDefault(),
+            })
+            .Where(x => x.Anterior != null && x.Anterior != x.PrecioVenta)
+            .OrderByDescending(x => x.RegistradoEn).Take(maximo)
+            .Select(x => new CambioDeFicha(x.ProductoId, x.Anterior!.Value, x.PrecioVenta, x.RegistradoEn, x.Usuario))
+            .ToListAsync(ct).ConfigureAwait(false);
     }
 }
 

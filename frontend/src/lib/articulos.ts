@@ -133,6 +133,7 @@ export interface HistoricoPrecio {
   registradoEn: string;
   precioVenta: number;
   precioCompra: number;
+  usuario?: string | null;
 }
 
 export interface MovimientoStock {

@@ -287,12 +287,10 @@ public sealed class ConsultarPreciosVenta
             anterior = antes.Por(por * factor, iva, lista.TasaAntes.Value).Neto;
         }
 
-        return new PrecioVentaListaDto(a.Id, a.Referencia, a.Variante.Length == 0 || a.ProductoPadreId is null ? a.Nombre : ConVariante(a), 0, a.CodigoBarras, a.FamiliaId,
+        return new PrecioVentaListaDto(a.Id, a.Referencia, ConVariante(a), 0, a.CodigoBarras, a.FamiliaId,
             a.FamiliaId is { } fam ? rutas.GetValueOrDefault(fam) ?? a.Familia : null, a.PorcentajeIva, unidad, por, tramos, tramos.Select(t => t.Hasta).Min(), anterior,
             Variacion(tramos.Count == 0 ? null : tramos[0].Neto, anterior), falta);
     }
-
-    private static string ConVariante(ProductoDto a) => a.Nombre.Contains(a.Variante, StringComparison.OrdinalIgnoreCase) ? a.Nombre : $"{a.Nombre} · {a.Variante}";
 
     private static bool Iguales(PrecioVentaListaDto a, PrecioVentaListaDto b) =>
         a.Unidad == b.Unidad && a.PrecioPor == b.PrecioPor && a.PorcentajeIva == b.PorcentajeIva && a.FamiliaId == b.FamiliaId && a.FaltaCambio == b.FaltaCambio && a.Anterior == b.Anterior

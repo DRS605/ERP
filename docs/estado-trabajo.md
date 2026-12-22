@@ -1664,7 +1664,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   cada artículo un día, con sus cantidades, su descuento, sus ofertas y de dónde sale, con IVA o sin él, y comparado con otro día. PDF para el
   cliente (con sus descuentos o solo con el precio final), envío por correo y CSV que se vuelve a leer. Los informes de precios de compra y
   de venta comparten formato. Ver `docs/modulos/tarifas.md`.
-- Siguiente: A6c2b informe de cambios de precio · A7 logística, lotes y almacén · A8 informes y procesos masivos.
+- **A6c2b Cambios de precio** ✅ — pantalla Ventas → Cambios de precio, también desde el histórico de la tarifa, del cliente y del tipo, y desde la
+  ficha del artículo: lo que ha cambiado entre dos días en todas las tarifas, los precios especiales y las fichas, con el precio al que sustituye,
+  cuánto cambia, quién y cómo. Impreso y CSV. El histórico de la ficha ya dice quién cambió el precio. De paso: en los informes impresos las filas
+  de varias líneas no se parten entre dos páginas. Migración `SustituyeYUsuarioEnPrecios`. Ver `docs/modulos/tarifas.md`. **Con esto queda cerrado
+  A6.**
+- Pendiente general: el programa calcula «hoy» en UTC; entre medianoche y la 1:00 (las 2:00 en verano) da el día anterior, también al fechar documentos.
+- Siguiente: A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 
