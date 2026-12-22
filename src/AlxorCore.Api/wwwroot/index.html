@@ -729,7 +729,7 @@
       { t:"grupo", k:"equipo", l:"Equipo y proyectos", cerrado:false, items:[["personal","Personal",3],["proyectos","Proyectos",3]] },
       { t:"grupo", k:"maestros", l:"Datos maestros", cerrado:false, items:[
         { s:"Terceros", items:[["sujetos","Sujetos",1],["clientes","Clientes",1],["proveedores","Proveedores",1],["cfg_agricultores","Agricultores / Socios",1],["cfg_zonas_reparto","Zonas / rutas de reparto",1],["cfg_transportistas","Transportistas",1],["cfg_tipos_tercero","Tipos de cliente/proveedor",1],["cfg_comerciales","Comerciales / Agentes",1]] },
-        { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_marcas","Marcas",1],["cfg_fabricantes","Fabricantes",1],["cfg_unidades","Unidades de medida",1],["cfg_iva","Tipos de IVA",1],["cfg_caracteristicas","Características",1],["cfg_actividades","Actividades de negocio",1]] },
+        { s:"Catálogo", items:[["productos","Artículos",1],["familias","Familias",1],["cfg_marcas","Marcas",1],["cfg_fabricantes","Fabricantes",1],["cfg_mercancias","Códigos de mercancía",1],["cfg_unidades","Unidades de medida",1],["cfg_iva","Tipos de IVA",1],["cfg_caracteristicas","Características",1],["cfg_actividades","Actividades de negocio",1]] },
         { s:"Empresa", items:[["cfg_datos","Datos de empresa",1],["cfg_series","Series y numeración",1],["cfg_plantilla","Plantilla de documentos",1],["cfg_antifraude","Sistema de facturación (VERI*FACTU)",1],["cfg_cobro","Datos de cobro (SEPA)",2]] },
         { s:"Condiciones comerciales", items:[["cfg_tarifas","Tarifas de venta",1],["cfg_formas","Formas de pago",1],["cfg_entidades_bancarias","Entidades bancarias",1],["cfg_riesgo","Control de riesgo",1],["cfg_cargos_defecto","Cargos/abonos por defecto",1],["cfg_centros","Centros de coste",2],["cfg_valoracion","Método de valoración",2],["cfg_saldos","Saldos iniciales",2]] },
       ] },
@@ -5890,6 +5890,7 @@
       cfg_caracteristicas:{t:"Características",f:panelCaracteristicasHtml},
       cfg_marcas:{t:"Marcas",f:panelMarcasHtml},
       cfg_fabricantes:{t:"Fabricantes",f:panelFabricantesHtml},
+      cfg_mercancias:{t:"Códigos de mercancía",f:panelMercanciasHtml},
       cfg_unidades:{t:"Unidades de medida",f:panelUnidadesHtml},
       cfg_usuarios:{t:"Usuarios",f:panelUsuariosHtml},
       cfg_roles:{t:"Roles y permisos",f:panelRolesHtml},
@@ -6653,6 +6654,16 @@
       return panel("Fabricantes",lista.length?`<table class="lista-limpia"><thead><tr><th>Fabricante</th><th>Marcas</th><th>Población</th><th>País</th><th>Datos que faltan</th><th class="num">Artículos</th><th></th></tr></thead><tbody>${filas}</tbody></table>`:'<p class="muted">No hay fabricantes.</p>',`<button class="btn small" onclick="modalFabricante()">+ Nuevo fabricante</button>`);
     }
     function modalFabricante(id){ abrirFichaReact("fabricante", id||null); }
+    // Códigos de mercancía que se usan. La nomenclatura entera, su importación y los artículos incompletos están en la pantalla de React.
+    async function panelMercanciasHtml(){
+      const r=await api("/codigos-mercancia?soloEnUso=true").catch(()=>null);
+      const lista=(r&&r.codigos)||[];
+      const conEspacios=c=>c.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})?$/,(_,a,b,c2,d)=>[a,b,c2,d].filter(Boolean).join(" "));
+      const filas=lista.map(m=>`<tr style="cursor:pointer" onclick="modalMercancia('${m.id}')"><td class="mono" style="white-space:nowrap"><strong>${conEspacios(cpEscapar(m.codigo))}</strong>${m.caducado?' <span class="pill neg">Caducado</span>':''}</td><td>${cpEscapar(m.descripcion||"—")}</td><td>${cpEscapar(m.unidadSuplementaria||"—")}</td><td class="num">${m.familias||"—"}</td><td class="num">${m.articulos||"—"}</td>
+          <td class="right"><button class="btn small ghost" onclick="event.stopPropagation();modalMercancia('${m.id}')">Abrir</button></td></tr>`).join("");
+      return panel("Códigos de mercancía",lista.length?`<table class="lista-limpia"><thead><tr><th>Código</th><th>Descripción</th><th>Unidad suplementaria</th><th class="num">Familias</th><th class="num">Artículos</th><th></th></tr></thead><tbody>${filas}</tbody></table>`:'<p class="muted">Ningún artículo ni ninguna familia lleva código de mercancía.</p>',`<button class="btn small" onclick="modalMercancia()">+ Nuevo código</button>`);
+    }
+    function modalMercancia(id){ abrirFichaReact("mercancia", id||null); }
     async function panelPersonalizacionHtml(){
       _cpEntidades=await api("/personalizacion/entidades").catch(()=>[]);
       const campos=await api("/personalizacion/campos").catch(()=>[]);
@@ -6950,7 +6961,7 @@
       catch(e){ toast("No se puede abrir la ficha: el navegador no deja guardar la sesión.","err"); return; }
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
-      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":entidad==="marca"?"Ficha de la marca":entidad==="fabricante"?"Ficha del fabricante":entidad==="familia"?"Ficha de la familia":entidad==="tarifa"?"Ficha de la tarifa de venta":entidad==="caracteristica"?"Ficha de la característica":"Ficha del proveedor";
+      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":entidad==="marca"?"Ficha de la marca":entidad==="fabricante"?"Ficha del fabricante":entidad==="mercancia"?"Ficha del código de mercancía":entidad==="familia"?"Ficha de la familia":entidad==="tarifa"?"Ficha de la tarifa de venta":entidad==="caracteristica"?"Ficha de la característica":"Ficha del proveedor";
       const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"", opc.copia?"copia="+encodeURIComponent(opc.copia):"", opc.padre?"padre="+encodeURIComponent(opc.padre):"",
         opc.desde&&opc.hasta?"desde="+encodeURIComponent(opc.desde)+"&hasta="+encodeURIComponent(opc.hasta):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
@@ -6974,7 +6985,7 @@
       window.removeEventListener("message", f.oir);
       f.fr.remove();
       try{ if(f.previa===null) localStorage.removeItem(SESION_REACT); else localStorage.setItem(SESION_REACT, f.previa); }catch(e){}
-      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else if(f.entidad==="unidad-medida"){ if(vista==="cfg_unidades") vCfg("cfg_unidades"); } else if(f.entidad==="marca"){ if(vista==="cfg_marcas") vCfg("cfg_marcas"); } else if(f.entidad==="fabricante"){ if(vista==="cfg_fabricantes") vCfg("cfg_fabricantes"); } else if(f.entidad==="familia"){ if(vista==="familias") vFamilias(); } else if(f.entidad==="tarifa"){ if(vista==="cfg_tarifas") vCfg("cfg_tarifas"); } else if(f.entidad==="caracteristica"){ if(vista==="cfg_caracteristicas") vCfg("cfg_caracteristicas"); } else if(f.entidad==="articulo"){ if(vista==="productos" && _lsCfg.productos && document.getElementById("lsRes")) lsCargar("productos", _lsCfg.productos.pagina||1); } else refrescarTerceros(f.entidad); }
+      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else if(f.entidad==="unidad-medida"){ if(vista==="cfg_unidades") vCfg("cfg_unidades"); } else if(f.entidad==="marca"){ if(vista==="cfg_marcas") vCfg("cfg_marcas"); } else if(f.entidad==="fabricante"){ if(vista==="cfg_fabricantes") vCfg("cfg_fabricantes"); } else if(f.entidad==="mercancia"){ if(vista==="cfg_mercancias") vCfg("cfg_mercancias"); } else if(f.entidad==="familia"){ if(vista==="familias") vFamilias(); } else if(f.entidad==="tarifa"){ if(vista==="cfg_tarifas") vCfg("cfg_tarifas"); } else if(f.entidad==="caracteristica"){ if(vista==="cfg_caracteristicas") vCfg("cfg_caracteristicas"); } else if(f.entidad==="articulo"){ if(vista==="productos" && _lsCfg.productos && document.getElementById("lsRes")) lsCargar("productos", _lsCfg.productos.pagina||1); } else refrescarTerceros(f.entidad); }
     }
     // Vuelve a pedir la lista de clientes o proveedores (con sus filtros y en su página) si está a la vista.
     async function refrescarTerceros(entidad){

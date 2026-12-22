@@ -129,7 +129,17 @@ def main():
     # 4) Familias de artículos y comerciales. Las comisiones particulares de un comercial van por familia
     #    (una regla de la familia vale para sus subfamilias) o por cliente; cada línea de factura guarda el %
     #    que le tocó al emitirla, así que cambiar una regla no altera lo ya facturado.
-    print("Familias y comerciales")
+    print("Códigos de mercancía, familias y comerciales")
+    #    Con ellos se declaran los artículos en Intrastat y en la aduana. Las camisetas, además de por kilos, por unidades.
+    mercancias = [
+        ("49019900", "Libros, folletos e impresos similares, incluso en hojas sueltas › Los demás › Los demás", None),
+        ("48025620", "Papel y cartón de los tipos utilizados para escribir, imprimir u otros fines gráficos › En hojas de formato A4", None),
+        ("48191000", "Cajas y demás envases de papel o cartón › Cajas de papel o cartón corrugado", None),
+        ("61091000", "T-shirts y camisetas, de punto › De algodón", "p/st"),
+        ("20091200", "Jugos de frutas u otros frutos o de hortalizas › Jugo de naranja › Sin congelar, de valor Brix inferior o igual a 20", None),
+    ]
+    for codigo, descripcion, unidad in mercancias:
+        llamar("POST", "/codigos-mercancia", {"codigo": codigo, "descripcion": descripcion, "unidadSuplementaria": unidad})
     #    Los artículos nuevos toman de su familia lo que no traen (prefijo del código, clase, unidad, IVA, control de
     #    stock, margen objetivo…), y las subfamilias heredan lo que no fijan. «Merchandising» está de baja.
     familias = {}
@@ -188,7 +198,7 @@ def main():
                                               "email": "pedidos@acmediterraneo.example", "comisionPorcentaje": 5, "proveedorId": acreedor_agente, "devengo": "AlCobrar",
                                               "calle": "Calle de Colón 12", "codigoPostal": "46004", "poblacion": "Valencia",
                                               "comisiones": [{"familiaId": familias["formacion"], "porcentaje": 8}]})["id"]
-    paso("6 familias con lo que toman sus artículos nuevos (Consultoría y Diseño, subfamilias de Servicios profesionales; Libros, con su IVA del 4 %; una de baja) y 3 comerciales: "
+    paso(f"{len(mercancias)} códigos de mercancía, 6 familias con lo que toman sus artículos nuevos (Consultoría y Diseño, subfamilias de Servicios profesionales; Libros, con su IVA del 4 %; una de baja) y 3 comerciales: "
          "jefa de ventas, vendedor que depende de ella y agente (comisión al cobrar) con su ficha de acreedor comisionista")
 
     # Tipos de cliente/proveedor: clasifican a los terceros para las reglas de contabilización, los cargos por
@@ -414,13 +424,13 @@ def main():
     papel = llamar("POST", "/productos", {
         "nombre": "Papel A4 80 g", "referencia": "PAPEL-A4", "clase": "Mercaderia", "precioUnitario": 5.2, "precioCompra": 3.1, "codigoIva": "IVA21",
         "descripcionCorta": "Papel A4 500 h", "alias": "folios, resma", "unidad": "paquete", "unidadCompra": "caja", "pesoNeto": 2.5, "pesoBruto": 2.53,
-        "marca": "Folia",
+        "marca": "Folia", "codigoIntrastat": "48025620", "paisOrigen": "PT",
         "unidades": [{"unidad": "caja", "cantidad": 5, "tara": 0.35}, {"unidad": "palé", "cantidad": 40, "enUnidad": "caja", "tara": 22}],
         "codigosBarras": [{"codigo": "8412345671012", "principal": True}, {"codigo": "18412345671019", "unidad": "caja"}],
         "controlarStock": True})["id"]
     llamar("POST", f"/productos/{papel}/stock", {"tipo": "Entrada", "cantidad": 12, "motivo": "Existencias iniciales"})
     llamar("PUT", f"/productos/{papel}/niveles-stock", {"minimo": 25, "maximo": 100, "plazoEntregaDias": 2, "stockSeguridad": 15})
-    # Con solo el nombre y los precios: el código (LIB-0001), el IVA, la clase, el control de stock, el código Intrastat y el
+    # Con solo el nombre y los precios: el código (LIB-0001), el IVA, la clase, el control de stock, el código de mercancía y el
     # país salen de su familia. Su margen queda por debajo del objetivo de la familia.
     cuaderno = llamar("POST", "/productos", {"nombre": "Cuaderno de ejercicios", "precioUnitario": 9, "precioCompra": 6.5, "familiaId": familias["libros"],
                                              "marca": "Ediciones Levante"})["id"]
@@ -433,14 +443,15 @@ def main():
     valores(papel, "2025-01-01", papel="80", fsc="Sí")
     # Un artículo con variantes: una por cada combinación de talla y color, con su código (CAMISETA-0001…).
     camiseta = llamar("POST", "/productos", {"nombre": "Camiseta de formación", "referencia": "CAMISETA", "clase": "Mercaderia", "precioUnitario": 12, "precioCompra": 5.4,
-                                             "codigoIva": "IVA21", "controlarStock": True, "marca": "Básica"})["id"]
+                                             "codigoIva": "IVA21", "controlarStock": True, "marca": "Básica",
+                                             "codigoIntrastat": "61091000", "paisOrigen": "TR", "pesoNeto": 0.16})["id"]
     variantes = llamar("POST", f"/productos/{camiseta}/variantes/combinar", {"ejes": [
         {"caracteristicaId": caracteristicas["talla"], "valores": ["S", "M", "L"]}, {"caracteristicaId": caracteristicas["color"], "valores": ["Azul marino", "Blanco"]}]})["creadas"]
     for i, v in enumerate(variantes):
         llamar("POST", f"/productos/{v['id']}/stock", {"tipo": "Entrada", "cantidad": 10 + 5 * (i % 3), "motivo": "Existencias iniciales"})
-    # Un envase que solo se compra, un lote compuesto y un artículo de baja. Sin código, toman el siguiente número.
+    # Un envase que solo se compra (sin peso ni origen: sale en «Artículos incompletos»), un lote compuesto y un artículo de baja. Sin código, toman el siguiente número.
     caja = llamar("POST", "/productos", {"nombre": "Caja de cartón 40x30x20", "clase": "Envase", "precioUnitario": 0, "precioCompra": 0.85,
-                                         "codigoIva": "IVA21", "seVende": False})["id"]
+                                         "codigoIva": "IVA21", "seVende": False, "codigoIntrastat": "48191000"})["id"]
     lote = llamar("POST", "/productos", {"nombre": "Lote de formación", "referencia": "LOTE-FORM", "clase": "ProductoTerminado", "precioUnitario": 65,
                                          "precioCompra": 27.25, "codigoIva": "IVA21", "seCompra": False,
                                          "descripcion": "Dos ejemplares del libro técnico en su caja."})["id"]
@@ -679,7 +690,7 @@ def main():
     # antes ya no tiene vida para servirse y sale en Caducidades; el otro, sin fecha en el albarán, toma la de su vida útil.
     zumo = llamar("POST", "/productos", {"nombre": "Zumo de naranja 1 l", "referencia": "ZUMO-1L", "clase": "Mercaderia", "unidad": "botella", "precioUnitario": 2.4, "precioCompra": 1.35,
                                          "codigoIva": "IVA10", "controlarStock": True, "seguimiento": "Lote", "vidaUtilDias": 180, "diasMinimosVida": 30,
-                                         "proveedorHabitualId": proveedores["distribuidora"]})["id"]
+                                         "proveedorHabitualId": proveedores["distribuidora"], "codigoIntrastat": "20091200", "paisOrigen": "ES", "pesoNeto": 1.04})["id"]
     llamar("PUT", f"/inventario/ubicaciones-defecto/productos/{zumo}", {"reglas": [sitios["B-01"], sitios["NEVERA"]]})
     zumos = llamar("POST", "/compras/pedidos", {"proveedorId": proveedores["distribuidora"], "lineas": [
         {"productoId": zumo, "descripcion": "Zumo de naranja 1 l", "cantidad": 120, "precioUnitario": 1.35}]})

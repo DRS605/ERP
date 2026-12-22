@@ -620,7 +620,8 @@ public static class EndpointsCatalogo
                 Ancho: Medida(fila.Campo("ancho", "ancho (cm)")),
                 Fondo: Medida(fila.Campo("fondo", "largo", "fondo (cm)", "largo (cm)")),
                 PaisOrigen: fila.Campo("pais de origen", "pais origen", "origen"),
-                CodigoIntrastat: fila.Campo("codigo intrastat", "intrastat", "codigo nc", "nomenclatura combinada"));
+                CodigoIntrastat: CodigoMercancia.DeHojaDeCalculo(fila.Campo("codigo intrastat", "intrastat", "codigo de mercancia", "codigo mercancia", "codigo nc", "codigo taric", "nomenclatura combinada")),
+                FactorSuplementario: Medida(fila.Campo("unidades suplementarias", "factor suplementario", "unidades suplementarias por unidad")));
             filas.Add(new FilaImportacionProducto(fila.Numero, datos));
         }
 

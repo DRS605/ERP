@@ -7,6 +7,9 @@ import { Confirmacion, SeccionRegistro } from "../components/BajaTercero";
 import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados, useObligatoriosEstandar } from "../components/CamposPersonalizados";
 import { CuentasContables } from "../components/CuentasContables";
 import { SelectorIva } from "../components/SelectorIva";
+import { MercanciaFamilia } from "../components/CampoMercancia";
+import { codigoConEspacios } from "../lib/mercancias";
+import { nombreDePais } from "../lib/paises";
 import { SelectorPais } from "../components/IdentidadFiscal";
 import { ArticulosFamilia } from "../components/ArticulosFamilia";
 import { UbicacionesDefecto } from "../components/UbicacionesDefecto";
@@ -333,14 +336,13 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
                 </>
               )}
               <h3 className="seccion-ficha">Comercio exterior</h3>
-              <Campo etiqueta="Código Intrastat (NC)" id="fa_nc">
-                <input id="fa_nc" className="mono" maxLength={14} value={form.codigoIntrastat} onChange={(e) => set("codigoIntrastat", e.target.value)} />
-                {notaHeredado("codigoIntrastat", form.codigoIntrastat, (f) => f.codigoIntrastat ?? "")}
-              </Campo>
               <Campo etiqueta="País de origen" id="fa_pais">
                 <SelectorPais id="fa_pais" sinPais valor={form.paisOrigen} onCambio={(v) => set("paisOrigen", v)} />
-                {notaHeredado("paisOrigen", form.paisOrigen, (f) => f.paisOrigen ?? "")}
+                {notaHeredado("paisOrigen", form.paisOrigen, (f) => nombreDePais(f.paisOrigen))}
               </Campo>
+              <MercanciaFamilia valor={form.codigoIntrastat} onCambio={(v) => set("codigoIntrastat", v)}>
+                {notaHeredado("codigoIntrastat", form.codigoIntrastat, (f) => codigoConEspacios(f.codigoIntrastat))}
+              </MercanciaFamilia>
             </>
           )}
           {!!editando?.articulos && (

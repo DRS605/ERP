@@ -200,7 +200,7 @@ public class UnidadesMedidaTests
             FamiliaId = Guid.NewGuid(), Familia = "Bebidas", ActividadNegocioId = Guid.NewGuid(), PesoNeto = 1.5m, PesoBruto = 1.6m, Alto = 30m, Ancho = 8m, Fondo = 8.5m, PaisOrigen = "ES",
             CodigoIntrastat = "22011011", Marca = "Marca", Fabricante = "Fabricante", Clase = ClaseArticulo.ProductoTerminado, DescripcionCorta = "Agua", Descripcion = "Agua mineral",
             Alias = "water", Observaciones = "Nota", SeVende = false, SeCompra = false,
-            CodigoIvaCompra = "IVA4", SinRecargo = true, VidaUtilDias = 90, DiasMinimosVida = 30, SalidaLotes = OrdenSalidaLote.Antiguedad, MarcaId = Guid.NewGuid(), FabricanteId = Guid.NewGuid(),
+            CodigoIvaCompra = "IVA4", SinRecargo = true, VidaUtilDias = 90, DiasMinimosVida = 30, SalidaLotes = OrdenSalidaLote.Antiguedad, MarcaId = Guid.NewGuid(), FabricanteId = Guid.NewGuid(), FactorSuplementario = 0.75m,
         };
 
         var datos = DatosProducto.Desde(dto);

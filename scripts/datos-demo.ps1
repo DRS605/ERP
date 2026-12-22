@@ -114,7 +114,16 @@ Paso "$($formas.Count) formas de pago (efectivo y tarjeta al contado, transferen
 # 4) Familias de articulos y comerciales. Las comisiones particulares de un comercial van por familia
 #    (una regla de la familia vale para sus subfamilias) o por cliente; cada linea de factura guarda el %
 #    que le toco al emitirla, asi que cambiar una regla no altera lo ya facturado.
-Write-Host "Familias y comerciales"
+Write-Host "Codigos de mercancia, familias y comerciales"
+# Con ellos se declaran los articulos en Intrastat y en la aduana. Las camisetas, ademas de por kilos, por unidades.
+$sep = " $([char]0x203A) "
+$mercancias = @(
+    @{ codigo = "49019900"; descripcion = "Libros, folletos e impresos similares, incluso en hojas sueltas${sep}Los demas${sep}Los demas" },
+    @{ codigo = "48025620"; descripcion = "Papel y carton de los tipos utilizados para escribir, imprimir u otros fines graficos${sep}En hojas de formato A4" },
+    @{ codigo = "48191000"; descripcion = "Cajas y demas envases de papel o carton${sep}Cajas de papel o carton corrugado" },
+    @{ codigo = "61091000"; descripcion = "T-shirts y camisetas, de punto${sep}De algodon"; unidadSuplementaria = "p/st" },
+    @{ codigo = "20091200"; descripcion = "Jugos de frutas u otros frutos o de hortalizas${sep}Jugo de naranja${sep}Sin congelar, de valor Brix inferior o igual a 20" })
+foreach ($m in $mercancias) { $null = Call POST "/codigos-mercancia" $m }
 $familias = @{}
 # Los articulos nuevos toman de su familia lo que no traen (prefijo del codigo, clase, unidad, IVA, control de stock,
 # margen objetivo...), y las subfamilias heredan lo que no fijan. "Merchandising" esta de baja.
@@ -161,7 +170,7 @@ $acreedorAgente = (Call POST "/proveedores" @{ nombre = "Agentes Comerciales Med
 $agente = (Call POST "/comerciales" @{ nombre = "Agentes Comerciales Mediterraneo SL"; nifFiscal = "B46222220"; tipo = "Agente"; email = "pedidos@acmediterraneo.example";
     comisionPorcentaje = 5; proveedorId = $acreedorAgente; devengo = "AlCobrar"; calle = "Calle de Colon 12"; codigoPostal = "46004"; poblacion = "Valencia";
     comisiones = @(@{ familiaId = $familias["formacion"]; porcentaje = 8 }) }).id
-Paso "6 familias con lo que toman sus articulos nuevos (Consultoria y Diseno, subfamilias de Servicios profesionales; Libros, con su IVA del 4 %; una de baja) y 3 comerciales: jefa de ventas, vendedor que depende de ella y agente (comision al cobrar) con su ficha de acreedor comisionista"
+Paso "$($mercancias.Count) codigos de mercancia, 6 familias con lo que toman sus articulos nuevos (Consultoria y Diseno, subfamilias de Servicios profesionales; Libros, con su IVA del 4 %; una de baja) y 3 comerciales: jefa de ventas, vendedor que depende de ella y agente (comision al cobrar) con su ficha de acreedor comisionista"
 
 # Tipos de cliente/proveedor: clasifican a los terceros para las reglas de contabilizacion, los cargos por
 # defecto y los informes. "Profesional" vale para clientes y proveedores; Minorista queda desactivado (ya no
@@ -367,13 +376,13 @@ $null = Call PUT "/productos/$($productos['LIBRO'])/niveles-stock" @{ minimo = 2
 # Uno con sus envases: se vende por paquetes, se compra por cajas de 5 y llega en pales de 40 cajas. El paquete lleva su
 # EAN-13 y la caja su DUN-14. Esta por debajo del minimo: la reposicion propone pedirlo en cajas a la papeleria.
 $papel = (Call POST "/productos" @{ nombre = "Papel A4 80 g"; referencia = "PAPEL-A4"; clase = "Mercaderia"; precioUnitario = 5.2; precioCompra = 3.1; codigoIva = "IVA21"
-    descripcionCorta = "Papel A4 500 h"; alias = "folios, resma"; unidad = "paquete"; unidadCompra = "caja"; pesoNeto = 2.5; pesoBruto = 2.53; marca = "Folia"
+    descripcionCorta = "Papel A4 500 h"; alias = "folios, resma"; unidad = "paquete"; unidadCompra = "caja"; pesoNeto = 2.5; pesoBruto = 2.53; marca = "Folia"; codigoIntrastat = "48025620"; paisOrigen = "PT"
     unidades = @(@{ unidad = "caja"; cantidad = 5; tara = 0.35 }, @{ unidad = "palet"; cantidad = 40; enUnidad = "caja"; tara = 22 })
     codigosBarras = @(@{ codigo = "8412345671012"; principal = $true }, @{ codigo = "18412345671019"; unidad = "caja" })
     controlarStock = $true }).id
 $null = Call POST "/productos/$papel/stock" @{ tipo = "Entrada"; cantidad = 12; motivo = "Existencias iniciales" }
 $null = Call PUT "/productos/$papel/niveles-stock" @{ minimo = 25; maximo = 100; plazoEntregaDias = 2; stockSeguridad = 15 }
-# Con solo el nombre y los precios: el codigo (LIB-0001), el IVA, la clase, el control de stock, el codigo Intrastat y el
+# Con solo el nombre y los precios: el codigo (LIB-0001), el IVA, la clase, el control de stock, el codigo de mercancia y el
 # pais salen de su familia. Su margen queda por debajo del objetivo de la familia.
 $cuaderno = (Call POST "/productos" @{ nombre = "Cuaderno de ejercicios"; precioUnitario = 9; precioCompra = 6.5; familiaId = $familias["libros"]; marca = "Ediciones Levante" }).id
 # Valores de las caracteristicas, con su fecha: el libro paso de rustica a tapa dura y queda en su historico.
@@ -385,12 +394,12 @@ PonerValores $productos["LIBRO"] "2026-01-12" @{ encuadernacion = "Tapa dura"; p
 PonerValores $cuaderno "2025-09-01" @{ idioma = "Espanol"; encuadernacion = "Grapado"; paginas = "64"; fsc = "No" }
 PonerValores $papel "2025-01-01" @{ papel = "80"; fsc = "Si" }
 # Un articulo con variantes: una por cada combinacion de talla y color, con su codigo (CAMISETA-0001...).
-$camiseta = (Call POST "/productos" @{ nombre = "Camiseta de formacion"; referencia = "CAMISETA"; clase = "Mercaderia"; precioUnitario = 12; precioCompra = 5.4; codigoIva = "IVA21"; controlarStock = $true; marca = "Basica" }).id
+$camiseta = (Call POST "/productos" @{ nombre = "Camiseta de formacion"; referencia = "CAMISETA"; clase = "Mercaderia"; precioUnitario = 12; precioCompra = 5.4; codigoIva = "IVA21"; controlarStock = $true; marca = "Basica"; codigoIntrastat = "61091000"; paisOrigen = "TR"; pesoNeto = 0.16 }).id
 $variantes = @((Call POST "/productos/$camiseta/variantes/combinar" @{ ejes = @(
     @{ caracteristicaId = $caracteristicas["talla"]; valores = @("S", "M", "L") }, @{ caracteristicaId = $caracteristicas["color"]; valores = @("Azul marino", "Blanco") }) }).creadas)
 for ($i = 0; $i -lt $variantes.Count; $i++) { $null = Call POST "/productos/$($variantes[$i].id)/stock" @{ tipo = "Entrada"; cantidad = (10 + 5 * ($i % 3)); motivo = "Existencias iniciales" } }
-# Un envase que solo se compra, un lote compuesto y un articulo de baja. Sin codigo, toman el siguiente numero.
-$caja = (Call POST "/productos" @{ nombre = "Caja de carton 40x30x20"; clase = "Envase"; precioUnitario = 0; precioCompra = 0.85; codigoIva = "IVA21"; seVende = $false }).id
+# Un envase que solo se compra (sin peso ni origen: sale en "Articulos incompletos"), un lote compuesto y un articulo de baja. Sin codigo, toman el siguiente numero.
+$caja = (Call POST "/productos" @{ nombre = "Caja de carton 40x30x20"; clase = "Envase"; precioUnitario = 0; precioCompra = 0.85; codigoIva = "IVA21"; seVende = $false; codigoIntrastat = "48191000" }).id
 $lote = (Call POST "/productos" @{ nombre = "Lote de formacion"; referencia = "LOTE-FORM"; clase = "ProductoTerminado"; precioUnitario = 65; precioCompra = 27.25; codigoIva = "IVA21"; seCompra = $false; descripcion = "Dos ejemplares del libro tecnico en su caja." }).id
 $null = Call PUT "/productos/$papel/cuentas" @{ cuentas = @((Cuenta "Ventas" "700"), (Cuenta "Compras" "600"), (Cuenta "Existencias" "328"), (Cuenta "Consumo" "62900001")) }
 $null = Call PUT "/productos/$caja/cuentas" @{ cuentas = @((Cuenta "Compras" "602")) }
@@ -586,7 +595,7 @@ Paso "1 pedido de libros recibido con un descuento mejor que el de la tarifa, qu
 # Un articulo por lotes: 180 dias de vida util y no se sirve con menos de 30. Un pedido suyo llega en dos lotes: el que caduca
 # antes ya no tiene vida para servirse y sale en Caducidades; el otro, sin fecha en el albaran, toma la de su vida util.
 $zumo = (Call POST "/productos" @{ nombre = "Zumo de naranja 1 l"; referencia = "ZUMO-1L"; clase = "Mercaderia"; unidad = "botella"; precioUnitario = 2.4; precioCompra = 1.35
-    codigoIva = "IVA10"; controlarStock = $true; seguimiento = "Lote"; vidaUtilDias = 180; diasMinimosVida = 30; proveedorHabitualId = $proveedores.distribuidora }).id
+    codigoIva = "IVA10"; controlarStock = $true; seguimiento = "Lote"; vidaUtilDias = 180; diasMinimosVida = 30; proveedorHabitualId = $proveedores.distribuidora; codigoIntrastat = "20091200"; paisOrigen = "ES"; pesoNeto = 1.04 }).id
 $null = Call PUT "/inventario/ubicaciones-defecto/productos/$zumo" @{ reglas = @($sitios["B-01"], $sitios["NEVERA"]) }
 $zumos = Call POST "/compras/pedidos" @{ proveedorId = $proveedores.distribuidora; lineas = @(@{ productoId = $zumo; descripcion = "Zumo de naranja 1 l"; cantidad = 120; precioUnitario = 1.35 }) }
 $null = Call POST "/compras/pedidos/$($zumos.id)/confirmar"

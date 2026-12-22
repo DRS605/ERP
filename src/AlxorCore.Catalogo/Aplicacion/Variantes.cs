@@ -282,7 +282,7 @@ public sealed class CrearVariante
         }
 
         variante.Valor.EstablecerActividad(padre.ActividadNegocioId);
-        variante.Valor.EstablecerFichaLogistica(padre.PesoNeto, padre.PesoBruto, padre.Alto, padre.Ancho, padre.Fondo, padre.PaisOrigen, padre.CodigoIntrastat);
+        variante.Valor.EstablecerFichaLogistica(padre.PesoNeto, padre.PesoBruto, padre.Alto, padre.Ancho, padre.Fondo, padre.PaisOrigen, padre.CodigoIntrastat, padre.FactorSuplementario);
         variante.Valor.EstablecerMarca(padre.MarcaId, padre.Marca);
         variante.Valor.EstablecerFabricante(padre.FabricanteId, padre.Fabricante);
         variante.Valor.EstablecerFiscalidadAdicional(padre.CodigoIvaCompra, padre.SinRecargo);

@@ -1,7 +1,7 @@
 // Ficha de cliente, de proveedor, de comercial, de forma de pago, de zona de reparto, de transportista, de tipo de cliente/proveedor,
 // de agricultor, de artículo, de familia de artículos, de unidad de medida o de tarifa de venta sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo}, /ficha/proveedor/{id|nuevo}[?acreedor=1],
 // /ficha/comercial/{id|nuevo}, /ficha/forma-pago/{id|nuevo}, /ficha/zona-reparto/{id|nuevo}, /ficha/transportista/{id|nuevo},
-// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo}, /ficha/unidad-medida/{id|nuevo}, /ficha/tarifa/{id|nuevo}, /ficha/familia/{id|nuevo}[?padre={id}] y /ficha/articulo/{id|nuevo}[?copia={id}],
+// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo}, /ficha/unidad-medida/{id|nuevo}, /ficha/mercancia/{id|nuevo}, /ficha/tarifa/{id|nuevo}, /ficha/familia/{id|nuevo}[?padre={id}] y /ficha/articulo/{id|nuevo}[?copia={id}],
 // con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
 // (sus fichas antiguas se han retirado) y se le avisa al cerrar o guardar. Abierta directamente en el
 // navegador, al terminar vuelve a la lista.
@@ -36,6 +36,8 @@ import type { UnidadMedida } from "../lib/unidades";
 import { FichaMarca } from "./FichaMarca";
 import { FichaFabricante } from "./FichaFabricante";
 import type { Fabricante, Marca } from "../lib/marcas";
+import { FichaMercancia } from "./FichaMercancia";
+import type { CodigoMercancia } from "../lib/mercancias";
 import { FichaFamilia } from "./FichaFamilia";
 import type { Familia } from "../lib/familias";
 import { FichaCaracteristica } from "./FichaCaracteristica";
@@ -47,7 +49,7 @@ const RUTAS: Record<string, string> = {
   cliente: "/clientes", proveedor: "/proveedores", "forma-pago": "/formas-pago", comercial: "/comerciales", "zona-reparto": "/zonas-reparto",
   transportista: "/transportistas", "tipo-tercero": "/tipos-tercero", agricultor: "/agricultores",
   "entidad-bancaria": "/entidades-bancarias", articulo: "/productos",
-  "unidad-medida": "/unidades-medida", marca: "/marcas", fabricante: "/fabricantes", familia: "/familias", caracteristica: "/caracteristicas", tarifa: "/tarifas",
+  "unidad-medida": "/unidades-medida", marca: "/marcas", fabricante: "/fabricantes", mercancia: "/codigos-mercancia", familia: "/familias", caracteristica: "/caracteristicas", tarifa: "/tarifas",
 };
 
 export function FichaEmbebida() {
@@ -183,6 +185,9 @@ export function FichaEmbebida() {
   }
   if (entidad === "fabricante") {
     return <FichaFabricante {...comun} fabricante={tercero as Fabricante | null} onGuardado={(f, mensaje) => terminar("guardada", mensaje, f?.id)} />;
+  }
+  if (entidad === "mercancia") {
+    return <FichaMercancia {...comun} mercancia={tercero as CodigoMercancia | null} onGuardado={(m, mensaje) => terminar("guardada", mensaje, m?.id)} />;
   }
   if (entidad === "caracteristica") {
     return <FichaCaracteristica {...comun} caracteristica={tercero as Caracteristica | null} onGuardado={(c, mensaje) => terminar("guardada", mensaje, c?.id)} />;

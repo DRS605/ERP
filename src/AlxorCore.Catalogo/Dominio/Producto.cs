@@ -624,6 +624,12 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
     /// <summary>Código de la nomenclatura combinada (TARIC/Intrastat) de la mercancía.</summary>
     public string? CodigoIntrastat { get; private set; }
 
+    /// <summary>
+    /// Unidades suplementarias (las que pide su código de mercancía) que hay en una unidad base: «0,75» si es una botella y se
+    /// declaran litros. Null = las que salgan de su unidad o de su peso (<see cref="UnidadesSuplementarias.PorUnidadBase"/>).
+    /// </summary>
+    public decimal? FactorSuplementario { get; private set; }
+
     /// <summary>Su marca (<see cref="Dominio.Marca"/>). Null = sin marca.</summary>
     public Guid? MarcaId { get; private set; }
 
@@ -642,7 +648,7 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
 
     /// <summary>Establece la ficha logística y de comercio exterior (todos los campos opcionales).</summary>
     public void EstablecerFichaLogistica(decimal? pesoNeto, decimal? pesoBruto, decimal? alto, decimal? ancho, decimal? fondo,
-        string? paisOrigen, string? codigoIntrastat)
+        string? paisOrigen, string? codigoIntrastat, decimal? factorSuplementario = null)
     {
         PesoNeto = Positivo(pesoNeto);
         PesoBruto = Positivo(pesoBruto);
@@ -650,7 +656,17 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
         Ancho = Positivo(ancho);
         Fondo = Positivo(fondo);
         PaisOrigen = NormalizarPais(paisOrigen);
-        CodigoIntrastat = TextoCorto(codigoIntrastat, 20);
+        CodigoIntrastat = CodigoMercancia.Limpiar(codigoIntrastat) is { } codigo && CodigoMercancia.EsValido(codigo) ? codigo : TextoCorto(codigoIntrastat, 20);
+        FactorSuplementario = Positivo(factorSuplementario is { } f ? Math.Round(f, CodigoMercancia.DecimalesFactor, MidpointRounding.AwayFromZero) : null);
+    }
+
+    public void QuitarFactorSuplementario() => FactorSuplementario = null;
+
+    /// <summary>Toma de su plantilla con qué código y desde qué país se declara.</summary>
+    public void TomarComercioExterior(Producto plantilla)
+    {
+        ArgumentNullException.ThrowIfNull(plantilla);
+        (CodigoIntrastat, FactorSuplementario, PaisOrigen) = (plantilla.CodigoIntrastat, plantilla.FactorSuplementario, plantilla.PaisOrigen);
     }
 
     private static decimal? Positivo(decimal? v) => v is > 0m ? v : null;

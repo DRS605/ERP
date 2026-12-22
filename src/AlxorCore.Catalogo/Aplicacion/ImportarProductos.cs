@@ -20,16 +20,18 @@ public sealed class ImportarProductos
     private readonly IConsultaFamilias _familias;
     private readonly MaestroUnidades _unidades;
     private readonly MaestroMarcas _marcas;
+    private readonly MaestroMercancias _mercancias;
     private readonly ICatalogoIvaEmpresa _iva;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ImportarProductos(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IConsultaFamilias familias, MaestroUnidades unidades, MaestroMarcas marcas, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public ImportarProductos(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IConsultaFamilias familias, MaestroUnidades unidades, MaestroMarcas marcas, MaestroMercancias mercancias, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
         _iva = iva;
         _familias = familias;
         _unidades = unidades;
         _marcas = marcas;
+        _mercancias = mercancias;
         _productos = productos;
         _historico = historico;
         _unidadDeTrabajo = unidadDeTrabajo;
@@ -95,11 +97,18 @@ public sealed class ImportarProductos
             }
 
             producto.Valor.EstablecerFiscalidadAdicional(d.CodigoIvaCompra, d.SinRecargo);
-            producto.Valor.EstablecerFichaLogistica(d.PesoNeto, d.PesoBruto, d.Alto, d.Ancho, d.Fondo, d.PaisOrigen, d.CodigoIntrastat);
+            producto.Valor.EstablecerFichaLogistica(d.PesoNeto, d.PesoBruto, d.Alto, d.Ancho, d.Fondo, d.PaisOrigen, d.CodigoIntrastat, d.FactorSuplementario);
             var marca = await _marcas.AplicarAsync(producto.Valor, d, ct).ConfigureAwait(false);
             if (marca.EsFallo)
             {
                 errores.Add(new ErrorFila(fila.Fila, marca.Error.Mensaje));
+                continue;
+            }
+
+            var mercancia = await _mercancias.AplicarAsync(producto.Valor, familia?.Efectivos.CodigoIntrastat, ct: ct).ConfigureAwait(false);
+            if (mercancia.EsFallo)
+            {
+                errores.Add(new ErrorFila(fila.Fila, mercancia.Error.Mensaje));
                 continue;
             }
 
@@ -144,6 +153,7 @@ public sealed class ImportarProductos
         {
             await _unidades.GuardarNuevasAsync(validos, ct).ConfigureAwait(false);
             await _marcas.GuardarNuevasAsync(validos, ct).ConfigureAwait(false);
+            await _mercancias.GuardarNuevosAsync(validos.Select(p => p.CodigoIntrastat), ct).ConfigureAwait(false);
             foreach (var producto in validos)
             {
                 _productos.Agregar(producto);

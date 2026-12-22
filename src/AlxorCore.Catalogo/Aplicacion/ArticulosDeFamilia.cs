@@ -127,13 +127,15 @@ public sealed class ArticulosDeFamilia
 
     private readonly IRepositorioFamilias _familias;
     private readonly IRepositorioProductos _productos;
+    private readonly MaestroMercancias _mercancias;
     private readonly IUnidadDeTrabajoCatalogo _unidad;
     private readonly IReloj _reloj;
 
-    public ArticulosDeFamilia(IRepositorioFamilias familias, IRepositorioProductos productos, IUnidadDeTrabajoCatalogo unidad, IReloj reloj)
+    public ArticulosDeFamilia(IRepositorioFamilias familias, IRepositorioProductos productos, MaestroMercancias mercancias, IUnidadDeTrabajoCatalogo unidad, IReloj reloj)
     {
         _familias = familias;
         _productos = productos;
+        _mercancias = mercancias;
         _unidad = unidad;
         _reloj = reloj;
     }
@@ -195,7 +197,9 @@ public sealed class ArticulosDeFamilia
             cambiados.Add(new ArticuloConCambiosDto(articulo.Id, articulo.Referencia, articulo.Nombre, finales));
             if (!datos.Previsualizar)
             {
+                var (codigo, factor) = (articulo.CodigoIntrastat, articulo.FactorSuplementario);
                 articulo.PonerDeFamilia(finales, _reloj);
+                await _mercancias.AplicarAsync(articulo, articulo.CodigoIntrastat, codigo, factor, ct).ConfigureAwait(false);
             }
         }
 

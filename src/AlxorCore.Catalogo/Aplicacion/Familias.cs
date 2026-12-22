@@ -298,11 +298,11 @@ internal static class ReglasFamilia
     }
 
     /// <summary>
-    /// Los IVA de la familia existen en el catálogo de la empresa y su unidad, en el maestro. Lo que ya tenía se conserva
+    /// Los IVA de la familia existen en el catálogo de la empresa, su unidad en el maestro y su código de mercancía es de los que valen. Lo que ya tenía se conserva
     /// aunque en esta empresa no exista o esté de baja: la familia es de todo el grupo.
     /// </summary>
-    public static async Task<Resultado<ValoresFamilia>> ValoresAsync(ICatalogoIvaEmpresa catalogo, MaestroUnidades unidades, Guid grupoId, ValoresFamilia? valores,
-        Familia? actual, CancellationToken ct)
+    public static async Task<Resultado<ValoresFamilia>> ValoresAsync(ICatalogoIvaEmpresa catalogo, MaestroUnidades unidades, MaestroMercancias mercancias, Guid grupoId,
+        ValoresFamilia? valores, Familia? actual, CancellationToken ct)
     {
         var normales = (valores ?? new ValoresFamilia()).Normalizar();
         if (normales.EsFallo)
@@ -325,6 +325,11 @@ internal static class ReglasFamilia
             }
         }
 
+        if (v.CodigoIntrastat != actual?.CodigoIntrastat && await mercancias.RevisarAsync(grupoId, v.CodigoIntrastat, ct: ct).ConfigureAwait(false) is { EsFallo: true } mercancia)
+        {
+            return Resultado.Fallo<ValoresFamilia>(mercancia.Error);
+        }
+
         var unidad = await unidades.DeFamiliaAsync(grupoId, v.Unidad, actual?.Unidad, ct).ConfigureAwait(false);
         return unidad.EsFallo ? Resultado.Fallo<ValoresFamilia>(unidad.Error) : Resultado.Ok(v with { Unidad = unidad.Valor });
     }
@@ -336,17 +341,19 @@ public sealed class CrearFamilia
     private readonly IRepositorioFamilias _familias;
     private readonly ICatalogoIvaEmpresa _iva;
     private readonly MaestroUnidades _unidades;
+    private readonly MaestroMercancias _mercancias;
     private readonly IRepositorioCaracteristicas _caracteristicas;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearFamilia(IRepositorioFamilias familias, ICatalogoIvaEmpresa iva, MaestroUnidades unidades, IRepositorioCaracteristicas caracteristicas,
+    public CrearFamilia(IRepositorioFamilias familias, ICatalogoIvaEmpresa iva, MaestroUnidades unidades, MaestroMercancias mercancias, IRepositorioCaracteristicas caracteristicas,
         IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
         _caracteristicas = caracteristicas;
         _iva = iva;
         _familias = familias;
         _unidades = unidades;
+        _mercancias = mercancias;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -362,7 +369,7 @@ public sealed class CrearFamilia
             return Resultado.Fallo<FamiliaDto>(error);
         }
 
-        var valores = await ReglasFamilia.ValoresAsync(_iva, _unidades, grupoId, datos.Valores, null, ct).ConfigureAwait(false);
+        var valores = await ReglasFamilia.ValoresAsync(_iva, _unidades, _mercancias, grupoId, datos.Valores, null, ct).ConfigureAwait(false);
         if (valores.EsFallo)
         {
             return Resultado.Fallo<FamiliaDto>(valores.Error);
@@ -386,6 +393,7 @@ public sealed class CrearFamilia
             return Resultado.Fallo<FamiliaDto>(resto.Error);
         }
 
+        await _mercancias.GuardarNuevosAsync([familia.Valor.CodigoIntrastat], ct).ConfigureAwait(false);
         _familias.Agregar(familia.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         porId[familia.Valor.Id] = familia.Valor;
@@ -402,17 +410,19 @@ public sealed class ActualizarFamilia
     private readonly IRepositorioFamilias _familias;
     private readonly ICatalogoIvaEmpresa _iva;
     private readonly MaestroUnidades _unidades;
+    private readonly MaestroMercancias _mercancias;
     private readonly IRepositorioCaracteristicas _caracteristicas;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public ActualizarFamilia(IRepositorioFamilias familias, ICatalogoIvaEmpresa iva, MaestroUnidades unidades, IRepositorioCaracteristicas caracteristicas,
+    public ActualizarFamilia(IRepositorioFamilias familias, ICatalogoIvaEmpresa iva, MaestroUnidades unidades, MaestroMercancias mercancias, IRepositorioCaracteristicas caracteristicas,
         IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
         _caracteristicas = caracteristicas;
         _iva = iva;
         _familias = familias;
         _unidades = unidades;
+        _mercancias = mercancias;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
     }
@@ -447,7 +457,7 @@ public sealed class ActualizarFamilia
             return Resultado.Fallo<FamiliaDto>(error);
         }
 
-        var valores = await ReglasFamilia.ValoresAsync(_iva, _unidades, familia.GrupoId, datos.Valores, familia, ct).ConfigureAwait(false);
+        var valores = await ReglasFamilia.ValoresAsync(_iva, _unidades, _mercancias, familia.GrupoId, datos.Valores, familia, ct).ConfigureAwait(false);
         if (valores.EsFallo)
         {
             return Resultado.Fallo<FamiliaDto>(valores.Error);
@@ -489,6 +499,7 @@ public sealed class ActualizarFamilia
             await _familias.RenombrarAsync(familiaId, anterior, familia.Nombre, quedaOtra, ct).ConfigureAwait(false);
         }
 
+        await _mercancias.GuardarNuevosAsync([familia.CodigoIntrastat], ct).ConfigureAwait(false);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(FamiliaDto.Desde(familia, porId));
     }

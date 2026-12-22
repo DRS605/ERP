@@ -201,7 +201,7 @@ function AplicarFamilia({ familia, familias, proveedores, incluirSubfamilias, pr
       {puedeQuedar && (
         <label className="casilla">
           <input type="checkbox" checked={sobrescribir} onChange={(e) => setSobrescribir(e.target.checked)} />
-          Cambiar también los que ya tienen otro IVA de compra, proveedor, código Intrastat o país
+          Cambiar también los que ya tienen otro IVA de compra, proveedor, código de mercancía o país
         </label>
       )}
       {error && <p className="ayuda-error" role="alert">{error}</p>}

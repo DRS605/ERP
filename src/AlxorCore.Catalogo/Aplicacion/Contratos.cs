@@ -68,7 +68,8 @@ public sealed record ProductoDto(
     int? DiasMinimosVida = null,
     OrdenSalidaLote SalidaLotes = OrdenSalidaLote.Caducidad,
     Guid? MarcaId = null,
-    Guid? FabricanteId = null)
+    Guid? FabricanteId = null,
+    decimal? FactorSuplementario = null)
 {
     /// <summary>Cuántas unidades base contiene una de las unidades del artículo: 1 la base y la que no sea suya.</summary>
     public decimal FactorDe(string unidad) =>
@@ -96,7 +97,7 @@ public sealed record ProductoDto(
                 .OrderByDescending(c => c.Principal).ThenBy(c => c.Factor).ThenBy(c => c.Codigo, StringComparer.Ordinal).ToList(),
             p.CodigoIvaCompra, p.SinRecargo,
             p.AtributosEnOrden.Select(a => new AtributoVarianteDto(a.CaracteristicaId, a.Nombre, a.Valor)).ToList(),
-            p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes, p.MarcaId, p.FabricanteId);
+            p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes, p.MarcaId, p.FabricanteId, p.FactorSuplementario);
     }
 }
 

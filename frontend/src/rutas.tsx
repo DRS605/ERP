@@ -19,6 +19,7 @@ import { Tarifas } from "./pages/Tarifas";
 import { UnidadesMedida } from "./pages/UnidadesMedida";
 import { Marcas } from "./pages/Marcas";
 import { Fabricantes } from "./pages/Fabricantes";
+import { CodigosMercancia } from "./pages/CodigosMercancia";
 import { FormasPago } from "./pages/FormasPago";
 import { CentrosCoste } from "./pages/CentrosCoste";
 import { Caracteristicas } from "./pages/Caracteristicas";
@@ -91,6 +92,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/unidades-medida/:id?", element: <UnidadesMedida /> },
   { path: "/marcas/:id?", element: <Marcas /> },
   { path: "/fabricantes/:id?", element: <Fabricantes /> },
+  { path: "/codigos-mercancia/:id?", element: <CodigosMercancia /> },
   { path: "/tarifas/:id?", element: <Tarifas /> },
   { path: "/formas-pago/:id?", element: <FormasPago /> },
   { path: "/centros-coste", element: <CentrosCoste /> },

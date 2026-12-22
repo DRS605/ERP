@@ -360,6 +360,14 @@ los artículos que se le compran y no vienen en su tarifa. Admite hasta 50.000 f
 | `GET` · `PUT` · `DELETE` | `/marcas/{id}` · `/fabricantes/{id}` | JWT + empresa · permiso `producto.gestionar` | Ficha; cambiar el nombre lo cambia en los artículos; solo se elimina sin uso. |
 | `GET` | `/marcas/{id}/articulos` · `/fabricantes/{id}/articulos` | JWT + empresa | Sus artículos. |
 | `POST` | `/marcas/{id}/…` · `/fabricantes/{id}/…`: `baja`, `reactivar`, `unificar/{destinoId}` | permiso `producto.gestionar` | Baja, reactivar y juntar una repetida con otra. |
+| `GET` · `POST` | `/codigos-mercancia` | JWT + empresa · permiso `producto.gestionar` | Busca por las primeras cifras o por palabras de la descripción (`texto`, `soloEnUso`, `limite`, 500 como mucho); crea uno. |
+| `GET` · `PUT` · `DELETE` | `/codigos-mercancia/{id}` | JWT + empresa · permiso `producto.gestionar` | Ficha; cambiar las cifras las cambia en los artículos y las familias; solo se elimina sin uso. |
+| `GET` | `/codigos-mercancia/{id}/uso` | JWT + empresa | Sus artículos, con lo que le falta a cada uno, y sus familias. |
+| `POST` | `/codigos-mercancia/{id}/sustituir/{destinoId}` | permiso `producto.gestionar` | Pasa los artículos y las familias a otro; el primero deja de valer. |
+| `GET` | `/codigos-mercancia/incompletos` | JWT + empresa | Artículos a los que les falta algo para poder declararlos. |
+| `GET` | `/codigos-mercancia/comprobar` | JWT + empresa | Qué es un código para un artículo (`codigo`, `unidad`, `pesoNeto`): descripción, unidad suplementaria y cuántas salen. |
+| `GET` | `/codigos-mercancia/unidades` | JWT + empresa | Las unidades suplementarias de la nomenclatura. |
+| `POST` | `/codigos-mercancia/importar` | permiso `producto.gestionar` | Lee la nomenclatura en Base64: `contenidoBase64`, `anadirNuevos`, `anio` (es la completa de ese año) y `previsualizar`. |
 | `POST` | `/precios-compra/modificar` | permiso `producto.gestionar` | Cambia los precios de compra de varios artículos (A5c): `condiciones`, `modo` (`Porcentaje`, `Importe`, `Descuentos`), `valor`, `valor2`, `desde`, `hasta`, `redondeo`, `costeFicha` y `previsualizar`. |
 | `POST` | `/precios-compra/importar` | permiso `producto.gestionar` | Lee la tarifa de un proveedor en Base64 (A5c): `proveedorId`, `nombre`, `contenidoBase64`, `mapa`, `desde`, `hasta`, `divisa`, `anadirNuevos`, `costeFicha` y `previsualizar`. |
 | `GET` | `/familias` | JWT + empresa | Familias en plano (con ruta completa y nivel). |
@@ -371,12 +379,12 @@ los artículos que se le compran y no vienen en su tarifa. Admite hasta 50.000 f
 La importación CSV admite, además de nombre, código, precio, IVA (código o porcentaje) y tipo, el **IVA de compra** (`iva compra`), el **precio de compra** (`precio compra`, `coste`), el
 **código de barras** (`codigo de barras`, `ean`), la `unidad` y las unidades de compra y venta con su factor (`unidad compra`,
 `factor compra`, `unidad venta`, `factor venta`), la `marca` y el `fabricante`, los pesos (`peso neto`, `peso bruto`), las medidas
-(`alto`, `ancho`, `fondo`), el `pais de origen` y el `codigo intrastat`. Solo da de alta: una fila
+(`alto`, `ancho`, `fondo`), el `pais de origen`, el código de mercancía (`codigo intrastat`, `codigo mercancia`, `codigo nc`, `codigo taric`, `nomenclatura combinada`) y sus `unidades suplementarias`. Solo da de alta: una fila
 con un código o un código de barras que ya tenga otro artículo se devuelve como error.
 
 ## Persistencia
 
-Esquema **`catalogo`**, tablas `producto`, `familia`, `marca`, `fabricante`, `unidad_medida`, `unidad_articulo`, `codigo_barras_articulo` e `historico_precio` (más `imagen_articulo`, y `existencia_simple` y
+Esquema **`catalogo`**, tablas `producto`, `familia`, `marca`, `fabricante`, `codigo_mercancia`, `unidad_medida`, `unidad_articulo`, `codigo_barras_articulo` e `historico_precio` (más `imagen_articulo`, y `existencia_simple` y
 `movimiento_stock`, archivo de solo lectura). El repositorio ofrece escritura (`IRepositorioProductos`,
 `IRepositorioFamilias`, `IRepositorioHistoricoPrecios`) y consultas (`IConsultaProductos`,
 `IConsultaFamilias`, `IConsultaHistoricoPrecios`), que consumen **Facturación** e **Informes**. El stock
@@ -429,8 +437,8 @@ Además de precio, IVA, unidades y stock, el artículo guarda su **ficha logíst
 
 - **Dimensiones** (alto/ancho/fondo, cm) y **peso** neto y bruto (kg).
 - **Marca** y **fabricante**, de sus maestros (ver abajo). Los códigos de barras están en su propia lista, por unidad.
-- **País de origen** (ISO-3166 alfa-2) y **código Intrastat/TARIC** de la nomenclatura combinada, para
-  comercio exterior y etiquetado.
+- **País de origen** (ISO-3166 alfa-2) y **código de mercancía** de la nomenclatura combinada (NC) o TARIC, con sus
+  unidades suplementarias, para Intrastat, la aduana y el etiquetado (ver abajo).
 
 Son campos del propio `Producto` (aditivos, se normalizan: país a ISO-2, textos recortados, valores no
 positivos → nulos). Migración `ArticuloLogistica`. API: viajan en `DatosProducto`/`ProductoDto`
@@ -460,6 +468,33 @@ fabricante, quien responde del producto. Hasta A7c1 eran texto libre en la ficha
 
 La migración `MarcasYFabricantes` crea una marca y un fabricante por cada nombre distinto que hubiera en los artículos, con la
 forma más usada, y enlaza cada marca con su fabricante si todos sus artículos que tienen uno llevan el mismo.
+
+### Códigos de mercancía (A7c2)
+
+Con el código de la nomenclatura combinada (NC, 8 cifras) o el TARIC (10) se declaran los artículos en Intrastat y en la aduana. Hasta A7c2 era
+un texto libre en la ficha: valía cualquier cosa y nada decía si seguía vigente ni en qué se declara. Ahora hay un maestro del grupo
+(`/codigos-mercancia`, área Maestros → Artículos).
+
+- **Cada código** lleva descripción, **unidad suplementaria** (la que pide la nomenclatura además de los kilos: piezas, litros, pares…,
+  `UnidadesSuplementarias`), último día en que vale y observaciones. Se escribe con espacios, con puntos o seguido, y se guarda sin ellos.
+- **En el artículo y en la familia** se escribe o se busca por sus primeras cifras o por palabras de la descripción. El que no está se da de
+  alta al guardar; un TARIC toma la descripción y la unidad de su código de 8 cifras. No se puede poner uno caducado
+  (`mercancia.caducada`) ni algo que no sea un código (`mercancia.codigo_no_valido`); lo que ya llevara el artículo se conserva.
+- **Unidades suplementarias por unidad del artículo** (`factorSuplementario`). Se calculan si salen de su unidad (un artículo que se cuenta en
+  unidades y se declara en p/st, en docenas y en pares, en metros…) o de su peso neto (gramos, quilates); si no (los litros de una botella, el
+  alcohol puro), se escriben. Lo escrito manda. Al cambiar a un código que se cuenta en otra unidad, se quita.
+- **Artículos incompletos**: las mercancías de alta que se compran o se venden y a las que les falta el código, el peso neto, el país de
+  origen o las unidades suplementarias, o que llevan un código caducado o no válido. De una plantilla se miran sus variantes, que
+  siguen su código mientras lleven el mismo.
+- **Importar la nomenclatura**: el Excel con la estructura de la NC que publica cada año la Agencia Tributaria (unos 9 750 códigos, dos o
+  tres segundos) o una lista propia en Excel o CSV con código, descripción y unidad. Enseña antes los nuevos, los que cambian y los que no se
+  han podido leer. Si se dice que es **la completa de un año**, los códigos que no vienen dejan de valer el 31 de diciembre anterior, y se
+  avisa de los que se están usando. Repetirla no cambia nada.
+- **Sustituir** un código por otro pasa sus artículos y sus familias y lo deja caducado: es lo que toca cada enero con los que desaparecen.
+  Solo se elimina sin uso (`mercancia.en_uso`).
+
+La migración `CodigosMercancia` quita espacios y puntos de los códigos que ya había, da de alta los que lo son y deja como estaba lo que no
+lo es: esos artículos salen en «Artículos incompletos». La declaración de Intrastat se hace en el módulo de Impuestos.
 
 ## Características (A4b)
 

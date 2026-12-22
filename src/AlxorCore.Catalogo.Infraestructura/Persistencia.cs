@@ -52,6 +52,8 @@ public sealed class CatalogoDbContext : DbContextEmpresaBase, IUnidadDeTrabajoCa
 
     public DbSet<Fabricante> Fabricantes => Set<Fabricante>();
 
+    public DbSet<CodigoMercancia> CodigosMercancia => Set<CodigoMercancia>();
+
     public DbSet<CuentaArticulo> CuentasArticulo => Set<CuentaArticulo>();
 
     public DbSet<CentroCosteArticulo> CentrosCosteArticulo => Set<CentroCosteArticulo>();
@@ -126,6 +128,7 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.Fondo).HasColumnName("fondo").HasColumnType("numeric(10,2)");
         builder.Property(p => p.PaisOrigen).HasColumnName("pais_origen").HasMaxLength(2);
         builder.Property(p => p.CodigoIntrastat).HasColumnName("codigo_intrastat").HasMaxLength(20);
+        builder.Property(p => p.FactorSuplementario).HasColumnName("factor_suplementario").HasColumnType("numeric(18,6)");
         builder.Property(p => p.MarcaId).HasColumnName("marca_id");
         builder.Property(p => p.Marca).HasColumnName("marca").HasMaxLength(Marca.LongitudMaximaNombre);
         builder.Property(p => p.FabricanteId).HasColumnName("fabricante_id");

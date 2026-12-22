@@ -3114,3 +3114,52 @@ input.casilla-fila {
     width: 32%;
   }
 }
+
+/* ----------------------------------------------------------- Códigos de mercancía (A7c2) */
+/* En una lista, lo que distingue al código en dos líneas y su rama en una; entera, al abrirlo. */
+.descripcion-mercancia > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.descripcion-mercancia > .rama {
+  -webkit-line-clamp: 1;
+  font-size: 12px;
+  color: var(--muted);
+}
+.codigo-mercancia {
+  white-space: nowrap;
+}
+.lista-mercancias {
+  min-width: min(520px, 80vw);
+}
+.nota-mercancia {
+  margin-top: 6px;
+}
+/* En un diálogo la lista empuja lo de debajo: flotando se cortaría por su borde. */
+.buscador-en-linea .buscador-articulo ul {
+  position: static;
+  margin-top: 4px;
+  box-shadow: none;
+}
+.casilla-anio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.casilla-anio input[inputmode] {
+  width: 76px;
+}
+.cifras-existencias dt {
+  font-size: 12.5px;
+}
+.cifras-existencias dd {
+  margin: 0;
+}
+.errores-importacion {
+  margin: 8px 0;
+  padding-left: 18px;
+  font-size: 13px;
+}

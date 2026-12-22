@@ -15,6 +15,7 @@ import type { Opcion } from "../lib/tipos";
 import { useUnidades } from "../lib/unidades";
 import { UnidadesArticulo } from "../components/UnidadesArticulo";
 import { MarcaArticulo } from "../components/MarcaArticulo";
+import { MercanciaArticulo } from "../components/CampoMercancia";
 import { SelectorPais } from "../components/IdentidadFiscal";
 import { FiscalArticulo } from "../components/FiscalArticulo";
 import { SelectorIva } from "../components/SelectorIva";
@@ -490,9 +491,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                 <Campo etiqueta="País de origen" id="ar_pais">
                   <SelectorPais id="ar_pais" sinPais valor={form.paisOrigen} onCambio={(v) => set("paisOrigen", v)} />
                 </Campo>
-                <Campo etiqueta="Código Intrastat (NC)" id="ar_nc">
-                  <input id="ar_nc" className="mono" maxLength={20} value={form.codigoIntrastat} onChange={(e) => set("codigoIntrastat", e.target.value)} />
-                </Campo>
+                <MercanciaArticulo form={form} onForm={setForm} />
               </>
             )}
           </div>

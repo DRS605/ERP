@@ -1703,7 +1703,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   siguen escribiendo: se reconocen sin distinguir mayúsculas ni acentos, y la que no existe se crea. Cambiar el nombre lo cambia en los
   artículos y dos repetidas se unifican. Filtran artículos, precios de venta y cálculo de tarifas. La importación de artículos lee además marca,
   fabricante, pesos, medidas, país y código Intrastat, y los países se eligen de la lista ISO completa. Migración `MarcasYFabricantes`. Ver `docs/modulos/catalogo.md`.
-- Siguiente: A7c2 códigos de mercancía y unidad suplementaria · A7c3 volumen, mercancía peligrosa y envase · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
+- **A7c2 Códigos de mercancía** ✅ — el código Intrastat era un texto libre. Ahora hay un maestro con su descripción, su unidad suplementaria y
+  hasta cuándo vale, que se busca desde el artículo y la familia. El artículo dice cuántas unidades suplementarias lleva la suya, calculadas cuando
+  salen de su unidad o de su peso. La nomenclatura de cada año se importa entera, con vista previa y aviso de los códigos en uso que
+  desaparecen, que se sustituyen de una vez en todos sus artículos. «Artículos incompletos» dice a cuáles les falta algo para declararlos. La
+  importación de artículos lee también las unidades suplementarias. Migración `CodigosMercancia`. Ver `docs/modulos/catalogo.md`.
+- Siguiente: A7c3 volumen, mercancía peligrosa y envase · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
   procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

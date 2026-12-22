@@ -54,7 +54,7 @@ public sealed record ValoresFamilia(
             MargenObjetivo = MargenObjetivo is { } m ? Math.Round(m, 2, MidpointRounding.AwayFromZero) : null,
             PrefijoArticulos = Limpio(PrefijoArticulos),
             Unidad = Limpio(Unidad),
-            CodigoIntrastat = Limpio(CodigoIntrastat?.Replace(" ", "", StringComparison.Ordinal).Replace(".", "", StringComparison.Ordinal)),
+            CodigoIntrastat = CodigoMercancia.Limpiar(CodigoIntrastat),
             PaisOrigen = Limpio(PaisOrigen)?.ToUpperInvariant(),
         };
         return v.Fallo() is { } error ? Resultado.Fallo<ValoresFamilia>(error) : Resultado.Ok(v);
@@ -122,7 +122,7 @@ public sealed record ValoresFamilia(
             return Error.Validacion("familia.reglas_sin_lote", "La vida útil y el orden de salida son para artículos con lote o número de serie.");
         }
 
-        if (CodigoIntrastat is { } nc && (nc.Length is not (8 or 10) || !nc.All(char.IsAsciiDigit)))
+        if (CodigoIntrastat is { } nc && !CodigoMercancia.EsValido(nc))
         {
             return Error.Validacion("familia.intrastat_no_valido", "El código Intrastat tiene 8 cifras (nomenclatura combinada) o 10 (TARIC).");
         }

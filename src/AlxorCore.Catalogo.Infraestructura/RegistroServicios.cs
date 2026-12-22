@@ -56,6 +56,9 @@ public static class RegistroServicios
         servicios.AddScoped<MaestroUnidades>();
         servicios.AddScoped<IRepositorioMarcas, RepositorioMarcas>();
         servicios.AddScoped<MaestroMarcas>();
+        servicios.AddScoped<IRepositorioMercancias, RepositorioMercancias>();
+        servicios.AddScoped<MaestroMercancias>();
+        servicios.AddScoped<ImportarMercancias>();
         servicios.AddScoped<LeerCodigoArticulo>();
         servicios.AddScoped<IRepositorioCaracteristicas, RepositorioCaracteristicas>();
         servicios.AddScoped<ListarCaracteristicas>();

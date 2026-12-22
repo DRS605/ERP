@@ -105,6 +105,8 @@ export interface Articulo {
   fondo: number | null;
   paisOrigen: string | null;
   codigoIntrastat: string | null;
+  /** Unidades suplementarias, las que pide su código de mercancía, por unidad del artículo. */
+  factorSuplementario?: number | null;
   codigoBarras: string | null;
   marca: string | null;
   fabricante: string | null;
@@ -235,6 +237,7 @@ export interface FormularioArticulo {
   fondo: string;
   paisOrigen: string;
   codigoIntrastat: string;
+  factorSuplementario: string;
   codigosBarras: FilaCodigo[];
   marca: string;
   fabricante: string;
@@ -265,7 +268,7 @@ const txtSinCero = (n: number | null | undefined) => (n ? txt(n) : "");
 export function formularioVacio(): FormularioArticulo {
   return {
     referencia: "", nombre: "", clase: "Mercaderia", familiaId: "", descripcionCorta: "", descripcion: "", alias: "", observaciones: "",
-    seVende: true, seCompra: true, precioUnitario: "", precioCompra: "", codigoIva: "", codigoIvaCompra: "", sinRecargo: false, unidad: "", unidadCompra: "", unidadVenta: "", unidades: [], pesoNeto: "", pesoBruto: "", alto: "", ancho: "", fondo: "", paisOrigen: "", codigoIntrastat: "",
+    seVende: true, seCompra: true, precioUnitario: "", precioCompra: "", codigoIva: "", codigoIvaCompra: "", sinRecargo: false, unidad: "", unidadCompra: "", unidadVenta: "", unidades: [], pesoNeto: "", pesoBruto: "", alto: "", ancho: "", fondo: "", paisOrigen: "", codigoIntrastat: "", factorSuplementario: "",
     codigosBarras: [], marca: "", fabricante: "", controlarStock: false, seguimiento: "Ninguno", vidaUtilDias: "", diasMinimosVida: "", salidaLotes: "Caducidad",
     stockInicial: "", loteInicial: "", caducidadInicial: "", stockMinimo: "", stockMaximo: "",
     stockSeguridad: "", plazoEntregaDias: "", proveedorHabitualId: "", actividadNegocioId: "", componentes: [],
@@ -281,7 +284,7 @@ export function formularioDe(a: Articulo): FormularioArticulo {
     unidadCompra: a.unidadCompra ?? "", unidadVenta: a.unidadVenta ?? "",
     unidades: (a.unidades ?? []).map((u) => ({ clave: nuevaClave(), unidad: u.unidad, cantidad: txt(u.cantidad), en: u.enUnidad ?? "", tara: txt(u.tara) })),
     pesoNeto: txt(a.pesoNeto), pesoBruto: txt(a.pesoBruto), alto: txt(a.alto), ancho: txt(a.ancho), fondo: txt(a.fondo),
-    paisOrigen: a.paisOrigen ?? "", codigoIntrastat: a.codigoIntrastat ?? "", marca: a.marca ?? "",
+    paisOrigen: a.paisOrigen ?? "", codigoIntrastat: a.codigoIntrastat ?? "", factorSuplementario: txt(a.factorSuplementario), marca: a.marca ?? "",
     codigosBarras: (a.codigosBarras ?? []).map((c) => ({ clave: nuevaClave(), codigo: c.codigo, unidad: c.unidad ?? "", principal: c.principal, interno: c.tipo === "Interno" })),
     fabricante: a.fabricante ?? "", controlarStock: a.controlarStock, seguimiento: a.seguimiento ?? "Ninguno", vidaUtilDias: txt(a.vidaUtilDias), diasMinimosVida: txt(a.diasMinimosVida),
     salidaLotes: a.salidaLotes ?? "Caducidad", stockInicial: "", loteInicial: "", caducidadInicial: "",
@@ -462,6 +465,7 @@ export function cuerpoArticulo(f: FormularioArticulo) {
     fondo: numero(f.fondo, "Fondo", "unidades"),
     paisOrigen: f.paisOrigen.trim().toUpperCase() || null,
     codigoIntrastat: f.codigoIntrastat.trim() || null,
+    factorSuplementario: f.codigoIntrastat.trim() ? numero(f.factorSuplementario, "Unidades suplementarias", "unidades") : null,
     codigosBarras: cuerpoCodigos(f),
     marca: f.marca.trim() || null,
     fabricante: f.fabricante.trim() || null,
@@ -546,7 +550,7 @@ export function pestanaArticulo(mensaje: string): string {
   if (/código|nombre|descripción|alias|clase|familia/.test(m)) return "datos";
   if (/precio/.test(m)) return "precios";
   if (/\biva\b/.test(m)) return "fiscal";
-  if (/unidad|factor|peso|país|intrastat|barras/.test(m)) return "unidades";
+  if (/unidad|factor|peso|país|intrastat|mercancía|código \d|barras/.test(m)) return "unidades";
   if (/stock|lote|serie/.test(m)) return "almacen";
   if (/proveedor/.test(m)) return "proveedores";
   if (/observaciones/.test(m)) return "notas";

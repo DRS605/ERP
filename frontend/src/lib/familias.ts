@@ -1,6 +1,7 @@
 // Familias de artículos: tipos de la API, el formulario de su ficha y lo que reciben de ella los artículos nuevos.
 import { nombreClase, SALIDAS_LOTE, SEGUIMIENTOS, type ClaseArticulo, type FormularioArticulo, type OrdenSalidaLote, type SeguimientoArticulo } from "./articulos";
 import type { CaracteristicaDeFamilia, CaracteristicaEfectiva } from "./caracteristicas";
+import { codigoConEspacios } from "./mercancias";
 import { numeroDeTexto } from "./tabla";
 
 /** Lo que una familia da a sus artículos. Null = no lo fija nadie en su rama. */
@@ -157,7 +158,7 @@ export function pestanaFamilia(mensaje: string): string {
   const m = mensaje.toLowerCase();
   if (/característica/.test(m)) return "caracteristicas";
   if (/\biva\b|igic|impuesto/.test(m)) return "fiscal";
-  if (/margen|prefijo|clase|unidad|proveedor|stock|existencias|trazabilidad|vida útil|días mínimos|lote|serie|intrastat|país|servicio/.test(m)) return "articulos-nuevos";
+  if (/margen|prefijo|clase|unidad|proveedor|stock|existencias|trazabilidad|vida útil|días mínimos|lote|serie|intrastat|mercancía|país|servicio/.test(m)) return "articulos-nuevos";
   return "datos";
 }
 
@@ -208,7 +209,7 @@ export const VALORES_DE_FAMILIA: { valor: ValorDeFamilia; nombre: string; campo:
   { valor: "DiasMinimosVida", nombre: "Días mínimos al servir", campo: "diasMinimosVida" },
   { valor: "SalidaLotes", nombre: "Qué lote sale primero", campo: "salidaLotes" },
   { valor: "Proveedor", nombre: "Proveedor habitual", campo: "proveedorHabitualId" },
-  { valor: "Intrastat", nombre: "Código Intrastat", campo: "codigoIntrastat" },
+  { valor: "Intrastat", nombre: "Código de mercancía", campo: "codigoIntrastat" },
   { valor: "PaisOrigen", nombre: "País de origen", campo: "paisOrigen" },
 ];
 
@@ -234,6 +235,7 @@ export function textoValor(valor: ValorDeFamilia, guardado: string | number | bo
   if (valor === "VidaUtil" || valor === "DiasMinimosVida") return `${texto} días`;
   if (valor === "SalidaLotes") return SALIDAS_LOTE.find((s) => s.valor === texto)?.nombre ?? texto;
   if (valor === "Proveedor") return proveedores.find((p) => p.id === texto)?.nombre ?? "otro proveedor";
+  if (valor === "Intrastat") return codigoConEspacios(texto);
   return texto;
 }
 
@@ -295,7 +297,7 @@ export function diferenciasConFamilia(form: FormularioArticulo, valores: Valores
     ["Días mínimos al servir", "DiasMinimosVida", "diasMinimosVida", dias(valores.diasMinimosVida)],
     ["Qué lote sale primero", "SalidaLotes", "salidaLotes", deLotes(valores.salidaLotes)],
     ["Proveedor habitual", "Proveedor", "proveedorHabitualId", valores.proveedorHabitualId],
-    ["Código Intrastat", "Intrastat", "codigoIntrastat", deGenero(valores.codigoIntrastat)],
+    ["Código de mercancía", "Intrastat", "codigoIntrastat", deGenero(valores.codigoIntrastat)],
     ["País de origen", "PaisOrigen", "paisOrigen", deGenero(valores.paisOrigen)],
   ];
   return filas

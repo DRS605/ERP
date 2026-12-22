@@ -11,7 +11,7 @@ import { cantidadCon } from "../lib/unidades";
 /** Filas que se enseñan de una vez: una tarifa puede traer miles. */
 const FILAS_VISIBLES = 200;
 
-function leerBase64(fichero: File): Promise<string> {
+export function leerBase64(fichero: File): Promise<string> {
   return new Promise((resolver, rechazar) => {
     const lector = new FileReader();
     lector.onload = () => resolver(String(lector.result).split(",")[1] ?? "");
