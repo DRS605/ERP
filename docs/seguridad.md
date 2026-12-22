@@ -63,7 +63,7 @@ una clave de API, qué empresas tienen webhooks pendientes y cuáles tienen fact
 `factura_recurrente`) y solo para leer.
 
 **Tablas de detalle.** Las líneas y otros detalles sin `empresa_id` ni `grupo_id` (por ejemplo `contabilidad.apunte` o
-`catalogo.proveedor_articulo`) no tienen política propia: se llega a ellas desde su cabecera, que sí la tiene. Una consulta
+`catalogo.precio_proveedor_articulo`) no tienen política propia: se llega a ellas desde su cabecera, que sí la tiene. Una consulta
 SQL a mano sobre una de ellas tiene que unirla con su cabecera.
 
 **Añadir una empresa a un grupo** (`POST /empresas` con `grupoId`) exige estar en una empresa de ese grupo y tener

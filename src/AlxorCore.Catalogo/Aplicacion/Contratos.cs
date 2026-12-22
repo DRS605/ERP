@@ -49,7 +49,6 @@ public sealed record ProductoDto(
     string? Fabricante = null,
     int PlazoEntregaDias = 0,
     decimal StockSeguridad = 0m,
-    IReadOnlyList<ProveedorArticuloDto>? Proveedores = null,
     ClaseArticulo Clase = ClaseArticulo.Mercaderia,
     string? DescripcionCorta = null,
     string? Descripcion = null,
@@ -66,6 +65,10 @@ public sealed record ProductoDto(
     bool SinRecargo = false,
     IReadOnlyList<AtributoVarianteDto>? Atributos = null)
 {
+    /// <summary>Cuántas unidades base contiene una de las unidades del artículo: 1 la base y la que no sea suya.</summary>
+    public decimal FactorDe(string unidad) =>
+        Unidades?.FirstOrDefault(u => string.Equals(u.Unidad, unidad, StringComparison.OrdinalIgnoreCase))?.Factor ?? 1m;
+
     /// <summary>
     /// Construye el DTO. Las existencias (<paramref name="stock"/>) son por empresa (el catálogo se
     /// comparte por grupo), por lo que se pasan aparte; 0 cuando no procede o no hay existencias. El porcentaje
@@ -81,7 +84,6 @@ public sealed record ProductoDto(
             p.ProductoPadreId, p.EsPlantilla, p.ResumenVariante, p.Familia, p.FamiliaId, p.ActividadNegocioId, p.StockMinimo, p.StockMaximo,
             p.PesoNeto, p.PesoBruto, p.Alto, p.Ancho, p.Fondo, p.PaisOrigen, p.CodigoIntrastat, p.CodigoBarras, p.Marca, p.Fabricante,
             p.PlazoEntregaDias, p.StockSeguridad,
-            p.Proveedores.Select(pr => new ProveedorArticuloDto(pr.ProveedorId, pr.PrecioCompra, pr.PlazoEntregaDias, pr.ReferenciaProveedor, pr.Preferente, pr.CantidadMinima)).ToList(),
             p.Clase, p.DescripcionCorta, p.Descripcion, p.Alias, p.Observaciones, p.SeVende, p.SeCompra, p.TieneImagen, p.CreadoEn, p.ActualizadoEn,
             p.Unidades.OrderBy(u => u.Factor).ThenBy(u => u.Unidad, StringComparer.OrdinalIgnoreCase)
                 .Select(u => new UnidadArticuloDto(u.Unidad, u.Cantidad, u.EnUnidad, u.Factor, u.Tara, p.PesoBrutoDe(u.Unidad))).ToList(),
@@ -100,15 +102,6 @@ public sealed record UnidadArticuloDto(string Unidad, decimal Cantidad, string? 
 
 /// <summary>Código de barras del artículo. <paramref name="Unidad"/> es la que lo lleva (null = la base), con sus unidades base.</summary>
 public sealed record CodigoBarrasDto(string Codigo, TipoCodigoBarras Tipo, string? Unidad, bool Principal, decimal Factor);
-
-/// <summary>Condiciones de compra de un artículo a un proveedor concreto (multiproveedor).</summary>
-public sealed record ProveedorArticuloDto(
-    Guid ProveedorId,
-    decimal PrecioCompra,
-    int PlazoEntregaDias,
-    string? ReferenciaProveedor,
-    bool Preferente,
-    decimal CantidadMinima);
 
 /// <summary>Componente de la lista de materiales, enriquecido con nombre y coste.</summary>
 public sealed record ComponenteDto(Guid ComponenteId, string Nombre, decimal Cantidad, string Unidad, decimal CosteUnitario, decimal CosteLinea);

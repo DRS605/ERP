@@ -133,6 +133,7 @@ public static class ReferenciasRegistros
         "catalogo.atributo_variante.producto_id",
         "catalogo.caracteristica_articulo.producto_id",
         "catalogo.proveedor_articulo.producto_id",
+        "catalogo.precio_proveedor_articulo.proveedor_articulo_id",
         "catalogo.historico_precio.producto_id",
         "catalogo.imagen_articulo.producto_id",
         "catalogo.cuenta_articulo.producto_id",

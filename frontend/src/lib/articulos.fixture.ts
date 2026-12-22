@@ -7,7 +7,6 @@ export const ARTICULO: Articulo = {
   unidadVenta: null, factorVenta: 1, seguimiento: "Ninguno", esCompuesto: false, productoPadreId: null, esPlantilla: false, variante: "", familia: null,
   familiaId: null, actividadNegocioId: "act1", stockMinimo: 20, stockMaximo: 150, pesoNeto: 0.62, pesoBruto: null, alto: null, ancho: null, fondo: null,
   paisOrigen: "ES", codigoIntrastat: null, codigoBarras: "9788412345674", marca: null, fabricante: null, plazoEntregaDias: 10, stockSeguridad: 5,
-  proveedores: [{ proveedorId: "v1", precioCompra: 13.2, plazoEntregaDias: 10, referenciaProveedor: null, preferente: true, cantidadMinima: 0 }],
   descripcionCorta: null, descripcion: null, alias: "manual", observaciones: null, seVende: true, seCompra: true, tieneImagen: false,
   unidades: [{ unidad: "caja", cantidad: 12, enUnidad: null, factor: 12, tara: 0.4, pesoBruto: 7.84 }],
   codigosBarras: [{ codigo: "9788412345674", tipo: "Ean13", unidad: null, principal: true, factor: 1 }],

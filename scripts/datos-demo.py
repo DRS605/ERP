@@ -514,7 +514,7 @@ def main():
     print("Proveedores")
     proveedores = {}
     forma_proveedor = {"papeleria": "transferencia30", "muller": "confirming90", "asesora": "transferencia30",
-                       "arrendador": "recibo30", "electrica": "recibo30", "agricultor": "pagare60"}
+                       "arrendador": "recibo30", "electrica": "recibo30", "agricultor": "pagare60", "distribuidora": "transferencia30"}
     for clave, datos in [
         ("papeleria", {"nombre": "Papelería Turia SL", "nifFiscal": "A11111119", "email": "pedidos@papeleriaturia.example",
                        "codigoIvaDefecto": "IVA21", "criterioCaja": True, "portes": "Pagados", "plazoEntregaDias": 2, "pedidoMinimo": 60,
@@ -535,6 +535,9 @@ def main():
                        "calle": "Avenida de Aragón 30", "codigoPostal": "46021", "poblacion": "Valencia", "provincia": "Valencia"}),
         ("agricultor", {"nombre": "Joaquín Pérez Lloret", "nifFiscal": "11111111H", "regimenIva": "Agricultura",
                         "porcentajeIrpfDefecto": 2, "claveRetencion": "H01"}),
+        ("distribuidora", {"nombre": "Distribuciones Gráficas Albufera SL", "nifFiscal": "B46444444", "email": "comercial@graficasalbufera.example",
+                           "codigoIvaDefecto": "IVA21", "portes": "Pagados", "plazoEntregaDias": 1,
+                           "calle": "Camí de l'Alter 8", "codigoPostal": "46470", "poblacion": "Catarroja", "provincia": "Valencia"}),
     ]:
         alta = llamar("POST", "/proveedores", {**datos, "formaPagoDefectoId": formas[forma_proveedor[clave]]})
         proveedores[clave] = alta["id"]
@@ -550,7 +553,7 @@ def main():
         }.get(clave)
         if contacto and alta.get("sujetoId"):
             llamar("PUT", f"/sujetos/{alta['sujetoId']}/contactabilidad", contacto)
-    paso("6 proveedores y acreedores: criterio de caja con pedido mínimo, intracomunitario (INTRA), agricultor en REAGP, "
+    paso("7 proveedores y acreedores: criterio de caja con pedido mínimo, intracomunitario (INTRA), agricultor en REAGP, "
          "asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros; cada uno con su forma de pago")
     # Regla de contabilización por tipo: lo que se compra a proveedores de Suministros va a la 628.
     llamar("POST", "/contabilidad/reglas", {"sentido": "Compra", "tipoTercero": "Suministros", "cuentaCodigo": "628"})
@@ -581,6 +584,19 @@ def main():
     # El papel se le compra a la papelería, y hay un pedido en curso en su unidad de compra: 4 cajas a 15,50 €. Lleva también
     # libros, al 4 %: al facturarlo se propone un gasto por cada tipo de IVA.
     llamar("PUT", f"/productos/{papel}", {"proveedorHabitualId": proveedores["papeleria"]})
+    # Lo venden dos: la papelería por cajas, más barata desde 20 y con la subida del año que viene ya anunciada, y la distribuidora
+    # por palés, algo más cara pero de un día para otro, que lo factura por cada 100 paquetes. Los libros, con descuento sobre el PVP.
+    llamar("PUT", f"/productos/{papel}/proveedores", {"proveedores": [
+        {"proveedorId": proveedores["papeleria"], "referenciaProveedor": "PT-80A4", "descripcionProveedor": "Papel multifunción A4 80 g, 500 hojas", "unidadPedido": "caja",
+         "cantidadMinima": 2, "plazoEntregaDias": 2, "unidadPrecio": "caja", "observaciones": "Los pedidos de antes de las 12:00 salen el mismo día.", "precios": [
+             {"desde": f"{anio - 1}-01-01", "precio": 14.9}, {"desde": f"{anio}-01-01", "precio": 15.5}, {"desde": f"{anio}-01-01", "cantidadDesde": 20, "precio": 15.5, "descuento": 4},
+             {"desde": f"{anio + 1}-01-01", "precio": 16.1}, {"desde": f"{anio + 1}-01-01", "cantidadDesde": 20, "precio": 16.1, "descuento": 4}]},
+        {"proveedorId": proveedores["distribuidora"], "referenciaProveedor": "80-A4-P", "unidadPedido": "palé", "cantidadMinima": 1, "plazoEntregaDias": 1, "unidadPrecio": "paquete",
+         "precioPor": 100, "precios": [{"desde": f"{anio}-01-01", "precio": 315}]}]})
+    llamar("PUT", f"/productos/{productos['LIBRO']}/proveedores", {"proveedores": [
+        {"proveedorId": proveedores["distribuidora"], "referenciaProveedor": "9788412345674", "multiplo": 5, "plazoEntregaDias": 3,
+         "precios": [{"desde": f"{anio}-01-01", "precio": 24, "descuento": 40, "descuento2": 5, "pvpRecomendado": 24}]}]})
+    paso("Condiciones de compra: el papel de dos proveedores, con precio por caja, tramos, subida anunciada y precio por 100 paquetes, y los libros con descuento sobre el PVP")
     llamar("POST", "/compras/pedidos", {"proveedorId": proveedores["papeleria"], "lineas": [
         {"productoId": papel, "descripcion": "Papel A4 80 g", "cantidad": 4, "unidad": "caja", "precioUnitario": 15.5},
         {"productoId": productos["LIBRO"], "descripcion": "Libro técnico", "cantidad": 10, "precioUnitario": 13.2}]})

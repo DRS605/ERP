@@ -32,15 +32,6 @@ export const nombreClase = (c: ClaseArticulo) => CLASES_ARTICULO.find((x) => x.v
 /** La naturaleza fiscal de una clase: solo el servicio es prestación de servicios. */
 export const tipoDeClase = (c: ClaseArticulo): TipoArticulo => (c === "Servicio" ? "Servicio" : "Bien");
 
-export interface ProveedorArticulo {
-  proveedorId: string;
-  precioCompra: number;
-  plazoEntregaDias: number;
-  referenciaProveedor: string | null;
-  preferente: boolean;
-  cantidadMinima: number;
-}
-
 /** Otra unidad en la que se maneja el artículo: contiene `cantidad` de `enUnidad` (null = la base); `factor`, unidades base. */
 export interface UnidadArticulo {
   unidad: string;
@@ -107,7 +98,6 @@ export interface Articulo {
   fabricante: string | null;
   plazoEntregaDias: number;
   stockSeguridad: number;
-  proveedores: ProveedorArticulo[] | null;
   descripcionCorta: string | null;
   descripcion: string | null;
   alias: string | null;
@@ -167,17 +157,6 @@ export interface Composicion {
   esCompuesto: boolean;
   costeTotal: number;
   componentes: Componente[];
-}
-
-/** Fila editable de proveedor del artículo. */
-export interface FilaProveedor {
-  clave: string;
-  proveedorId: string;
-  precioCompra: string;
-  plazoEntregaDias: string;
-  referenciaProveedor: string;
-  cantidadMinima: string;
-  preferente: boolean;
 }
 
 /** Fila editable de una unidad del artículo: contiene `cantidad` de `en` (vacío = la unidad base). */
@@ -246,7 +225,6 @@ export interface FormularioArticulo {
   stockSeguridad: string;
   plazoEntregaDias: string;
   proveedorHabitualId: string;
-  proveedores: FilaProveedor[];
   actividadNegocioId: string;
   componentes: FilaComponente[];
 }
@@ -263,7 +241,7 @@ export function formularioVacio(): FormularioArticulo {
     referencia: "", nombre: "", clase: "Mercaderia", familiaId: "", descripcionCorta: "", descripcion: "", alias: "", observaciones: "",
     seVende: true, seCompra: true, precioUnitario: "", precioCompra: "", codigoIva: "", codigoIvaCompra: "", sinRecargo: false, unidad: "", unidadCompra: "", unidadVenta: "", unidades: [], pesoNeto: "", pesoBruto: "", alto: "", ancho: "", fondo: "", paisOrigen: "", codigoIntrastat: "",
     codigosBarras: [], marca: "", fabricante: "", controlarStock: false, seguimiento: "Ninguno", stockInicial: "", stockMinimo: "", stockMaximo: "",
-    stockSeguridad: "", plazoEntregaDias: "", proveedorHabitualId: "", proveedores: [], actividadNegocioId: "", componentes: [],
+    stockSeguridad: "", plazoEntregaDias: "", proveedorHabitualId: "", actividadNegocioId: "", componentes: [],
   };
 }
 
@@ -281,10 +259,6 @@ export function formularioDe(a: Articulo): FormularioArticulo {
     fabricante: a.fabricante ?? "", controlarStock: a.controlarStock, seguimiento: a.seguimiento ?? "Ninguno", stockInicial: "",
     stockMinimo: txtSinCero(a.stockMinimo), stockMaximo: txtSinCero(a.stockMaximo), stockSeguridad: txtSinCero(a.stockSeguridad),
     plazoEntregaDias: a.plazoEntregaDias ? String(a.plazoEntregaDias) : "", proveedorHabitualId: a.proveedorHabitualId ?? "",
-    proveedores: (a.proveedores ?? []).map((p) => ({
-      clave: nuevaClave(), proveedorId: p.proveedorId, precioCompra: txt(p.precioCompra), plazoEntregaDias: p.plazoEntregaDias ? String(p.plazoEntregaDias) : "",
-      referenciaProveedor: p.referenciaProveedor ?? "", cantidadMinima: txtSinCero(p.cantidadMinima), preferente: p.preferente,
-    })),
     actividadNegocioId: a.actividadNegocioId ?? "",
     // La composición se lee aparte (GET /productos/{id}/composicion) y se añade con filasComposicion.
     componentes: [],
@@ -481,26 +455,6 @@ export function cuerpoNiveles(f: FormularioArticulo) {
   };
 }
 
-/** Proveedores del artículo (PUT /productos/{id}/proveedores). Las filas sin proveedor se descartan. */
-export function cuerpoProveedores(f: FormularioArticulo) {
-  const filas = f.proveedores.filter((p) => p.proveedorId);
-  const ids = new Set<string>();
-  for (const p of filas) {
-    if (ids.has(p.proveedorId)) throw new ErrorArticulo("Un proveedor aparece dos veces en la lista de proveedores.", "proveedores");
-    ids.add(p.proveedorId);
-  }
-  return {
-    proveedores: filas.map((p) => ({
-      proveedorId: p.proveedorId,
-      precioCompra: numero(p.precioCompra, "Precio del proveedor", "proveedores") ?? 0,
-      plazoEntregaDias: numero(p.plazoEntregaDias, "Plazo del proveedor", "proveedores", { entero: true }) ?? 0,
-      referenciaProveedor: p.referenciaProveedor.trim() || null,
-      preferente: p.preferente,
-      cantidadMinima: numero(p.cantidadMinima, "Cantidad mínima", "proveedores") ?? 0,
-    })),
-  };
-}
-
 /** Composición (PUT /productos/{id}/composicion). Las filas sin componente se descartan; vacía, la quita. */
 export function cuerpoComposicion(f: FormularioArticulo) {
   const filas = f.componentes.filter((c) => c.componenteId);
@@ -522,15 +476,10 @@ export function cambiaComposicion(leida: Composicion | null, f: FormularioArticu
   return firma(leida?.componentes ?? []) !== firma(cuerpoComposicion(f).componentes);
 }
 
-/** ¿Han cambiado los niveles o los proveedores respecto a la ficha leída? (para no llamar a la API sin necesidad). */
+/** ¿Han cambiado los niveles respecto a la ficha leída? (para no llamar a la API sin necesidad). */
 export function cambianNiveles(a: Articulo, f: FormularioArticulo): boolean {
   const n = cuerpoNiveles(f);
   return n.minimo !== a.stockMinimo || n.maximo !== a.stockMaximo || n.stockSeguridad !== a.stockSeguridad || n.plazoEntregaDias !== a.plazoEntregaDias;
-}
-
-export function cambianProveedores(a: Articulo, f: FormularioArticulo): boolean {
-  const antes = (a.proveedores ?? []).map((p) => ({ ...p, referenciaProveedor: p.referenciaProveedor ?? null }));
-  return JSON.stringify(antes) !== JSON.stringify(cuerpoProveedores(f).proveedores);
 }
 
 /** Margen sobre el precio de venta, en %: (venta − coste) / venta. Null si no hay venta. */

@@ -29,7 +29,8 @@ export function Modal({ titulo, children, onGuardar, onCerrar, textoGuardar = "G
 
   return (
     <div
-      onClick={onCerrar}
+      // Solo si se pulsa fuera: seleccionar el texto de un campo y soltar fuera no puede cerrar lo que se está escribiendo.
+      onMouseDown={(e) => e.target === e.currentTarget && onCerrar()}
       style={{ position: "fixed", inset: 0, background: "rgba(11,37,64,.45)", display: "grid", placeItems: "center", zIndex: 500, padding: 16 }}
     >
       <div

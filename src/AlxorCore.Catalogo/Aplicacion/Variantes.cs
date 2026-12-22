@@ -110,14 +110,16 @@ public sealed class CrearVariante
     private readonly IRepositorioProductos _productos;
     private readonly IRepositorioCaracteristicas _caracteristicas;
     private readonly IRepositorioHistoricoPrecios _historico;
+    private readonly IRepositorioProveedoresArticulo _proveedores;
     private readonly ICatalogoIvaEmpresa _iva;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
     private readonly IReloj _reloj;
 
-    public CrearVariante(IRepositorioProductos productos, IRepositorioCaracteristicas caracteristicas, IRepositorioHistoricoPrecios historico, ICatalogoIvaEmpresa iva,
-        IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public CrearVariante(IRepositorioProductos productos, IRepositorioCaracteristicas caracteristicas, IRepositorioHistoricoPrecios historico, IRepositorioProveedoresArticulo proveedores,
+        ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
     {
         _iva = iva;
+        _proveedores = proveedores;
         _productos = productos;
         _caracteristicas = caracteristicas;
         _historico = historico;
@@ -155,7 +157,8 @@ public sealed class CrearVariante
         }
 
         var valores = await ValoresDePlantillaAsync(padreId, ct).ConfigureAwait(false);
-        var variante = await ConstruirAsync(padre.Valor, atributos.Valor, valores, datos.Referencia, null, datos.PrecioUnitario, datos.PrecioCompra, ct).ConfigureAwait(false);
+        var proveedores = await _proveedores.DeArticulosAsync([padreId], ct).ConfigureAwait(false);
+        var variante = await ConstruirAsync(padre.Valor, atributos.Valor, valores, proveedores, datos.Referencia, null, datos.PrecioUnitario, datos.PrecioCompra, ct).ConfigureAwait(false);
         if (variante.EsFallo)
         {
             return Resultado.Fallo<ProductoDto>(variante.Error);
@@ -196,6 +199,7 @@ public sealed class CrearVariante
         var lector = await LectorEjes.CrearAsync(_caracteristicas, padre.Valor.GrupoId, _reloj, ct).ConfigureAwait(false);
         var hermanas = (await _productos.VariantesDeAsync(padreId, ct).ConfigureAwait(false)).ToList();
         var valores = await ValoresDePlantillaAsync(padreId, ct).ConfigureAwait(false);
+        var proveedores = await _proveedores.DeArticulosAsync([padreId], ct).ConfigureAwait(false);
         var reservados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var creadas = new List<Producto>();
         var existian = new List<string>();
@@ -213,7 +217,7 @@ public sealed class CrearVariante
                 continue;
             }
 
-            var variante = await ConstruirAsync(padre.Valor, atributos.Valor, valores, null, reservados, datos.PrecioUnitario, datos.PrecioCompra, ct).ConfigureAwait(false);
+            var variante = await ConstruirAsync(padre.Valor, atributos.Valor, valores, proveedores, null, reservados, datos.PrecioUnitario, datos.PrecioCompra, ct).ConfigureAwait(false);
             if (variante.EsFallo)
             {
                 return Resultado.Fallo<VariantesCreadasDto>(variante.Error);
@@ -248,7 +252,7 @@ public sealed class CrearVariante
     }
 
     private async Task<Resultado<Producto>> ConstruirAsync(Producto padre, IReadOnlyList<AtributoArticulo> atributos, IReadOnlyList<CaracteristicaArticulo> valores,
-        string? referencia, ISet<string>? reservados, decimal? precioUnitario, decimal? precioDeCompra, CancellationToken ct)
+        IReadOnlyList<ProveedorArticulo> proveedores, string? referencia, ISet<string>? reservados, decimal? precioUnitario, decimal? precioDeCompra, CancellationToken ct)
     {
         var nombre = Producto.NombreVariante(padre.Nombre, atributos.Select(a => a.Valor));
         var precio = precioUnitario ?? padre.PrecioUnitario;
@@ -299,6 +303,11 @@ public sealed class CrearVariante
         foreach (var v in valores.Where(v => atributos.All(a => a.CaracteristicaId != v.CaracteristicaId)))
         {
             _caracteristicas.AgregarValor(new CaracteristicaArticulo(padre.GrupoId, variante.Valor.Id, v.CaracteristicaId, v.Desde, new ValorCaracteristica(v.Valor!, v.Numero), _reloj.AhoraUtc));
+        }
+
+        foreach (var p in proveedores)
+        {
+            _proveedores.Agregar(p.ParaVariante(variante.Valor, _reloj));
         }
 
         return variante;

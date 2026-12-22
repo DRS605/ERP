@@ -322,6 +322,13 @@ public sealed partial class Producto
         return codigo is null || Iguales(codigo, Unidad) ? 1m : _unidades.Find(u => Iguales(u.Unidad, codigo))?.Factor;
     }
 
+    /// <summary>La unidad tal como la lleva el artículo («CAJA» → «caja»); sin decirla, la base. Null si no se maneja en ella.</summary>
+    public string? UnidadPropia(string? unidad)
+    {
+        var codigo = NormalizarUnidadOpcional(unidad);
+        return codigo is null || Iguales(codigo, Unidad) ? Unidad : _unidades.Find(u => Iguales(u.Unidad, codigo))?.Unidad;
+    }
+
     /// <summary>
     /// Peso bruto (kg) de una <paramref name="unidad"/> del artículo: el de lo que contiene más su tara, de dentro afuera.
     /// Null si la ficha no lleva el peso de la unidad base o el artículo no se maneja en esa unidad.

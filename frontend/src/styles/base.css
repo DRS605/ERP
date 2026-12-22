@@ -2526,3 +2526,40 @@ button.enlace {
   padding: 6px 10px 6px 2px;
   cursor: pointer;
 }
+
+/* ----------------------------------------------------------- Condiciones de compra por proveedor (A5) */
+.dato-menor {
+  display: block;
+  font-size: 12px;
+}
+.tabla-ficha tr.fila-apagada td {
+  background: var(--band);
+}
+.tabla-proveedores td,
+.tabla-proveedores th {
+  vertical-align: top;
+}
+.tabla-proveedores th {
+  white-space: nowrap;
+}
+.tabla-precios-proveedor th,
+.tabla-precios-proveedor td {
+  padding-left: 5px;
+  padding-right: 5px;
+}
+.tabla-precios-proveedor input[type="date"] {
+  width: 9.6em;
+}
+.tabla-precios-proveedor input.num {
+  width: 100%;
+  min-width: 4.6em;
+}
+.tabla-precios-proveedor td.num {
+  white-space: nowrap;
+}
+.tabla-precios-proveedor .col-vale .pill {
+  margin-left: 0;
+}
+.pie-lista .enlace {
+  font-size: 13px;
+}

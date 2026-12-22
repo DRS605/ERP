@@ -24,7 +24,7 @@ const CITRICOS = familiaDePrueba({
   id: "f2", nombre: "Cítricos", padreId: "f1", rutaCompleta: "Fruta > Cítricos", nivel: 1, caracteristicas: [{ caracteristicaId: "color", obligatoria: false }],
   caracteristicasEfectivas: [...deFruta, { caracteristicaId: "color", obligatoria: false, familiaId: "f2" }],
 });
-const NARANJA = { ...ARTICULO, familiaId: "f2", familia: "Cítricos", proveedores: [], stockMinimo: 0, stockMaximo: 0, stockSeguridad: 0, plazoEntregaDias: 0 } as unknown as Articulo;
+const NARANJA = { ...ARTICULO, familiaId: "f2", familia: "Cítricos", stockMinimo: 0, stockMaximo: 0, stockSeguridad: 0, plazoEntregaDias: 0 } as unknown as Articulo;
 const RUTA = `/productos/${ARTICULO.id}`;
 const EN_NARANJA = [
   enArticulo({

@@ -281,15 +281,31 @@ Así se pide **cuándo** y **cuánto** según la demanda, no por un mínimo fijo
 
 ### Multiproveedor
 
-Un artículo puede comprarse a **varios proveedores**, cada uno con su propio precio, plazo de entrega,
-referencia en su catálogo y un indicador de **preferente** (`PUT /productos/{id}/proveedores`). Es una
-colección hija del artículo (`proveedor_articulo`, único por artículo+proveedor); el `ProveedorHabitualId`
-de la ficha se mantiene como respaldo.
+Un artículo puede comprarse a **varios proveedores**. De cada uno se guardan sus **condiciones** (`ProveedorArticulo`,
+una por artículo y proveedor) y sus **precios** (`PrecioProveedor`):
 
-La reposición añade un **proveedor recomendado** por fila: el mejor del multiproveedor según `criterio`
-(`precio` = el más barato, por defecto; `plazo` = el más rápido). A igualdad, gana el preferente. Si el
-artículo no tiene proveedores alternativos, se recomienda el proveedor habitual de la ficha. El botón de
-pedido usa ese proveedor y su precio, de modo que se encarga a quien más conviene sin mirarlo a mano.
+- **Cómo se le pide**: su referencia y su descripción del artículo, unidad de pedido (una de las del artículo; por defecto la
+  de compra), mínimo y múltiplo en esa unidad (pedir 5 con múltiplo 4 son 8), plazo en días, observaciones y si se le sigue
+  pidiendo (`activo`: si no, se conserva pero no se recomienda).
+- **A qué precio**: en qué unidad y por cuántas se da (`precioPor`: 315 € cada 100 paquetes), en qué divisa y la lista de
+  precios. Cada precio vale **desde** un día (y, si es una oferta, **hasta** otro) y **a partir de** una cantidad de la unidad
+  de pedido, con dos descuentos en cascada, PVP recomendado y su origen (ficha, albarán, modificación de precios o tarifa
+  del proveedor) con el documento.
+
+De las listas que valen un día manda **la que ha empezado más tarde**; al acabar una oferta vuelve la tarifa anterior. Dentro
+de la lista se aplica el mayor tramo que alcanza la cantidad y, si no llega a ninguno, el primero. Un precio nuevo empieza una
+lista desde su día y la anterior queda en el histórico (`FijarPrecio`). El precio neto por unidad base es
+`precio × (1 − dto1) × (1 − dto2) / precioPor / factor`; en otra divisa se pasa a euros con el tipo de cambio de la empresa.
+
+El **proveedor habitual** es uno, el de la ficha del artículo. Si una unidad cambia de nombre o el artículo deja de usarla,
+las condiciones la siguen o pasan a la unidad base sin que cambie lo que cuesta. Una variante nueva y la copia de un artículo
+llevan sus proveedores sin la referencia, que identifica a cada artículo. Un proveedor de baja se conserva donde estaba, pero
+no se añade a otros artículos.
+
+La reposición añade un **proveedor recomendado** por fila: el mejor según `criterio` (`precio` = el más barato, por defecto;
+`plazo` = el más rápido), con lo que hay que pedirle (su unidad, mínimo y múltiplos) y el precio de esa cantidad en euros. A
+igualdad gana el habitual; el que no tiene precio o plazo no puede ser el mejor. Sin proveedores con condiciones se recomienda
+el habitual al precio de compra de la ficha.
 
 ## API
 
@@ -312,7 +328,7 @@ pedido usa ese proveedor y su precio, de modo que se encarga a quien más convie
 | `GET` | `/productos/{id}/stock` | JWT + empresa | Histórico de movimientos de stock. |
 | `POST` | `/productos/{id}/stock` | permiso `producto.gestionar` | Registra un movimiento de stock. |
 | `PUT` | `/productos/{id}/niveles-stock` | permiso `producto.gestionar` | Fija niveles de reposición: mínimo, máximo, plazo de entrega y stock de seguridad. **204** |
-| `PUT` | `/productos/{id}/proveedores` | permiso `producto.gestionar` | Fija los proveedores del artículo (multiproveedor). **204** |
+| `GET` · `PUT` | `/productos/{id}/proveedores` | JWT + empresa · permiso `producto.gestionar` | Proveedores del artículo con sus condiciones y precios. `PUT` deja los que se envían y ninguno más; de los que ya estaban solo cambia lo que se manda (sin `precios`, los conserva; `precioCompra` pone el precio de la unidad base desde hoy). |
 | `GET` | `/productos/reposicion` | JWT + empresa | Artículos a reponer con punto de pedido, consumo medio, cobertura y proveedor recomendado (`criterio=precio\|plazo`). |
 | `GET` · `POST` | `/unidades-medida` | JWT + empresa · permiso `producto.gestionar` | Lista (`soloActivas`) con cuántos artículos usan cada una; crea una propia. |
 | `GET` · `PUT` · `DELETE` | `/unidades-medida/{id}` | JWT + empresa · permiso `producto.gestionar` | Ficha; cambiar el código lo cambia en los artículos; solo se eliminan las propias sin uso. |

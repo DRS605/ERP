@@ -1617,7 +1617,14 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   facturación periódica y los webhooks no encontraban ninguna empresa y no hacían nada, sin avisar; el buzón de facturas no fijaba el
   grupo; y cualquier usuario podía crear una empresa dentro de un grupo ajeno si conocía su identificador. Pruebas:
   `AislamientoBaseDatosTests` (recorre todas las tablas) y `SeparacionEntreGruposTests`. Ver `docs/seguridad.md`.
-- Siguiente: A5 proveedores · A6 tarifas ·
+- **A5a Condiciones y precios de compra por proveedor** ✅ — de cada proveedor del artículo, su referencia y descripción, unidad de
+  pedido, mínimo, múltiplo, plazo, unidad y divisa del precio, y precios con vigencia, tramos por cantidad, dos descuentos, PVP
+  recomendado y origen, con su histórico. Pestaña Proveedores con el precio de hoy por unidad y un diálogo de condiciones. La
+  reposición propone con el mínimo, el múltiplo y el precio de la cantidad que se va a pedir, en euros. Un solo proveedor
+  habitual, el de la ficha (desaparece «preferente», que podía contradecirlo). De paso: un proveedor sin plazo ganaba como el más
+  rápido; un artículo con un proveedor de baja no se podía guardar; un diálogo se cerraba al seleccionar texto y soltar fuera.
+  Migración `CondicionesDeProveedor`. Ver `docs/modulos/catalogo.md`.
+- Siguiente: A5b compras con las condiciones del proveedor · A5c informe, modificación masiva y tarifa del proveedor · A6 tarifas ·
   A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

@@ -50,9 +50,9 @@ public class PreciosCuatroDecimalesTests
     [Fact]
     public void El_precio_de_cada_proveedor_conserva_cuatro_decimales()
     {
-        var p = Articulo(0.5m, 0.1m);
-        p.EstablecerProveedores(new[] { (Guid.NewGuid(), 0.0875m, 3, (string?)"R-1", true, 0m) }, Reloj).EsCorrecto.Should().BeTrue();
-        p.Proveedores.Single().PrecioCompra.Should().Be(0.0875m); // antes 0,09
+        var condiciones = ProveedorArticulo.Crear(Articulo(0.5m, 0.1m), Guid.NewGuid(), new CondicionesProveedor("R-1"), Reloj).Valor;
+        condiciones.EstablecerPrecios([new DatosPrecioProveedor(new DateOnly(2026, 1, 1), 0.0875m)], Reloj).EsCorrecto.Should().BeTrue();
+        condiciones.Precios.Single().Precio.Should().Be(0.0875m); // antes 0,09
     }
 
     [Fact]

@@ -70,7 +70,9 @@ public static class RegistroServicios
         servicios.AddScoped<ImportarProductos>();
         servicios.AddScoped<ActualizarProducto>();
         servicios.AddScoped<EstablecerNivelesStock>();
-        servicios.AddScoped<EstablecerProveedoresArticulo>();
+        servicios.AddScoped<IRepositorioProveedoresArticulo, RepositorioProveedoresArticulo>();
+        servicios.AddScoped<ProveedoresDeArticulo>();
+        servicios.AddScoped<CondicionesCompra>();
         servicios.AddScoped<ListarProductos>();
         servicios.AddScoped<BuscarProductos>();
         servicios.AddScoped<ObtenerProducto>();

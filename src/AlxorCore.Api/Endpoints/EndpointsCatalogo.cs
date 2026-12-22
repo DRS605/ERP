@@ -117,8 +117,16 @@ public static class EndpointsCatalogo
             .WithSummary("Fija el stock mínimo y máximo (reposición) de un artículo.")
             .RequierePermiso(Permisos.ProductoGestionar);
 
-        productos.MapPut("/{id:guid}/proveedores", ProveedoresAsync)
-            .WithSummary("Fija los proveedores de un artículo con sus condiciones de compra (multiproveedor).")
+        productos.MapGet("/{id:guid}/proveedores", async (Guid id, IContextoEmpresa contexto, ProveedoresDeArticulo caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId ? (await caso.ListarAsync(empresaId, id, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Proveedores del artículo con sus condiciones (referencia, unidad, mínimo, múltiplo, plazo, divisa) y todos sus precios por fechas y tramos; el habitual, el primero.")
+            .Produces<IReadOnlyList<ProveedorArticuloDto>>()
+            .RequierePermiso(Permisos.ProductoLeer);
+
+        productos.MapPut("/{id:guid}/proveedores", GuardarProveedoresAsync)
+            .Accepts<IReadOnlyList<DatosProveedorArticulo>>("application/json")
+            .WithSummary("Fija los proveedores de un artículo: los que no vengan se quitan. De los que ya tenía solo cambian los campos enviados; «precios» sustituye a toda su lista y «precioCompra» es un atajo para poner desde hoy el precio de una unidad base.")
+            .Produces<IReadOnlyList<ProveedorArticuloDto>>()
             .RequierePermiso(Permisos.ProductoGestionar);
 
         productos.MapPost("/{id:guid}/stock", RegistrarStockAsync)
@@ -423,8 +431,8 @@ public static class EndpointsCatalogo
         string Unidad, string UnidadCompra, decimal FactorCompra, decimal CantidadCompra, decimal PrecioUnidadCompra,
         decimal Umbral, decimal PendienteRecibir);
 
-    public sealed record PeticionProveedores(IReadOnlyList<LineaProveedorPeticion> Proveedores);
-    public sealed record LineaProveedorPeticion(Guid ProveedorId, decimal PrecioCompra, int PlazoEntregaDias = 0, string? ReferenciaProveedor = null, bool Preferente = false, decimal CantidadMinima = 0m);
+    /// <summary>Todos los proveedores del artículo, cada uno con los campos de <see cref="DatosProveedorArticulo"/>.</summary>
+    public sealed record PeticionProveedores(IReadOnlyList<JsonElement>? Proveedores);
 
     private static async Task<IResult> NivelesStockAsync(Guid id, PeticionNiveles p, IContextoEmpresa contexto, EstablecerNivelesStock caso, CancellationToken ct)
     {
@@ -432,43 +440,79 @@ public static class EndpointsCatalogo
         return (await caso.EjecutarAsync(id, p.Minimo, p.Maximo, p.PlazoEntregaDias, p.StockSeguridad, ct).ConfigureAwait(false)).ASinContenido();
     }
 
-    private static async Task<IResult> ProveedoresAsync(Guid id, PeticionProveedores p, IContextoEmpresa contexto,
-        AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedoresConsulta, EstablecerProveedoresArticulo caso, CancellationToken ct)
+    private static async Task<IResult> GuardarProveedoresAsync(Guid id, PeticionProveedores p, IOptions<JsonOptions> json, IContextoEmpresa contexto,
+        AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedoresConsulta, ProveedoresDeArticulo caso, CancellationToken ct)
     {
-        if (contexto.GrupoId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        var lineas = p.Proveedores ?? Array.Empty<LineaProveedorPeticion>();
-
-        // Los proveedores deben existir en el maestro de terceros del grupo.
-        var existentes = (await proveedoresConsulta.ListarAsync(contexto.GrupoId.Value, ct: ct).ConfigureAwait(false)).Select(x => x.Id).ToHashSet();
-        if (lineas.Any(l => !existentes.Contains(l.ProveedorId)))
+        if (contexto.GrupoId is not { } grupoId || contexto.EmpresaId is not { } empresaId)
         {
-            return ResultadosHttp.AProblema(Error.Validacion("proveedores.proveedor_desconocido", "Algún proveedor no existe en el maestro."));
+            return SinEmpresa();
         }
 
-        var comando = lineas.Select(l => new ProveedorArticuloComando(l.ProveedorId, l.PrecioCompra, l.PlazoEntregaDias, l.ReferenciaProveedor, l.Preferente, l.CantidadMinima)).ToList();
-        return (await caso.EjecutarAsync(id, comando, ct).ConfigureAwait(false)).ASinContenido();
+        var guardados = await caso.ListarAsync(empresaId, id, ct).ConfigureAwait(false);
+        if (guardados.EsFallo)
+        {
+            return ResultadosHttp.AProblema(guardados.Error);
+        }
+
+        var lineas = new List<DatosProveedorArticulo>();
+        foreach (var linea in p.Proveedores ?? [])
+        {
+            var leida = LeerProveedor(linea, guardados.Valor, json.Value.SerializerOptions);
+            if (leida.EsFallo)
+            {
+                return ResultadosHttp.AProblema(leida.Error);
+            }
+
+            lineas.Add(leida.Valor);
+        }
+
+        // Los proveedores deben existir en el maestro del grupo; uno de baja solo se conserva en los artículos que ya lo tenían.
+        var maestro = (await proveedoresConsulta.ListarAsync(grupoId, incluirInactivos: true, ct: ct).ConfigureAwait(false)).ToDictionary(x => x.Id);
+        foreach (var l in lineas)
+        {
+            if (!maestro.TryGetValue(l.ProveedorId, out var proveedor))
+            {
+                return ResultadosHttp.AProblema(Error.Validacion("proveedores.proveedor_desconocido", "Algún proveedor no existe en el maestro."));
+            }
+
+            if (!proveedor.Activo && guardados.Valor.All(g => g.ProveedorId != l.ProveedorId))
+            {
+                return ResultadosHttp.AProblema(Error.Validacion("proveedores.proveedor_de_baja", $"El proveedor «{proveedor.Nombre}» está de baja: reactívalo para comprarle el artículo."));
+            }
+
+            if (l.Divisa is { Length: > 0 } divisa && !AlxorCore.Divisas.Dominio.DivisasConocidas.EsConocida(divisa.Trim()))
+            {
+                return ResultadosHttp.AProblema(Error.Validacion("proveedores.divisa_no_valida", $"La divisa «{divisa}» no está entre las admitidas."));
+            }
+        }
+
+        return (await caso.GuardarAsync(empresaId, id, lineas, ct).ConfigureAwait(false)).AOk();
     }
 
-    /// <summary>Elige el mejor proveedor de una lista por precio o plazo (preferente desempata).</summary>
-    private static ProveedorArticuloDto? MejorProveedor(IReadOnlyList<ProveedorArticuloDto>? lista, bool porPlazo)
+    // Lo que no se envía de un proveedor que ya estaba conserva su valor. El precio suelto solo cuenta si se envía y sin lista de precios.
+    private static Resultado<DatosProveedorArticulo> LeerProveedor(JsonElement linea, IReadOnlyList<ProveedorArticuloDto> guardados, JsonSerializerOptions json)
     {
-        if (lista is null || lista.Count == 0) return null;
-        var ordenados = porPlazo
-            ? lista.OrderBy(x => x.PlazoEntregaDias).ThenBy(x => x.PrecioCompra)
-            : lista.OrderBy(x => x.PrecioCompra).ThenBy(x => x.PlazoEntregaDias);
-        return ordenados.ThenByDescending(x => x.Preferente).First();
+        var nuevo = ActualizacionParcial.Fusionar<DatosProveedorArticulo, DatosProveedorArticulo>(new DatosProveedorArticulo(Guid.Empty), linea, json);
+        if (nuevo.EsFallo || guardados.FirstOrDefault(g => g.ProveedorId == nuevo.Valor.ProveedorId) is not { } guardado)
+        {
+            return nuevo;
+        }
+
+        var leido = ActualizacionParcial.Fusionar<ProveedorArticuloDto, DatosProveedorArticulo>(guardado, linea, json);
+        return leido.EsFallo ? leido : Resultado.Ok(leido.Valor with { Precios = nuevo.Valor.Precios, PrecioCompra = nuevo.Valor.PrecioCompra });
     }
 
     /// <summary>Ventana (días) sobre la que se mide el consumo medio para la reposición inteligente.</summary>
     private const int VentanaConsumoDias = 90;
 
     private static async Task<IResult> ReposicionAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad,
-        ListarProductos productosCaso, MaestroUnidades maestroUnidades, AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedoresConsulta,
+        ListarProductos productosCaso, MaestroUnidades maestroUnidades, CondicionesCompra condicionesCompra, AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedoresConsulta,
         AlxorCore.Facturacion.Aplicacion.IConsultaFacturas consultaFacturas, AlxorCore.Compras.Aplicacion.IRepositorioPedidos pedidosCompra,
         AlxorCore.Nucleo.Tiempo.IReloj reloj, string? criterio, CancellationToken ct)
     {
         if (contexto.GrupoId is null || contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         var porPlazo = string.Equals(criterio, "plazo", StringComparison.OrdinalIgnoreCase);
+        var criterioProveedor = porPlazo ? CriterioProveedor.Plazo : CriterioProveedor.Precio;
         var etiquetaCriterio = porPlazo ? "plazo" : "precio";
 
         var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
@@ -487,7 +531,7 @@ public static class EndpointsCatalogo
 
         var pendienteRecibir = await pedidosCompra.PendienteRecibirPorProductoAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false);
 
-        var reposicion = productos
+        var faltan = productos
             .Where(p => p.ControlarStock)
             .Select(p =>
             {
@@ -498,28 +542,33 @@ public static class EndpointsCatalogo
                 return (p, consumo, enCamino, propuesta, coberturaDias);
             })
             .Where(x => x.propuesta.HayQuePedir)
+            .ToList();
+        var ofertas = await condicionesCompra.OfertasAsync(contexto.GrupoId.Value, contexto.EmpresaId.Value,
+            faltan.Select(x => new NecesidadArticulo(x.p, x.propuesta.Cantidad)).ToList(), hoy, proveedores.ToDictionary(x => x.Id, x => x.PlazoEntregaDias), ct).ConfigureAwait(false);
+        var reposicion = faltan
             .Select(x =>
             {
                 var (p, consumo, enCamino, propuesta, coberturaDias) = x;
                 var sugerida = propuesta.Cantidad;
                 var provNombre = p.ProveedorHabitualId is { } pid && nombreProveedor.TryGetValue(pid, out var n) ? n : null;
 
-                // Proveedor recomendado: el mejor del multiproveedor por el criterio pedido; si el artículo
-                // no tiene proveedores alternativos, se cae al proveedor habitual de la ficha.
-                var mejor = MejorProveedor(p.Proveedores, porPlazo);
+                // Proveedor recomendado: el mejor por el criterio pedido con lo que cuesta pedirle lo que falta; sin
+                // condiciones de ninguno, el habitual al precio de la ficha.
+                var mejor = CondicionesCompra.Mejor(ofertas[p.Id], criterioProveedor);
                 var recId = mejor?.ProveedorId ?? p.ProveedorHabitualId;
-                var recPrecio = mejor?.PrecioCompra ?? p.PrecioCompra;
-                var recPlazo = mejor?.PlazoEntregaDias ?? p.PlazoEntregaDias;
+                var recPrecio = mejor?.PrecioBase ?? p.PrecioCompra;
+                var recPlazo = mejor is { PlazoEntregaDias: > 0 } ? mejor.PlazoEntregaDias : p.PlazoEntregaDias;
                 var recNombre = recId is { } rid && nombreProveedor.TryGetValue(rid, out var rn) ? rn : null;
 
-                // Lo que falta está en unidades base; al proveedor se le pide en la de compra (30 botellas = 3 cajas de 12).
-                var unidadCompra = p.UnidadCompra ?? p.Unidad;
-                var cantidadCompra = UnidadMedida.AlAlza(unidades, unidadCompra, sugerida / p.FactorCompra);
+                // Lo que falta está en unidades base; al proveedor se le pide en la suya (30 botellas = 3 cajas de 12), con su mínimo y sus múltiplos.
+                var unidadCompra = mejor?.Unidad ?? p.UnidadCompra ?? p.Unidad;
+                var factorCompra = mejor?.Factor ?? p.FactorCompra;
+                var cantidadCompra = mejor?.Cantidad ?? UnidadMedida.AlAlza(unidades, unidadCompra, sugerida / factorCompra);
 
                 return new ReposicionDto(p.Id, p.Referencia, p.Nombre, p.Stock, p.StockMinimo, p.StockMaximo, sugerida,
                     p.ProveedorHabitualId, provNombre, p.PrecioCompra, consumo, propuesta.PuntoPedido, p.PlazoEntregaDias, coberturaDias,
-                    recId, recNombre, recPrecio, recPlazo, etiquetaCriterio,
-                    p.Unidad, unidadCompra, p.FactorCompra, cantidadCompra, Redondeo.Precio(recPrecio * p.FactorCompra),
+                    recId, recNombre, Redondeo.Precio(recPrecio), recPlazo, etiquetaCriterio,
+                    p.Unidad, unidadCompra, factorCompra, cantidadCompra, Redondeo.Precio(recPrecio * factorCompra),
                     propuesta.Umbral, enCamino);
             })
             .OrderBy(r => r.CoberturaDias ?? decimal.MaxValue)

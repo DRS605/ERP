@@ -23,12 +23,21 @@ const IMPUESTOS = [
   { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10, recargoEquivalencia: 1.4, clase: "Ordinario" },
   { codigo: "IVA4", nombre: "IVA superreducido", porcentaje: 4, recargoEquivalencia: 0.5, clase: "Ordinario" },
 ];
-const CAJA = { ...ARTICULO, id: "p2", referencia: "001", nombre: "Caja de cartón", clase: "Envase", precioUnitario: 0, precioCompra: 0.85, seVende: false, proveedores: [], stockMinimo: 0, stockMaximo: 0, codigoBarras: null, unidades: [], codigosBarras: [] };
-const LOTE = { ...ARTICULO, id: "p3", referencia: "LOTE", nombre: "Lote de formación", clase: "ProductoTerminado", precioUnitario: 65, precioCompra: 27, esCompuesto: true, controlarStock: false, proveedores: [], codigoBarras: "123", codigosBarras: [{ codigo: "123", tipo: "Interno", unidad: null, principal: true, factor: 1 }] };
+const CAJA = { ...ARTICULO, id: "p2", referencia: "001", nombre: "Caja de cartón", clase: "Envase", precioUnitario: 0, precioCompra: 0.85, seVende: false, stockMinimo: 0, stockMaximo: 0, codigoBarras: null, unidades: [], codigosBarras: [] };
+const LOTE = { ...ARTICULO, id: "p3", referencia: "LOTE", nombre: "Lote de formación", clase: "ProductoTerminado", precioUnitario: 65, precioCompra: 27, esCompuesto: true, controlarStock: false, codigoBarras: "123", codigosBarras: [{ codigo: "123", tipo: "Interno", unidad: null, principal: true, factor: 1 }] };
 const ARTICULOS = [ARTICULO, CAJA, LOTE];
 const COMPOSICION = {
   productoId: "p3", esCompuesto: true, costeTotal: 26.4,
   componentes: [{ componenteId: "p1", nombre: "Libro técnico", cantidad: 2, unidad: "ud", costeUnitario: 13.2, costeLinea: 26.4 }],
+};
+
+const IMPRENTA = {
+  proveedorId: "v1", habitual: true, activo: true, referenciaProveedor: "IS-9", descripcionProveedor: null, unidadPedido: "caja", cantidadMinima: 2, multiplo: 0, plazoEntregaDias: 10,
+  unidadPrecio: "caja", precioPor: 1, divisa: "EUR", observaciones: null, precioCompra: 12.54, precioCompraEuros: 12.54,
+  precios: [
+    { desde: "2026-01-01", hasta: null, cantidadDesde: 0, precio: 158.4, descuento: 5, descuento2: 0, pvpRecomendado: null, neto: 150.48, vigente: true, origen: "Albaran", documento: "AC-7", actualizadoEn: "" },
+    { desde: "2025-01-01", hasta: null, cantidadDesde: 0, precio: 150, descuento: 0, descuento2: 0, pvpRecomendado: null, neto: 150, vigente: false, origen: "Manual", documento: null, actualizadoEn: "" },
+  ],
 };
 
 const CUENTAS_LIBRO = { cuentas: [{ uso: "Compras", tipoTercero: null, cuenta: "60010" }], heredadas: [{ uso: "Ventas", tipoTercero: null, cuenta: "70099", origen: "Libros" }] };
@@ -44,6 +53,8 @@ function respuesta(ruta: string): Promise<unknown> {
   if (camino === "/proveedores") return Promise.resolve([{ id: "v1", nombre: "Imprenta Sur", activo: true }, { id: "v2", nombre: "Gráficas Norte", activo: true }]);
   if (camino === "/productos/p3/composicion") return Promise.resolve(COMPOSICION);
   if (camino === "/contabilidad/cuentas-articulo") return Promise.resolve([{ codigo: "700", nombre: "Ventas de mercaderías", enPlan: true }, { codigo: "600", nombre: "Compras de mercaderías", enPlan: true }]);
+  if (camino === "/productos/p1/proveedores") return Promise.resolve([IMPRENTA]);
+  if (camino === "/divisas") return Promise.resolve([{ codigo: "EUR", nombre: "Euro" }, { codigo: "USD", nombre: "Dólar estadounidense" }]);
   if (camino === "/productos/p1/cuentas") return Promise.resolve(CUENTAS_LIBRO);
   if (camino === "/familias/f1/cuentas") return Promise.resolve({ cuentas: [{ uso: "Ventas", tipoTercero: null, cuenta: "700" }], heredadas: [] });
   if (camino.endsWith("/cuentas")) return Promise.resolve({ cuentas: [], heredadas: [] });
@@ -68,7 +79,7 @@ beforeEach(() => {
   for (const f of [get, post, put, del]) f.mockReset();
   get.mockImplementation(respuesta);
   put.mockImplementation((ruta: string, cuerpo: Record<string, unknown>) => Promise.resolve(ruta === "/productos/p1" ? { ...ARTICULO, ...cuerpo } : ruta.endsWith("/composicion") ? COMPOSICION : null));
-  post.mockImplementation((_: string, cuerpo: Record<string, unknown>) => Promise.resolve({ ...ARTICULO, ...cuerpo, id: "p7", referencia: cuerpo.referencia ?? "002", proveedores: [], stockMinimo: 0, stockMaximo: 0, stockSeguridad: 0, plazoEntregaDias: 0 }));
+  post.mockImplementation((_: string, cuerpo: Record<string, unknown>) => Promise.resolve({ ...ARTICULO, ...cuerpo, id: "p7", referencia: cuerpo.referencia ?? "002", stockMinimo: 0, stockMaximo: 0, stockSeguridad: 0, plazoEntregaDias: 0 }));
 });
 
 describe("Lista de artículos", () => {
@@ -260,14 +271,68 @@ describe("Ficha del artículo", () => {
     fireEvent.change(document.getElementById("ar_nombre")!, { target: { value: "Zumo" } });
     pestana("Proveedores");
     fireEvent.click(screen.getByRole("button", { name: "+ Añadir proveedor" }));
-    await waitFor(() => expect(within(screen.getByLabelText("Proveedor 1")).getByRole("option", { name: "Imprenta Sur" })).toBeInTheDocument());
-    fireEvent.change(screen.getByLabelText("Proveedor 1"), { target: { value: "v1" } });
+    const dialogo = within(screen.getByRole("dialog"));
+    await waitFor(() => expect(dialogo.getByRole("option", { name: "Imprenta Sur" })).toBeInTheDocument());
+    fireEvent.change(dialogo.getByLabelText("Proveedor"), { target: { value: "v1" } });
+    fireEvent.change(dialogo.getByLabelText("Precio 1"), { target: { value: "1,25" } });
+    fireEvent.click(dialogo.getByRole("button", { name: "Aceptar" }));
+    // El primer proveedor del artículo es el habitual mientras no se elija otro.
+    await waitFor(() => expect((screen.getByLabelText("Proveedor habitual") as HTMLSelectElement).value).toBe("v1"));
     guardar();
     expect(await screen.findByText(/dado de alta, pero falta guardar sus proveedores/)).toBeInTheDocument();
-    expect((screen.getByLabelText("Proveedor 1") as HTMLSelectElement).value).toBe("v1");
+    expect(within(screen.getByRole("table", { name: "Proveedores del artículo" })).getByText("Imprenta Sur")).toBeInTheDocument();
     guardar();
     await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p7/proveedores", expect.objectContaining({ proveedores: [expect.objectContaining({ proveedorId: "v1" })] })));
     expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("de cada proveedor se ve lo que cuesta hoy la unidad y cómo se le pide, y sus condiciones se guardan con la ficha", async () => {
+    await abrirFicha("Libro técnico");
+    pestana("Proveedores");
+    const fila = within((await screen.findByRole("button", { name: "Imprenta Sur" })).closest("tr")!);
+    // 158,40 € la caja de 12, con un 5 %.
+    for (const t of ["12,54\u00a0€", "Habitual", "IS-9", "mínimo 2 cajas", "10 días"]) expect(fila.getByText(t, { normalizer: (x) => x })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar las condiciones de Imprenta Sur" }));
+    const dialogo = within(screen.getByRole("dialog", { name: "Imprenta Sur" }));
+    expect(dialogo.getByText("Albarán AC-7")).toBeInTheDocument();
+    expect(dialogo.queryByLabelText("Precio 2")).toBeNull();
+    fireEvent.click(dialogo.getByRole("button", { name: "Ver 1 precio anterior" }));
+    expect((dialogo.getByLabelText("Precio 2") as HTMLInputElement).value).toBe("150");
+
+    // Cambiar los precios desde hoy deja los de antes en el histórico.
+    fireEvent.click(dialogo.getByRole("button", { name: "Cambiar precios desde hoy" }));
+    fireEvent.change(dialogo.getByLabelText("Precio 1"), { target: { value: "165" } });
+    fireEvent.change(dialogo.getByLabelText("Plazo (días)"), { target: { value: "7" } });
+    fireEvent.click(dialogo.getByRole("button", { name: "Aceptar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Imprenta Sur" })).toBeNull());
+    expect(put).not.toHaveBeenCalled();
+    guardar();
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p1/proveedores", expect.anything()));
+    const { proveedores } = put.mock.calls.find((c) => c[0] === "/productos/p1/proveedores")![1] as { proveedores: { plazoEntregaDias: number; precios: { precio: number; descuento: number }[] }[] };
+    expect(proveedores).toHaveLength(1);
+    expect(proveedores[0]).toMatchObject({ proveedorId: "v1", unidadPedido: "caja", cantidadMinima: 2, plazoEntregaDias: 7 });
+    expect(proveedores[0].precios.map((p) => [p.precio, p.descuento])).toEqual([[165, 5], [158.4, 5], [150, 0]]);
+  });
+
+  it("si no cambian, o no se pudieron leer, guardar la ficha no toca los proveedores", async () => {
+    get.mockImplementation((r: string) => (r === "/productos/p1/proveedores" ? Promise.reject(new Error("Sin conexión")) : respuesta(r)));
+    await abrirFicha("Libro técnico");
+    pestana("Proveedores");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sin conexión");
+    expect(screen.queryByRole("button", { name: "+ Añadir proveedor" })).toBeNull();
+    guardar();
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p1", expect.anything()));
+    expect(put.mock.calls.some((c) => String(c[0]).endsWith("/proveedores"))).toBe(false);
+  });
+
+  it("duplicar un artículo lleva sus proveedores, sin la referencia", async () => {
+    await abrirFicha("Libro técnico");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicar" }));
+    pestana("Proveedores");
+    await screen.findByRole("button", { name: "Imprenta Sur" });
+    guardar();
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p7/proveedores", { proveedores: [expect.objectContaining({ proveedorId: "v1", referenciaProveedor: null, plazoEntregaDias: 10 })] }));
   });
 
   it("duplicar abre un alta con sus datos y su composición, sin su código ni su código de barras", async () => {

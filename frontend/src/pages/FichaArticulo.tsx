@@ -7,9 +7,9 @@ import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados,
 import { cantidad, eurPrecio, fecha } from "../lib/format";
 import { numeroDeTexto } from "../lib/tabla";
 import {
-  cambiaComposicion, cambianNiveles, cambianProveedores, CLASES_ARTICULO, conIva, cuerpoArticulo, cuerpoComposicion, cuerpoNiveles,
-  cuerpoProveedores, ErrorArticulo, factorDe, filasComposicion, formularioCopia, formularioDe, formularioVacio, leerImagen, margen, nombreClase, nuevaClave, pestanaArticulo, SEGUIMIENTOS, sinIva,
-  type Articulo, type ClaseArticulo, type Composicion, type FamiliaArticulo, type FilaComponente, type FilaProveedor, type FormularioArticulo, type HistoricoPrecio,
+  cambiaComposicion, cambianNiveles, CLASES_ARTICULO, conIva, cuerpoArticulo, cuerpoComposicion, cuerpoNiveles,
+  ErrorArticulo, factorDe, filasComposicion, formularioCopia, formularioDe, formularioVacio, leerImagen, margen, nombreClase, nuevaClave, pestanaArticulo, SEGUIMIENTOS, sinIva,
+  type Articulo, type ClaseArticulo, type Composicion, type FamiliaArticulo, type FilaComponente, type FormularioArticulo, type HistoricoPrecio,
   type MovimientoStock, type SeguimientoArticulo,
 } from "../lib/articulos";
 import type { Opcion } from "../lib/tipos";
@@ -22,6 +22,8 @@ import { useCuentasContables } from "../lib/cuentasContables";
 import { CaracteristicasArticulo } from "../components/CaracteristicasArticulo";
 import { VariantesArticulo } from "../components/VariantesArticulo";
 import { useCaracteristicasArticulo } from "../lib/caracteristicasArticulo";
+import { ProveedoresArticulo } from "../components/ProveedoresArticulo";
+import { useProveedoresArticulo } from "../lib/proveedoresArticulo";
 import { impuestosDeVenta, useImpuestos } from "../lib/impuestos";
 import { conFamilia, diferenciasConFamilia, precioConMargen } from "../lib/familias";
 
@@ -143,6 +145,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   const familia = familias.find((f) => f.id === form.familiaId);
   const contables = useCuentasContables({ recurso: "productos", id, copiaDe: copiaDe?.id, familia, familiaGuardada: editando?.familiaId });
   const caracteristicas = useCaracteristicasArticulo({ id, copiaDe: copiaDe?.id, deFamilia: familia?.caracteristicasEfectivas });
+  const condiciones = useProveedoresArticulo({ id, copiaDe: copiaDe?.id });
   const deFamilia = familia?.efectivos;
   const ivaVenta = form.codigoIva || deFamilia?.codigoIva || general;
   const ivaPropuesto = editando ? undefined : deFamilia?.codigoIva ? `El de la familia (${deFamilia.codigoIva})` : `El general de la empresa (${general})`;
@@ -171,12 +174,10 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   async function guardar() {
     let datos: ReturnType<typeof cuerpoArticulo>;
     let niveles: ReturnType<typeof cuerpoNiveles>;
-    let lineasProveedores: ReturnType<typeof cuerpoProveedores>;
     let componentes: ReturnType<typeof cuerpoComposicion>;
     try {
       datos = cuerpoArticulo(form);
       niveles = cuerpoNiveles(form);
-      lineasProveedores = cuerpoProveedores(form);
       componentes = cuerpoComposicion(form);
     } catch (e) {
       if (e instanceof ErrorArticulo) throw new ErrorFicha(e.message, e.pestana);
@@ -189,6 +190,8 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
       { referencia: "datos", familia: "datos", proveedor: "proveedores", codigo_barras: "unidades" },
     );
     if (falta) throw new ErrorFicha(falta.mensaje, falta.pestana);
+    const falloProveedores = condiciones.revisar(form);
+    if (falloProveedores) throw new ErrorFicha(falloProveedores, "proveedores");
     const falloCaracteristicas = caracteristicas.revisar();
     if (falloCaracteristicas) throw new ErrorFicha(falloCaracteristicas, "caracteristicas");
     const falloCuentas = contables.revisar();
@@ -216,7 +219,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
     if (idGuardado) {
       const base = editando ?? guardado;
       if (!base || cambianNiveles(base, form)) pasos.push([() => api.put(`/productos/${idGuardado}/niveles-stock`, niveles), "almacen", "su reposición"]);
-      if (!base || cambianProveedores(base, form)) pasos.push([() => api.put(`/productos/${idGuardado}/proveedores`, lineasProveedores), "proveedores", "sus proveedores"]);
+      pasos.push([() => condiciones.guardar(idGuardado, form), "proveedores", "sus proveedores"]);
       if ((!deQuien || composicionLeida) && cambiaComposicion(composicion, form)) {
         pasos.push([
           async () => setComposicion(await api.put<Composicion>(`/productos/${idGuardado}/composicion`, componentes)),
@@ -554,8 +557,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
       id: "proveedores",
       titulo: "Proveedores",
       contenido: (
-        <PestanaProveedores form={form} proveedores={proveedores} onHabitual={(v) => set("proveedorHabitualId", v)}
-          onFilas={(filas) => set("proveedores", filas)} />
+        <ProveedoresArticulo form={form} estado={condiciones} proveedores={proveedores} soloLectura={!puedeEditar} onHabitual={(v) => set("proveedorHabitualId", v)} />
       ),
     },
     {
@@ -689,83 +691,6 @@ function ImagenArticulo({ articulo, puedeEditar, onCambio }: { articulo: Articul
       )}
       {error && <p className="ayuda-error" role="alert">{error}</p>}
     </div>
-  );
-}
-
-/** Proveedor habitual y proveedores del artículo con sus condiciones (precio, plazo, su referencia, cantidad mínima). */
-function PestanaProveedores({ form, proveedores, onHabitual, onFilas }: {
-  form: FormularioArticulo;
-  proveedores: Opcion[];
-  onHabitual: (id: string) => void;
-  onFilas: (filas: FilaProveedor[]) => void;
-}) {
-  const cambiar = (clave: string, cambio: Partial<FilaProveedor>) =>
-    onFilas(form.proveedores.map((p) => (p.clave === clave ? { ...p, ...cambio } : cambio.preferente ? { ...p, preferente: false } : p)));
-  const anadir = () =>
-    onFilas([...form.proveedores, { clave: nuevaClave(), proveedorId: "", precioCompra: form.precioCompra, plazoEntregaDias: "", referenciaProveedor: "", cantidadMinima: "", preferente: form.proveedores.length === 0 }]);
-  return (
-    <>
-      <div className="rejilla">
-        <Campo etiqueta="Proveedor habitual" id="ar_habitual" ancho={4}>
-          <SelectorMaestro id="ar_habitual" valor={form.proveedorHabitualId} opciones={proveedores} onCambio={onHabitual} vacioTexto="Sin proveedor habitual" />
-        </Campo>
-      </div>
-      <h3 className="seccion-ficha">Condiciones por proveedor</h3>
-      {form.proveedores.length === 0 ? (
-        <p className="vacio-ficha">Sin proveedores. Añade quién lo sirve, a qué precio y en qué plazo.</p>
-      ) : (
-        <div className="tabla-desplazable">
-          <table className="tabla-ficha" aria-label="Proveedores del artículo">
-            <thead>
-              <tr>
-                <th>Proveedor</th>
-                <th>Su referencia</th>
-                <th className="num">Precio</th>
-                <th className="num">Plazo (días)</th>
-                <th className="num">Cantidad mínima</th>
-                <th className="col-marca">Preferente</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {form.proveedores.map((p, i) => (
-                <tr key={p.clave}>
-                  <td className="col-texto">
-                    <SelectorMaestro id={`ar_prov_${i}`} etiqueta={`Proveedor ${i + 1}`} valor={p.proveedorId} opciones={proveedores} onCambio={(v) => cambiar(p.clave, { proveedorId: v })} vacioTexto="Elige proveedor" />
-                  </td>
-                  <td>
-                    <input aria-label={`Referencia del proveedor ${i + 1}`} className="mono" maxLength={60} size={12} value={p.referenciaProveedor}
-                      onChange={(e) => cambiar(p.clave, { referenciaProveedor: e.target.value })} />
-                  </td>
-                  <td>
-                    <input aria-label={`Precio del proveedor ${i + 1}`} className="num" inputMode="decimal" size={8} value={p.precioCompra}
-                      onChange={(e) => cambiar(p.clave, { precioCompra: e.target.value })} />
-                  </td>
-                  <td>
-                    <input aria-label={`Plazo del proveedor ${i + 1}`} className="num" inputMode="numeric" size={4} value={p.plazoEntregaDias}
-                      onChange={(e) => cambiar(p.clave, { plazoEntregaDias: e.target.value })} />
-                  </td>
-                  <td>
-                    <input aria-label={`Cantidad mínima del proveedor ${i + 1}`} className="num" inputMode="decimal" size={6} value={p.cantidadMinima}
-                      onChange={(e) => cambiar(p.clave, { cantidadMinima: e.target.value })} />
-                  </td>
-                  <td className="col-marca">
-                    <input type="checkbox" aria-label={`Proveedor ${i + 1} preferente`} checked={p.preferente} onChange={(e) => cambiar(p.clave, { preferente: e.target.checked })} />
-                  </td>
-                  <td className="acciones-fila">
-                    <button type="button" className="btn small ghost" aria-label={`Quitar el proveedor ${i + 1}`}
-                      onClick={() => onFilas(form.proveedores.filter((x) => x.clave !== p.clave))}>Quitar</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <div className="pie-lista">
-        <button type="button" className="btn small secondary" onClick={anadir}>+ Añadir proveedor</button>
-      </div>
-    </>
   );
 }
 

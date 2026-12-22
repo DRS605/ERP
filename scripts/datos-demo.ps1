@@ -468,6 +468,7 @@ $proveedores.asesora = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas
 $proveedores.arrendador = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.recibo30; nombre = "Inmuebles Ruzafa SL"; nifFiscal = "B46123451"; esAcreedor = $true; tipoAcreedor = "Arrendador"; porcentajeIrpfDefecto = 19; claveRetencion = "ARR"; calle = "Calle de Sueca 30"; codigoPostal = "46006"; poblacion = "Valencia"; provincia = "Valencia" }).id
 $proveedores.electrica = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.recibo30; nombre = "Electrica del Turia SA"; nifFiscal = "A46111118"; esAcreedor = $true; tipoAcreedor = "Suministros"; tipo = "Suministros"; calle = "Avenida de Aragon 30"; codigoPostal = "46021"; poblacion = "Valencia"; provincia = "Valencia" }).id
 $proveedores.agricultor = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.pagare60; nombre = "Joaquin Perez Lloret"; nifFiscal = "11111111H"; regimenIva = "Agricultura"; porcentajeIrpfDefecto = 2; claveRetencion = "H01" }).id
+$proveedores.distribuidora = (Call POST "/proveedores" @{ formaPagoDefectoId = $formas.transferencia30; nombre = "Distribuciones Graficas Albufera SL"; nifFiscal = "B46444444"; email = "comercial@graficasalbufera.example"; codigoIvaDefecto = "IVA21"; portes = "Pagados"; plazoEntregaDias = 1; calle = "Cami de l'Alter 8"; codigoPostal = "46470"; poblacion = "Catarroja"; provincia = "Valencia" }).id
 # Telefonos, web, emails por uso y personas de contacto de los proveedores (estan en su sujeto).
 $contactoProveedores = @{
     papeleria = @{ telefono = "963 734 210"; emails = @(@{ email = "facturacion@papeleriaturia.example"; uso = "Facturas" });
@@ -482,7 +483,7 @@ foreach ($k in $contactoProveedores.Keys) {
     $p = Call GET "/proveedores/$($proveedores[$k])"
     if ($p.sujetoId) { $null = Call PUT "/sujetos/$($p.sujetoId)/contactabilidad" $contactoProveedores[$k] }
 }
-Paso "6 proveedores y acreedores: criterio de caja con pedido minimo, intracomunitario (INTRA), agricultor en REAGP, asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros; cada uno con su forma de pago"
+Paso "7 proveedores y acreedores: criterio de caja con pedido minimo, intracomunitario (INTRA), agricultor en REAGP, asesora (profesional, IRPF 15 %), arrendador (19 % al 115) y suministros; cada uno con su forma de pago"
 # Regla de contabilizacion por tipo: lo que se compra a proveedores de Suministros va a la 628.
 $null = Call POST "/contabilidad/reglas" @{ sentido = "Compra"; tipoTercero = "Suministros"; cuentaCodigo = "628" }
 Paso "1 regla de contabilizacion por tipo: las compras a Suministros van a la 628"
@@ -500,6 +501,19 @@ Paso "3 agricultores: socio en el REAGP al que se le compra con su ficha de prov
 # El papel se le compra a la papeleria, y hay un pedido en curso en su unidad de compra: 4 cajas a 15,50. Lleva tambien
 # libros, al 4 %: al facturarlo se propone un gasto por cada tipo de IVA.
 $null = Call PUT "/productos/$papel" @{ proveedorHabitualId = $proveedores.papeleria }
+# Lo venden dos: la papeleria por cajas, mas barata desde 20 y con la subida del anio que viene ya anunciada, y la distribuidora
+# por pales, algo mas cara pero de un dia para otro, que lo factura por cada 100 paquetes. Los libros, con descuento sobre el PVP.
+$null = Call PUT "/productos/$papel/proveedores" @{ proveedores = @(
+    @{ proveedorId = $proveedores.papeleria; referenciaProveedor = "PT-80A4"; descripcionProveedor = "Papel multifuncion A4 80 g, 500 hojas"; unidadPedido = "caja"; cantidadMinima = 2; plazoEntregaDias = 2; unidadPrecio = "caja";
+        observaciones = "Los pedidos de antes de las 12:00 salen el mismo dia."; precios = @(
+            @{ desde = "$($anio - 1)-01-01"; precio = 14.9 }, @{ desde = "$anio-01-01"; precio = 15.5 }, @{ desde = "$anio-01-01"; cantidadDesde = 20; precio = 15.5; descuento = 4 },
+            @{ desde = "$($anio + 1)-01-01"; precio = 16.1 }, @{ desde = "$($anio + 1)-01-01"; cantidadDesde = 20; precio = 16.1; descuento = 4 }) },
+    @{ proveedorId = $proveedores.distribuidora; referenciaProveedor = "80-A4-P"; unidadPedido = "palet"; cantidadMinima = 1; plazoEntregaDias = 1; unidadPrecio = "paquete"; precioPor = 100;
+        precios = @(@{ desde = "$anio-01-01"; precio = 315 }) }) }
+$null = Call PUT "/productos/$($productos['LIBRO'])/proveedores" @{ proveedores = @(
+    @{ proveedorId = $proveedores.distribuidora; referenciaProveedor = "9788412345674"; multiplo = 5; plazoEntregaDias = 3;
+        precios = @(@{ desde = "$anio-01-01"; precio = 24; descuento = 40; descuento2 = 5; pvpRecomendado = 24 }) }) }
+Paso "Condiciones de compra: el papel de dos proveedores, con precio por caja, tramos, subida anunciada y precio por 100 paquetes, y los libros con descuento sobre el PVP"
 $null = Call POST "/compras/pedidos" @{ proveedorId = $proveedores.papeleria; lineas = @(@{ productoId = $papel; descripcion = "Papel A4 80 g"; cantidad = 4; unidad = "caja"; precioUnitario = 15.5 }, @{ productoId = $productos['LIBRO']; descripcion = "Libro tecnico"; cantidad = 10; precioUnitario = 13.2 }) }
 Paso "1 pedido de compra de papel en cajas y libros, con dos tipos de IVA"
 

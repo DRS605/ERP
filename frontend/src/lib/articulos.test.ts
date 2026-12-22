@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  cambiaComposicion, cambianNiveles, cambianProveedores, conIva, cuerpoArticulo, cuerpoComposicion, cuerpoNiveles, cuerpoProveedores,
+  cambiaComposicion, cambianNiveles, conIva, cuerpoArticulo, cuerpoComposicion, cuerpoNiveles,
   filasComposicion, formularioCopia, formularioDe, formularioVacio, margen, pestanaArticulo, sinIva, type Composicion,
 } from "./articulos";
 import { ARTICULO } from "./articulos.fixture";
@@ -11,7 +11,7 @@ const COMPOSICION: Composicion = {
 };
 
 describe("lib/articulos", () => {
-  it("guardar una ficha sin tocarla devuelve los mismos datos y no pide reposición, proveedores ni composición", () => {
+  it("guardar una ficha sin tocarla devuelve los mismos datos y no pide reposición ni composición", () => {
     const f = formularioDe(ARTICULO);
     const cuerpo = cuerpoArticulo(f) as Record<string, unknown>;
     // Las unidades y los códigos van sin lo que calcula la API (factor, peso bruto, tipo).
@@ -23,7 +23,6 @@ describe("lib/articulos", () => {
     }
     expect(cuerpo).toMatchObject({ actividadNegocioId: "act1", clase: "Mercaderia", tipo: "Bien" });
     expect(cambianNiveles(ARTICULO, f)).toBe(false);
-    expect(cambianProveedores(ARTICULO, f)).toBe(false);
     expect(cambiaComposicion(COMPOSICION, { ...f, componentes: filasComposicion(COMPOSICION) })).toBe(false);
   });
 
@@ -42,7 +41,6 @@ describe("lib/articulos", () => {
     const c = formularioCopia(ARTICULO);
     expect(c).toMatchObject({ nombre: "Libro técnico (copia)", referencia: "", codigosBarras: [], precioUnitario: "24,5", stockMinimo: "20" });
     expect(c.unidades).toHaveLength(1);
-    expect(c.proveedores).toHaveLength(1);
   });
 
   it("la composición exige cantidades positivas y componentes sin repetir, y descarta las filas vacías", () => {
@@ -54,11 +52,9 @@ describe("lib/articulos", () => {
     expect(cambiaComposicion(null, con())).toBe(false);
   });
 
-  it("rechaza números mal escritos, máximos menores que el mínimo y proveedores repetidos", () => {
+  it("rechaza números mal escritos y máximos menores que el mínimo", () => {
     expect(() => cuerpoArticulo({ ...formularioVacio(), nombre: "X", precioUnitario: "doce" })).toThrow("Precio de venta");
     expect(() => cuerpoNiveles({ ...formularioVacio(), stockMinimo: "10", stockMaximo: "5" })).toThrow("no puede ser menor");
-    const p = formularioDe(ARTICULO).proveedores[0];
-    expect(() => cuerpoProveedores({ ...formularioVacio(), proveedores: [p, { ...p, clave: "otra" }] })).toThrow("dos veces");
   });
 
   it("calcula margen y PVP, y sabe en qué pestaña está cada error", () => {
