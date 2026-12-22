@@ -1649,8 +1649,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   precio e histórico; quién tiene precio especial, en la ficha del artículo. Tarifa propia del cliente en cada empresa, y ponerla o
   quitarla a varios a la vez. La factura y el portal ya los aplican. Migraciones `PreciosEspeciales`, `TarifaPorEmpresa` y
   `UsoPreciosEspeciales`.
-- Siguiente: A6b2 un solo precio en todos los documentos, con bloqueo de cambio y 6 decimales · A6c recálculo, modificación en bloque y tarifa
-  impresa · A7 logística, lotes y almacén · A8 informes y procesos masivos.
+- **A6b2 Un solo precio en todos los documentos** ✅ — presupuesto, pedido, factura, ticket, periódica y portal llevan el precio y el descuento del
+  cliente, por fecha y cantidad, con 6 decimales, y dicen de dónde salen. Si su tarifa no deja cambiarlo, tampoco los documentos; lo ya
+  acordado se respeta. Las tres pantallas React de venta comparten el editor de líneas; los presupuestos y las periódicas, que solo se
+  podían crear, se abren y se cambian. Periódicas con precio fijo o según tarifa en cada emisión. Punto de venta con cliente. De paso: el
+  presupuesto perdía el artículo de sus líneas al corregirlo en la interfaz clásica, y el detalle del pedido no decía el descuento.
+  Migración `PrecioLineaSeisDecimales`. Ver `docs/modulos/tarifas.md`.
+- Siguiente: A6c recálculo, modificación en bloque y tarifa impresa · A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

@@ -1,0 +1,61 @@
+// El precio de cada línea de un documento de venta: el que le toca al cliente ese día por esa cantidad, salvo que se cambie a mano.
+import { useEffect, type Dispatch, type SetStateAction } from "react";
+import { api } from "./cliente";
+import { useToast } from "./toast";
+import type { PrecioResuelto } from "./tarifas";
+
+export interface PrecioDeLinea {
+  productoId: string;
+  cantidad: number;
+  precioUnitario: number;
+  descuento: number;
+  /** El precio o el descuento los ha puesto una persona: se respetan aunque cambien el cliente, la cantidad o la fecha. */
+  aMano?: boolean;
+  /** El precio que le toca. */
+  tarifa?: PrecioResuelto;
+  /** El que ya tenía el documento que se está cambiando: vale aunque su tarifa no deje poner otro. */
+  acordado?: { precio: number; descuento: number };
+}
+
+const neto = (precio: number, descuento: number) => precio * (1 - descuento / 100);
+
+/** Si la línea lleva el precio que le toca, aunque esté escrito de otra forma (con el descuento aparte o ya quitado). */
+export const llevaElSuyo = (l: PrecioDeLinea, t: PrecioResuelto): boolean =>
+  Math.abs(neto(Number(l.precioUnitario) || 0, Number(l.descuento) || 0) - neto(t.precioSinDescuento, t.descuentoPorcentaje)) <= 0.0001;
+
+/** La línea con el precio que le toca. */
+export const conElSuyo = <L extends PrecioDeLinea>(l: L, t: PrecioResuelto): L =>
+  ({ ...l, tarifa: t, aMano: false, acordado: undefined, precioUnitario: t.precioSinDescuento, descuento: t.descuentoPorcentaje });
+
+function conTarifa<L extends PrecioDeLinea>(l: L, t: PrecioResuelto): L {
+  const elAcordado = l.acordado !== undefined && l.acordado.precio === l.precioUnitario && l.acordado.descuento === l.descuento;
+  return l.aMano && !llevaElSuyo(l, t) && (t.permiteCambiar || elAcordado) ? { ...l, tarifa: t } : conElSuyo(l, t);
+}
+
+interface LineaPedida { productoId: string; cantidad: number }
+/** Las líneas con los precios recibidos. Las que han cambiado mientras se pedían se quedan como están: vendrán en la siguiente. */
+export const conPrecios = <L extends PrecioDeLinea>(lineas: L[], pedidas: LineaPedida[], precios: PrecioResuelto[]): L[] =>
+  lineas.map((l) => {
+    const i = pedidas.findIndex((p) => p.productoId === l.productoId && p.cantidad === Number(l.cantidad));
+    return i >= 0 && i < precios.length ? conTarifa(l, precios[i]) : l;
+  });
+
+/**
+ * Pone a cada línea con artículo su precio y su descuento, y los vuelve a pedir cuando cambian el artículo, la cantidad, el cliente
+ * o la fecha.
+ */
+export function usePreciosVenta<L extends PrecioDeLinea>(lineas: L[], cambiar: Dispatch<SetStateAction<L[]>>, clienteId: string, fecha: string) {
+  const toast = useToast();
+  const clave = JSON.stringify(lineas.filter((l) => l.productoId && Number(l.cantidad) > 0).map((l) => ({ productoId: l.productoId, cantidad: Number(l.cantidad) })));
+  useEffect(() => {
+    const pedidas = JSON.parse(clave) as LineaPedida[];
+    if (pedidas.length === 0) return;
+    let vigente = true;
+    const espera = setTimeout(() => {
+      api.post<PrecioResuelto[]>("/precios-venta", { clienteId: clienteId || null, fecha: fecha || null, lineas: pedidas })
+        .then((precios) => { if (vigente) cambiar((ls) => conPrecios(ls, pedidas, precios)); })
+        .catch((e: Error) => { if (vigente) toast(`No se han podido leer los precios del cliente: ${e.message}`, "err"); });
+    }, 150);
+    return () => { vigente = false; clearTimeout(espera); };
+  }, [clave, clienteId, fecha, cambiar, toast]);
+}

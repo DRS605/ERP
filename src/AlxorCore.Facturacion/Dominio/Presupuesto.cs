@@ -35,7 +35,7 @@ public sealed class LineaPresupuesto : EntidadBase<Guid>
         ProductoId = datos.ProductoId;
         Descripcion = datos.Descripcion.Trim();
         Cantidad = datos.Cantidad;
-        PrecioUnitario = Redondeo.Precio(datos.PrecioUnitario);
+        PrecioUnitario = Redondeo.PrecioLinea(datos.PrecioUnitario);
         PorcentajeDescuento = datos.PorcentajeDescuento;
         CodigoIva = datos.CodigoIva;
         PorcentajeIva = datos.PorcentajeIva;

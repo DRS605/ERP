@@ -185,4 +185,29 @@ public sealed class FacturaImpresaLegalTests : IClassFixture<FabricaApiPruebas>
 
         texto.Should().NotContain(Compactar("Fecha de la operación"));
     }
+
+    [Fact]
+    public async Task El_ticket_impreso_dice_a_quien_se_vende_el_descuento_y_el_recargo()
+    {
+        var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var alta = await c.PostAsJsonAsync("/clientes", new { Nombre = "Ultramarinos Lola", NifFiscal = "B04123451", RecargoEquivalencia = true });
+        var cliente = (await alta.Content.ReadFromJsonAsync<ClienteResp>())!.Id;
+        var articulo = (await (await c.PostAsJsonAsync("/productos", new { Nombre = "Café molido", PrecioUnitario = 10m, CodigoIva = "IVA21", Clase = "Mercaderia" })).Content.ReadFromJsonAsync<ClienteResp>())!.Id;
+        var lineas = new[] { new { ProductoId = articulo, Cantidad = 2m, PrecioUnitario = 10m, PorcentajeDescuento = 10m } };
+
+        var deLola = await c.PostAsJsonAsync("/tickets", new { ClienteId = cliente, Lineas = lineas });
+        var anonimo = await c.PostAsJsonAsync("/tickets", new { Lineas = lineas });
+
+        deLola.StatusCode.Should().Be(HttpStatusCode.Created, await deLola.Content.ReadAsStringAsync());
+        // 12,10 € de etiqueta × 2 − 10 % = 21,78 €; base 18,00 €, y el recargo (5,2 %) va aparte.
+        var texto = await TextoPdfAsync(c, (await deLola.Content.ReadFromJsonAsync<FacturaResp>())!.Id);
+        texto.Should().Contain(Compactar("Ultramarinos Lola · NIF B04123451"));
+        texto.Should().Contain(Compactar("12,10 € · dto. 10 %"));
+        texto.Should().Contain(Compactar("Recargo de equivalencia 0,94 €"));
+        texto.Should().Contain(Compactar("22,72 €"));
+
+        var sinCliente = await TextoPdfAsync(c, (await anonimo.Content.ReadFromJsonAsync<FacturaResp>())!.Id);
+        sinCliente.Should().NotContain("Recargo").And.NotContain("Lola");
+        sinCliente.Should().Contain(Compactar("21,78 €"));
+    }
 }

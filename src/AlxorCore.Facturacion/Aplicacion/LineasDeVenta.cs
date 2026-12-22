@@ -1,0 +1,121 @@
+using AlxorCore.Catalogo.Aplicacion;
+using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
+using AlxorCore.Organizacion.Dominio;
+
+namespace AlxorCore.Facturacion.Aplicacion;
+
+/// <summary>El precio que ya tenía un artículo en el documento que se está cambiando.</summary>
+public sealed record PrecioAcordado(Guid ProductoId, decimal Precio, decimal Descuento);
+
+/// <summary>De quién y de qué día son los precios de un documento de venta.</summary>
+/// <param name="ClienteId">Null = venta sin cliente: la tarifa por defecto.</param>
+/// <param name="AMano">
+/// Lo escribe una persona: donde su tarifa no deja cambiar el precio, ha de ser el suyo. Falso en lo que sale de otro documento —la
+/// factura de un pedido o de un presupuesto, una periódica, una rectificativa—, que lleva el precio que se acordó.
+/// </param>
+/// <param name="Acordados">Los precios que el documento ya tenía: valen aunque la tarifa haya cambiado después.</param>
+public sealed record VentaConTarifa(PreciosDeVenta Precios, Guid? ClienteId, DateOnly Fecha, bool AMano, IReadOnlyCollection<PrecioAcordado>? Acordados = null);
+
+/// <summary>El precio y el descuento de cada línea de un documento de venta: los que trae o los que le tocan al cliente ese día por esa cantidad.</summary>
+internal sealed class PreciosDeLineas
+{
+    // Un precio de cuatro decimales es el mismo que el suyo con seis.
+    private const decimal Tolerancia = 0.0001m;
+
+    private readonly LibroPrecios? _libro;
+    private readonly VentaConTarifa? _venta;
+
+    private PreciosDeLineas(LibroPrecios? libro, VentaConTarifa? venta)
+    {
+        _libro = libro;
+        _venta = venta;
+    }
+
+    /// <summary>Prepara los precios de los artículos de un documento. Sin <paramref name="venta"/>, los de sus fichas.</summary>
+    public static async Task<PreciosDeLineas> AbrirAsync(Guid? empresaId, VentaConTarifa? venta, IReadOnlyCollection<ProductoDto> articulos, bool faltaAlguno, CancellationToken ct)
+    {
+        var libro = venta is not null && empresaId is { } id && articulos.Count > 0 && (faltaAlguno || venta.AMano)
+            ? await venta.Precios.DeClienteAsync(id, venta.ClienteId, venta.Fecha, articulos, ct).ConfigureAwait(false)
+            : null;
+        return new PreciosDeLineas(libro, venta);
+    }
+
+    /// <summary>
+    /// El precio de una unidad base sin el descuento, y el descuento en %. Lo que venga sin precio ni descuento lleva los de su tarifa;
+    /// un precio sin descuento va sin él, y un descuento sin precio se aplica al de su tarifa.
+    /// </summary>
+    public Resultado<(decimal Precio, decimal Descuento)> DeLinea(ProductoDto articulo, decimal cantidad, decimal? precio, decimal? descuento)
+    {
+        if (_libro is null)
+        {
+            return Resultado.Ok((precio ?? articulo.PrecioUnitario, descuento ?? 0m));
+        }
+
+        var suyo = _libro.Precio(articulo, cantidad);
+        if (precio is null && descuento is null)
+        {
+            return Resultado.Ok((suyo.Precio, suyo.Descuento));
+        }
+
+        var (puesto, conDescuento) = (precio ?? suyo.Precio, descuento ?? 0m);
+        return _venta!.AMano && !suyo.PermiteCambiar && Math.Abs((puesto * (1m - (conDescuento / 100m))) - suyo.Neto) > Tolerancia && !YaLoTenia(articulo.Id, puesto, conDescuento)
+            ? Resultado.Fallo<(decimal, decimal)>(Error.Validacion("precio.no_se_puede_cambiar",
+                $"El precio de «{articulo.Nombre}» no se puede cambiar en el documento: {DeDonde(suyo)} lo deja en {Redondeo.FormatearPrecio(suyo.Neto)} €."))
+            : Resultado.Ok((puesto, conDescuento));
+    }
+
+    private bool YaLoTenia(Guid articulo, decimal precio, decimal descuento) =>
+        _venta!.Acordados?.Any(a => a.ProductoId == articulo && a.Precio == Redondeo.PrecioLinea(precio) && a.Descuento == descuento) == true;
+
+    private static string DeDonde(PrecioVentaResuelto p) => p.Origen switch
+    {
+        OrigenPrecioVenta.Cliente => "su precio especial",
+        OrigenPrecioVenta.TipoCliente => "el precio especial de su tipo de cliente",
+        _ => $"la tarifa «{p.TarifaNombre}»",
+    };
+}
+
+/// <summary>
+/// Las líneas de cualquier documento de venta, resueltas igual en todos: los datos del artículo, el precio y el descuento que le tocan al
+/// cliente ese día por esa cantidad, y el IVA de la empresa.
+/// </summary>
+public sealed class LineasDeVenta
+{
+    private readonly IConsultaProductos _productos;
+    private readonly PreciosDeVenta _precios;
+    private readonly IResolverIvaEmpresa _resolverIva;
+    private readonly IConsultaEmpresas _empresas;
+    private readonly IAjustes _ajustes;
+
+    public LineasDeVenta(IConsultaProductos productos, PreciosDeVenta precios, IResolverIvaEmpresa resolverIva, IConsultaEmpresas empresas, IAjustes ajustes)
+    {
+        _productos = productos;
+        _precios = precios;
+        _resolverIva = resolverIva;
+        _empresas = empresas;
+        _ajustes = ajustes;
+    }
+
+    /// <summary>Los precios de un cliente (o de una venta sin cliente) para un documento de ese día.</summary>
+    public VentaConTarifa Venta(Guid? clienteId, DateOnly fecha, bool aMano, IReadOnlyCollection<PrecioAcordado>? acordados = null) => new(_precios, clienteId, fecha, aMano, acordados);
+
+    /// <summary>Resuelve las líneas. Las que no llevan IVA ni artículo toman el de por defecto de la empresa (ajuste <c>ventas.iva_defecto</c>).</summary>
+    public async Task<Resultado<List<NuevaLinea>>> ResolverAsync(Guid empresaId, IReadOnlyList<LineaComando> lineas, VentaConTarifa venta, IvaResuelto? ivaRegimen = null,
+        bool recargoEquivalencia = false, bool preciosConIvaIncluido = false, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        ArgumentNullException.ThrowIfNull(venta);
+        string? ivaDefecto = null;
+        if (lineas.Any(l => l.ProductoId is null && l.CodigoIva is null))
+        {
+            var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+            ivaDefecto = await _ajustes.ObtenerTextoAsync(empresa?.GrupoId ?? Guid.Empty, empresaId, CatalogoAjustes.VentasIvaDefecto, ct).ConfigureAwait(false);
+        }
+
+        return await ResolucionLineasFactura.ResolverAsync(lineas, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, preciosConIvaIncluido, venta, ivaDefecto, ivaRegimen).ConfigureAwait(false);
+    }
+}

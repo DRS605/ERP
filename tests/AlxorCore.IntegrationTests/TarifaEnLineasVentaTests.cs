@@ -19,7 +19,7 @@ public sealed class TarifaEnLineasVentaTests : IClassFixture<FabricaApiPruebas>
 
     private sealed record TarifaResp(Guid Id);
 
-    private sealed record LineaResp(string Descripcion, decimal Cantidad, decimal PrecioUnitario);
+    private sealed record LineaResp(string Descripcion, decimal Cantidad, decimal PrecioUnitario, decimal PorcentajeDescuento, decimal Base);
 
     private sealed record FacturaResp(Guid Id, List<LineaResp> Lineas);
 
@@ -42,7 +42,7 @@ public sealed class TarifaEnLineasVentaTests : IClassFixture<FabricaApiPruebas>
     }
 
     [Fact]
-    public async Task La_tarifa_con_descuento_aplica_el_precio_neto()
+    public async Task El_descuento_de_la_tarifa_va_en_la_linea_y_no_mezclado_en_el_precio()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var producto = await CrearProducto(cli, "Artículo Y", 100m);
@@ -52,7 +52,7 @@ public sealed class TarifaEnLineasVentaTests : IClassFixture<FabricaApiPruebas>
 
         var factura = (await (await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, Lineas = new[] { new { ProductoId = producto, Cantidad = 1m } } })).Content.ReadFromJsonAsync<FacturaResp>())!;
 
-        factura.Lineas[0].PrecioUnitario.Should().Be(90m);
+        factura.Lineas[0].Should().Match<LineaResp>(l => l.PrecioUnitario == 100m && l.PorcentajeDescuento == 10m && l.Base == 90m);
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public sealed class TarifaEnLineasVentaTests : IClassFixture<FabricaApiPruebas>
             Lineas = new[] { new { ProductoId = pactado, Cantidad = 1m }, new { ProductoId = otro, Cantidad = 2m } },
         })).Content.ReadFromJsonAsync<FacturaResp>())!;
 
-        factura.Lineas.Select(l => (l.Cantidad, l.PrecioUnitario)).Should().BeEquivalentTo(new[] { (1m, 62.5m), (2m, 80m) });
+        factura.Lineas.Select(l => (l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento)).Should().BeEquivalentTo(new[] { (1m, 62.5m, 0m), (2m, 100m, 20m) });
     }
 
     [Fact]

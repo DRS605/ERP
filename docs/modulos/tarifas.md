@@ -13,7 +13,7 @@ Parte del módulo **Catálogo**: vender un mismo artículo a precios distintos s
 | Desde / hasta | Fuera de esas fechas no se aplica. Los dos días cuentan. |
 | Divisa | Sus precios se pasan a euros con el tipo de cambio del día del documento. |
 | Con IVA incluido | Al resolver el precio se le quita el IVA de venta del artículo en esa empresa. |
-| Se puede cambiar el precio | Viaja con el precio resuelto (`permiteCambiar`). Los documentos aún no lo exigen. |
+| Se puede cambiar el precio | Si no, los documentos de venta no admiten otro precio ni otro descuento (ver «En los documentos»). |
 | La usan | Todas las empresas del grupo o una. La base de datos no enseña a las demás la que es de una. |
 | De baja | No se aplica. Conserva sus precios y su histórico. |
 
@@ -76,13 +76,27 @@ sin volver a la base de datos. El orden:
 Dentro de cada uno: el precio del artículo; si no tiene, el de su familia (antes la más cercana); si no, el de todos. Si a una
 tarifa en otra divisa le falta el tipo de cambio, no se inventa un precio: el resultado lleva `faltaCambio`.
 
-El neto por unidad base sale con 6 decimales y la línea del documento lo redondea a 4.
+## En los documentos
 
-Lo usan la **factura** (una línea con artículo y sin precio, con la fecha y la cantidad de la línea; un precio escrito manda), el
-**portal del cliente** (catálogo y pedidos), `GET /tarifas/resolver-precio`, que es lo que piden las pantallas al elegir un artículo, y
-`POST /precios-venta`, que responde por varias líneas a la vez.
-Presupuesto, pedido, albarán, ticket y factura periódica todavía piden el precio (al elegir el artículo en la interfaz clásica se
-propone el del cliente).
+Presupuesto, pedido, factura, ticket, factura periódica y pedidos del portal ponen sus precios en un solo sitio, `LineasDeVenta`
+(módulo Facturación): el que le toca al cliente el día del documento por la cantidad de la línea.
+
+- **Una línea sin precio** lleva el suyo. El precio (6 decimales) y el descuento van por separado, para que se vea lo que se le descuenta.
+- **Un precio escrito** manda, salvo que su tarifa o su precio especial no dejen cambiarlo: entonces se rechaza (400
+  `precio.no_se_puede_cambiar`). Escribir el mismo no es cambiarlo.
+- **Lo ya acordado se respeta**: al corregir un presupuesto valen los precios que tenía, y lo que sale de un presupuesto aceptado, de un
+  pedido, de un proyecto o de una factura rectificada lleva los del documento de origen, aunque la tarifa haya cambiado.
+- **Con aprobación de facturas**, la solicitud guarda los precios del día en que se pidió.
+- **Periódicas**: cada línea lleva un precio fijo o, con «Según tarifa en cada emisión», el que toque cada vez.
+- **El portal** no acepta precios: los pone el servidor.
+- **El albarán** entrega líneas del pedido, con su precio.
+
+Las pantallas preguntan con `POST /precios-venta` al elegir el artículo y al cambiar el cliente, la fecha o la cantidad. Debajo de cada
+línea dicen de dónde sale el precio. El que se escribe a mano no se toca, y «Poner su precio» vuelve al del cliente. Las líneas sin tocar se
+envían sin precio, para que lo ponga el servidor.
+
+En el **punto de venta** se puede elegir el cliente: cambian los precios de las tarjetas y del carrito, y el ticket sale a su nombre. Antes de
+cobrar se vuelven a leer; si el total ha cambiado, se enseña y no se cobra hasta confirmarlo.
 
 ## Pantallas
 
@@ -143,3 +157,6 @@ Migración `TarifasCompletas`: tablas `linea_precio_venta`, `precio_venta` y `ca
 Migración `PreciosEspeciales`: `tarifa.cliente_id`, `tarifa.tipo_cliente_id` y `tarifa.suma_descuentos`, con una sola hoja por dueño y
 empresa. Al deshacerla se borran los precios especiales. `TarifaPorEmpresa` (Terceros) añade la tarifa a las condiciones por empresa y
 `UsoPreciosEspeciales` (Organización) los tiene en cuenta al eliminar clientes y tipos.
+
+Migración `PrecioLineaSeisDecimales` (Facturación): los precios de las líneas de factura, presupuesto, pedido y periódica pasan de 4 a 6
+decimales, y la línea periódica guarda si va según tarifa (`segun_tarifa`). Al deshacerla se redondean a 4.

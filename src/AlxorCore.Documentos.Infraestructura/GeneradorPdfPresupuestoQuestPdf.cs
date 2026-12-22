@@ -29,6 +29,7 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
 
                 var color = PlantillaImpreso.ColorMarca(emisor);
                 var impuesto = Impuesto.NombreDe(presupuesto.Lineas.Select(l => l.CodigoIva));
+                var hayDescuentos = presupuesto.Lineas.Any(l => l.PorcentajeDescuento != 0m);
                 pagina.Header().Row(fila =>
                 {
                     fila.RelativeItem().Column(col => PlantillaImpreso.EscribirEmisor(col, emisor, color));
@@ -56,6 +57,11 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                             columnas.RelativeColumn(4);
                             columnas.RelativeColumn(1);
                             columnas.RelativeColumn(1);
+                            if (hayDescuentos)
+                            {
+                                columnas.RelativeColumn(1);
+                            }
+
                             columnas.RelativeColumn(1);
                             columnas.RelativeColumn(1);
                         });
@@ -66,6 +72,11 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                             Celda(encabezado.Cell(), color).Text("Descripción").Bold().FontColor(color);
                             Celda(encabezado.Cell(), color).AlignRight().Text("Cantidad").Bold().FontColor(color);
                             Celda(encabezado.Cell(), color).AlignRight().Text("Precio").Bold().FontColor(color);
+                            if (hayDescuentos)
+                            {
+                                Celda(encabezado.Cell(), color).AlignRight().Text("Dto.").Bold().FontColor(color);
+                            }
+
                             Celda(encabezado.Cell(), color).AlignRight().Text(impuesto).Bold().FontColor(color);
                             Celda(encabezado.Cell(), color).AlignRight().Text("Base").Bold().FontColor(color);
                         });
@@ -75,6 +86,11 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                             tabla.Cell().Text(linea.Descripcion);
                             tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.Cantidad));
                             tabla.Cell().AlignRight().Text(Redondeo.FormatearPrecio(linea.PrecioUnitario));
+                            if (hayDescuentos)
+                            {
+                                tabla.Cell().AlignRight().Text(linea.PorcentajeDescuento != 0m ? ContenidoLegalFactura.Porcentaje(linea.PorcentajeDescuento) : string.Empty);
+                            }
+
                             tabla.Cell().AlignRight().Text(ContenidoLegalFactura.Porcentaje(linea.PorcentajeIva));
                             tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.Base));
                         }

@@ -2888,3 +2888,63 @@ input.casilla-fila {
 .celda-precio {
   white-space: nowrap;
 }
+
+/* Líneas de un documento de venta: artículo, cantidad, precio, descuento, IVA y, debajo, de dónde sale el precio. */
+.linea-venta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 104px 68px 88px 28px;
+  gap: 4px 6px;
+  align-items: start;
+  margin-bottom: 8px;
+}
+.linea-venta.titulos {
+  margin: 12px 0 4px;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.linea-venta .articulo {
+  display: grid;
+  gap: 4px;
+}
+.linea-venta .articulo select {
+  font-size: 13px;
+}
+.linea-venta input[type="number"] {
+  text-align: right;
+  padding-inline: 8px;
+  /* Sin las flechas: su hueco cortaba los precios y descuentos con decimales. */
+  appearance: textfield;
+}
+.linea-venta input[type="number"]::-webkit-inner-spin-button {
+  display: none;
+}
+.nota-precio {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  font-size: 12.5px;
+}
+.nota-precio label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: inherit;
+}
+.nota-precio input {
+  width: auto;
+}
+@media (max-width: 720px) {
+  .linea-venta {
+    grid-template-columns: 1fr 1.3fr 1fr 1.2fr 28px;
+  }
+  .linea-venta .articulo {
+    grid-column: 1 / -1;
+  }
+  .linea-venta.titulos > :first-child {
+    display: none;
+  }
+}

@@ -87,8 +87,9 @@ public interface IConsultaAlbaranesVenta
 }
 
 // ----------------------------------------------------------------------------- Comandos
-public sealed record LineaPedidoVentaComando(string Descripcion, decimal Cantidad, decimal PrecioUnitario,
-    string? CodigoIva = "IVA21", decimal PorcentajeDescuento = 0m, Guid? ProductoId = null);
+/// <summary>Línea de un pedido de venta. Lo que se deja a null sale del artículo, y el precio y el descuento, de los que le tocan al cliente ese día (ver <see cref="LineaComando"/>).</summary>
+public sealed record LineaPedidoVentaComando(string? Descripcion, decimal Cantidad, decimal? PrecioUnitario = null,
+    string? CodigoIva = null, decimal? PorcentajeDescuento = null, Guid? ProductoId = null);
 
 public sealed record CargoPedidoComando(string Concepto, decimal Valor, string? CodigoIva = "IVA21", bool Porcentaje = false, bool EsAbono = false);
 
@@ -131,6 +132,7 @@ public sealed class CrearPedidoVenta
     private readonly PropuestaTransportista _propuestaTransportista;
     private readonly AlxorCore.Catalogo.Aplicacion.IIvaPorClase _ivaPorClase;
     private readonly AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa _resolverIva;
+    private readonly LineasDeVenta _lineasDeVenta;
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaProductos? _productos;
 
     private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
@@ -138,7 +140,7 @@ public sealed class CrearPedidoVenta
     public CrearPedidoVenta(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IConsultaClientes clientes,
         ControlBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj,
         IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas, PropuestaTransportista propuestaTransportista,
-        AlxorCore.Catalogo.Aplicacion.IIvaPorClase ivaPorClase, AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa resolverIva,
+        AlxorCore.Catalogo.Aplicacion.IIvaPorClase ivaPorClase, AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa resolverIva, LineasDeVenta lineasDeVenta,
         AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
     {
         _centros = centros;
@@ -146,6 +148,7 @@ public sealed class CrearPedidoVenta
         _propuestaTransportista = propuestaTransportista;
         _ivaPorClase = ivaPorClase;
         _resolverIva = resolverIva;
+        _lineasDeVenta = lineasDeVenta;
         _pedidos = pedidos;
         _presupuestos = presupuestos;
         _clientes = clientes;
@@ -279,11 +282,19 @@ public sealed class CrearPedidoVenta
             return Resultado.Fallo<PedidoVentaDto>(bloqueo);
         }
 
-        var lineasRegimen = await AplicarRegimenAsync(empresaId, cliente, (comando.Lineas ?? Array.Empty<LineaPedidoVentaComando>())
-            .Select(l => ((Guid?)l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, string.IsNullOrWhiteSpace(l.CodigoIva) ? "IVA21" : l.CodigoIva.Trim())).ToList(), ct).ConfigureAwait(false);
-        if (lineasRegimen.EsFallo)
+        var regimen = await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
+        if (regimen.EsFallo)
         {
-            return Resultado.Fallo<PedidoVentaDto>(lineasRegimen.Error);
+            return Resultado.Fallo<PedidoVentaDto>(regimen.Error);
+        }
+
+        var pedidas = (comando.Lineas ?? []).Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.PrecioUnitario, string.IsNullOrWhiteSpace(l.CodigoIva) ? null : l.CodigoIva.Trim(),
+            l.PorcentajeDescuento, l.ProductoId)).ToList();
+        var resueltas = await _lineasDeVenta.ResolverAsync(empresaId, pedidas,
+            _lineasDeVenta.Venta(cliente.Id, comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), aMano: true), regimen.Valor, ct: ct).ConfigureAwait(false);
+        if (resueltas.EsFallo)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(resueltas.Error);
         }
 
         // Los cargos y abonos siguen el mismo régimen que las líneas (se reutiliza la misma conversión).
@@ -294,7 +305,7 @@ public sealed class CrearPedidoVenta
             return Resultado.Fallo<PedidoVentaDto>(cargosRegimen.Error);
         }
 
-        var lineas = lineasRegimen.Valor;
+        var lineas = resueltas.Valor.ConvertAll(l => (l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva));
         var cargos = (comando.Cargos ?? Array.Empty<CargoPedidoComando>())
             .Select((c, i) => (c.Concepto, c.Valor, (string?)cargosRegimen.Valor[i].Item6, c.Porcentaje, c.EsAbono)).ToList();
         var cabecera = await ResolverCabeceraAsync(cliente, comando.ComercialId, comando.ComercialNombre, comando.TransportistaId, comando.TransportistaNombre, ct).ConfigureAwait(false);

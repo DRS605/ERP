@@ -69,6 +69,7 @@ public class PreciosCuatroDecimalesTests
     [InlineData(0.1234, "0,1234")]
     [InlineData(1234.567, "1.234,567")]
     [InlineData(2, "2,00")]
+    [InlineData(1.0416667, "1,041667")] // una unidad de un precio por caja
     public void El_precio_impreso_muestra_sus_decimales(decimal precio, string esperado)
     {
         Redondeo.FormatearPrecio(precio).Should().Be(esperado);

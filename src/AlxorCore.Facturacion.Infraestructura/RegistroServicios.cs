@@ -46,6 +46,7 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioCargosDefecto, RepositorioCargosDefecto>();
         servicios.AddScoped<GestionCargosDefecto>();
         servicios.AddScoped<IRepositorioSolicitudFactura, RepositorioSolicitudFactura>();
+        servicios.AddScoped<LineasDeVenta>();
         servicios.AddScoped<EmitirFactura>();
         servicios.AddScoped<CalculoPendienteFacturar>();
         servicios.AddScoped<ControlRiesgoVenta>();

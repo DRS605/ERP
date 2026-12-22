@@ -13,7 +13,9 @@ using AlxorCore.Terceros.Dominio;
 namespace AlxorCore.Facturacion.Aplicacion;
 
 /// <summary>
-/// Línea de la factura a emitir. Si se indica <see cref="ProductoId"/>, se toman sus datos por defecto.
+/// Línea de un documento de venta. Si se indica <see cref="ProductoId"/>, se toman sus datos por defecto; sin precio ni descuento, los
+/// que le tocan al cliente ese día por esa cantidad (sus precios especiales, los de su tipo, los de su tarifa o el de la ficha). Un
+/// precio sin <see cref="PorcentajeDescuento"/> va sin descuento, y un descuento sin precio se aplica al de su tarifa.
 /// <see cref="Servicio"/> marca una línea de texto libre como prestación de servicios: el recargo de
 /// equivalencia solo grava entregas de bienes, así que esas líneas (y las de artículos de tipo
 /// servicio) no lo llevan aunque el cliente esté en el régimen. <see cref="CantidadEntregada"/> es la
@@ -24,7 +26,7 @@ public sealed record LineaComando(
     string? Descripcion = null,
     decimal? PrecioUnitario = null,
     string? CodigoIva = null,
-    decimal PorcentajeDescuento = 0m,
+    decimal? PorcentajeDescuento = null,
     Guid? ProductoId = null,
     decimal? CosteUnitario = null,
     string? UnidadPrecio = null,
@@ -93,7 +95,7 @@ public sealed class EmitirFactura
     private readonly ControlRiesgoVenta _controlRiesgo;
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly AlxorCore.Nucleo.Aplicacion.ICondicionesTerceros _condicionesTerceros;
-    private readonly PreciosDeVenta _precios;
+    private readonly LineasDeVenta _lineasDeVenta;
     private readonly IRepositorioComerciales _comerciales;
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? _familias;
     private readonly IRepositorioTransportistas _transportistas;
@@ -101,7 +103,6 @@ public sealed class EmitirFactura
     private readonly AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes _almacenes;
     private readonly IControlBloqueoDocumentos _control;
     private readonly IRepositorioCargosDefecto _cargosDefecto;
-    private readonly AlxorCore.Nucleo.Aplicacion.IAjustes _ajustes;
     private readonly AlxorCore.Nucleo.Aplicacion.IFlujoAprobaciones _aprobaciones;
     private readonly IRepositorioSolicitudFactura _solicitudesFactura;
     private readonly IIvaPorClase _ivaPorClase;
@@ -129,14 +130,13 @@ public sealed class EmitirFactura
         ControlRiesgoVenta controlRiesgo,
         IResolverIvaEmpresa resolverIva,
         AlxorCore.Nucleo.Aplicacion.ICondicionesTerceros condicionesTerceros,
-        PreciosDeVenta precios,
+        LineasDeVenta lineasDeVenta,
         IRepositorioComerciales comerciales,
         IRepositorioTransportistas transportistas,
         PropuestaTransportista propuestaTransportista,
         AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes almacenes,
         IControlBloqueoDocumentos control,
         IRepositorioCargosDefecto cargosDefecto,
-        AlxorCore.Nucleo.Aplicacion.IAjustes ajustes,
         AlxorCore.Nucleo.Aplicacion.IFlujoAprobaciones aprobaciones,
         IRepositorioSolicitudFactura solicitudesFactura,
         IIvaPorClase ivaPorClase,
@@ -151,12 +151,11 @@ public sealed class EmitirFactura
         _bloqueos = bloqueos;
         _control = control;
         _cargosDefecto = cargosDefecto;
-        _ajustes = ajustes;
         _aprobaciones = aprobaciones;
         _solicitudesFactura = solicitudesFactura;
         _resolverIva = resolverIva;
         _condicionesTerceros = condicionesTerceros;
-        _precios = precios;
+        _lineasDeVenta = lineasDeVenta;
         _comerciales = comerciales;
         _transportistas = transportistas;
         _propuestaTransportista = propuestaTransportista;
@@ -285,11 +284,6 @@ public sealed class EmitirFactura
             }
         }
 
-        // Código de IVA por defecto de la empresa (ajuste ventas.iva_defecto): se aplica a las líneas sin
-        // IVA ni artículo. Cae a IVA21 si no está configurado.
-        var empresaIva = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
-        var ivaDefecto = await _ajustes.ObtenerTextoAsync(empresaIva?.GrupoId ?? Guid.Empty, empresaId, AlxorCore.Organizacion.Dominio.CatalogoAjustes.VentasIvaDefecto, ct).ConfigureAwait(false);
-
         // Recargo de equivalencia: lo fija la ficha del cliente (régimen del comerciante minorista), no
         // quien emite. Así lo heredan todos los caminos que facturan (pedido, albarán, presupuesto,
         // recurrente, proyecto) aunque no lo indiquen; el comando solo puede añadirlo.
@@ -304,13 +298,17 @@ public sealed class EmitirFactura
         }
 
         var ivaRegimen = regimen.Valor;
-        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, precios: _precios, clienteId: cliente.Id, fechaTarifa: fechaEmision, ivaDefecto: ivaDefecto, ivaRegimen: ivaRegimen).ConfigureAwait(false);
+        // Quien la escribe no puede cambiar un precio que la tarifa deja fijo; lo que viene de un pedido, un presupuesto, un
+        // proyecto o una periódica lleva el precio que se acordó.
+        var venta = _lineasDeVenta.Venta(cliente.Id, fechaEmision, aMano: solicitanteUsuarioId != Guid.Empty && comando.PedidoOrigenId is null);
+        var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, comando.Lineas, venta, ivaRegimen, recargoEquivalencia, ct: ct).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(resolucion.Error);
         }
 
         var lineas = resolucion.Valor;
+        var precios = lineas.ConvertAll(l => (l.PrecioUnitario, l.PorcentajeDescuento));
 
         // Descuento por pronto pago (cabecera): se traduce a un abono de documento, con el IVA de la
         // primera línea de producto, para que reduzca base, IVA y total por el mismo motor que los cargos.
@@ -439,7 +437,15 @@ public sealed class EmitirFactura
             var totalProyectado = provAprob.Valor.Total;
             if (await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, totalProyectado, ct).ConfigureAwait(false))
             {
-                var comandoJson = System.Text.Json.JsonSerializer.Serialize(comando);
+                // Se guarda con los precios de hoy: es lo que se aprueba, aunque al emitirla la tarifa haya cambiado.
+                var comandoJson = System.Text.Json.JsonSerializer.Serialize(comando with
+                {
+                    Lineas = comando.Lineas.Select((l, i) => l with
+                    {
+                        PrecioUnitario = l.PrecioEnUnidadPrecio is > 0m ? l.PrecioUnitario : precios[i].PrecioUnitario,
+                        PorcentajeDescuento = precios[i].PorcentajeDescuento,
+                    }).ToList(),
+                });
                 var solicitud = Dominio.SolicitudFacturaPendiente.Crear(empresaId, comandoJson, cliente.Nombre, totalProyectado, solicitanteUsuarioId, _reloj.AhoraUtc);
                 _solicitudesFactura.Agregar(solicitud);
                 await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -612,8 +618,7 @@ internal static class ResolucionLineasFactura
     public static async Task<Resultado<List<NuevaLinea>>> ResolverAsync(
         IReadOnlyList<LineaComando> lineas, IConsultaProductos productos, CancellationToken ct, bool recargoEquivalencia = false,
         Guid? empresaId = null, IResolverIvaEmpresa? resolverIva = null, bool preciosConIvaIncluido = false,
-        PreciosDeVenta? precios = null, Guid? clienteId = null, DateOnly? fechaTarifa = null,
-        string? ivaDefecto = null, IvaResuelto? ivaRegimen = null)
+        VentaConTarifa? venta = null, string? ivaDefecto = null, IvaResuelto? ivaRegimen = null)
     {
         var articulos = new Dictionary<Guid, ProductoDto>();
         foreach (var id in lineas.Select(l => l.ProductoId).OfType<Guid>().Distinct())
@@ -624,14 +629,14 @@ internal static class ResolucionLineasFactura
             }
         }
 
-        // Los precios del cliente ese día (los especiales y los de su tarifa), si hay alguna línea sin precio.
-        var libro = precios is not null && empresaId is { } laEmpresa && fechaTarifa is not null && lineas.Any(l => l.ProductoId is not null && l.PrecioUnitario is null)
-            ? await precios.DeClienteAsync(laEmpresa, clienteId, fechaTarifa, articulos.Values, ct).ConfigureAwait(false) : null;
+        var precios = await PreciosDeLineas.AbrirAsync(empresaId, venta, articulos.Values, lineas.Any(l => l.ProductoId is not null && l.PrecioUnitario is null), ct).ConfigureAwait(false);
         var resueltas = new List<NuevaLinea>(lineas.Count);
         foreach (var linea in lineas)
         {
             string? descripcion = linea.Descripcion;
-            decimal? precio = linea.PrecioUnitario;
+            // El precio por unidad pactada (p. ej. €/kg) sustituye al precio unitario si se indica.
+            decimal? precio = linea.PrecioEnUnidadPrecio is > 0m and var pactado ? pactado * linea.FactorPrecio : linea.PrecioUnitario;
+            var descuento = linea.PorcentajeDescuento ?? 0m;
             string? codigoIva = linea.CodigoIva;
             decimal? coste = linea.CosteUnitario;
             var esServicio = linea.Servicio;
@@ -648,7 +653,13 @@ internal static class ResolucionLineasFactura
                 sinRecargo = producto.SinRecargo;
 
                 descripcion ??= producto.Nombre;
-                precio ??= libro?.Precio(producto, linea.Cantidad).Neto ?? producto.PrecioUnitario;
+                var suyo = precios.DeLinea(producto, linea.Cantidad, precio, linea.PorcentajeDescuento);
+                if (suyo.EsFallo)
+                {
+                    return Resultado.Fallo<List<NuevaLinea>>(suyo.Error);
+                }
+
+                (precio, descuento) = suyo.Valor;
                 codigoIva ??= producto.CodigoIva;
                 coste ??= producto.PrecioCompra;
             }
@@ -658,9 +669,7 @@ internal static class ResolucionLineasFactura
                 return Resultado.Fallo<List<NuevaLinea>>(Error.Validacion("factura.linea_sin_descripcion", "Cada línea necesita una descripción."));
             }
 
-            // El precio por unidad pactada (p. ej. €/kg) sustituye al precio unitario si se indica.
-            var tienePrecioPactado = linea.PrecioEnUnidadPrecio is > 0m;
-            if (precio is null && !tienePrecioPactado)
+            if (precio is null)
             {
                 return Resultado.Fallo<List<NuevaLinea>>(Error.Validacion("factura.linea_sin_precio", "Cada línea necesita un precio."));
             }
@@ -706,7 +715,7 @@ internal static class ResolucionLineasFactura
             }
 
             resueltas.Add(new NuevaLinea(
-                descripcion, linea.Cantidad, precio ?? 0m, codigoResuelto, porcentaje, linea.PorcentajeDescuento, linea.ProductoId, coste ?? 0m, porcentajeRecargo, preciosConIvaIncluido,
+                descripcion, linea.Cantidad, precio.Value, codigoResuelto, porcentaje, descuento, linea.ProductoId, coste ?? 0m, porcentajeRecargo, preciosConIvaIncluido,
                 linea.UnidadPrecio, linea.PrecioEnUnidadPrecio, linea.FactorPrecio, CantidadEntregada: linea.CantidadEntregada));
         }
 

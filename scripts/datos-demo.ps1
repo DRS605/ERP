@@ -441,12 +441,13 @@ $fechasCobro = @()  # el dia que vence cada una (o hoy, si aun no ha llegado): s
 foreach ($f in $plan) {
     if ($f[0] -gt $mesActual) { continue }  # no sembramos facturas con fecha futura
     $fecha = "{0:D4}-{1:D2}-{2:D2}" -f $anio, $f[0], $f[1]
+    $precio = if ($f[2] -eq 2) { $null } else { $f[5] }  # la tarifa de Talleres Ebro no deja cambiar los precios: lleva los suyos
     $r = Call POST "/facturas" @{
         clienteId = $clientes[$f[2]]
         diasVencimiento = $f[8]
         fechaEmision = $fecha
         porcentajeIrpf = $f[7]
-        lineas = @(@{ productoId = $productos[$f[9]]; descripcion = $f[3]; cantidad = $f[4]; precioUnitario = $f[5]; codigoIva = $f[6] })
+        lineas = @(@{ productoId = $productos[$f[9]]; descripcion = $f[3]; cantidad = $f[4]; precioUnitario = $precio; codigoIva = $f[6] })
     }
     $facturas += $r
     $fechaCobro = ([datetime]::new($anio, $f[0], $f[1])).AddDays($f[8])
@@ -593,7 +594,14 @@ if ($expedidos.ContainsKey("sat")) {
     Paso "Autofactura $($expedidos.sat.numeroFacturaProveedor) de la SAT Horticola del Turia (IVA 4 %), pendiente de su conformidad"
 }
 
-# 11) Una factura recurrente (para la vista de facturacion periodica).
+# 10b) Un presupuesto con los precios del cliente: no los lleva escritos, salen de los suyos (papel a precio cerrado y libros
+#      con el descuento de su tarifa y el especial).
+Write-Host "Presupuestos"
+$presupuesto = Call POST "/presupuestos" @{ clienteId = $clientes[2]; diasValidez = 30; lineas = @(
+    @{ productoId = $papel; cantidad = 100 }, @{ productoId = $productos["LIBRO"]; cantidad = 6 }) }
+Paso "presupuesto $($presupuesto.numeroCompleto) a Talleres Ebro, con sus precios"
+
+# 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.
 Write-Host "Facturacion periodica"
 if ($mesActual -eq 12) { $proxAnio = $anio + 1; $proxMes = 1 } else { $proxAnio = $anio; $proxMes = $mesActual + 1 }
@@ -606,7 +614,15 @@ try {
         primeraEmision = $proxFecha
         lineas = @(@{ descripcion = "Mantenimiento mensual"; cantidad = 1; precioUnitario = 150; codigoIva = "IVA21" })
     } | Out-Null
-    Paso "1 suscripcion mensual (proxima emision el mes que viene)"
+    # El papel de cada mes va segun tarifa: cada factura lleva el precio que toque ese dia.
+    Call POST "/facturas-recurrentes" @{
+        nombre = "Papel de cada mes - Talleres Ebro"
+        clienteId = $clientes[2]
+        periodicidad = "Mensual"
+        primeraEmision = "{0:D4}-{1:D2}-05" -f $proxAnio, $proxMes
+        lineas = @(@{ productoId = $papel; cantidad = 10; segunTarifa = $true })
+    } | Out-Null
+    Paso "2 suscripciones mensuales, una con precio fijo y otra segun tarifa (proxima emision el mes que viene)"
 } catch {
     Paso "omitida ($($_.Exception.Message))"
 }

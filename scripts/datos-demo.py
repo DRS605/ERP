@@ -501,7 +501,9 @@ def main():
             "diasVencimiento": venc,
             "fechaEmision": f"{anio}-{mes:02d}-{dia:02d}",
             "porcentajeIrpf": irpf,
-            "lineas": [{"productoId": productos[ref], "descripcion": desc, "cantidad": cant, "precioUnitario": precio, "costeUnitario": round(precio * 0.55, 2), "codigoIva": iva}],
+            "lineas": [{"productoId": productos[ref], "descripcion": desc, "cantidad": cant,
+                        # La tarifa de Talleres Ebro no deja cambiar los precios: lleva los suyos.
+                        "precioUnitario": None if ci == 2 else precio, "costeUnitario": round(precio * 0.55, 2), "codigoIva": iva}],
         })
         facturas.append(f)
         fechas_cobro.append(min(date(anio, mes, dia) + timedelta(days=venc), date.today()).isoformat())
@@ -683,7 +685,14 @@ def main():
     if "sat" in expedidos:
         paso(f"Autofactura {expedidos['sat']['numeroFacturaProveedor']} de la SAT Hortícola del Turia (IVA 4 %), pendiente de su conformidad")
 
-    # 11) Una factura recurrente (para la vista de facturación periódica).
+    # 10b) Un presupuesto con los precios del cliente: no los lleva escritos, salen de los suyos (papel a precio cerrado y libros
+    #      con el descuento de su tarifa y el especial).
+    print("Presupuestos")
+    presupuesto = llamar("POST", "/presupuestos", {"clienteId": clientes[2], "diasValidez": 30, "lineas": [
+        {"productoId": papel, "cantidad": 100}, {"productoId": productos["LIBRO"], "cantidad": 6}]})
+    paso(f"presupuesto {presupuesto['numeroCompleto']} a Talleres Ebro, con sus precios")
+
+    # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima
     #    (y no la emita al vuelo el proceso automático en segundo plano).
     print("Facturación periódica")
@@ -696,7 +705,15 @@ def main():
             "primeraEmision": f"{prox_anio}-{prox_mes:02d}-01",
             "lineas": [{"descripcion": "Mantenimiento mensual", "cantidad": 1, "precioUnitario": 150, "codigoIva": "IVA21"}],
         })
-        paso("1 suscripción mensual (próxima emisión el mes que viene)")
+        # El papel de cada mes va según tarifa: cada factura lleva el precio que toque ese día.
+        llamar("POST", "/facturas-recurrentes", {
+            "nombre": "Papel de cada mes · Talleres Ebro",
+            "clienteId": clientes[2],
+            "periodicidad": "Mensual",
+            "primeraEmision": f"{prox_anio}-{prox_mes:02d}-05",
+            "lineas": [{"productoId": papel, "cantidad": 10, "segunTarifa": True}],
+        })
+        paso("2 suscripciones mensuales, una con precio fijo y otra según tarifa (próxima emisión el mes que viene)")
     except RuntimeError as e:
         paso(f"omitida ({e})")
 

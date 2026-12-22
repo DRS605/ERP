@@ -153,6 +153,19 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
         return Resultado.Ok();
     }
 
+    /// <summary>Pone en las líneas que van según tarifa los precios que han llevado en la última factura, en el orden de las líneas.</summary>
+    public void PonerPrecios(IReadOnlyList<(decimal Precio, decimal Descuento)> emitidos)
+    {
+        ArgumentNullException.ThrowIfNull(emitidos);
+        for (var i = 0; i < _lineas.Count && i < emitidos.Count; i++)
+        {
+            if (_lineas[i].SegunTarifa)
+            {
+                _lineas[i].PonerPrecio(emitidos[i].Precio, emitidos[i].Descuento);
+            }
+        }
+    }
+
     /// <summary>Reanuda la emisión automática.</summary>
     public void Activar() => Activa = true;
 
@@ -249,7 +262,8 @@ public sealed record LineaPlantilla(
     string CodigoIva,
     decimal PorcentajeIva,
     decimal PorcentajeDescuento = 0m,
-    Guid? ProductoId = null);
+    Guid? ProductoId = null,
+    bool SegunTarifa = false);
 
 /// <summary>
 /// Línea de la plantilla de una factura recurrente. Se copia a cada factura emitida; sus importes
@@ -271,13 +285,10 @@ public sealed class LineaRecurrente : EntidadBase<Guid>
         ProductoId = datos.ProductoId;
         Descripcion = datos.Descripcion.Trim();
         Cantidad = datos.Cantidad;
-        PrecioUnitario = Redondeo.Precio(datos.PrecioUnitario);
-        PorcentajeDescuento = datos.PorcentajeDescuento;
         CodigoIva = datos.CodigoIva;
         PorcentajeIva = datos.PorcentajeIva;
-
-        Base = Redondeo.Dos(Cantidad * PrecioUnitario * (1 - (PorcentajeDescuento / 100m)));
-        CuotaIva = Redondeo.Dos(Base * PorcentajeIva / 100m);
+        SegunTarifa = datos.SegunTarifa;
+        PonerPrecio(datos.PrecioUnitario, datos.PorcentajeDescuento);
     }
 
     public Guid EmpresaId { get; private set; }
@@ -296,9 +307,23 @@ public sealed class LineaRecurrente : EntidadBase<Guid>
 
     public decimal PorcentajeIva { get; private set; }
 
+    /// <summary>
+    /// Cada factura lleva el precio y el descuento que le toquen al cliente el día que se emita. Los de aquí son los de la última
+    /// vez que se calcularon. Falso: siempre los de la línea.
+    /// </summary>
+    public bool SegunTarifa { get; private set; }
+
     public decimal Base { get; private set; }
 
     public decimal CuotaIva { get; private set; }
+
+    internal void PonerPrecio(decimal precio, decimal descuento)
+    {
+        PrecioUnitario = Redondeo.PrecioLinea(precio);
+        PorcentajeDescuento = descuento;
+        Base = Redondeo.Dos(Cantidad * PrecioUnitario * (1 - (PorcentajeDescuento / 100m)));
+        CuotaIva = Redondeo.Dos(Base * PorcentajeIva / 100m);
+    }
 }
 
 /// <summary>Se ha creado una factura recurrente.</summary>

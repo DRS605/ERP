@@ -11,7 +11,7 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <summary>Vista de una línea de presupuesto.</summary>
 public sealed record LineaPresupuestoDto(
     string Descripcion, decimal Cantidad, decimal PrecioUnitario, decimal PorcentajeDescuento,
-    string CodigoIva, decimal PorcentajeIva, decimal Base, decimal CuotaIva);
+    string CodigoIva, decimal PorcentajeIva, decimal Base, decimal CuotaIva, Guid? ProductoId = null);
 
 /// <summary>Vista de un presupuesto.</summary>
 public sealed record PresupuestoDto(
@@ -22,7 +22,7 @@ public sealed record PresupuestoDto(
     public static PresupuestoDto Desde(Presupuesto p) => new(
         p.Id, p.NumeroCompleto, p.ClienteId, p.ClienteNombre, p.Fecha, p.Validez, p.Estado.ToString(),
         p.BaseImponible, p.CuotaIva, p.Total, p.FacturaId,
-        p.Lineas.Select(l => new LineaPresupuestoDto(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva)).ToList(),
+        p.Lineas.Select(l => new LineaPresupuestoDto(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva, l.ProductoId)).ToList(),
         p.PedidoVentaId);
 }
 
@@ -66,16 +66,16 @@ public sealed class CrearPresupuesto
     private readonly IConsultaProductos _productos;
     private readonly IRepositorioPresupuestos _presupuestos;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
-    private readonly IResolverIvaEmpresa _resolverIva;
+    private readonly LineasDeVenta _lineasDeVenta;
     private readonly IIvaPorClase _ivaPorClase;
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
 
     public CrearPresupuesto(IConsultaClientes clientes, IConsultaProductos productos, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidadDeTrabajo,
-        IResolverIvaEmpresa resolverIva, IIvaPorClase ivaPorClase, ControlBloqueosTercero bloqueos, IReloj reloj)
+        LineasDeVenta lineasDeVenta, IIvaPorClase ivaPorClase, ControlBloqueosTercero bloqueos, IReloj reloj)
     {
         _bloqueos = bloqueos;
-        _resolverIva = resolverIva;
+        _lineasDeVenta = lineasDeVenta;
         _ivaPorClase = ivaPorClase;
         _clientes = clientes;
         _productos = productos;
@@ -116,13 +116,13 @@ public sealed class CrearPresupuesto
             return Resultado.Fallo<PresupuestoDto>(articulo);
         }
 
-        var resolucion = await ResolucionLineasFactura.ResolverAsync(datos.Lineas ?? [], _productos, ct, empresaId: empresaId, resolverIva: _resolverIva, ivaRegimen: regimen.Valor).ConfigureAwait(false);
+        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, datos.Lineas ?? [], _lineasDeVenta.Venta(cliente.Id, hoy, aMano: true), regimen.Valor, ct: ct).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<PresupuestoDto>(resolucion.Error);
         }
 
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
         var validez = hoy.AddDays(Math.Max(0, datos.DiasValidez));
         var numero = await _presupuestos.SiguienteNumeroAsync(empresaId, hoy.Year, ct).ConfigureAwait(false);
         var numeroCompleto = $"P{hoy.Year}/{numero:000000}";
@@ -146,15 +146,15 @@ public sealed class ActualizarPresupuesto
     private readonly IConsultaProductos _productos;
     private readonly IRepositorioPresupuestos _presupuestos;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
-    private readonly IResolverIvaEmpresa _resolverIva;
+    private readonly LineasDeVenta _lineasDeVenta;
     private readonly IIvaPorClase _ivaPorClase;
     private readonly ControlBloqueosTercero _bloqueos;
 
     public ActualizarPresupuesto(IConsultaClientes clientes, IConsultaProductos productos, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidadDeTrabajo,
-        IResolverIvaEmpresa resolverIva, IIvaPorClase ivaPorClase, ControlBloqueosTercero bloqueos)
+        LineasDeVenta lineasDeVenta, IIvaPorClase ivaPorClase, ControlBloqueosTercero bloqueos)
     {
         _bloqueos = bloqueos;
-        _resolverIva = resolverIva;
+        _lineasDeVenta = lineasDeVenta;
         _ivaPorClase = ivaPorClase;
         _clientes = clientes;
         _productos = productos;
@@ -195,7 +195,12 @@ public sealed class ActualizarPresupuesto
             return Resultado.Fallo<PresupuestoDto>(articulo);
         }
 
-        var resolucion = await ResolucionLineasFactura.ResolverAsync(datos.Lineas ?? [], _productos, ct, empresaId: presupuesto.EmpresaId, resolverIva: _resolverIva, ivaRegimen: regimen.Valor).ConfigureAwait(false);
+        // Lo que ya se le ofreció a ese cliente se mantiene, aunque su tarifa haya cambiado y no deje tocar los precios.
+        var ofrecidos = presupuesto.ClienteId == cliente.Id
+            ? presupuesto.Lineas.Where(l => l.ProductoId is not null).Select(l => new PrecioAcordado(l.ProductoId!.Value, l.PrecioUnitario, l.PorcentajeDescuento)).ToList()
+            : null;
+        var resolucion = await _lineasDeVenta.ResolverAsync(presupuesto.EmpresaId, datos.Lineas ?? [], _lineasDeVenta.Venta(cliente.Id, presupuesto.Fecha, aMano: true, ofrecidos),
+            regimen.Valor, ct: ct).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<PresupuestoDto>(resolucion.Error);

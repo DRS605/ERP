@@ -43,6 +43,7 @@ public sealed class EmitirTicket
     private readonly IConsultaFormasPago _formasPago;
     private readonly IPagosAutomaticos _pagos;
     private readonly IResolverIvaEmpresa _resolverIva;
+    private readonly LineasDeVenta _lineasDeVenta;
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
 
@@ -62,6 +63,7 @@ public sealed class EmitirTicket
         IConsultaFormasPago formasPago,
         IPagosAutomaticos pagos,
         IResolverIvaEmpresa resolverIva,
+        LineasDeVenta lineasDeVenta,
         ControlBloqueosTercero bloqueos,
         IReloj reloj,
         AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
@@ -81,6 +83,7 @@ public sealed class EmitirTicket
         _formasPago = formasPago;
         _pagos = pagos;
         _resolverIva = resolverIva;
+        _lineasDeVenta = lineasDeVenta;
         _reloj = reloj;
     }
 
@@ -152,15 +155,16 @@ public sealed class EmitirTicket
             return Resultado.Fallo<FacturaDto>(articulo);
         }
 
-        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, preciosConIvaIncluido: true).ConfigureAwait(false);
+        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = comando.FechaEmision ?? hoy;
+        var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, comando.Lineas, _lineasDeVenta.Venta(comando.ClienteId, fecha, aMano: true),
+            recargoEquivalencia: recargoEquivalencia, preciosConIvaIncluido: true, ct: ct).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(resolucion.Error);
         }
 
         var mencionFiscal = await ResolucionLineasFactura.MencionFiscalAsync(empresaId, resolucion.Valor, _resolverIva, ct).ConfigureAwait(false);
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
-        var fecha = comando.FechaEmision ?? hoy;
         var serie = comando.Serie;
         if (string.IsNullOrWhiteSpace(serie))
         {

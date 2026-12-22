@@ -372,12 +372,18 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                     col.Item().PaddingVertical(3).LineHorizontal(0.5f).LineColor(Colors.Black);
 
                     col.Item().AlignCenter().Text($"Ticket {factura.NumeroCompleto} · {factura.FechaEmision:dd/MM/yyyy}").FontSize(8);
+                    if (factura.ClienteId is not null)
+                    {
+                        col.Item().AlignCenter().Text(string.IsNullOrWhiteSpace(factura.ClienteNif) ? factura.ClienteNombre : $"{factura.ClienteNombre} · NIF {factura.ClienteNif}").FontSize(7);
+                    }
+
                     col.Item().PaddingVertical(3).LineHorizontal(0.5f).LineColor(Colors.Black);
 
                     foreach (var linea in factura.Lineas)
                     {
                         // Nombre + importe final (negrita) y, debajo, cantidad × precio con IVA y el % de IVA.
                         var precioFinalUnidad = linea.PrecioUnitario * (1 + (linea.PorcentajeIva / 100m));
+                        var descuento = linea.PorcentajeDescuento != 0m ? $" · dto. {ContenidoLegalFactura.Porcentaje(linea.PorcentajeDescuento)}" : string.Empty;
                         col.Item().Row(fila =>
                         {
                             fila.RelativeItem().Text(linea.Descripcion).Bold();
@@ -385,7 +391,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         });
                         col.Item().Row(fila =>
                         {
-                            fila.RelativeItem().Text($"{Redondeo.Formatear(linea.Cantidad)} × {Redondeo.Formatear(precioFinalUnidad)} €").FontSize(7);
+                            fila.RelativeItem().Text($"{Redondeo.Formatear(linea.Cantidad)} × {Redondeo.Formatear(precioFinalUnidad)} €{descuento}").FontSize(7);
                             fila.ConstantItem(70).AlignRight().Text($"{Impuesto.NombreDe([linea.CodigoIva])} {ContenidoLegalFactura.Porcentaje(linea.PorcentajeIva)}").FontSize(7);
                         });
                     }
@@ -394,6 +400,11 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
 
                     col.Item().Row(f => { f.RelativeItem().Text("Base imponible").FontSize(7); f.ConstantItem(70).AlignRight().Text($"{Redondeo.Formatear(factura.BaseImponible)} €").FontSize(7); });
                     col.Item().Row(f => { f.RelativeItem().Text($"Cuota {impuesto}").FontSize(7); f.ConstantItem(70).AlignRight().Text($"{Redondeo.Formatear(factura.CuotaIva)} €").FontSize(7); });
+                    if (factura.RecargoTotal > 0m)
+                    {
+                        col.Item().Row(f => { f.RelativeItem().Text("Recargo de equivalencia").FontSize(7); f.ConstantItem(70).AlignRight().Text($"{Redondeo.Formatear(factura.RecargoTotal)} €").FontSize(7); });
+                    }
+
                     col.Item().PaddingTop(3).BorderTop(1.4f).BorderColor(Colors.Black).PaddingTop(3).Row(f =>
                     {
                         f.RelativeItem().Text("TOTAL").Bold().FontSize(13);

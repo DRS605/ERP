@@ -62,7 +62,8 @@ describe("Artículo leído en una línea de venta", () => {
     l = conArticuloLeido(l, leido());
     expect(l).toHaveLength(1);
     expect(l[0].cantidad).toBe(7);
-    expect(conArticuloLeido([{ ...l[0], precioUnitario: 0.5 }], leido())).toHaveLength(2);
+    expect(conArticuloLeido([{ ...l[0], precioUnitario: 0.5 }], leido())).toHaveLength(1); // el de su tarifa
+    expect(conArticuloLeido([{ ...l[0], precioUnitario: 0.5, aMano: true }], leido())).toHaveLength(2);
   });
 
   it("dice lo que se ha leído, con la unidad del código y el lote", () => {

@@ -78,7 +78,7 @@ describe("Interfaz clásica: punto de venta", () => {
     await ui.win.tpvCobrar();
     await ui.esperar();
     const enviado = ui.peticiones.find((p) => p.metodo === "POST" && p.url === "/tickets")?.cuerpo as { lineas: unknown[] };
-    expect(enviado.lineas).toEqual([{ productoId: "p1", descripcion: "Agua 1,5 l", cantidad: 6, precioUnitario: 0.6, codigoIva: "IVA10" }]);
+    expect(enviado.lineas).toEqual([{ productoId: "p1", descripcion: "Agua 1,5 l", cantidad: 6, precioUnitario: 0.6, porcentajeDescuento: 0, codigoIva: "IVA10" }]);
   });
 });
 

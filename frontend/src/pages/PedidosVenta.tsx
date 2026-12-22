@@ -5,7 +5,7 @@ import { useControlRiesgo } from "../components/ControlRiesgo";
 import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
-import { EditorLineasVenta, codigoIvaEfectivo, conIvaGeneral, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
 import { useImpuestos } from "../lib/impuestos";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
@@ -15,6 +15,7 @@ interface LineaDet {
   descripcion: string;
   cantidad: number;
   precioUnitario: number;
+  porcentajeDescuento?: number;
   codigoIva: string;
   base: number;
   cantidadServida: number;
@@ -86,7 +87,7 @@ export function PedidosVenta() {
     if (!utiles.length) { toast("Añade al menos una línea.", "err"); return; }
     await api.post("/pedidos-venta", {
       clienteId,
-      lineas: utiles.map((l) => ({ productoId: l.productoId || null, descripcion: l.descripcion, cantidad: Number(l.cantidad) || 0, precioUnitario: Number(l.precioUnitario) || 0, porcentajeDescuento: Number(l.descuento) || 0, codigoIva: codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen) })),
+      lineas: utiles.map((l) => cuerpoLinea(l, codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen))),
     });
     setCreando(false);
     toast("Pedido creado.", "ok");
@@ -129,6 +130,7 @@ export function PedidosVenta() {
   ];
 
   const abierto = detalle && detalle.estado !== "Cancelado" && detalle.estado !== "Facturado";
+  const hayDescuentos = !!detalle?.lineas.some((l) => l.porcentajeDescuento);
   const conEntregas = !!detalle && detalle.lineas.some((l) => l.cantidadServida > 0);
 
   return (
@@ -158,6 +160,7 @@ export function PedidosVenta() {
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Servido</th>
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Facturado</th>
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Precio</th>
+              {hayDescuentos && <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Dto.</th>}
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Base</th>
             </tr></thead>
             <tbody>
@@ -167,14 +170,15 @@ export function PedidosVenta() {
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidad)}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidadServida)}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidadFacturada)}</td>
-                  <td className="num" style={{ padding: "8px 6px" }}>{eurPrecio(l.precioUnitario)}</td>
+                  <td className="num" style={{ padding: "8px 6px" }}>{eurPrecio(l.precioUnitario, 6)}</td>
+                  {hayDescuentos && <td className="num" style={{ padding: "8px 6px" }}>{l.porcentajeDescuento ? `${cantidad(l.porcentajeDescuento)} %` : ""}</td>}
                   <td className="num" style={{ padding: "8px 6px" }}>{eur(l.base)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>
-            <Tot etiqueta="Total" valor={eur(detalle.total)} fuerte />
+            <TotalDocumento etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>
           {facturas.length > 0 && (
             <div style={{ marginTop: 14 }}>
@@ -203,25 +207,16 @@ export function PedidosVenta() {
       )}
 
       {creando && (
-        <Modal titulo="Nuevo pedido de venta" onGuardar={crear} onCerrar={() => setCreando(false)} textoGuardar="Crear pedido">
+        <Modal ancho={780} titulo="Nuevo pedido de venta" onGuardar={crear} onCerrar={() => setCreando(false)} textoGuardar="Crear pedido">
           <label htmlFor="pv_cliente">Cliente</label>
           <select id="pv_cliente" value={clienteId} onChange={(e) => setClienteId(e.target.value)}>
             <option value="">— Selecciona un cliente —</option>
             {clientes.map((c) => (<option key={c.id} value={c.id} disabled={!!c.esPotencial}>{c.esPotencial ? `${c.nombre} (potencial: solo presupuestos)` : c.nombre}</option>))}
           </select>
-          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} ivaRegimen={ivaRegimen} />
+          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={clienteId} ivaRegimen={ivaRegimen} />
         </Modal>
       )}
       {riesgo.dialogo}
-    </div>
-  );
-}
-
-function Tot({ etiqueta, valor, fuerte }: { etiqueta: string; valor: string; fuerte?: boolean }) {
-  return (
-    <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderTop: fuerte ? "1px solid var(--line)" : undefined, fontWeight: fuerte ? 750 : 400 }}>
-      <span className={fuerte ? undefined : "muted"}>{etiqueta}</span>
-      <span>{valor}</span>
     </div>
   );
 }

@@ -190,6 +190,10 @@ total con su método de pago en Tesorería) y permite **imprimir el ticket**. El
 genera en **formato rollo de 80 mm** (el resto de facturas siguen en A4), reutilizando el mismo
 endpoint `GET /facturas/{id}/pdf`.
 
+Cada línea lleva el precio y el descuento del cliente que se elija o, sin cliente, los de la tarifa por defecto (ver
+`tarifas.md`). El precio de la etiqueta (con IVA, a dos decimales) se multiplica por la cantidad y después se descuenta. Con cliente, el
+ticket imprime su nombre y su NIF, y el recargo de equivalencia si lo lleva.
+
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | `POST` | `/tickets` | permiso `factura.emitir` | Emite un ticket (factura simplificada). **201** |
@@ -209,6 +213,9 @@ invariantes F1–F5) reutilizando el caso de uso de emisión.
   (`Activo`, `RetardoInicial`, `Intervalo`).
 - **Sin backfill sorpresa**: cada pasada emite **una sola** factura por recurrencia y avanza la
   próxima fecha a la siguiente ocurrencia posterior a hoy (no genera de golpe los periodos pasados).
+- **Precio de cada línea**: fijo, o **según tarifa** (`segunTarifa`, solo con artículo): el que le toque al cliente el día de cada
+  emisión. La lista y la ficha enseñan el de la última vez que se calculó. Sin artículo se rechaza con
+  `recurrente.tarifa_sin_articulo`.
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|

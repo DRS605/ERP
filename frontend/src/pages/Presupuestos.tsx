@@ -4,7 +4,7 @@ import { useToast } from "../lib/toast";
 import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
-import { EditorLineasVenta, codigoIvaEfectivo, conIvaGeneral, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaGuardada, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
 import { etiquetaCorta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
@@ -21,6 +21,7 @@ interface Resumen {
   pedidoVentaId?: string | null;
 }
 interface LineaDet {
+  productoId?: string | null;
   descripcion: string;
   cantidad: number;
   precioUnitario: number;
@@ -32,6 +33,7 @@ interface LineaDet {
 interface Detalle {
   id: string;
   numeroCompleto: string;
+  clienteId: string;
   clienteNombre: string;
   fecha: string;
   validez: string;
@@ -43,6 +45,9 @@ interface Detalle {
   pedidoVentaId?: string | null;
   lineas: LineaDet[];
 }
+
+/** Días que van de una fecha a otra. */
+const diasEntre = (desde: string, hasta: string) => Math.max(0, Math.round((Date.parse(hasta) - Date.parse(desde)) / 86_400_000));
 
 /** Aceptado significa convertido: en pedido de venta o en factura (solo una vez). */
 function estadoPill(e: string, pedidoVentaId?: string | null) {
@@ -56,7 +61,9 @@ export function Presupuestos() {
   const [lista, setLista] = useState<Resumen[] | null>(null);
   const [error, setError] = useState("");
   const [detalle, setDetalle] = useState<Detalle | null>(null);
-  const [creando, setCreando] = useState(false);
+  /** El que se está escribiendo: uno nuevo o el que se cambia. */
+  const [editando, setEditando] = useState<"nuevo" | Detalle | null>(null);
+  const creando = editando !== null;
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [productos, setProductos] = useState<ProductoOpcion[]>([]);
   const [clienteId, setClienteId] = useState("");
@@ -73,25 +80,29 @@ export function Presupuestos() {
   }, []);
   useEffect(cargar, [cargar]);
 
-  function abrirNuevo() {
-    setClienteId("");
-    setDiasValidez("30");
-    setLineas([lineaNueva(general)]);
+  function escribir(p: "nuevo" | Detalle) {
+    const nuevo = p === "nuevo";
+    setClienteId(nuevo ? "" : p.clienteId);
+    setDiasValidez(nuevo ? "30" : String(diasEntre(p.fecha, p.validez)));
+    setLineas(nuevo ? [lineaNueva(general)] : p.lineas.map(lineaGuardada));
     api.get<Cliente[]>("/clientes").then(setClientes).catch(() => setClientes([]));
     api.get<ProductoOpcion[]>("/productos").then(setProductos).catch(() => setProductos([]));
-    setCreando(true);
+    setDetalle(null);
+    setEditando(p);
   }
-  async function crear() {
+  async function guardar() {
     if (!clienteId) { toast("Selecciona un cliente.", "err"); return; }
     const utiles = lineasUtiles(lineas);
     if (!utiles.length) { toast("Añade al menos una línea.", "err"); return; }
-    await api.post("/presupuestos", {
+    const cuerpo = {
       clienteId,
-      diasValidez: Number(diasValidez) || 30,
-      lineas: utiles.map((l) => ({ productoId: l.productoId || null, descripcion: l.descripcion, cantidad: Number(l.cantidad) || 0, precioUnitario: Number(l.precioUnitario) || 0, porcentajeDescuento: Number(l.descuento) || 0, codigoIva: codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen) })),
-    });
-    setCreando(false);
-    toast("Presupuesto creado.", "ok");
+      diasValidez: diasValidez.trim() ? Number(diasValidez) || 0 : 30,
+      lineas: utiles.map((l) => cuerpoLinea(l, codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen))),
+    };
+    if (editando && editando !== "nuevo") await api.put(`/presupuestos/${editando.id}`, cuerpo);
+    else await api.post("/presupuestos", cuerpo);
+    toast(editando === "nuevo" ? "Presupuesto creado." : "Presupuesto guardado.", "ok");
+    setEditando(null);
     cargar();
   }
   async function abrir(r: Resumen) {
@@ -144,13 +155,14 @@ export function Presupuestos() {
     { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (r) => <strong>{eur(r.total)}</strong> },
   ];
 
+  const hayDescuentos = !!detalle?.lineas.some((l) => l.porcentajeDescuento);
   const pendiente = detalle && detalle.estado !== "Aceptado" && detalle.estado !== "Rechazado" && detalle.estado !== "Facturado";
 
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <h1 style={{ margin: 0 }}>Presupuestos</h1>
-        <button className="btn small" onClick={abrirNuevo}>+ Nuevo presupuesto</button>
+        <button className="btn small" onClick={() => escribir("nuevo")}>+ Nuevo presupuesto</button>
       </div>
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {lista === null && !error && <p className="muted">Cargando…</p>}
@@ -171,6 +183,7 @@ export function Presupuestos() {
               <th style={{ textAlign: "left", padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Descripción</th>
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Cant.</th>
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Precio</th>
+              {hayDescuentos && <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Dto.</th>}
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>IVA</th>
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Base</th>
             </tr></thead>
@@ -179,7 +192,8 @@ export function Presupuestos() {
                 <tr key={i} style={{ borderBottom: "1px solid var(--line)" }}>
                   <td style={{ padding: "8px 6px" }}>{l.descripcion}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidad)}</td>
-                  <td className="num" style={{ padding: "8px 6px" }}>{eurPrecio(l.precioUnitario)}</td>
+                  <td className="num" style={{ padding: "8px 6px" }}>{eurPrecio(l.precioUnitario, 6)}</td>
+                  {hayDescuentos && <td className="num" style={{ padding: "8px 6px" }}>{l.porcentajeDescuento ? `${cantidad(l.porcentajeDescuento)} %` : ""}</td>}
                   <td className="num" style={{ padding: "8px 6px" }}>{etiquetaCorta({ codigo: l.codigoIva, porcentaje: l.porcentajeIva })}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{eur(l.base)}</td>
                 </tr>
@@ -187,13 +201,14 @@ export function Presupuestos() {
             </tbody>
           </table>
           <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>
-            <Tot etiqueta="Base imponible" valor={eur(detalle.baseImponible)} />
-            <Tot etiqueta={nombreImpuesto(detalle.lineas.map((l) => l.codigoIva))} valor={eur(detalle.cuotaIva)} />
-            <Tot etiqueta="Total" valor={eur(detalle.total)} fuerte />
+            <TotalDocumento etiqueta="Base imponible" valor={eur(detalle.baseImponible)} />
+            <TotalDocumento etiqueta={nombreImpuesto(detalle.lineas.map((l) => l.codigoIva))} valor={eur(detalle.cuotaIva)} />
+            <TotalDocumento etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>
           {pendiente && (
             <div style={{ display: "flex", gap: 8, marginTop: 18, justifyContent: "flex-end" }}>
               <button className="btn small secondary" onClick={rechazar} style={{ color: "var(--neg)" }}>Rechazar</button>
+              <button className="btn small secondary" onClick={() => escribir(detalle)}>Cambiar</button>
               <button className="btn small secondary" onClick={aPedido}>Convertir en pedido</button>
               <button className="btn small" onClick={aceptar}>Aceptar y facturar</button>
             </div>
@@ -202,7 +217,7 @@ export function Presupuestos() {
       )}
 
       {creando && (
-        <Modal titulo="Nuevo presupuesto" onGuardar={crear} onCerrar={() => setCreando(false)} textoGuardar="Crear presupuesto">
+        <Modal ancho={780} titulo={editando === "nuevo" ? "Nuevo presupuesto" : `Presupuesto ${editando.numeroCompleto}`} onGuardar={guardar} onCerrar={() => setEditando(null)} textoGuardar={editando === "nuevo" ? "Crear presupuesto" : "Guardar"}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 140px", gap: 12 }}>
             <div>
               <label htmlFor="p_cliente">Cliente</label>
@@ -216,18 +231,9 @@ export function Presupuestos() {
               <input id="p_validez" type="number" value={diasValidez} onChange={(e) => setDiasValidez(e.target.value)} />
             </div>
           </div>
-          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} ivaRegimen={ivaRegimen} />
+          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={clienteId} fecha={editando === "nuevo" ? "" : editando.fecha} ivaRegimen={ivaRegimen} />
         </Modal>
       )}
-    </div>
-  );
-}
-
-function Tot({ etiqueta, valor, fuerte }: { etiqueta: string; valor: string; fuerte?: boolean }) {
-  return (
-    <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderTop: fuerte ? "1px solid var(--line)" : undefined, fontWeight: fuerte ? 750 : 400 }}>
-      <span className={fuerte ? undefined : "muted"}>{etiqueta}</span>
-      <span>{valor}</span>
     </div>
   );
 }

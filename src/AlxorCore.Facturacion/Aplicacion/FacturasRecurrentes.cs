@@ -13,14 +13,18 @@ namespace AlxorCore.Facturacion.Aplicacion;
 //  Contratos (DTOs y puertos)
 // ---------------------------------------------------------------------------------------------
 
-/// <summary>Línea de una plantilla recurrente. Si se indica <see cref="ProductoId"/> se toman sus datos.</summary>
+/// <summary>
+/// Línea de una plantilla recurrente. Si se indica <see cref="ProductoId"/> se toman sus datos. Con <see cref="SegunTarifa"/> cada
+/// factura lleva el precio y el descuento que le toquen al cliente el día que se emita; sin él, siempre los de la línea.
+/// </summary>
 public sealed record LineaRecurrenteComando(
     decimal Cantidad,
     string? Descripcion = null,
     decimal? PrecioUnitario = null,
     string? CodigoIva = null,
-    decimal PorcentajeDescuento = 0m,
-    Guid? ProductoId = null);
+    decimal? PorcentajeDescuento = null,
+    Guid? ProductoId = null,
+    bool SegunTarifa = false);
 
 /// <summary>Datos para crear/actualizar una factura recurrente.</summary>
 public sealed record DatosFacturaRecurrente(
@@ -35,7 +39,7 @@ public sealed record DatosFacturaRecurrente(
 /// <summary>Vista de una línea de plantilla recurrente.</summary>
 public sealed record LineaRecurrenteDto(
     string Descripcion, decimal Cantidad, decimal PrecioUnitario, decimal PorcentajeDescuento,
-    string CodigoIva, decimal PorcentajeIva, decimal Base, decimal CuotaIva);
+    string CodigoIva, decimal PorcentajeIva, decimal Base, decimal CuotaIva, Guid? ProductoId = null, bool SegunTarifa = false);
 
 /// <summary>Vista completa de una factura recurrente.</summary>
 public sealed record FacturaRecurrenteDto(
@@ -67,14 +71,15 @@ public sealed record FacturaRecurrenteDto(
             r.PorcentajeIrpf, r.Activa, r.FacturasGeneradas, r.UltimaEmision,
             baseImponible, cuotaIva, retencion, total,
             r.Lineas.Select(l => new LineaRecurrenteDto(
-                l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva)).ToList());
+                l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva, l.ProductoId, l.SegunTarifa)).ToList());
     }
 }
 
 /// <summary>Resumen de factura recurrente para listados.</summary>
+/// <param name="SegunTarifa">Alguna línea lleva el precio que toque al emitir: el total es el de la última vez que se calculó.</param>
 public sealed record FacturaRecurrenteResumen(
     Guid Id, string Nombre, string ClienteNombre, string Periodicidad,
-    DateOnly ProximaEmision, bool Activa, decimal Total);
+    DateOnly ProximaEmision, bool Activa, decimal Total, bool SegunTarifa = false);
 
 /// <summary>Repositorio de facturas recurrentes (escritura y acceso al agregado).</summary>
 public interface IRepositorioFacturasRecurrentes
@@ -102,54 +107,25 @@ public interface IConsultaFacturasRecurrentes
 //  Casos de uso
 // ---------------------------------------------------------------------------------------------
 
-/// <summary>Resuelve las líneas de una plantilla recurrente (comparte lógica con la emisión).</summary>
+/// <summary>Resuelve las líneas de una plantilla recurrente, como las de cualquier documento de venta.</summary>
 internal static class ResolucionLineasRecurrentes
 {
-    public static async Task<Resultado<List<LineaPlantilla>>> ResolverAsync(
-        IReadOnlyList<LineaRecurrenteComando> lineas, IConsultaProductos productos, Guid empresaId,
-        IResolverIvaBasico? resolverIva, CancellationToken ct)
+    /// <param name="fecha">El día de los precios de las líneas que no los traen.</param>
+    /// <param name="acordados">Los precios que ya tenía la plantilla.</param>
+    public static async Task<Resultado<List<LineaPlantilla>>> ResolverAsync(LineasDeVenta lineasDeVenta, Guid empresaId, Guid clienteId, IReadOnlyList<LineaRecurrenteComando> lineas,
+        DateOnly fecha, IReadOnlyCollection<PrecioAcordado>? acordados, CancellationToken ct)
     {
-        var resueltas = new List<LineaPlantilla>(lineas.Count);
-        foreach (var linea in lineas)
+        if (lineas.Any(l => l.SegunTarifa && l.ProductoId is null))
         {
-            string? descripcion = linea.Descripcion;
-            decimal? precio = linea.PrecioUnitario;
-            string? codigoIva = linea.CodigoIva;
-
-            if (linea.ProductoId is not null)
-            {
-                var producto = await productos.ObtenerAsync(linea.ProductoId.Value, ct).ConfigureAwait(false);
-                if (producto is null)
-                {
-                    return Resultado.Fallo<List<LineaPlantilla>>(Error.NoEncontrado("producto.no_encontrado", "El producto de una línea no existe."));
-                }
-
-                descripcion ??= producto.Nombre;
-                precio ??= producto.PrecioUnitario;
-                codigoIva ??= producto.CodigoIva;
-            }
-
-            if (string.IsNullOrWhiteSpace(descripcion))
-            {
-                return Resultado.Fallo<List<LineaPlantilla>>(Error.Validacion("recurrente.linea_sin_descripcion", "Cada línea necesita una descripción."));
-            }
-
-            if (precio is null)
-            {
-                return Resultado.Fallo<List<LineaPlantilla>>(Error.Validacion("recurrente.linea_sin_precio", "Cada línea necesita un precio."));
-            }
-
-            var impuesto = await ResolucionIva.ResolverAsync(resolverIva, empresaId, codigoIva, ct: ct).ConfigureAwait(false);
-            if (impuesto.EsFallo)
-            {
-                return Resultado.Fallo<List<LineaPlantilla>>(impuesto.Error);
-            }
-
-            resueltas.Add(new LineaPlantilla(
-                descripcion, linea.Cantidad, precio.Value, impuesto.Valor.Codigo, impuesto.Valor.Porcentaje, linea.PorcentajeDescuento, linea.ProductoId));
+            return Resultado.Fallo<List<LineaPlantilla>>(Error.Validacion("recurrente.tarifa_sin_articulo", "Solo una línea con artículo puede ir según tarifa: las demás necesitan su precio."));
         }
 
-        return Resultado.Ok(resueltas);
+        // La que va según tarifa guarda el precio de ese día para verlo; el bueno se pone al emitir cada factura.
+        var pedidas = lineas.Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.SegunTarifa ? null : l.PrecioUnitario, l.CodigoIva, l.SegunTarifa ? null : l.PorcentajeDescuento, l.ProductoId)).ToList();
+        var resueltas = await lineasDeVenta.ResolverAsync(empresaId, pedidas, lineasDeVenta.Venta(clienteId, fecha, aMano: true, acordados), ct: ct).ConfigureAwait(false);
+        return resueltas.EsFallo
+            ? Resultado.Fallo<List<LineaPlantilla>>(resueltas.Error)
+            : Resultado.Ok(resueltas.Valor.Select((l, i) => new LineaPlantilla(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.CodigoIva, l.PorcentajeIva, l.PorcentajeDescuento, l.ProductoId, lineas[i].SegunTarifa)).ToList());
     }
 }
 
@@ -160,20 +136,20 @@ public sealed class CrearFacturaRecurrente
     private readonly IConsultaProductos _productos;
     private readonly IRepositorioFacturasRecurrentes _repositorio;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
-    private readonly IResolverIvaBasico? _resolverIva;
+    private readonly LineasDeVenta _lineasDeVenta;
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly IReloj _reloj;
 
     public CrearFacturaRecurrente(
         IConsultaClientes clientes, IConsultaProductos productos, IRepositorioFacturasRecurrentes repositorio,
-        IUnidadDeTrabajoFacturacion unidadDeTrabajo, ControlBloqueosTercero bloqueos, IReloj reloj, IResolverIvaBasico? resolverIva = null)
+        IUnidadDeTrabajoFacturacion unidadDeTrabajo, ControlBloqueosTercero bloqueos, LineasDeVenta lineasDeVenta, IReloj reloj)
     {
         _bloqueos = bloqueos;
         _clientes = clientes;
         _productos = productos;
         _repositorio = repositorio;
         _unidadDeTrabajo = unidadDeTrabajo;
-        _resolverIva = resolverIva;
+        _lineasDeVenta = lineasDeVenta;
         _reloj = reloj;
     }
 
@@ -213,7 +189,8 @@ public sealed class CrearFacturaRecurrente
             return Resultado.Fallo<FacturaRecurrenteDto>(bloqueo);
         }
 
-        var lineas = await ResolucionLineasRecurrentes.ResolverAsync(datos.Lineas, _productos, empresaId, _resolverIva, ct).ConfigureAwait(false);
+        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var lineas = await ResolucionLineasRecurrentes.ResolverAsync(_lineasDeVenta, empresaId, cliente.Id, datos.Lineas, datos.PrimeraEmision > hoy ? datos.PrimeraEmision : hoy, null, ct).ConfigureAwait(false);
         if (lineas.EsFallo)
         {
             return Resultado.Fallo<FacturaRecurrenteDto>(lineas.Error);
@@ -236,18 +213,17 @@ public sealed class CrearFacturaRecurrente
 /// <summary>Caso de uso: actualizar una factura recurrente existente.</summary>
 public sealed class ActualizarFacturaRecurrente
 {
-    private readonly IConsultaProductos _productos;
     private readonly IRepositorioFacturasRecurrentes _repositorio;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
-    private readonly IResolverIvaBasico? _resolverIva;
+    private readonly LineasDeVenta _lineasDeVenta;
+    private readonly IReloj _reloj;
 
-    public ActualizarFacturaRecurrente(
-        IConsultaProductos productos, IRepositorioFacturasRecurrentes repositorio, IUnidadDeTrabajoFacturacion unidadDeTrabajo, IResolverIvaBasico? resolverIva = null)
+    public ActualizarFacturaRecurrente(IRepositorioFacturasRecurrentes repositorio, IUnidadDeTrabajoFacturacion unidadDeTrabajo, LineasDeVenta lineasDeVenta, IReloj reloj)
     {
-        _productos = productos;
         _repositorio = repositorio;
         _unidadDeTrabajo = unidadDeTrabajo;
-        _resolverIva = resolverIva;
+        _lineasDeVenta = lineasDeVenta;
+        _reloj = reloj;
     }
 
     public async Task<Resultado<FacturaRecurrenteDto>> EjecutarAsync(Guid id, DatosFacturaRecurrente datos, CancellationToken ct = default)
@@ -260,7 +236,10 @@ public sealed class ActualizarFacturaRecurrente
             return Resultado.Fallo<FacturaRecurrenteDto>(Error.NoEncontrado("recurrente.no_encontrada", "La factura recurrente no existe."));
         }
 
-        var lineas = await ResolucionLineasRecurrentes.ResolverAsync(datos.Lineas ?? [], _productos, recurrente.EmpresaId, _resolverIva, ct).ConfigureAwait(false);
+        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var acordados = recurrente.Lineas.Where(l => l.ProductoId is not null).Select(l => new PrecioAcordado(l.ProductoId!.Value, l.PrecioUnitario, l.PorcentajeDescuento)).ToList();
+        var lineas = await ResolucionLineasRecurrentes.ResolverAsync(_lineasDeVenta, recurrente.EmpresaId, recurrente.ClienteId, datos.Lineas ?? [],
+            datos.PrimeraEmision > hoy ? datos.PrimeraEmision : hoy, acordados, ct).ConfigureAwait(false);
         if (lineas.EsFallo)
         {
             return Resultado.Fallo<FacturaRecurrenteDto>(lineas.Error);
@@ -376,7 +355,7 @@ public sealed class EmitirFacturasRecurrentesVencidas
             var comando = new EmitirFacturaComando(
                 recurrente.ClienteId,
                 recurrente.Lineas
-                    .Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.PrecioUnitario, l.CodigoIva, l.PorcentajeDescuento, l.ProductoId))
+                    .Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.SegunTarifa ? null : l.PrecioUnitario, l.CodigoIva, l.SegunTarifa ? null : l.PorcentajeDescuento, l.ProductoId))
                     .ToList(),
                 FechaEmision: hoy,
                 PorcentajeIrpf: recurrente.PorcentajeIrpf);
@@ -390,6 +369,8 @@ public sealed class EmitirFacturasRecurrentesVencidas
                 continue;
             }
 
+            // Las líneas según tarifa se quedan con el precio que han llevado, para verlo hasta la siguiente.
+            recurrente.PonerPrecios(factura.Valor.Lineas.Take(recurrente.Lineas.Count).Select(l => (l.PrecioUnitario, l.PorcentajeDescuento)).ToList());
             recurrente.RegistrarEmision(hoy);
             await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
             creadas.Add(factura.Valor.Id);

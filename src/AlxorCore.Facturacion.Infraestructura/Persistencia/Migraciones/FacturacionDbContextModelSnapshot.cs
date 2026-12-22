@@ -1326,7 +1326,7 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnName("empresa_id");
 
                             b1.Property<decimal>("FactorPrecio")
-                                .HasColumnType("numeric(14,4)")
+                                .HasColumnType("numeric(18,6)")
                                 .HasColumnName("factor_precio");
 
                             b1.Property<decimal?>("PorcentajeComision")
@@ -1346,11 +1346,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnName("porcentaje_recargo");
 
                             b1.Property<decimal?>("PrecioEnUnidadPrecio")
-                                .HasColumnType("numeric(14,4)")
+                                .HasColumnType("numeric(18,6)")
                                 .HasColumnName("precio_en_unidad_precio");
 
                             b1.Property<decimal>("PrecioUnitario")
-                                .HasColumnType("numeric(14,4)")
+                                .HasColumnType("numeric(18,6)")
                                 .HasColumnName("precio_unitario");
 
                             b1.Property<Guid?>("ProductoId")
@@ -1462,12 +1462,18 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnName("porcentaje_iva");
 
                             b1.Property<decimal>("PrecioUnitario")
-                                .HasColumnType("numeric(14,4)")
+                                .HasColumnType("numeric(18,6)")
                                 .HasColumnName("precio_unitario");
 
                             b1.Property<Guid?>("ProductoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");
+
+                            b1.Property<bool>("SegunTarifa")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("boolean")
+                                .HasDefaultValue(false)
+                                .HasColumnName("segun_tarifa");
 
                             b1.Property<Guid>("factura_recurrente_id")
                                 .HasColumnType("uuid");
@@ -1677,7 +1683,7 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnName("descuento");
 
                             b1.Property<decimal>("PrecioUnitario")
-                                .HasColumnType("numeric(14,4)")
+                                .HasColumnType("numeric(18,6)")
                                 .HasColumnName("precio_unitario");
 
                             b1.Property<Guid?>("ProductoId")
@@ -1749,7 +1755,7 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnName("porcentaje_iva");
 
                             b1.Property<decimal>("PrecioUnitario")
-                                .HasColumnType("numeric(14,4)")
+                                .HasColumnType("numeric(18,6)")
                                 .HasColumnName("precio_unitario");
 
                             b1.Property<Guid?>("ProductoId")

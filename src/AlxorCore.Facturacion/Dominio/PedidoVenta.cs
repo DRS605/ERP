@@ -449,7 +449,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
         foreach (var l in lineas)
         {
             pedido._lineas.Add(new LineaPedidoVenta(Guid.NewGuid(), l.ProductoId, l.Descripcion.Trim(), l.Cantidad,
-                Redondeo.Precio(l.Precio), l.Descuento, string.IsNullOrWhiteSpace(l.CodigoIva) ? "IVA21" : l.CodigoIva.Trim()));
+                Redondeo.PrecioLinea(l.Precio), l.Descuento, string.IsNullOrWhiteSpace(l.CodigoIva) ? "IVA21" : l.CodigoIva.Trim()));
         }
 
         return Resultado.Ok(pedido);

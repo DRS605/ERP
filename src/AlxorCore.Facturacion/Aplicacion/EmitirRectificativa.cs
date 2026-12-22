@@ -38,6 +38,7 @@ public sealed class EmitirRectificativa
     private readonly IConsultaEmpresas _empresas;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IResolverIvaEmpresa _resolverIva;
+    private readonly LineasDeVenta _lineasDeVenta;
     private readonly IConsultaClientes _clientes;
     private readonly EncolarSalida _encolarSalida;
     private readonly DespacharSalida _despacharSalida;
@@ -57,6 +58,7 @@ public sealed class EmitirRectificativa
         IConsultaEmpresas empresas,
         IUnidadDeTrabajoFacturacion unidadDeTrabajo,
         IResolverIvaEmpresa resolverIva,
+        LineasDeVenta lineasDeVenta,
         IConsultaClientes clientes,
         EncolarSalida encolarSalida,
         DespacharSalida despacharSalida,
@@ -77,6 +79,7 @@ public sealed class EmitirRectificativa
         _empresas = empresas;
         _unidadDeTrabajo = unidadDeTrabajo;
         _resolverIva = resolverIva;
+        _lineasDeVenta = lineasDeVenta;
         _clientes = clientes;
         _encolarSalida = encolarSalida;
         _despacharSalida = despacharSalida;
@@ -116,7 +119,9 @@ public sealed class EmitirRectificativa
             recargoEquivalencia = ficha?.RecargoEquivalencia ?? false;
         }
 
-        var resolucion = await ResolucionLineasFactura.ResolverAsync(comando.Lineas, _productos, ct, recargoEquivalencia, empresaId, _resolverIva).ConfigureAwait(false);
+        // Una línea sin precio lleva el que le tocaba al cliente el día de la original; corregir el precio es justo a lo que viene.
+        var venta = _lineasDeVenta.Venta(original.ClienteId, original.FechaEmision, aMano: false);
+        var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, comando.Lineas, venta, recargoEquivalencia: recargoEquivalencia, ct: ct).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(resolucion.Error);

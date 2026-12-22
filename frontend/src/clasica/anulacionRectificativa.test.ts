@@ -53,7 +53,8 @@ describe("Interfaz clásica: las líneas llevan su artículo", () => {
     await aceptar();
 
     const lineas = cuerpo("POST", "/facturas")?.lineas as Array<Record<string, unknown>>;
-    expect(lineas[0]).toMatchObject({ productoId: "p1", descripcion: "Saco de pienso", precioUnitario: 20 });
+    // Sin tocar el precio, lo pone el servidor: el del cliente ese día.
+    expect(lineas[0]).toMatchObject({ productoId: "p1", descripcion: "Saco de pienso", precioUnitario: null });
   });
 
   it("duplicar una factura conserva el artículo de sus líneas", async () => {

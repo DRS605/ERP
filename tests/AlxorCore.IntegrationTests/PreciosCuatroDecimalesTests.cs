@@ -8,7 +8,8 @@ namespace AlxorCore.IntegrationTests;
 /// <summary>
 /// B0-13: un precio con 4 decimales sale de la base de datos igual que entró, en la ficha del artículo,
 /// su histórico, sus proveedores, la tarifa, el pedido de compra, el pedido de venta y la factura.
-/// Antes la ficha, el histórico y el pedido de compra lo guardaban con 2 decimales sin avisar.
+/// Antes la ficha, el histórico y el pedido de compra lo guardaban con 2 decimales sin avisar. Las líneas
+/// de venta guardan 6: un precio por miles repartido entre sus unidades no cabe en 4.
 /// </summary>
 public sealed class PreciosCuatroDecimalesTests : IClassFixture<FabricaApiPruebas>
 {
@@ -83,7 +84,7 @@ public sealed class PreciosCuatroDecimalesTests : IClassFixture<FabricaApiPrueba
     }
 
     [Fact]
-    public async Task Los_pedidos_y_la_factura_guardan_el_precio_con_cuatro_decimales()
+    public async Task Los_pedidos_y_la_factura_guardan_el_precio_con_sus_decimales()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var proveedor = (await (await c.PostAsJsonAsync("/proveedores", new { Nombre = "Tornillería Ebro SL" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
@@ -111,16 +112,16 @@ public sealed class PreciosCuatroDecimalesTests : IClassFixture<FabricaApiPrueba
         var emitida = await c.PostAsJsonAsync("/facturas", new
         {
             ClienteId = cliente,
-            Lineas = new[] { new { Descripcion = "Tornillo M4", Cantidad = 1000m, PrecioUnitario = 0.12345m, CodigoIva = "IVA21" } },
+            Lineas = new[] { new { Descripcion = "Tornillo M4", Cantidad = 1000m, PrecioUnitario = 0.1234567m, CodigoIva = "IVA21" } },
         });
         emitida.StatusCode.Should().Be(HttpStatusCode.Created, await emitida.Content.ReadAsStringAsync());
         var factura = (await emitida.Content.ReadFromJsonAsync<FacturaResp>())!;
         var facturaLeida = await c.GetFromJsonAsync<FacturaResp>($"/facturas/{factura.Id}");
 
-        // Un quinto decimal se redondea a 4 antes de calcular: lo emitido y lo guardado coinciden.
-        factura.Lineas.Single().PrecioUnitario.Should().Be(0.1235m);
-        factura.BaseImponible.Should().Be(123.50m);
-        facturaLeida!.Lineas.Single().PrecioUnitario.Should().Be(0.1235m);
-        facturaLeida.BaseImponible.Should().Be(123.50m);
+        // Un séptimo decimal se redondea a 6 antes de calcular: lo emitido y lo guardado coinciden.
+        factura.Lineas.Single().PrecioUnitario.Should().Be(0.123457m);
+        factura.BaseImponible.Should().Be(123.46m);
+        facturaLeida!.Lineas.Single().PrecioUnitario.Should().Be(0.123457m);
+        facturaLeida.BaseImponible.Should().Be(123.46m);
     }
 }

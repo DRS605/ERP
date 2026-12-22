@@ -135,7 +135,7 @@ describe("Facturas (detalle con el contenido legal)", () => {
     expect(screen.getByText("Motivo: Descuento no aplicado")).toBeInTheDocument();
     expect(screen.getByText(/Operación:/)).toBeInTheDocument();
     expect(screen.getByText("Dto.")).toBeInTheDocument();
-    expect(screen.getByText("10%")).toBeInTheDocument();
+    expect(screen.getByText("10 %")).toBeInTheDocument();
     expect(screen.getByText("Recargo de equivalencia")).toBeInTheDocument();
   });
 });

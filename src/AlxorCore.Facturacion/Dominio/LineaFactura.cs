@@ -29,8 +29,8 @@ public sealed class LineaFactura : EntidadBase<Guid>
         // Precio por unidad pactada (p. ej. 1,20 €/kg con 400 kg por palé): el precio unitario de la
         // línea (por unidad de cantidad) se deriva del precio en la unidad pactada × su factor.
         PrecioUnitario = datos.PrecioEnUnidadPrecio is { } precioPactado
-            ? Redondeo.Precio(precioPactado * datos.FactorPrecio)
-            : Redondeo.Precio(datos.PrecioUnitario);
+            ? Redondeo.PrecioLinea(precioPactado * datos.FactorPrecio)
+            : Redondeo.PrecioLinea(datos.PrecioUnitario);
         CosteUnitario = datos.CosteUnitario;
         PorcentajeDescuento = datos.PorcentajeDescuento;
         CodigoIva = datos.CodigoIva;

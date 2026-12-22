@@ -117,7 +117,7 @@ public static class EndpointsPortal
         ListarProductos productos, PreciosDeVenta precios, CancellationToken ct)
     {
         if (!TryContexto(usuario, contexto, out var empresaId, out var clienteId) || contexto.GrupoId is not { } grupoId) return NoAutorizado();
-        var (items, _, _) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, productos, precios, ct).ConfigureAwait(false);
+        var (items, _) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, productos, precios, ct).ConfigureAwait(false);
         return Results.Ok(items);
     }
 
@@ -133,7 +133,7 @@ public static class EndpointsPortal
             return ResultadosHttp.AProblema(Error.Validacion("pedido.vacio", "El pedido no tiene líneas."));
         }
 
-        var (_, libro, articulos) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, productos, precios, ct).ConfigureAwait(false);
+        var (_, articulos) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, productos, precios, ct).ConfigureAwait(false);
 
         var lineas = new List<LineaPedidoVentaComando>();
         foreach (var l in pedidas)
@@ -143,8 +143,8 @@ public static class EndpointsPortal
                 return ResultadosHttp.AProblema(Error.Validacion("pedido.articulo_desconocido", "Algún artículo no está en tu catálogo."));
             }
 
-            // El precio lo fija el servidor desde la tarifa del cliente; nunca se confía el precio del cliente.
-            lineas.Add(new LineaPedidoVentaComando(p.Nombre, l.Cantidad, libro.Precio(p, l.Cantidad).Neto, p.CodigoIva, 0m, p.Id));
+            // Sin precio: el pedido lleva los del cliente, con su descuento; nunca se confía en el que mande el navegador.
+            lineas.Add(new LineaPedidoVentaComando(p.Nombre, l.Cantidad, ProductoId: p.Id));
         }
 
         var r = await caso.EjecutarAsync(empresaId, new CrearPedidoVentaComando(clienteId, lineas), ct).ConfigureAwait(false);
@@ -191,7 +191,7 @@ public static class EndpointsPortal
     }
 
     /// <summary>El catálogo de un cliente con sus precios de hoy, y los artículos que puede pedir.</summary>
-    private static async Task<(IReadOnlyList<ArticuloPortalDto> Items, LibroPrecios Precios, IReadOnlyDictionary<Guid, ProductoDto> Articulos)> CatalogoInternoAsync(
+    private static async Task<(IReadOnlyList<ArticuloPortalDto> Items, IReadOnlyDictionary<Guid, ProductoDto> Articulos)> CatalogoInternoAsync(
         Guid empresaId, Guid grupoId, Guid clienteId, ListarProductos productos, PreciosDeVenta precios, CancellationToken ct)
     {
         var articulos = (await productos.EjecutarAsync(grupoId, null, ct).ConfigureAwait(false))
@@ -202,7 +202,7 @@ public static class EndpointsPortal
             .Select(p => new ArticuloPortalDto(p.Id, p.Referencia, p.Nombre, p.Unidad, libro.Precio(p, 1m).Neto, p.PorcentajeIva, p.Familia, p.ControlarStock, p.Stock))
             .OrderBy(x => x.Nombre, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        return (items, libro, articulos.ToDictionary(p => p.Id));
+        return (items, articulos.ToDictionary(p => p.Id));
     }
 
     private static async Task<IResult> FacturaPdfAsync(Guid id, ClaimsPrincipal usuario, IContextoEmpresa contexto,
