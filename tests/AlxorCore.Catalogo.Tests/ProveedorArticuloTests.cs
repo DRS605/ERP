@@ -201,6 +201,26 @@ public class ProveedorArticuloTests
         copia.Precios.Single().Id.Should().NotBe(c.Precios.Single().Id);
     }
 
+    [Fact]
+    public void La_ultima_compra_es_la_de_fecha_mas_reciente_aunque_se_apunte_antes()
+    {
+        var c = Condiciones(Botella());
+        c.AnotarCompra(Marzo, 24m, 0.0123456m, "Albarán 7");
+        c.AnotarCompra(Enero, 12m, 1m, "Albarán 9");
+        (c.UltimaCompraFecha, c.UltimaCompraCantidad, c.UltimaCompraPrecio, c.UltimaCompraDocumento).Should().Be((Marzo, 24m, 0.012346m, "Albarán 7"));
+        c.AnotarCompra(Marzo, 36m, 2m, "Albarán 10");
+        c.UltimaCompraDocumento.Should().Be("Albarán 10");
+    }
+
+    [Fact]
+    public void El_coste_de_la_ficha_solo_cambia_si_es_otro()
+    {
+        var botella = Botella();
+        botella.CambiarPrecioCompra(1m, Reloj).Should().BeFalse();
+        botella.CambiarPrecioCompra(1.23456m, Reloj).Should().BeTrue();
+        botella.PrecioCompra.Should().Be(1.2346m);
+    }
+
     private static OfertaProveedor Oferta(decimal? precio, int plazo, bool habitual = false) =>
         new(Guid.Empty, Guid.NewGuid(), habitual, null, "ud", 1m, 1m, precio, plazo);
 

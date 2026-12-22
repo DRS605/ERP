@@ -16,9 +16,14 @@ public sealed record PrecioProveedorDto(DateOnly Desde, DateOnly? Hasta, decimal
 /// <param name="Habitual">Es el proveedor habitual de la ficha del artículo.</param>
 /// <param name="PrecioCompra">Lo que cuesta hoy una unidad base pidiendo lo mínimo, con descuentos y en su divisa. Null = hoy no tiene precio.</param>
 /// <param name="PrecioCompraEuros">Lo mismo en euros. Null también si falta el tipo de cambio.</param>
+/// <param name="UltimaCompra">La última mercancía que ha servido. Null = ninguna.</param>
 public sealed record ProveedorArticuloDto(Guid ProveedorId, bool Habitual, bool Activo, string? ReferenciaProveedor, string? DescripcionProveedor, string UnidadPedido,
     decimal CantidadMinima, decimal Multiplo, int PlazoEntregaDias, string UnidadPrecio, decimal PrecioPor, string Divisa, string? Observaciones,
-    IReadOnlyList<PrecioProveedorDto> Precios, decimal? PrecioCompra, decimal? PrecioCompraEuros, DateTimeOffset? CreadoEn, DateTimeOffset? ActualizadoEn);
+    IReadOnlyList<PrecioProveedorDto> Precios, decimal? PrecioCompra, decimal? PrecioCompraEuros, DateTimeOffset? CreadoEn, DateTimeOffset? ActualizadoEn,
+    UltimaCompraDto? UltimaCompra = null);
+
+/// <summary>La última compra de un artículo a un proveedor: lo recibido y lo que costó, por unidad base, en euros y con descuentos.</summary>
+public sealed record UltimaCompraDto(DateOnly Fecha, decimal Cantidad, decimal Precio, string? Documento);
 
 /// <summary>Condiciones de un proveedor al guardar el artículo.</summary>
 /// <param name="Precios">Todos sus precios: los que no vengan se borran. Null = no se tocan.</param>
@@ -163,7 +168,8 @@ public sealed class ProveedoresDeArticulo
                 p.Precios.OrderByDescending(x => x.Desde).ThenBy(x => x.CantidadDesde)
                     .Select(x => new PrecioProveedorDto(x.Desde, x.Hasta, x.CantidadDesde, x.Precio, x.Descuento, x.Descuento2, x.PvpRecomendado, Redondeo.Precio(x.Neto),
                         x.Desde == hoy?.Desde, x.Origen, x.Documento, x.ActualizadoEn)).ToList(),
-                neto is null ? null : Redondeo.Precio(neto.Value), euros is null ? null : Redondeo.Precio(euros.Value), p.CreadoEn, p.ActualizadoEn));
+                neto is null ? null : Redondeo.Precio(neto.Value), euros is null ? null : Redondeo.Precio(euros.Value), p.CreadoEn, p.ActualizadoEn,
+                p.UltimaCompraFecha is { } fecha ? new UltimaCompraDto(fecha, p.UltimaCompraCantidad ?? 0m, p.UltimaCompraPrecio ?? 0m, p.UltimaCompraDocumento) : null));
         }
 
         return vista;
@@ -182,7 +188,9 @@ public sealed record NecesidadArticulo(ProductoDto Articulo, decimal Cantidad);
 /// <param name="Factor">Unidades base de cada unidad de pedido.</param>
 /// <param name="PrecioBase">Lo que cuesta cada unidad base, en euros y con descuentos. Null = no tiene precio ese día o falta el tipo de cambio.</param>
 /// <param name="PlazoEntregaDias">El suyo en el artículo o, sin él, el de la ficha del proveedor. 0 = sin dato.</param>
-public sealed record OfertaProveedor(Guid ProductoId, Guid ProveedorId, bool Habitual, string? Referencia, string Unidad, decimal Factor, decimal Cantidad, decimal? PrecioBase, int PlazoEntregaDias);
+/// <param name="DeFicha">Es el proveedor habitual sin condiciones propias: se le pide con las de la ficha del artículo.</param>
+public sealed record OfertaProveedor(Guid ProductoId, Guid ProveedorId, bool Habitual, string? Referencia, string Unidad, decimal Factor, decimal Cantidad, decimal? PrecioBase, int PlazoEntregaDias,
+    bool DeFicha = false);
 
 /// <summary>Qué cuesta comprar un artículo a cada uno de sus proveedores un día, según lo que haga falta.</summary>
 public sealed class CondicionesCompra
@@ -199,8 +207,9 @@ public sealed class CondicionesCompra
     }
 
     /// <summary>
-    /// Las ofertas de los proveedores activos de cada artículo. <paramref name="proveedores"/> son los del maestro a los que se
-    /// puede comprar, con el plazo de su ficha: los que no estén se saltan.
+    /// Las ofertas de los proveedores activos de cada artículo, y la del habitual aunque no tenga condiciones propias: se le pide
+    /// con las de la ficha. <paramref name="proveedores"/> son los del maestro a los que se puede comprar, con el plazo de su
+    /// ficha: los que no estén se saltan.
     /// </summary>
     public async Task<ILookup<Guid, OfertaProveedor>> OfertasAsync(Guid grupoId, Guid empresaId, IReadOnlyCollection<NecesidadArticulo> necesidades, DateOnly dia,
         IReadOnlyDictionary<Guid, int?> proveedores, CancellationToken ct = default)
@@ -225,6 +234,13 @@ public sealed class CondicionesCompra
                 var precio = c.PrecioPara(dia, cantidad) is { } p ? c.NetoPorBase(p, articulo.FactorDe(c.UnidadPrecio)) * tasa : null;
                 ofertas.Add(new OfertaProveedor(articulo.Id, c.ProveedorId, c.ProveedorId == articulo.ProveedorHabitualId, c.Referencia, c.UnidadPedido, factor, cantidad,
                     precio, c.PlazoEntregaDias > 0 ? c.PlazoEntregaDias : proveedores[c.ProveedorId] ?? 0));
+            }
+
+            if (articulo.ProveedorHabitualId is { } habitual && proveedores.TryGetValue(habitual, out var plazo) && !condiciones[articulo.Id].Any(c => c.ProveedorId == habitual))
+            {
+                var unidad = articulo.UnidadCompra ?? articulo.Unidad;
+                ofertas.Add(new OfertaProveedor(articulo.Id, habitual, true, null, unidad, articulo.FactorCompra, UnidadMedida.AlAlza(unidades, unidad, necesaria / articulo.FactorCompra),
+                    articulo.PrecioCompra > 0m ? articulo.PrecioCompra : null, articulo.PlazoEntregaDias > 0 ? articulo.PlazoEntregaDias : plazo ?? 0, DeFicha: true));
             }
         }
 

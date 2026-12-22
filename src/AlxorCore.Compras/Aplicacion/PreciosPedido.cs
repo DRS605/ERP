@@ -1,0 +1,135 @@
+using AlxorCore.Catalogo.Aplicacion;
+using AlxorCore.Catalogo.Dominio;
+using AlxorCore.Compras.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Multiempresa;
+using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Dominio;
+
+namespace AlxorCore.Compras.Aplicacion;
+
+/// <summary>La unidad en la que se pide un artículo.</summary>
+internal static class UnidadesDePedido
+{
+    /// <summary>
+    /// La unidad del artículo que se ha escrito, aunque sea de otra forma que conozca el maestro («palet» por «palé»). Null si no se
+    /// dice ninguna; un error si el artículo no se maneja en ella.
+    /// </summary>
+    public static async Task<Resultado<string?>> ResolverAsync(MaestroUnidades? maestro, Guid? grupoId, ProductoDto articulo, string? texto, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(texto))
+        {
+            return Resultado.Ok<string?>(null);
+        }
+
+        var delMaestro = maestro is not null && grupoId is { } grupo ? UnidadMedida.Buscar(await maestro.UnidadesAsync(grupo, ct).ConfigureAwait(false), texto)?.Codigo : null;
+        var clave = UnidadMedida.Clave(delMaestro ?? texto);
+        var suya = UnidadMedida.Clave(articulo.Unidad) == clave ? articulo.Unidad : articulo.Unidades?.FirstOrDefault(u => UnidadMedida.Clave(u.Unidad) == clave)?.Unidad;
+        return suya is not null
+            ? Resultado.Ok<string?>(suya)
+            : Resultado.Fallo<string?>(Error.Validacion("pedido.unidad_desconocida",
+                $"«{articulo.Nombre}» no se maneja en «{texto.Trim()}»: añade esa unidad en su ficha o elige otra."));
+    }
+}
+
+/// <summary>A cuánto se pide hoy (o el día que se diga) una cantidad de un artículo a un proveedor.</summary>
+public sealed class ConsultarPrecioCompra
+{
+    private readonly IConsultaProductos _productos;
+    private readonly MaestroUnidades _unidades;
+    private readonly PreciosDeCompra _precios;
+    private readonly IContextoEmpresa _contexto;
+    private readonly IReloj _reloj;
+
+    public ConsultarPrecioCompra(IConsultaProductos productos, MaestroUnidades unidades, PreciosDeCompra precios, IContextoEmpresa contexto, IReloj reloj)
+    {
+        _productos = productos;
+        _unidades = unidades;
+        _precios = precios;
+        _contexto = contexto;
+        _reloj = reloj;
+    }
+
+    public async Task<Resultado<PropuestaCompraDto>> EjecutarAsync(Guid empresaId, Guid productoId, Guid? proveedorId, string? unidad, decimal? cantidad, DateOnly? fecha, CancellationToken ct = default)
+    {
+        if (await _productos.ObtenerAsync(productoId, ct).ConfigureAwait(false) is not { } articulo)
+        {
+            return Resultado.Fallo<PropuestaCompraDto>(Error.NoEncontrado("producto.no_encontrado", "El producto no existe."));
+        }
+
+        var suya = await UnidadesDePedido.ResolverAsync(_unidades, _contexto.GrupoId, articulo, unidad, ct).ConfigureAwait(false);
+        return suya.EsFallo
+            ? Resultado.Fallo<PropuestaCompraDto>(suya.Error)
+            : Resultado.Ok(await _precios.ProponerAsync(empresaId, articulo, proveedorId, suya.Valor, cantidad ?? 0m,
+                fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), ct).ConfigureAwait(false));
+    }
+}
+
+/// <summary>Los precios de un pedido que no son los que tenía el proveedor, antes de recibirlo.</summary>
+/// <param name="Actualizar">Lo que hace la empresa con ellos si en la recepción no se dice otra cosa.</param>
+public sealed record CambiosPrecioPedidoDto(bool Actualizar, IReadOnlyList<CambioPrecioCompraDto> Cambios);
+
+/// <summary>Lo que el circuito de compra enseña al catálogo al recibir: la última compra y los precios nuevos de cada proveedor.</summary>
+public sealed class PreciosAlRecibirPedido
+{
+    private readonly IRepositorioPedidos _pedidos;
+    private readonly PreciosDeCompra _precios;
+    private readonly IAjustes _ajustes;
+    private readonly IContextoEmpresa _contexto;
+
+    public PreciosAlRecibirPedido(IRepositorioPedidos pedidos, PreciosDeCompra precios, IAjustes ajustes, IContextoEmpresa contexto)
+    {
+        _pedidos = pedidos;
+        _precios = precios;
+        _ajustes = ajustes;
+        _contexto = contexto;
+    }
+
+    /// <summary>Las líneas aún sin recibir del todo cuyo precio no es el que tenía el proveedor el día del pedido.</summary>
+    public async Task<Resultado<CambiosPrecioPedidoDto>> CambiosAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default)
+    {
+        var pedido = await _pedidos.ObtenerPorIdAsync(pedidoId, ct).ConfigureAwait(false);
+        if (pedido is null)
+        {
+            return Resultado.Fallo<CambiosPrecioPedidoDto>(Error.NoEncontrado("pedido.no_encontrado", "No se encontró el pedido."));
+        }
+
+        var actualizar = await AjusteAsync(empresaId, CatalogoAjustes.ComprasPrecioProveedorAlRecibir, ct).ConfigureAwait(false);
+        var pendientes = pedido.Lineas.Where(l => l.PendienteRecibir > 0m).Select(l => (Linea: l, Recibido: l.PendienteRecibir));
+        return Resultado.Ok(new CambiosPrecioPedidoDto(actualizar, pedido.ProveedorId is { } proveedor
+            ? await _precios.CambiosAsync(proveedor, pedido.Fecha, Compradas(pendientes), ct).ConfigureAwait(false)
+            : []));
+    }
+
+    /// <summary>Apunta en los artículos lo recibido del pedido. <paramref name="actualizar"/> manda sobre el ajuste de la empresa.</summary>
+    public async Task RegistrarAsync(Guid empresaId, PedidoCompra pedido, AlbaranCompra albaran, bool? actualizar, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        ArgumentNullException.ThrowIfNull(albaran);
+        if (pedido.ProveedorId is not { } proveedor)
+        {
+            return;
+        }
+
+        var lineas = Compradas(albaran.Lineas.Select(a => (Linea: pedido.Lineas.Single(l => l.Id == a.LineaPedidoId), Recibido: a.Cantidad)));
+        if (lineas.Count == 0)
+        {
+            return;
+        }
+
+        var cambiar = new PreciosAlRecibir(
+            actualizar ?? await AjusteAsync(empresaId, CatalogoAjustes.ComprasPrecioProveedorAlRecibir, ct).ConfigureAwait(false),
+            actualizar is not false && await AjusteAsync(empresaId, CatalogoAjustes.ComprasCosteFichaAlRecibir, ct).ConfigureAwait(false));
+        await _precios.RegistrarRecepcionAsync(proveedor, pedido.Fecha, albaran.Fecha, $"Albarán {albaran.NumeroCompleto}", lineas, cambiar, ct).ConfigureAwait(false);
+    }
+
+    private async Task<bool> AjusteAsync(Guid empresaId, string clave, CancellationToken ct) =>
+        _contexto.GrupoId is { } grupoId && await _ajustes.ObtenerBooleanoAsync(grupoId, empresaId, clave, ct).ConfigureAwait(false);
+
+    private static List<LineaComprada> Compradas(IEnumerable<(LineaPedido Linea, decimal Recibido)> lineas) =>
+        lineas.Where(x => x.Linea.ProductoId is not null)
+            .Select(x => new LineaComprada(x.Linea.Id, x.Linea.ProductoId!.Value, x.Linea.Unidad, x.Linea.FactorUnidad, x.Linea.Cantidad, x.Recibido, x.Linea.PrecioUnitario, x.Linea.Descuento,
+                x.Linea.Descuento2, x.Linea.ReferenciaProveedor))
+            .ToList();
+}

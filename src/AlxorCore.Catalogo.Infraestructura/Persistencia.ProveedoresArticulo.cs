@@ -26,6 +26,10 @@ internal sealed class ConfiguracionProveedorArticulo : IEntityTypeConfiguration<
         builder.Property(p => p.PrecioPor).HasColumnName("precio_por").HasColumnType("numeric(18,6)").IsRequired();
         builder.Property(p => p.Divisa).HasColumnName("divisa").HasMaxLength(3).IsRequired();
         builder.Property(p => p.Observaciones).HasColumnName("observaciones").HasMaxLength(ProveedorArticulo.LongitudMaximaObservaciones);
+        builder.Property(p => p.UltimaCompraFecha).HasColumnName("ultima_compra_fecha");
+        builder.Property(p => p.UltimaCompraPrecio).HasColumnName("ultima_compra_precio").HasColumnType("numeric(18,6)");
+        builder.Property(p => p.UltimaCompraCantidad).HasColumnName("ultima_compra_cantidad").HasColumnType("numeric(18,3)");
+        builder.Property(p => p.UltimaCompraDocumento).HasColumnName("ultima_compra_documento").HasMaxLength(60);
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(p => p.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
         builder.HasOne<Producto>().WithMany().HasForeignKey(p => p.ProductoId).OnDelete(DeleteBehavior.Cascade);

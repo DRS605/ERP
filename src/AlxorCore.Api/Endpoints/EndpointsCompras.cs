@@ -29,9 +29,16 @@ public static class EndpointsCompras
         ped.MapPost("", CrearPedidoAsync).WithSummary("Crea un pedido de compra (opcionalmente desde una solicitud).").RequierePermiso(Permisos.CompraGestionar);
         ped.MapPost("/{id:guid}/confirmar", ConfirmarPedidoAsync).WithSummary("Confirma un pedido.").RequierePermiso(Permisos.CompraGestionar);
         ped.MapPost("/{id:guid}/recibir", RecibirAsync).WithSummary("Registra un albarán de recepción.").RequierePermiso(Permisos.CompraGestionar);
+        ped.MapGet("/{id:guid}/cambios-precio", async (Guid id, IContextoEmpresa contexto, PreciosAlRecibirPedido caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId ? (await caso.CambiosAsync(empresaId, id, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Líneas por recibir compradas a un precio que no es el que tenía el proveedor el día del pedido.").RequierePermiso(Permisos.CompraLeer);
         ped.MapGet("/{id:guid}/propuesta-factura", PropuestaFacturaAsync).WithSummary("Lo que se registraría al facturar ahora el pedido: líneas, base y cuota de cada tipo de IVA y retención. «codigoIva» fuerza un tipo para todo.").RequierePermiso(Permisos.CompraLeer);
         ped.MapPost("/{id:guid}/facturar", FacturarAsync).WithSummary("Factura lo recibido y aún sin facturar, o el pedido entero si no hay recepciones (genera el gasto y, en modo Completo, el asiento).").RequierePermiso(Permisos.CompraGestionar);
         ped.MapPost("/{id:guid}/cancelar", CancelarPedidoAsync).WithSummary("Cancela un pedido.").RequierePermiso(Permisos.CompraGestionar);
+
+        rutas.MapGet("/compras/precio", PrecioAsync).WithTags("Compras · Pedidos")
+            .WithSummary("A cuánto se pide un artículo a un proveedor: unidad, precio de su tramo, descuentos, referencia, mínimo y plazo. Sin precio suyo, el de la ficha.")
+            .RequierePermiso(Permisos.CompraLeer);
 
         var sug = rutas.MapGroup("/compras/sugerencias").WithTags("Compras · Sugerencias");
         sug.MapGet("/proveedor/{proveedorId:guid}/articulos", ArticulosDeProveedorAsync)
@@ -41,9 +48,9 @@ public static class EndpointsCompras
 
         var nec = rutas.MapGroup("/compras/necesidades-venta").WithTags("Compras · Aprovisionamiento");
         nec.MapGet("", NecesidadesVentaAsync)
-            .WithSummary("Necesidades de compra según la demanda de los pedidos de venta (pendiente − físico − pedido).").RequierePermiso(Permisos.CompraLeer);
+            .WithSummary("Necesidades de compra según la demanda de los pedidos de venta (pendiente − físico − pedido), con el proveedor que se propone (criterio=Habitual|Precio|Plazo) y lo que cuesta pedírselo a los demás.").RequierePermiso(Permisos.CompraLeer);
         nec.MapPost("/generar", GenerarEncargosAsync)
-            .WithSummary("Genera pedidos de compra (borrador) agrupados por proveedor habitual.").RequierePermiso(Permisos.CompraGestionar);
+            .WithSummary("Genera un pedido de compra (borrador) por proveedor: con lo propuesto o con el proveedor y la cantidad que se diga de cada artículo.").RequierePermiso(Permisos.CompraGestionar);
 
         return rutas;
     }
@@ -135,10 +142,17 @@ public static class EndpointsCompras
         return (await caso.EjecutarAsync(contexto.EmpresaId!.Value, id, comando, ct).ConfigureAwait(false)).AOk();
     }
 
-    private static async Task<IResult> NecesidadesVentaAsync(IContextoEmpresa contexto, NecesidadesCompra caso, CancellationToken ct)
+    private static async Task<IResult> PrecioAsync(Guid productoId, Guid? proveedorId, string? unidad, decimal? cantidad, DateOnly? fecha, IContextoEmpresa contexto, ConsultarPrecioCompra caso,
+        CancellationToken ct)
     {
         if (Empresa(contexto) is null) return SinEmpresa();
-        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId!.Value, ct).ConfigureAwait(false));
+        return (await caso.EjecutarAsync(contexto.EmpresaId!.Value, productoId, proveedorId, unidad, cantidad, fecha, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> NecesidadesVentaAsync(CriterioEncargo? criterio, IContextoEmpresa contexto, NecesidadesCompra caso, CancellationToken ct)
+    {
+        if (Empresa(contexto) is null) return SinEmpresa();
+        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId!.Value, criterio ?? CriterioEncargo.Habitual, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> GenerarEncargosAsync(GenerarEncargosComando? comando, IContextoEmpresa contexto, GenerarEncargosCompra caso, CancellationToken ct)

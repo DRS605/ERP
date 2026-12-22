@@ -302,7 +302,11 @@ las condiciones la siguen o pasan a la unidad base sin que cambie lo que cuesta.
 llevan sus proveedores sin la referencia, que identifica a cada artículo. Un proveedor de baja se conserva donde estaba, pero
 no se añade a otros artículos.
 
-La reposición añade un **proveedor recomendado** por fila: el mejor según `criterio` (`precio` = el más barato, por defecto;
+Al recibir un pedido de compra quedan anotados en las condiciones la **última compra** (fecha, cantidad, precio y albarán) y, si se
+pactó otro precio, el nuevo desde el día del pedido: ver
+[compras](compras.md#precio-de-la-línea-y-precios-nuevos-al-recibir-a5b).
+
+La reposición añade un **proveedor recomendado** por fila (nunca uno de baja o bloqueado para pedidos): el mejor según `criterio` (`precio` = el más barato, por defecto;
 `plazo` = el más rápido), con lo que hay que pedirle (su unidad, mínimo y múltiplos) y el precio de esa cantidad en euros. A
 igualdad gana el habitual; el que no tiene precio o plazo no puede ser el mejor. Sin proveedores con condiciones se recomienda
 el habitual al precio de compra de la ficha.

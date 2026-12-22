@@ -123,7 +123,9 @@ describe("Interfaz clásica: compras en la unidad del artículo", () => {
     ui.responder("/compras/pedidos", (p) => (p.metodo === "POST" ? { estado: 201, cuerpo: { id: "pc1" } } : { cuerpo: [] }));
     evaluar(`window._repos=${JSON.stringify([{ productoId: "p1", nombre: "Agua 1,5 l", unidad: "ud", cantidadSugerida: 20, precioCompra: 0.25, unidadCompra: "caja", factorCompra: 6, cantidadCompra: 4, precioUnidadCompra: 1.5, proveedorHabitualId: "pr1" }])}`);
     ui.responder("/compras/sugerencias/proveedor/pr1/articulos", { cuerpo: [] });
+    ui.responder(/^\/compras\/precio\?/, { cuerpo: { unidad: "caja", factor: 6, precio: 1.8, descuento: 10, descuento2: 5 } });
     ui.win.reposPedir(0);
+    await ui.esperar();
     await ui.esperar();
     await ui.esperar();
     (ui.doc.getElementById("modalOk") as HTMLButtonElement).click();
@@ -131,7 +133,7 @@ describe("Interfaz clásica: compras en la unidad del artículo", () => {
     const pedido = ui.peticiones.find((p) => p.metodo === "POST" && p.url === "/compras/pedidos")?.cuerpo as { proveedorId: string; proveedorTexto: string | null; lineas: Record<string, unknown>[] };
     // Antes el identificador del proveedor recomendado caía en la casilla del nombre.
     expect([pedido.proveedorId, pedido.proveedorTexto]).toEqual(["pr1", null]);
-    expect(pedido.lineas[0]).toMatchObject({ productoId: "p1", cantidad: 4, unidad: "caja", precioUnitario: 1.5 });
+    expect(pedido.lineas[0]).toMatchObject({ productoId: "p1", cantidad: 4, unidad: "caja", precioUnitario: 1.8, descuento: 10, descuento2: 5 });
   });
 });
 

@@ -581,8 +581,8 @@ def main():
     paso("3 agricultores: socio en el REAGP al que se le compra con su ficha de proveedor, SAT socia en régimen general con "
          "autofacturación (se le crea su ficha de proveedor) y ganadero en el REAGP al 10,5 % con retención H02")
 
-    # El papel se le compra a la papelería, y hay un pedido en curso en su unidad de compra: 4 cajas a 15,50 €. Lleva también
-    # libros, al 4 %: al facturarlo se propone un gasto por cada tipo de IVA.
+    # El papel se le compra a la papelería, y hay un pedido en curso: 4 cajas al precio y con la referencia de sus condiciones. Lleva
+    # también libros, que no le hemos comprado nunca, al 4 %: al facturarlo se propone un gasto por cada tipo de IVA.
     llamar("PUT", f"/productos/{papel}", {"proveedorHabitualId": proveedores["papeleria"]})
     # Lo venden dos: la papelería por cajas, más barata desde 20 y con la subida del año que viene ya anunciada, y la distribuidora
     # por palés, algo más cara pero de un día para otro, que lo factura por cada 100 paquetes. Los libros, con descuento sobre el PVP.
@@ -598,9 +598,15 @@ def main():
          "precios": [{"desde": f"{anio}-01-01", "precio": 24, "descuento": 40, "descuento2": 5, "pvpRecomendado": 24}]}]})
     paso("Condiciones de compra: el papel de dos proveedores, con precio por caja, tramos, subida anunciada y precio por 100 paquetes, y los libros con descuento sobre el PVP")
     llamar("POST", "/compras/pedidos", {"proveedorId": proveedores["papeleria"], "lineas": [
-        {"productoId": papel, "descripcion": "Papel A4 80 g", "cantidad": 4, "unidad": "caja", "precioUnitario": 15.5},
+        {"productoId": papel, "descripcion": "Papel A4 80 g", "cantidad": 4},
         {"productoId": productos["LIBRO"], "descripcion": "Libro técnico", "cantidad": 10, "precioUnitario": 13.2}]})
     paso("1 pedido de compra de papel en cajas y libros, con dos tipos de IVA")
+    # Otro a la distribuidora, ya recibido: 5 libros con el 42+5 pactado por teléfono en vez del 40+5. Al recibirlo queda como su precio.
+    libros = llamar("POST", "/compras/pedidos", {"proveedorId": proveedores["distribuidora"], "fecha": f"{anio}-{mes_actual:02d}-01", "lineas": [
+        {"productoId": productos["LIBRO"], "descripcion": "Libro técnico", "cantidad": 5, "precioUnitario": 24, "descuento": 42, "descuento2": 5}]})
+    llamar("POST", f"/compras/pedidos/{libros['id']}/confirmar")
+    llamar("POST", f"/compras/pedidos/{libros['id']}/recibir", {"referencia": "ALB-20931", "almacenId": llamar("GET", "/inventario/almacenes")[0]["id"], "lineas": [{"lineaPedidoId": libros["lineas"][0]["id"], "cantidad": 5}]})
+    paso("1 pedido de libros recibido con un descuento mejor que el de la tarifa, que queda como precio de la distribuidora")
 
     # 10) Gastos repartidos por el año. Los de la oficina van a su centro de coste. Los de un proveedor de ficha no indican IVA ni retención: los toman de su ficha.
     #     Al agricultor del REAGP la empresa le expide el recibo de compensación (serie RC) y a la SAT, con acuerdo de

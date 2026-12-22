@@ -18,11 +18,11 @@ export function eur(n: number | null | undefined): string {
  * Formatea un precio unitario en euros con 2 decimales como mínimo y hasta 4 si los tiene
  * (los precios se guardan con 4): 10.5 → "10,50 €", 0.1234 → "0,1234 €".
  */
-export function eurPrecio(n: number | null | undefined): string {
+export function eurPrecio(n: number | null | undefined, decimales = 4): string {
   const valor = Number(n) || 0;
   const negativo = valor < 0;
-  const [enteraCruda, decimalCrudo] = Math.abs(valor).toFixed(4).split(".");
-  const decimal = decimalCrudo.replace(/0{1,2}$/, "");
+  const [enteraCruda, decimalCrudo] = Math.abs(valor).toFixed(decimales).split(".");
+  const decimal = decimalCrudo.slice(0, 2) + decimalCrudo.slice(2).replace(/0+$/, "");
   const entera = enteraCruda.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   return `${negativo ? "−" : ""}${entera},${decimal} €`;
 }

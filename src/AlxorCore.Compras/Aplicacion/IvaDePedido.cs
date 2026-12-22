@@ -18,7 +18,7 @@ public sealed record GrupoIvaPedido(string CodigoIva, string Nombre, decimal Por
 
     /// <summary>La base por artículos, con lo de cada línea que ya entró con albarán: para contabilizar cada uno en su cuenta.</summary>
     public IReadOnlyList<LineaContabilizable> Reparto => RepartoContable.Agrupar(Lineas.Select(l =>
-        new LineaContabilizable(l.Linea.ProductoId, l.Importe, Redondeo.Dos(l.CantidadRecibida * l.Linea.PrecioUnitario))));
+        new LineaContabilizable(l.Linea.ProductoId, l.Importe, l.Linea.ImporteDe(l.CantidadRecibida))));
 }
 
 /// <summary>Una línea de la propuesta de factura, con el IVA que le toca.</summary>

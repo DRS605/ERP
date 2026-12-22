@@ -44,6 +44,8 @@ export interface ProveedorArticulo {
   /** Lo que cuesta hoy una unidad base, con descuentos y en su divisa; null si hoy no tiene precio. */
   precioCompra: number | null;
   precioCompraEuros: number | null;
+  /** La última mercancía que ha servido: en unidades base y a lo que costó cada una, en euros y con descuentos. */
+  ultimaCompra?: { fecha: string; cantidad: number; precio: number; documento: string | null } | null;
 }
 
 export interface FilaPrecio {

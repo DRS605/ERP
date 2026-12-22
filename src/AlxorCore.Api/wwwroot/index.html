@@ -3087,7 +3087,7 @@
       const sel=`<label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:0">Mejor por <select onchange="invReposicion(this.value)" style="width:auto;padding:4px 30px 4px 8px"><option value="precio"${criterio==="precio"?" selected":""}>precio</option><option value="plazo"${criterio==="plazo"?" selected":""}>plazo</option></select></label>`;
       cont.innerHTML=panel("Reposición necesaria",`<table><thead><tr><th>Artículo</th><th class="num">Stock</th><th class="num">Consumo/día</th><th class="num">Por recibir</th><th class="num">Pedir con</th><th class="num">Cobertura</th><th class="num">A pedir</th><th>Proveedor recomendado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`,sel);
     }
-    function reposPedir(i){ const r=(window._repos||[])[i]; if(!r) return; modalPedido(r.proveedorRecomendadoId||r.proveedorHabitualId||null,[{d:r.nombre,c:r.cantidadCompra??r.cantidadSugerida,u:r.unidadCompra,p:r.precioUnidadCompra??r.precioRecomendado??r.precioCompra,prodId:r.productoId}]); }
+    function reposPedir(i){ const r=(window._repos||[])[i]; if(!r) return; modalPedido(r.proveedorRecomendadoId||r.proveedorHabitualId||null,[{d:r.nombre,c:r.cantidadCompra??r.cantidadSugerida,u:r.unidadCompra,prodId:r.productoId}]); }
     async function verValoracion(){
       const cont=document.getElementById("inv_stock"), a=document.getElementById("va_fecha")?.value||""; cont.innerHTML='<div class="muted">Calculando…</div>';
       const v=await api("/inventario/valoracion"+(a?"?fecha="+a:""));
@@ -3192,7 +3192,16 @@
     const factorUnidad=(p,u)=>(unidadesDe(p).find(x=>x.unidad===u)||{}).factor||1;
     const pedUnidadesHtml=(prod,u)=>prod?unidadesDe(prod).map(x=>`<option value="${cpEscapar(x.unidad)}"${x.unidad===u?' selected':''}>${cpEscapar(x.unidad)}${x.factor!==1?` (${cantidadCon(x.factor,prod.unidad||"ud")})`:''}</option>`).join(""):'<option value="">—</option>';
     function lineaPedHtml(d,c,p,prodId,unidad){ const po=(window._prodOpts||''); const opts=po?po.replace(`value="${prodId}"`,`value="${prodId}" selected`):''; const prod=(window._prodMap||{})[prodId]; const uni=prod?(unidad||prod.unidadCompra||prod.unidad||"ud"):"";
-      return `<div class="cmp-lped" style="display:grid;grid-template-columns:${po?'2fr ':''}2.4fr .8fr 1.7fr .9fr;gap:8px 8px;margin-bottom:6px;align-items:start">${po?`<select class="lp-prod" title="Artículo del catálogo (permite la entrada automática al recibir)" onchange="pedLineaProd(this)"><option value="">— Sin artículo —</option>${opts}</select>`:''}<div><input class="lp-desc" placeholder="Descripción" value="${cpEscapar(d||'')}"/></div><div><input class="lp-cant" type="number" step="0.001" placeholder="Cantidad" value="${c??''}"/></div><select class="lp-unidad" data-nocombo data-u="${cpEscapar(uni)}" title="Unidad en la que se pide" onchange="pedLineaUnidad(this)"${prod?'':' disabled'}>${pedUnidadesHtml(prod,uni)}</select><input class="lp-prec" type="number" step="0.0001" placeholder="Precio" value="${p??''}"/></div>`; }
+      return `<div class="cmp-lped" style="display:grid;grid-template-columns:${po?'2fr ':''}2.4fr .8fr 1.5fr .9fr .7fr;gap:8px 8px;margin-bottom:6px;align-items:start">${po?`<select class="lp-prod" title="Artículo del catálogo (permite la entrada automática al recibir)" onchange="pedLineaProd(this)"><option value="">— Sin artículo —</option>${opts}</select>`:''}<div><input class="lp-desc" placeholder="Descripción" value="${cpEscapar(d||'')}"/></div><div><input class="lp-cant" type="number" step="0.001" placeholder="Cantidad" value="${c??''}" onchange="pedPrecio(this.closest('.cmp-lped'))"/></div><select class="lp-unidad" data-nocombo data-u="${cpEscapar(uni)}"${unidad?' data-mano="1"':''} title="Unidad en la que se pide" onchange="pedLineaUnidad(this)"${prod?'':' disabled'}>${pedUnidadesHtml(prod,uni)}</select><input class="lp-prec" type="number" step="any" placeholder="Precio" value="${p??''}"${p?' data-mano="1"':''} oninput="this.dataset.mano=this.value===''?'':'1'"/><input class="lp-dto" aria-label="Descuento" placeholder="Descuento" title="Un porcentaje, o dos encadenados: 40+5" oninput="this.closest('.cmp-lped').querySelector('.lp-prec').dataset.mano='1'"/></div>`; }
+    // El precio, los descuentos y la unidad que tiene el proveedor para lo que se pide, si no se ha escrito otro.
+    async function pedPrecio(row){ const prod=(row.querySelector('.lp-prod')||{}).value, prec=row.querySelector('.lp-prec'), dto=row.querySelector('.lp-dto'), uni=row.querySelector('.lp-unidad'); if(!prod||prec.dataset.mano) return;
+      const q=new URLSearchParams({productoId:prod,cantidad:row.querySelector('.lp-cant').value||0}); if(val("ped_provid")) q.set("proveedorId",val("ped_provid")); if(uni.dataset.mano) q.set("unidad",uni.value);
+      row.dataset.q=q; try{ const x=await api("/compras/precio?"+q); if(row.dataset.q!==String(q)||prec.dataset.mano) return;
+        if(!uni.dataset.mano&&uni.value!==x.unidad){ uni.value=x.unidad; uni.dataset.u=x.unidad; }
+        prec.value=x.precio; dto.value=dtoTexto(x.descuento,x.descuento2); }catch(e){ /* sin propuesta, queda el de la ficha */ } }
+    const pedPrecios=()=>document.querySelectorAll('#ped_lineas .cmp-lped').forEach(pedPrecio);
+    const dtoTexto=(a,b)=>a||b?[a||0,b].filter((d,i)=>i===0||d).map(numCant).join("+"):"";
+    function dtoLeer(t){ const p=(t||"").split("+").map(x=>Number(x.replace(/[\s%]/g,"").replace(",","."))); if(p.length>2||p.some(x=>!(x>=0&&x<=100))) throw new Error(`«${t}» no es un descuento: escribe un porcentaje, o dos con «+» (40+5).`); return [p[0],p[1]||0]; }
     const r4=n=>Math.round(n*10000)/10000;
     // Cantidad con su unidad como se lee: 1 caja, 5 cajas, 3 palés, 6 bidones; las abreviaturas (ud, kg, doc) no cambian.
     function unidadPara(n,u){ if(!u||Math.abs(n)===1) return u||""; const p={par:"pares",día:"días",mes:"meses",año:"años"}[u]; if(p) return p;
@@ -3207,11 +3216,13 @@
       const u=leido?(leido.unidad||prod.unidad||"ud"):(prod.unidadCompra||prod.unidad||"ud");
       uni.innerHTML=pedUnidadesHtml(prod,u); uni.disabled=false; uni.dataset.u=u;
       if(!desc.value) desc.value=prod.nombre;
-      if(!prec.value||Number(prec.value)===0) prec.value=r4((prod.precioCompra||0)*factorUnidad(prod,u)); }
+      uni.dataset.mano=leido?"1":"";
+      if(!prec.dataset.mano) prec.value=r4((prod.precioCompra||0)*factorUnidad(prod,u));
+      pedPrecio(row); }
     // Cambiar la unidad lleva el precio a la nueva: 1,50 € la caja de 6 son 0,25 € la botella.
     function pedLineaUnidad(uni){ const row=uni.closest('.cmp-lped'); const prod=(window._prodMap||{})[(row.querySelector('.lp-prod')||{}).value]; const prec=row.querySelector('.lp-prec');
       if(prod&&prec.value) prec.value=r4(Number(prec.value)*factorUnidad(prod,uni.value)/factorUnidad(prod,uni.dataset.u));
-      uni.dataset.u=uni.value; }
+      uni.dataset.u=uni.value; uni.dataset.mano="1"; pedPrecio(row); }
 
     async function vSolicitudes(){
       view('<div class="muted">Cargando…</div>');
@@ -3287,19 +3298,19 @@
     const pedidosCancelarSel = clave => _pedidosAccionMasa(clave,["Borrador","Confirmado","Recibido","PendienteAprobacion"],"cancelar","cancelar");
     function panelNecesidades(nec){
       if(!nec||!nec.length) return "";
-      const conProv=nec.filter(n=>n.proveedorHabitualId);
-      const filas=nec.map(n=>`<tr><td><strong>${cpEscapar(n.descripcion)}</strong></td><td>${n.proveedorNombre?cpEscapar(n.proveedorNombre):'<span class="neg">sin proveedor habitual</span>'}</td><td class="num muted">${numCant(n.demandaVenta)}</td><td class="num muted">${numCant(n.fisico)}</td><td class="num muted">${numCant(n.pendienteRecibir)}</td><td class="num">${cantidadCon(n.aComprar,n.unidad)}</td><td class="num"><strong>${cantidadCon(n.cantidadCompra??n.aComprar,n.unidadCompra)}</strong></td><td class="num">${eurPrecio(n.precioUnidadCompra??n.precioCompra)}</td></tr>`).join("");
+      const conProv=nec.filter(n=>n.proveedorId);
+      const filas=nec.map(n=>`<tr><td><strong>${cpEscapar(n.descripcion)}</strong></td><td>${n.proveedorNombre?cpEscapar(n.proveedorNombre):'<span class="neg">sin proveedor</span>'}${n.aviso?`<br><span style="font-size:12px;color:var(--warn)">${cpEscapar(n.aviso)}</span>`:""}</td><td class="num muted">${numCant(n.demandaVenta)}</td><td class="num muted">${numCant(n.fisico)}</td><td class="num muted">${numCant(n.pendienteRecibir)}</td><td class="num">${cantidadCon(n.aComprar,n.unidad)}</td><td class="num"><strong>${cantidadCon(n.cantidadCompra??n.aComprar,n.unidadCompra)}</strong></td><td class="num">${eurPrecio(n.precioUnidadCompra??n.precioCompra)}</td></tr>`).join("");
       const accion=conProv.length?`<button class="btn small" onclick="generarEncargos()">Generar ${conProv.length} encargo(s)</button>`:"";
       return panel("Necesidades de compra (por ventas)",
         `
-         <table><thead><tr><th>Artículo</th><th>Proveedor habitual</th><th class="num">Demanda</th><th class="num">Físico</th><th class="num">Pedido</th><th class="num">Falta</th><th class="num">A pedir</th><th class="num">Precio</th></tr></thead><tbody>${filas}</tbody></table>`,
+         <table><thead><tr><th>Artículo</th><th>Proveedor</th><th class="num">Demanda</th><th class="num">Físico</th><th class="num">Pedido</th><th class="num">Falta</th><th class="num">A pedir</th><th class="num">Precio</th></tr></thead><tbody>${filas}</tbody></table>`,
         accion);
     }
     async function generarEncargos(){
-      if(!confirm("Se generarán pedidos de compra en borrador, agrupados por proveedor habitual. ¿Continuar?"))return;
+      if(!confirm("Se creará un pedido de compra en borrador por proveedor. ¿Continuar?"))return;
       try{ const r=await api("/compras/necesidades-venta/generar",{method:"POST",body:JSON.stringify({})});
         const nped=r.pedidos?.length||0, nsin=r.sinProveedor?.length||0;
-        toast(`${nped} pedido(s) de compra creado(s)`+(nsin?`; ${nsin} artículo(s) sin proveedor habitual`:"")+".","ok"); vPedidos();
+        toast(`${nped} pedido(s) de compra creado(s)`+(nsin?`; ${nsin} artículo(s) sin proveedor`:"")+"."+(r.errores?.length?" Sin crear: "+r.errores.join(" "):""),r.errores?.length?"err":"ok"); vPedidos();
       }catch(e){ toast(e.message,"err"); } }
     async function modalPedido(prov, lineas, solId){
       const [provs,prods]=await Promise.all([api("/proveedores").catch(()=>[]),api("/productos").catch(()=>[])]);
@@ -3318,12 +3329,12 @@
         {id:'lin',label:'Líneas',html:`<label style="margin-top:4px">Líneas del pedido${window._prodOpts?' <span class="tip" data-tip="Asigna un artículo a la línea para que entre en el almacén automáticamente al recibir.">i</span>':''}</label><div id="ped_lineas">${filasIni}</div>
           <button class="btn small secondary" style="margin-top:4px" onclick="document.getElementById('ped_lineas').insertAdjacentHTML('beforeend',lineaPedHtml())">+ Añadir línea</button>`},
       ]),
-        async()=>{ const provId=val("ped_provid")||null; const lin=[...document.querySelectorAll('#ped_lineas .cmp-lped')].map(r=>({productoId:(r.querySelector('.lp-prod')?.value||null),descripcion:(r.querySelector('.lp-desc').value||'').trim(),cantidad:Number(r.querySelector('.lp-cant').value||0),unidad:(r.querySelector('.lp-unidad')?.value||null),precioUnitario:Number(r.querySelector('.lp-prec').value||0)})).filter(l=>l.descripcion&&l.cantidad>0);
-          const fichaProv=(window._pedProvs||[]).find(x=>x.id===provId); const totalPed=lin.reduce((t,l)=>t+l.cantidad*l.precioUnitario,0);
+        async()=>{ const provId=val("ped_provid")||null; const lin=[...document.querySelectorAll('#ped_lineas .cmp-lped')].map(r=>({productoId:(r.querySelector('.lp-prod')?.value||null),descripcion:(r.querySelector('.lp-desc').value||'').trim(),cantidad:Number(r.querySelector('.lp-cant').value||0),unidad:(r.querySelector('.lp-unidad')?.value||null),precioUnitario:r.querySelector('.lp-prec').value===''&&r.querySelector('.lp-prod')?.value?null:Number(r.querySelector('.lp-prec').value||0),_dto:r.querySelector('.lp-dto').value})).filter(l=>l.descripcion&&l.cantidad>0).map(({_dto,...l})=>{ const [a,b]=dtoLeer(_dto); return l.precioUnitario===null?l:{...l,descuento:a,descuento2:b}; });
+          const fichaProv=(window._pedProvs||[]).find(x=>x.id===provId); const totalPed=lin.reduce((t,l)=>t+l.cantidad*(l.precioUnitario||0)*(1-(l.descuento||0)/100)*(1-(l.descuento2||0)/100),0);
           if(fichaProv&&fichaProv.pedidoMinimo!=null&&totalPed>0&&totalPed<fichaProv.pedidoMinimo&&!confirm(`${fichaProv.nombre} pide un mínimo de ${eur(fichaProv.pedidoMinimo)} por pedido y este suma ${eur(totalPed)}. ¿Crear el pedido igualmente?`)) throw new Error("Pedido sin crear: no llega al mínimo del proveedor.");
           await api("/compras/pedidos",{method:"POST",body:JSON.stringify({proveedorId:provId,proveedorTexto:provId?null:(val("ped_provtxt")||null),solicitudOrigenId:solId||null,lineas:lin})});
           toast("Pedido creado.","ok"); ir('pedidos'); },true);
-      if(deLista) pedSugProveedor();
+      if(deLista) pedSugProveedor(); else pedPrecios();
     }
     // Condiciones de compra de la ficha que el pedido toma al crearse (portes, Incoterm, transportista, observaciones).
     function pedCondiciones(p){ if(!p) return ""; const partes=[];
@@ -3337,6 +3348,7 @@
     async function pedSugProveedor(){
       const id=val("ped_provid"); const box=document.getElementById("ped_sug"); if(!box) return;
       const cond=document.getElementById("ped_cond"); if(cond) cond.innerHTML=pedCondiciones((window._pedProvs||[]).find(x=>x.id===id));
+      pedPrecios();
       if(!id){ box.innerHTML=""; window._pedSug=[]; return; }
       box.innerHTML='<span class="muted" style="font-size:12px">Buscando artículos habituales…</span>';
       try{ const s=await api("/compras/sugerencias/proveedor/"+id+"/articulos"); window._pedSug=s;

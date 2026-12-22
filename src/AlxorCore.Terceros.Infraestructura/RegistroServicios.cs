@@ -85,6 +85,7 @@ public static class RegistroServicios
         servicios.AddScoped<ModificarBloqueoTercero>();
         servicios.AddScoped<ListarBloqueosVigentes>();
         servicios.AddScoped<ControlBloqueosTercero>();
+        servicios.AddScoped<ProveedoresParaPedir>();
 
         servicios.AddScoped<RepositorioContactabilidad>();
         servicios.AddScoped<IRepositorioContactabilidad>(sp => sp.GetRequiredService<RepositorioContactabilidad>());

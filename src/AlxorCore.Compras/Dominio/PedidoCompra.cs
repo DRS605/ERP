@@ -28,29 +28,39 @@ public enum EstadoPedido
     PendienteAprobacion = 6,
 }
 
-/// <summary>Línea de un pedido de compra al crearlo: cantidad y precio van en <paramref name="Unidad"/>, que contiene <paramref name="Factor"/> unidades base.</summary>
-public sealed record DatosLineaPedidoCompra(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio, string? Unidad = null, decimal Factor = 1m);
+/// <summary>
+/// Línea de un pedido de compra al crearlo: cantidad y precio van en <paramref name="Unidad"/>, que contiene <paramref name="Factor"/>
+/// unidades base. El segundo descuento se aplica a lo que queda tras el primero.
+/// </summary>
+public sealed record DatosLineaPedidoCompra(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio, string? Unidad = null, decimal Factor = 1m,
+    decimal Descuento = 0m, decimal Descuento2 = 0m, string? ReferenciaProveedor = null);
 
 /// <summary>Línea de un pedido de compra, con seguimiento de lo recibido y lo facturado.</summary>
 public sealed class LineaPedido
 {
     private LineaPedido() { Descripcion = null!; }
 
-    internal LineaPedido(Guid id, Guid? productoId, string descripcion, decimal cantidad, decimal precioUnitario, string? unidad, decimal factorUnidad)
+    internal LineaPedido(DatosLineaPedidoCompra datos)
     {
-        Unidad = unidad;
-        FactorUnidad = factorUnidad;
-        Id = id;
-        ProductoId = productoId;
-        Descripcion = descripcion;
-        Cantidad = cantidad;
-        PrecioUnitario = precioUnitario;
+        Id = Guid.NewGuid();
+        ProductoId = datos.ProductoId;
+        ReferenciaProveedor = string.IsNullOrWhiteSpace(datos.ReferenciaProveedor) ? null : datos.ReferenciaProveedor.Trim();
+        Descripcion = datos.Descripcion.Trim();
+        Cantidad = datos.Cantidad;
+        Unidad = string.IsNullOrWhiteSpace(datos.Unidad) ? null : datos.Unidad.Trim();
+        FactorUnidad = datos.Factor;
+        PrecioUnitario = Math.Round(datos.Precio, PedidoCompra.DecimalesPrecio, MidpointRounding.AwayFromZero);
+        Descuento = Redondeo.Dos(datos.Descuento);
+        Descuento2 = Redondeo.Dos(datos.Descuento2);
     }
 
     public Guid Id { get; private set; }
 
     /// <summary>Artículo del catálogo (opcional; permite la entrada automática en inventario).</summary>
     public Guid? ProductoId { get; private set; }
+
+    /// <summary>Código con el que el proveedor conoce el artículo.</summary>
+    public string? ReferenciaProveedor { get; private set; }
 
     public string Descripcion { get; private set; }
 
@@ -66,19 +76,31 @@ public sealed class LineaPedido
     /// </summary>
     public decimal FactorUnidad { get; private set; } = 1m;
 
-    /// <summary>Precio de una <see cref="Unidad"/>.</summary>
+    /// <summary>Precio de una <see cref="Unidad"/>, antes de los descuentos.</summary>
     public decimal PrecioUnitario { get; private set; }
+
+    /// <summary>Descuento en %.</summary>
+    public decimal Descuento { get; private set; }
+
+    /// <summary>Segundo descuento en %, sobre lo que queda tras el primero (40 + 5).</summary>
+    public decimal Descuento2 { get; private set; }
+
+    /// <summary>Lo que cuesta una <see cref="Unidad"/> con los descuentos, sin redondear.</summary>
+    public decimal PrecioNeto => PrecioUnitario * (1m - (Descuento / 100m)) * (1m - (Descuento2 / 100m));
 
     public decimal CantidadRecibida { get; private set; }
 
     public decimal CantidadFacturada { get; private set; }
 
-    public decimal Importe => Redondeo.Dos(Cantidad * PrecioUnitario);
+    public decimal Importe => ImporteDe(Cantidad);
 
     public decimal PendienteRecibir => Cantidad - CantidadRecibida;
 
     /// <summary>Lo que falta por facturar de la línea (pedido − facturado).</summary>
     public decimal PendienteFacturar => Math.Max(0m, Cantidad - CantidadFacturada);
+
+    /// <summary>Lo que valen, con los descuentos, <paramref name="cantidad"/> unidades de la línea.</summary>
+    public decimal ImporteDe(decimal cantidad) => Redondeo.Dos(cantidad * PrecioNeto);
 
     internal void Recibir(decimal cantidad) => CantidadRecibida = Math.Round(CantidadRecibida + cantidad, 3, MidpointRounding.AwayFromZero);
 
@@ -101,7 +123,7 @@ public sealed record PendienteCompraPedido(decimal RecibidoSinFacturar, decimal 
 /// <summary>Una línea a facturar de un pedido de compra: cuánto se factura y cuánto de ello ya se recibió.</summary>
 public sealed record LineaAFacturarCompra(LineaPedido Linea, decimal Cantidad, decimal CantidadRecibida)
 {
-    public decimal Importe => Redondeo.Dos(Cantidad * Linea.PrecioUnitario);
+    public decimal Importe => Linea.ImporteDe(Cantidad);
 }
 
 /// <summary>
@@ -143,6 +165,13 @@ public sealed class FacturacionPedidoCompra
 public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
 {
     public const int LongitudMaximaUnidad = 20;
+    public const int LongitudMaximaReferencia = 60;
+
+    /// <summary>
+    /// Decimales del precio de una línea. Son más que los de un precio de venta porque el proveedor puede ponerlo por cientos o
+    /// por miles: 12,35 € cada 1.000 son 0,01235 € la unidad.
+    /// </summary>
+    public const int DecimalesPrecio = 6;
     public const int LongitudMaximaTexto = 200;
     private readonly List<LineaPedido> _lineas = new();
     private readonly List<FacturacionPedidoCompra> _facturaciones = new();
@@ -302,9 +331,9 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
         decimal recibido = 0m, porRecibir = 0m, porFacturar = 0m;
         foreach (var l in _lineas.Where(l => l.Cantidad > 0m))
         {
-            recibido += Redondeo.Dos(RecibidoSinFacturar(l) * l.PrecioUnitario);
-            porRecibir += Redondeo.Dos(Math.Max(0m, l.PendienteRecibir) * l.PrecioUnitario);
-            porFacturar += Redondeo.Dos(l.PendienteFacturar * l.PrecioUnitario);
+            recibido += l.ImporteDe(RecibidoSinFacturar(l));
+            porRecibir += l.ImporteDe(Math.Max(0m, l.PendienteRecibir));
+            porFacturar += l.ImporteDe(l.PendienteFacturar);
         }
 
         return new PendienteCompraPedido(Redondeo.Dos(recibido), Redondeo.Dos(porRecibir), Redondeo.Dos(porFacturar));
@@ -336,7 +365,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
         var lineas = _lineas.ToDictionary(l => l.Id);
         foreach (var (albaranId, cantidades) in RepartoPendienteAlbaranes.Repartir(sinFacturar, albaranes))
         {
-            var importe = cantidades.Sum(c => Redondeo.Dos(c.Value * lineas[c.Key].PrecioUnitario));
+            var importe = cantidades.Sum(c => lineas[c.Key].ImporteDe(c.Value));
             if (importe != 0m)
             {
                 resultado[albaranId] = Redondeo.Dos(importe);
@@ -383,6 +412,17 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
                 return Resultado.Fallo<PedidoCompra>(Error.Validacion("pedido.linea_invalida", "Cantidad > 0 y precio ≥ 0."));
             }
 
+            if (l.Descuento is < 0m or > 100m || l.Descuento2 is < 0m or > 100m)
+            {
+                return Resultado.Fallo<PedidoCompra>(Error.Validacion("pedido.descuento_no_valido", $"Los descuentos de «{l.Descripcion}» van de 0 a 100."));
+            }
+
+            if (l.ReferenciaProveedor?.Trim().Length > LongitudMaximaReferencia)
+            {
+                return Resultado.Fallo<PedidoCompra>(Error.Validacion("pedido.referencia_larga",
+                    $"La referencia del proveedor en «{l.Descripcion}» no puede tener más de {LongitudMaximaReferencia} caracteres."));
+            }
+
             if (l.Factor <= 0m || l.Unidad is { Length: > LongitudMaximaUnidad })
             {
                 return Resultado.Fallo<PedidoCompra>(Error.Validacion("pedido.unidad_invalida", $"La unidad de «{l.Descripcion}» no es válida."));
@@ -390,11 +430,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
         }
 
         var pedido = new PedidoCompra(Guid.NewGuid(), empresaId, proveedorId, proveedorTexto.Trim(), fecha, fecha.Year, numero, serie, solicitudOrigenId, reloj.AhoraUtc);
-        foreach (var l in lineas)
-        {
-            pedido._lineas.Add(new LineaPedido(Guid.NewGuid(), l.ProductoId, l.Descripcion.Trim(), l.Cantidad, Redondeo.Precio(l.Precio),
-                string.IsNullOrWhiteSpace(l.Unidad) ? null : l.Unidad.Trim(), l.Factor));
-        }
+        pedido._lineas.AddRange(lineas.Select(l => new LineaPedido(l)));
 
         return Resultado.Ok(pedido);
     }

@@ -134,10 +134,10 @@ public sealed class ControlBloqueosTercero
 
     /// <summary>
     /// Versión masiva (remesas, pagos): de los terceros indicados, el mensaje de los que tienen la operación
-    /// bloqueada, por sujeto. Los avisos de los demás quedan anotados.
+    /// bloqueada, por sujeto. Los avisos de los demás quedan anotados, salvo que solo se consulte.
     /// </summary>
     public async Task<IReadOnlyDictionary<Guid, string>> VetadosAsync(IEnumerable<TerceroControlado> terceros, ProcesoBloqueado operacion,
-        DateOnly? fecha, CancellationToken ct = default)
+        DateOnly? fecha, bool soloConsulta = false, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(terceros);
         var porSujeto = terceros.Where(t => t.SujetoId is not null).GroupBy(t => t.SujetoId!.Value).ToDictionary(g => g.Key, g => g.First());
@@ -151,7 +151,7 @@ public sealed class ControlBloqueosTercero
             .GroupBy(b => b.SujetoId).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var (sujeto, tercero) in porSujeto)
         {
-            if (vigentes.TryGetValue(sujeto, out var suyos) && Evaluar(tercero, suyos, operacion) is { } error)
+            if (vigentes.TryGetValue(sujeto, out var suyos) && Evaluar(tercero, suyos, operacion, soloConsulta) is { } error)
             {
                 vetados[sujeto] = error.Mensaje;
             }
@@ -178,7 +178,7 @@ public sealed class ControlBloqueosTercero
 
     private DateOnly Hoy => CrearBloqueoTercero.Hoy(_reloj);
 
-    private Error? Evaluar(TerceroControlado tercero, IEnumerable<BloqueoTerceroDto> vigentes, ProcesoBloqueado operacion)
+    private Error? Evaluar(TerceroControlado tercero, IEnumerable<BloqueoTerceroDto> vigentes, ProcesoBloqueado operacion, bool soloConsulta = false)
     {
         var aplican = vigentes.Where(b => ProcesosBloqueo.Cubre(b.Proceso, operacion)).ToList();
         if (aplican.FirstOrDefault(b => b.Nivel == NivelBloqueo.Bloqueo) is { } veto)
@@ -187,7 +187,7 @@ public sealed class ControlBloqueosTercero
             return Error.Conflicto(codigo, Mensaje(tercero, veto));
         }
 
-        foreach (var aviso in aplican.Where(b => b.Nivel == NivelBloqueo.Aviso))
+        foreach (var aviso in aplican.Where(b => b.Nivel == NivelBloqueo.Aviso && !soloConsulta))
         {
             _avisos?.Avisar(TextoAviso(tercero, aviso));
         }

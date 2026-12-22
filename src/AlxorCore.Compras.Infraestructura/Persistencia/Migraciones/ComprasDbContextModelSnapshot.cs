@@ -418,6 +418,14 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("character varying(200)")
                                 .HasColumnName("descripcion");
 
+                            b1.Property<decimal>("Descuento")
+                                .HasColumnType("numeric(5,2)")
+                                .HasColumnName("descuento");
+
+                            b1.Property<decimal>("Descuento2")
+                                .HasColumnType("numeric(5,2)")
+                                .HasColumnName("descuento2");
+
                             b1.Property<decimal>("FactorUnidad")
                                 .ValueGeneratedOnAdd()
                                 .HasColumnType("numeric(18,6)")
@@ -425,12 +433,17 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                                 .HasColumnName("factor_unidad");
 
                             b1.Property<decimal>("PrecioUnitario")
-                                .HasColumnType("numeric(14,4)")
+                                .HasColumnType("numeric(18,6)")
                                 .HasColumnName("precio_unitario");
 
                             b1.Property<Guid?>("ProductoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");
+
+                            b1.Property<string>("ReferenciaProveedor")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("referencia_proveedor");
 
                             b1.Property<string>("Unidad")
                                 .HasMaxLength(20)

@@ -34,6 +34,8 @@ public static class CatalogoAjustes
     public const string DivisaFuncional = "divisa.funcional";
     public const string VentasPreciosIvaIncluido = "ventas.precios_iva_incluido";
     public const string VentasIvaDefecto = "ventas.iva_defecto";
+    public const string ComprasPrecioProveedorAlRecibir = "compras.precio_proveedor_al_recibir";
+    public const string ComprasCosteFichaAlRecibir = "compras.coste_ficha_al_recibir";
     public const string UnidadMedidaGeneral = "general.unidad_medida";
     public const string CorreoRemitenteNombre = "correo.remitente_nombre";
     public const string CorreoResponderA = "correo.responder_a";
@@ -48,6 +50,8 @@ public static class CatalogoAjustes
         new DefinicionAjuste(UnidadMedidaGeneral, "General", TipoAjuste.Texto, "UD", "Unidad de medida general por defecto."),
         new DefinicionAjuste(VentasPreciosIvaIncluido, "Ventas", TipoAjuste.Booleano, "false", "Los precios de las líneas de venta se tratan con IVA incluido."),
         new DefinicionAjuste(VentasIvaDefecto, "Ventas", TipoAjuste.Texto, "IVA21", "Código de IVA por defecto en las líneas de venta sin IVA ni artículo (p. ej. IVA21, IVA10, IVA4)."),
+        new DefinicionAjuste(ComprasPrecioProveedorAlRecibir, "Compras", TipoAjuste.Booleano, "true", "Al recibir mercancía, un precio distinto al del proveedor en el pedido pasa a ser su precio en la ficha del artículo (se puede cambiar en cada recepción)."),
+        new DefinicionAjuste(ComprasCosteFichaAlRecibir, "Compras", TipoAjuste.Booleano, "false", "Al recibir mercancía del proveedor habitual, lo que ha costado pasa a ser el precio de compra de la ficha del artículo."),
         new DefinicionAjuste(CorreoRemitenteNombre, "Correo", TipoAjuste.Texto, "", "Nombre mostrado como remitente en los correos (si se deja vacío, el del servidor)."),
         new DefinicionAjuste(CorreoResponderA, "Correo", TipoAjuste.Texto, "", "Dirección de «responder a» en los correos enviados."),
         new DefinicionAjuste(CorreoFirma, "Correo", TipoAjuste.Texto, "", "Firma que se añade al pie del cuerpo de los correos."),

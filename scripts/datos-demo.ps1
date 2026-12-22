@@ -498,8 +498,8 @@ $proveedores.sat = (Call POST "/agricultores/$($sat.id)/proveedor" @{}).proveedo
 $null = Call POST "/agricultores" @{ nombre = "Vicent Sorts Ferrer"; nombreComercial = "Granja Les Sorts"; nifFiscal = "33333333P"; calle = "Partida Les Sorts, 18"; codigoPostal = "46200"; poblacion = "Paiporta"; provincia = "Valencia"; regimen = "Reagp"; codigoImpuesto = "REAGP105"; porcentajeIrpfDefecto = 1; claveRetencion = "H02"; observaciones = "Engorde de porcino: retencion del 1 %." }
 Paso "3 agricultores: socio en el REAGP al que se le compra con su ficha de proveedor, SAT socia en regimen general con autofacturacion (se le crea su ficha de proveedor) y ganadero en el REAGP al 10,5 % con retencion H02"
 
-# El papel se le compra a la papeleria, y hay un pedido en curso en su unidad de compra: 4 cajas a 15,50. Lleva tambien
-# libros, al 4 %: al facturarlo se propone un gasto por cada tipo de IVA.
+# El papel se le compra a la papeleria, y hay un pedido en curso: 4 cajas al precio y con la referencia de sus condiciones. Lleva
+# tambien libros, que no le hemos comprado nunca, al 4 %: al facturarlo se propone un gasto por cada tipo de IVA.
 $null = Call PUT "/productos/$papel" @{ proveedorHabitualId = $proveedores.papeleria }
 # Lo venden dos: la papeleria por cajas, mas barata desde 20 y con la subida del anio que viene ya anunciada, y la distribuidora
 # por pales, algo mas cara pero de un dia para otro, que lo factura por cada 100 paquetes. Los libros, con descuento sobre el PVP.
@@ -514,8 +514,13 @@ $null = Call PUT "/productos/$($productos['LIBRO'])/proveedores" @{ proveedores 
     @{ proveedorId = $proveedores.distribuidora; referenciaProveedor = "9788412345674"; multiplo = 5; plazoEntregaDias = 3;
         precios = @(@{ desde = "$anio-01-01"; precio = 24; descuento = 40; descuento2 = 5; pvpRecomendado = 24 }) }) }
 Paso "Condiciones de compra: el papel de dos proveedores, con precio por caja, tramos, subida anunciada y precio por 100 paquetes, y los libros con descuento sobre el PVP"
-$null = Call POST "/compras/pedidos" @{ proveedorId = $proveedores.papeleria; lineas = @(@{ productoId = $papel; descripcion = "Papel A4 80 g"; cantidad = 4; unidad = "caja"; precioUnitario = 15.5 }, @{ productoId = $productos['LIBRO']; descripcion = "Libro tecnico"; cantidad = 10; precioUnitario = 13.2 }) }
+$null = Call POST "/compras/pedidos" @{ proveedorId = $proveedores.papeleria; lineas = @(@{ productoId = $papel; descripcion = "Papel A4 80 g"; cantidad = 4 }, @{ productoId = $productos['LIBRO']; descripcion = "Libro tecnico"; cantidad = 10; precioUnitario = 13.2 }) }
 Paso "1 pedido de compra de papel en cajas y libros, con dos tipos de IVA"
+# Otro a la distribuidora, ya recibido: 5 libros con el 42+5 pactado por telefono en vez del 40+5. Al recibirlo queda como su precio.
+$libros = Call POST "/compras/pedidos" @{ proveedorId = $proveedores.distribuidora; fecha = ("{0}-{1:d2}-01" -f $anio, $mesActual); lineas = @(@{ productoId = $productos['LIBRO']; descripcion = "Libro tecnico"; cantidad = 5; precioUnitario = 24; descuento = 42; descuento2 = 5 }) }
+$null = Call POST "/compras/pedidos/$($libros.id)/confirmar"
+$null = Call POST "/compras/pedidos/$($libros.id)/recibir" @{ referencia = "ALB-20931"; almacenId = @(Call GET "/inventario/almacenes")[0].id; lineas = @(@{ lineaPedidoId = $libros.lineas[0].id; cantidad = 5 }) }
+Paso "1 pedido de libros recibido con un descuento mejor que el de la tarifa, que queda como precio de la distribuidora"
 
 # 10) Gastos repartidos por el anio. Los de la oficina van a su centro de coste. Los de un proveedor de ficha no indican IVA ni retencion: los toman de su ficha.
 #     Al agricultor del REAGP la empresa le expide el recibo de compensacion (serie RC) y a la SAT, con acuerdo de

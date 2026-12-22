@@ -832,6 +832,23 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(60)")
                         .HasColumnName("referencia_proveedor");
 
+                    b.Property<decimal?>("UltimaCompraCantidad")
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("ultima_compra_cantidad");
+
+                    b.Property<string>("UltimaCompraDocumento")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("ultima_compra_documento");
+
+                    b.Property<DateOnly?>("UltimaCompraFecha")
+                        .HasColumnType("date")
+                        .HasColumnName("ultima_compra_fecha");
+
+                    b.Property<decimal?>("UltimaCompraPrecio")
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("ultima_compra_precio");
+
                     b.Property<string>("UnidadPedido")
                         .IsRequired()
                         .HasMaxLength(20)

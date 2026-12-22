@@ -109,7 +109,7 @@ describe("Pedido de compra con las condiciones del proveedor", () => {
     expect((screen.getByLabelText("Observaciones") as HTMLInputElement).value).toBe("Palets europeos");
     expect(screen.getByText("Entrega prevista: 08/12/2026 (7 días)")).toBeInTheDocument();
 
-    cambiar("Artículo / descripción", "Caja 40x30");
+    cambiar("Descripción línea 1", "Caja 40x30");
     cambiar("Cantidad línea 1", "100");
     cambiar("Precio línea 1", "1");
     expect(screen.getByRole("status")).toHaveTextContent("Cartonajes Norte SL pide un mínimo de 300,00 € por pedido: faltan 200,00 €.");

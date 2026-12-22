@@ -42,6 +42,8 @@ public static class RegistroServicios
         servicios.AddScoped<CrearPedido>();
         servicios.AddScoped<SugerirArticulosDeProveedor>();
         servicios.AddScoped<SugerirProveedoresDeArticulo>();
+        servicios.AddScoped<ConsultarPrecioCompra>();
+        servicios.AddScoped<PreciosAlRecibirPedido>();
         servicios.AddScoped<NecesidadesCompra>();
         servicios.AddScoped<GenerarEncargosCompra>();
         servicios.AddScoped<DecidirPedido>();

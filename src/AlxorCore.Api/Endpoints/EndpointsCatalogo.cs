@@ -506,8 +506,8 @@ public static class EndpointsCatalogo
     private const int VentanaConsumoDias = 90;
 
     private static async Task<IResult> ReposicionAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad,
-        ListarProductos productosCaso, MaestroUnidades maestroUnidades, CondicionesCompra condicionesCompra, AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedoresConsulta,
-        AlxorCore.Facturacion.Aplicacion.IConsultaFacturas consultaFacturas, AlxorCore.Compras.Aplicacion.IRepositorioPedidos pedidosCompra,
+        ListarProductos productosCaso, MaestroUnidades maestroUnidades, CondicionesCompra condicionesCompra, AlxorCore.Terceros.Aplicacion.ProveedoresParaPedir proveedoresParaPedir,
+        AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedoresConsulta, AlxorCore.Facturacion.Aplicacion.IConsultaFacturas consultaFacturas, AlxorCore.Compras.Aplicacion.IRepositorioPedidos pedidosCompra,
         AlxorCore.Nucleo.Tiempo.IReloj reloj, string? criterio, CancellationToken ct)
     {
         if (contexto.GrupoId is null || contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
@@ -517,8 +517,8 @@ public static class EndpointsCatalogo
 
         var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
         var productos = await productosCaso.EjecutarAsync(contexto.GrupoId.Value, permitidas, ct).ConfigureAwait(false);
-        var proveedores = await proveedoresConsulta.ListarAsync(contexto.GrupoId.Value, ct: ct).ConfigureAwait(false);
-        var nombreProveedor = proveedores.ToDictionary(x => x.Id, x => x.Nombre);
+        var proveedores = await proveedoresParaPedir.ListarAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false);
+        var nombreProveedor = (await proveedoresConsulta.ListarAsync(contexto.GrupoId.Value, ct: ct).ConfigureAwait(false)).ToDictionary(x => x.Id, x => x.Nombre);
         var unidades = await maestroUnidades.UnidadesAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false);
 
         // Consumo medio diario por artículo = unidades vendidas en la ventana / días de la ventana.
@@ -544,7 +544,7 @@ public static class EndpointsCatalogo
             .Where(x => x.propuesta.HayQuePedir)
             .ToList();
         var ofertas = await condicionesCompra.OfertasAsync(contexto.GrupoId.Value, contexto.EmpresaId.Value,
-            faltan.Select(x => new NecesidadArticulo(x.p, x.propuesta.Cantidad)).ToList(), hoy, proveedores.ToDictionary(x => x.Id, x => x.PlazoEntregaDias), ct).ConfigureAwait(false);
+            faltan.Select(x => new NecesidadArticulo(x.p, x.propuesta.Cantidad)).ToList(), hoy, proveedores.Plazos, ct).ConfigureAwait(false);
         var reposicion = faltan
             .Select(x =>
             {

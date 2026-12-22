@@ -23,6 +23,8 @@ export function Modal({ titulo, children, onGuardar, onCerrar, textoGuardar = "G
       await onGuardar();
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar.");
+    } finally {
+      // También si termina bien: el diálogo puede seguir abierto para corregir algo.
       setGuardando(false);
     }
   }

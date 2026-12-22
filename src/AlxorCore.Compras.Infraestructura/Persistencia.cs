@@ -102,7 +102,10 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
             l.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
             l.Property(x => x.Unidad).HasColumnName("unidad").HasMaxLength(PedidoCompra.LongitudMaximaUnidad);
             l.Property(x => x.FactorUnidad).HasColumnName("factor_unidad").HasColumnType("numeric(18,6)").HasDefaultValue(1m).IsRequired();
-            l.Property(x => x.PrecioUnitario).HasColumnName("precio_unitario").HasColumnType("numeric(14,4)").IsRequired();
+            l.Property(x => x.PrecioUnitario).HasColumnName("precio_unitario").HasColumnType("numeric(18,6)").IsRequired();
+            l.Property(x => x.Descuento).HasColumnName("descuento").HasColumnType("numeric(5,2)").IsRequired();
+            l.Property(x => x.Descuento2).HasColumnName("descuento2").HasColumnType("numeric(5,2)").IsRequired();
+            l.Property(x => x.ReferenciaProveedor).HasColumnName("referencia_proveedor").HasMaxLength(PedidoCompra.LongitudMaximaReferencia);
             l.Property(x => x.CantidadRecibida).HasColumnName("cantidad_recibida").HasColumnType("numeric(14,3)").IsRequired();
             l.Property(x => x.CantidadFacturada).HasColumnName("cantidad_facturada").HasColumnType("numeric(14,3)").IsRequired();
         });
@@ -248,14 +251,14 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
         var filas = await _contexto.Pedidos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && p.ProveedorId == proveedorId)
             .SelectMany(p => p.Lineas.Where(l => l.ProductoId != null)
-                .Select(l => new { l.ProductoId, l.Descripcion, l.PrecioUnitario, l.Unidad, p.Fecha, p.CreadoEn }))
+                .Select(l => new { l.ProductoId, l.Descripcion, l.PrecioUnitario, l.Descuento, l.Descuento2, l.Unidad, p.Fecha, p.CreadoEn }))
             .ToListAsync(ct).ConfigureAwait(false);
 
         return filas.GroupBy(x => x.ProductoId!.Value)
             .Select(g =>
             {
                 var ultima = g.OrderByDescending(x => x.Fecha).ThenByDescending(x => x.CreadoEn).First();
-                return new SugerenciaArticuloCompra(g.Key, ultima.Descripcion, g.Count(), ultima.PrecioUnitario, ultima.Fecha, ultima.Unidad);
+                return new SugerenciaArticuloCompra(g.Key, ultima.Descripcion, g.Count(), Neto(ultima.PrecioUnitario, ultima.Descuento, ultima.Descuento2), ultima.Fecha, ultima.Unidad);
             })
             .OrderByDescending(s => s.Veces).ThenByDescending(s => s.UltimaFecha)
             .Take(limite).ToList();
@@ -266,18 +269,21 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
         var filas = await _contexto.Pedidos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && p.ProveedorId != null)
             .SelectMany(p => p.Lineas.Where(l => l.ProductoId == productoId)
-                .Select(l => new { p.ProveedorId, p.ProveedorTexto, l.PrecioUnitario, l.Unidad, p.Fecha, p.CreadoEn }))
+                .Select(l => new { p.ProveedorId, p.ProveedorTexto, l.PrecioUnitario, l.Descuento, l.Descuento2, l.Unidad, p.Fecha, p.CreadoEn }))
             .ToListAsync(ct).ConfigureAwait(false);
 
         return filas.GroupBy(x => x.ProveedorId!.Value)
             .Select(g =>
             {
                 var ultima = g.OrderByDescending(x => x.Fecha).ThenByDescending(x => x.CreadoEn).First();
-                return new SugerenciaProveedorCompra(g.Key, ultima.ProveedorTexto ?? string.Empty, g.Count(), ultima.PrecioUnitario, ultima.Fecha, ultima.Unidad);
+                return new SugerenciaProveedorCompra(g.Key, ultima.ProveedorTexto ?? string.Empty, g.Count(), Neto(ultima.PrecioUnitario, ultima.Descuento, ultima.Descuento2), ultima.Fecha, ultima.Unidad);
             })
             .OrderByDescending(s => s.Veces).ThenByDescending(s => s.UltimaFecha)
             .Take(limite).ToList();
     }
+
+    private static decimal Neto(decimal precio, decimal descuento, decimal descuento2) =>
+        Math.Round(precio * (1m - (descuento / 100m)) * (1m - (descuento2 / 100m)), PedidoCompra.DecimalesPrecio, MidpointRounding.AwayFromZero);
 
     public async Task<IReadOnlyDictionary<Guid, decimal>> PendienteRecibirPorProductoAsync(Guid empresaId, CancellationToken ct = default)
     {

@@ -278,7 +278,7 @@ public sealed class CarteraRemesable
         {
             var hoy = DateOnly.FromDateTime((_reloj?.AhoraUtc ?? DateTimeOffset.UtcNow).UtcDateTime);
             var vetados = await _bloqueos.VetadosAsync(
-                resultado.Where(d => d.Cliente is not null).Select(d => TerceroControlado.De(d.Cliente!)), ProcesoBloqueado.Cobros, hoy, ct).ConfigureAwait(false);
+                resultado.Where(d => d.Cliente is not null).Select(d => TerceroControlado.De(d.Cliente!)), ProcesoBloqueado.Cobros, hoy, ct: ct).ConfigureAwait(false);
             if (vetados.Count > 0)
             {
                 resultado = resultado.Select(d => d.Cliente?.SujetoId is { } s && vetados.TryGetValue(s, out var motivo) ? d with { Bloqueo = motivo } : d).ToList();

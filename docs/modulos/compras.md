@@ -27,7 +27,10 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
    **cantidad facturada** y, opcionalmente, el **artículo del catálogo** (`ProductoId`) que habilita
    la entrada automática al almacén, con la **unidad en la que se pide** (`unidad`; por defecto, la de
    compra del artículo) y las unidades base que contenía al pedirla (`factorUnidad`): el precio es el de
-   esa unidad y, al recibir, entran las unidades base que correspondan. Numeración **por empresa · ejercicio · proveedor** (serie propia
+   esa unidad y, al recibir, entran las unidades base que correspondan. El precio lleva hasta **6 decimales** (12,35 € cada mil son
+   0,01235 €) y cada línea, dos **descuentos en cascada** y la **referencia del proveedor**; lo que se factura y el coste con el
+   que entra en almacén van con los descuentos. Lo que no se indica lo pone el proveedor: ver
+   [precio de la línea](#precio-de-la-línea-y-precios-nuevos-al-recibir-a5b). Numeración **por empresa · ejercicio · proveedor** (serie propia
    por proveedor y año): el `Numero` se asigna al crear el pedido.
 3. **Albarán de recepción** (`AlbaranCompra`) — registra qué y cuánto se recibe contra el pedido;
    al crearse **actualiza** las cantidades recibidas del pedido (casación por línea). Admite
@@ -84,9 +87,36 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 - No se puede recibir **más de lo pedido** en una línea (400).
 - No se factura dos veces la misma cantidad: cada factura cubre lo recibido y aún no facturado (o el
   pedido entero si no hay recepciones). No se cancela un pedido ya facturado entero.
-- El total del pedido = Σ(cantidad × precio) por línea.
+- El total del pedido = Σ(cantidad × precio × (1 − dto1) × (1 − dto2)) por línea, redondeada cada una al céntimo.
+- Un descuento va de 0 a 100 (400 `pedido.descuento_no_valido`); con el 100, la línea es sin cargo.
 - Numeración de pedidos **sin huecos por serie** (empresa · ejercicio · proveedor), garantizada por
   índice único `ux_pedido_serie_proveedor`.
+
+## Precio de la línea y precios nuevos al recibir (A5b)
+
+**Al pedir.** Una línea con artículo toma de las [condiciones del proveedor](catalogo.md#multiproveedor) lo que no se le indique:
+la unidad en la que lo sirve, el precio del tramo que alcanza la cantidad el día del pedido, sus dos descuentos y su referencia. Si
+no tiene precio ese día (o lo tiene en una divisa sin tipo de cambio), el de compra de la ficha. Un precio escrito manda, y entonces
+los descuentos de la tarifa no se le suman. Los precios en otra divisa se pasan a euros con el cambio de la empresa.
+
+La pantalla **Nuevo pedido** pregunta esa propuesta (`GET /compras/precio`) cada vez que cambia el proveedor, el artículo, la
+cantidad, la unidad o la fecha, y no toca lo que ya se ha escrito a mano. Avisa si no se llega al mínimo del proveedor o no es uno
+de sus múltiplos, y ofrece pedir la cantidad que sí sirve.
+
+**Al recibir** (`PreciosAlRecibirPedido`), en las condiciones del proveedor:
+
+- queda anotada la **última compra** (fecha, cantidad, precio y albarán), aunque el precio no cambie;
+- si el precio del pedido no es el que tenía el proveedor **el día del pedido**, el nuevo pasa a ser el suyo desde ese día, con el
+  albarán como origen, y el anterior queda en el histórico. Si no tenía condiciones en ese artículo, se le crean;
+- no se cambia si su precio está en otra divisa (el pedido va en euros) ni si la línea fue sin cargo.
+
+La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambios-precio`) y se puede marcar que no se guarden
+(`actualizarPrecios: false`). Si no se dice, deciden los ajustes de la empresa (**Ajustes → Parámetros → Compras**):
+
+| Ajuste | Por defecto | Qué hace |
+|---|---|---|
+| `compras.precio_proveedor_al_recibir` | sí | El precio nuevo pasa a ser el del proveedor. |
+| `compras.coste_ficha_al_recibir` | no | El precio de compra de la ficha del artículo pasa a ser el de lo recibido, si es del proveedor habitual o no hay habitual. |
 
 ## API
 
@@ -106,7 +136,9 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 | `GET` | `/compras/pedidos` | `compra.leer` | Lista pedidos. |
 | `GET` | `/compras/pedidos/{id}` | `compra.leer` | Obtiene un pedido. |
 | `GET` | `/compras/pedidos/{id}/albaranes` | `compra.leer` | Albaranes del pedido. |
+| `GET` | `/compras/precio` | `compra.leer` | A cuánto se pide un artículo: `productoId` y, opcionales, `proveedorId`, `unidad`, `cantidad` y `fecha`. |
 | `POST` | `/compras/pedidos` | `compra.gestionar` | Crea un pedido (opcional `SolicitudOrigenId`). **201** |
+| `GET` | `/compras/pedidos/{id}/cambios-precio` | `compra.leer` | Precios por recibir que no son los que tenía el proveedor. |
 | `POST` | `/compras/pedidos/{id}/confirmar` | `compra.gestionar` | Confirma. |
 | `POST` | `/compras/pedidos/{id}/recibir` | `compra.gestionar` | Registra un albarán de recepción. **201** |
 | `GET` | `/compras/pedidos/{id}/propuesta-factura` | `compra.leer` | Lo que se registraría al facturar ahora, por tipo de IVA. |
@@ -117,8 +149,8 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `GET` | `/compras/necesidades-venta` | `compra.leer` | Necesidades de compra deducidas de los pedidos de venta. |
-| `POST` | `/compras/necesidades-venta/generar` | `compra.gestionar` | Genera pedidos de compra (borrador) por proveedor habitual. |
+| `GET` | `/compras/necesidades-venta` | `compra.leer` | Lo que falta por comprar, con el proveedor propuesto (`criterio=Habitual\|Precio\|Plazo`) y lo que cuesta pedírselo a los demás. |
+| `POST` | `/compras/necesidades-venta/generar` | `compra.gestionar` | Crea un pedido de compra (borrador) por proveedor. |
 
 Calcula, por artículo, `aComprar = max(0, demanda_venta − físico − pendiente_de_recibir)`, donde:
 
@@ -131,9 +163,14 @@ Calcula, por artículo, `aComprar = max(0, demanda_venta − físico − pendien
 - **pendiente_de_recibir**: lo ya pedido a proveedor y aún no recibido (pedidos de compra confirmados o
   parcialmente recibidos).
 
-`generar` agrupa las necesidades por **proveedor habitual** del artículo y crea un pedido de compra en
-borrador por proveedor (precio = precio de compra de la ficha), reutilizando `CrearPedido`. Los artículos
-**sin proveedor habitual** no se encargan: se devuelven en `sinProveedor` para que el usuario decida.
+**A quién** se propone pedir cada artículo lo dice el criterio: el proveedor **habitual** (por defecto; si no lo hay o no se le
+puede pedir, el más barato), el **más barato** o el que **antes lo sirve**. De cada proveedor se da lo que habría que pedirle, en su
+unidad y con su mínimo y sus múltiplos, y el precio de esa cantidad. No se propone a los que están de baja o bloqueados para pedidos
+de compra (`ProveedoresParaPedir`); si es el habitual, se dice por qué.
+
+`generar` admite, por artículo, otro proveedor y otra cantidad (`encargos`) y crea un pedido en borrador por proveedor con
+`CrearPedido`, que pone los precios. Un proveedor sin condiciones se puede elegir: se le pide como dice la ficha. Lo que no tiene
+proveedor vuelve en `sinProveedor`, y si el pedido de un proveedor no se puede crear, los demás sí, y su motivo vuelve en `errores`.
 Es distinto de la **reposición por stock mínimo** (`punto de pedido`), que mira `StockMinimo`: aquí el
 disparador es la demanda real de ventas.
 

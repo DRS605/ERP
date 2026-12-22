@@ -2563,3 +2563,105 @@ button.enlace {
 .pie-lista .enlace {
   font-size: 13px;
 }
+
+/* ----------------------------------------------------------- Pedidos de compra con las condiciones del proveedor (A5b) */
+.cabecera-pedido {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 4px 14px;
+}
+.cabecera-pedido .ancha {
+  grid-column: span 2;
+}
+@media (max-width: 720px) {
+  .cabecera-pedido {
+    grid-template-columns: 1fr;
+  }
+  .cabecera-pedido .ancha {
+    grid-column: auto;
+  }
+}
+.cabecera-pedido + .seccion-ficha {
+  margin-bottom: 8px;
+}
+.tabla-lineas th,
+.tabla-lineas td.num {
+  white-space: nowrap;
+}
+.tabla-lineas input.num {
+  width: 6.5em;
+}
+.tabla-lineas td select {
+  min-width: 9em;
+}
+.articulo-linea {
+  display: grid;
+  gap: 4px;
+  min-width: 15em;
+}
+/* Las notas de una línea van pegadas a ella: la raya que separa es la de debajo. */
+.tabla-lineas tbody tr:has(+ .notas-linea) td {
+  border-bottom: 0;
+}
+.tabla-lineas .notas-linea td {
+  padding-top: 0;
+  font-size: 12.5px;
+}
+.notas-linea td > span {
+  margin-right: 14px;
+}
+.notas-linea .enlace {
+  font-size: inherit;
+}
+.mal {
+  color: var(--warn);
+}
+.filtro-criterio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.filtro-criterio label {
+  margin: 0;
+}
+.filtro-criterio select {
+  width: auto;
+}
+.tabla-encargos {
+  margin-top: 0;
+}
+.tabla-encargos .col-articulo {
+  min-width: 13em;
+}
+.tabla-encargos td select {
+  max-width: 24em;
+}
+.cantidad-unidad {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tabla-lineas .cantidad-unidad input.num {
+  width: 5em;
+}
+.resumen-pedidos {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-width: 760px;
+  font-size: 13px;
+}
+.resumen-pedidos li {
+  display: grid;
+  grid-template-columns: 1fr 100px 110px;
+  gap: 2px 14px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.resumen-pedidos .importe {
+  text-align: right;
+}
+.resumen-pedidos .mal {
+  grid-column: 1 / -1;
+}

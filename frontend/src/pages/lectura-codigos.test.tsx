@@ -100,20 +100,25 @@ describe("Lectura en los documentos", () => {
     leer("8412345678905");
     await waitFor(() => expect(valor("Unidad línea 2")).toBe("botella"));
     expect(valor("Precio línea 2")).toBe("0.25");
+    // Con la respuesta del precio ya recibida (aquí, sin propuesta), viaja lo que se ve.
+    await waitFor(() => expect(get.mock.calls.some(([r]) => String(r).includes("unidad=botella"))).toBe(true));
+    await screen.findByText("Crear pedido");
     fireEvent.click(screen.getByText("Crear pedido"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/pedidos", expect.objectContaining({ lineas: [
-      { productoId: "a1", descripcion: "Agua 1,5 l", cantidad: 2, unidad: "caja", precioUnitario: 1.5 },
-      { productoId: "a1", descripcion: "Agua 1,5 l", cantidad: 1, unidad: "botella", precioUnitario: 0.25 },
+      { productoId: "a1", descripcion: "Agua 1,5 l", cantidad: 2, unidad: "caja", precioUnitario: 1.5, descuento: 0, descuento2: 0, referenciaProveedor: "" },
+      { productoId: "a1", descripcion: "Agua 1,5 l", cantidad: 1, unidad: "botella", precioUnitario: 0.25, descuento: 0, descuento2: 0, referenciaProveedor: "" },
     ] })));
   });
 
   it("aprovisionamiento enseña lo que falta en la unidad base y lo que se pide en la de compra", async () => {
-    datos["/compras/necesidades-venta"] = [{ productoId: "a1", descripcion: "Agua 1,5 l", demandaVenta: 24, fisico: 0, pendienteRecibir: 0, aComprar: 24, proveedorHabitualId: "v1", proveedorNombre: "Manantial",
-      precioCompra: 0.25, unidad: "botella", unidadCompra: "caja", factorCompra: 6, cantidadCompra: 4, precioUnidadCompra: 1.5 }];
+    datos["/compras/necesidades-venta"] = [{ productoId: "a1", descripcion: "Agua 1,5 l", demandaVenta: 24, fisico: 0, pendienteRecibir: 0, aComprar: 24, proveedorHabitualId: "v1", proveedorId: "v1", proveedorNombre: "Manantial",
+      precioCompra: 0.25, precioFicha: 0.25, unidad: "botella", unidadCompra: "caja", factorCompra: 6, cantidadCompra: 4, precioUnidadCompra: 1.5, aviso: null,
+      ofertas: [{ proveedorId: "v1", nombre: "Manantial", habitual: true, referencia: null, unidad: "caja", factor: 6, cantidad: 4, precio: 1.5, deFicha: true, plazoEntregaDias: 0 }] }];
     montar(Aprovisionamiento);
     expect(await screen.findByText("24 botellas")).toBeInTheDocument();
-    expect(screen.getByText("4 cajas")).toBeInTheDocument();
-    expect(screen.getByText(/1,50/)).toBeInTheDocument();
+    expect(valor("Cantidad a pedir de Agua 1,5 l")).toBe("4");
+    expect(screen.getByText("cajas")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /^Manantial · 4 cajas a 1,50\s€ · habitual$/ })).toBeInTheDocument();
   });
 
   it("un movimiento de stock toma el artículo, las unidades y el lote de la etiqueta", async () => {

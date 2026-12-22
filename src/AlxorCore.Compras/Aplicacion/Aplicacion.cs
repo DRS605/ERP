@@ -21,8 +21,10 @@ public sealed record SolicitudDto(Guid Id, string Estado, string? ProveedorSuger
         s.CreadoEn, s.Lineas.Select(l => new LineaSolicitudDto(l.Id, l.Descripcion, l.Cantidad)).ToList());
 }
 
+/// <param name="PrecioUnitario">Antes de los descuentos.</param>
 public sealed record LineaPedidoDto(Guid Id, Guid? ProductoId, string Descripcion, decimal Cantidad, decimal PrecioUnitario,
-    decimal Importe, decimal CantidadRecibida, decimal CantidadFacturada, decimal PendienteRecibir, string? Unidad = null, decimal FactorUnidad = 1m);
+    decimal Importe, decimal CantidadRecibida, decimal CantidadFacturada, decimal PendienteRecibir, string? Unidad = null, decimal FactorUnidad = 1m,
+    decimal Descuento = 0m, decimal Descuento2 = 0m, string? ReferenciaProveedor = null);
 
 public sealed record PedidoDto(Guid Id, string Estado, int Ejercicio, int Numero, string NumeroCompleto, Guid? ProveedorId, string ProveedorTexto, DateOnly Fecha,
     Guid? SolicitudOrigenId, decimal Total, bool RecibidoCompleto,
@@ -35,7 +37,7 @@ public sealed record PedidoDto(Guid Id, string Estado, int Ejercicio, int Numero
         p.AlmacenId, p.AlmacenNombre, p.Incoterm, p.TransportistaId, p.TransportistaNombre, p.Portes,
         p.CentroCosteId, p.Observaciones,
         p.Lineas.Select(l => new LineaPedidoDto(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.Importe,
-            l.CantidadRecibida, l.CantidadFacturada, l.PendienteRecibir, l.Unidad, l.FactorUnidad)).ToList(),
+            l.CantidadRecibida, l.CantidadFacturada, l.PendienteRecibir, l.Unidad, l.FactorUnidad, l.Descuento, l.Descuento2, l.ReferenciaProveedor)).ToList(),
         p.GastoIds,
         (p.Estado is EstadoPedido.Confirmado or EstadoPedido.Recibido) && p.PendienteDeFacturar().Count > 0);
 }
@@ -63,10 +65,10 @@ public interface IRepositorioSolicitudes
     Task<SolicitudDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default);
 }
 
-/// <summary>Un artículo que un proveedor suele suministrar (aprendido del histórico de pedidos).</summary>
+/// <summary>Un artículo que un proveedor suele suministrar (aprendido del histórico de pedidos). El último precio, con sus descuentos.</summary>
 public sealed record SugerenciaArticuloCompra(Guid ProductoId, string Descripcion, int Veces, decimal UltimoPrecio, DateOnly UltimaFecha, string? Unidad = null);
 
-/// <summary>Un proveedor al que se suele comprar un artículo (aprendido del histórico de pedidos).</summary>
+/// <summary>Un proveedor al que se suele comprar un artículo (aprendido del histórico de pedidos). El último precio, con sus descuentos.</summary>
 public sealed record SugerenciaProveedorCompra(Guid ProveedorId, string ProveedorNombre, int Veces, decimal UltimoPrecio, DateOnly UltimaFecha, string? Unidad = null);
 
 public interface IRepositorioPedidos
@@ -127,9 +129,13 @@ public sealed record CrearSolicitudComando(IReadOnlyList<LineaSolicitudComando> 
 
 /// <summary>
 /// Línea de un pedido de compra. La cantidad y el precio van en la <paramref name="Unidad"/> (una de las del artículo); sin
-/// indicarla, en la unidad de compra de su ficha.
+/// indicarla, en la que usa el proveedor para ese artículo o, si no tiene condiciones, en la unidad de compra de su ficha.
 /// </summary>
-public sealed record LineaPedidoComando(string Descripcion, decimal Cantidad, decimal PrecioUnitario, Guid? ProductoId = null, string? Unidad = null);
+/// <param name="PrecioUnitario">Antes de los descuentos. Null = el del proveedor para esa cantidad ese día, con sus descuentos, o el de la ficha.</param>
+/// <param name="Descuento">En %. Null = ninguno, salvo que el precio sea el propuesto.</param>
+/// <param name="ReferenciaProveedor">Null = la que tiene el artículo con ese proveedor; vacía, ninguna.</param>
+public sealed record LineaPedidoComando(string Descripcion, decimal Cantidad, decimal? PrecioUnitario = null, Guid? ProductoId = null, string? Unidad = null,
+    decimal? Descuento = null, decimal? Descuento2 = null, string? ReferenciaProveedor = null);
 public sealed record CrearPedidoComando(string? ProveedorTexto, IReadOnlyList<LineaPedidoComando> Lineas,
     Guid? ProveedorId = null, DateOnly? Fecha = null, Guid? SolicitudOrigenId = null,
     Guid? AlmacenId = null, string? AlmacenNombre = null,
@@ -144,11 +150,14 @@ public sealed record RecepcionLineaComando(Guid LineaPedidoId, decimal Cantidad,
 /// defecto por proveedor+almacén o solo almacén). Sin almacén en ninguno de los dos, entran en el
 /// almacén por defecto de la empresa los artículos con control de stock.
 /// </summary>
+/// <param name="ActualizarPrecios">
+/// Si los precios del pedido que no son los del proveedor pasan a serlo. Null = lo que tenga puesto la empresa en sus ajustes.
+/// </param>
 public sealed record RecibirMercanciaComando(IReadOnlyList<RecepcionLineaComando> Lineas, DateOnly? Fecha = null,
     string? Referencia = null, Guid? AlmacenId = null, string? AlmacenNombre = null,
     string? Incoterm = null, Guid? TransportistaId = null, string? TransportistaNombre = null, PortesCompra Portes = PortesCompra.NoAplica,
     string? Matricula = null, string? Conductor = null, DateOnly? FechaSalida = null, DateOnly? FechaLlegada = null,
-    Guid? CentroCosteId = null, string? Observaciones = null);
+    Guid? CentroCosteId = null, string? Observaciones = null, bool? ActualizarPrecios = null);
 
 /// <summary>
 /// Datos de la factura del proveedor que factura el pedido: su nº (va al gasto, al libro de recibidas
@@ -241,12 +250,14 @@ public sealed class CrearPedido
     private readonly AlxorCore.Catalogo.Aplicacion.MaestroUnidades? _unidades;
     private readonly AlxorCore.Nucleo.Multiempresa.IContextoEmpresa? _contexto;
     private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
+    private readonly AlxorCore.Catalogo.Aplicacion.PreciosDeCompra? _precios;
 
     public CrearPedido(IRepositorioPedidos pedidos, IRepositorioSolicitudes solicitudes, IConsultaProveedores proveedores, ControlBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad, IReloj reloj,
         IRepositorioTransportistas? transportistas = null, AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null,
         AlxorCore.Catalogo.Aplicacion.MaestroUnidades? unidades = null, AlxorCore.Nucleo.Multiempresa.IContextoEmpresa? contexto = null,
-        AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
+        AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null, AlxorCore.Catalogo.Aplicacion.PreciosDeCompra? precios = null)
     {
+        _precios = precios;
         _centros = centros;
         _pedidos = pedidos; _solicitudes = solicitudes; _proveedores = proveedores; _bloqueos = bloqueos; _resolverSerie = resolverSerie; _unidad = unidad; _reloj = reloj;
         _transportistas = transportistas;
@@ -311,13 +322,13 @@ public sealed class CrearPedido
         var lineas = new List<DatosLineaPedidoCompra>();
         foreach (var l in comando.Lineas ?? [])
         {
-            var unidad = await UnidadAsync(l, ct).ConfigureAwait(false);
-            if (unidad.EsFallo)
+            var linea = await LineaAsync(empresaId, comando.ProveedorId, l, fecha, ct).ConfigureAwait(false);
+            if (linea.EsFallo)
             {
-                return Resultado.Fallo<PedidoDto>(unidad.Error);
+                return Resultado.Fallo<PedidoDto>(linea.Error);
             }
 
-            lineas.Add(new DatosLineaPedidoCompra(l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, unidad.Valor.Unidad, unidad.Valor.Factor));
+            lineas.Add(linea.Valor);
         }
 
         var pedido = PedidoCompra.Crear(empresaId, comando.ProveedorId, proveedorTexto, fecha, numero, comando.SolicitudOrigenId, lineas, _reloj, serie);
@@ -356,36 +367,28 @@ public sealed class CrearPedido
         return Resultado.Ok(PedidoDto.Desde(pedido.Valor));
     }
 
-    // Unidad de la línea y sus unidades base, que quedan fijadas en el pedido. La indicada tiene que ser del artículo;
-    // sin indicar, la de compra de su ficha. Una línea sin artículo lleva la que se escriba.
-    private async Task<Resultado<(string? Unidad, decimal Factor)>> UnidadAsync(LineaPedidoComando linea, CancellationToken ct)
+    // Completa la línea con lo que deja sin decir: la unidad, el precio y la referencia del proveedor. Una línea sin
+    // artículo se queda como se escriba.
+    private async Task<Resultado<DatosLineaPedidoCompra>> LineaAsync(Guid empresaId, Guid? proveedorId, LineaPedidoComando l, DateOnly fecha, CancellationToken ct)
     {
-        var producto = linea.ProductoId is { } id && _productos is not null ? await _productos.ObtenerAsync(id, ct).ConfigureAwait(false) : null;
+        var producto = l.ProductoId is { } id && _productos is not null ? await _productos.ObtenerAsync(id, ct).ConfigureAwait(false) : null;
         if (producto is null)
         {
-            return Resultado.Ok<(string?, decimal)>((linea.Unidad, 1m));
+            return Resultado.Ok(new DatosLineaPedidoCompra(l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario ?? 0m, l.Unidad, 1m, l.Descuento ?? 0m, l.Descuento2 ?? 0m,
+                l.ReferenciaProveedor));
         }
 
-        if (string.IsNullOrWhiteSpace(linea.Unidad))
+        var unidad = await UnidadesDePedido.ResolverAsync(_unidades, _contexto?.GrupoId, producto, l.Unidad, ct).ConfigureAwait(false);
+        if (unidad.EsFallo)
         {
-            return Resultado.Ok<(string?, decimal)>((producto.UnidadCompra ?? producto.Unidad, producto.FactorCompra));
+            return Resultado.Fallo<DatosLineaPedidoCompra>(unidad.Error);
         }
 
-        // Tal como la escribe el artículo o de otra forma que conozca el maestro («palet» por «palé»).
-        var delMaestro = _unidades is not null && _contexto?.GrupoId is { } grupoId
-            ? AlxorCore.Catalogo.Dominio.UnidadMedida.Buscar(await _unidades.UnidadesAsync(grupoId, ct).ConfigureAwait(false), linea.Unidad)?.Codigo
-            : null;
-        var clave = AlxorCore.Catalogo.Dominio.UnidadMedida.Clave(delMaestro ?? linea.Unidad);
-        if (AlxorCore.Catalogo.Dominio.UnidadMedida.Clave(producto.Unidad) == clave)
-        {
-            return Resultado.Ok<(string?, decimal)>((producto.Unidad, 1m));
-        }
-
-        var otra = producto.Unidades?.FirstOrDefault(u => AlxorCore.Catalogo.Dominio.UnidadMedida.Clave(u.Unidad) == clave);
-        return otra is not null
-            ? Resultado.Ok<(string?, decimal)>((otra.Unidad, otra.Factor))
-            : Resultado.Fallo<(string?, decimal)>(Error.Validacion("pedido.unidad_desconocida",
-                $"«{producto.Nombre}» no se maneja en «{linea.Unidad.Trim()}»: añade esa unidad en su ficha o elige otra."));
+        var propuesta = _precios is null ? null : await _precios.ProponerAsync(empresaId, producto, proveedorId, unidad.Valor, l.Cantidad, fecha, ct).ConfigureAwait(false);
+        var enUnidad = propuesta?.Unidad ?? unidad.Valor ?? producto.UnidadCompra ?? producto.Unidad;
+        var propuesto = l.PrecioUnitario is null ? propuesta : null;
+        return Resultado.Ok(new DatosLineaPedidoCompra(l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario ?? propuesta?.Precio ?? 0m, enUnidad, producto.FactorDe(enUnidad),
+            l.Descuento ?? propuesto?.Descuento ?? 0m, l.Descuento2 ?? propuesto?.Descuento2 ?? 0m, l.ReferenciaProveedor ?? propuesta?.Referencia));
     }
 
     // El transportista del comando (por id o solo por nombre) o, si no indica ninguno, el habitual del proveedor,
@@ -572,12 +575,14 @@ public sealed class RecibirMercancia
     private readonly IConsultaProveedores _proveedores;
 
     private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
+    private readonly PreciosAlRecibirPedido? _precios;
 
     public RecibirMercancia(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad,
         EncolarSalidaCompras encolarSalida, DespacharSalidaCompras despacharSalida, ControlBloqueosTercero bloqueos, IConsultaProveedores proveedores,
         IReloj reloj, IEntradaInventarioCompras? inventario = null, IAsignacionVentas? asignacionVentas = null, ICondicionesTerceros? condiciones = null,
-        IRepositorioTransportistas? transportistas = null, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
+        IRepositorioTransportistas? transportistas = null, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null, PreciosAlRecibirPedido? precios = null)
     {
+        _precios = precios;
         _centros = centros;
         _transportistas = transportistas;
         _proveedores = proveedores;
@@ -663,7 +668,7 @@ public sealed class RecibirMercancia
         // Cada línea se redondea como lo hará la factura, para que esta regularice el mismo importe.
         var lineasContables = recepciones
             .Select(r => (Linea: pedido.Lineas.Single(l => l.Id == r.LineaPedidoId), r.Cantidad))
-            .Select(x => new LineaContabilizable(x.Linea.ProductoId, Redondeo.Dos(x.Cantidad * x.Linea.PrecioUnitario)))
+            .Select(x => new LineaContabilizable(x.Linea.ProductoId, x.Linea.ImporteDe(x.Cantidad)))
             .ToList();
         var baseAlbaran = lineasContables.Sum(l => l.Base);
         if (baseAlbaran > 0m)
@@ -700,7 +705,7 @@ public sealed class RecibirMercancia
 
                 var lote = comando.Lineas!.First(x => x.LineaPedidoId == r.LineaPedidoId).Lote;
                 if (await _inventario.RegistrarEntradaAsync(empresaId, productoId, almacenId, pedido.ProveedorId,
-                    r.Cantidad, lp.FactorUnidad, referencia, fecha, lote, lp.PrecioUnitario, ct).ConfigureAwait(false))
+                    r.Cantidad, lp.FactorUnidad, referencia, fecha, lote, lp.PrecioNeto, ct).ConfigureAwait(false))
                 {
                     recibidos.Add(productoId);
                 }
@@ -711,6 +716,12 @@ public sealed class RecibirMercancia
             {
                 await _asignacionVentas.AsignarEntradaAsync(empresaId, recibidos, ct).ConfigureAwait(false);
             }
+        }
+
+        // La última compra de cada artículo a este proveedor y, si se compró a otro precio, el nuevo.
+        if (_precios is not null)
+        {
+            await _precios.RegistrarAsync(empresaId, pedido, albaran.Valor, comando.ActualizarPrecios, ct).ConfigureAwait(false);
         }
 
         return Resultado.Ok(AlbaranDto.Desde(albaran.Valor));

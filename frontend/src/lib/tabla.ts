@@ -35,7 +35,7 @@ export function numeroDeTexto(texto: string): number | null {
   let t = texto.replace(/[\s\u00a0€%]/g, "").replace(/^\u2212/, "-").replace(/^\+/, "");
   if (!t) return null;
   if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
-  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
   if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
   return Number(t);
 }

@@ -24,7 +24,7 @@ const PERMITIDOS = new Set([
   "Automático", "Heredado", "Según reglas", "Sin límite", "Sin mínimo", "Todos",
   "Domicilio de la empresa", "Domicilio del cliente",
   // Nombre corto del campo en editores de filas o campos sin etiqueta propia
-  "Descripción", "Cantidad", "Precio", "Debe", "Haber", "Cuenta", "Concepto", "Días", "Alto", "Ancho", "Fondo",
+  "Descripción", "Cantidad", "Precio", "Descuento", "Debe", "Haber", "Cuenta", "Concepto", "Días", "Alto", "Ancho", "Fondo",
   "Categoría", "Eje", "Valor", "Nombre", "Fórmula", "Referencia", "Ref. proveedor", "Importe en divisa",
   "Tasa de origen", "Cuenta de IVA", "Cuenta de recargo", "Cuenta de gasto o ingreso", "Nombre del proveedor", "Cultivo",
 ]);

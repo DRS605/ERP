@@ -163,6 +163,18 @@ public sealed class ProveedorArticulo : RaizAgregadoGrupo<Guid>
 
     public string? Observaciones { get; private set; }
 
+    /// <summary>Día de la última mercancía que ha servido de este artículo. Null = ninguna.</summary>
+    public DateOnly? UltimaCompraFecha { get; private set; }
+
+    /// <summary>Lo que costó entonces cada unidad base, en euros y con los descuentos.</summary>
+    public decimal? UltimaCompraPrecio { get; private set; }
+
+    /// <summary>Lo que se recibió entonces, en unidades base.</summary>
+    public decimal? UltimaCompraCantidad { get; private set; }
+
+    /// <summary>Número del albarán de esa recepción.</summary>
+    public string? UltimaCompraDocumento { get; private set; }
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
@@ -319,6 +331,20 @@ public sealed class ProveedorArticulo : RaizAgregadoGrupo<Guid>
 
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok(true);
+    }
+
+    /// <summary>Anota una mercancía recibida, si no es anterior a la última. La cantidad y el precio van por unidad base.</summary>
+    public void AnotarCompra(DateOnly fecha, decimal cantidad, decimal precio, string? documento)
+    {
+        if (fecha < UltimaCompraFecha)
+        {
+            return;
+        }
+
+        UltimaCompraFecha = fecha;
+        UltimaCompraCantidad = Cantidad(cantidad);
+        UltimaCompraPrecio = Math.Round(precio, 6, MidpointRounding.AwayFromZero);
+        UltimaCompraDocumento = documento;
     }
 
     /// <summary>

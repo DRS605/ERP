@@ -1624,7 +1624,14 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   habitual, el de la ficha (desaparece «preferente», que podía contradecirlo). De paso: un proveedor sin plazo ganaba como el más
   rápido; un artículo con un proveedor de baja no se podía guardar; un diálogo se cerraba al seleccionar texto y soltar fuera.
   Migración `CondicionesDeProveedor`. Ver `docs/modulos/catalogo.md`.
-- Siguiente: A5b compras con las condiciones del proveedor · A5c informe, modificación masiva y tarifa del proveedor · A6 tarifas ·
+- **A5b Compras con las condiciones del proveedor** ✅ — la línea del pedido toma del proveedor la unidad, el precio de su tramo, dos
+  descuentos y su referencia, con precio de 6 decimales, y avisa de mínimos y múltiplos. Al recibir a otro precio, el nuevo queda como
+  el del proveedor desde el día del pedido (se puede no guardar; dos ajustes de empresa) y se anota la última compra. Aprovisionamiento
+  compara proveedores, propone al habitual, al más barato o al más rápido, y deja cambiar proveedor y cantidad antes de crear los
+  pedidos. No se propone pedir a proveedores de baja o bloqueados. De paso: un diálogo que no se podía guardar por un error se quedaba
+  con el botón desactivado; «0.125» se leía como 125. Migraciones `DescuentosEnPedidoCompra` y `UltimaCompraAProveedor`. Ver
+  `docs/modulos/compras.md`.
+- Siguiente: A5c informe, modificación masiva y tarifa del proveedor · A6 tarifas ·
   A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

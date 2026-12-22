@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
-import { cantidad, fecha } from "../lib/format";
+import { cantidad, eurPrecio, fecha } from "../lib/format";
 import { hoyIso } from "../lib/cartasPorte";
 import type { FormularioArticulo } from "../lib/articulos";
 import type { Opcion } from "../lib/tipos";
@@ -63,6 +63,7 @@ export function ProveedoresArticulo({ form, estado, proveedores, soloLectura, on
                 <th className="num">Precio hoy</th>
                 <th>Se le pide por</th>
                 <th className="num">Plazo</th>
+                <th>Última compra</th>
                 <th aria-label="Acciones" />
               </tr>
             </thead>
@@ -73,6 +74,7 @@ export function ProveedoresArticulo({ form, estado, proveedores, soloLectura, on
                 const unidad = unidadPedidoDe(form, f);
                 const minimo = minimoPedido(f);
                 const multiplo = numeroDeTexto(f.multiplo) ?? 0;
+                const ultima = estado.leida(f.proveedorId)?.ultimaCompra;
                 return (
                   <tr key={f.clave} className={f.activo ? undefined : "fila-apagada"}>
                     <td data-titulo="Proveedor">
@@ -92,6 +94,14 @@ export function ProveedoresArticulo({ form, estado, proveedores, soloLectura, on
                       </div>
                     </td>
                     <td data-titulo="Plazo" className="num">{f.plazoEntregaDias ? cantidadCon(numeroDeTexto(f.plazoEntregaDias) ?? 0, "día") : ""}</td>
+                    <td data-titulo="Última compra">
+                      {ultima && (
+                        <div>
+                          <span title={ultima.documento ?? undefined}>{fecha(ultima.fecha)}</span>
+                          <span className="dato-menor">{cantidadCon(ultima.cantidad, base)} a {eurPrecio(ultima.precio)}</span>
+                        </div>
+                      )}
+                    </td>
                     <td className="acciones-fila">
                       <button type="button" className="btn small secondary" aria-label={`${soloLectura ? "Ver" : "Editar"} las condiciones de ${nombre}`} onClick={() => setAbierta(f)}>{soloLectura ? "Ver" : "Editar"}</button>
                       {!soloLectura && <button type="button" className="btn small ghost" aria-label={`Quitar a ${nombre}`} onClick={() => estado.quitar(f.clave)}>Quitar</button>}

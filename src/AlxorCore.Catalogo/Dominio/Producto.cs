@@ -735,6 +735,22 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
         return Resultado.Ok();
     }
 
+    /// <summary>Cambia solo el precio de compra de la ficha, por unidad base. Devuelve si era otro.</summary>
+    public bool CambiarPrecioCompra(decimal precioCompra, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentOutOfRangeException.ThrowIfNegative(precioCompra);
+        var nuevo = Redondeo.Precio(precioCompra);
+        if (nuevo == PrecioCompra)
+        {
+            return false;
+        }
+
+        PrecioCompra = nuevo;
+        ActualizadoEn = reloj.AhoraUtc;
+        return true;
+    }
+
     public void Desactivar(IReloj reloj)
     {
         Activo = false;
