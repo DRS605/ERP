@@ -35,7 +35,7 @@ public sealed class ObtenerDashboard
 
     public async Task<DashboardDto> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
     {
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
 
         var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(f => EstadosVentaFactura.Cuenta(f.Estado)).ToList();
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(g => EstadosGasto.Computa(g.Estado)).ToList();

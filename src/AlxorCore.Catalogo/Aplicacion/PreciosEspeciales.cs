@@ -65,7 +65,7 @@ public sealed class PreciosEspeciales
         _reloj = reloj;
     }
 
-    private DateOnly Hoy => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy => _reloj.Hoy;
 
     public async Task<Resultado<PreciosEspecialesDto>> ObtenerAsync(Guid empresaId, DuenoPrecios dueno, CancellationToken ct = default)
     {

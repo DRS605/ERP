@@ -1,14 +1,15 @@
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Tesoreria.Aplicacion;
 using AlxorCore.Tesoreria.Dominio;
 
 namespace AlxorCore.Informes.Aplicacion;
 
-/// <summary>Una factura del cliente en el portal, con lo pendiente de cobro.</summary>
+/// <summary>Una factura del cliente en el portal, con lo pendiente de cobro y si ya ha vencido sin pagarse.</summary>
 public sealed record FacturaPortalDto(
     Guid Id, string NumeroCompleto, DateOnly FechaEmision, DateOnly FechaVencimiento,
-    decimal Total, decimal Pendiente, string Estado);
+    decimal Total, decimal Pendiente, string Estado, bool Vencida);
 
 /// <summary>
 /// Resumen del portal de un cliente: su estado de cuenta (facturas con lo pendiente y el total pendiente)
@@ -30,11 +31,13 @@ public sealed class GenerarResumenPortal
 {
     private readonly IConsultaDocumentosCliente _documentos;
     private readonly IConsultaTesoreria _tesoreria;
+    private readonly IReloj _reloj;
 
-    public GenerarResumenPortal(IConsultaDocumentosCliente documentos, IConsultaTesoreria tesoreria)
+    public GenerarResumenPortal(IConsultaDocumentosCliente documentos, IConsultaTesoreria tesoreria, IReloj reloj)
     {
         _documentos = documentos;
         _tesoreria = tesoreria;
+        _reloj = reloj;
     }
 
     public async Task<ResumenPortalDto> EjecutarAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
@@ -52,7 +55,7 @@ public sealed class GenerarResumenPortal
         {
             var cuenta = EstadosVenta.Cuenta(f.Estado);
             var pendiente = cuenta ? Redondeo.Dos(Math.Max(0m, f.Total - liquidado.GetValueOrDefault(f.Id, 0m))) : 0m;
-            return new FacturaPortalDto(f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaVencimiento, f.Total, pendiente, f.Estado);
+            return new FacturaPortalDto(f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaVencimiento, f.Total, pendiente, f.Estado, pendiente > 0m && f.FechaVencimiento < _reloj.Hoy);
         }).ToList();
 
         var totalFacturado = Redondeo.Dos(facturas.Where(f => EstadosVenta.Cuenta(f.Estado)).Sum(f => f.Total));

@@ -29,7 +29,7 @@ public sealed class MarcaVisibleTests
     [Fact]
     public void Una_copia_nueva_se_llama_core_evolution()
     {
-        NombresCopia.Nuevo(new DateTime(2026, 12, 19, 8, 5, 3, DateTimeKind.Utc))
+        NombresCopia.Nuevo(new DateTimeOffset(2026, 12, 19, 8, 5, 3, TimeSpan.FromHours(1)))
             .Should().Be("core-evolution_20261219_080503.backup");
     }
 

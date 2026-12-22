@@ -48,7 +48,7 @@ public sealed class ContabilizarAlbaranesTests : IClassFixture<FabricaApiPruebas
         (await c.PutAsJsonAsync("/contabilidad/contabilizar-albaranes", new { Contabilizar = true })).StatusCode.Should().Be(HttpStatusCode.OK);
 
         var pedido = await PedidoConfirmadoAsync(c);
-        var ejercicio = DateOnly.FromDateTime(DateTime.UtcNow).Year;
+        var ejercicio = Ayudas.Hoy.Year;
 
         // Entrega total → albarán contabilizado: Debe 4309 / Haber 705 por la base (sin IVA).
         (await c.PostAsJsonAsync($"/pedidos-venta/{pedido.Id}/entregar", new
@@ -89,7 +89,7 @@ public sealed class ContabilizarAlbaranesTests : IClassFixture<FabricaApiPruebas
         // contabilizar-albaranes se deja en false (por defecto).
 
         var pedido = await PedidoConfirmadoAsync(c);
-        var ejercicio = DateOnly.FromDateTime(DateTime.UtcNow).Year;
+        var ejercicio = Ayudas.Hoy.Year;
 
         (await c.PostAsJsonAsync($"/pedidos-venta/{pedido.Id}/entregar", new
         {

@@ -2,10 +2,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../lib/cliente";
 import { sesion } from "../lib/sesion";
-import { cantidad, fecha } from "../lib/format";
+import { cantidad, fecha, fechaHora } from "../lib/format";
 import type { Familia } from "../lib/familias";
 import {
-  AGRUPACIONES, cambiosDeLaRuta, consultaCambios, cuandoCambio, cuantosCambios, filtrosCambiosIniciales, hayFiltrosCambios, ORIGENES, SITUACIONES_CAMBIO,
+  AGRUPACIONES, cambiosDeLaRuta, consultaCambios, cuantosCambios, filtrosCambiosIniciales, hayFiltrosCambios, ORIGENES, SITUACIONES_CAMBIO,
   type AgrupacionCambios, type CambioLista, type CambiosDePrecio, type FiltrosCambios, type OrigenCambio,
 } from "../lib/cambiosPrecio";
 import { descargarListado, SIN_ASIGNAR } from "../lib/listadoTerceros";
@@ -239,7 +239,7 @@ const FICHA_DE: Partial<Record<OrigenCambio, string>> = { Tarifa: "/tarifas", Cl
 function Fila({ c, agrupacion, conArticulo, conDe, onAbrir }: { c: CambioLista; agrupacion: AgrupacionCambios; conArticulo: boolean; conDe: boolean; onAbrir: (ruta: string) => void }) {
   const { cambio } = c;
   const partida = c.de === "Cliente" || c.de === "TipoCliente" ? "Tarifa" : "Ficha";
-  const cuando = cuandoCambio(cambio.registradoEn);
+  const cuando = fechaHora(cambio.registradoEn);
   const base = FICHA_DE[c.de];
   return (
     <tr>

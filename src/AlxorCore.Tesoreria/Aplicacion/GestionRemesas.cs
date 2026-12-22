@@ -152,7 +152,7 @@ public sealed class GestionRemesas
             cobros[linea.Id] = movimiento.Valor.Id;
         }
 
-        var marcar = remesa.MarcarCobrada(comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), cobros);
+        var marcar = remesa.MarcarCobrada(comando.Fecha ?? _reloj.Hoy, cobros);
         if (marcar.EsFallo)
         {
             return Resultado.Fallo<RemesaDto>(marcar.Error);

@@ -326,7 +326,7 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
                 $"La firma no puede ser anterior a la fecha {De(expedido)} ({Fecha:dd/MM/yyyy})."));
         }
 
-        if (fecha > DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime).AddDays(1))
+        if (fecha > reloj.Hoy)
         {
             return Resultado.Fallo(Error.Validacion("gasto.firma_futura", "La fecha de la firma no puede ser posterior a hoy."));
         }

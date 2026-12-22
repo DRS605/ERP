@@ -7,7 +7,7 @@ import { PestanaContacto, PestanaPersonas, useContactoSujeto } from "../componen
 import { SeccionRegistro, useBajaTercero, Confirmacion } from "../components/BajaTercero";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { proponerAcreedor } from "../lib/acreedores";
-import { dia } from "../lib/format";
+import { fecha } from "../lib/format";
 import { DEVENGOS, type Devengo, type Periodo } from "../lib/comisiones";
 import { PestanaLiquidaciones } from "../components/LiquidacionesComisiones";
 import {
@@ -191,7 +191,7 @@ export function FichaComercial({ comercial, onCerrar, onGuardado, onCambio, pest
       {editando.codigo && <span className="mono">Comercial {editando.codigo}</span>}
       {editando.nifFiscal && <span className="mono">· {editando.nifFiscal}</span>}
       {tipoTexto && <span>· {tipoTexto}</span>}
-      {editando.activo === false && <span className="pill err">{editando.fechaBaja ? `De baja desde ${dia(editando.fechaBaja)}` : "De baja"}</span>}
+      {editando.activo === false && <span className="pill err">{editando.fechaBaja ? `De baja desde ${fecha(editando.fechaBaja)}` : "De baja"}</span>}
     </>
   ) : siguienteCodigo ? (
     <span className="mono">Código {form.codigo.trim() || siguienteCodigo}</span>

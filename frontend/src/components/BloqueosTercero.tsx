@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "../lib/cliente";
-import { dia, fecha } from "../lib/format";
+import { fecha } from "../lib/format";
 import { sesion } from "../lib/sesion";
 import type { AmbitoBloqueo, BloqueoTercero, NivelBloqueo, ProcesoBloqueado } from "../lib/tipos";
 import { Confirmacion } from "./BajaTercero";
 import { Campo } from "./Ficha";
+import { hoyIso } from "../lib/hoy";
 
 /** Desde qué lado se mira al tercero: su ficha de cliente o la de proveedor/acreedor. */
 export type RolBloqueo = "cliente" | "proveedor";
@@ -54,18 +55,11 @@ const AMBITOS: Record<RolBloqueo, AmbitoBloqueo[]> = { cliente: ["Venta", "Todo"
 
 export const afectaA = (rol: RolBloqueo, b: Pick<BloqueoTercero, "ambito">) => AMBITOS[rol].includes(b.ambito);
 
-/** Hoy en la hora local como AAAA-MM-DD, para comparar con las fechas de vigencia. */
-function hoyIso() {
-  const d = new Date();
-  const dos = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
-}
-
 /** Estado legible de un bloqueo: vigente, programado (aún no empieza), caducado o levantado. */
 export function estadoBloqueo(b: BloqueoTercero, hoy = hoyIso()): { texto: string; clase: string } {
   if (!b.activo) {
     const quien = b.levantadoPor ? ` por ${b.levantadoPor}` : "";
-    const cuando = b.levantadoEn ? ` el ${dia(b.levantadoEn)}` : "";
+    const cuando = b.levantadoEn ? ` el ${fecha(b.levantadoEn)}` : "";
     return { texto: `Levantado${quien}${cuando}`, clase: "" };
   }
   if (b.fechaInicio && b.fechaInicio.slice(0, 10) > hoy) return { texto: `Programado desde ${fecha(b.fechaInicio)}`, clase: "warn" };
@@ -319,7 +313,7 @@ export function PestanaBloqueos({ estado, rol, prefijo, articulo, onCambio }: Pr
                   <td>{b.motivo}</td>
                   <td>{vigencia(b)}</td>
                   <td>{e.clase ? <span className={`pill ${e.clase}`}>{e.texto}</span> : e.texto}</td>
-                  <td>{b.creadoPor ? `${b.creadoPor}${b.creadoEn ? ` · ${dia(b.creadoEn)}` : ""}` : dia(b.creadoEn) || "—"}</td>
+                  <td>{b.creadoPor ? `${b.creadoPor}${b.creadoEn ? ` · ${fecha(b.creadoEn)}` : ""}` : fecha(b.creadoEn) || "—"}</td>
                   <td className="acciones-fila">
                     {puede && !form && (
                       <>
@@ -377,8 +371,8 @@ export function PestanaBloqueos({ estado, rol, prefijo, articulo, onCambio }: Pr
                     <td>{NOMBRES_PROCESO[b.proceso]}</td>
                     <td>{b.motivo}</td>
                     <td>{vigencia(b)}</td>
-                    <td>{b.creadoPor ?? "—"}{b.creadoEn ? ` · ${dia(b.creadoEn)}` : ""}</td>
-                    <td>{[b.levantadoPor, dia(b.levantadoEn)].filter(Boolean).join(" · ") || "—"}</td>
+                    <td>{b.creadoPor ?? "—"}{b.creadoEn ? ` · ${fecha(b.creadoEn)}` : ""}</td>
+                    <td>{[b.levantadoPor, fecha(b.levantadoEn)].filter(Boolean).join(" · ") || "—"}</td>
                   </tr>
                 ))}
               </tbody>

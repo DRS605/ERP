@@ -1,6 +1,7 @@
 // Liquidaciones de comisiones tal como las devuelve la API (/comisiones) y la lógica de pantalla que no depende de
 // React: periodos habituales, validación del formulario de liquidar y descarga del impreso.
 import { api } from "./cliente";
+import { hoyIso, inicioDeMes, finDeMes } from "./hoy";
 
 /** Cuándo gana el comercial su comisión (enum DevengoComision de la API). */
 export type Devengo = "AlFacturar" | "AlCobrar";
@@ -102,27 +103,22 @@ export const PERIODOS: { clave: ClavePeriodo; nombre: string }[] = [
   { clave: "anio", nombre: "Este año" },
 ];
 
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
 /** El periodo que se suele liquidar: el mes o el trimestre ya cerrados, o lo que va de año. */
-export function periodo(clave: ClavePeriodo, hoy: Date = new Date()): Periodo {
-  const y = hoy.getFullYear();
-  const m = hoy.getMonth();
-  if (clave === "anio") return { desde: `${y}-01-01`, hasta: `${y}-12-31` };
-  if (clave === "mes") return { desde: iso(new Date(y, m - 1, 1)), hasta: iso(new Date(y, m, 0)) };
-  const inicioTrimestre = Math.floor(m / 3) * 3;
-  return { desde: iso(new Date(y, inicioTrimestre - 3, 1)), hasta: iso(new Date(y, inicioTrimestre, 0)) };
+export function periodo(clave: ClavePeriodo, hoy = hoyIso()): Periodo {
+  const [anio, mes] = hoy.split("-");
+  if (clave === "anio") return { desde: `${anio}-01-01`, hasta: `${anio}-12-31` };
+  if (clave === "mes") return { desde: inicioDeMes(hoy, -1), hasta: finDeMes(hoy, -1) };
+  const delTrimestre = (Number(mes) - 1) % 3;
+  return { desde: inicioDeMes(hoy, -delTrimestre - 3), hasta: finDeMes(hoy, -delTrimestre - 1) };
 }
 
 /** Qué periodo habitual es (para marcar su botón), o null si es otro. */
-export function clavePeriodo(p: Periodo, hoy: Date = new Date()): ClavePeriodo | null {
+export function clavePeriodo(p: Periodo, hoy = hoyIso()): ClavePeriodo | null {
   return PERIODOS.find((x) => {
     const q = periodo(x.clave, hoy);
     return q.desde === p.desde && q.hasta === p.hasta;
   })?.clave ?? null;
 }
-
-export const hoyIso = (hoy: Date = new Date()) => iso(hoy);
 
 export interface FormularioLiquidar {
   fecha: string;

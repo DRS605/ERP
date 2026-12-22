@@ -270,8 +270,7 @@ public sealed class RegularizarExistencias
             return Error.Conflicto("existencias.modo_simple", "La empresa lleva la contabilidad en modo Simple, sin asientos. Pásala a Completo para regularizar existencias.");
         }
 
-        // En España ya puede ser el día siguiente cuando en UTC aún no lo es.
-        if (fecha > DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime.AddHours(2)))
+        if (fecha > _reloj.Hoy)
         {
             return Error.Validacion("existencias.fecha_futura", "No se puede regularizar a una fecha que no ha llegado: aún pueden cambiar las existencias.");
         }

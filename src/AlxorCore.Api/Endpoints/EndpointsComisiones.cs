@@ -3,6 +3,7 @@ using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -67,7 +68,7 @@ public static class EndpointsComisiones
         return rutas;
     }
 
-    private static async Task<IResult> PendienteAsync(IContextoEmpresa contexto, LiquidacionesComisiones caso, CancellationToken ct,
+    private static async Task<IResult> PendienteAsync(IContextoEmpresa contexto, IReloj reloj, LiquidacionesComisiones caso, CancellationToken ct,
         Guid? comercialId = null, DateOnly? desde = null, DateOnly? hasta = null)
     {
         if (contexto.EmpresaId is null || contexto.GrupoId is null)
@@ -76,7 +77,7 @@ public static class EndpointsComisiones
         }
 
         // Por defecto, el mes anterior al de hoy (el periodo que se suele liquidar).
-        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoy = reloj.Hoy;
         var inicioMes = new DateOnly(hoy.Year, hoy.Month, 1);
         var h = hasta ?? (desde is { } d0 ? new DateOnly(d0.Year, d0.Month, 1).AddMonths(1).AddDays(-1) : inicioMes.AddDays(-1));
         var d = desde ?? new DateOnly(h.Year, h.Month, 1);

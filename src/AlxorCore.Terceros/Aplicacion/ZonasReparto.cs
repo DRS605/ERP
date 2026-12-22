@@ -95,7 +95,7 @@ public interface IRepositorioZonasReparto
 /// <summary>Reglas comunes de las zonas: la vista, la fecha de hoy y el transportista que cubre la ruta.</summary>
 internal static class ReglasZona
 {
-    public static DateOnly Hoy(IReloj reloj) => DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime);
+    public static DateOnly Hoy(IReloj reloj) => reloj.Hoy;
 
     /// <summary>
     /// El transportista de la ruta debe existir y, si se cambia, estar de alta (uno que ya tenía y está de

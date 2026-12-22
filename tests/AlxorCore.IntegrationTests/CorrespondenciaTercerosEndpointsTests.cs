@@ -165,7 +165,7 @@ public sealed partial class CorrespondenciaTercerosEndpointsTests : IClassFixtur
         var cliente = await IdAsync(await c.PostAsJsonAsync("/clientes", new { Nombre = "Consentimiento SL", NifFiscal = Ayudas.GenerarNif() }));
         var sujeto = await SujetoAsync(c, $"/clientes/{cliente}");
         var ruta = $"/sujetos/{sujeto}/contactabilidad";
-        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoy = Ayudas.Hoy;
 
         (await GetOkAsync<ContactabilidadResp>(c, ruta)).Comunicaciones.Should().Be(new ConsentimientoResp("SinIndicar", null, null));
 
@@ -286,7 +286,7 @@ public sealed partial class CorrespondenciaTercerosEndpointsTests : IClassFixtur
     {
         var e = await EscenarioAsync();
         var c = e.Cliente;
-        var fecha = DateTime.UtcNow.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+        var fecha = Ayudas.Hoy.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
 
         // 4 etiquetas × 10 copias = 40, desde la posición 10 de 24: 9 + 40 = 49 huecos → 3 hojas.
         var pdf = await c.GetAsync(new Uri("/informes/terceros/etiquetas/pdf?copias=10&posicion=10", UriKind.Relative));
@@ -338,7 +338,7 @@ public sealed partial class CorrespondenciaTercerosEndpointsTests : IClassFixtur
     public async Task El_csv_del_mailing_sirve_para_combinar_correspondencia()
     {
         var e = await EscenarioAsync();
-        var fecha = DateTime.UtcNow.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+        var fecha = Ayudas.Hoy.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
 
         var csv = await e.Cliente.GetAsync(new Uri("/informes/terceros/mailing/csv?incluirSinIndicar=true", UriKind.Relative));
         csv.StatusCode.Should().Be(HttpStatusCode.OK);

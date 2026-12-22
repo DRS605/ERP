@@ -35,7 +35,7 @@ public sealed class ServicioWebhooks : BackgroundService
 
     public ServicioWebhooks(
         IServiceScopeFactory ambitos,
-        IReloj reloj,
+        RelojSistema reloj,
         ILogger<ServicioWebhooks> log,
         Microsoft.Extensions.Options.IOptions<OpcionesWebhooks> opciones,
         CerrojoTareas cerrojo)

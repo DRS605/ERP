@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur } from "../lib/format";
+import { anioActual } from "../lib/hoy";
 import { Modal } from "../components/Modal";
 
 interface FilaMes { mes: number; objetivo: number; real: number; desviacion: number; cumplimiento: number | null; }
@@ -9,7 +10,6 @@ interface Cumplimiento { ejercicio: number; comercialId: string | null; totalObj
 interface Comercial { id: string; nombre: string; }
 
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
-const anioActual = new Date().getFullYear();
 
 function barra(pct: number | null) {
   if (pct == null) return <span className="muted">—</span>;
@@ -26,7 +26,7 @@ function barra(pct: number | null) {
 
 export function ObjetivosVenta() {
   const toast = useToast();
-  const [ejercicio, setEjercicio] = useState(String(anioActual));
+  const [ejercicio, setEjercicio] = useState(String(anioActual()));
   const [comercialId, setComercialId] = useState("");
   const [comerciales, setComerciales] = useState<Comercial[]>([]);
   const [datos, setDatos] = useState<Cumplimiento | null>(null);
@@ -35,7 +35,7 @@ export function ObjetivosVenta() {
   const [form, setForm] = useState({ mes: "1", comercialId: "", importe: "" });
 
   const cargar = useCallback(() => {
-    const q = new URLSearchParams({ ejercicio: String(Number(ejercicio) || anioActual) });
+    const q = new URLSearchParams({ ejercicio: String(Number(ejercicio) || anioActual()) });
     if (comercialId) q.set("comercialId", comercialId);
     api.get<Cumplimiento>(`/analitica/cumplimiento-ventas?${q.toString()}`).then(setDatos).catch((e: Error) => setError(e.message));
   }, [ejercicio, comercialId]);
@@ -45,7 +45,7 @@ export function ObjetivosVenta() {
   }, [cargar]);
 
   async function guardar() {
-    const r = await api.put("/analitica/objetivos", { ejercicio: Number(ejercicio) || anioActual, mes: Number(form.mes) || 1, comercialId: form.comercialId || null, importe: Number(form.importe) || 0 })
+    const r = await api.put("/analitica/objetivos", { ejercicio: Number(ejercicio) || anioActual(), mes: Number(form.mes) || 1, comercialId: form.comercialId || null, importe: Number(form.importe) || 0 })
       .catch((e: Error) => { toast(e.message, "err"); return null; });
     if (r === null) return;
     setEditar(false); setForm({ mes: "1", comercialId: "", importe: "" });

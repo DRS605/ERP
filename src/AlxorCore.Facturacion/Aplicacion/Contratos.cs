@@ -83,7 +83,7 @@ public sealed record FacturaDto(
         f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaOperacion, f.FechaVencimiento, f.ClienteId, f.ClienteNombre, f.ClienteNif,
         f.ClienteCalle, f.ClienteCodigoPostal, f.ClientePoblacion, f.ClienteProvincia, f.Pais,
         f.BaseImponible, f.CuotaIva, f.PorcentajeIrpf, f.RetencionIrpf, f.RecargoEquivalencia, f.RecargoTotal, f.Total, f.Estado.ToString(), f.TipoFactura.ToString(), f.Huella, f.HuellaAnterior,
-        f.FechaHoraGenRegistro,
+        f.GeneracionRegistro,
         f.RectificaFacturaId, f.MotivoRectificacion, f.MotivoAnulacion,
         f.Lineas.Select(l => new LineaFacturaDto(
             l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva,
@@ -94,7 +94,7 @@ public sealed record FacturaDto(
         AlmacenId: f.AlmacenId, AlmacenNombre: f.AlmacenNombre, DireccionEnvio: f.DireccionEnvio,
         Incoterm: f.Incoterm, TransportistaId: f.TransportistaId, TransportistaNombre: f.TransportistaNombre, Portes: f.Portes,
         DescuentoProntoPago: f.DescuentoProntoPago,
-        HuellaAnulacion: f.HuellaAnulacion, HuellaAnteriorAnulacion: f.HuellaAnteriorAnulacion, FechaHoraAnulacion: f.FechaHoraAnulacion,
+        HuellaAnulacion: f.HuellaAnulacion, HuellaAnteriorAnulacion: f.HuellaAnteriorAnulacion, FechaHoraAnulacion: f.GeneracionAnulacion,
         FormaPagoId: f.FormaPagoId, FormaPagoNombre: f.FormaPagoNombre,
         Vencimientos: f.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList(),
         ImporteComision: f.ImporteComision, ComisionPorLinea: f.ComisionCongelada,

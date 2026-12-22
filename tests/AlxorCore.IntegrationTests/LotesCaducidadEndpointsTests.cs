@@ -21,7 +21,7 @@ public sealed class LotesCaducidadEndpointsTests : IClassFixture<FabricaApiPrueb
     private sealed record LoteDetalleResp(Guid ProductoId, string Codigo, DateOnly? Caducidad, string? Origen, DateOnly FechaAlta);
     private sealed record TrazaResp(string Lote, LoteDetalleResp? Detalle);
 
-    private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Hoy => Ayudas.Hoy;
 
     [Fact]
     public async Task Entrada_con_caducidad_aparece_en_caducidades_y_en_trazabilidad()

@@ -120,7 +120,7 @@ public sealed class RegistrarCobro
             return Resultado.Fallo<SaldoDto>(Error.Conflicto("movimiento.sobrepago", "El importe supera el pendiente del documento."));
         }
 
-        var fechaMovimiento = fecha ?? DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime);
+        var fechaMovimiento = fecha ?? reloj.Hoy;
         var movimiento = Movimiento.Crear(empresaId, tipo, documentoId, sentido, importeRedondeado, fechaMovimiento, metodo, reloj);
         if (movimiento.EsFallo)
         {

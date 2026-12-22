@@ -43,9 +43,6 @@ export interface DestinosConsumo { centros: { id: string; nombre: string }[]; pr
 /** A qué coste sale una cantidad y, si el artículo tiene centro de coste por defecto, cuál. */
 export interface CosteSalida { metodo: string; cantidad: number; costeUnitario: number; importe: number; centroCosteId?: string | null }
 
-export const hoy = () => new Date().toISOString().slice(0, 10);
-export const inicioDeMes = () => `${hoy().slice(0, 8)}01`;
-
 /** Una existencia para elegirla: «General · A-01 · lote L-22: 40 kg». */
 export const describirExistencia = (e: Existencia, unidad?: string | null) =>
   `${[e.almacenNombre, e.ubicacionCodigo, e.lote && `lote ${e.lote}`].filter(Boolean).join(" · ")}: ${cantidadCon(e.cantidad, unidad)}`;

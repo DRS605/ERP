@@ -16,7 +16,7 @@ public sealed class FefoCaducadosYRecuentoTests : IClassFixture<FabricaApiPrueba
 
     public FefoCaducadosYRecuentoTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
 
-    private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Hoy => Ayudas.Hoy;
 
     private sealed record IdResp(Guid Id);
     private sealed record ExistenciaResp(Guid AlmacenId, Guid ProductoId, decimal Cantidad, string? Lote);

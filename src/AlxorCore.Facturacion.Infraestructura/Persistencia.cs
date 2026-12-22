@@ -135,10 +135,14 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.TipoOperacion).HasColumnName("tipo_operacion").HasMaxLength(20);
         builder.Property(f => f.EstadoEnvioAeat).HasColumnName("estado_envio_aeat").HasMaxLength(20);
         builder.Property(f => f.FechaHoraGenRegistro).HasColumnName("fecha_hora_gen_registro");
+        builder.Property(f => f.HusoGenRegistro).HasColumnName("huso_gen_registro").HasDefaultValue(0).IsRequired();
+        builder.Ignore(f => f.GeneracionRegistro);
         builder.Property(f => f.MotivoAnulacion).HasColumnName("motivo_anulacion").HasMaxLength(300);
         builder.Property(f => f.HuellaAnulacion).HasColumnName("huella_anulacion").HasMaxLength(128);
         builder.Property(f => f.HuellaAnteriorAnulacion).HasColumnName("huella_anterior_anulacion").HasMaxLength(128);
         builder.Property(f => f.FechaHoraAnulacion).HasColumnName("fecha_hora_anulacion");
+        builder.Property(f => f.HusoAnulacion).HasColumnName("huso_anulacion").HasDefaultValue(0).IsRequired();
+        builder.Ignore(f => f.GeneracionAnulacion);
 
         builder.Ignore(f => f.EventosDominio);
         builder.Ignore(f => f.ImporteComision);

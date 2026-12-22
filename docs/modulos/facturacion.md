@@ -82,6 +82,9 @@ Orden HAC/1177/2024):
   AEAT: `IDEmisorFactura`, `NumSerieFactura`, `FechaExpedicionFactura`, `TipoFactura` (F1 ordinaria /
   F2 simplificada / R1 rectificativa), `CuotaTotal`, `ImporteTotal`, `Huella` (la anterior) y
   `FechaHoraHusoGenRegistro`. El cálculo vive en `AlxorCore.Facturacion.Dominio.Verifactu`.
+- **Hora y huso**: el registro declara la hora de la empresa con su huso (`2026-07-23T00:30:00+02:00`), la misma en la huella y en el
+  XML. El instante se guarda en UTC y el huso aparte (`huso_gen_registro` y `huso_anulacion`, en minutos), así que la huella se puede volver
+  a calcular siempre. Los registros anteriores a esta columna se declararon en UTC (huso 0) y siguen siendo válidos.
 - **Encadenamiento**: cada registro incluye la **huella del registro anterior** de la empresa
   (`huella_anterior`), formando una cadena inalterable con las altas **y** las anulaciones. El último
   registro es el **extremo** de la cadena (el que ningún otro sigue), no el más reciente por reloj.

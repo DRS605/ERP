@@ -178,7 +178,7 @@ public static class EndpointsOrganizacion
             return ResultadosHttp.AProblema(Error.Validacion("forma_pago.simulacion_sin_forma", "Faltan los datos de la forma de pago."));
         }
 
-        var fecha = peticion.Fecha ?? DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime);
+        var fecha = peticion.Fecha ?? reloj.Hoy;
         var r = SimuladorFormaPago.Simular(peticion.Forma, peticion.Importe, fecha);
         return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
     }
@@ -361,14 +361,16 @@ public static class EndpointsOrganizacion
         return (await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false)).AOk();
     }
 
-    private static async Task<IResult> PlantillaAsync(PlantillaDocumentoComando comando, IContextoEmpresa contexto, ActualizarPlantillaDocumento caso, CancellationToken ct)
+    private static async Task<IResult> PlantillaAsync(PlantillaDocumentoComando comando, IContextoEmpresa contexto, ActualizarPlantillaDocumento caso, ZonasEmpresa zonas, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false)).AOk();
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
+        zonas.Olvidar(contexto.EmpresaId.Value); // el domicilio decide la zona horaria
+        return resultado.AOk();
     }
 
     private static async Task<IResult> ListarSeriesAsync(IContextoEmpresa contexto, ListarSeries caso, CancellationToken ct)

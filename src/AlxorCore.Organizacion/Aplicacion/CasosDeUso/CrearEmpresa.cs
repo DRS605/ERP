@@ -117,6 +117,7 @@ public sealed class CrearEmpresa
         // La base de datos solo deja escribir en la empresa activa: a partir de aquí es la nueva.
         _contexto.Fijar(empresa.Valor.Id);
         _contexto.FijarGrupo(grupoId);
+        _contexto.FijarZona(ZonaHoraria.De(direccion.Pais, direccion.CodigoPostal));
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
 
         return Resultado.Ok(EmpresaDto.Desde(empresa.Valor));

@@ -329,7 +329,7 @@ public sealed class FormasPagoCompletasTests : IClassFixture<FabricaApiPruebas>
         (await FacturaAsync(cli, cliente, tarjeta.Id, 100m)).StatusCode.Should().Be(HttpStatusCode.Created);
         (await FacturaAsync(cli, cliente, efectivo.Id, 200m)).StatusCode.Should().Be(HttpStatusCode.Created);
 
-        var hoy = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        var hoy = Ayudas.Hoy.ToString("yyyy-MM-dd");
         var cierre = (await cli.GetFromJsonAsync<CierreDto>($"/informes/cierre-caja?dia={hoy}"))!;
         cierre.TotalCobrado.Should().Be(363m);
         cierre.CobrosPorMetodo.Should().Contain(m => m.Metodo == "Tarjeta" && m.Importe == 121m)

@@ -1,4 +1,5 @@
 using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
@@ -27,6 +28,13 @@ internal sealed class RepositorioEmpresas : IRepositorioEmpresas, IConsultaEmpre
 
     public Task<Guid?> ObtenerGrupoIdAsync(Guid empresaId, CancellationToken ct = default) =>
         _contexto.Empresas.Where(e => e.Id == empresaId).Select(e => (Guid?)e.GrupoId).SingleOrDefaultAsync(ct);
+
+    public async Task<ZonaHoraria> ObtenerZonaAsync(Guid empresaId, CancellationToken ct = default)
+    {
+        var domicilio = await _contexto.Empresas.Where(e => e.Id == empresaId)
+            .Select(e => new { e.Direccion.Pais, e.Direccion.CodigoPostal }).SingleOrDefaultAsync(ct).ConfigureAwait(false);
+        return ZonaHoraria.De(domicilio?.Pais, domicilio?.CodigoPostal);
+    }
 
     public void Agregar(Empresa empresa) => _contexto.Empresas.Add(empresa);
 

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
-import { hoy, sumarLeido, type Almacen, type ArticuloStock } from "../lib/movimientosStock";
+import { sumarLeido, type Almacen, type ArticuloStock } from "../lib/movimientosStock";
 import { Campo } from "./Ficha";
 import { LectorCodigos } from "./LectorCodigos";
 import { Modal } from "./Modal";
+import { hoyIso } from "../lib/hoy";
 
 export type TipoMovimiento = "entrada" | "salida" | "ajuste" | "traspaso";
 export const MOVIMIENTOS: Record<TipoMovimiento, { titulo: string; hecho: string }> = {
@@ -28,7 +29,7 @@ interface Props {
 export function MovimientoAlmacen({ tipo, almacenId, almacenes, articulos, onRegistrado, onCerrar }: Props) {
   const otros = almacenes.filter((a) => a.id !== almacenId);
   const [form, setForm] = useState({
-    productoId: articulos[0]?.id ?? "", cantidad: "", fecha: hoy(), ubicacionId: "", lote: "", caducidad: "", coste: "", motivo: "", referencia: "",
+    productoId: articulos[0]?.id ?? "", cantidad: "", fecha: hoyIso(), ubicacionId: "", lote: "", caducidad: "", coste: "", motivo: "", referencia: "",
     destinoId: otros[0]?.id ?? "", ubicacionDestinoId: "",
   });
   const [ubicaciones, setUbicaciones] = useState<Ubicacion[]>([]);

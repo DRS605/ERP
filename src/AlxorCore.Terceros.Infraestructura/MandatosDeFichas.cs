@@ -39,7 +39,7 @@ public static class MandatosDeFichas
                    ORDER BY cb.creado_en LIMIT 1),
                  CASE WHEN p.n = 1 THEN p.referencia ELSE left(p.referencia, 30) || '-' || p.n END,
                  'Core', 'Recurrente',
-                 CASE WHEN p.mandato_fecha <= current_date THEN p.mandato_fecha END,
+                 CASE WHEN p.mandato_fecha <= (now() AT TIME ZONE 'Europe/Madrid')::date THEN p.mandato_fecha END,
                  'Traído de la ficha del cliente.', now(), now()
             FROM por_empresa p;
         """;

@@ -96,7 +96,7 @@ public sealed class Instalacion : RaizAgregado<Guid>
             return Resultado.Fallo<Instalacion>(error);
         }
 
-        var hoy = DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime);
+        var hoy = reloj.Hoy;
         var instalacion = new Instalacion(Guid.NewGuid(), nombre!, Recortar(contacto, LongitudMaximaTexto),
             Recortar(email, LongitudMaximaTexto), Recortar(telefono, 40), Recortar(poblacion, LongitudMaximaTexto),
             plan, estado, cuotaMensual, hoy, proximoCobro, GenerarClave(), Recortar(notas, LongitudMaximaNotas), reloj.AhoraUtc);

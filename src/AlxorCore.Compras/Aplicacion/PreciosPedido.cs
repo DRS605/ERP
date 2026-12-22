@@ -62,7 +62,7 @@ public sealed class ConsultarPrecioCompra
         return suya.EsFallo
             ? Resultado.Fallo<PropuestaCompraDto>(suya.Error)
             : Resultado.Ok(await _precios.ProponerAsync(empresaId, articulo, proveedorId, suya.Valor, cantidad ?? 0m,
-                fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), ct).ConfigureAwait(false));
+                fecha ?? _reloj.Hoy, ct).ConfigureAwait(false));
     }
 }
 

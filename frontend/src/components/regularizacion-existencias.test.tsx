@@ -47,8 +47,8 @@ describe("Regularización de existencias", () => {
   });
 
   it("propone el fin del mes anterior", () => {
-    expect(finDeMesAnterior(new Date(2026, 11, 21))).toBe("2026-11-30");
-    expect(finDeMesAnterior(new Date(2027, 0, 5))).toBe("2026-12-31");
+    expect(finDeMesAnterior("2026-12-21")).toBe("2026-11-30");
+    expect(finDeMesAnterior("2027-01-05")).toBe("2026-12-31");
   });
 
   it("compara cada cuenta con los libros y enseña sus artículos", async () => {

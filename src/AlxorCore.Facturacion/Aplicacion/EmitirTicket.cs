@@ -155,7 +155,7 @@ public sealed class EmitirTicket
             return Resultado.Fallo<FacturaDto>(articulo);
         }
 
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var fecha = comando.FechaEmision ?? hoy;
         var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, comando.Lineas, _lineasDeVenta.Venta(comando.ClienteId, fecha, aMano: true),
             recargoEquivalencia: recargoEquivalencia, preciosConIvaIncluido: true, ct: ct).ConfigureAwait(false);

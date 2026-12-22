@@ -25,7 +25,7 @@ public sealed class TicketsEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task Emite_un_ticket_sin_cliente_en_la_serie_T()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var anio = DateTime.UtcNow.Year;
+        var anio = Ayudas.Hoy.Year;
 
         var resp = await cliente.PostAsJsonAsync("/tickets", Ticket(
             new[] { new { Cantidad = 2m, Descripcion = "Café", PrecioUnitario = 1.50m, CodigoIva = "IVA10" } }));

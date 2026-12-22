@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
-import { hoyIso } from "../lib/cartasPorte";
 import { fecha } from "../lib/format";
 import { articulos, cuantosPrecios, MODOS, porUnidad, REDONDEOS, type CambioDePrecios, type ModoCambio, type PrecioConDescuentos, type PreciosModificados } from "../lib/preciosCompra";
 import { textoDescuento } from "../lib/pedidosCompra";
@@ -8,6 +7,7 @@ import { enDivisa } from "../lib/proveedoresArticulo";
 import { numeroDeTexto } from "../lib/tabla";
 import { cantidadCon } from "../lib/unidades";
 import { Modal } from "./Modal";
+import { hoyIso } from "../lib/hoy";
 
 interface Props {
   /** Los precios elegidos en la lista. */

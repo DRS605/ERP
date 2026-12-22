@@ -45,6 +45,8 @@ En producción se sirve el build ya compilado; basta con `dotnet run` en la API.
   incluido el tema oscuro. Sin frases dentro de los campos (ver `docs/decision-frontend.md`, punto 7).
 - **Formato** (`src/lib/format.ts`): euros y fechas en español, deterministas (sin depender de los
   datos de ICU del entorno).
+- **Día de hoy** (`src/lib/hoy.ts`): el de la empresa, que llega en `zona` con la sesión. Ninguna pantalla lo saca de `new Date()`
+  (lo vigila `politicaFechas.test.ts`, también en la interfaz clásica y el portal). Ver `docs/modulos/organizacion.md`.
 
 ## Marco y navegación (estilo B, UI-1b)
 

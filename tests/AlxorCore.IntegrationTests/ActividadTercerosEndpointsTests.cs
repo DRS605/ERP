@@ -48,7 +48,7 @@ public sealed class ActividadTercerosEndpointsTests : IClassFixture<FabricaApiPr
     public async Task Ventas_del_ejercicio_por_cliente_con_lo_pendiente_y_las_ultimas_facturas()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoy = Ayudas.Hoy;
         var grande = await CrearAsync(c, "/clientes", new { Nombre = "Grande SL", NifFiscal = Ayudas.GenerarNif() });
         var pequeno = await CrearAsync(c, "/clientes", new { Nombre = "Pequeño SL", NifFiscal = Ayudas.GenerarNif() });
         var primera = await FacturaAsync(c, grande, 100m);
@@ -85,7 +85,7 @@ public sealed class ActividadTercerosEndpointsTests : IClassFixture<FabricaApiPr
     public async Task Compras_del_ejercicio_por_proveedor_frente_al_anterior_con_lo_pendiente_de_pago()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoy = Ayudas.Hoy;
         var proveedor = await CrearAsync(c, "/proveedores", new { Nombre = "Abonos del Turia SL", NifFiscal = Ayudas.GenerarNif() });
         var anterior = await CrearAsync(c, "/gastos", new
         {

@@ -72,7 +72,7 @@ public sealed class ProveedoresDeArticulo
         _reloj = reloj;
     }
 
-    private DateOnly Hoy => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy => _reloj.Hoy;
 
     public async Task<Resultado<IReadOnlyList<ProveedorArticuloDto>>> ListarAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
     {

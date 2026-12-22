@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
+import { hoyIso } from "../lib/hoy";
 
 interface AreaImportada { aplicados: number; omitidos: number; }
 interface Resumen { modulos: AreaImportada; roles: AreaImportada; campos: AreaImportada; centros: AreaImportada; }
@@ -19,7 +20,7 @@ export function Implantacion() {
       const blob = new Blob([JSON.stringify(plantilla, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url; a.download = `implantacion-${new Date().toISOString().slice(0, 10)}.json`;
+      a.href = url; a.download = `implantacion-${hoyIso()}.json`;
       document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
       toast("Plantilla exportada.", "ok");
     } catch (e) {

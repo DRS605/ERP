@@ -7,6 +7,7 @@ using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Seguridad;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
 using AlxorCore.Organizacion.Dominio;
 using AlxorCore.Terceros.Dominio;
@@ -288,7 +289,7 @@ public static class EndpointsInformes
     }
 
     private static async Task<IResult> SiiAsync(
-        IContextoEmpresa contexto, GenerarSii caso, CancellationToken ct,
+        IContextoEmpresa contexto, IReloj reloj, GenerarSii caso, CancellationToken ct,
         TipoLibroSii tipo = TipoLibroSii.Emitidas, int? ejercicio = null, int periodo = 1)
     {
         if (contexto.EmpresaId is null)
@@ -296,7 +297,7 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var anio = ejercicio ?? DateTime.UtcNow.Year;
+        var anio = ejercicio ?? reloj.Hoy.Year;
         var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, tipo, anio, periodo, ct).ConfigureAwait(false);
         if (resultado.EsFallo)
         {
@@ -318,7 +319,7 @@ public static class EndpointsInformes
     }
 
     private static async Task<IResult> LibroIvaAsync(
-        IContextoEmpresa contexto, GenerarLibroIva caso, CancellationToken ct,
+        IContextoEmpresa contexto, IReloj reloj, GenerarLibroIva caso, CancellationToken ct,
         TipoLibroIva tipo = TipoLibroIva.Repercutido, DateOnly? desde = null, DateOnly? hasta = null, string? impuesto = null)
     {
         if (contexto.EmpresaId is null)
@@ -326,12 +327,12 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, tipo, d, h, Impuesto.EsIgic(impuesto), ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> LibroIvaCsvAsync(
-        IContextoEmpresa contexto, GenerarLibroIva caso, CancellationToken ct,
+        IContextoEmpresa contexto, IReloj reloj, GenerarLibroIva caso, CancellationToken ct,
         TipoLibroIva tipo = TipoLibroIva.Repercutido, DateOnly? desde = null, DateOnly? hasta = null, string? impuesto = null)
     {
         if (contexto.EmpresaId is null)
@@ -339,7 +340,7 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         var libro = await caso.EjecutarAsync(contexto.EmpresaId.Value, tipo, d, h, Impuesto.EsIgic(impuesto), ct).ConfigureAwait(false);
         var csv = ExportadorLibroIvaCsv.Generar(libro);
         var bytes = Encoding.UTF8.GetBytes(csv);
@@ -347,7 +348,7 @@ public static class EndpointsInformes
     }
 
     private static async Task<IResult> ResumenTrimestralAsync(
-        IContextoEmpresa contexto, GenerarResumenesFiscales caso, CancellationToken ct,
+        IContextoEmpresa contexto, IReloj reloj, GenerarResumenesFiscales caso, CancellationToken ct,
         int? anio = null, int trimestre = 1)
     {
         if (contexto.EmpresaId is null)
@@ -360,19 +361,19 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
         }
 
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> DeclaracionAnualAsync(
-        IContextoEmpresa contexto, GenerarDeclaracionAnual caso, CancellationToken ct, int? anio = null)
+        IContextoEmpresa contexto, IReloj reloj, GenerarDeclaracionAnual caso, CancellationToken ct, int? anio = null)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, ct).ConfigureAwait(false));
     }
 
@@ -380,7 +381,7 @@ public static class EndpointsInformes
         => Results.File(Encoding.UTF8.GetBytes(csv), "text/csv", nombre);
 
     private static async Task<IResult> Modelo303CsvAsync(
-        IContextoEmpresa contexto, GenerarResumenesFiscales caso, CancellationToken ct, int? anio = null, int trimestre = 1)
+        IContextoEmpresa contexto, IReloj reloj, GenerarResumenesFiscales caso, CancellationToken ct, int? anio = null, int trimestre = 1)
     {
         if (contexto.EmpresaId is null)
         {
@@ -392,20 +393,20 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
         }
 
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false);
         return CsvFile(ExportadorModelosCsv.Modelo303(r.Modelo303), $"modelo-303-{ejercicio}-{trimestre}T.csv");
     }
 
     private static async Task<IResult> IgicCsvAsync(
-        IContextoEmpresa contexto, GenerarResumenesFiscales trimestral, GenerarDeclaracionAnual anual, CancellationToken ct, int? anio = null, int? trimestre = null)
+        IContextoEmpresa contexto, IReloj reloj, GenerarResumenesFiscales trimestral, GenerarDeclaracionAnual anual, CancellationToken ct, int? anio = null, int? trimestre = null)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         switch (trimestre)
         {
             case null:
@@ -420,20 +421,20 @@ public static class EndpointsInformes
     }
 
     private static async Task<IResult> Modelo390CsvAsync(
-        IContextoEmpresa contexto, GenerarDeclaracionAnual caso, CancellationToken ct, int? anio = null)
+        IContextoEmpresa contexto, IReloj reloj, GenerarDeclaracionAnual caso, CancellationToken ct, int? anio = null)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, ct).ConfigureAwait(false);
         return CsvFile(ExportadorModelosCsv.Modelo390(r.Modelo390), $"modelo-390-{ejercicio}.csv");
     }
 
     private static async Task<IResult> Modelo111CsvAsync(
-        IContextoEmpresa contexto, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null, int trimestre = 1)
+        IContextoEmpresa contexto, IReloj reloj, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null, int trimestre = 1)
     {
         if (contexto.EmpresaId is null)
         {
@@ -445,13 +446,13 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
         }
 
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         var m = await caso.Modelo111Async(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false);
         return CsvFile(ExportadorModelosCsv.Modelo111(m), $"modelo-111-{ejercicio}-{trimestre}T.csv");
     }
 
     private static async Task<IResult> Modelo349Async(
-        IContextoEmpresa contexto, GenerarModelo349 caso, CancellationToken ct, int? anio = null, int trimestre = 1)
+        IContextoEmpresa contexto, IReloj reloj, GenerarModelo349 caso, CancellationToken ct, int? anio = null, int trimestre = 1)
     {
         if (contexto.EmpresaId is null)
         {
@@ -463,12 +464,12 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
         }
 
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> Modelo349FicheroAsync(
-        IContextoEmpresa contexto, GenerarModelo349 caso, CancellationToken ct, int? anio = null, int trimestre = 1,
+        IContextoEmpresa contexto, IReloj reloj, GenerarModelo349 caso, CancellationToken ct, int? anio = null, int trimestre = 1,
         string? justificante = null, string? sustituye = null, string? contacto = null)
     {
         if (contexto.EmpresaId is null)
@@ -481,7 +482,7 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
         }
 
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         var presentacion = PresentacionAeat.Crear(FicheroModelo349.Modelo, ejercicio, trimestre, justificante, sustituye, contacto);
         if (presentacion.EsFallo)
         {
@@ -498,7 +499,7 @@ public static class EndpointsInformes
     }
 
     private static async Task<IResult> Modelo347FicheroAsync(
-        IContextoEmpresa contexto, GenerarDeclaracionAnual caso, CancellationToken ct, int? anio = null,
+        IContextoEmpresa contexto, IReloj reloj, GenerarDeclaracionAnual caso, CancellationToken ct, int? anio = null,
         string? justificante = null, string? sustituye = null, string? contacto = null)
     {
         if (contexto.EmpresaId is null)
@@ -506,7 +507,7 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         var presentacion = PresentacionAeat.Crear(FicheroModelo347.Modelo, ejercicio, 0, justificante, sustituye, contacto);
         if (presentacion.EsFallo)
         {
@@ -523,7 +524,7 @@ public static class EndpointsInformes
     }
 
     private static async Task<IResult> Modelo115Async(
-        IContextoEmpresa contexto, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null, int trimestre = 1)
+        IContextoEmpresa contexto, IReloj reloj, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null, int trimestre = 1)
     {
         if (contexto.EmpresaId is null)
         {
@@ -535,12 +536,12 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
         }
 
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         return Results.Ok(await caso.Modelo115Async(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> Modelo115CsvAsync(
-        IContextoEmpresa contexto, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null, int trimestre = 1)
+        IContextoEmpresa contexto, IReloj reloj, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null, int trimestre = 1)
     {
         if (contexto.EmpresaId is null)
         {
@@ -552,13 +553,13 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
         }
 
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         var m = await caso.Modelo115Async(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false);
         return CsvFile(ExportadorModelosCsv.Modelo115(m), $"modelo-115-{ejercicio}-{trimestre}T.csv");
     }
 
     private static async Task<IResult> Modelo111Async(
-        IContextoEmpresa contexto, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null, int trimestre = 1)
+        IContextoEmpresa contexto, IReloj reloj, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null, int trimestre = 1)
     {
         if (contexto.EmpresaId is null)
         {
@@ -570,24 +571,24 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("trimestre.invalido", "El trimestre debe estar entre 1 y 4."));
         }
 
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         return Results.Ok(await caso.Modelo111Async(contexto.EmpresaId.Value, ejercicio, trimestre, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> Modelo190Async(
-        IContextoEmpresa contexto, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null)
+        IContextoEmpresa contexto, IReloj reloj, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         return Results.Ok(await caso.Modelo190Async(contexto.EmpresaId.Value, ejercicio, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> Modelo190FicheroAsync(
-        IContextoEmpresa contexto, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null,
+        IContextoEmpresa contexto, IReloj reloj, GenerarRetencionesIrpf caso, CancellationToken ct, int? anio = null,
         string? justificante = null, string? sustituye = null, string? contacto = null)
     {
         if (contexto.EmpresaId is null)
@@ -595,7 +596,7 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         var presentacion = PresentacionAeat.Crear(FicheroModelo190.Modelo, ejercicio, 0, justificante, sustituye, contacto);
         if (presentacion.EsFallo)
         {
@@ -612,7 +613,7 @@ public static class EndpointsInformes
     }
 
     private static async Task<IResult> BeneficioAsync(
-        IContextoEmpresa contexto, GenerarBeneficio caso, CancellationToken ct,
+        IContextoEmpresa contexto, IReloj reloj, GenerarBeneficio caso, CancellationToken ct,
         DateOnly? desde = null, DateOnly? hasta = null)
     {
         if (contexto.EmpresaId is null)
@@ -620,101 +621,101 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> CierreCajaAsync(
-        IContextoEmpresa contexto, GenerarCierreCaja caso, CancellationToken ct, DateOnly? dia = null)
+        IContextoEmpresa contexto, IReloj reloj, GenerarCierreCaja caso, CancellationToken ct, DateOnly? dia = null)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var d = dia ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var d = dia ?? reloj.Hoy;
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> VentasClienteAsync(IContextoEmpresa contexto, GenerarVentasPorCliente caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
+    private static async Task<IResult> VentasClienteAsync(IContextoEmpresa contexto, IReloj reloj, GenerarVentasPorCliente caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> VentasArticuloAsync(IContextoEmpresa contexto, GenerarVentasPorArticulo caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
+    private static async Task<IResult> VentasArticuloAsync(IContextoEmpresa contexto, IReloj reloj, GenerarVentasPorArticulo caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> MargenClienteAsync(IContextoEmpresa contexto, GenerarMargenPorCliente caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
+    private static async Task<IResult> MargenClienteAsync(IContextoEmpresa contexto, IReloj reloj, GenerarMargenPorCliente caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> MargenComercialAsync(IContextoEmpresa contexto, GenerarMargenPorComercial caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
+    private static async Task<IResult> MargenComercialAsync(IContextoEmpresa contexto, IReloj reloj, GenerarMargenPorComercial caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> CuadroMandoComercialAsync(IContextoEmpresa contexto, GenerarCuadroMandoComercial caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
+    private static async Task<IResult> CuadroMandoComercialAsync(IContextoEmpresa contexto, IReloj reloj, GenerarCuadroMandoComercial caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> ComprasProveedorAsync(IContextoEmpresa contexto, GenerarComprasPorProveedor caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
+    private static async Task<IResult> ComprasProveedorAsync(IContextoEmpresa contexto, IReloj reloj, GenerarComprasPorProveedor caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> RotacionStockAsync(IContextoEmpresa contexto, GenerarRotacionStock caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
+    private static async Task<IResult> RotacionStockAsync(IContextoEmpresa contexto, IReloj reloj, GenerarRotacionStock caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> ComparativaInteranualAsync(IContextoEmpresa contexto, GenerarComparativaInteranual caso, CancellationToken ct, int? anio = null)
+    private static async Task<IResult> ComparativaInteranualAsync(IContextoEmpresa contexto, IReloj reloj, GenerarComparativaInteranual caso, CancellationToken ct, int? anio = null)
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> ComparativaMensualAsync(IContextoEmpresa contexto, GenerarComparativaMensual caso, CancellationToken ct, int? anio = null)
+    private static async Task<IResult> ComparativaMensualAsync(IContextoEmpresa contexto, IReloj reloj, GenerarComparativaMensual caso, CancellationToken ct, int? anio = null)
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        var ejercicio = anio ?? DateTime.UtcNow.Year;
+        var ejercicio = anio ?? reloj.Hoy.Year;
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ejercicio, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> PorActividadAsync(IContextoEmpresa contexto, GenerarInformePorActividad caso, DateOnly? desde, DateOnly? hasta, CancellationToken ct)
+    private static async Task<IResult> PorActividadAsync(IContextoEmpresa contexto, IReloj reloj, GenerarInformePorActividad caso, DateOnly? desde, DateOnly? hasta, CancellationToken ct)
     {
         if (contexto.EmpresaId is null || contexto.GrupoId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, contexto.GrupoId.Value, d, h, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> ExtractoTerceroAsync(IContextoEmpresa contexto, GenerarExtractoTercero caso, string tipo, Guid terceroId, DateOnly? desde, DateOnly? hasta, CancellationToken ct)
+    private static async Task<IResult> ExtractoTerceroAsync(IContextoEmpresa contexto, IReloj reloj, GenerarExtractoTercero caso, string tipo, Guid terceroId, DateOnly? desde, DateOnly? hasta, CancellationToken ct)
     {
         if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, tipo, terceroId, d, h, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> PeriodoMedioAsync(
-        IContextoEmpresa contexto, GenerarPeriodoMedio caso, CancellationToken ct,
+        IContextoEmpresa contexto, IReloj reloj, GenerarPeriodoMedio caso, CancellationToken ct,
         DateOnly? desde = null, DateOnly? hasta = null)
     {
         if (contexto.EmpresaId is null)
@@ -722,12 +723,12 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> AnalisisAbcAsync(
-        IContextoEmpresa contexto, GenerarAnalisisAbc caso, CancellationToken ct,
+        IContextoEmpresa contexto, IReloj reloj, GenerarAnalisisAbc caso, CancellationToken ct,
         string? dimension = null, DateOnly? desde = null, DateOnly? hasta = null)
     {
         if (contexto.EmpresaId is null)
@@ -735,7 +736,7 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, dimension ?? "clientes", d, h, ct).ConfigureAwait(false));
     }
 
@@ -1136,7 +1137,7 @@ public static class EndpointsInformes
             return ResultadosHttp.AProblema(Error.Validacion("etiquetas.sin_terceros", "Ningún tercero del filtro tiene dirección para la etiqueta."));
         }
 
-        var documento = pdf.Ejecutar(ImpresoCorrespondenciaTerceros.Hojas(etiquetas.Valor, DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime)));
+        var documento = pdf.Ejecutar(ImpresoCorrespondenciaTerceros.Hojas(etiquetas.Valor, reloj.Hoy));
         return documento.EsCorrecto
             ? Results.File(documento.Valor.Contenido, "application/pdf", documento.Valor.NombreArchivo)
             : ResultadosHttp.AProblema(documento.Error);
@@ -1170,17 +1171,17 @@ public static class EndpointsInformes
             : ResultadosHttp.AProblema(mailing.Error);
     }
 
-    private static async Task<IResult> ComisionesAsync(IContextoEmpresa contexto, GenerarComisionesComerciales caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
+    private static async Task<IResult> ComisionesAsync(IContextoEmpresa contexto, IReloj reloj, GenerarComisionesComerciales caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
     {
         if (contexto.EmpresaId is null || contexto.GrupoId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        var (d, h) = RangoPorDefecto(desde, hasta);
+        var (d, h) = RangoPorDefecto(reloj, desde, hasta);
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, contexto.GrupoId.Value, d, h, ct).ConfigureAwait(false));
     }
 
-    private static (DateOnly Desde, DateOnly Hasta) RangoPorDefecto(DateOnly? desde, DateOnly? hasta)
+    private static (DateOnly Desde, DateOnly Hasta) RangoPorDefecto(IReloj reloj, DateOnly? desde, DateOnly? hasta)
     {
         // Por defecto, el año en curso del rango indicado (o de 'hasta').
-        var h = hasta ?? (desde is { } dd ? new DateOnly(dd.Year, 12, 31) : new DateOnly(DateTime.UtcNow.Year, 12, 31));
+        var h = hasta ?? (desde is { } dd ? new DateOnly(dd.Year, 12, 31) : new DateOnly(reloj.Hoy.Year, 12, 31));
         var d = desde ?? new DateOnly(h.Year, 1, 1);
         return (d, h);
     }

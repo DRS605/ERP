@@ -63,8 +63,9 @@ public static class RegistroServicios
         servicios.AddSingleton<IHasherContrasena, HasherContrasenaIdentity>();
         servicios.AddScoped<IProveedorTokens, ProveedorTokensJwt>();
 
-        // Reloj del sistema (determinista solo en tests, donde se sustituye).
-        servicios.AddSingleton<IReloj, RelojSistema>();
+        // Reloj del sistema, con la zona horaria de la empresa activa (determinista solo en tests, donde se sustituye).
+        servicios.AddScoped<IReloj, RelojEmpresa>();
+        servicios.AddSingleton<RelojSistema>();
 
         // Casos de uso.
         servicios.AddScoped<RegistrarUsuario>();

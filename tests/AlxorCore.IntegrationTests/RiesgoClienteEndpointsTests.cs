@@ -102,7 +102,7 @@ public sealed class RiesgoClienteEndpointsTests : IClassFixture<FabricaApiPrueba
         // Desde la ficha también se puede cambiar, con su motivo.
         (await c.PutAsJsonAsync($"/clientes/{id}", new { LimiteRiesgo = 3000m, MotivoCambioLimite = "Revisión anual" })).StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoy = Ayudas.Hoy;
         var avales = await c.PutAsJsonAsync($"/clientes/{id}/avales", new
         {
             Avales = new object[]
@@ -157,7 +157,7 @@ public sealed class RiesgoClienteEndpointsTests : IClassFixture<FabricaApiPrueba
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var id = await ClienteAsync(c, "Desglose SL", 10000m);
-        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoy = Ayudas.Hoy;
 
         // Vencida: emitida hace 60 días a 30 días (121 con IVA). Por vencer: hoy a 30 días (242).
         (await FacturaAsync(c, id, 100m, hoy.AddDays(-60))).StatusCode.Should().Be(HttpStatusCode.Created);

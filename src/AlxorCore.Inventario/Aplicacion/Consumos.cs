@@ -143,7 +143,7 @@ public sealed class ConsumoInterno
         var delArticulo = await _imputacion.DeArticuloAsync(empresaId, c.ProductoId, ct).ConfigureAwait(false);
         var centro = c.CentroCosteId is { } indicado && indicado != Guid.Empty ? indicado : c.SinCentro ? null : delArticulo;
         var coste = Redondeo.Precio(c.CosteUnitario ?? await _valoracion.CosteDeSalidaAsync(empresaId, c.ProductoId, cantidad, ct).ConfigureAwait(false));
-        var fecha = c.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = c.Fecha ?? _reloj.Hoy;
 
         // La imputación al proyecto va ANTES de descontar: si el proyecto no la admite, no se consume.
         Guid? imputacion = null;

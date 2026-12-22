@@ -116,7 +116,7 @@ public sealed class CrearPresupuesto
             return Resultado.Fallo<PresupuestoDto>(articulo);
         }
 
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, datos.Lineas ?? [], _lineasDeVenta.Venta(cliente.Id, hoy, aMano: true), regimen.Valor, ct: ct).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {

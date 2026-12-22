@@ -189,7 +189,7 @@ public sealed class CrearFacturaRecurrente
             return Resultado.Fallo<FacturaRecurrenteDto>(bloqueo);
         }
 
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var lineas = await ResolucionLineasRecurrentes.ResolverAsync(_lineasDeVenta, empresaId, cliente.Id, datos.Lineas, datos.PrimeraEmision > hoy ? datos.PrimeraEmision : hoy, null, ct).ConfigureAwait(false);
         if (lineas.EsFallo)
         {
@@ -236,7 +236,7 @@ public sealed class ActualizarFacturaRecurrente
             return Resultado.Fallo<FacturaRecurrenteDto>(Error.NoEncontrado("recurrente.no_encontrada", "La factura recurrente no existe."));
         }
 
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var acordados = recurrente.Lineas.Where(l => l.ProductoId is not null).Select(l => new PrecioAcordado(l.ProductoId!.Value, l.PrecioUnitario, l.PorcentajeDescuento)).ToList();
         var lineas = await ResolucionLineasRecurrentes.ResolverAsync(_lineasDeVenta, recurrente.EmpresaId, recurrente.ClienteId, datos.Lineas ?? [],
             datos.PrimeraEmision > hoy ? datos.PrimeraEmision : hoy, acordados, ct).ConfigureAwait(false);
@@ -345,7 +345,7 @@ public sealed class EmitirFacturasRecurrentesVencidas
 
     public async Task<Resultado<ResultadoEmisionRecurrente>> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
     {
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var vencidas = await _repositorio.ListarVencidasAsync(hoy, ct).ConfigureAwait(false);
 
         var creadas = new List<Guid>();

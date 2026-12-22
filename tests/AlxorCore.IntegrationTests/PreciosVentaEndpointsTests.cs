@@ -19,7 +19,7 @@ public sealed class PreciosVentaEndpointsTests : IClassFixture<FabricaApiPruebas
 
     public PreciosVentaEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
 
-    private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Hoy => Ayudas.Hoy;
 
     private sealed record IdResp(Guid Id);
 

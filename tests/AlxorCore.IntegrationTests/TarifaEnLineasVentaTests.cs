@@ -141,7 +141,7 @@ public sealed class TarifaEnLineasVentaTests : IClassFixture<FabricaApiPruebas>
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var producto = await CrearProducto(cli, "Con tramos", 10m);
         var tarifa = (await (await cli.PostAsJsonAsync("/tarifas", new { Nombre = "Por cantidad" })).Content.ReadFromJsonAsync<TarifaResp>())!.Id;
-        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoy = Ayudas.Hoy;
         await cli.PutAsJsonAsync($"/tarifas/{tarifa}/precios", new
         {
             ProductoId = producto,

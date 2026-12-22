@@ -134,7 +134,7 @@ public sealed class ConsultarActividadTerceros
     /// </summary>
     private Resultado<(int Anio, DateOnly Hasta)> Periodo(int? ejercicio)
     {
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var anio = ejercicio ?? hoy.Year;
         if (anio is < 2000 or > 2100)
         {

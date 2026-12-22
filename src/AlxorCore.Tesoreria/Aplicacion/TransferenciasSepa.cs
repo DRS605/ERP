@@ -63,7 +63,7 @@ public sealed class GenerarTransferenciasSepa
         }
 
         var (empresa, cargo, pagos, omitidos) = recogida.Valor;
-        var fechaPago = comando.FechaPago ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime).AddDays(1);
+        var fechaPago = comando.FechaPago ?? _reloj.Hoy.AddDays(1);
         var xml = Construir(empresa.RazonSocial, cargo, fechaPago, pagos);
         var total = Redondeo.Dos(pagos.Sum(p => p.Importe));
         return Resultado.Ok(new RemesaPagoDto(xml, $"transferencias-{fechaPago:yyyyMMdd}.xml", pagos.Count, total, omitidos, CuentaIban.Formatear(cargo.Iban)));
@@ -73,8 +73,8 @@ public sealed class GenerarTransferenciasSepa
     {
         var total = Redondeo.Dos(pagos.Sum(p => p.Importe)).ToString("F2", CultureInfo.InvariantCulture);
         var numero = pagos.Count.ToString(CultureInfo.InvariantCulture);
-        var ahora = _reloj.AhoraUtc.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
-        var mensajeId = $"ALX{_reloj.AhoraUtc:yyyyMMddHHmmss}{Guid.NewGuid():N}"[..35];
+        var ahora = _reloj.Ahora.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+        var mensajeId = $"ALX{_reloj.Ahora:yyyyMMddHHmmss}{Guid.NewGuid():N}"[..35];
 
         var transacciones = pagos.Select(p => new XElement(
             Ns + "CdtTrfTxInf",

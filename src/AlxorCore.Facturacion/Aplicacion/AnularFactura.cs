@@ -103,7 +103,7 @@ public sealed class AnularFactura
         var emisor = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
         var huellaAnterior = await _facturas.UltimaHuellaAsync(empresaId, ct).ConfigureAwait(false);
 
-        var r = factura.Anular(comando.Motivo, emisor?.Nif ?? string.Empty, huellaAnterior, _reloj.AhoraUtc);
+        var r = factura.Anular(comando.Motivo, emisor?.Nif ?? string.Empty, huellaAnterior, _reloj.Ahora);
         if (r.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(r.Error);

@@ -17,7 +17,7 @@ import { sesion } from "../lib/sesion";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { REGIMENES_IVA } from "../lib/regimenIva";
-import { dia } from "../lib/format";
+import { fecha } from "../lib/format";
 import type { Cliente, CondicionPortes, Opcion, RegimenIvaCliente } from "../lib/tipos";
 
 /** Todos los campos editables de la ficha (DatosCliente), como texto para los controles. */
@@ -327,7 +327,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
       {editando.codigo && <span className="mono">Cliente {editando.codigo}</span>}
       {editando.nifFiscal && <span className="mono">· {editando.nifFiscal}</span>}
       {editando.nombreComercial && <span>· {editando.nombre}</span>}
-      {editando.activo === false && <span className="pill err">{editando.fechaBaja ? `De baja desde ${dia(editando.fechaBaja)}` : "De baja"}</span>}
+      {editando.activo === false && <span className="pill err">{editando.fechaBaja ? `De baja desde ${fecha(editando.fechaBaja)}` : "De baja"}</span>}
       {editando.esPotencial && <span className="pill warn">Potencial</span>}
       <MarcaBloqueo rol="cliente" lista={bloqueos.lista} />
       {riesgo.datos && (riesgo.datos.estado === "Superado" || riesgo.datos.estado === "CercaDelLimite") && (

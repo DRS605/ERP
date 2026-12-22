@@ -251,7 +251,7 @@ public sealed class EmitirFactura
         }
 
         // La fecha de emisión se necesita ya para resolver el precio de tarifa (su vigencia).
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var fechaEmision = comando.FechaEmision ?? hoy;
 
         // Cliente bloqueado para facturas (o para ventas) en esa fecha: también la de un pedido o recurrente.
@@ -604,7 +604,7 @@ internal static class RegistroVerifactu
     {
         var emisor = await empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
         var huellaAnterior = await facturas.UltimaHuellaAsync(empresaId, ct).ConfigureAwait(false);
-        factura.RegistrarVerifactu(emisor?.Nif ?? string.Empty, huellaAnterior, reloj.AhoraUtc);
+        factura.RegistrarVerifactu(emisor?.Nif ?? string.Empty, huellaAnterior, reloj.Ahora);
     }
 }
 

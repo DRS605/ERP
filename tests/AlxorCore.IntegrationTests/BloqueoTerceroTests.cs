@@ -33,7 +33,7 @@ public sealed class BloqueoTerceroTests : IClassFixture<FabricaApiPruebas>
 
     private static readonly object[] UnaLineaVenta = [new { Descripcion = "Servicio", Cantidad = 1m, PrecioUnitario = 100m, CodigoIva = "IVA21" }];
 
-    private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Hoy => Ayudas.Hoy;
 
     private static async Task<TerceroResp> ClienteAsync(HttpClient c, string nombre = "Cliente Bloqueo SL")
     {

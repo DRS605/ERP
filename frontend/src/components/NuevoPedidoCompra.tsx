@@ -8,21 +8,15 @@ import {
 } from "../lib/pedidosCompra";
 import type { CondicionPortes, Opcion, Proveedor } from "../lib/tipos";
 import { cantidadCon, useUnidades, type UnidadMedida } from "../lib/unidades";
-import { hoyIso } from "../lib/cartasPorte";
 import { LectorCodigos } from "./LectorCodigos";
 import { Modal } from "./Modal";
 import { SelectorUnidad } from "./SelectorUnidad";
+import { hoyIso, masDias } from "../lib/hoy";
 
 interface CabeceraForm {
   proveedorId: string; proveedorTexto: string; fecha: string;
   incoterm: string; portes: CondicionPortes; transportistaId: string; observaciones: string;
 }
-const sumarDias = (iso: string, dias: number) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + dias);
-  return d.toISOString().slice(0, 10);
-};
-
 interface Props {
   proveedores: Proveedor[];
   productos: ProductoCompra[];
@@ -91,7 +85,7 @@ export function NuevoPedidoCompra({ proveedores, productos, transportistas, onCr
           <label htmlFor="pc_fecha">Fecha</label>
           <input id="pc_fecha" type="date" value={cab.fecha} onChange={(e) => setCab({ ...cab, fecha: e.target.value })} />
           {ficha?.plazoEntregaDias != null && cab.fecha && (
-            <div className="dato-menor">Entrega prevista: {fecha(sumarDias(cab.fecha, ficha.plazoEntregaDias))} ({ficha.plazoEntregaDias} días)</div>
+            <div className="dato-menor">Entrega prevista: {fecha(masDias(cab.fecha, ficha.plazoEntregaDias))} ({ficha.plazoEntregaDias} días)</div>
           )}
         </div>
         <div>

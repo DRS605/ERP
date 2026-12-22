@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
+import { hoyIso } from "../lib/hoy";
 import { Modal } from "../components/Modal";
 
 interface Tramo {
@@ -31,7 +32,6 @@ interface Prevision {
   importe: number;
   fecha: string;
 }
-const hoy = () => new Date().toISOString().slice(0, 10);
 
 export function PrevisionTesoreria() {
   const toast = useToast();
@@ -44,7 +44,7 @@ export function PrevisionTesoreria() {
   const [error, setError] = useState("");
   const [previsiones, setPrevisiones] = useState<Prevision[]>([]);
   const [nueva, setNueva] = useState(false);
-  const [form, setForm] = useState({ sentido: "Ingreso", concepto: "", importe: "", fecha: hoy() });
+  const [form, setForm] = useState({ sentido: "Ingreso", concepto: "", importe: "", fecha: hoyIso() });
 
   const proyectar = useCallback(() => {
     const q = new URLSearchParams({ granularidad, periodos: String(Number(periodos) || 12), retrasoCobros: String(Number(retraso) || 0), tasaImpago: String(Number(impago) || 0) });
@@ -65,7 +65,7 @@ export function PrevisionTesoreria() {
     }).catch((e: Error) => { toast(e.message, "err"); return null; });
     if (!r) return;
     setNueva(false);
-    setForm({ sentido: "Ingreso", concepto: "", importe: "", fecha: hoy() });
+    setForm({ sentido: "Ingreso", concepto: "", importe: "", fecha: hoyIso() });
     toast("Previsión añadida.", "ok");
     cargarPrevisiones();
     proyectar();

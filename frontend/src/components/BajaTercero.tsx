@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { api } from "../lib/cliente";
 import { ApiError } from "../lib/api";
-import { dia } from "../lib/format";
+import { fecha } from "../lib/format";
 import { sesion } from "../lib/sesion";
 import { Campo } from "./Ficha";
 
@@ -244,7 +244,7 @@ export function SeccionRegistro({ tercero, prefijo }: { tercero: TerceroConBaja;
       <h3 className="seccion-ficha">Registro</h3>
       {campos.map((c) => (
         <Campo key={c.id} etiqueta={c.etiqueta} id={`${prefijo}_${c.id}`}>
-          <input id={`${prefijo}_${c.id}`} value={dia(c.valor)} readOnly />
+          <input id={`${prefijo}_${c.id}`} value={fecha(c.valor)} readOnly />
         </Campo>
       ))}
     </>

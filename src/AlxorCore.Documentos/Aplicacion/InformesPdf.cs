@@ -1,4 +1,5 @@
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 
@@ -49,9 +50,11 @@ public sealed class GenerarPdfInforme
 
     private readonly IConsultaEmpresas _empresas;
     private readonly IGeneradorPdfInforme _generador;
+    private readonly IReloj _reloj;
 
-    public GenerarPdfInforme(IConsultaEmpresas empresas, IGeneradorPdfInforme generador)
+    public GenerarPdfInforme(IConsultaEmpresas empresas, IGeneradorPdfInforme generador, IReloj reloj)
     {
+        _reloj = reloj;
         _empresas = empresas;
         _generador = generador;
     }
@@ -80,7 +83,7 @@ public sealed class GenerarPdfInforme
         }
 
         var bytes = _generador.Generar(datos, empresa);
-        return Resultado.Ok(new DocumentoPdf($"informe-{Slug(datos.Titulo)}-{DateTime.UtcNow:yyyyMMdd}.pdf", bytes));
+        return Resultado.Ok(new DocumentoPdf($"informe-{Slug(datos.Titulo)}-{_reloj.Hoy:yyyyMMdd}.pdf", bytes));
     }
 
     private static string Slug(string texto)

@@ -1,4 +1,5 @@
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 
@@ -78,9 +79,11 @@ public sealed class GenerarPdfFicha
 {
     private readonly IConsultaEmpresas _empresas;
     private readonly IGeneradorPdfFicha _generador;
+    private readonly IReloj _reloj;
 
-    public GenerarPdfFicha(IConsultaEmpresas empresas, IGeneradorPdfFicha generador)
+    public GenerarPdfFicha(IConsultaEmpresas empresas, IGeneradorPdfFicha generador, IReloj reloj)
     {
+        _reloj = reloj;
         _empresas = empresas;
         _generador = generador;
     }
@@ -110,7 +113,7 @@ public sealed class GenerarPdfFicha
         }
 
         var bytes = _generador.Generar(datos, empresa);
-        var nombre = string.IsNullOrWhiteSpace(datos.NombreArchivo) ? $"{Slug(datos.Titulo)}-{DateTime.UtcNow:yyyyMMdd}.pdf" : datos.NombreArchivo!;
+        var nombre = string.IsNullOrWhiteSpace(datos.NombreArchivo) ? $"{Slug(datos.Titulo)}-{_reloj.Hoy:yyyyMMdd}.pdf" : datos.NombreArchivo!;
         return Resultado.Ok(new DocumentoPdf(nombre, bytes));
     }
 
@@ -136,7 +139,7 @@ public sealed class GenerarPdfFicha
         }
 
         var bytes = _generador.GenerarLibro(libro, empresa);
-        var nombre = string.IsNullOrWhiteSpace(libro.NombreArchivo) ? $"{Slug(libro.Titulo)}-{DateTime.UtcNow:yyyyMMdd}.pdf" : libro.NombreArchivo!;
+        var nombre = string.IsNullOrWhiteSpace(libro.NombreArchivo) ? $"{Slug(libro.Titulo)}-{_reloj.Hoy:yyyyMMdd}.pdf" : libro.NombreArchivo!;
         return Resultado.Ok(new DocumentoPdf(nombre, bytes));
     }
 

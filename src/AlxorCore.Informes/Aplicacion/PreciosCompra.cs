@@ -126,7 +126,7 @@ public sealed class ConsultarPreciosCompra
         IReadOnlyCollection<Guid>? actividadesProveedores = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(f);
-        var dia = f.Dia ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var dia = f.Dia ?? _reloj.Hoy;
         var articulos = (await _productos.ListarAsync(grupoId, f.IncluirBajas, actividadesArticulos, ct).ConfigureAwait(false)).ToDictionary(p => p.Id);
         var proveedores = (await _proveedores.ListarAsync(grupoId, f.IncluirBajas, actividadesProveedores, ct).ConfigureAwait(false)).ToDictionary(p => p.Id);
         var familias = await _familias.ListarAsync(ct).ConfigureAwait(false);

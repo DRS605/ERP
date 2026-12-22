@@ -128,8 +128,13 @@ internal sealed class ConfiguracionCambioPrecioVenta : IEntityTypeConfiguration<
 internal sealed class RepositorioTarifas : IRepositorioTarifas
 {
     private readonly CatalogoDbContext _contexto;
+    private readonly IReloj _reloj;
 
-    public RepositorioTarifas(CatalogoDbContext contexto) => _contexto = contexto;
+    public RepositorioTarifas(CatalogoDbContext contexto, IReloj reloj)
+    {
+        _contexto = contexto;
+        _reloj = reloj;
+    }
 
     public Task<Tarifa?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) => _contexto.Tarifas.SingleOrDefaultAsync(t => t.Id == id, ct);
 
@@ -191,13 +196,13 @@ internal sealed class RepositorioTarifas : IRepositorioTarifas
             && (filtro.ProductoId == null || c.ProductoId == filtro.ProductoId) && (filtro.FamiliaId == null || c.FamiliaId == filtro.FamiliaId));
         if (filtro.Desde is { } desde)
         {
-            var inicio = HoraPeninsular.Inicio(desde);
+            var inicio = _reloj.Zona.Inicio(desde);
             consulta = consulta.Where(c => c.RegistradoEn >= inicio);
         }
 
         if (filtro.Hasta is { } hasta)
         {
-            var fin = HoraPeninsular.Fin(hasta);
+            var fin = _reloj.Zona.Fin(hasta);
             consulta = consulta.Where(c => c.RegistradoEn < fin);
         }
 

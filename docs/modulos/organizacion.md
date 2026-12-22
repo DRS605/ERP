@@ -35,6 +35,24 @@ La RLS solo surte efecto con un rol **sin** superusuario ni BYPASSRLS. En cloud 
 equipo, en desarrollo y en las pruebas se conecta con `postgres` y trabaja con `alxor_app`, que crea al arrancar. Ver
 `docs/seguridad.md`.
 
+## El día y la hora de la empresa
+
+«Hoy» es el día **en el domicilio de la empresa**, no el de UTC: a las 00:30 de una noche de verano, en UTC todavía son las 22:30 del día anterior, y
+en Nochevieja además cambia el ejercicio.
+
+- **Zona** (`ZonaHoraria`): la península, o Canarias si el código postal empieza por 35 o 38. No hay que configurarla: sale del domicilio (*Ajustes →
+  Empresa*) y al cambiarlo cambia en el acto. `GET /empresas` y `/empresas/actual` la devuelven en `zona`. El horario de verano se calcula con la
+  regla europea, sin depender de las zonas instaladas en el equipo.
+- **`IReloj`** es la única fuente: `Hoy` (el día, para fechas de documentos, vencimientos, series y periodos), `Ahora` (la hora con su huso, para lo que
+  se imprime o se declara) y `AhoraUtc` (el instante, para lo que se guarda: `CreadoEn`, caducidad de tokens…). En una petición lleva la zona de la
+  empresa de la sesión (`MiddlewareZonaHoraria`), y en un proceso en segundo plano, la que fija `FijarEmpresaAsync`. Lo que no es de ninguna empresa,
+  como la copia diaria, va con la hora de la península (`RelojSistema`).
+- **Pantallas**: calculan con la misma zona, esté donde esté el ordenador. En React, `lib/hoy.ts` (`hoyIso`, `anioActual`, `masDias`, `inicioDeMes`,
+  `finDeMes`) y `fecha` / `fechaHora` de `lib/format`; en la clásica, `hoyIso`, `anioActual`, `masDias`, `fdate` y `fHora`. `fecha` y `fdate` admiten
+  un día suelto o un instante, que llevan al día de la empresa.
+- **Dos pruebas lo guardan**: `PoliticaFechasTests` en el servidor y `politicaFechas.test.ts` en las interfaces fallan si alguien vuelve a sacar el día de
+  UTC o del reloj del equipo.
+
 ## Numeración correlativa
 
 `IServicioNumeracion.SiguienteAsync(empresa, tipo, ejercicio, prefijo?)` asigna el siguiente número

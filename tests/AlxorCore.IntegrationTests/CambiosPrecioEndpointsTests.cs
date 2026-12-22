@@ -18,7 +18,7 @@ public sealed class CambiosPrecioEndpointsTests : IClassFixture<FabricaApiPrueba
 
     public CambiosPrecioEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
 
-    private static DateOnly Hoy => HoraPeninsular.Dia(DateTimeOffset.UtcNow);
+    private static DateOnly Hoy => Ayudas.Hoy;
 
     private sealed record IdResp(Guid Id);
 

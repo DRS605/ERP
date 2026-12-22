@@ -1,6 +1,6 @@
 // Lista de precios de venta: a cuánto se vende cada artículo un día con una tarifa, a un cliente o a los de un tipo.
-import { hoyIso } from "./cartasPorte";
 import { explicaPrecio, type AmbitoPrecio, type OrigenPrecio } from "./tarifas";
+import { hoyIso } from "./hoy";
 
 export type ListaDe = "Ficha" | "Tarifa" | "Cliente" | "TipoCliente";
 /** Lo que se elige; «Ficha» solo sale cuando no hay ninguna tarifa por defecto. */

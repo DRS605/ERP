@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur } from "../lib/format";
+import { anioActual } from "../lib/hoy";
 import { Modal } from "../components/Modal";
 
 interface FilaResultado { centroCosteId: string | null; codigo: string; nombre: string; ingresos: number; gastos: number; resultado: number; consumos?: number; }
@@ -11,14 +12,13 @@ interface PvR { ejercicio: number; totalPresupuesto: number; totalReal: number; 
 interface Centro { id: string; codigo: string; nombre: string; activo: boolean; }
 
 const MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
-const anioActual = new Date().getFullYear();
 const conConsumos = (filas: { consumos?: number }[]) => filas.some((f) => !!f.consumos);
 const NOTA_CONSUMOS = "Consumos: el coste de lo consumido del almacén pasa del centro por defecto del artículo, que lo cargó al comprarse, al centro que lo consume. No cambia el total de la empresa.";
 
 export function Analisis() {
   const toast = useToast();
   const [tab, setTab] = useState<"resultado" | "presupuesto">("resultado");
-  const [ejercicio, setEjercicio] = useState(String(anioActual));
+  const [ejercicio, setEjercicio] = useState(String(anioActual()));
   const [resultado, setResultado] = useState<ResultadoCentro | null>(null);
   const [pvr, setPvr] = useState<PvR | null>(null);
   const [centros, setCentros] = useState<Centro[]>([]);
@@ -28,7 +28,7 @@ export function Analisis() {
 
   const cargar = useCallback(() => {
     api.get<ResultadoCentro>("/analitica/resultado-por-centro").then(setResultado).catch((e: Error) => setError(e.message));
-    api.get<PvR>(`/analitica/presupuesto-vs-real?ejercicio=${Number(ejercicio) || anioActual}`).then(setPvr).catch(() => setPvr(null));
+    api.get<PvR>(`/analitica/presupuesto-vs-real?ejercicio=${Number(ejercicio) || anioActual()}`).then(setPvr).catch(() => setPvr(null));
   }, [ejercicio]);
   useEffect(() => {
     cargar();
@@ -36,7 +36,7 @@ export function Analisis() {
   }, [cargar]);
 
   async function guardarPresupuesto() {
-    const r = await api.put("/analitica/presupuestos-centro", { centroCosteId: presForm.centroCosteId, ejercicio: Number(ejercicio) || anioActual, mes: Number(presForm.mes) || 1, importe: Number(presForm.importe) || 0 })
+    const r = await api.put("/analitica/presupuestos-centro", { centroCosteId: presForm.centroCosteId, ejercicio: Number(ejercicio) || anioActual(), mes: Number(presForm.mes) || 1, importe: Number(presForm.importe) || 0 })
       .catch((e: Error) => { toast(e.message, "err"); return null; });
     if (r === null) return;
     setEditar(false); setPresForm({ centroCosteId: "", mes: "1", importe: "" });

@@ -1,4 +1,5 @@
 using AlxorCore.Api.Comun;
+using AlxorCore.Nucleo.Tiempo;
 using Microsoft.Extensions.Options;
 
 namespace AlxorCore.Api.Servicios;
@@ -14,9 +15,11 @@ public sealed class ServicioCopiasDiarias : BackgroundService
     private readonly ILogger<ServicioCopiasDiarias> _log;
     private readonly OpcionesCopias _opciones;
     private readonly CerrojoTareas _cerrojo;
+    private readonly IReloj _reloj;
 
-    public ServicioCopiasDiarias(ServicioCopias copias, ILogger<ServicioCopiasDiarias> log, IOptions<OpcionesCopias> opciones, CerrojoTareas cerrojo)
+    public ServicioCopiasDiarias(ServicioCopias copias, ILogger<ServicioCopiasDiarias> log, IOptions<OpcionesCopias> opciones, CerrojoTareas cerrojo, RelojSistema reloj)
     {
+        _reloj = reloj;
         _copias = copias;
         _log = log;
         _opciones = opciones.Value;
@@ -35,7 +38,7 @@ public sealed class ServicioCopiasDiarias : BackgroundService
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                await Task.Delay(ProximaEspera(hora), stoppingToken).ConfigureAwait(false);
+                await Task.Delay(EsperaHasta(hora, _reloj), stoppingToken).ConfigureAwait(false);
                 try
                 {
                     // Un solo ejecutor entre instancias (escalado horizontal): una única copia diaria.
@@ -53,16 +56,13 @@ public sealed class ServicioCopiasDiarias : BackgroundService
         }
     }
 
-    /// <summary>Tiempo hasta la próxima vez que den las <paramref name="hora"/>:00 (hora local).</summary>
-    private static TimeSpan ProximaEspera(int hora)
+    /// <summary>Tiempo hasta la próxima vez que den las <paramref name="hora"/>:00 en la península, esté donde esté el servidor.</summary>
+    public static TimeSpan EsperaHasta(int hora, IReloj reloj)
     {
-        var ahora = DateTime.Now;
-        var siguiente = ahora.Date.AddHours(hora);
-        if (siguiente <= ahora)
-        {
-            siguiente = siguiente.AddDays(1);
-        }
+        ArgumentNullException.ThrowIfNull(reloj);
 
-        return siguiente - ahora;
+        var ahora = reloj.AhoraUtc;
+        var siguiente = reloj.Zona.Instante(reloj.Hoy, new TimeOnly(hora, 0));
+        return (siguiente > ahora ? siguiente : reloj.Zona.Instante(reloj.Hoy.AddDays(1), new TimeOnly(hora, 0))) - ahora;
     }
 }

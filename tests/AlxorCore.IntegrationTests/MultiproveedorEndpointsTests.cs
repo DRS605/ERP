@@ -130,7 +130,7 @@ public sealed class MultiproveedorEndpointsTests : IClassFixture<FabricaApiPrueb
             Unidades = new object[] { new { Unidad = "caja", Cantidad = 12m }, new { Unidad = "palé", Cantidad = 40m, EnUnidad = "caja" } }, UnidadCompra = "caja",
         })).StatusCode.Should().Be(HttpStatusCode.OK);
 
-    private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Hoy => Ayudas.Hoy;
 
     [Fact]
     public async Task Guarda_todas_las_condiciones_y_lo_que_no_se_envia_no_cambia()

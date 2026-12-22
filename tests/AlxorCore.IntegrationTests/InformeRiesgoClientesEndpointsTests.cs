@@ -57,7 +57,7 @@ public sealed class InformeRiesgoClientesEndpointsTests : IClassFixture<FabricaA
     private async Task<Escenario> EscenarioAsync()
     {
         var (c, empresaId) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoy = Ayudas.Hoy;
         var comercial = await IdAsync(await c.PostAsJsonAsync("/comerciales", new { Nombre = "Ana Vega", ComisionPorcentaje = 3m }));
         var zona = await IdAsync(await c.PostAsJsonAsync("/zonas-reparto", new { Nombre = "Ruta Norte", Orden = 1 }));
         await IdAsync(await c.PostAsJsonAsync("/tipos-tercero", new { Nombre = "Hostelería", Ambito = "Cliente" }));
@@ -224,7 +224,7 @@ public sealed class InformeRiesgoClientesEndpointsTests : IClassFixture<FabricaA
     {
         var e = await EscenarioAsync();
         var c = e.Cliente;
-        var fecha = DateTime.UtcNow.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+        var fecha = Ayudas.Hoy.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
 
         var pdf = await c.GetAsync(new Uri("/informes/riesgo-clientes/pdf?agrupar=Comercial", UriKind.Relative));
         pdf.StatusCode.Should().Be(HttpStatusCode.OK);

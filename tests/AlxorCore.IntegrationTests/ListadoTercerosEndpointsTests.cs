@@ -270,7 +270,7 @@ public sealed class ListadoTercerosEndpointsTests : IClassFixture<FabricaApiPrue
     {
         var e = await EscenarioAsync();
         var c = e.Cliente;
-        var fecha = DateTime.UtcNow.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+        var fecha = Ayudas.Hoy.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
 
         var pdf = await c.GetAsync(new Uri("/informes/terceros/pdf?agrupar=Zona", UriKind.Relative));
         pdf.StatusCode.Should().Be(HttpStatusCode.OK);

@@ -70,7 +70,7 @@ public sealed class ImportacionExcelEndpointsTests : IClassFixture<FabricaApiPru
 
         var apl = await cliente.PostAsJsonAsync("/importar/saldos", new { ContenidoBase64 = xlsx, Previsualizar = false });
         apl.StatusCode.Should().Be(HttpStatusCode.OK);
-        var anio = DateTime.UtcNow.Year;
+        var anio = Ayudas.Hoy.Year;
         var diario = await cliente.GetFromJsonAsync<List<AsientoResp>>($"/contabilidad/diario?ejercicio={anio}");
         diario!.Should().Contain(a => a.Total == 1000m);
     }

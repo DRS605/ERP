@@ -328,8 +328,17 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     public string? TipoOperacion { get; private set; }
     public string? EstadoEnvioAeat { get; private set; }
 
-    /// <summary>Instante de generación del registro VeriFactu (con huso), parte de la huella.</summary>
+    /// <summary>Instante de generación del registro VeriFactu, parte de la huella.</summary>
     public DateTimeOffset? FechaHoraGenRegistro { get; private set; }
+
+    /// <summary>
+    /// Minutos de diferencia con UTC del reloj de la empresa al generar el registro. La huella se calcula con la hora y el huso escritos,
+    /// así que hay que conservarlo para volver a escribirlos igual. Los registros anteriores a guardarlo iban en UTC.
+    /// </summary>
+    public int HusoGenRegistro { get; private set; }
+
+    /// <summary>La fecha y la hora del registro de alta tal como se declaran, con su huso.</summary>
+    public DateTimeOffset? GeneracionRegistro => FechaHoraGenRegistro?.ToOffset(TimeSpan.FromMinutes(HusoGenRegistro));
 
     /// <summary>Motivo de la anulación (obligatorio al anular). Nulo si la factura no está anulada.</summary>
     public string? MotivoAnulacion { get; private set; }
@@ -344,8 +353,14 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     /// </summary>
     public string? HuellaAnteriorAnulacion { get; private set; }
 
-    /// <summary>Instante del registro de anulación (con huso).</summary>
+    /// <summary>Instante del registro de anulación.</summary>
     public DateTimeOffset? FechaHoraAnulacion { get; private set; }
+
+    /// <summary>Lo mismo que <see cref="HusoGenRegistro"/>, del registro de anulación.</summary>
+    public int HusoAnulacion { get; private set; }
+
+    /// <summary>La fecha y la hora del registro de anulación tal como se declaran, con su huso.</summary>
+    public DateTimeOffset? GeneracionAnulacion => FechaHoraAnulacion?.ToOffset(TimeSpan.FromMinutes(HusoAnulacion));
 
     /// <summary>
     /// Genera el <b>registro de alta VeriFactu</b> de la factura: calcula su huella encadenándola con
@@ -355,7 +370,8 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     public void RegistrarVerifactu(string nifEmisor, string? huellaAnterior, DateTimeOffset generadoEn)
     {
         HuellaAnterior = huellaAnterior;
-        FechaHoraGenRegistro = generadoEn;
+        FechaHoraGenRegistro = generadoEn.ToUniversalTime();
+        HusoGenRegistro = (int)generadoEn.Offset.TotalMinutes;
         Huella = Verifactu.CalcularHuella(
             nifEmisor, NumeroCompleto, FechaEmision, Verifactu.TipoCodigo(TipoFactura), CuotaIva, Total, huellaAnterior, generadoEn);
         IdRegistro = Id.ToString("N");
@@ -643,7 +659,8 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
 
         Estado = EstadoFactura.Anulada;
         MotivoAnulacion = motivo.Trim();
-        FechaHoraAnulacion = generadoEn;
+        FechaHoraAnulacion = generadoEn.ToUniversalTime();
+        HusoAnulacion = (int)generadoEn.Offset.TotalMinutes;
         HuellaAnteriorAnulacion = huellaAnterior;
         HuellaAnulacion = Verifactu.CalcularHuellaAnulacion(nifEmisor, NumeroCompleto, FechaEmision, huellaAnterior, generadoEn);
         return Resultado.Ok();

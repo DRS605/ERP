@@ -77,8 +77,7 @@ public static class ImpresoCambiosPrecio
         foreach (var fila in datos.Grupos.SelectMany(g => g.Cambios))
         {
             var (c, a, n) = (fila.Cambio, fila.Cambio.Anterior, fila.Cambio.Nuevo);
-            var cuando = HoraPeninsular.De(c.RegistradoEn);
-            sb.Append(Fila([cuando.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), cuando.ToString("HH:mm", CultureInfo.InvariantCulture), c.Usuario, fila.DeNombre, c.Codigo,
+            sb.Append(Fila([c.RegistradoEn.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), c.RegistradoEn.ToString("HH:mm", CultureInfo.InvariantCulture), c.Usuario, fila.DeNombre, c.Codigo,
                 c.Nombre, fila.Familia, Fecha(c.Desde), Fecha(c.Hasta), Num(c.CantidadDesde), fila.Divisa, fila.ConIva ? "Sí" : "No", Base(a), Num(a?.Descuento), a?.Unidad, Num(a?.PrecioPor), Base(n), Num(n?.Descuento),
                 n?.Unidad, Num(n?.PrecioPor), Num(c.Variacion), Situacion(fila.Situacion), Proceso(c.Proceso), c.Detalle])).Append('\n');
         }
@@ -110,7 +109,7 @@ public static class ImpresoCambiosPrecio
         _ => "Otro",
     };
 
-    private static string Cuando(DateTimeOffset d, string formato) => HoraPeninsular.De(d).ToString(formato, CultureInfo.InvariantCulture);
+    private static string Cuando(DateTimeOffset d, string formato) => d.ToString(formato, CultureInfo.InvariantCulture);
 
     private static string Vale(CambioPrecioListaDto fila)
     {

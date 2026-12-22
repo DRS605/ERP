@@ -35,7 +35,7 @@ public sealed class ServicioFacturacionRecurrente : BackgroundService
 
     public ServicioFacturacionRecurrente(
         IServiceScopeFactory ambitos,
-        IReloj reloj,
+        RelojSistema reloj,
         ILogger<ServicioFacturacionRecurrente> log,
         Microsoft.Extensions.Options.IOptions<OpcionesFacturacionRecurrente> opciones,
         CerrojoTareas cerrojo)
@@ -74,7 +74,7 @@ public sealed class ServicioFacturacionRecurrente : BackgroundService
 
     private async Task ProcesarTodasLasEmpresasAsync(CancellationToken ct)
     {
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
 
         IReadOnlyList<Guid> empresas;
         using (var ambito = _ambitos.CreateScope())

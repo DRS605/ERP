@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
+import { hoyIso } from "../lib/hoy";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import { PendientesContables } from "../components/PendientesContables";
@@ -14,7 +15,6 @@ interface LineaMayor { apunteId: string; fecha: string; numero: number; concepto
 
 interface LineaAsiento { cuentaCodigo: string; debe: string; haber: string; concepto: string; }
 const lineaVacia: LineaAsiento = { cuentaCodigo: "", debe: "", haber: "", concepto: "" };
-const hoy = () => new Date().toISOString().slice(0, 10);
 
 export function Contabilidad() {
   const toast = useToast();
@@ -25,7 +25,7 @@ export function Contabilidad() {
   const [asiento, setAsiento] = useState<Asiento | null>(null);
   const [mayor, setMayor] = useState<{ cuenta: Cuenta; lineas: LineaMayor[] } | null>(null);
   const [creando, setCreando] = useState(false);
-  const [fechaAs, setFechaAs] = useState(hoy());
+  const [fechaAs, setFechaAs] = useState(hoyIso());
   const [concepto, setConcepto] = useState("");
   const [lineas, setLineas] = useState<LineaAsiento[]>([{ ...lineaVacia }, { ...lineaVacia }]);
 
@@ -54,7 +54,7 @@ export function Contabilidad() {
     setLineas((ls) => ls.map((x, j) => (j === i ? { ...x, ...cambios } : x)));
   }
   function abrirNuevo() {
-    setFechaAs(hoy());
+    setFechaAs(hoyIso());
     setConcepto("");
     setLineas([{ ...lineaVacia }, { ...lineaVacia }]);
     setCreando(true);

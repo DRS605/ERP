@@ -115,7 +115,7 @@ public static class EndpointsImportacion
             return Results.Ok(new ResultadoImportacionExcel(lineas.Count, lineas.Count, sumaDebe == sumaHaber ? 0 : 1, false, mensajes));
         }
 
-        var anio = reloj.AhoraUtc.Year;
+        var anio = reloj.Hoy.Year;
         var slineas = lineas.Select(l => new SaldoInicialLinea(l.CuentaCodigo, l.Debe, l.Haber)).ToList();
         var comando = new SaldosInicialesComando(new DateOnly(anio, 1, 1), slineas, "Apertura — saldos iniciales (importación)");
         var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);

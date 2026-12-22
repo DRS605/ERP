@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Seguridad;
+using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Api.Comun;
 
@@ -15,6 +16,7 @@ public sealed class ContextoEmpresaHttp : IContextoEmpresaMutable
     private readonly IHttpContextAccessor _accessor;
     private Guid? _fijada;
     private Guid? _grupoFijado;
+    private ZonaHoraria _zona = ZonaHoraria.Peninsula;
 
     public ContextoEmpresaHttp(IHttpContextAccessor accessor) => _accessor = accessor;
 
@@ -48,7 +50,11 @@ public sealed class ContextoEmpresaHttp : IContextoEmpresaMutable
 
     public Guid? UsuarioId => _accessor.HttpContext?.User.ObtenerUsuarioId();
 
+    public ZonaHoraria Zona => _zona;
+
     public void Fijar(Guid empresaId) => _fijada = empresaId;
 
     public void FijarGrupo(Guid grupoId) => _grupoFijado = grupoId;
+
+    public void FijarZona(ZonaHoraria zona) => _zona = zona;
 }

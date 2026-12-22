@@ -94,7 +94,7 @@ public sealed class ConsultarCambiosPrecio
         IReadOnlyCollection<Guid>? actividadesClientes = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(f);
-        var hoy = HoraPeninsular.Dia(_reloj.AhoraUtc);
+        var hoy = _reloj.Hoy;
         var hasta = f.Hasta ?? hoy;
         var desde = f.Desde ?? DateOnly.FromDayNumber(Math.Max(0, (hasta < hoy ? hasta : hoy).DayNumber - 30));
         var leidos = await _cambios.ListarAsync(empresaId, grupoId, new FiltroCambiosPrecio(desde, hasta, f.De, f.DeId, f.ProductoId), ct).ConfigureAwait(false);
@@ -133,9 +133,11 @@ public sealed class ConsultarCambiosPrecio
                 continue;
             }
 
-            var familia = articulo is null ? c.Cambio.FamiliaId : articulo.FamiliaId;
-            filas.Add((new CambioPrecioListaDto(c.De, c.DeId, nombre, c.Divisa, c.PreciosConIva, familia is { } id ? rutas.GetValueOrDefault(id) : null, Situacion(c.Cambio),
-                articulo is null ? c.Cambio : c.Cambio with { Nombre = ConVariante(articulo) }), familia, articulo));
+            // Con la hora de la empresa: es la que decide el día, y la que se imprime.
+            var cambio = c.Cambio with { RegistradoEn = _reloj.Zona.Hora(c.Cambio.RegistradoEn) };
+            var familia = articulo is null ? cambio.FamiliaId : articulo.FamiliaId;
+            filas.Add((new CambioPrecioListaDto(c.De, c.DeId, nombre, c.Divisa, c.PreciosConIva, familia is { } id ? rutas.GetValueOrDefault(id) : null, Situacion(cambio),
+                articulo is null ? cambio : cambio with { Nombre = ConVariante(articulo) }), familia, articulo));
         }
 
         var usuarios = filas.Select(x => x.Fila.Cambio.Usuario).OfType<string>().Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList();
@@ -215,7 +217,7 @@ public sealed class ConsultarCambiosPrecio
 
     private static List<GrupoCambiosPrecioDto> Agrupar(IReadOnlyList<CambioPrecioListaDto> cambios, FiltroInformeCambios f)
     {
-        static DateOnly Dia(CambioPrecioListaDto c) => HoraPeninsular.Dia(c.Cambio.RegistradoEn);
+        static DateOnly Dia(CambioPrecioListaDto c) => DateOnly.FromDateTime(c.Cambio.RegistradoEn.DateTime);
         var ordenados = cambios.OrderByDescending(c => c.Cambio.RegistradoEn).ThenBy(c => Plano(c.Cambio.Nombre), StringComparer.Ordinal).ThenBy(c => c.Cambio.Codigo, StringComparer.OrdinalIgnoreCase)
             .ThenBy(c => c.Cambio.Desde).ThenBy(c => c.Cambio.CantidadDesde);
         (string Clave, string Nombre) Grupo(CambioPrecioListaDto c) => f.Agrupar switch

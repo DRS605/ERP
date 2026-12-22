@@ -241,7 +241,7 @@ public sealed class CentroCosteArticuloEndpointsTests : IClassFixture<FabricaApi
         (De(r, oficina).Consumos, De(r, taller).Consumos, De(r, null).Consumos).Should().Be((-22m, 26m, -4m));
         (De(r, taller).Resultado, r.TotalResultado).Should().Be((-26m, 0m));
 
-        var anio = DateTime.UtcNow.Year;
+        var anio = Ayudas.Hoy.Year;
         await LeerAsync<object>(await c.PutAsJsonAsync("/analitica/presupuestos-centro", new { CentroCosteId = taller, Ejercicio = anio, Mes = 1, Importe = 100m }));
         await LeerAsync<IdDto>(await c.PostAsJsonAsync("/gastos", new { Concepto = "Luz", BaseImponible = 50m, CodigoIva = "IVA21", CentroCosteId = taller }));
         var p = (await c.GetFromJsonAsync<PresupuestoDto>($"/analitica/presupuesto-vs-real?ejercicio={anio}"))!;

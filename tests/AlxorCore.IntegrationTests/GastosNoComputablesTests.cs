@@ -103,7 +103,7 @@ public sealed class GastosNoComputablesTests : IClassFixture<FabricaApiPruebas>
     [Fact]
     public async Task El_gasto_anulado_no_resta_en_el_beneficio_ni_en_el_panel()
     {
-        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoy = Ayudas.Hoy;
         var cliente = await EmpresaConGastoAnuladoAsync(hoy.ToString("yyyy-MM-dd"));
 
         var beneficio = (await cliente.GetFromJsonAsync<BeneficioResp>($"/informes/beneficio?desde={hoy.Year}-01-01&hasta={hoy.Year}-12-31"))!;

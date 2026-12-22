@@ -103,7 +103,7 @@ de un fichero o al copiar una tarifa).
 - Un precio que empieza otro día, o un tramo nuevo, dice **a cuál sustituye**: el que se aplicaba a esa cantidad ese día. Si no había ninguno, es
   nuevo.
 - La variación se mide a igual cantidad: pasar de 1 € la unidad a 12,60 € la caja de 12 es un 5 % más.
-- El día es el de la península, no el UTC con el que se guarda.
+- El día y la hora son los de la empresa, no los de UTC con los que se guarda.
 
 ## La tarifa de cada cliente
 

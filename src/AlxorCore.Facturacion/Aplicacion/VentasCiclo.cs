@@ -291,7 +291,7 @@ public sealed class CrearPedidoVenta
         var pedidas = (comando.Lineas ?? []).Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.PrecioUnitario, string.IsNullOrWhiteSpace(l.CodigoIva) ? null : l.CodigoIva.Trim(),
             l.PorcentajeDescuento, l.ProductoId)).ToList();
         var resueltas = await _lineasDeVenta.ResolverAsync(empresaId, pedidas,
-            _lineasDeVenta.Venta(cliente.Id, comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), aMano: true), regimen.Valor, ct: ct).ConfigureAwait(false);
+            _lineasDeVenta.Venta(cliente.Id, comando.Fecha ?? _reloj.Hoy, aMano: true), regimen.Valor, ct: ct).ConfigureAwait(false);
         if (resueltas.EsFallo)
         {
             return Resultado.Fallo<PedidoVentaDto>(resueltas.Error);
@@ -390,7 +390,7 @@ public sealed class CrearPedidoVenta
     private async Task<Resultado<PedidoVentaDto>> CrearInternoAsync(Guid empresaId, Guid clienteId, string clienteNombre, DateOnly? fechaOpt, Guid? presupuestoId,
         List<(Guid?, string, decimal, decimal, decimal, string)> lineas, CancellationToken ct, Func<PedidoVenta, Resultado>? aplicarCabecera = null)
     {
-        var fecha = fechaOpt ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = fechaOpt ?? _reloj.Hoy;
         var numero = await _pedidos.SiguienteNumeroAsync(empresaId, fecha.Year, ct).ConfigureAwait(false);
         var serie = await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.PedidoVenta, clienteId, ct).ConfigureAwait(false);
         var pedido = PedidoVenta.Crear(empresaId, clienteId, clienteNombre, fecha, numero, presupuestoId, lineas, _reloj, serie);
@@ -614,7 +614,7 @@ public sealed class EntregarPedido
             return Resultado.Fallo<AlbaranVentaDto>(registro.Error);
         }
 
-        var fecha = comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = comando.Fecha ?? _reloj.Hoy;
         var numero = await _albaranes.SiguienteNumeroAsync(empresaId, fecha.Year, ct).ConfigureAwait(false);
         var serie = await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.AlbaranVenta, pedido.ClienteId, ct).ConfigureAwait(false);
 

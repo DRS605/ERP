@@ -445,7 +445,7 @@ public sealed class CrearCartaPorte
             return Resultado.Fallo<CartaPorteDto>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
         }
 
-        var datos = await _resolutor.ResolverAsync(empresaId, empresa, comando, null, DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), ct)
+        var datos = await _resolutor.ResolverAsync(empresaId, empresa, comando, null, _reloj.Hoy, ct)
             .ConfigureAwait(false);
         if (datos.EsFallo)
         {

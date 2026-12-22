@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { api } from "../lib/cliente";
 import { fecha } from "../lib/format";
-import { hoyIso } from "../lib/cartasPorte";
 import { conUnidad, paraEscribir, type CaracteristicaArticulo } from "../lib/caracteristicas";
 import type { EstadoCaracteristicas, FilaCaracteristica } from "../lib/caracteristicasArticulo";
 import { CampoValor } from "./CampoValor";
 import { Campo, SelectorMaestro } from "./Ficha";
 import { Modal } from "./Modal";
+import { hoyIso } from "../lib/hoy";
 
 interface Props {
   estado: EstadoCaracteristicas;

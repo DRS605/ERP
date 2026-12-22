@@ -1,10 +1,10 @@
 // Tarifas de venta: tipos de la API, el formulario de sus datos y el de sus precios por artículo, por familia o para todos.
 import { nuevaClave, type Articulo } from "./articulos";
-import { hoyIso } from "./cartasPorte";
 import { cantidad, eur, eurPrecio, fecha } from "./format";
 import { enDivisa } from "./proveedoresArticulo";
 import { numeroDeTexto } from "./tabla";
 import { mismaUnidad } from "./unidades";
+import { hoyIso } from "./hoy";
 
 export type AmbitoPrecio = "Articulo" | "Familia" | "Todos";
 export type ProcesoPrecio = "Manual" | "Copia" | "Modificacion" | "Importacion";

@@ -1,4 +1,5 @@
 /** Estado de sesión persistido en el navegador (token y empresa activa). */
+import { fijarZona } from "./hoy";
 import type { Empresa, Usuario } from "./tipos";
 
 const CLAVE = "alxor.sesion";
@@ -10,6 +11,7 @@ interface SesionGuardada {
 }
 
 let actual: SesionGuardada | null = leer();
+fijarZona(actual?.empresa.zona);
 
 function leer(): SesionGuardada | null {
   try {
@@ -53,14 +55,22 @@ export const sesion = {
   },
   guardar(datos: SesionGuardada) {
     actual = datos;
+    fijarZona(datos.empresa.zona);
     try {
       localStorage.setItem(CLAVE, JSON.stringify(datos));
     } catch {
       /* almacenamiento no disponible: la sesión vive solo en memoria */
     }
   },
+  /** La zona horaria de la empresa activa, que sale de su domicilio: si cambia, se recuerda para la próxima vez. */
+  ponerZona(zona: string | null | undefined) {
+    if (!zona) return;
+    if (actual && actual.empresa.zona !== zona) sesion.guardar({ ...actual, empresa: { ...actual.empresa, zona } });
+    fijarZona(zona);
+  },
   limpiar() {
     actual = null;
+    fijarZona(null);
     try {
       localStorage.removeItem(CLAVE);
     } catch {

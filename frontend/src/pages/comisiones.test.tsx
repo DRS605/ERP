@@ -73,12 +73,12 @@ afterEach(() => {
 
 describe("Comisiones: lógica", () => {
   it("los periodos habituales son el mes y el trimestre ya cerrados y el año en curso", () => {
-    const hoy = new Date(2026, 11, 20);
+    const hoy = "2026-12-20";
     expect(periodo("mes", hoy)).toEqual({ desde: "2026-11-01", hasta: "2026-11-30" });
     expect(periodo("trimestre", hoy)).toEqual({ desde: "2026-07-01", hasta: "2026-09-30" });
     expect(periodo("anio", hoy)).toEqual({ desde: "2026-01-01", hasta: "2026-12-31" });
-    expect(periodo("trimestre", new Date(2027, 0, 5))).toEqual({ desde: "2026-10-01", hasta: "2026-12-31" });
-    expect(periodo("mes", new Date(2027, 0, 5))).toEqual({ desde: "2026-12-01", hasta: "2026-12-31" });
+    expect(periodo("trimestre", "2027-01-05")).toEqual({ desde: "2026-10-01", hasta: "2026-12-31" });
+    expect(periodo("mes", "2027-01-05")).toEqual({ desde: "2026-12-01", hasta: "2026-12-31" });
     expect(clavePeriodo({ desde: "2026-07-01", hasta: "2026-09-30" }, hoy)).toBe("trimestre");
     expect(clavePeriodo({ desde: "2026-07-01", hasta: "2026-08-31" }, hoy)).toBeNull();
   });

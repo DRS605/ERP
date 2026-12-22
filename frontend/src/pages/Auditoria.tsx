@@ -1,14 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
+import { fechaHora } from "../lib/format";
 
 interface Registro { id: string; usuarioId: string | null; usuarioNombre: string; accion: string; metodo: string; ruta: string; codigoEstado: number; ocurridoEn: string; }
 
-function fechaHora(iso: string) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
 function estadoColor(c: number) { return c >= 500 ? "var(--neg)" : c >= 400 ? "#f59e0b" : "var(--pos, inherit)"; }
 
 export function Auditoria() {

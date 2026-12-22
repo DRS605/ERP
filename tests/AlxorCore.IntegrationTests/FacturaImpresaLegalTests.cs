@@ -165,7 +165,7 @@ public sealed class FacturaImpresaLegalTests : IClassFixture<FabricaApiPruebas>
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var clienteId = await ClienteConDomicilioAsync(cliente);
-        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoy = Ayudas.Hoy;
         var operacion = hoy.AddDays(-3);
         var factura = await EmitirAsync(cliente, new { ClienteId = clienteId, FechaOperacion = operacion, Lineas = new[] { Linea(100m) } });
 

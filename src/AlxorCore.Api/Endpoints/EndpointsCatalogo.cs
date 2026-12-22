@@ -482,7 +482,7 @@ public static class EndpointsCatalogo
         var unidades = await maestroUnidades.UnidadesAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false);
 
         // Consumo medio diario por artículo = unidades vendidas en la ventana / días de la ventana.
-        var hoy = DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime);
+        var hoy = reloj.Hoy;
         var lineas = await consultaFacturas.ListarLineasMargenAsync(contexto.EmpresaId.Value, hoy.AddDays(-VentanaConsumoDias), hoy, ct).ConfigureAwait(false);
         var consumoDiario = lineas
             .Where(l => l.ProductoId is not null)

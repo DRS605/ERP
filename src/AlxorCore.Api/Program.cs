@@ -47,6 +47,7 @@ builder.Services.AddScoped<AlxorCore.Nucleo.Autorizacion.IPermisosUsuario, Permi
 builder.Services.AddScoped<IContextoEmpresa>(sp => sp.GetRequiredService<ContextoEmpresaHttp>());
 builder.Services.AddScoped<IContextoEmpresaMutable>(sp => sp.GetRequiredService<ContextoEmpresaHttp>());
 builder.Services.AddSingleton<AlxorCore.Persistencia.RolDatos>();
+builder.Services.AddSingleton<AlxorCore.Api.Comun.ZonasEmpresa>();
 
 // --- Módulos de ALXOR Core ---
 builder.Services.AgregarModuloIdentidad(builder.Configuration);
@@ -256,6 +257,9 @@ app.MapHealthChecks("/salud/listo", new Microsoft.AspNetCore.Diagnostics.HealthC
 {
     Predicate = comprobacion => comprobacion.Tags.Contains("listo"),
 }).AllowAnonymous();
+
+// La zona horaria de la empresa de la sesión, antes que nada que pueda preguntar qué día es hoy.
+app.UseMiddleware<AlxorCore.Api.Comun.MiddlewareZonaHoraria>();
 
 // Auditoría: registra las operaciones que modifican datos (tras autenticar, para conocer al autor).
 app.UseMiddleware<AlxorCore.Api.Comun.MiddlewareAuditoria>();

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { cambiosDeLaRuta, consultaCambios, cuandoCambio, diasAntes, filtrosCambiosIniciales, type CambioLista, type CambiosDePrecio } from "../lib/cambiosPrecio";
+import { cambiosDeLaRuta, consultaCambios, filtrosCambiosIniciales, type CambioLista, type CambiosDePrecio } from "../lib/cambiosPrecio";
 
 const { get, permisos } = vi.hoisted(() => ({ get: vi.fn(), permisos: { faltan: [] as string[] } }));
 vi.mock("../lib/cliente", () => ({ api: { get, archivo: vi.fn() } }));
@@ -55,16 +55,10 @@ beforeEach(() => {
 
 describe("utilidades", () => {
   it("de todos se ven los últimos 30 días; de uno, el último año", () => {
-    expect(diasAntes("2026-03-01", 1)).toBe("2026-02-28");
     expect(filtrosCambiosIniciales({}, "2026-12-22").desde).toBe("2026-11-22");
     expect(filtrosCambiosIniciales({ articulo: "a1" }, "2026-12-22").desde).toBe("2025-12-22");
     expect(cambiosDeLaRuta(new URLSearchParams("cliente=c1"))).toEqual({ de: "Cliente", id: "c1", articulo: "" });
     expect(cambiosDeLaRuta(new URLSearchParams("articulo=a1"))).toEqual({ de: "", id: "", articulo: "a1" });
-  });
-
-  it("la hora es la de la península, esté donde esté el navegador", () => {
-    expect(cuandoCambio("2026-07-22T22:30:00Z")).toBe("23/07/2026 00:30");
-    expect(cuandoCambio("2026-12-31T22:59:00+00:00")).toBe("31/12/2026 23:59");
   });
 
   it("la consulta lleva solo lo elegido", () => {

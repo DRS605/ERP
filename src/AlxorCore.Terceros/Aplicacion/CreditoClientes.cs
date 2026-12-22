@@ -85,7 +85,7 @@ public sealed class ObtenerCreditoCliente
 
     public async Task<Resultado<CreditoClienteDto>> EjecutarAsync(Guid clienteId, CancellationToken ct = default)
     {
-        var credito = await _consulta.ObtenerAsync(clienteId, DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), ct).ConfigureAwait(false);
+        var credito = await _consulta.ObtenerAsync(clienteId, _reloj.Hoy, ct).ConfigureAwait(false);
         return credito is null
             ? Resultado.Fallo<CreditoClienteDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."))
             : Resultado.Ok(credito);
@@ -129,7 +129,7 @@ public sealed class CambiarLimiteRiesgoCliente
         }
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(CreditoClienteDto.Desde(cliente, DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), conHistorial: true));
+        return Resultado.Ok(CreditoClienteDto.Desde(cliente, _reloj.Hoy, conHistorial: true));
     }
 }
 
@@ -170,6 +170,6 @@ public sealed class EstablecerAvalesCliente
         }
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(CreditoClienteDto.Desde(cliente, DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), conHistorial: true));
+        return Resultado.Ok(CreditoClienteDto.Desde(cliente, _reloj.Hoy, conHistorial: true));
     }
 }

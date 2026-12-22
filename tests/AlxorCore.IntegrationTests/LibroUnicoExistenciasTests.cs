@@ -134,7 +134,7 @@ public sealed class LibroUnicoExistenciasTests : IClassFixture<FabricaApiPruebas
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var producto = await ArticuloAsync(c);
         var almacen = await AlmacenAsync(c, "CAM");
-        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoy = Ayudas.Hoy;
         await c.PostAsJsonAsync("/inventario/entrada", new { ProductoId = producto, AlmacenId = almacen.Id, Cantidad = 5m, Lote = "L-TARDE", Caducidad = hoy.AddDays(60) });
         await c.PostAsJsonAsync("/inventario/entrada", new { ProductoId = producto, AlmacenId = almacen.Id, Cantidad = 5m, Lote = "L-PRONTO", Caducidad = hoy.AddDays(10) });
 

@@ -3,6 +3,7 @@ import { api } from "../lib/cliente";
 import { fecha } from "../lib/format";
 import { Campo, ErrorFicha } from "./Ficha";
 import { formatearIban, type FilaCuenta } from "./BancosSujeto";
+import { hoyIso } from "../lib/hoy";
 
 // Mandatos SEPA de un deudor (T4b): son de la empresa activa y del sujeto, y cargan en una de sus cuentas.
 // La remesa elige el de cada adeudo y de su uso salen la secuencia (FRST, RCUR, OOFF), la caducidad
@@ -82,7 +83,6 @@ export const ESQUEMAS: Record<EsquemaMandato, string> = {
 
 export const TIPOS: Record<TipoMandato, string> = { Recurrente: "Recurrente", Unico: "Pago único" };
 
-const hoy = () => new Date().toISOString().slice(0, 10);
 const t = (v: string) => (v.trim() === "" ? null : v.trim());
 const sinEspacios = (v: string) => v.replace(/\s/g, "");
 
@@ -217,7 +217,7 @@ export function useMandatosSepa(sujetoId: string | null | undefined, apertura: n
     async (destino: string | null | undefined) => {
       const e = actual.current;
       if (!e || !destino) return;
-      const problema = revisarMandato(e, hoy());
+      const problema = revisarMandato(e, hoyIso());
       if (problema) throw new Error(problema);
       if (e.id) await api.put<MandatoSepa>(`/sujetos/mandatos/${e.id}`, cuerpoMandato(e));
       else await api.post<MandatoSepa>(`/sujetos/${destino}/mandatos`, cuerpoMandato(e));
@@ -252,7 +252,7 @@ export function useMandatosSepa(sujetoId: string | null | undefined, apertura: n
   const revisar = useCallback(() => {
     const e = actual.current;
     if (!e || !tocado.current) return null;
-    const problema = revisarMandato(e, hoy());
+    const problema = revisarMandato(e, hoyIso());
     return problema ? { mensaje: problema, pestana: "bancos" } : null;
   }, []);
 
@@ -412,7 +412,7 @@ export function SeccionMandatos({ mandatos, prefijo, cuentas, alta }: Props) {
               </select>
             </Campo>
             <Campo etiqueta="Fecha de firma" id={id("firma")} ancho={2}>
-              <input id={id("firma")} type="date" max={hoy()} value={edicion.fechaFirma} onChange={(e) => editar({ fechaFirma: e.target.value })} />
+              <input id={id("firma")} type="date" max={hoyIso()} value={edicion.fechaFirma} onChange={(e) => editar({ fechaFirma: e.target.value })} />
             </Campo>
             <Campo etiqueta="Notas" id={id("notas")} ancho={6}>
               <input id={id("notas")} maxLength={500} value={edicion.notas} onChange={(e) => editar({ notas: e.target.value })} />

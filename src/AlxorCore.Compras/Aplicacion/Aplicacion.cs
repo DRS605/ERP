@@ -316,7 +316,7 @@ public sealed class CrearPedido
             }
         }
 
-        var fecha = comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = comando.Fecha ?? _reloj.Hoy;
         var numero = await _pedidos.SiguienteNumeroAsync(empresaId, fecha.Year, comando.ProveedorId, ct).ConfigureAwait(false);
         var serie = await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.PedidoCompra, comando.ProveedorId, ct).ConfigureAwait(false);
         var lineas = new List<DatosLineaPedidoCompra>();
@@ -634,7 +634,7 @@ public sealed class RecibirMercancia
             return Resultado.Fallo<AlbaranDto>(registro.Error);
         }
 
-        var fecha = comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = comando.Fecha ?? _reloj.Hoy;
         var numero = await _albaranes.SiguienteNumeroAsync(empresaId, fecha.Year, ct).ConfigureAwait(false);
         var serie = await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.AlbaranCompra, pedido.ProveedorId, ct).ConfigureAwait(false);
 
@@ -782,7 +782,7 @@ public sealed class FacturarPedido
 
         // El nº de la factura va en su propio campo del gasto (y en la referencia contable), no en el concepto.
         var concepto = $"Compra a {pedido.ProveedorTexto}";
-        var fecha = comando.FechaFactura ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = comando.FechaFactura ?? _reloj.Hoy;
         foreach (var grupo in reparto.Valor)
         {
             // El reparto por artículos lleva lo que ya se recibió en albaranes. Si la empresa contabiliza albaranes, ese

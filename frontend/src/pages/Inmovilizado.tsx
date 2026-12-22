@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur } from "../lib/format";
+import { hoyIso } from "../lib/hoy";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
@@ -15,11 +16,10 @@ interface Inmovilizado {
 interface FilaCuadro { ejercicio: number; contable: number; fiscal: number; diferenciaTemporaria: number; contabilizado: number; }
 interface Cuadro { codigo: string; descripcion: string; baseAmortizable: number; amortizacionAcumulada: number; valorNetoContable: number; filas: FilaCuadro[]; }
 
-const hoy = () => new Date().toISOString().slice(0, 10);
 const RUTA = "/contabilidad/inmovilizado";
 const vacio = () => ({
   codigo: "", descripcion: "", cuentaActivo: "2170", cuentaAmortizacion: "2817", cuentaDotacion: "6817",
-  fechaAdquisicion: hoy(), fechaAlta: hoy(), valorAdquisicion: "", valorResidual: "0",
+  fechaAdquisicion: hoyIso(), fechaAlta: hoyIso(), valorAdquisicion: "", valorResidual: "0",
   periodicidad: "Anual", metodoContable: "Lineal", vidaUtilContable: "10", porcentajeDegresivoContable: "0",
   metodoFiscal: "Lineal", vidaUtilFiscal: "10", porcentajeDegresivoFiscal: "0",
 });
@@ -39,7 +39,7 @@ export function Inmovilizado() {
   const [detalle, setDetalle] = useState<Inmovilizado | null>(null);
   const [cuadro, setCuadro] = useState<Cuadro | null>(null);
   const [enajenar, setEnajenar] = useState<Inmovilizado | null>(null);
-  const [enForm, setEnForm] = useState({ fecha: hoy(), valorEnajenacion: "", porcentajeIva: "21" });
+  const [enForm, setEnForm] = useState({ fecha: hoyIso(), valorEnajenacion: "", porcentajeIva: "21" });
 
   const cargar = useCallback(() => {
     api.get<Inmovilizado[]>(RUTA).then(setLista).catch((e: Error) => setError(e.message));
@@ -78,7 +78,7 @@ export function Inmovilizado() {
     toast(`${r.asientosGenerados} asiento(s) · ${eur(r.totalDotado)} dotado.`, "ok"); cargar();
   }
   async function baja(i: Inmovilizado) {
-    await api.post(`${RUTA}/${i.id}/baja`, { fecha: hoy() }).catch((e: Error) => toast(e.message, "err"));
+    await api.post(`${RUTA}/${i.id}/baja`, { fecha: hoyIso() }).catch((e: Error) => toast(e.message, "err"));
     toast("Inmovilizado dado de baja.", "ok"); setDetalle(null); cargar();
   }
   async function confirmarEnajenar() {
@@ -164,7 +164,7 @@ export function Inmovilizado() {
             <span>{estadoPill(detalle.estado)} <span className="muted">· {eur(detalle.valorAdquisicion)} · VNC {eur(detalle.valorNetoContable)}</span></span>
             {detalle.estado === "Activo" && (
               <div style={{ display: "flex", gap: 8 }}>
-                <button className="btn small secondary" onClick={() => { setEnForm({ fecha: hoy(), valorEnajenacion: "", porcentajeIva: "21" }); setEnajenar(detalle); }}>Enajenar</button>
+                <button className="btn small secondary" onClick={() => { setEnForm({ fecha: hoyIso(), valorEnajenacion: "", porcentajeIva: "21" }); setEnajenar(detalle); }}>Enajenar</button>
                 <button className="btn small ghost" onClick={() => baja(detalle)}>Dar de baja</button>
               </div>
             )}

@@ -12,7 +12,7 @@ namespace AlxorCore.IntegrationTests;
 /// </summary>
 public sealed class ExistenciasContablesEndpointsTests : IClassFixture<FabricaApiPruebas>
 {
-    private static readonly int Anio = DateTime.UtcNow.Year - 1;
+    private static readonly int Anio = Ayudas.Hoy.Year - 1;
 
     private readonly FabricaApiPruebas _fabrica;
 
@@ -211,7 +211,7 @@ public sealed class ExistenciasContablesEndpointsTests : IClassFixture<FabricaAp
         var cliente = await IdAsync(await c.PostAsJsonAsync("/clientes", new { Nombre = "Cliente", NifFiscal = Ayudas.GenerarNif() }));
         (await c.PostAsJsonAsync("/facturas", new { ClienteId = cliente, Lineas = new[] { new { ProductoId = agotado, Cantidad = 2m, PrecioUnitario = 10m } } })).IsSuccessStatusCode.Should().BeTrue();
 
-        var hoy = await PreverAsync(c, Dia(DateTime.UtcNow.Month, DateTime.UtcNow.Day, DateTime.UtcNow.Year));
+        var hoy = await PreverAsync(c, Dia(Ayudas.Hoy.Month, Ayudas.Hoy.Day, Ayudas.Hoy.Year));
 
         hoy.Lineas.Should().ContainSingle().Which.Should().Be(new LineaDto("300", "Mercaderías A", "610", "Variación de existencias de mercaderías", 0m, 21m, 21m, 4));
         hoy.Articulos.Single(a => a.Nombre == "Agotado").Should().Be(new ArticuloDto(agotado, "Agotado", -2m, 9m, 0m, "300"));
@@ -233,7 +233,7 @@ public sealed class ExistenciasContablesEndpointsTests : IClassFixture<FabricaAp
         (await ErrorAsync(await RegularizarAsync(c, Dia(6, 30)), HttpStatusCode.BadRequest)).Should().Be("existencias.sin_existencias");
 
         await MoverAsync(c, "entrada", await ArticuloAsync(c, "Pan"), almacen, 3m, Dia(5, 1), 1m);
-        (await ErrorAsync(await RegularizarAsync(c, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3)).ToString("yyyy-MM-dd")), HttpStatusCode.BadRequest)).Should().Be("existencias.fecha_futura");
+        (await ErrorAsync(await RegularizarAsync(c, Ayudas.Hoy.AddDays(3).ToString("yyyy-MM-dd")), HttpStatusCode.BadRequest)).Should().Be("existencias.fecha_futura");
         (await c.PutAsJsonAsync("/contabilidad/bloqueo", new { Fecha = Dia(6, 30) })).IsSuccessStatusCode.Should().BeTrue();
         (await ErrorAsync(await RegularizarAsync(c, Dia(6, 30)))).Should().Be("periodo.bloqueado");
         (await PreverAsync(c, Dia(6, 30))).Impedimento.Should().Contain("cerrado hasta el");

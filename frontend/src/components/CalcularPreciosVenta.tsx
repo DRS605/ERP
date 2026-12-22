@@ -3,7 +3,6 @@ import { api } from "../lib/cliente";
 import {
   cuerpoCalculo, GRUPOS_LINEAS, modosDe, nombreValor, PARTIDAS, REDONDEOS_VENTA, type FormularioCalculo, type GrupoLineas, type LineaCalculada, type PartidaCalculo, type PrecioCalculado, type PreciosCalculados,
 } from "../lib/calculoPrecios";
-import { hoyIso } from "../lib/cartasPorte";
 import type { Familia } from "../lib/familias";
 import { fecha } from "../lib/format";
 import { cuantosPrecios } from "../lib/preciosCompra";
@@ -11,6 +10,7 @@ import { enDivisa } from "../lib/proveedoresArticulo";
 import { porUnidad, textoPrecio, type LineaPrecios, type Partida, type Tarifa } from "../lib/tarifas";
 import { cantidadCon } from "../lib/unidades";
 import { Modal } from "./Modal";
+import { hoyIso } from "../lib/hoy";
 
 const LINEAS_VISIBLES = 200;
 

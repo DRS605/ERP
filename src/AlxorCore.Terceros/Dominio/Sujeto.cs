@@ -269,7 +269,7 @@ public sealed class Sujeto : RaizAgregadoGrupo<Guid>
             return Resultado.Fallo(Error.Validacion("sujeto.comunicaciones_invalido", "Indica si acepta o rechaza las comunicaciones comerciales."));
         }
 
-        var hoy = DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime);
+        var hoy = reloj.Hoy;
         var texto = Normalizar(origen);
         if (estado == ComunicacionesComerciales.SinIndicar)
         {

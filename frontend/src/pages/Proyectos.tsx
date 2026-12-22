@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha, cantidad } from "../lib/format";
+import { hoyIso } from "../lib/hoy";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
@@ -17,7 +18,6 @@ interface Cliente { id: string; nombre: string; }
 interface Persona { id: string; nombre: string; tarifaHora: number; activo: boolean; }
 interface Producto { id: string; nombre: string; }
 
-const hoy = () => new Date().toISOString().slice(0, 10);
 type TipoImp = "mano-obra" | "material" | "gasto";
 
 function estadoPill(e: string) {
@@ -35,10 +35,10 @@ export function Proyectos() {
   const [error, setError] = useState("");
 
   const [nuevo, setNuevo] = useState(false);
-  const [form, setForm] = useState({ nombre: "", presupuesto: "", clienteId: "", fechaInicio: hoy() });
+  const [form, setForm] = useState({ nombre: "", presupuesto: "", clienteId: "", fechaInicio: hoyIso() });
   const [detalle, setDetalle] = useState<ProyectoDetalle | null>(null);
   const [imp, setImp] = useState<TipoImp | null>(null);
-  const [impForm, setImpForm] = useState({ personaId: "", horas: "", productoId: "", cantidad: "", concepto: "", importe: "", fecha: hoy(), descripcion: "" });
+  const [impForm, setImpForm] = useState({ personaId: "", horas: "", productoId: "", cantidad: "", concepto: "", importe: "", fecha: hoyIso(), descripcion: "" });
 
   const cargar = useCallback(() => {
     api.get<Proyecto[]>("/proyectos").then(setLista).catch((e: Error) => setError(e.message));
@@ -57,7 +57,7 @@ export function Proyectos() {
     const r = await api.post<Proyecto>("/proyectos", { nombre: form.nombre.trim(), presupuesto: Number(form.presupuesto) || 0, clienteId: form.clienteId || null, fechaInicio: form.fechaInicio || null })
       .catch((e: Error) => { toast(e.message, "err"); return null; });
     if (!r) return;
-    setNuevo(false); setForm({ nombre: "", presupuesto: "", clienteId: "", fechaInicio: hoy() });
+    setNuevo(false); setForm({ nombre: "", presupuesto: "", clienteId: "", fechaInicio: hoyIso() });
     toast("Proyecto creado.", "ok"); cargar();
   }
   async function verDetalle(id: string) {
@@ -85,7 +85,7 @@ export function Proyectos() {
     else body = { concepto: impForm.concepto.trim(), importe: Number(impForm.importe) || 0, fecha: impForm.fecha || null };
     const r = await api.post<ProyectoDetalle>(`/proyectos/${detalle.id}/${imp}`, body).catch((e: Error) => { toast(e.message, "err"); return null; });
     if (!r) return;
-    setImp(null); setImpForm({ personaId: "", horas: "", productoId: "", cantidad: "", concepto: "", importe: "", fecha: hoy(), descripcion: "" });
+    setImp(null); setImpForm({ personaId: "", horas: "", productoId: "", cantidad: "", concepto: "", importe: "", fecha: hoyIso(), descripcion: "" });
     toast("Imputación añadida.", "ok"); setDetalle(r); cargar();
   }
 

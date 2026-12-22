@@ -5,6 +5,7 @@ import { useToast } from "../lib/toast";
 import { useConsulta } from "../lib/ruta";
 import { Modal } from "../components/Modal";
 import { esIgic, useImpuestos } from "../lib/impuestos";
+import { hoyIso, anioActual } from "../lib/hoy";
 import { ReportGrid, exportarCsv, columnasPdf, filasTexto, type ColumnaInforme } from "../components/ReportGrid";
 
 type Row = Record<string, unknown>;
@@ -179,12 +180,10 @@ const CATALOGO: DefInforme[] = [
     fichero: { etiqueta: "Descargar XML", ruta: () => "/informes/sii", nombre: (f) => `sii-${f.tipoSii.toLowerCase()}-${f.anio}-${String(f.periodo).padStart(2, "0")}.xml` } },
 ];
 
-const anioActual = new Date().getFullYear();
-const hoy = () => new Date().toISOString().slice(0, 10);
-const inicioAnio = () => `${anioActual}-01-01`;
+const inicioAnio = () => `${anioActual()}-01-01`;
 
 interface Filtros { desde: string; hasta: string; dia: string; anio: string; dimension: string; tipoTercero: string; terceroId: string; trimestre: string; tipoLibro: string; tipoSii: string; periodo: string; }
-const filtrosIniciales = (): Filtros => ({ desde: inicioAnio(), hasta: hoy(), dia: hoy(), anio: String(anioActual), dimension: "clientes", tipoTercero: "Cliente", terceroId: "", trimestre: "1", tipoLibro: "Repercutido", tipoSii: "Emitidas", periodo: "1" });
+const filtrosIniciales = (): Filtros => ({ desde: inicioAnio(), hasta: hoyIso(), dia: hoyIso(), anio: String(anioActual()), dimension: "clientes", tipoTercero: "Cliente", terceroId: "", trimestre: "1", tipoLibro: "Repercutido", tipoSii: "Emitidas", periodo: "1" });
 
 interface Tercero { id: string; nombre: string; }
 interface Vista { id: string; pantalla: string; nombre: string; configuracionJson: string; compartida: boolean; predeterminada: boolean; mia: boolean; }
@@ -274,9 +273,9 @@ export function Informes() {
     if (def.filtro === "rango" || def.filtro === "abc" || def.filtro === "extracto") { q.set("desde", f.desde); q.set("hasta", f.hasta); }
     if (def.filtro === "libroiva") { q.set("tipo", f.tipoLibro); q.set("desde", f.desde); q.set("hasta", f.hasta); }
     if (def.filtro === "dia") q.set("dia", f.dia);
-    if (def.filtro === "anio" || def.filtro === "anio-solo") q.set("anio", String(Number(f.anio) || anioActual));
-    if (def.filtro === "trimestre") { q.set("anio", String(Number(f.anio) || anioActual)); q.set("trimestre", f.trimestre); }
-    if (def.filtro === "sii") { q.set("tipo", f.tipoSii); q.set("ejercicio", String(Number(f.anio) || anioActual)); q.set("periodo", f.periodo); }
+    if (def.filtro === "anio" || def.filtro === "anio-solo") q.set("anio", String(Number(f.anio) || anioActual()));
+    if (def.filtro === "trimestre") { q.set("anio", String(Number(f.anio) || anioActual())); q.set("trimestre", f.trimestre); }
+    if (def.filtro === "sii") { q.set("tipo", f.tipoSii); q.set("ejercicio", String(Number(f.anio) || anioActual())); q.set("periodo", f.periodo); }
     if (def.filtro === "abc") q.set("dimension", f.dimension);
     if (def.filtro === "extracto") { q.set("tipo", f.tipoTercero); q.set("terceroId", f.terceroId); }
     const s = q.toString();

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { fecha, cantidad } from "../lib/format";
+import { hoyIso } from "../lib/hoy";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
@@ -15,7 +16,6 @@ interface Disponibilidad { ordenId: string; completa: boolean; componentes: Disp
 interface Producto { id: string; nombre: string; }
 interface Almacen { id: string; nombre: string; }
 
-const hoy = () => new Date().toISOString().slice(0, 10);
 
 function estadoPill(e: string) {
   const map: Record<string, string> = { Planificada: "", EnCurso: "ok", Terminada: "ok", Cancelada: "err" };
@@ -30,7 +30,7 @@ export function Produccion() {
   const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
   const [error, setError] = useState("");
   const [nuevo, setNuevo] = useState(false);
-  const [form, setForm] = useState({ productoId: "", cantidad: "1", almacenId: "", fecha: hoy() });
+  const [form, setForm] = useState({ productoId: "", cantidad: "1", almacenId: "", fecha: hoyIso() });
   const [detalle, setDetalle] = useState<Orden | null>(null);
   const [disp, setDisp] = useState<Disponibilidad | null>(null);
 
@@ -47,7 +47,7 @@ export function Produccion() {
     const r = await api.post<Orden>("/produccion/ordenes", { productoId: form.productoId, cantidad: Number(form.cantidad) || 0, almacenId: form.almacenId, fecha: form.fecha || null })
       .catch((e: Error) => { toast(e.message, "err"); return null; });
     if (!r) return;
-    setNuevo(false); setForm({ productoId: "", cantidad: "1", almacenId: almacenes[0]?.id ?? "", fecha: hoy() });
+    setNuevo(false); setForm({ productoId: "", cantidad: "1", almacenId: almacenes[0]?.id ?? "", fecha: hoyIso() });
     toast("Orden creada.", "ok"); cargar();
   }
   async function verDetalle(o: Orden) {

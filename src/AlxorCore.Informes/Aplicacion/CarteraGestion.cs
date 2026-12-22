@@ -171,7 +171,7 @@ public sealed class GenerarAgingCartera
 
     public async Task<AgingCarteraDto> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
     {
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(f => EstadosVenta.Cuenta(f.Estado))
             .ToList();
@@ -245,7 +245,7 @@ public sealed class GenerarCarteraVencimientos
 
     public async Task<CarteraVencimientosDto> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
     {
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(f => EstadosVenta.Cuenta(f.Estado))
             .ToList();
@@ -314,7 +314,7 @@ public sealed class GenerarCarteraPagos
 
     public async Task<CarteraPagosDto> EjecutarAsync(Guid empresaId, Guid? proveedorId = null, CancellationToken ct = default)
     {
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(g => EstadosGasto.Computa(g.Estado) && (proveedorId is null || g.ProveedorId == proveedorId))
             .ToList();

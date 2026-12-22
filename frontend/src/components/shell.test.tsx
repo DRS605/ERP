@@ -18,6 +18,7 @@ vi.mock("../lib/auth", () => ({
 
 import { Shell } from "./Shell";
 import { Clientes } from "../pages/Clientes";
+import { anioActual } from "../lib/hoy";
 
 // UI-1b: marco estilo B (carril por áreas, submenú en grupos, pestañas de trabajo que conservan la pantalla,
 // Ctrl K, barra de estado) y fichas a página completa con su propia dirección.
@@ -112,7 +113,7 @@ describe("Marco por áreas", () => {
     montar();
     const estado = within(screen.getByRole("contentinfo"));
     expect(estado.getByText("Map Technology SL")).toBeInTheDocument();
-    expect(estado.getByText(`Ejercicio ${new Date().getFullYear()}`)).toBeInTheDocument();
+    expect(estado.getByText(`Ejercicio ${anioActual()}`)).toBeInTheDocument();
     expect(await estado.findByText("VERI*FACTU")).toBeInTheDocument();
     expect(estado.getByText("Conectado")).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Avisos: 2 sin leer" })).toBeInTheDocument();

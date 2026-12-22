@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
+import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 
 interface EmpresaDto {
@@ -8,7 +9,7 @@ interface EmpresaDto {
   calle: string; codigoPostal: string; poblacion: string; provincia: string;
   telefono: string | null; web: string | null; emailContacto: string | null;
   colorPrincipal: string | null; textoPie: string | null; logoPng: string | null;
-  plan: string; exigirDobleFactor: boolean; grupoId: string; modalidadFacturacion: string;
+  plan: string; exigirDobleFactor: boolean; grupoId: string; modalidadFacturacion: string; zona?: string;
   riesgoIncluyeServidoSinFacturar?: boolean; riesgoIncluyePedidosSinServir?: boolean;
 }
 
@@ -44,6 +45,7 @@ export function Empresa() {
   const cargar = useCallback(() => {
     api.get<EmpresaDto>("/empresas/actual").then((e) => {
       setEmp(e);
+      sesion.ponerZona(e.zona);
       setPlantilla({ razonSocial: e.razonSocial, calle: e.calle, codigoPostal: e.codigoPostal, poblacion: e.poblacion, provincia: e.provincia, telefono: e.telefono ?? "", web: e.web ?? "", email: e.emailContacto ?? "", colorPrincipal: e.colorPrincipal ?? "", textoPie: e.textoPie ?? "" });
       setCobro({ iban: e.iban ?? "", identificadorAcreedor: e.identificadorAcreedor ?? "" });
       setValoracion(e.metodoValoracion); setRiesgo({ control: e.controlRiesgo, servido: e.riesgoIncluyeServidoSinFacturar ?? true, pedidos: e.riesgoIncluyePedidosSinServir ?? true }); setPlan(e.plan); setDosFactor(e.exigirDobleFactor); setModalidad(e.modalidadFacturacion ?? "NoVerifactu");

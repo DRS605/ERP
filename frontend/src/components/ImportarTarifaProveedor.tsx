@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
-import { hoyIso } from "../lib/cartasPorte";
 import { articulos, articulosQueCambian, type LecturaTarifa } from "../lib/preciosCompra";
 import { CampoFichero, ColumnasTarifa, FilasTarifa, useFicheroPrecios } from "./LecturaTarifa";
 import { Modal } from "./Modal";
+import { hoyIso } from "../lib/hoy";
 
 interface Props {
   proveedores: { id: string; nombre: string }[];

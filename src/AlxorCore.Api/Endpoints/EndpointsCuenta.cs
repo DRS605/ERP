@@ -5,6 +5,7 @@ using AlxorCore.Gastos.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Terceros.Aplicacion;
 using AlxorCore.Auditoria.Infraestructura;
@@ -49,7 +50,7 @@ public static class EndpointsCuenta
     }
 
     private static async Task<IResult> ExportarAsync(
-        IContextoEmpresa contexto,
+        IContextoEmpresa contexto, IReloj reloj,
         IConsultaEmpresas empresas,
         IConsultaClientes clientes,
         IConsultaProveedores proveedores,
@@ -66,7 +67,7 @@ public static class EndpointsCuenta
         var id = contexto.EmpresaId.Value;
         var datos = new
         {
-            generadoEn = DateTimeOffset.UtcNow,
+            generadoEn = reloj.Ahora,
             empresa = await empresas.ObtenerAsync(id, ct).ConfigureAwait(false),
             clientes = await clientes.ListarAsync(id, incluirInactivos: true, ct: ct).ConfigureAwait(false),
             proveedores = await proveedores.ListarAsync(id, incluirInactivos: true, ct: ct).ConfigureAwait(false),
@@ -76,7 +77,7 @@ public static class EndpointsCuenta
         };
 
         var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(datos, OpcionesExport);
-        var nombre = $"core-evolution-export-{DateTime.UtcNow:yyyyMMdd}.json";
+        var nombre = $"core-evolution-export-{reloj.Hoy:yyyyMMdd}.json";
         return Results.File(bytes, "application/json", nombre);
     }
 

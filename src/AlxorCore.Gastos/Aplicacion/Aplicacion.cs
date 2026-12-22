@@ -386,7 +386,7 @@ public sealed class RegistrarGasto
         formaPago = usoFormaPago.Valor;
         var plazos = PlazosDelGasto(formaPago, condiciones);
 
-        var fecha = comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = comando.Fecha ?? _reloj.Hoy;
 
         // Al agricultor del REAGP la empresa le expide el recibo de compensación; con acuerdo de autofacturación, la
         // factura. Su número lo pone una serie de la empresa: el comando no trae el de una factura del proveedor.
@@ -1003,7 +1003,7 @@ public sealed class FirmaDocumentoGasto
             return Resultado.Fallo<GastoDto>(Error.NoEncontrado("gasto.no_encontrado", "El gasto no existe."));
         }
 
-        var r = gasto.MarcarFirmado(fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime), _reloj);
+        var r = gasto.MarcarFirmado(fecha ?? _reloj.Hoy, _reloj);
         if (r.EsFallo)
         {
             return Resultado.Fallo<GastoDto>(r.Error);

@@ -11,6 +11,8 @@ export interface Empresa {
   nif: string;
   razonSocial: string;
   rolCodigo?: string;
+  /** Zona horaria (nombre IANA), la del domicilio. */
+  zona?: string;
 }
 
 export interface LoginRespuesta {

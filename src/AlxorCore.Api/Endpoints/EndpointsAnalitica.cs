@@ -7,6 +7,7 @@ using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -71,10 +72,10 @@ public static class EndpointsAnalitica
 
         var presup = rutas.MapGroup("/analitica/presupuestos-centro").WithTags("Analítica");
 
-        presup.MapGet("", async (int? ejercicio, IContextoEmpresa ctx, ListarPresupuestosCentro caso, CancellationToken ct) =>
+        presup.MapGet("", async (int? ejercicio, IContextoEmpresa ctx, IReloj reloj, ListarPresupuestosCentro caso, CancellationToken ct) =>
             {
                 if (ctx.EmpresaId is null) { return SinEmpresa(); }
-                return Results.Ok(await caso.EjecutarAsync(ctx.EmpresaId.Value, ejercicio ?? DateTime.UtcNow.Year, ct).ConfigureAwait(false));
+                return Results.Ok(await caso.EjecutarAsync(ctx.EmpresaId.Value, ejercicio ?? reloj.Hoy.Year, ct).ConfigureAwait(false));
             })
             .WithSummary("Lista los presupuestos por centro de coste de un ejercicio.")
             .RequierePermiso(Permisos.InformeLeer);
@@ -104,10 +105,10 @@ public static class EndpointsAnalitica
 
         var objetivos = rutas.MapGroup("/analitica/objetivos").WithTags("Analítica");
 
-        objetivos.MapGet("", async (int? ejercicio, IContextoEmpresa ctx, ListarObjetivosVenta caso, CancellationToken ct) =>
+        objetivos.MapGet("", async (int? ejercicio, IContextoEmpresa ctx, IReloj reloj, ListarObjetivosVenta caso, CancellationToken ct) =>
             {
                 if (ctx.EmpresaId is null) { return SinEmpresa(); }
-                return Results.Ok(await caso.EjecutarAsync(ctx.EmpresaId.Value, ejercicio ?? DateTime.UtcNow.Year, ct).ConfigureAwait(false));
+                return Results.Ok(await caso.EjecutarAsync(ctx.EmpresaId.Value, ejercicio ?? reloj.Hoy.Year, ct).ConfigureAwait(false));
             })
             .WithSummary("Lista los objetivos de venta de un ejercicio.")
             .RequierePermiso(Permisos.InformeLeer);
@@ -150,12 +151,12 @@ public static class EndpointsAnalitica
         decimal Desviacion, decimal? Cumplimiento, IReadOnlyList<FilaCumplimientoDto> Meses);
 
     private static async Task<IResult> CumplimientoVentasAsync(
-        int? ejercicio, Guid? comercialId, IContextoEmpresa ctx,
+        int? ejercicio, Guid? comercialId, IContextoEmpresa ctx, IReloj reloj,
         ListarObjetivosVenta listarObjetivos, IConsultaFacturas consultaFacturas, CancellationToken ct)
     {
         if (ctx.EmpresaId is null) { return SinEmpresa(); }
         var empresaId = ctx.EmpresaId.Value;
-        var anio = ejercicio ?? DateTime.UtcNow.Year;
+        var anio = ejercicio ?? reloj.Hoy.Year;
 
         var objetivos = (await listarObjetivos.EjecutarAsync(empresaId, anio, ct).ConfigureAwait(false))
             .Where(o => o.ComercialId == comercialId)
@@ -196,7 +197,7 @@ public static class EndpointsAnalitica
     public sealed record PresupuestoVsRealDto(int Ejercicio, decimal TotalPresupuesto, decimal TotalReal, decimal TotalDesviacion, IReadOnlyList<FilaPresupuestoCentro> Filas);
 
     private static async Task<IResult> PresupuestoVsRealAsync(
-        int? ejercicio, IContextoEmpresa ctx,
+        int? ejercicio, IContextoEmpresa ctx, IReloj reloj,
         ListarCentrosCoste listarCentros, ListarPresupuestosCentro listarPresupuestos, IConsultaGastos consultaGastos, IRepositorioConsumos consultaConsumos, CancellationToken ct)
     {
         if (ctx.EmpresaId is null)
@@ -205,7 +206,7 @@ public static class EndpointsAnalitica
         }
 
         var empresaId = ctx.EmpresaId.Value;
-        var anio = ejercicio ?? DateTime.UtcNow.Year;
+        var anio = ejercicio ?? reloj.Hoy.Year;
         var desde = new DateOnly(anio, 1, 1);
         var hasta = new DateOnly(anio, 12, 31);
 

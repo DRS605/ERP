@@ -7,7 +7,7 @@ import { PestanaContacto, PestanaPersonas, useContactoSujeto } from "../componen
 import { Confirmacion, SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { proponerAcreedor } from "../lib/acreedores";
-import { dia } from "../lib/format";
+import { fecha } from "../lib/format";
 import {
   conductorVacio, cuerpoTransportista, ErrorTransportista, formularioDe, formularioVacio, nombreTipoTransportista, normalizarMatricula,
   pestanaTransportista, TIPOS_TRANSPORTISTA, TIPOS_VEHICULO, vehiculoVacio,
@@ -170,7 +170,7 @@ export function FichaTransportista({ transportista, onCerrar, onGuardado, onCamb
       {editando.codigo && <span className="mono">Transportista {editando.codigo}</span>}
       {editando.nifFiscal && <span className="mono">· {editando.nifFiscal}</span>}
       <span>· {nombreTipoTransportista(editando.tipo)}</span>
-      {editando.activo === false && <span className="pill err">{editando.fechaBaja ? `De baja desde ${dia(editando.fechaBaja)}` : "De baja"}</span>}
+      {editando.activo === false && <span className="pill err">{editando.fechaBaja ? `De baja desde ${fecha(editando.fechaBaja)}` : "De baja"}</span>}
     </>
   ) : siguienteCodigo ? (
     <span className="mono">Código {form.codigo.trim() || siguienteCodigo}</span>

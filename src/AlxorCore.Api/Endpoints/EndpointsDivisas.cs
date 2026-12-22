@@ -3,6 +3,7 @@ using AlxorCore.Divisas.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -65,14 +66,14 @@ public static class EndpointsDivisas
         return r.EsCorrecto ? r.ACreado("/tipos-cambio") : ResultadosHttp.AProblema(r.Error);
     }
 
-    private static async Task<IResult> ConvertirAsync(IContextoEmpresa contexto, ConvertirImporte caso, string divisa, decimal importe, DateOnly? fecha, CancellationToken ct)
+    private static async Task<IResult> ConvertirAsync(IContextoEmpresa contexto, IReloj reloj, ConvertirImporte caso, string divisa, decimal importe, DateOnly? fecha, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var f = fecha ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var f = fecha ?? reloj.Hoy;
         return (await caso.EjecutarAsync(contexto.EmpresaId.Value, divisa, importe, f, ct).ConfigureAwait(false)).AOk();
     }
 

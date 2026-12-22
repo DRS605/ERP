@@ -8,7 +8,7 @@ import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { ComprasAgricultor } from "../components/ComprasAgricultor";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { useTiposIvaEmpresa } from "../lib/regimenIva";
-import { dia } from "../lib/format";
+import { fecha } from "../lib/format";
 import { sesion } from "../lib/sesion";
 import {
   CLAVES_AGRARIAS, clasesIvaAgricultor, excluidoDelReagp, fueraDelTerritorioReagp, impuestoPropuesto, porcentajeDeClave, REGIMENES_AGRICULTOR,
@@ -292,7 +292,7 @@ export function FichaAgricultor({ agricultor, onCerrar, onGuardado, onCambio, pe
       {editando.nombreComercial && <span>· {editando.nombre}</span>}
       {editando.esSocio && <span className="pill ok">Socio {editando.numeroSocio ?? ""}</span>}
       <span className="pill">{editando.regimen === "General" ? "Régimen general" : "REAGP"}</span>
-      {editando.activo === false && <span className="pill err">{editando.fechaBaja ? `De baja desde ${dia(editando.fechaBaja)}` : "De baja"}</span>}
+      {editando.activo === false && <span className="pill err">{editando.fechaBaja ? `De baja desde ${fecha(editando.fechaBaja)}` : "De baja"}</span>}
     </>
   ) : siguienteCodigo ? (
     <span className="mono">Código {form.codigo.trim() || siguienteCodigo}</span>

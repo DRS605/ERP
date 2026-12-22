@@ -84,7 +84,7 @@ public sealed class ReposicionEndpointsTests : IClassFixture<FabricaApiPruebas>
         var cli = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Cliente Consumo SL", NifFiscal = "B12345674" })).Content.ReadFromJsonAsync<ClienteResp>())!;
 
         // 180 unidades vendidas dentro de la ventana de 90 días ⇒ consumo medio 2/día.
-        var hoy = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        var hoy = Ayudas.Hoy.ToString("yyyy-MM-dd");
         (await cliente.PostAsJsonAsync("/facturas", new
         {
             ClienteId = cli.Id, FechaEmision = hoy,

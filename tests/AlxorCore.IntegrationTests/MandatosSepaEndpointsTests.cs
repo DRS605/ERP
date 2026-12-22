@@ -117,7 +117,7 @@ public sealed class MandatosSepaEndpointsTests : IClassFixture<FabricaApiPruebas
         (await cli.PostAsJsonAsync($"/sujetos/{sujeto}/mandatos", new { Referencia = "B12345674-001" })).StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await cli.PostAsJsonAsync($"/sujetos/{sujeto}/mandatos", new { Referencia = " b12345674 - 001 " })).StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await cli.PostAsJsonAsync($"/sujetos/{sujeto}/mandatos", new { Referencia = "MND_1" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await cli.PostAsJsonAsync($"/sujetos/{sujeto}/mandatos", new { Referencia = "M-FUT", FechaFirma = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(5) }))
+        (await cli.PostAsJsonAsync($"/sujetos/{sujeto}/mandatos", new { Referencia = "M-FUT", FechaFirma = Ayudas.Hoy.AddDays(5) }))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         // Firmarlo y cambiar las notas.

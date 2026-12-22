@@ -1,4 +1,6 @@
+using System.Globalization;
 using AlxorCore.Documentos.Aplicacion;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -15,6 +17,10 @@ namespace AlxorCore.Documentos.Infraestructura;
 internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
 {
     private const int CifrasPorFila = 4;
+
+    private readonly IReloj _reloj;
+
+    public GeneradorPdfFichaQuestPdf(IReloj reloj) => _reloj = reloj;
 
     public byte[] Generar(FichaPdf datos, EmpresaDto emisor)
     {
@@ -70,7 +76,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
     }
 
     /// <summary>Página A4 vertical con la cabecera de la empresa y el título, el contenido indicado y el pie numerado.</summary>
-    private static Document Documento(EmpresaDto emisor, string titulo, string? subtitulo, Action<ColumnDescriptor> contenido) =>
+    private Document Documento(EmpresaDto emisor, string titulo, string? subtitulo, Action<ColumnDescriptor> contenido) =>
         Document.Create(contenedor =>
         {
             contenedor.Page(pagina =>
@@ -92,7 +98,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
                             col.Item().AlignRight().Text(subtitulo).FontSize(9.5f).SemiBold();
                         }
 
-                        col.Item().AlignRight().Text($"Generado: {DateTime.Now:dd/MM/yyyy HH:mm}").FontSize(8).FontColor(Colors.Grey.Darken1);
+                        col.Item().AlignRight().Text(string.Create(CultureInfo.InvariantCulture, $"Generado: {_reloj.Ahora:dd/MM/yyyy HH:mm}")).FontSize(8).FontColor(Colors.Grey.Darken1);
                     });
                 });
 

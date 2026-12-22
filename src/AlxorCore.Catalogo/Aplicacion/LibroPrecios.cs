@@ -384,7 +384,7 @@ public sealed class PreciosDeVenta
         return await AbrirAsync(empresaId, cliente?.TarifaId, dia, articulos, ct).ConfigureAwait(false);
     }
 
-    private DateOnly Hoy => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy => _reloj.Hoy;
 
     private async Task<List<(Tarifa Tarifa, OrigenPrecioVenta Origen)>> OrdenAsync(Guid empresaId, Guid? tarifaId, DateOnly fecha, CancellationToken ct)
     {

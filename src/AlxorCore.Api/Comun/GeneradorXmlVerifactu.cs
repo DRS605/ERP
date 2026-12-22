@@ -4,6 +4,7 @@ using System.Xml;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 
 namespace AlxorCore.Api.Comun;
@@ -107,7 +108,7 @@ public static class GeneradorXmlVerifactu
         w.WriteElementString("Version", "1.0");
         w.WriteEndElement();
 
-        var generado = factura.FechaHoraGenRegistro ?? factura.FechaEmision.ToDateTime(TimeOnly.MinValue);
+        var generado = factura.FechaHoraGenRegistro ?? ZonaHoraria.Peninsula.Hora(ZonaHoraria.Peninsula.Inicio(factura.FechaEmision));
         w.WriteElementString("FechaHoraHusoGenRegistro", generado.ToString("yyyy-MM-ddTHH:mm:sszzz", Inv));
         w.WriteElementString("TipoHuella", "01"); // 01 = SHA-256
         w.WriteElementString("Huella", factura.Huella ?? string.Empty);

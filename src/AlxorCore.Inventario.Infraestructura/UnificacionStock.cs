@@ -61,7 +61,7 @@ public static class UnificacionStock
               INSERT INTO inventario.movimiento_inventario
                      (id, empresa_id, producto_id, almacen_id, ubicacion_id, tipo, cantidad, fecha, motivo, referencia, lote, creado_en)
               SELECT gen_random_uuid(), m.empresa_id, m.producto_id, alm, NULL, m.tipo, m.cantidad,
-                     (m.creado_en AT TIME ZONE 'UTC')::date, m.motivo, NULL, NULL, m.creado_en
+                     (m.creado_en AT TIME ZONE 'Europe/Madrid')::date, m.motivo, NULL, NULL, m.creado_en
                 FROM catalogo.movimiento_stock m
                 JOIN catalogo.existencia_simple es ON es.empresa_id = m.empresa_id AND es.producto_id = m.producto_id
                WHERE m.empresa_id = emp.empresa_id
@@ -72,7 +72,7 @@ public static class UnificacionStock
               INSERT INTO inventario.movimiento_inventario
                      (id, empresa_id, producto_id, almacen_id, ubicacion_id, tipo, cantidad, fecha, motivo, referencia, lote, creado_en)
               SELECT gen_random_uuid(), es.empresa_id, es.producto_id, alm, NULL, 'Ajuste',
-                     es.cantidad - COALESCE(h.suma, 0), (now() AT TIME ZONE 'UTC')::date,
+                     es.cantidad - COALESCE(h.suma, 0), (now() AT TIME ZONE 'Europe/Madrid')::date,
                      'Unificación del stock: cuadre con el stock de la ficha', NULL, NULL, now()
                 FROM catalogo.existencia_simple es
                 LEFT JOIN (SELECT producto_id, SUM(cantidad) AS suma FROM catalogo.movimiento_stock
@@ -96,7 +96,7 @@ public static class UnificacionStock
             INSERT INTO inventario.movimiento_inventario
                    (id, empresa_id, producto_id, almacen_id, ubicacion_id, tipo, cantidad, fecha, motivo, referencia, lote, creado_en)
             SELECT gen_random_uuid(), es.empresa_id, es.producto_id, inv.almacen_id, NULL, 'Ajuste', 0,
-                   (now() AT TIME ZONE 'UTC')::date,
+                   (now() AT TIME ZONE 'Europe/Madrid')::date,
                    left('Unificación del stock: se conserva el inventario por almacenes (' || trim_scale(inv.total)
                         || '); la ficha decía ' || trim_scale(es.cantidad) || '. Revisa con un recuento.', 200),
                    NULL, NULL, now()

@@ -590,6 +590,18 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(128)")
                         .HasColumnName("huella_anulacion");
 
+                    b.Property<int>("HusoAnulacion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("huso_anulacion");
+
+                    b.Property<int>("HusoGenRegistro")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("huso_gen_registro");
+
                     b.Property<string>("IdRegistro")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")

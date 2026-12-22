@@ -46,7 +46,7 @@ public sealed class ContabilizarAlbaranesCompraTests : IClassFixture<FabricaApiP
         (await c.PutAsJsonAsync("/contabilidad/contabilizar-albaranes", new { Contabilizar = true })).StatusCode.Should().Be(HttpStatusCode.OK);
 
         var pedido = await PedidoCompraConfirmadoAsync(c);
-        var ejercicio = DateOnly.FromDateTime(DateTime.UtcNow).Year;
+        var ejercicio = Ayudas.Hoy.Year;
 
         // Recepción total → albarán de compra contabilizado: Debe 629 / Haber 4009 por la base (sin IVA).
         (await c.PostAsJsonAsync($"/compras/pedidos/{pedido.Id}/recibir", new
@@ -87,7 +87,7 @@ public sealed class ContabilizarAlbaranesCompraTests : IClassFixture<FabricaApiP
         // contabilizar-albaranes se deja en false.
 
         var pedido = await PedidoCompraConfirmadoAsync(c);
-        var ejercicio = DateOnly.FromDateTime(DateTime.UtcNow).Year;
+        var ejercicio = Ayudas.Hoy.Year;
 
         (await c.PostAsJsonAsync($"/compras/pedidos/{pedido.Id}/recibir", new
         {

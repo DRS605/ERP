@@ -330,7 +330,7 @@ public sealed class MovimientosInventario
         return Resultado.Ok();
     }
 
-    private DateOnly Hoy() => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy() => _reloj.Hoy;
 }
 
 /// <summary>Una fila del kardex (cardex): un movimiento con el saldo acumulado tras aplicarlo.</summary>
@@ -436,7 +436,7 @@ public sealed class GestionLotes
         _lotes = lotes; _reloj = reloj;
     }
 
-    private DateOnly Hoy() => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy() => _reloj.Hoy;
 
     /// <summary>Lotes con stock que caducan en los próximos <paramref name="dias"/> días (incluye los ya caducados).</summary>
     public async Task<IReadOnlyList<CaducidadDto>> CaducidadesAsync(Guid empresaId, int dias, CancellationToken ct = default)
@@ -524,7 +524,7 @@ public sealed class MontajeArticulo
             return Resultado.Fallo<ExistenciaDto>(Error.Validacion("montaje.no_compuesto", "El artículo no tiene lista de materiales (no es compuesto)."));
         }
 
-        var fecha = c.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = c.Fecha ?? _reloj.Hoy;
 
         // 1) Consumir los componentes del almacén (sin guardar hasta validarlos todos).
         foreach (var (componenteId, cantidadPorUnidad) in componentes)
@@ -761,7 +761,7 @@ public sealed class ClasificarPartida
             return Resultado.Fallo<ClasificacionDto>(Error.NoEncontrado("partida.no_encontrada", "La partida a clasificar no existe."));
         }
 
-        var fecha = c.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = c.Fecha ?? _reloj.Hoy;
         var clasificacion = Clasificacion.Crear(empresaId, c.PartidaId, c.ProductoOrigenId, c.AlmacenId, c.CantidadOrigen, fecha, c.Salidas, _reloj);
         if (clasificacion.EsFallo)
         {
@@ -864,7 +864,7 @@ public sealed class GestionRecuentos
         _recuentos = recuentos; _almacenes = almacenes; _existencias = existencias; _movimientos = movimientos; _unidad = unidad; _reloj = reloj;
     }
 
-    private DateOnly Hoy() => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy() => _reloj.Hoy;
 
     public async Task<Resultado<RecuentoDto>> AbrirAsync(Guid empresaId, AbrirRecuentoComando c, CancellationToken ct = default)
     {
@@ -1049,7 +1049,7 @@ public sealed class PlanificacionPicking
         _existencias = existencias; _lotes = lotes; _movimientos = movimientos; _unidad = unidad; _reloj = reloj;
     }
 
-    private DateOnly Hoy() => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy() => _reloj.Hoy;
 
     /// <summary>Calcula el plan de picking (sin tocar el stock).</summary>
     public async Task<Resultado<PickingPlanDto>> PlanificarAsync(Guid empresaId, Guid productoId, Guid almacenId, decimal cantidad, CancellationToken ct = default)

@@ -90,7 +90,7 @@ public sealed class CrearProyecto
     public async Task<Resultado<ProyectoDto>> EjecutarAsync(Guid empresaId, DatosProyecto datos, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(datos);
-        var fecha = datos.FechaInicio ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = datos.FechaInicio ?? _reloj.Hoy;
         var numero = await _repo.SiguienteNumeroAsync(empresaId, fecha.Year, ct).ConfigureAwait(false);
         var proyecto = Proyecto.Crear(empresaId, numero, datos.Nombre, datos.ClienteId, datos.ClienteNombre, datos.Presupuesto, fecha, _reloj);
         if (proyecto.EsFallo)
@@ -197,7 +197,7 @@ public sealed class ImputarCostes
             return Resultado.Fallo<ProyectoDetalleDto>(Error.Validacion("imputacion.persona", "La persona no existe."));
         }
 
-        var fecha = c.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = c.Fecha ?? _reloj.Hoy;
         var desc = string.IsNullOrWhiteSpace(c.Descripcion) ? persona.Value.Nombre : c.Descripcion;
         var r = proyecto.Valor.ImputarManoObra(c.PersonaId, desc, c.Horas, persona.Value.TarifaHora, fecha, _reloj);
         return await Finalizar(proyecto.Valor, r, ct).ConfigureAwait(false);
@@ -217,7 +217,7 @@ public sealed class ImputarCostes
 
         // Coste unitario según el método de valoración de la empresa (estándar/última compra/PMP/FIFO).
         var coste = await _valoracion.ValorUnitarioAsync(empresaId, c.ProductoId, null, ct).ConfigureAwait(false);
-        var fecha = c.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = c.Fecha ?? _reloj.Hoy;
         var r = proyecto.Valor.ImputarMaterial(c.ProductoId, nombre, c.Cantidad, coste, fecha, _reloj);
         return await Finalizar(proyecto.Valor, r, ct).ConfigureAwait(false);
     }
@@ -228,7 +228,7 @@ public sealed class ImputarCostes
         var proyecto = await CargarAbierto(proyectoId, ct).ConfigureAwait(false);
         if (proyecto.EsFallo) return Resultado.Fallo<ProyectoDetalleDto>(proyecto.Error);
 
-        var fecha = c.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = c.Fecha ?? _reloj.Hoy;
         var r = proyecto.Valor.ImputarGasto(c.Concepto, c.Importe, fecha, _reloj);
         return await Finalizar(proyecto.Valor, r, ct).ConfigureAwait(false);
     }

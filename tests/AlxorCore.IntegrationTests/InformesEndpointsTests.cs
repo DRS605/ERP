@@ -42,7 +42,7 @@ public sealed class InformesEndpointsTests : IClassFixture<FabricaApiPruebas>
         var comando = new { ClienteId = clienteId, Lineas = new[] { new { Cantidad = 1m, Descripcion = "Proyecto", PrecioUnitario = 5000m, CodigoIva = "IVA21" } } };
         await cliente.PostAsJsonAsync("/facturas", comando);
 
-        var anio = DateTime.UtcNow.Year;
+        var anio = Ayudas.Hoy.Year;
         var fichero = await cliente.GetAsync($"/informes/modelo-347/fichero?anio={anio}");
         fichero.StatusCode.Should().Be(HttpStatusCode.OK);
         var lineas = (await fichero.Content.ReadAsStringAsync()).Split("\r\n");
@@ -91,7 +91,7 @@ public sealed class InformesEndpointsTests : IClassFixture<FabricaApiPruebas>
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         await EmitirFacturaAsync(cliente); // total 242 (base 200, IVA 42)
-        var anio = DateTime.UtcNow.Year;
+        var anio = Ayudas.Hoy.Year;
 
         var r303 = await cliente.GetAsync($"/informes/modelo-303/csv?anio={anio}&trimestre=3");
         r303.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -159,7 +159,7 @@ public sealed class InformesEndpointsTests : IClassFixture<FabricaApiPruebas>
         await EmitirFacturaAsync(cliente); // base 200, IVA 42
         await cliente.PostAsJsonAsync("/gastos", new { Concepto = "Material", BaseImponible = 100m, CodigoIva = "IVA21" }); // base 100, IVA 21
 
-        var hoy = DateTime.UtcNow;
+        var hoy = Ayudas.Hoy;
         var trimestre = ((hoy.Month - 1) / 3) + 1;
 
         var resumen = await cliente.GetFromJsonAsync<ResumenResp>($"/informes/resumen-trimestral?anio={hoy.Year}&trimestre={trimestre}");
@@ -183,7 +183,7 @@ public sealed class InformesEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task Declaracion_anual_calcula_390_y_347()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var hoy = DateTime.UtcNow;
+        var hoy = Ayudas.Hoy;
 
         // Cliente por encima del umbral 347 (4.000 base → 4.840 con IVA > 3.005,06).
         var clienteId = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Gran Cliente SL", NifFiscal = "B12345674" })).Content.ReadFromJsonAsync<ClienteResp>())!.Id;
@@ -218,7 +218,7 @@ public sealed class InformesEndpointsTests : IClassFixture<FabricaApiPruebas>
         var factura = await EmitirFacturaAsync(cliente); // total 242
         await cliente.PostAsJsonAsync("/cobros", new { FacturaId = factura.Id, Importe = 242m, Metodo = "Efectivo" });
 
-        var hoy = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        var hoy = Ayudas.Hoy.ToString("yyyy-MM-dd");
         var cierre = await cliente.GetFromJsonAsync<CierreResp>($"/informes/cierre-caja?dia={hoy}");
 
         cierre!.TotalCobrado.Should().Be(242m);
@@ -236,7 +236,7 @@ public sealed class InformesEndpointsTests : IClassFixture<FabricaApiPruebas>
         var prod = (await (await cliente.PostAsJsonAsync("/productos", new { Nombre = "Artículo", PrecioUnitario = 100m, PrecioCompra = 60m, CodigoIva = "IVA21" }))
             .Content.ReadFromJsonAsync<ProductoResp>())!;
 
-        var hoy = DateTime.UtcNow;
+        var hoy = Ayudas.Hoy;
         await cliente.PostAsJsonAsync("/facturas", new
         {
             ClienteId = clienteId,

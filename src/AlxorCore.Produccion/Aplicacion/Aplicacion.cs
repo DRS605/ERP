@@ -72,7 +72,7 @@ public sealed class CrearOrden
             return Resultado.Fallo<OrdenFabricacionDto>(Error.Validacion("orden.no_compuesto", "El artículo no existe o no tiene lista de materiales."));
         }
 
-        var fecha = comando.Fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var fecha = comando.Fecha ?? _reloj.Hoy;
         var numero = await _ordenes.SiguienteNumeroAsync(empresaId, fecha.Year, ct).ConfigureAwait(false);
         var orden = OrdenFabricacion.Crear(empresaId, numero, comando.ProductoId, bom.Value.Nombre, comando.Cantidad, comando.AlmacenId, fecha,
             bom.Value.Componentes.Select(c => (c.ComponenteId, c.Nombre, c.Cantidad)).ToList(), _reloj);

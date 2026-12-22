@@ -48,7 +48,7 @@ internal sealed class ValoracionArticulos : IValoracionArticulos, IInformeValora
 
     public async Task<ValoracionInventarioDto> EjecutarAsync(Guid empresaId, DateOnly? fecha = null, CancellationToken ct = default)
     {
-        var dia = fecha ?? DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var dia = fecha ?? _reloj.Hoy;
         // Sin fecha, las existencias de ahora mismo: también cuentan los movimientos con fecha posterior a hoy.
         var (metodo, existencias) = await ValorarAsync(empresaId, fecha ?? DateOnly.MaxValue, ct).ConfigureAwait(false);
         var lineas = existencias

@@ -1,4 +1,5 @@
 using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Dominio;
 
 namespace AlxorCore.Organizacion.Aplicacion.Modelos;
@@ -28,6 +29,9 @@ public sealed record EmpresaDto(
     ModalidadFacturacion ModalidadFacturacion = ModalidadFacturacion.NoVerifactu,
     bool RiesgoIncluyeServidoSinFacturar = true, bool RiesgoIncluyePedidosSinServir = true)
 {
+    /// <summary>Zona horaria con la que trabaja (nombre IANA), la de su domicilio: las pantallas calculan con ella el día de hoy.</summary>
+    public string Zona => ZonaHoraria.De(Pais, CodigoPostal).Nombre;
+
     public static EmpresaDto Desde(Empresa empresa) =>
         new(empresa.Id, empresa.Nif.Valor, empresa.RazonSocial, empresa.RegimenIva, empresa.Moneda, empresa.Pais,
             empresa.Iban, empresa.IdentificadorAcreedor, empresa.MetodoValoracion, empresa.ControlRiesgo,

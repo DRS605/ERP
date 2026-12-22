@@ -1,13 +1,12 @@
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Informes.Aplicacion;
-using AlxorCore.Nucleo.Tiempo;
 using FluentAssertions;
 using Xunit;
 
 namespace AlxorCore.Informes.Tests;
 
-/// <summary>Los cambios de precio en papel y en CSV, y el día en que cae cada uno.</summary>
+/// <summary>Los cambios de precio en papel y en CSV.</summary>
 public class ImpresoCambiosPrecioTests
 {
     private static readonly DateOnly Dia = new(2026, 12, 22);
@@ -17,7 +16,7 @@ public class ImpresoCambiosPrecioTests
     private static CambioPrecioListaDto Cambio(PrecioRegistradoDto? antes, PrecioRegistradoDto? ahora, decimal? variacion = null, OrigenCambioPrecio de = OrigenCambioPrecio.Tarifa, string? usuario = "Ana",
         string? detalle = null, DateOnly? desde = null, DateOnly? hasta = null, decimal cantidad = 0m, string divisa = "EUR")
     {
-        var c = new CambioPrecioDto(new DateTimeOffset(2026, 12, 22, 14, 5, 0, TimeSpan.Zero), usuario, detalle is null ? ProcesoPrecio.Manual : ProcesoPrecio.Modificacion, detalle, AmbitoPrecio.Articulo, Guid.NewGuid(),
+        var c = new CambioPrecioDto(new DateTimeOffset(2026, 12, 22, 15, 5, 0, TimeSpan.FromHours(1)), usuario, detalle is null ? ProcesoPrecio.Manual : ProcesoPrecio.Modificacion, detalle, AmbitoPrecio.Articulo, Guid.NewGuid(),
             null, "Folios; A4", "FOL", desde, hasta, cantidad, antes, ahora, variacion, false);
         return new CambioPrecioListaDto(de, Guid.NewGuid(), de == OrigenCambioPrecio.Tarifa ? "Tarifa Mayorista" : "Bar Pepe", divisa, false, "Papelería", ConsultarCambiosPrecio.Situacion(c), c);
     }
@@ -69,31 +68,5 @@ public class ImpresoCambiosPrecioTests
         lineas[1].Should().Be("22/12/2026;15:05;Ana;Tarifa Mayorista;FOL;\"Folios; A4\";Papelería;22/12/2026;;10;EUR;No;24;0;caja;1;25,95;5;caja;1;2,72;Sube;Modificación de precios;enero.xlsx");
         lineas[2].Should().EndWith(";24;0;caja;1;;;;;;Quitado;A mano;");
         ImpresoCambiosPrecio.NombreArchivo(datos, "csv").Should().Be("cambios-precio-20261201-20261222.csv");
-    }
-
-    [Theory]
-    [InlineData("2026-07-22T22:30:00Z", "2026-07-23", "00:30")]
-    [InlineData("2026-12-31T23:15:00Z", "2027-01-01", "00:15")]
-    [InlineData("2026-12-31T22:59:00Z", "2026-12-31", "23:59")]
-    [InlineData("2026-03-29T00:59:00Z", "2026-03-29", "01:59")]
-    [InlineData("2026-03-29T01:00:00Z", "2026-03-29", "03:00")]
-    [InlineData("2026-10-25T00:59:00Z", "2026-10-25", "02:59")]
-    [InlineData("2026-10-25T01:00:00Z", "2026-10-25", "02:00")]
-    public void El_dia_y_la_hora_son_los_de_la_peninsula(string instante, string dia, string hora)
-    {
-        var i = DateTimeOffset.Parse(instante, System.Globalization.CultureInfo.InvariantCulture);
-        HoraPeninsular.Dia(i).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).Should().Be(dia);
-        HoraPeninsular.De(i).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture).Should().Be(hora);
-    }
-
-    [Fact]
-    public void Cada_dia_empieza_a_medianoche_de_aqui()
-    {
-        HoraPeninsular.Inicio(new DateOnly(2026, 7, 23)).Should().Be(new DateTimeOffset(2026, 7, 22, 22, 0, 0, TimeSpan.Zero));
-        HoraPeninsular.Inicio(new DateOnly(2027, 1, 1)).Should().Be(new DateTimeOffset(2026, 12, 31, 23, 0, 0, TimeSpan.Zero));
-        HoraPeninsular.Fin(new DateOnly(2026, 12, 31)).Should().Be(HoraPeninsular.Inicio(new DateOnly(2027, 1, 1)));
-        // Sin salirse de las fechas que existen.
-        (HoraPeninsular.Inicio(DateOnly.MinValue), HoraPeninsular.Fin(DateOnly.MaxValue)).Should().Be((DateTimeOffset.MinValue, DateTimeOffset.MaxValue));
-        HoraPeninsular.Inicio(new DateOnly(2027, 1, 1)).Offset.Should().Be(TimeSpan.Zero, "la base de datos solo admite UTC");
     }
 }

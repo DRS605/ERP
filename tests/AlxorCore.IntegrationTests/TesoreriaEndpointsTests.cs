@@ -168,7 +168,7 @@ public sealed class TesoreriaEndpointsTests : IClassFixture<FabricaApiPruebas>
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
 
-        var hoy = DateTime.UtcNow.Date;
+        var hoy = Ayudas.Hoy.ToDateTime(TimeOnly.MinValue);
         // Un pago previsto de 200 dentro de 3 días y un cobro previsto de 500 dentro de 20 días.
         await cliente.PostAsJsonAsync("/tesoreria/previsiones", new { Sentido = "Gasto", Concepto = "Pago previsto", Importe = 200m, Fecha = hoy.AddDays(3).ToString("yyyy-MM-dd") });
         await cliente.PostAsJsonAsync("/tesoreria/previsiones", new { Sentido = "Ingreso", Concepto = "Cobro previsto", Importe = 500m, Fecha = hoy.AddDays(20).ToString("yyyy-MM-dd") });
@@ -213,7 +213,7 @@ public sealed class TesoreriaEndpointsTests : IClassFixture<FabricaApiPruebas>
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
 
-        var hoy = DateTime.UtcNow.Date;
+        var hoy = Ayudas.Hoy.ToDateTime(TimeOnly.MinValue);
         await cliente.PostAsJsonAsync("/tesoreria/previsiones", new { Sentido = "Gasto", Concepto = "Pago", Importe = 200m, Fecha = hoy.AddDays(3).ToString("yyyy-MM-dd") });
         await cliente.PostAsJsonAsync("/tesoreria/previsiones", new { Sentido = "Ingreso", Concepto = "Cobro", Importe = 500m, Fecha = hoy.AddDays(20).ToString("yyyy-MM-dd") });
 
@@ -232,7 +232,7 @@ public sealed class TesoreriaEndpointsTests : IClassFixture<FabricaApiPruebas>
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
 
-        var hoy = DateTime.UtcNow.Date;
+        var hoy = Ayudas.Hoy.ToDateTime(TimeOnly.MinValue);
         // Un cobro este mes y otro dentro de ~2 meses.
         await cliente.PostAsJsonAsync("/tesoreria/previsiones", new { Sentido = "Ingreso", Concepto = "Cobro mes 0", Importe = 300m, Fecha = hoy.ToString("yyyy-MM-dd") });
         await cliente.PostAsJsonAsync("/tesoreria/previsiones", new { Sentido = "Ingreso", Concepto = "Cobro mes 2", Importe = 500m, Fecha = hoy.AddMonths(2).ToString("yyyy-MM-dd") });

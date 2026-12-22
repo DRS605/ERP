@@ -2,10 +2,10 @@
 // ficha y se guardan con ella.
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./cliente";
-import { hoyIso } from "./cartasPorte";
 import { factorDe, nuevaClave, type FormularioArticulo } from "./articulos";
 import { numeroDeTexto } from "./tabla";
 import { mismaUnidad } from "./unidades";
+import { hoyIso } from "./hoy";
 
 export type OrigenPrecio = "Manual" | "Albaran" | "Modificacion" | "Importacion";
 

@@ -53,10 +53,8 @@ const METODOS: Record<string, string> = { Estandar: "precio estándar", UltimaCo
 export const nombreMetodo = (metodo: string) => METODOS[metodo] ?? metodo;
 
 /** El último día del mes anterior: lo normal es regularizar meses ya terminados. */
-export function finDeMesAnterior(hoy = new Date()): string {
-  const d = new Date(Date.UTC(hoy.getFullYear(), hoy.getMonth(), 0));
-  return d.toISOString().slice(0, 10);
-}
+export const finDeMesAnterior = (hoy = hoyIso()): string => finDeMes(hoy, -1);
 
 /** Por qué un artículo sale con valor 0. */
 export const motivoSinValor = (a: ArticuloValorado) => (a.cantidad < 0 ? "Stock negativo: no se valora" : a.valor === 0 ? "Sin coste" : "");
+import { hoyIso, finDeMes } from "./hoy";

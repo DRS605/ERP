@@ -1,6 +1,6 @@
 // Cambios de precio de venta entre dos días: en las fichas de los artículos, en las tarifas y en los precios especiales.
-import { hoyIso } from "./cartasPorte";
 import type { CambioPrecio, ProcesoPrecio } from "./tarifas";
+import { hoyIso, masDias } from "./hoy";
 
 /** De qué es el precio. */
 export type OrigenCambio = "Ficha" | "Tarifa" | "Cliente" | "TipoCliente";
@@ -78,25 +78,9 @@ export interface FiltrosCambios {
   agrupar: AgrupacionCambios;
 }
 
-/** Cuándo se cambió, con la hora de la península, que es la que marca el día del informe: «22/12/2026 16:22». */
-export function cuandoCambio(instante: string): string {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-      .formatToParts(new Date(instante)).map((x) => [x.type, x.value]),
-  );
-  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
-}
-
-/** Hace unos días, contando desde otro. */
-export function diasAntes(iso: string, dias: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - dias);
-  return d.toISOString().slice(0, 10);
-}
-
 export const filtrosCambiosIniciales = (de: Partial<Pick<FiltrosCambios, "de" | "id" | "articulo">> = {}, hoy = hoyIso()): FiltrosCambios => ({
   // De uno solo se quiere ver su historia; de todos, lo último.
-  desde: diasAntes(hoy, de.id || de.articulo ? 365 : 30), hasta: hoy, de: "", id: "", articulo: "", familia: "", texto: "", usuario: "", proceso: "", situacion: "Todas", agrupar: "Dia", ...de,
+  desde: masDias(hoy, de.id || de.articulo ? -365 : -30), hasta: hoy, de: "", id: "", articulo: "", familia: "", texto: "", usuario: "", proceso: "", situacion: "Todas", agrupar: "Dia", ...de,
 });
 
 /** De qué son los cambios que pide la dirección: «?tarifa=…», «?cliente=…», «?tipoCliente=…» y «?articulo=…». */

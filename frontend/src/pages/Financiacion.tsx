@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
+import { hoyIso } from "../lib/hoy";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
@@ -41,10 +42,9 @@ interface Form {
   fechaPrimeraCuota: string;
   valorResidual: string;
 }
-const hoy = () => new Date().toISOString().slice(0, 10);
 const vacio = (): Form => ({
   tipo: "Prestamo", descripcion: "", entidad: "", capital: "", tipoInteresAnual: "",
-  numeroCuotas: "12", periodicidadMeses: "1", fechaPrimeraCuota: hoy(), valorResidual: "0",
+  numeroCuotas: "12", periodicidadMeses: "1", fechaPrimeraCuota: hoyIso(), valorResidual: "0",
 });
 
 function estadoPill(e: string) {

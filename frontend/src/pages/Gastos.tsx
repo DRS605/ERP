@@ -11,6 +11,7 @@ import type { RegimenIvaProveedor } from "../lib/tipos";
 import { useCentrosCoste, type ImporteCentro } from "../lib/centrosCoste";
 import { CentrosDocumento, SelectorCentroCoste } from "../components/CentroCoste";
 import { descargarDocumentoCompra, documentoPara, nombreDocumento, referenciaDocumento, textoFirma, type DocumentoExpedido } from "../lib/documentosCompra";
+import { hoyIso } from "../lib/hoy";
 
 interface Gasto {
   id: string;
@@ -91,8 +92,7 @@ interface FormEdicion {
 }
 /** Qué gastos se ven en la lista: todos, solo los recibos o las autofacturas, o los que esperan la firma. */
 type FiltroDocumento = "" | "ReciboCompensacion" | "Autofactura" | "SinFirmar";
-const hoy = () => new Date().toISOString().slice(0, 10);
-const vacio = (codigoIva: string): Form => ({ concepto: "", proveedorId: "", proveedorTexto: "", proveedorNif: "", numeroFacturaProveedor: "", baseImponible: "", codigoIva, porcentajeIrpf: "0", claveRetencion: "", fecha: hoy(), formaPagoId: "", lugarOperacion: "", centroCosteId: "" });
+const vacio = (codigoIva: string): Form => ({ concepto: "", proveedorId: "", proveedorTexto: "", proveedorNif: "", numeroFacturaProveedor: "", baseImponible: "", codigoIva, porcentajeIrpf: "0", claveRetencion: "", fecha: hoyIso(), formaPagoId: "", lugarOperacion: "", centroCosteId: "" });
 const pendienteDeFirma = (g: Gasto) => !!g.documentoExpedido && !g.firmadoEn && g.estado !== "Anulado";
 const listaDias = (dias: number[]) => (dias.length > 1 ? `${dias.slice(0, -1).join(", ")} y ${dias[dias.length - 1]}` : String(dias[0] ?? ""));
 
@@ -113,7 +113,7 @@ export function Gastos() {
   const [centrosDetalle, setCentrosDetalle] = useState<ImporteCentro[]>([]);
   const [condiciones, setCondiciones] = useState<CondicionesProveedor | null>(null);
   const [filtroDoc, setFiltroDoc] = useState<FiltroDocumento>("");
-  const [fechaFirma, setFechaFirma] = useState(hoy());
+  const [fechaFirma, setFechaFirma] = useState(hoyIso());
 
   const cargar = useCallback(() => {
     api.get<Gasto[]>("/gastos").then(setGastos).catch((e: Error) => setError(e.message));
@@ -156,7 +156,7 @@ export function Gastos() {
   }
 
   function abrirDetalle(g: Gasto) {
-    setFechaFirma(hoy());
+    setFechaFirma(hoyIso());
     setDetalle(g);
     setCentrosDetalle([]);
     if (g.centrosCoste?.length) {

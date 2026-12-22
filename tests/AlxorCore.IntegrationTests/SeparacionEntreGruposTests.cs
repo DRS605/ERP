@@ -123,7 +123,7 @@ public sealed class SeparacionEntreGruposTests : IClassFixture<FabricaApiPruebas
                 Nombre = "Cuota",
                 ClienteId = await CrearClienteAsync(c, "Abonado"),
                 Periodicidad = "Anual",
-                PrimeraEmision = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                PrimeraEmision = Ayudas.Hoy.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
                 Lineas = new[] { new { Cantidad = 1m, Descripcion = "Cuota", PrecioUnitario = 100m, CodigoIva = "IVA21" } },
             })).StatusCode.Should().Be(HttpStatusCode.Created);
             empresas.Add(c);

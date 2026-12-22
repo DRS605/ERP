@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
+import { fechaHora } from "../lib/format";
 import { useToast } from "../lib/toast";
 import { Modal } from "../components/Modal";
 
@@ -10,13 +11,6 @@ interface Aviso {
   hiloId: string; leido: boolean; creadoEn: string;
 }
 interface Miembro { usuarioId: string; nombre: string; esYo: boolean; }
-
-function cuando(iso: string) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
 
 export function Avisos() {
   const toast = useToast();
@@ -95,7 +89,7 @@ export function Avisos() {
               style={{ textAlign: "left", background: "var(--surface)", border: "1px solid var(--line)", borderLeft: !a.leido && buzon === "recibidos" ? "3px solid var(--brand1)" : "1px solid var(--line)", borderRadius: "var(--radius)", padding: "12px 14px", cursor: "pointer", font: "inherit" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
                 <strong>{a.asunto}{a.prioridad === "Alta" && <span className="pill err" style={{ marginLeft: 8 }}>Alta</span>}</strong>
-                <span className="muted" style={{ fontSize: 12 }}>{cuando(a.creadoEn)}</span>
+                <span className="muted" style={{ fontSize: 12 }}>{fechaHora(a.creadoEn)}</span>
               </div>
               <div className="muted" style={{ fontSize: 13, margin: "4px 0" }}>{buzon === "recibidos" ? `De ${a.deNombre}` : `Para ${a.destinoEtiqueta || a.paraNombre}`}</div>
               <div style={{ fontSize: 14, whiteSpace: "pre-wrap", overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{a.mensaje}</div>
@@ -133,7 +127,7 @@ export function Avisos() {
               <div key={m.id} style={{ background: "var(--surface-2, var(--line))", borderRadius: "var(--radius)", padding: "8px 12px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                   <strong style={{ fontSize: 13 }}>{m.deNombre}</strong>
-                  <span className="muted" style={{ fontSize: 12 }}>{cuando(m.creadoEn)}</span>
+                  <span className="muted" style={{ fontSize: 12 }}>{fechaHora(m.creadoEn)}</span>
                 </div>
                 <div style={{ fontSize: 14, whiteSpace: "pre-wrap", marginTop: 4 }}>{m.mensaje}</div>
               </div>

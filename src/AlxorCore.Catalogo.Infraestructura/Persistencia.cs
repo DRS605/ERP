@@ -574,7 +574,7 @@ internal sealed class RepositorioHistoricoPrecios : IRepositorioHistoricoPrecios
 
     public async Task<IReadOnlyList<CambioDeFicha>> CambiosDeVentaAsync(Guid grupoId, DateOnly desde, DateOnly hasta, Guid? productoId, int maximo, CancellationToken ct = default)
     {
-        var (inicio, fin) = (HoraPeninsular.Inicio(desde), HoraPeninsular.Fin(hasta));
+        var (inicio, fin) = (_quien.Zona.Inicio(desde), _quien.Zona.Fin(hasta));
         return await _contexto.HistoricoPrecios.AsNoTracking()
             .Where(h => h.GrupoId == grupoId && h.RegistradoEn >= inicio && h.RegistradoEn < fin && (productoId == null || h.ProductoId == productoId))
             .Select(h => new

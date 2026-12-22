@@ -11,7 +11,7 @@ namespace AlxorCore.IntegrationTests;
 /// <summary>Precios de compra de todos los artículos: el informe, el cambio en bloque y la tarifa que manda el proveedor.</summary>
 public sealed class PreciosCompraEndpointsTests : IClassFixture<FabricaApiPruebas>
 {
-    private static readonly DateOnly Hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+    private static readonly DateOnly Hoy = Ayudas.Hoy;
 
     private readonly FabricaApiPruebas _fabrica;
 

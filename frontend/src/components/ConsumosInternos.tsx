@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { nombreMetodo } from "../lib/existencias";
 import { eur, eurPrecio, fecha } from "../lib/format";
+import { hoyIso, inicioDeMes } from "../lib/hoy";
 import {
-  claveExistencia, describirExistencia, hoy, inicioDeMes, sumarLeido,
+  claveExistencia, describirExistencia, sumarLeido,
   type ArticuloStock, type Consumo, type CosteSalida, type DestinosConsumo, type Existencia,
 } from "../lib/movimientosStock";
 import { sesion } from "../lib/sesion";
@@ -18,8 +19,8 @@ import { Modal } from "./Modal";
 export function ConsumosInternos({ version, onAnulado }: { version: number; onAnulado: () => void }) {
   const toast = useToast();
   const puede = sesion.tienePermiso("inventario.gestionar");
-  const [desde, setDesde] = useState(inicioDeMes);
-  const [hasta, setHasta] = useState(hoy);
+  const [desde, setDesde] = useState(() => inicioDeMes(hoyIso()));
+  const [hasta, setHasta] = useState(hoyIso);
   const [consumos, setConsumos] = useState<Consumo[] | null>(null);
   const [error, setError] = useState("");
   const [anulando, setAnulando] = useState("");
@@ -100,7 +101,7 @@ interface PropsAlta {
 export function NuevoConsumo({ articulos, almacenId, inicial, onRegistrado, onCerrar }: PropsAlta) {
   const conStock = useMemo(() => articulos.filter((a) => a.controlarStock !== false), [articulos]);
   const [form, setForm] = useState({
-    productoId: inicial?.productoId ?? "", lote: inicial?.lote ?? "", cantidad: "", fecha: hoy(), coste: "", proyectoId: "", motivo: "", referencia: "",
+    productoId: inicial?.productoId ?? "", lote: inicial?.lote ?? "", cantidad: "", fecha: hoyIso(), coste: "", proyectoId: "", motivo: "", referencia: "",
   });
   // El centro por defecto y el elegido, cada uno del artículo con el que se vio; elegir "" es que no vaya a ninguno.
   const [centroArticulo, setCentroArticulo] = useState({ productoId: "", centro: "" });

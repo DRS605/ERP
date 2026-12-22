@@ -57,7 +57,7 @@ public sealed class ResumenPlataforma
     public async Task<ResumenPlataformaDto> EjecutarAsync(CancellationToken ct = default)
     {
         var lista = await _repo.ListarAsync(ct).ConfigureAwait(false);
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var limite = hoy.AddDays(7);
         return new ResumenPlataformaDto(
             Activas: lista.Count(i => i.Estado == EstadoInstalacion.Activa),

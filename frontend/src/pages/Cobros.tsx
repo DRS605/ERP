@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
+import { hoyIso } from "../lib/hoy";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
@@ -23,7 +24,6 @@ interface Cartera {
   vencimientos: Vencimiento[];
 }
 
-const hoy = () => new Date().toISOString().slice(0, 10);
 
 function tramoPill(v: Vencimiento) {
   if (v.diasVencido > 0) return <span className="pill err">Vencido {v.diasVencido} d</span>;
@@ -36,7 +36,7 @@ export function Cobros() {
   const [error, setError] = useState("");
   const [sel, setSel] = useState<Vencimiento | null>(null);
   const [importe, setImporte] = useState("");
-  const [fechaCobro, setFechaCobro] = useState(hoy());
+  const [fechaCobro, setFechaCobro] = useState(hoyIso());
   const [metodo, setMetodo] = useState("Transferencia");
 
   const cargar = useCallback(() => {
@@ -46,7 +46,7 @@ export function Cobros() {
 
   function abrirCobro(v: Vencimiento) {
     setImporte(String(v.pendiente));
-    setFechaCobro(hoy());
+    setFechaCobro(hoyIso());
     setMetodo("Transferencia");
     setSel(v);
   }

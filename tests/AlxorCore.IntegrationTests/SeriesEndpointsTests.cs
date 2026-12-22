@@ -33,7 +33,7 @@ public sealed class SeriesEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task Crear_y_listar_series()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var anio = DateTime.UtcNow.Year;
+        var anio = Ayudas.Hoy.Year;
 
         var crear = await cliente.PostAsJsonAsync("/series", new { TipoDocumento = "Factura", Ejercicio = anio, Prefijo = "R" });
         crear.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -47,7 +47,7 @@ public sealed class SeriesEndpointsTests : IClassFixture<FabricaApiPruebas>
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var clienteId = await CrearClienteAsync(cliente);
-        var anio = DateTime.UtcNow.Year;
+        var anio = Ayudas.Hoy.Year;
 
         var resp = await cliente.PostAsJsonAsync("/facturas", Factura(clienteId, "R"));
         var factura = await resp.Content.ReadFromJsonAsync<FacturaResp>();
@@ -60,7 +60,7 @@ public sealed class SeriesEndpointsTests : IClassFixture<FabricaApiPruebas>
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var clienteId = await CrearClienteAsync(cliente);
-        var anio = DateTime.UtcNow.Year;
+        var anio = Ayudas.Hoy.Year;
 
         // Serie por defecto (FA) y serie propia (T) numeran de forma independiente.
         var fa1 = await (await cliente.PostAsJsonAsync("/facturas", Factura(clienteId))).Content.ReadFromJsonAsync<FacturaResp>();

@@ -214,7 +214,7 @@ public sealed class MaestroTarifas
         }
 
         _tarifas.Agregar(copia.Valor);
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var lineas = (await _tarifas.LineasAsync(id, ct).ConfigureAwait(false)).Select(l => l.ParaTarifa(copia.Valor, hoy, _reloj)).OfType<LineaPrecioVenta>().ToList();
         foreach (var linea in lineas)
         {

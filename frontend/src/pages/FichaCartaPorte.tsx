@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
 import { Confirmacion } from "../components/BajaTercero";
-import { dia, fecha } from "../lib/format";
+import { fecha } from "../lib/format";
 import {
   cuerpoCarta, descargarCarta, domicilio, ErrorCarta, formularioDe, formularioVacio, leerNumero, mercanciaVacia, MODALIDADES,
   nombreModalidad, pestanaCarta, PORTES,
@@ -271,7 +271,7 @@ export function FichaCartaPorte({ cartaId, onCerrar, onGuardado, onCambio, pesta
         <fieldset className="ficha-campos" disabled={anulada}>
           {anulada && (
             <div className="aviso error" role="status">
-              Anulada{carta?.anuladaEn ? ` el ${dia(carta.anuladaEn)}` : ""}: {(carta?.motivoAnulacion ?? "").replace(/[\s.]+$/, "")}. Conserva su número, pero ya no vale para ningún transporte.
+              Anulada{carta?.anuladaEn ? ` el ${fecha(carta.anuladaEn)}` : ""}: {(carta?.motivoAnulacion ?? "").replace(/[\s.]+$/, "")}. Conserva su número, pero ya no vale para ningún transporte.
             </div>
           )}
           {!anulada && pendientes.length > 0 && (
@@ -522,10 +522,10 @@ export function FichaCartaPorte({ cartaId, onCerrar, onGuardado, onCambio, pesta
               <>
                 <h3 className="seccion-ficha">Registro</h3>
                 <Campo etiqueta="Creada" id="cp_creada">
-                  <input id="cp_creada" value={dia(carta.creadoEn)} readOnly />
+                  <input id="cp_creada" value={fecha(carta.creadoEn)} readOnly />
                 </Campo>
                 <Campo etiqueta="Última modificación" id="cp_modif">
-                  <input id="cp_modif" value={dia(carta.actualizadoEn)} readOnly />
+                  <input id="cp_modif" value={fecha(carta.actualizadoEn)} readOnly />
                 </Campo>
               </>
             )}

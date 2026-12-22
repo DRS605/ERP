@@ -6,11 +6,13 @@ import { Navigate, NavLink, useLocation, useNavigate, type RouteObject } from "r
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/cliente";
+import { sesion } from "../lib/sesion";
 import { AREAS, areasDeRuta, baseDeRuta, nombreDePantalla, type Area } from "../lib/navegacion";
 import { Logo } from "./Logo";
 import { Icono } from "./Icono";
 import { BuscadorGlobal } from "./BuscadorGlobal";
 import { PantallasDeTrabajo, ProveedorPestanas, usePestanasTrabajo } from "./PestanasTrabajo";
+import { anioActual } from "../lib/hoy";
 
 const MODALIDADES: Record<string, string> = { NoVerifactu: "No VERI*FACTU", Verifactu: "VERI*FACTU", Sii: "SII" };
 
@@ -90,7 +92,10 @@ function Marco({ rutas }: { rutas: RouteObject[] }) {
 
   useEffect(() => {
     api.get<{ total: number }>("/avisos/no-leidos").then((r) => setNoLeidos(r?.total ?? 0)).catch(() => setNoLeidos(0));
-    api.get<{ modalidadFacturacion?: string }>("/empresas/actual").then((e) => setModalidad(e?.modalidadFacturacion ?? null)).catch(() => setModalidad(null));
+    api.get<{ modalidadFacturacion?: string; zona?: string }>("/empresas/actual").then((e) => {
+      sesion.ponerZona(e?.zona);
+      setModalidad(e?.modalidadFacturacion ?? null);
+    }).catch(() => setModalidad(null));
   }, [empresa?.id]);
 
   useEffect(() => {
@@ -218,7 +223,7 @@ function Marco({ rutas }: { rutas: RouteObject[] }) {
 
         <footer className="barra-estado">
           <span>{empresa?.razonSocial}</span>
-          <span className="solo-ancho">Ejercicio {new Date().getFullYear()}</span>
+          <span className="solo-ancho">Ejercicio {anioActual()}</span>
           {modalidad && <span className="solo-ancho">{MODALIDADES[modalidad] ?? modalidad}</span>}
           <span className="solo-ancho">Nueva interfaz · vista previa</span>
           <span className="hueco" />

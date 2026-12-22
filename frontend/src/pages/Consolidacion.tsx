@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { eur } from "../lib/format";
+import { anioActual } from "../lib/hoy";
 
 interface Sociedad { empresaId: string; sociedad: string; ventas: number; gastos: number; resultado: number; tesoreria: number; }
 interface Consolidado { ejercicio: number; sociedadesGrupo: number; sociedadesVisibles: number; ventas: number; gastos: number; resultado: number; tesoreria: number; sociedades: Sociedad[]; }
 
-const anioActual = new Date().getFullYear();
 
 export function Consolidacion() {
-  const [ejercicio, setEjercicio] = useState(String(anioActual));
+  const [ejercicio, setEjercicio] = useState(String(anioActual()));
   const [datos, setDatos] = useState<Consolidado | null>(null);
   const [error, setError] = useState("");
 
   const cargar = useCallback(() => {
     setDatos(null); setError("");
-    api.get<Consolidado>(`/grupo/consolidado?ejercicio=${Number(ejercicio) || anioActual}`).then(setDatos).catch((e: Error) => setError(e.message));
+    api.get<Consolidado>(`/grupo/consolidado?ejercicio=${Number(ejercicio) || anioActual()}`).then(setDatos).catch((e: Error) => setError(e.message));
   }, [ejercicio]);
   useEffect(cargar, [cargar]);
 

@@ -4,6 +4,7 @@ import { provinciaAlCambiarCp } from "../lib/provincias";
 import type { Opcion } from "../lib/tipos";
 import { Campo, SelectorMaestro } from "./Ficha";
 import { SelectorPais, type RolSujeto } from "./IdentidadFiscal";
+import { hoyIso } from "../lib/hoy";
 
 // Contacto de un tercero (T2): lo que comparten todas las fichas de un mismo NIF —teléfonos y web,
 // emails por documento, personas de contacto y direcciones— y que se guarda de una vez en su sujeto.
@@ -37,12 +38,6 @@ export const COMUNICACIONES: { valor: Comunicaciones; nombre: string }[] = [
   { valor: "Acepta", nombre: "Acepta" },
   { valor: "Rechaza", nombre: "No acepta" },
 ];
-
-/** Fecha de hoy (local) como en un campo de fecha. */
-const hoyIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 
 /** Respuesta de GET/PUT /sujetos/{id}/contactabilidad. */
 export interface Contactabilidad {

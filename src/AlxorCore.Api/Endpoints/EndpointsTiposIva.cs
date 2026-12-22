@@ -5,6 +5,7 @@ using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
 using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -145,9 +146,9 @@ public static class EndpointsTiposIva
     private static async Task<IResult> EliminarImpositivoAsync(Guid impId, EliminarTipoImpositivo caso, CancellationToken ct) =>
         (await caso.EjecutarAsync(impId, ct).ConfigureAwait(false)).ASinContenido();
 
-    private static async Task<IResult> ResolverImpositivoAsync(Guid id, ResolverTipoImpositivo caso, DateOnly? fecha, Guid? centroId, LibroIva? libro, CancellationToken ct)
+    private static async Task<IResult> ResolverImpositivoAsync(Guid id, ResolverTipoImpositivo caso, DateOnly? fecha, Guid? centroId, LibroIva? libro, IReloj reloj, CancellationToken ct)
     {
-        var f = fecha ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var f = fecha ?? reloj.Hoy;
         var vigente = await caso.EjecutarAsync(id, centroId, f, libro, ct).ConfigureAwait(false);
         return vigente is null
             ? ResultadosHttp.AProblema(Error.NoEncontrado("tipoimpositivo.sin_vigente", "No hay ningún tipo impositivo vigente para esa fecha/centro."))

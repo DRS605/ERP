@@ -95,7 +95,7 @@ public sealed class CuentasArticuloEndpointsTests : IClassFixture<FabricaApiPrue
 
     private static async Task<List<ApunteDto>> SaldosAsync(HttpClient c)
     {
-        var diario = (await c.GetFromJsonAsync<List<AsientoDto>>($"/contabilidad/diario?ejercicio={DateTime.UtcNow.Year}"))!;
+        var diario = (await c.GetFromJsonAsync<List<AsientoDto>>($"/contabilidad/diario?ejercicio={Ayudas.Hoy.Year}"))!;
         diario.Where(a => a.Apuntes.Sum(x => x.Debe) != a.Apuntes.Sum(x => x.Haber)).Should().BeEmpty();
         return diario.SelectMany(a => a.Apuntes).ToList();
     }
@@ -228,8 +228,8 @@ public sealed class CuentasArticuloEndpointsTests : IClassFixture<FabricaApiPrue
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         await ModoCompletoAsync(c);
-        var gasto = await IdAsync(await c.PostAsJsonAsync("/gastos", new { Concepto = "Gasto de enero", BaseImponible = 100m, CodigoIva = "IVA21", Fecha = $"{DateTime.UtcNow.Year}-01-10" }));
-        (await c.PutAsJsonAsync("/contabilidad/bloqueo", new { Fecha = $"{DateTime.UtcNow.Year}-01-31" })).IsSuccessStatusCode.Should().BeTrue();
+        var gasto = await IdAsync(await c.PostAsJsonAsync("/gastos", new { Concepto = "Gasto de enero", BaseImponible = 100m, CodigoIva = "IVA21", Fecha = $"{Ayudas.Hoy.Year}-01-10" }));
+        (await c.PutAsJsonAsync("/contabilidad/bloqueo", new { Fecha = $"{Ayudas.Hoy.Year}-01-31" })).IsSuccessStatusCode.Should().BeTrue();
 
         var propuesta = await PropuestaAsync(c, gasto);
         propuesta.Impedimento.Should().Contain("cerrado");

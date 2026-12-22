@@ -113,7 +113,7 @@ internal static class ReglasCaracteristica
 {
     public static readonly Error NoEncontrada = Error.NoEncontrado("caracteristica.no_encontrada", "La característica no existe.");
 
-    public static DateOnly Hoy(IReloj reloj) => DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime);
+    public static DateOnly Hoy(IReloj reloj) => reloj.Hoy;
 
     /// <summary>Dos características no se pueden llamar igual, sin distinguir mayúsculas ni acentos.</summary>
     public static Error? Unica(IEnumerable<Caracteristica> todas, Guid? actual, string? nombre) =>

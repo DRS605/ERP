@@ -216,7 +216,7 @@ public sealed class TarifasEndpointsTests : IClassFixture<FabricaApiPruebas>
             Unidades = new[] { new { Unidad = "caja", Cantidad = 12m, EnUnidad = (string?)null } },
         })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         var tarifa = await CrearTarifa(cli, "Por cajas");
-        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoy = Ayudas.Hoy;
 
         var linea = await Fijar(cli, tarifa, new
         {

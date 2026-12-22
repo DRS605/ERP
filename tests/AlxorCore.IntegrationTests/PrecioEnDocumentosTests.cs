@@ -73,7 +73,7 @@ public sealed class PrecioEnDocumentosTests : IClassFixture<FabricaApiPruebas>
             Lineas = Lineas(articulo),
             Nombre = "Cuota",
             Periodicidad = "Mensual",
-            PrimeraEmision = DateOnly.FromDateTime(DateTime.UtcNow),
+            PrimeraEmision = Ayudas.Hoy,
         }));
 
         creado.Lineas.Select(l => (l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva)).Should().BeEquivalentTo(new[] { (2m, 12m, 5m, "IVA10"), (10m, 10m, 5m, "IVA10") });
@@ -96,7 +96,7 @@ public sealed class PrecioEnDocumentosTests : IClassFixture<FabricaApiPruebas>
             Lineas = new[] { linea },
             Nombre = "Cuota",
             Periodicidad = "Mensual",
-            PrimeraEmision = DateOnly.FromDateTime(DateTime.UtcNow),
+            PrimeraEmision = Ayudas.Hoy,
         });
 
         (await Codigo(await Crear(new { ProductoId = articulo, Cantidad = 1m, PrecioUnitario = 11m, PorcentajeDescuento = 5m }))).Should().Be("precio.no_se_puede_cambiar");
@@ -138,7 +138,7 @@ public sealed class PrecioEnDocumentosTests : IClassFixture<FabricaApiPruebas>
             Nombre = "Suministro",
             ClienteId = cliente,
             Periodicidad = "Mensual",
-            PrimeraEmision = DateOnly.FromDateTime(DateTime.UtcNow),
+            PrimeraEmision = Ayudas.Hoy,
             Lineas = new object[] { new { ProductoId = articulo, Cantidad = 1m, SegunTarifa = true }, new { ProductoId = articulo, Cantidad = 2m, Descripcion = "A precio fijo" } },
         }));
         await Leer<object>(await cli.PutAsJsonAsync($"/tarifas/{tarifa}/precios", new { ProductoId = articulo, Precios = new[] { new { Precio = 15m } } }));
@@ -156,7 +156,7 @@ public sealed class PrecioEnDocumentosTests : IClassFixture<FabricaApiPruebas>
             Nombre = "Suministro",
             ClienteId = cliente,
             Periodicidad = "Mensual",
-            PrimeraEmision = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(1),
+            PrimeraEmision = Ayudas.Hoy.AddMonths(1),
             Lineas = new[] { new { Descripcion = "Sin artículo", Cantidad = 1m, SegunTarifa = true } },
         }))).Should().Be("recurrente.tarifa_sin_articulo");
     }

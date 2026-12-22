@@ -205,7 +205,7 @@ public sealed class VencimientosGastoTests : IClassFixture<FabricaApiPruebas>
     public async Task La_prevision_pone_cada_plazo_en_su_semana_y_no_cuenta_los_anulados()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+        var hoy = Ayudas.Hoy;
         var forma = await FormaAsync(cli, "8/22", true, 8, 2, 14);
         var prov = await ProveedorAsync(cli, "Prevision SL", forma);
         await GastoAsync(cli, prov, hoy, 200m);

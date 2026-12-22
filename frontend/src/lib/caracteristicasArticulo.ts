@@ -2,8 +2,8 @@
 // distinguen a las variantes. Los valores cambiados se guardan con la ficha, desde la fecha que se diga.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./cliente";
-import { hoyIso } from "./cartasPorte";
 import { paraEscribir, type Caracteristica, type CaracteristicaArticulo, type CaracteristicaEfectiva } from "./caracteristicas";
+import { hoyIso } from "./hoy";
 
 export interface FilaCaracteristica {
   caracteristica: Caracteristica;

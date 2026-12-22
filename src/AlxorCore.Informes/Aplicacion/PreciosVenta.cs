@@ -194,7 +194,7 @@ public sealed class ConsultarPreciosVenta
             return Resultado.Fallo<Lista>(Error.Validacion("informe.lista_de_quien", "Elige una tarifa, un cliente o un tipo de cliente."));
         }
 
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         if (f.ClienteId is { } clienteId)
         {
             var cliente = await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false);

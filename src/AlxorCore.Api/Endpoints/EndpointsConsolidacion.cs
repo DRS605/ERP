@@ -6,6 +6,7 @@ using AlxorCore.Gastos.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Tesoreria.Aplicacion;
 
@@ -33,7 +34,7 @@ public static class EndpointsConsolidacion
     private static async Task<IResult> ConsolidadoAsync(
         int? ejercicio,
         ClaimsPrincipal usuario,
-        IContextoEmpresaMutable ctx,
+        IContextoEmpresaMutable ctx, IReloj reloj,
         IConsultasOrganizacion organizacion,
         IConsultaFacturas facturas,
         IConsultaGastos gastos,
@@ -51,7 +52,7 @@ public static class EndpointsConsolidacion
             return ResultadosHttp.AProblema(Error.Validacion("usuario.no_identificado", "No se pudo identificar al usuario."));
         }
 
-        var anio = ejercicio ?? DateTime.UtcNow.Year;
+        var anio = ejercicio ?? reloj.Hoy.Year;
         var desde = new DateOnly(anio, 1, 1);
         var hasta = new DateOnly(anio, 12, 31);
 

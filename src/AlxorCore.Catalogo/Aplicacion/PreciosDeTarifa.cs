@@ -105,7 +105,7 @@ public sealed class PreciosDeTarifa
         _reloj = reloj;
     }
 
-    private DateOnly Hoy => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy => _reloj.Hoy;
 
     /// <summary>Las líneas de una tarifa: la de todos, las de familias y las de artículos, por nombre.</summary>
     public async Task<Resultado<IReadOnlyList<PreciosEnTarifaDto>>> LineasAsync(Guid empresaId, Guid tarifaId, CancellationToken ct = default)

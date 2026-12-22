@@ -118,7 +118,7 @@ public sealed class GenerarCuaderno19
         }
 
         var p = preparada.Valor;
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var confeccion = hoy.ToString("ddMMyy", CultureInfo.InvariantCulture);
         var total = Redondeo.Dos(p.Adeudos.Sum(a => a.Adeudo.Importe));
         var nif = p.Acreedor.NifSufijo;
@@ -202,7 +202,7 @@ public sealed class GenerarConfirming
         }
 
         var (empresa, cargo, pagos, omitidos) = recogida.Valor;
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var fecha = (comando.FechaPago ?? hoy.AddDays(1)).ToString("ddMMyy", CultureInfo.InvariantCulture);
         var total = Redondeo.Dos(pagos.Sum(p => p.Importe));
         var nif = empresa.Nif;

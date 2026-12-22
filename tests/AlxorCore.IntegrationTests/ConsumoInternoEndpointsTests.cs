@@ -12,7 +12,7 @@ namespace AlxorCore.IntegrationTests;
 /// </summary>
 public sealed class ConsumoInternoEndpointsTests : IClassFixture<FabricaApiPruebas>
 {
-    private static readonly string Hoy = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private static readonly string Hoy = Ayudas.Hoy.ToString("yyyy-MM-dd");
 
     private readonly FabricaApiPruebas _fabrica;
 
@@ -72,7 +72,7 @@ public sealed class ConsumoInternoEndpointsTests : IClassFixture<FabricaApiPrueb
 
     private static async Task<Dictionary<string, decimal>> SaldosAsync(HttpClient c)
     {
-        var diario = (await c.GetFromJsonAsync<List<AsientoDto>>($"/contabilidad/diario?ejercicio={DateTime.UtcNow.Year}"))!;
+        var diario = (await c.GetFromJsonAsync<List<AsientoDto>>($"/contabilidad/diario?ejercicio={Ayudas.Hoy.Year}"))!;
         return diario.SelectMany(a => a.Apuntes).GroupBy(a => a.CuentaCodigo).ToDictionary(g => g.Key, g => g.Sum(a => a.Debe - a.Haber));
     }
 
@@ -116,7 +116,7 @@ public sealed class ConsumoInternoEndpointsTests : IClassFixture<FabricaApiPrueb
 
         var suyo = (await ConsumosAsync(c, $"?centroCosteId={taller}")).Should().ContainSingle().Subject;
         (suyo.Articulo, suyo.Almacen, suyo.Cantidad, suyo.CosteUnitario, suyo.Importe, suyo.CentroCoste, suyo.Proyecto, suyo.Motivo, suyo.AnuladoEl)
-            .Should().Be(("Guantes", "General", 4m, 2.75m, 11m, "CC01 · Taller", $"{DateTime.UtcNow.Year}/1 · Nave 2", "Reparación", null));
+            .Should().Be(("Guantes", "General", 4m, 2.75m, 11m, "CC01 · Taller", $"{Ayudas.Hoy.Year}/1 · Nave 2", "Reparación", null));
         suyo.Unidad.Should().NotBeNullOrEmpty();
 
         (await ConsumosAsync(c)).Should().HaveCount(2);
@@ -217,7 +217,7 @@ public sealed class ConsumoInternoEndpointsTests : IClassFixture<FabricaApiPrueb
         (await ConsumosAsync(lector)).Should().ContainSingle();
         var destinos = (await lector.GetFromJsonAsync<DestinosDto>("/inventario/consumos/destinos"))!;
         destinos.Centros.Should().Equal(new DestinoDto(taller, "CC01 · Taller"));
-        destinos.Proyectos.Should().Equal(new DestinoDto(obra, $"{DateTime.UtcNow.Year}/1 · Nave 2"));
+        destinos.Proyectos.Should().Equal(new DestinoDto(obra, $"{Ayudas.Hoy.Year}/1 · Nave 2"));
         (await ConsumirAsync(lector, articulo, almacen, 1m)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await AnularAsync(lector, consumo.MovimientoId)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 

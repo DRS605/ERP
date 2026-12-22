@@ -77,7 +77,7 @@ public sealed class ProyectarTesoreria
         var retraso = Math.Clamp(retrasoCobrosDias, 0, 120);
         var impago = Math.Clamp(tasaImpagoPct, 0m, 100m);
         var factorCobro = (100m - impago) / 100m;
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
 
         // Índice del tramo en el que cae una fecha futura: semanas o meses naturales desde hoy.
         int IndiceTramo(DateOnly fecha) => mensual

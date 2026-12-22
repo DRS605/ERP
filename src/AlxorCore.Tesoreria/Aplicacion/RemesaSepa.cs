@@ -127,7 +127,7 @@ public sealed class CarteraRemesable
     private readonly IRepositorioCarteraInicial _cartera;
     private readonly IRepositorioRemesas _remesas;
     private readonly IConsultaMandatosSepa? _mandatos;
-    private readonly IReloj? _reloj;
+    private readonly IReloj _reloj;
     private readonly ControlBloqueosTercero? _bloqueos;
     private readonly ICondicionesTerceros? _condiciones;
     private readonly IConsultaCuentasTerceros? _cuentasTerceros;
@@ -150,7 +150,7 @@ public sealed class CarteraRemesable
         _cartera = cartera;
         _remesas = remesas;
         _mandatos = mandatos;
-        _reloj = reloj;
+        _reloj = reloj ?? new RelojSistema();
     }
 
     /// <summary>
@@ -167,7 +167,7 @@ public sealed class CarteraRemesable
             .Where(p => p.TerceroId is not null).Select(p => p.Id).ToList();
 
         var docs = await CalcularAsync(empresaId, facturas, cartera, formato, ct).ConfigureAwait(false);
-        var hoy = DateOnly.FromDateTime((_reloj?.AhoraUtc ?? DateTimeOffset.UtcNow).UtcDateTime);
+        var hoy = _reloj.Hoy;
         var ibanAbono = cuentaBancariaId is { } cid && _bancos is not null
             ? CuentaIban.Normalizar((await _bancos.ObtenerAsync(empresaId, cid, ct).ConfigureAwait(false))?.Iban)
             : null;
@@ -276,7 +276,7 @@ public sealed class CarteraRemesable
         // Clientes bloqueados para cobros (o para todo): sus vencimientos no se giran; los avisos se anotan.
         if (_bloqueos is not null)
         {
-            var hoy = DateOnly.FromDateTime((_reloj?.AhoraUtc ?? DateTimeOffset.UtcNow).UtcDateTime);
+            var hoy = _reloj.Hoy;
             var vetados = await _bloqueos.VetadosAsync(
                 resultado.Where(d => d.Cliente is not null).Select(d => TerceroControlado.De(d.Cliente!)), ProcesoBloqueado.Cobros, hoy, ct: ct).ConfigureAwait(false);
             if (vetados.Count > 0)
@@ -565,7 +565,7 @@ public sealed class GenerarRemesaAdeudos
             seleccion.Keys.Where(k => k.Tipo == TipoDocumentoTesoreria.CarteraInicial).Select(k => k.Id).ToList(),
             formato, ct).ConfigureAwait(false);
 
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var cargoMinimo = comando.FechaCobro ?? (formato == FormatoRemesa.SepaXml ? hoy.AddDays(3) : hoy);
         var omitidas = new List<string>();
         var candidatos = new List<Candidato>();
@@ -788,7 +788,7 @@ public sealed class GenerarRemesaSepa
         }
 
         var p = preparada.Valor;
-        var ahora = _reloj.AhoraUtc;
+        var ahora = _reloj.Ahora;
         var xml = Construir(p.Remesa, p.Acreedor, p.Adeudos, ahora);
         var nombre = string.Create(CultureInfo.InvariantCulture, $"remesa-{p.Remesa.Numero:D4}-{ahora:yyyyMMdd}.xml");
         await _generar.GuardarAsync(p.Remesa, nombre, xml, ct).ConfigureAwait(false);

@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Dominio;
 
 namespace AlxorCore.Organizacion.Aplicacion.Puertos;
@@ -19,6 +20,9 @@ public interface IRepositorioEmpresas
 
     /// <summary>Grupo (holding) al que pertenece la empresa, o null si no existe.</summary>
     Task<Guid?> ObtenerGrupoIdAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>Zona horaria de la empresa, la de su domicilio. La península si no existe o no lo tiene puesto.</summary>
+    Task<ZonaHoraria> ObtenerZonaAsync(Guid empresaId, CancellationToken ct = default);
 
     void Agregar(Empresa empresa);
 }

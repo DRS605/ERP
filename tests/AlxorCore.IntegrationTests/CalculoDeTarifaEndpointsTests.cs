@@ -17,7 +17,7 @@ public sealed class CalculoDeTarifaEndpointsTests : IClassFixture<FabricaApiPrue
 
     public CalculoDeTarifaEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
 
-    private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Hoy => Ayudas.Hoy;
 
     private sealed record IdResp(Guid Id);
 

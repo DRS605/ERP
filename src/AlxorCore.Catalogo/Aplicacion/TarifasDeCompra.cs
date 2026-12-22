@@ -131,7 +131,7 @@ public sealed class TarifasDeCompra
         _reloj = reloj;
     }
 
-    private DateOnly Hoy => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy => _reloj.Hoy;
 
     /// <summary>
     /// Cambia los precios de las condiciones elegidas, con todos sus tramos, desde un día. Las que no se puedan cambiar quedan como

@@ -1,4 +1,5 @@
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Documentos.Aplicacion;
 
@@ -84,8 +85,13 @@ public sealed class GenerarPdfEtiquetas
     public const int MaximoCopias = 10;
 
     private readonly IGeneradorPdfEtiquetas _generador;
+    private readonly IReloj _reloj;
 
-    public GenerarPdfEtiquetas(IGeneradorPdfEtiquetas generador) => _generador = generador;
+    public GenerarPdfEtiquetas(IGeneradorPdfEtiquetas generador, IReloj reloj)
+    {
+        _generador = generador;
+        _reloj = reloj;
+    }
 
     public Resultado<DocumentoPdf> Ejecutar(HojasEtiquetasPdf hojas)
     {
@@ -95,7 +101,7 @@ public sealed class GenerarPdfEtiquetas
             return Resultado.Fallo<DocumentoPdf>(valido.Error);
         }
 
-        var nombre = string.IsNullOrWhiteSpace(hojas.NombreArchivo) ? $"{GenerarPdfFicha.Slug(hojas.Titulo)}-{DateTime.UtcNow:yyyyMMdd}.pdf" : hojas.NombreArchivo!;
+        var nombre = string.IsNullOrWhiteSpace(hojas.NombreArchivo) ? $"{GenerarPdfFicha.Slug(hojas.Titulo)}-{_reloj.Hoy:yyyyMMdd}.pdf" : hojas.NombreArchivo!;
         return Resultado.Ok(new DocumentoPdf(nombre, _generador.Generar(hojas)));
     }
 

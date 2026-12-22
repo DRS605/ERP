@@ -29,7 +29,7 @@ public sealed class RectificativasEndpointsTests : IClassFixture<FabricaApiPrueb
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var clienteId = await ClienteAsync(cliente);
         var original = await EmitirFacturaAsync(cliente, clienteId);
-        var anio = DateTime.UtcNow.Year;
+        var anio = Ayudas.Hoy.Year;
 
         var resp = await cliente.PostAsJsonAsync($"/facturas/{original.Id}/rectificar",
             new { Motivo = "Descuento no aplicado", Lineas = new[] { Linea(80m) } });

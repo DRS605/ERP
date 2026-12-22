@@ -13,6 +13,7 @@ import { ivasDeCompra, type TipoIvaEmpresa } from "../lib/regimenIva";
 import { eurLinea, textoDescuento, type LineaPedido, type Pedido, type ProductoCompra } from "../lib/pedidosCompra";
 import type { Opcion, Proveedor } from "../lib/tipos";
 import { cantidadCon } from "../lib/unidades";
+import { hoyIso } from "../lib/hoy";
 
 interface Almacen { id: string; nombre: string; }
 /** Lo que se registraría al facturar ahora el pedido (GET /compras/pedidos/{id}/propuesta-factura). */
@@ -22,7 +23,6 @@ interface PropuestaFactura {
 }
 interface FacturaForm { numeroFacturaProveedor: string; fechaFactura: string; codigoIva: string; porcentajeIrpf: string; }
 
-const hoy = () => new Date().toISOString().slice(0, 10);
 /** Cantidad con su unidad; una línea antigua o libre puede no llevarla. */
 const conUnidad = (n: number, l: LineaPedido) => cantidadCon(n, l.unidad);
 
@@ -52,7 +52,7 @@ export function PedidosCompra() {
   const [detalle, setDetalle] = useState<Pedido | null>(null);
   const [recibir, setRecibir] = useState<Pedido | null>(null);
   const [facturando, setFacturando] = useState<Pedido | null>(null);
-  const [facForm, setFacForm] = useState<FacturaForm>({ numeroFacturaProveedor: "", fechaFactura: hoy(), codigoIva: "", porcentajeIrpf: "0" });
+  const [facForm, setFacForm] = useState<FacturaForm>({ numeroFacturaProveedor: "", fechaFactura: hoyIso(), codigoIva: "", porcentajeIrpf: "0" });
   const [propuesta, setPropuesta] = useState<PropuestaFactura | null>(null);
   const [errorPropuesta, setErrorPropuesta] = useState("");
   const { impuestos } = useImpuestos(facturando !== null);
@@ -102,7 +102,7 @@ export function PedidosCompra() {
     // El IVA lo reparte el servidor (régimen del proveedor o el de compra de cada artículo); la retención, de la ficha.
     const prov = p.proveedorId ? fichaProv.get(p.proveedorId) : undefined;
     setFacForm({
-      numeroFacturaProveedor: "", fechaFactura: hoy(),
+      numeroFacturaProveedor: "", fechaFactura: hoyIso(),
       codigoIva: "",
       porcentajeIrpf: String(prov?.porcentajeIrpfDefecto ?? 0),
     });

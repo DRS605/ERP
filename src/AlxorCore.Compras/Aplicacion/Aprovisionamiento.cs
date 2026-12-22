@@ -116,7 +116,7 @@ public sealed class NecesidadesCompra
         }
 
         var proveedores = await _proveedores.ListarAsync(grupoId, ct).ConfigureAwait(false);
-        var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+        var hoy = _reloj.Hoy;
         var ofertas = await _condiciones.OfertasAsync(grupoId, empresaId, faltan, hoy, proveedores.Plazos, ct).ConfigureAwait(false);
         var unidades = await _unidades.UnidadesAsync(grupoId, ct).ConfigureAwait(false);
         var necesidades = faltan.Select(f =>

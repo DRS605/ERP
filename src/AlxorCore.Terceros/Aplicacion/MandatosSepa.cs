@@ -196,7 +196,7 @@ public sealed class MandatosSepa : IConsultaMandatosSepa
         _uso = uso;
     }
 
-    private DateOnly Hoy => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy => _reloj.Hoy;
 
     private async Task<IDirectorioEntidadesBancarias> DirectorioAsync(CancellationToken ct) =>
         _entidades is null ? EntidadesBancarias.Estandar : await _entidades.DirectorioAsync(ct).ConfigureAwait(false);

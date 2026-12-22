@@ -149,7 +149,7 @@ public static class EndpointsContabilidad
 
         grupo.MapGet("/existencias", (DateOnly? fecha, IContextoEmpresa contexto, RegularizarExistencias caso, IReloj reloj, CancellationToken ct) =>
                 ConEmpresaAsync(contexto, async empresaId =>
-                    Results.Ok(await caso.PreverAsync(empresaId, fecha ?? DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime), ct).ConfigureAwait(false))))
+                    Results.Ok(await caso.PreverAsync(empresaId, fecha ?? reloj.Hoy, ct).ConfigureAwait(false))))
             .WithSummary("Existencias a una fecha por cuenta (libros frente a valoración), con sus artículos y lo que impide regularizarlas. No contabiliza nada.")
             .RequierePermiso(Permisos.ContabilidadLeer);
 
@@ -294,7 +294,7 @@ public static class EndpointsContabilidad
         return rutas;
     }
 
-    private static int Ejercicio(int? ejercicio, IReloj reloj) => ejercicio ?? reloj.AhoraUtc.Year;
+    private static int Ejercicio(int? ejercicio, IReloj reloj) => ejercicio ?? reloj.Hoy.Year;
 
     private static async Task<IResult> CuentasGastoAsync(IContextoEmpresa contexto, ListarCuentasGasto caso, CancellationToken ct) =>
         contexto.EmpresaId is null

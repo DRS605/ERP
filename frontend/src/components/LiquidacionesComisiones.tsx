@@ -3,11 +3,12 @@ import { api } from "../lib/cliente";
 import { sesion } from "../lib/sesion";
 import { eur, fecha } from "../lib/format";
 import {
-  clavePeriodo, cuerpoLiquidar, descargarLiquidacion, hoyIso, periodo, PERIODOS,
+  clavePeriodo, cuerpoLiquidar, descargarLiquidacion, periodo, PERIODOS,
   type FormularioLiquidar, type LineaLiquidacion, type LiquidacionComisiones, type PendienteComisiones, type Periodo,
 } from "../lib/comisiones";
 import { Campo } from "./Ficha";
 import { Confirmacion } from "./BajaTercero";
+import { hoyIso } from "../lib/hoy";
 
 const porcentaje = (n: number) => `${n.toLocaleString("es-ES", { maximumFractionDigits: 2 })} %`;
 const puedeLiquidar = () => sesion.tienePermiso("gasto.gestionar");

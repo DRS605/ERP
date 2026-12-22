@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import type { Articulo } from "../lib/articulos";
-import { hoyIso } from "../lib/cartasPorte";
 import { cantidad, eurPrecio } from "../lib/format";
 import {
   consultaDueno, cuerpoReglas, describirReglas, formularioReglasDe, motivoReglas, ordenDeAplicacion, type DuenoPrecios, type FormularioReglas, type HojaPrecios, type PreciosEspecialesDe,
@@ -17,6 +16,7 @@ import { BuscadorCliente } from "./BuscadorCliente";
 import { Campo } from "./Ficha";
 import { Modal } from "./Modal";
 import { HistoricoPrecios, TablaPrecios } from "./TablaPrecios";
+import { hoyIso } from "../lib/hoy";
 
 interface Props {
   dueno: DuenoPrecios;

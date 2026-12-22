@@ -8,6 +8,7 @@ import { EditorLineasVenta, conIvaGeneral, cuerpoLinea, lineaGuardada, lineaNuev
 import { useImpuestos } from "../lib/impuestos";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { RegimenIvaCliente } from "../lib/tipos";
+import { hoyIso } from "../lib/hoy";
 
 interface Resumen { id: string; nombre: string; clienteNombre: string; periodicidad: string; proximaEmision: string; activa: boolean; total: number; segunTarifa?: boolean; }
 interface Detalle {
@@ -17,8 +18,7 @@ interface Detalle {
 }
 interface Cliente { id: string; nombre: string; esPotencial?: boolean; regimenIva?: RegimenIvaCliente; }
 
-const hoy = () => new Date().toISOString().slice(0, 10);
-const cabeceraVacia = () => ({ nombre: "", clienteId: "", periodicidad: "Mensual", primeraEmision: hoy(), fechaFin: "", porcentajeIrpf: "" });
+const cabeceraVacia = () => ({ nombre: "", clienteId: "", periodicidad: "Mensual", primeraEmision: hoyIso(), fechaFin: "", porcentajeIrpf: "" });
 const PERIODICIDADES = ["Semanal", "Mensual", "Trimestral", "Semestral", "Anual"];
 
 export function FacturasRecurrentes() {
@@ -146,7 +146,7 @@ export function FacturasRecurrentes() {
             <div><label htmlFor="fr_fin">Fin</label><input id="fr_fin" type="date" value={cab.fechaFin} onChange={(e) => setCab({ ...cab, fechaFin: e.target.value })} /></div>
             <div><label htmlFor="fr_irpf">% IRPF</label><input id="fr_irpf" type="number" step="0.01" value={cab.porcentajeIrpf} onChange={(e) => setCab({ ...cab, porcentajeIrpf: e.target.value })} /></div>
           </div>
-          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={cab.clienteId} fecha={cab.primeraEmision > hoy() ? cab.primeraEmision : hoy()} ivaRegimen={ivaRegimen} periodica />
+          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={cab.clienteId} fecha={cab.primeraEmision > hoyIso() ? cab.primeraEmision : hoyIso()} ivaRegimen={ivaRegimen} periodica />
         </Modal>
       )}
     </div>

@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using AlxorCore.Nucleo.Tiempo;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace AlxorCore.IntegrationTests;
@@ -15,6 +16,9 @@ internal static class Ayudas
     private sealed record CrearEmpresaPeticion(string Nif, string RazonSocial);
     private sealed record EmpresaResp(Guid Id);
     private sealed record SeleccionResp(string Token, Guid EmpresaId);
+
+    /// <summary>El día de hoy en la península, que es el que pone la aplicación (no el de UTC, que cambia una o dos horas después).</summary>
+    public static DateOnly Hoy => ZonaHoraria.Peninsula.Dia(DateTimeOffset.UtcNow);
 
     public static string EmailUnico() => $"u{Guid.NewGuid():N}@ejemplo.com";
 

@@ -214,7 +214,7 @@ public sealed partial class ConsultarListadoTerceros
         _condiciones = condiciones;
     }
 
-    private DateOnly Hoy => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy => _reloj.Hoy;
 
     /// <summary>
     /// El listado con los filtros indicados. <paramref name="actividadesPermitidas"/> limita los terceros a las
@@ -537,7 +537,7 @@ public sealed partial class ConsultarListadoTerceros
         return elegida is { } fp && formasPago.TryGetValue(fp, out var nombre) ? nombre : null;
     }
 
-    private static DateOnly? Fecha(DateTimeOffset? momento) => momento is { } m ? DateOnly.FromDateTime(m.UtcDateTime) : null;
+    private DateOnly? Fecha(DateTimeOffset? momento) => momento is { } m ? _reloj.Zona.Dia(m) : null;
 
     private static List<string> DescribirFiltros(FiltroListadoTerceros f, Dictionary<Guid, string> comerciales, Dictionary<Guid, string> zonas)
     {

@@ -49,7 +49,7 @@ public sealed class LeerCodigoArticulo
     /// </summary>
     public async Task<Resultado<ArticuloLeidoDto>> EjecutarAsync(Guid grupoId, string? codigo, UsoArticulo? uso, IReadOnlyCollection<Guid>? actividades, CancellationToken ct = default)
     {
-        var lectura = LectorCodigos.Interpretar(codigo, DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime));
+        var lectura = LectorCodigos.Interpretar(codigo, _reloj.Hoy);
         if (lectura is null)
         {
             return Fallo(Error.Validacion("producto.codigo_vacio", "Lee o escribe un código."));

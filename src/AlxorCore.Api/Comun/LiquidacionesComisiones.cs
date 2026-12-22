@@ -438,7 +438,7 @@ public sealed class LiquidacionesComisiones
         return partes.Count == 0 ? null : string.Join(", ", partes);
     }
 
-    private DateOnly Hoy() => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy() => _reloj.Hoy;
 
     private static Error PeriodoAlReves() =>
         Error.Validacion("liquidacion_comisiones.periodo", "El periodo está al revés: «hasta» es anterior a «desde».");

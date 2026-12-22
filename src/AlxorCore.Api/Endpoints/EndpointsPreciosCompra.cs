@@ -195,7 +195,7 @@ public static class EndpointsPreciosCompra
             return p.Previsualizar ? Results.Ok(new LecturaTarifaDto(lector.Columnas, mapa, falta, null)) : ResultadosHttp.AProblema(Error.Validacion("tarifa.falta_columna", falta));
         }
 
-        var opciones = new OpcionesTarifa(proveedor.Id, p.Desde ?? DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime), p.Hasta, p.Nombre, string.IsNullOrWhiteSpace(p.Divisa) ? null : p.Divisa,
+        var opciones = new OpcionesTarifa(proveedor.Id, p.Desde ?? reloj.Hoy, p.Hasta, p.Nombre, string.IsNullOrWhiteSpace(p.Divisa) ? null : p.Divisa,
             p.AnadirNuevos, p.CosteFicha, p.Previsualizar);
         var filas = lector.Leer(mapa).Select(f => f.Divisa is { } d && !AlxorCore.Divisas.Dominio.DivisasConocidas.EsConocida(d) ? f with { Error = f.Error ?? $"La divisa «{d}» no está entre las admitidas." } : f).ToList();
         var tarifa = await caso.ImportarAsync(grupoId, empresaId, filas, opciones, ct).ConfigureAwait(false);

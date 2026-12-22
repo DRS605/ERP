@@ -143,7 +143,7 @@ public sealed class AnaliticaEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task Presupuesto_vs_real_calcula_la_desviacion_por_centro()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var anio = DateTime.UtcNow.Year;
+        var anio = Ayudas.Hoy.Year;
         var centro = await CrearCentroAsync(cli, "MKT", "Marketing");
 
         // Presupuesto anual 300 (ene 100 + feb 200).
@@ -169,7 +169,7 @@ public sealed class AnaliticaEndpointsTests : IClassFixture<FabricaApiPruebas>
     public async Task Fijar_un_presupuesto_a_cero_lo_borra()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var anio = DateTime.UtcNow.Year;
+        var anio = Ayudas.Hoy.Year;
         var centro = await CrearCentroAsync(cli, "OBR", "Obras");
 
         await cli.PutAsJsonAsync("/analitica/presupuestos-centro", new { CentroCosteId = centro, Ejercicio = anio, Mes = 3, Importe = 150m });

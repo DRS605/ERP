@@ -41,7 +41,7 @@ las antiguas según la retención.
 ## Copia automática diaria
 
 `ServicioCopiasDiarias` (proceso en segundo plano) hace una copia una vez al día a la hora configurada
-(por defecto, las 3:00). Se puede apagar con `Backups:Automatica = false`.
+(por defecto, las 3:00 de la península, aunque el servidor esté en otra zona). Se puede apagar con `Backups:Automatica = false`.
 
 ## Configuración (sección `Backups`)
 

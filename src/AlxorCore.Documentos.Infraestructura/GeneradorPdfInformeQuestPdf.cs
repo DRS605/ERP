@@ -1,4 +1,6 @@
+using System.Globalization;
 using AlxorCore.Documentos.Aplicacion;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -15,6 +17,10 @@ internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
 {
     // Una fila de varias líneas que no cabe al pie de la página pasa entera a la siguiente. Las que ocupan más que esto se parten.
     private const float AltoFila = 60f;
+
+    private readonly IReloj _reloj;
+
+    public GeneradorPdfInformeQuestPdf(IReloj reloj) => _reloj = reloj;
 
     public byte[] Generar(InformePdf datos, EmpresaDto emisor)
     {
@@ -45,7 +51,7 @@ internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
                             col.Item().Text(datos.Subtitulo).FontSize(9).FontColor(Colors.Grey.Darken1);
                         }
 
-                        col.Item().Text($"Generado: {DateTime.Now:dd/MM/yyyy HH:mm}").FontSize(8).FontColor(Colors.Grey.Darken1);
+                        col.Item().Text(string.Create(CultureInfo.InvariantCulture, $"Generado: {_reloj.Ahora:dd/MM/yyyy HH:mm}")).FontSize(8).FontColor(Colors.Grey.Darken1);
                     });
                 });
 

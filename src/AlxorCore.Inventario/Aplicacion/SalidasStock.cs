@@ -383,5 +383,5 @@ public sealed class SalidasStock
         _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, productoId, almacenId, ubicacionId, tipo,
             cantidadConSigno, fecha, motivo, referencia, _reloj, lote));
 
-    private DateOnly Hoy() => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy() => _reloj.Hoy;
 }

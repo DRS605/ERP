@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
+import { anioActual } from "../lib/hoy";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
@@ -38,7 +39,7 @@ export function Series() {
   const [series, setSeries] = useState<Serie[] | null>(null);
   const [error, setError] = useState("");
   const [abierto, setAbierto] = useState(false);
-  const [form, setForm] = useState<Form>({ tipoDocumento: "Factura", ejercicio: String(new Date().getFullYear()), prefijo: "" });
+  const [form, setForm] = useState<Form>({ tipoDocumento: "Factura", ejercicio: String(anioActual()), prefijo: "" });
 
   const cargar = useCallback(() => {
     api.get<Serie[]>("/series").then(setSeries).catch((e: Error) => setError(e.message));
@@ -46,13 +47,13 @@ export function Series() {
   useEffect(cargar, [cargar]);
 
   function abrirNuevo() {
-    setForm({ tipoDocumento: "Factura", ejercicio: String(new Date().getFullYear()), prefijo: "" });
+    setForm({ tipoDocumento: "Factura", ejercicio: String(anioActual()), prefijo: "" });
     setAbierto(true);
   }
   async function guardar() {
     await api.post("/series", {
       tipoDocumento: form.tipoDocumento,
-      ejercicio: Number(form.ejercicio) || new Date().getFullYear(),
+      ejercicio: Number(form.ejercicio) || anioActual(),
       prefijo: form.prefijo.trim(),
     });
     setAbierto(false);

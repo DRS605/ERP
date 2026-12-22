@@ -13,6 +13,7 @@ import {
   type SimulacionFormaPago,
   type UsoFormaPago,
 } from "../lib/formasPago";
+import { hoyIso } from "../lib/hoy";
 
 /** Cómo vence: en la fecha del documento, en plazos iguales o con un porcentaje por plazo. */
 type Modo = "contado" | "plazos" | "tramos";
@@ -46,7 +47,6 @@ export interface FormularioForma {
   diaPagoFijo: string;
 }
 
-const hoy = () => new Date().toISOString().slice(0, 10);
 const numero = (v: string) => Number(v.trim().replace(",", "."));
 const conComa = (n: number) => String(n).replace(".", ",");
 
@@ -142,7 +142,7 @@ interface Props {
 export function FichaFormaPago({ forma, siguienteCodigo, inicial, onCerrar, onGuardado }: Props) {
   const [form, setForm] = useState<FormularioForma>(() => formularioDe(forma));
   const [importe, setImporte] = useState("1000");
-  const [fechaPrueba, setFechaPrueba] = useState(hoy);
+  const [fechaPrueba, setFechaPrueba] = useState(hoyIso);
   const [simulacion, setSimulacion] = useState<SimulacionFormaPago | null>(null);
   const [errorSimulacion, setErrorSimulacion] = useState("");
   const [ocupado, setOcupado] = useState(false);

@@ -15,8 +15,8 @@ import { ApiError } from "../lib/api";
 import { ARTICULO } from "../lib/articulos.fixture";
 import { familiaDePrueba } from "../lib/familias.fixture";
 import { CALIBRE, CARACTERISTICAS, COLOR, enArticulo, TALLA } from "../lib/caracteristicas.fixture";
-import { hoyIso } from "../lib/cartasPorte";
 import type { Articulo } from "../lib/articulos";
+import { hoyIso } from "../lib/hoy";
 
 const deFruta = [{ caracteristicaId: "calibre", obligatoria: true, familiaId: "f1" }];
 const FRUTA = familiaDePrueba({ id: "f1", nombre: "Fruta", caracteristicas: [{ caracteristicaId: "calibre", obligatoria: true }], caracteristicasEfectivas: deFruta });

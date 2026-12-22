@@ -638,7 +638,22 @@
     // Precio unitario: 2 decimales como mínimo y hasta 4 si los tiene (los precios se guardan con 4; el de una línea de venta, con 6).
     const eurPrecio = (n,max=4) => (Number(n)||0).toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:max})+" €";
     const ent = n => (Number(n)||0).toLocaleString("es-ES",{maximumFractionDigits:0});   // entero con separador de miles
-    const fdate = s => { if(!s) return ""; const p=String(s).slice(0,10).split("-"); return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:String(s); };
+    // El día y la hora son los de la empresa (los de su domicilio), los mismos que usa el servidor: ni los de UTC ni los del ordenador.
+    let _zona="Europe/Madrid", _relojEmpresa=null;
+    function fijarZona(z){ if((z||"Europe/Madrid")!==_zona){ _zona=z||"Europe/Madrid"; _relojEmpresa=null; } }
+    function enLaEmpresa(instante){
+      _relojEmpresa=_relojEmpresa||new Intl.DateTimeFormat("en-GB",{timeZone:_zona,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+      const p={}; _relojEmpresa.formatToParts(instante).forEach(x=>p[x.type]=x.value);
+      return { dia:`${p.year}-${p.month}-${p.day}`, hora:`${p.hour}:${p.minute}` }; }
+    const hoyIso = () => enLaEmpresa(new Date()).dia; // fecha-ok: el instante de ahora, llevado a la zona de la empresa
+    const anioActual = () => Number(hoyIso().slice(0,4));
+    const mesActual = () => Number(hoyIso().slice(5,7));
+    const masDias = (iso,dias) => { const d=new Date(iso+"T00:00:00Z"); d.setUTCDate(d.getUTCDate()+dias); return d.toISOString().slice(0,10); }; // fecha-ok: un día ya sin hora
+    const finMesAnterior = () => masDias(hoyIso().slice(0,8)+"01",-1);
+    // Un día (AAAA-MM-DD) o un instante con su zona: DD/MM/AAAA en la empresa.
+    const conHora = s => /T.*(Z|[+-]\d\d:?\d\d)$/.test(s) && !isNaN(new Date(s));
+    const fdate = s => { if(!s) return ""; const t=String(s), p=(conHora(t)?enLaEmpresa(new Date(t)).dia:t.slice(0,10)).split("-"); return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:t; };
+    const fHora = s => { if(!s) return ""; const t=String(s); return conHora(t)?`${fdate(t)} ${enLaEmpresa(new Date(t)).hora}`:fdate(t); };
 
     // --- Panel de inicio configurable por usuario (defaults según su rol) ---
     const DASH_WIDGETS=[["kpis","Indicadores (KPIs)"],["evolucion","Gráfica · evolución mensual"],["gastos","Gráfica · reparto de gastos"],["facturas","Últimas facturas"],["periodicas","Próximas facturas automáticas"]];
@@ -802,7 +817,7 @@
     async function activarEmpresa(emp){
       try{
         const sel=await api("/empresas/"+emp.id+"/seleccionar",{method:"POST"});
-        token=sel.token; empresa=emp; permisosSesion=sel.permisos||[]; arrancar();
+        token=sel.token; empresa=emp; permisosSesion=sel.permisos||[]; fijarZona(emp.zona); trimSel=null; _gestAnio=null; arrancar();
       }catch(e){
         if(/dos pasos/i.test(e.message||"")){
           window._emp2faPendiente=emp;
@@ -811,6 +826,8 @@
         } else { throw e; }
       }
     }
+    // La zona de la empresa puede cambiar con su domicilio; las pantallas nuevas la reciben con la sesión.
+    function recordarZona(z){ if(z&&empresa){ empresa.zona=z; fijarZona(z); } }
     async function modalEmpresas(){
       const lista=await api("/empresas");
       const filas=lista.map(e=>{ const act=e.id===empresa.id;
@@ -865,7 +882,7 @@
       chip.style.cursor="pointer"; chip.title="Cambiar de empresa"; chip.onclick=modalEmpresas;
       // Ajusta el menú al plan y a si eres administrador de la plataforma, y luego pinta.
       Promise.all([
-        api("/empresas/actual").then(e=>{ PLAN = NIVEL_PLAN[e?.plan] || 3; }).catch(()=>{ PLAN = 3; }),
+        api("/empresas/actual").then(e=>{ PLAN = NIVEL_PLAN[e?.plan] || 3; recordarZona(e?.zona); }).catch(()=>{ PLAN = 3; }),
         api("/plataforma/soy-admin").then(r=>{ ESADMIN = !!r?.esAdmin; }).catch(()=>{ ESADMIN = false; }),
         api("/modulos/activos").then(a=>{ MODULOS_ACTIVOS = Array.isArray(a) ? a : null; }).catch(()=>{ MODULOS_ACTIVOS = null; }),
       ]).finally(()=>{
@@ -880,8 +897,7 @@
     function avisosIniciar(){ _avisosMiembros=null; avisosContador(); if(_avisos.timer) clearInterval(_avisos.timer); _avisos.timer=setInterval(avisosContador, 60000); }
     async function avisosContador(){ try{ const r=await api("/avisos/no-leidos"); avisosBadge(r&&r.total||0); }catch(e){} }
     function avisosBadge(n){ const b=document.getElementById("bellBadge"); if(!b) return; if(n>0){ b.textContent=n>99?"99+":n; b.style.display=""; } else b.style.display="none"; }
-    function _avFecha(iso){ const d=new Date(iso), h=new Date(); const hoy=d.toDateString()===h.toDateString();
-      return hoy ? d.toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}) : d.toLocaleDateString("es-ES",{day:"2-digit",month:"2-digit"}); }
+    function _avFecha(iso){ const {dia,hora}=enLaEmpresa(new Date(iso)); return dia===hoyIso() ? hora : fdate(dia).slice(0,5); }
     function avisosToggle(ev){ if(ev) ev.stopPropagation(); const pop=document.getElementById("avisosPop"), btn=document.getElementById("bellBtn"); if(!pop) return;
       _avisos.abierto=!_avisos.abierto; pop.classList.toggle("open",_avisos.abierto); btn.classList.toggle("activa",_avisos.abierto);
       if(_avisos.abierto){ avisosRender(); avisosCargar(); } }
@@ -1106,7 +1122,7 @@
       const lineas=[cols.map(c=>_csv(_txtCelda(c.t))).join(";")];
       [...tabla.tBodies[0].rows].forEach(r=>{ if(r.style.display==="none") return; lineas.push(cols.map(c=>_csv(_txtCelda(r.cells[c.i]))).join(";")); });
       const titulo=(document.getElementById("viewTitle")?.textContent||"informe").trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"informe";
-      const fecha=new Date().toISOString().slice(0,10);
+      const fecha=hoyIso();
       const blob=new Blob(["﻿"+lineas.join("\r\n")],{type:"text/csv;charset=utf-8"});
       const u=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=u; a.download=`${titulo}-${fecha}.csv`; a.click(); setTimeout(()=>URL.revokeObjectURL(u),60000);
       toast(`Exportadas ${lineas.length-1} fila(s) · ${cols.length} columna(s).`,"ok");
@@ -1202,7 +1218,7 @@
         const tipoPill=f.tipo==="Simplificada"?'<span class="pill part">Ticket</span>':(f.tipo==="Rectificativa"?'<span class="pill part">Rectificativa</span>':"");
         const estPill=`<span class="pill ${f.estado==="Rectificada"||f.estado==="Anulada"?"wait":"ok"}">${f.estado}</span>`;
         const lineas=(f.lineas||[]).map(l=>`<tr><td>${l.descripcion}</td><td class="num">${numCant(l.cantidad)}</td><td class="num">${eurPrecio(l.precioUnitario,6)}</td><td class="num">${l.porcentajeDescuento?numCant(l.porcentajeDescuento)+" %":"—"}</td><td class="num">${l.porcentajeIva}%</td><td class="num"><strong>${eur(l.base)}</strong></td></tr>`).join("");
-        const vf=f.huella?`<div class="doc-verifactu"><strong>Registro VeriFactu</strong><br>Huella: ${f.huella}${f.huellaAnterior?`<br>Encadena: ${f.huellaAnterior}`:""}${f.fechaHoraGenRegistro?`<br>Generado: ${new Date(f.fechaHoraGenRegistro).toLocaleString("es-ES")}`:""}${f.huellaAnulacion?`<br><strong>Registro de anulación</strong><br>Huella: ${f.huellaAnulacion}${f.huellaAnteriorAnulacion?`<br>Encadena: ${f.huellaAnteriorAnulacion}`:""}${f.fechaHoraAnulacion?`<br>Generado: ${new Date(f.fechaHoraAnulacion).toLocaleString("es-ES")}`:""}`:""}</div>`:"";
+        const vf=f.huella?`<div class="doc-verifactu"><strong>Registro VeriFactu</strong><br>Huella: ${f.huella}${f.huellaAnterior?`<br>Encadena: ${f.huellaAnterior}`:""}${f.fechaHoraGenRegistro?`<br>Generado: ${fHora(f.fechaHoraGenRegistro)}`:""}${f.huellaAnulacion?`<br><strong>Registro de anulación</strong><br>Huella: ${f.huellaAnulacion}${f.huellaAnteriorAnulacion?`<br>Encadena: ${f.huellaAnteriorAnulacion}`:""}${f.fechaHoraAnulacion?`<br>Generado: ${fHora(f.fechaHoraAnulacion)}`:""}`:""}</div>`:"";
         const body=`<div class="doc-grid">
           <div class="f"><small>Cliente</small><b>${f.clienteNombre}</b>${f.clienteNif?`<div class="muted mono">${f.clienteNif}</div>`:""}</div>
           <div class="f"><small>Fecha emisión</small><b>${fdate(f.fechaEmision)}</b></div>
@@ -1736,11 +1752,12 @@
     async function vInicio() {
       view('<div class="muted">Cargando…</div>');
       const [d,facturas,recurrentes,gastos]=await Promise.all([api("/informes/dashboard"),api("/facturas"),api("/facturas-recurrentes").catch(()=>[]),api("/gastos").catch(()=>[])]);
-      const fecha=new Date().toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"long"});
-      const hora=new Date().getHours(); const saludo=hora<13?"Buenos días":hora<20?"Buenas tardes":"Buenas noches";
+      const {dia:hoy,hora:hhmm}=enLaEmpresa(new Date()); // fecha-ok: el instante de ahora, llevado a la zona de la empresa
+      const fecha=new Intl.DateTimeFormat("es-ES",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"}).format(new Date(hoy+"T00:00:00Z"));
+      const hora=Number(hhmm.slice(0,2)); const saludo=hora<13?"Buenos días":hora<20?"Buenas tardes":"Buenas noches";
       const nombre=(usuario?.nombre||"").split(" ")[0];
       // Series mensuales del año en curso para calcular tendencia mes-a-mes.
-      const anio=new Date().getFullYear(), mesIdx=new Date().getMonth();
+      const anio=anioActual(), mesIdx=mesActual()-1;
       const serieMes=(arr,dk,filtro)=>{const r=Array(12).fill(0);(arr||[]).forEach(x=>{if(filtro&&!filtro(x))return;const s=(x[dk]||"").slice(0,10);if(s.slice(0,4)==String(anio)){const m=+s.slice(5,7)-1;if(m>=0&&m<12)r[m]+=Number(x.total)||0;}});return r;};
       const fMes=serieMes(facturas,"fechaEmision",f=>f.estado==="Emitida"), gMes=serieMes(gastos,"fecha");
       const trend=(a,b,inverso)=>{ if(mesIdx<1||!b) return ""; const p=((a-b)/b)*100; const up=p>=0; const bueno=inverso?!up:up; return `<span class="trend ${bueno?'up':'down'}" title="vs. mes anterior">${up?'▲':'▼'} ${Math.abs(p).toFixed(1)}%</span>`; };
@@ -1832,7 +1849,7 @@
         acciones:`<button class="btn small" onclick="modalFactura()">+ Nueva factura</button>`,
         resumen: async ()=>{
           const [fs,d]=await Promise.all([api("/facturas").catch(()=>[]),api("/informes/dashboard").catch(()=>({}))]);
-          const anio=new Date().getFullYear();
+          const anio=anioActual();
           const emi=(fs||[]).filter(f=>f.estado==="Emitida"&&(f.fechaEmision||"").slice(0,4)==String(anio));
           const fact=emi.reduce((a,f)=>a+(Number(f.total)||0),0);
           const iva=emi.reduce((a,f)=>a+(Number(f.cuotaIva)||0),0);
@@ -2270,10 +2287,10 @@
       if(e<=0){ out.textContent="—"; out.style.color=""; return; }
       const c=e-total; out.textContent=c>=0?eur(c):"Falta "+eur(-c); out.style.color=c>=0?"var(--pos)":"var(--neg)"; }
     async function modalCierreCaja(){
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       let c; try{ c=await api("/informes/cierre-caja?dia="+hoy); }catch(e){ toast(e.message,"err"); return; }
       const filas=(c.cobrosPorMetodo||[]).map(m=>`<div class="cart-tot"><span>${m.metodo} <span class="muted">(${m.numero})</span></span><span>${eur(m.importe)}</span></div>`).join("")||'<p class="muted">Sin cobros hoy.</p>';
-      abrir("Cierre de caja · "+new Date().toLocaleDateString("es-ES"),`${filas}
+      abrir("Cierre de caja · "+fdate(hoy),`${filas}
         <div class="cart-tot big" style="margin-top:8px"><span>Cobrado</span><span style="color:var(--pos)">${eur(c.totalCobrado)}</span></div>
         <div class="cart-tot"><span>Pagado (salidas)</span><span style="color:var(--neg)">${eur(c.totalPagado)}</span></div>
         <div class="cart-tot big"><span>Neto en caja</span><span>${eur(c.neto)}</span></div>
@@ -2318,7 +2335,7 @@
         return `<div class="it"><div class="row"><span class="b">${escTk(l.descripcion)}</span><span class="b">${eur(lineaFinal)}</span></div><div class="row s"><span>${numCant(l.cantidad)} × ${eur(pFinalU)}${l.porcentajeDescuento?` · dto. ${numCant(l.porcentajeDescuento)} %`:""}</span><span>${esIgic(l.codigoIva)?"IGIC":"IVA"} ${numCant(pct)} %</span></div></div>`; }).join("");
       const mencion=f.mencionFiscal?`<div class="s" style="margin-top:6px;font-style:italic">${escTk(f.mencionFiscal)}</div>`:"";
       const pie=(e.textoPie&&e.textoPie.trim())?escTk(e.textoPie):"Gracias por su compra";
-      const fecha=new Date(f.fechaEmision).toLocaleDateString("es-ES");
+      const fecha=fdate(f.fechaEmision);
       const cab=[e.nif?("NIF "+escTk(e.nif)):"",dir?escTk(dir):""].filter(Boolean).join(" · ");
       return `<!doctype html><html><head><meta charset="utf-8"><style>
         @page{size:72mm auto;margin:0}
@@ -2418,14 +2435,14 @@
       try{
         const r=await api("/clientes/"+id+"/portal/acceso",{method:"POST",body:JSON.stringify({diasValidez:30})});
         const url=location.origin+r.enlace;
-        abrir("Acceso al portal del cliente",`<p class="muted" style="margin:0 0 10px">Comparte este enlace con tu cliente para que consulte y descargue sus documentos y su estado de cuenta. Caduca el ${new Date(r.expiraEn).toLocaleDateString("es-ES")}.</p>
+        abrir("Acceso al portal del cliente",`<p class="muted" style="margin:0 0 10px">Comparte este enlace con tu cliente para que consulte y descargue sus documentos y su estado de cuenta. Caduca el ${fdate(r.expiraEn)}.</p>
           <input id="portal_url" value="${url}" readonly style="width:100%;font-size:12px" onclick="this.select()"/>`,
           async()=>{ try{ await navigator.clipboard.writeText(url); toast("Enlace copiado.","ok"); }catch{ toast("Copia el enlace manualmente.","err"); } });
         document.getElementById("modalOk").textContent="Copiar enlace";
       }catch(e){ toast(e.message,"err"); }
     }
     // Marca de un cliente o proveedor dado de baja en su lista (solo aparece con el filtro Estado «De alta y de baja»).
-    const marcaBaja=t=>t.activo===false?` <span class="pill neg" title="${t.fechaBaja?"De baja desde el "+new Date(t.fechaBaja).toLocaleDateString("es-ES"):"De baja"}">De baja</span>`:"";
+    const marcaBaja=t=>t.activo===false?` <span class="pill neg" title="${t.fechaBaja?"De baja desde el "+fdate(t.fechaBaja):"De baja"}">De baja</span>`:"";
     // Bloqueos y avisos vigentes por sujeto, para marcar las listas de clientes (lo de ventas) y proveedores (lo de compras).
     let _bloqueosVig={};
     async function cargarBloqueos(){
@@ -2652,7 +2669,7 @@
         {k:"concepto",label:"Concepto",tipo:"texto",render:r=>`<strong>${cpEscapar(r.concepto)}</strong>`},
         {k:"proveedor",label:"Proveedor",tipo:"texto",grupo:true,render:r=>cpEscapar(r.proveedor)},
         {k:"fecha",label:"Fecha",tipo:"fecha"},
-        {k:"vence",label:"Vence",tipo:"fecha",render:r=>{ const vencido=!r.bloqueado&&!r.liquidado&&r.vence<new Date().toISOString().slice(0,10);
+        {k:"vence",label:"Vence",tipo:"fecha",render:r=>{ const vencido=!r.bloqueado&&!r.liquidado&&r.vence<hoyIso();
           return `<span${vencido?' style="color:var(--neg);font-weight:600"':''}>${fdate(r.vence)}</span>${r.plazo?`<div class="sub muted" style="font-size:11px">Plazo ${r.plazo}</div>`:''}`; }},
         {k:"total",label:"Total",tipo:"eur",agg:"suma"},
         {k:"pagado",label:"Pagado",tipo:"eur",agg:"suma"},
@@ -2681,7 +2698,7 @@
       if(!sel.length){ toast("Selecciona documentos pendientes de pago.","neg"); return; }
       const suma=sel.reduce((a,r)=>a+r.pendiente,0);
       if(!confirm(`Registrar el pago total de ${sel.length} documento(s) por ${eur(suma)} con fecha de hoy?`)) return;
-      const hoy=new Date().toISOString().slice(0,10); let ok=0,err=0;
+      const hoy=hoyIso(); let ok=0,err=0;
       for(const r of sel){ try{ await api("/pagos",{method:"POST",body:JSON.stringify({gastoId:r.id,importe:r.pendiente,fecha:hoy,metodo:null})}); ok++; }catch(e){ err++; } }
       toast(`${ok} pago(s) registrado(s)`+(err?`, ${err} con error`:"")+".",err?"neg":"ok");
       vPagos();
@@ -2725,7 +2742,7 @@
       _cacheFormasPago=(formas||[]).filter(f=>f.activo||f.id===g.formaPagoId);
       const opts=`<option value="">— Texto libre —</option>`+provs.map(p=>`<option value="${p.id}"${p.id===g.proveedorId?' selected':''}>${cpEscapar(p.nombre)}</option>`).join("");
       // Recibo o autofactura expedidos: su número, fecha y proveedor los fijó la serie; se anota la firma y se imprime.
-      const doc=g.documentoExpedido, fijo=doc?" disabled":"", hoyF=new Date().toISOString().slice(0,10);
+      const doc=g.documentoExpedido, fijo=doc?" disabled":"", hoyF=hoyIso();
       const bloqueDoc=doc?`<div class="card" style="padding:10px 12px;margin:8px 0">
            <strong>${doc==="Autofactura"?"Autofactura":"Recibo de compensación"} ${cpEscapar(g.numeroFacturaProveedor||'')}</strong>
            ${g.firmadoEn?` <span class="pill ok">${doc==="Autofactura"?"Aceptada":"Firmado"} el ${fdate(g.firmadoEn)}</span>`:` <span class="pill wait">${doc==="Autofactura"?"Sin conformidad del proveedor":"Sin la firma del titular"}</span>`}
@@ -3406,7 +3423,7 @@
         return `<div class="cmp-rec" data-id="${l.id}" data-seg="${seg}" style="display:grid;grid-template-columns:3fr 1fr 1fr;gap:8px;margin-bottom:6px;align-items:center"><div>${l.descripcion}${l.productoId?` <span class="pill" style="font-size:10px">${seg!=="Ninguno"?(seg==="Serie"?"nº serie":"lote"):"artículo"}</span>`:''} <span class="muted" style="font-size:12px">(pendiente ${cantidadCon(l.pendienteRecibir,l.unidad)}${l.factorUnidad&&l.factorUnidad!==1?" de "+numCant(l.factorUnidad):""})</span></div><input class="rec-cant" type="number" step="0.001" value="${l.pendienteRecibir}" max="${l.pendienteRecibir}"/>${loteInput}</div>`;}).join("");
       const almOpts=almacenes.map(a=>`<option value="${a.id}">${a.nombre}</option>`).join("");
       const almBloque=(almacenes.length&&conArticulo)?`<label style="margin-top:12px">Almacén de entrada <span class="tip" data-tip="Da entrada al stock y reserva lo recibido a los pedidos de venta que lo esperan.">i</span></label><select id="rec_alm"><option value="">— No dar entrada a inventario —</option>${almOpts}</select>`:'';
-      abrir("Recibir mercancía",`<div class="grid2"><div><label>Fecha</label><input id="rec_fecha" type="date" value="${new Date().toISOString().slice(0,10)}"/></div><div><label>Nº albarán proveedor</label><input id="rec_ref"/></div></div>
+      abrir("Recibir mercancía",`<div class="grid2"><div><label>Fecha</label><input id="rec_fecha" type="date" value="${hoyIso()}"/></div><div><label>Nº albarán proveedor</label><input id="rec_ref"/></div></div>
         ${almBloque}
         <label style="margin-top:12px">Cantidades recibidas</label>${filas||'<p class="muted">Este pedido ya está recibido por completo.</p>'}`,
         async()=>{ const filasR=[...document.querySelectorAll('.cmp-rec')];
@@ -3424,7 +3441,7 @@
       const prov=pedido&&pedido.proveedorId?await api("/proveedores/"+pedido.proveedorId).catch(()=>null):null;
       const iva=`<option value="">Según proveedor y artículos</option>`+ivaCompraOpts(tiposIva,"");
       const irpfProv=(prov&&prov.porcentajeIrpfDefecto)||0;
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       abrir(conRecepciones?"Facturar lo recibido":"Facturar pedido",`
         <p style="margin:0 0 10px">${conRecepciones?"Se factura lo recibido con albarán que aún no está facturado. Lo que falte por llegar se facturará cuando se reciba.":"Aún no hay recepciones: se factura el pedido completo."}</p>
         <div class="grid2"><div><label>Nº de la factura del proveedor <span class="tip" data-tip="El número con el que el proveedor expidió la factura. Lo piden el libro de facturas recibidas y el SII.">i</span></label><input id="fac_num" maxlength="60"/></div><div><label>Fecha de la factura</label><input id="fac_fecha" type="date" value="${hoy}"/></div></div>
@@ -3453,7 +3470,7 @@
     const PEND_SENTIDO={Interno:"Almacén"};
     async function vContabilidad() {
       view('<div class="muted">Cargando…</div>');
-      const anio=new Date().getFullYear();
+      const anio=anioActual();
       const [cfg,diario,balance,pendientes,reglas,cuentas,pyg,balsit,anuales,is200,bloqueo,verif,pvr,ratios,comp,efe,ecpn]=await Promise.all([
         api("/contabilidad/config"),
         api("/contabilidad/diario?ejercicio="+anio),
@@ -3602,8 +3619,7 @@
       if(modo==="Completo"){
         const tope=bloqueo&&bloqueo.fechaBloqueo?bloqueo.fechaBloqueo:null;
         // Propuesta por defecto: fin del mes anterior al actual (lo habitual tras declarar un mes/trimestre).
-        const hoy=new Date(); const finMesAnt=new Date(hoy.getFullYear(),hoy.getMonth(),0);
-        const porDefecto=tope||finMesAnt.toISOString().slice(0,10);
+        const porDefecto=tope||finMesAnterior();
         const estado=tope
           ? `<span class="pill ok">Cerrado hasta el ${fdate(tope)}</span> <span class="muted" style="font-size:12.5px">No se admiten asientos con fecha igual o anterior.</span>`
           : `<span class="pill wait">Sin cierre</span> <span class="muted" style="font-size:12.5px">Cualquier fecha abierta admite asientos.</span>`;
@@ -3832,7 +3848,7 @@
       const box=document.getElementById("mayorBox"); if(!box) return;
       if(!codigo){ box.innerHTML='<p class="muted">Selecciona una cuenta para ver sus movimientos.</p>'; return; }
       box.innerHTML='<p class="muted">Cargando…</p>';
-      const anio=new Date().getFullYear();
+      const anio=anioActual();
       const desde=val("may_desde"), hasta=val("may_hasta");
       const q="ejercicio="+anio+(desde?("&desde="+desde):"")+(hasta?("&hasta="+hasta):"");
       try{
@@ -3904,7 +3920,7 @@
     const EX_METODOS={Estandar:"precio estándar",UltimaCompra:"última compra",Pmp:"precio medio ponderado",Fifo:"FIFO"};
     let _exPrev=null;
     async function modalExistencias(){
-      const h=new Date(), fin=new Date(Date.UTC(h.getFullYear(),h.getMonth(),0)).toISOString().slice(0,10);
+      const fin=finMesAnterior();
       abrir("Existencias en la contabilidad",`<div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap"><div><label for="ex_fecha">Existencias a</label><input id="ex_fecha" type="date" value="${fin}" onchange="exCargar()" style="width:auto"/></div></div>
         <div id="ex_prev" style="margin-top:12px"></div><div id="ex_hist" style="margin-top:18px"></div>`,exContabilizar,true);
       document.getElementById("modalOk").textContent="Contabilizar";
@@ -4069,7 +4085,7 @@
         <input class="asi-haber" type="number" step="0.01" placeholder="Haber"/></div>`;
     }
     function modalAsiento(){
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       abrir("Nuevo asiento",`
         <div class="grid2"><div><label>Fecha</label><input id="asi_fecha" type="date" value="${hoy}"/></div><div><label>Concepto</label><input id="asi_concepto"/></div></div>
         <label style="margin-top:14px">Apuntes (la suma del debe debe igualar la del haber)</label>
@@ -4114,7 +4130,7 @@
       _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre}));
       _comboData['prod']=comboArticulos(prods);
       _facLineas=[{descripcion:"",cantidad:1,precio:0,iva:ivaGeneral(),dto:0}]; _facFecha=null;
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       abrir("Nuevo pedido de venta",`<div style="display:flex;justify-content:flex-end;align-items:center;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_total" style="font-weight:650;text-align:right"></div></div>`+tabs([
         {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label>${comboHtml('pv_cli','cli','','Buscar','facPrecios')}</div><div><label>Fecha</label><input id="pv_fecha" type="date" value="${hoy}" onchange="facPrecios()"/></div></div>`},
         {id:'lin',label:'Líneas',html:`<div id="f_lineas">${facLineasHtml()}</div>
@@ -4163,7 +4179,7 @@
     const estadoPillInmo = e => `<span class="pill ${e==="Activo"?"ok":(e==="Enajenado"?"part":"wait")}">${e}</span>`;
     async function vInmovilizado(){
       view('<div class="muted">Cargando…</div>');
-      const anio=new Date().getFullYear();
+      const anio=anioActual();
       const lista=await api("/contabilidad/inmovilizado").catch(()=>[]);
       const acciones=i=>{
         const b=[`<button class="btn small ghost" onclick="verCuadroInmovilizado('${i.id}')">Cuadro</button>`];
@@ -4197,7 +4213,7 @@
         +panelAmortizar);
     }
     function modalInmovilizado(){
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       const metodos='<option value="Lineal">Lineal</option><option value="Degresivo">Degresivo (% sobre saldo)</option><option value="Digitos">Suma de dígitos</option>';
       abrir("Nuevo inmovilizado",`
         <div class="grid2">
@@ -4258,7 +4274,7 @@
       document.getElementById("modalOk").style.display="none";
     }
     function modalBaja(id,codigo){
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       abrir("Dar de baja · "+codigo,
         `
          <label>Fecha de baja</label><input id="ba_fecha" type="date" value="${hoy}"/>`,
@@ -4268,7 +4284,7 @@
         });
     }
     function modalEnajenar(id,codigo){
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       abrir("Vender (enajenar) · "+codigo,
         `
          <div class="grid2">
@@ -4287,7 +4303,7 @@
         });
     }
     async function amortizarEjercicio(){
-      const anio=Number(val("am_anio")||new Date().getFullYear());
+      const anio=Number(val("am_anio")||anioActual());
       const tipo=Number(val("am_tipo")||25)/100;
       const dif=document.getElementById("am_dif").checked;
       try{
@@ -4388,7 +4404,7 @@
         acciones:`<button class="btn small" onclick="modalGasto()">+ Nuevo gasto</button>`,
         resumen: async ()=>{
           const gs=await api("/gastos").catch(()=>[]);
-          const anio=new Date().getFullYear(), mes=new Date().getMonth();
+          const anio=anioActual(), mes=mesActual()-1;
           const reg=(gs||[]).filter(g=>g.estado==="Registrado");
           const anioG=reg.filter(g=>(g.fecha||"").slice(0,4)==String(anio));
           const total=anioG.reduce((a,g)=>a+(Number(g.total)||0),0);
@@ -4446,7 +4462,7 @@
       view(kpis+panel("Cartera inicial",cuerpo,`<button class="btn small" onclick="modalPartidaCartera()">+ Nueva partida</button>`));
     }
     function modalPartidaCartera(){
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       abrir("Nueva partida de cartera inicial",
        `<div class="grid2"><div><label>Tipo</label><select id="pc_sent"><option value="Cobro">Cobro (cliente)</option><option value="Pago">Pago (proveedor)</option></select></div><div><label>Importe (€)</label><input id="pc_imp" type="number" step="0.01" value="0"/></div></div>
         <label>Cliente / proveedor</label><input id="pc_terc"/>
@@ -4455,7 +4471,7 @@
        async()=>{ await api("/cartera-inicial",{method:"POST",body:JSON.stringify({sentido:val("pc_sent"),terceroNombre:val("pc_terc"),referencia:val("pc_ref")||null,importe:Number(val("pc_imp")||0),fechaEmision:val("pc_fem"),vencimiento:val("pc_fv")})}); toast("Partida añadida.","ok"); vCartera(); });
     }
     function modalMovCartera(id,sentido,pend){
-      const hoy=new Date().toISOString().slice(0,10); const cobro=sentido==="Cobro";
+      const hoy=hoyIso(); const cobro=sentido==="Cobro";
       abrir((cobro?"Registrar cobro":"Registrar pago")+" · cartera inicial",
        `<div class="grid2"><div><label>Importe (€)</label><input id="mc_imp" type="number" step="0.01" value="${pend}"/></div><div><label>Fecha</label><input id="mc_fecha" type="date" value="${hoy}"/></div></div><label>Método</label><input id="mc_met"/>`,
        async()=>{ await api("/cartera-inicial/"+id+"/movimiento",{method:"POST",body:JSON.stringify({importe:Number(val("mc_imp")||0),fecha:val("mc_fecha"),metodo:val("mc_met")||null})}); toast((cobro?"Cobro":"Pago")+" registrado.","ok"); (vista==="prevision"?vPrevision:vCartera)(); });
@@ -4522,7 +4538,7 @@
     }
     function finResidualVis(){ const box=document.getElementById("fi_resbox"); if(box) box.style.display=val("fi_tipo")==="Leasing"?"":"none"; }
     function modalFinanciacion(){
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       abrir("Nueva financiación",
        `<div class="grid2"><div><label>Tipo</label><select id="fi_tipo" onchange="finResidualVis()"><option value="Prestamo">Préstamo</option><option value="Leasing">Leasing / renting</option></select></div><div><label>Entidad</label><input id="fi_ent"/></div></div>
         <label>Descripción</label><input id="fi_desc"/>
@@ -4542,7 +4558,7 @@
 
     async function vPrevision(){
       view('<div class="muted">Cargando…</div>');
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       const saldoParam=(window._proySaldo!=null&&window._proySaldo!=="")?("&saldoInicial="+window._proySaldo):"";
       const esc=window._proyEscenario||{retraso:0,impago:0};
       const escParam="&retrasoCobros="+esc.retraso+"&tasaImpago="+esc.impago;
@@ -4562,7 +4578,7 @@
       (previsiones||[]).forEach(p=>{ const ing=p.sentido==="Ingreso"; filas.push({fecha:p.fecha,concepto:p.concepto,tipo:ing?"Ingreso previsto":"Gasto previsto",in:ing?p.importe:0,out:ing?0:p.importe,origen:"Previsión",prevista:true,accion:`<button class="btn small ghost" onclick="event.stopPropagation();borrarPrevision('${p.id}')" title="Eliminar previsión">✕</button>`}); });
       filas.sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
       let saldo=0,totIn=0,totOut=0,neto30=0;
-      const lim30=new Date(Date.now()+30*864e5).toISOString().slice(0,10);
+      const lim30=masDias(hoyIso(),30);
       const trs=filas.map(r=>{ saldo+=(r.in-r.out); totIn+=r.in; totOut+=r.out; if((r.fecha||'')<=lim30) neto30+=(r.in-r.out);
         const venc=!r.prevista&&(r.fecha||'')<hoy;
         const tipoPill=r.prevista?`<span class="pill part">${r.tipo}</span>`:(r.in?'<span class="pill ok">Cobro</span>':'<span class="pill wait">Pago</span>');
@@ -4609,7 +4625,7 @@
       }
       view(kpis+panelProyeccion+panel("Previsión de tesorería",cuerpo,`<button class="btn small" onclick="modalPrevision()">+ Añadir previsión</button>`));
     }
-    function modalPrevision(){ const hoy=new Date().toISOString().slice(0,10);
+    function modalPrevision(){ const hoy=hoyIso();
       abrir("Añadir previsión",`<div class="grid2"><div><label>Tipo</label><select id="pv_sent"><option value="Ingreso">Ingreso previsto</option><option value="Gasto">Gasto previsto</option></select></div><div><label>Fecha prevista</label><input id="pv_fecha" type="date" value="${hoy}"/></div></div>
         <label>Concepto</label><input id="pv_conc"/>
         <label>Importe (€)</label><input id="pv_imp" type="number" step="0.01" value="0"/>`,
@@ -4617,7 +4633,7 @@
     async function borrarPrevision(id){ if(!confirm("¿Eliminar esta previsión?"))return; try{ await api("/tesoreria/previsiones/"+id,{method:"DELETE"}); toast("Previsión eliminada.","ok"); vPrevision(); }catch(e){ toast(e.message,"err"); } }
     function setEscenario(retraso,impago){ window._proyEscenario={retraso,impago}; vPrevision(); }
     function setGranProy(g){ window._proyGran=g; vPrevision(); }
-    function modalPagoGasto(id,concepto,pend){ const hoy=new Date().toISOString().slice(0,10);
+    function modalPagoGasto(id,concepto,pend){ const hoy=hoyIso();
       abrir("Registrar pago · "+concepto,`<div class="grid2"><div><label>Importe (€)</label><input id="pg_imp" type="number" step="0.01" value="${pend}"/></div><div><label>Fecha</label><input id="pg_fecha" type="date" value="${hoy}"/></div></div><label>Método</label><input id="pg_metodo"/>`,
         async()=>{ await api("/pagos",{method:"POST",body:JSON.stringify({gastoId:id,importe:Number(val("pg_imp")||0),fecha:val("pg_fecha"),metodo:val("pg_metodo")||null})}); toast("Pago registrado.","ok"); vPrevision(); }); }
 
@@ -4628,7 +4644,7 @@
       const vivas=fs.filter(f=>f.estado!=="Rectificada"&&f.estado!=="Anulada");
       const saldos=await Promise.all(vivas.map(f=>api("/facturas/"+f.id+"/saldo").catch(()=>null)));
       const saldoDe={}; vivas.forEach((f,i)=>saldoDe[f.id]=saldos[i]||{});
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       let totalPend=0,totalVenc=0,nVenc=0;
       const filas=fs.map(f=>{
         const anulada=f.estado==="Anulada"||f.estado==="Rectificada";
@@ -4674,15 +4690,16 @@
         toast(`Cuaderno 19 · remesa nº ${r.remesaNumero}: ${r.numeroRegistros} adeudo(s), ${eur(r.total)}. Valídalo con tu banco.`,"ok");
       }catch(e){ toast(e.message,"err"); } }
     function modalCobro(id,numero,pendiente){
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       const metodos=["Efectivo","Transferencia","Tarjeta","Bizum","Domiciliación"].map(m=>`<option>${m}</option>`).join("");
       abrir(`Registrar cobro · ${numero}`,`<div class="grid2"><div><label>Importe (€)</label><input id="cb_imp" type="number" value="${pendiente}"/></div><div><label>Fecha</label><input id="cb_fecha" type="date" value="${hoy}"/></div></div>
         <label>Método de cobro</label><select id="cb_met">${metodos}</select>`,
         async()=>{ await api("/cobros",{method:"POST",body:JSON.stringify({facturaId:id,importe:Number(val("cb_imp")),fecha:val("cb_fecha"),metodo:val("cb_met")})}); vCobros(); }); }
-    let trimSel=Math.floor(new Date().getMonth()/3)+1;
+    let trimSel=null; // el del día de hoy hasta que se elige otro
     async function vInformes() {
+      trimSel=trimSel||Math.ceil(mesActual()/3);
       view('<div class="muted">Cargando…</div>');
-      const anio=new Date().getFullYear();
+      const anio=anioActual();
       const [libro,resumen,benef,anual,m111,m190,facturas,gastos]=await Promise.all([
         api(`/informes/libro-iva?tipo=Repercutido&desde=${anio}-01-01&hasta=${anio}-12-31`),
         api(`/informes/resumen-trimestral?anio=${anio}&trimestre=${trimSel}`).catch(()=>null),
@@ -4708,7 +4725,7 @@
       view('<div class="muted">Cargando…</div>');
       const [cat,tipos]=await Promise.all([api("/divisas").catch(()=>[]),api("/tipos-cambio").catch(()=>[])]);
       _divisasCat=cat;
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       const filasTc=tipos.length?tipos.map(t=>`<tr><td><strong class="mono">${t.divisa}</strong></td><td class="muted">${fdate(t.fecha)}</td><td class="num">${t.tasaEur} €</td></tr>`).join("")
         :`<tr><td colspan="3" class="muted">Aún no hay tipos de cambio. Añade uno para poder facturar o valorar en divisa.</td></tr>`;
       const opcNoEur=cat.filter(d=>d.codigo!=="EUR").map(d=>`<option value="${d.codigo}">${d.codigo} · ${d.nombre}</option>`).join("");
@@ -4732,7 +4749,7 @@
       _difLineas=[]; difAnadir();
     }
     function modalTipoCambio(){
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       const opc=_divisasCat.filter(d=>d.codigo!=="EUR").map(d=>`<option value="${d.codigo}">${d.codigo} · ${d.nombre}</option>`).join("");
       abrir("Nuevo tipo de cambio",
         `<div class="grid2"><div><label>Divisa</label><select id="tc_div">${opc}</select></div><div><label>Fecha</label><input id="tc_fecha" type="date" value="${hoy}"/></div></div>
@@ -4881,7 +4898,8 @@
     async function procesarWebhooks(){ try{ const r=await api("/integraciones/webhooks/procesar",{method:"POST"}); toast(`${r.entregadas} entrega(s) enviada(s).`,"ok"); vIntegraciones(); }catch(e){ toast(e.message,"err"); } }
 
     const MESES=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
-    let _gestAnio=new Date().getFullYear();
+    let _gestAnio=null; // el que se elige; si no, el de hoy
+    const gestAnio = () => _gestAnio||anioActual();
     let _gestTab=null;
     function gestTab(k){
       const s=window._gestSecciones; if(!s){ _gestTab=k; return vGestion(); }
@@ -4894,7 +4912,7 @@
     }
     async function vGestion(){
       view('<div class="muted">Cargando…</div>');
-      const a=_gestAnio, d=`${a}-01-01`, h=`${a}-12-31`;
+      const a=gestAnio(), d=`${a}-01-01`, h=`${a}-12-31`;
       const [comp,vc,va,cp,rot,aging,rc,cm,rp,cvs,com,pm]=await Promise.all([
         api(`/informes/comparativa-mensual?anio=${a}`).catch(()=>null),
         api(`/informes/ventas-cliente?desde=${d}&hasta=${h}`).catch(()=>null),
@@ -5002,7 +5020,7 @@
          <div id="obj_box" style="margin-top:12px"><div class="muted">Cargando…</div></div>`);
     }
     async function cargarObjetivos(comercialId){
-      const a=_gestAnio, box=document.getElementById('obj_box'); if(!box) return;
+      const a=gestAnio(), box=document.getElementById('obj_box'); if(!box) return;
       box.innerHTML='<div class="muted">Cargando…</div>';
       try{
         if(_objComerciales==null){ _objComerciales=await api('/comerciales?soloActivos=true').catch(()=>[]);
@@ -5027,7 +5045,7 @@
     }
     async function guardarObjetivo(mes,importe,comercialId){
       try{
-        await api("/analitica/objetivos",{method:"PUT",body:JSON.stringify({ejercicio:_gestAnio,mes,comercialId:comercialId||null,importe:Number(importe)||0})});
+        await api("/analitica/objetivos",{method:"PUT",body:JSON.stringify({ejercicio:gestAnio(),mes,comercialId:comercialId||null,importe:Number(importe)||0})});
         toast("Objetivo guardado.","ok"); cargarObjetivos(comercialId);
       }catch(e){ toast(e.message,"err"); cargarObjetivos(comercialId); }
     }
@@ -5038,7 +5056,7 @@
          <div id="abc_box" style="margin-top:12px"><div class="muted">Cargando…</div></div>`);
     }
     async function cargarAbc(dim){
-      const a=_gestAnio, box=document.getElementById('abc_box'); if(!box) return;
+      const a=gestAnio(), box=document.getElementById('abc_box'); if(!box) return;
       box.innerHTML='<div class="muted">Cargando…</div>';
       try{
         const r=await api(`/informes/abc?dimension=${dim}&desde=${a}-01-01&hasta=${a}-12-31`);
@@ -5086,20 +5104,20 @@
       let centros=[]; try{ centros=await api("/centros-coste?soloActivos=true"); }catch(e){}
       if(!centros.length){ toast("Crea un centro de coste primero (Administración · Centros de coste).","neg"); return; }
       const centroOpts=centros.map(c=>`<option value="${c.id}">${cpEscapar(c.codigo)} · ${cpEscapar(c.nombre)}</option>`).join("");
-      const body=`<div class="grid2"><div><label>Centro de coste</label><select id="pc_centro" onchange="pcCargar()">${centroOpts}</select></div><div><label>Ejercicio</label><input id="pc_anio" type="number" value="${_gestAnio}" onchange="pcCargar()"/></div></div>
+      const body=`<div class="grid2"><div><label>Centro de coste</label><select id="pc_centro" onchange="pcCargar()">${centroOpts}</select></div><div><label>Ejercicio</label><input id="pc_anio" type="number" value="${gestAnio()}" onchange="pcCargar()"/></div></div>
         <label style="margin-top:12px;display:block">Presupuesto mensual (deja en blanco o 0 para quitar)</label>
         <div id="pc_meses" style="margin-top:6px"></div>`;
       abrirHtml("Presupuesto por centro de coste",body,`<button class="btn" onclick="pcGuardar()">Guardar presupuesto</button>`);
       pcCargar();
     }
     async function pcCargar(){
-      const centro=val("pc_centro"),anio=Number(val("pc_anio"))||_gestAnio; const box=document.getElementById("pc_meses"); if(!box) return;
+      const centro=val("pc_centro"),anio=Number(val("pc_anio"))||gestAnio(); const box=document.getElementById("pc_meses"); if(!box) return;
       let lista=[]; try{ lista=await api("/analitica/presupuestos-centro?ejercicio="+anio); }catch(e){}
       const map={}; (lista||[]).filter(p=>p.centroCosteId===centro).forEach(p=>map[p.mes]=p.importe);
       box.innerHTML=`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">`+MESES.map((m,i)=>`<label style="font-size:12px">${m}<input class="pc-mes" data-mes="${i+1}" type="number" step="0.01" min="0" value="${map[i+1]!=null?map[i+1]:''}" style="width:100%"/></label>`).join("")+`</div>`;
     }
     async function pcGuardar(){
-      const centro=val("pc_centro"),anio=Number(val("pc_anio"))||_gestAnio;
+      const centro=val("pc_centro"),anio=Number(val("pc_anio"))||gestAnio();
       const inputs=[...document.querySelectorAll('.pc-mes')];
       try{ for(const i of inputs){ const mes=Number(i.getAttribute("data-mes")); const importe=Number(i.value)||0; await api("/analitica/presupuestos-centro",{method:"PUT",body:JSON.stringify({centroCosteId:centro,ejercicio:anio,mes,importe})}); }
         toast("Presupuesto guardado.","ok"); cerrarModal(); vGestion(); }
@@ -5469,7 +5487,7 @@
       const tipo=val("ex_tipo"), id=val("ex_tercero"), res=document.getElementById("ex_res");
       if(!id){ res.innerHTML='<p class="muted">Elige un tercero.</p>'; return; }
       res.innerHTML='<div class="muted">Cargando…</div>';
-      const a=_gestAnio; const e=await api(`/informes/extracto-tercero?tipo=${tipo}&terceroId=${id}&desde=${a}-01-01&hasta=${a}-12-31`).catch(()=>null);
+      const a=gestAnio(); const e=await api(`/informes/extracto-tercero?tipo=${tipo}&terceroId=${id}&desde=${a}-01-01&hasta=${a}-12-31`).catch(()=>null);
       if(!e){ res.innerHTML='<p class="muted">No se pudo cargar el extracto.</p>'; return; }
       if(!e.lineas.length){ res.innerHTML='<p class="muted">Sin documentos en el año.</p>'; return; }
       const filas=e.lineas.map(l=>`<tr><td class="muted">${fdate(l.fecha)}</td><td>${l.documento}</td><td class="num">${eur(l.total)}</td><td class="num">${eur(l.liquidado)}</td><td class="num"><strong>${eur(l.pendiente)}</strong></td></tr>`).join("");
@@ -5880,7 +5898,7 @@
     async function vAjustes() {
       view('<div class="muted">Cargando…</div>');
       const series=await api("/series");
-      const anio=new Date().getFullYear();
+      const anio=anioActual();
       const filas=series.sort((a,b)=>b.ejercicio-a.ejercicio||(a.prefijo<b.prefijo?-1:1)).map(s=>{
         const prox=`${s.prefijo}${s.ejercicio}/${String(s.siguienteNumero).padStart(6,"0")}`;
         const def=s.prefijo==="FA"?'<span class="pill part" style="margin-left:8px">Por defecto</span>':"";
@@ -6028,7 +6046,7 @@
     async function guardarPlantilla(){
       const body={ razonSocial:val("pl_razon")||null, calle:val("pl_calle")||null, codigoPostal:val("pl_cp")||null, poblacion:val("pl_pob")||null, provincia:val("pl_prov")||null,
         telefono:val("pl_tel")||null, web:val("pl_web")||null, email:val("pl_email")||null, colorPrincipal:val("pl_color")||null, textoPie:val("pl_pie")||null, logoPngBase64:_logoPlantillaB64 };
-      try{ await api("/empresas/actual/plantilla",{method:"PUT",body:JSON.stringify(body)}); toast("Plantilla guardada. Se aplicará en los próximos PDF.","ok"); vAjustes(); }
+      try{ await api("/empresas/actual/plantilla",{method:"PUT",body:JSON.stringify(body)}); recordarZona((await api("/empresas/actual")).zona); toast("Plantilla guardada. Se aplicará en los próximos PDF.","ok"); vAjustes(); }
       catch(e){ toast(e.message,"err"); }
     }
     function panelImportacionHtml(){
@@ -6138,7 +6156,7 @@
       try{
         const p=await api("/implantacion/plantilla");
         const base=(empresa&&empresa.razonSocial?empresa.razonSocial:"empresa").replace(/[^a-z0-9]+/gi,"-").toLowerCase().replace(/^-+|-+$/g,"");
-        descargarTexto(JSON.stringify(p,null,2),`implantacion-${base||"empresa"}-${new Date().toISOString().slice(0,10)}.json`,"application/json");
+        descargarTexto(JSON.stringify(p,null,2),`implantacion-${base||"empresa"}-${hoyIso()}.json`,"application/json");
         toast("Configuración exportada","ok");
       }catch(e){ toast(e.message||"No se pudo exportar","err"); }
     }
@@ -6181,7 +6199,7 @@
       el.innerHTML=`${lineas.length} cuenta(s) · Debe <strong>${eur(debe)}</strong> · Haber <strong>${eur(haber)}</strong> · <span style="font-weight:700;color:${ok?'#16a34a':'#dc2626'}">${ok?'Cuadra ✓':'Diferencia '+eur(dif)}</span>`;
     }
     function modalSaldosIniciales(){
-      const anio=new Date().getFullYear();
+      const anio=anioActual();
       abrir("Saldos iniciales (apertura)",
        `<p class="muted" style="font-size:12.5px;margin:0 0 12px">Pega el <strong>balance de sumas y saldos</strong> del sistema anterior. Una cuenta por línea: <code>código ; debe ; haber</code> (también vale separado por tabulador, tal cual se pega desde Excel). El asiento debe <strong>cuadrar</strong> (debe = haber).</p>
         <label>Fecha de apertura</label><input id="si_fecha" type="date" value="${anio}-01-01"/>
@@ -6396,10 +6414,9 @@
       if(!ESADMIN) return "";
       let e; try{ e=await api("/sistema/estado"); }catch(err){ return ""; }
       let copias=[]; try{ copias=await api("/sistema/copias"); }catch(err){ copias=[]; }
-      const fmtF=f=>{ const d=new Date(f); return d.toLocaleDateString("es-ES")+" "+d.toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}); };
       const salud=e.baseDatosOk?'<span class="pill ok">Operativa</span>':'<span class="pill neg">Sin conexión</span>';
       const auto=e.copiasAutomaticas?'<span class="pill ok">Activadas (diarias)</span>':'<span class="pill part">Desactivadas</span>';
-      const ultima=e.ultimaCopia?`${fmtF(e.ultimaCopia.fecha)} · ${fmtBytes(e.ultimaCopia.tamanoBytes)}`:'<span class="muted">Ninguna todavía</span>';
+      const ultima=e.ultimaCopia?`${fHora(e.ultimaCopia.fecha)} · ${fmtBytes(e.ultimaCopia.tamanoBytes)}`:'<span class="muted">Ninguna todavía</span>';
       const tiles=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px">
         <div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)"><div class="muted" style="font-size:12px">Base de datos</div><div style="margin-top:6px">${salud}</div></div>
         <div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)"><div class="muted" style="font-size:12px">Tamaño de datos</div><div style="margin-top:6px"><strong>${fmtBytes(e.tamanoBaseDatosBytes)}</strong></div></div>
@@ -6407,7 +6424,7 @@
         <div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)"><div class="muted" style="font-size:12px">Copia automática</div><div style="margin-top:6px">${auto}</div></div>
         <div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)"><div class="muted" style="font-size:12px">Última copia</div><div style="margin-top:6px">${ultima}</div></div>
       </div>`;
-      const filas=copias.length?copias.map(c=>`<tr><td class="mono">${c.nombre}</td><td class="muted">${fmtF(c.fecha)}</td><td class="num mono">${fmtBytes(c.tamanoBytes)}</td><td class="right"><button class="btn small ghost" onclick="descargarCopia('${c.nombre.replace(/'/g,"")}')">↓ Descargar</button></td></tr>`).join("")
+      const filas=copias.length?copias.map(c=>`<tr><td class="mono">${c.nombre}</td><td class="muted">${fHora(c.fecha)}</td><td class="num mono">${fmtBytes(c.tamanoBytes)}</td><td class="right"><button class="btn small ghost" onclick="descargarCopia('${c.nombre.replace(/'/g,"")}')">↓ Descargar</button></td></tr>`).join("")
         :'<tr><td colspan="4" class="muted">Aún no hay copias. Pulsa «Copia ahora» para crear la primera.</td></tr>';
       const intro=`<p class="muted" style="margin:0 0 14px">Vista rápida de que todo está sano y de que los datos están respaldados. Las copias son de <strong>toda la base de datos</strong> (todas las empresas) en formato comprimido de PostgreSQL (<span class="mono">pg_restore</span>). Versión <span class="mono">${e.version}</span>.</p>`;
       const tabla=`<table><thead><tr><th>Copia</th><th>Fecha</th><th class="num">Tamaño</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
@@ -6513,7 +6530,7 @@
       const ts=await api("/tarifas").catch(()=>[]);
       const boton=`<button class="btn small" onclick="modalTarifa()">+ Nueva tarifa</button>`;
       if(!ts.length) return panel("Tarifas de venta",vacio("productos","Aún no hay tarifas","Todo se vende al precio de la ficha de cada artículo.",boton),"");
-      const hoy=new Date().toLocaleDateString("sv-SE");
+      const hoy=hoyIso();
       const estado=t=>!t.activa?'<span class="pill neg">De baja</span>':(t.fechaInicio&&t.fechaInicio>hoy)?'<span class="pill wait">Aún no vale</span>':(t.fechaFin&&t.fechaFin<hoy)?'<span class="pill wait">Terminada</span>':"";
       const dia=f=>f.slice(0,10).split("-").reverse().join("/");
       const vale=t=>t.fechaInicio&&t.fechaFin?`${dia(t.fechaInicio)} – ${dia(t.fechaFin)}`:t.fechaInicio?`Desde ${dia(t.fechaInicio)}`:t.fechaFin?`Hasta ${dia(t.fechaFin)}`:"Siempre";
@@ -6668,9 +6685,8 @@
     async function panelAuditoriaHtml(){
       const rs=await api("/auditoria?limite=50");
       if(!rs.length) return panel("Actividad reciente",'<p class="muted">Todavía no hay actividad registrada.</p>');
-      const fmt=f=>{ const d=new Date(f); return d.toLocaleDateString("es-ES")+" "+d.toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}); };
       const badge=c=>c<400?'<span class="pill ok">OK</span>':'<span class="pill neg">'+c+'</span>';
-      const filas=rs.map(r=>`<tr><td class="muted">${fmt(r.ocurridoEn)}</td><td>${r.usuarioNombre}</td><td><strong>${r.accion}</strong></td><td class="muted mono">${r.metodo} ${r.ruta}</td><td class="right">${badge(r.codigoEstado)}</td></tr>`).join("");
+      const filas=rs.map(r=>`<tr><td class="muted">${fHora(r.ocurridoEn)}</td><td>${r.usuarioNombre}</td><td><strong>${r.accion}</strong></td><td class="muted mono">${r.metodo} ${r.ruta}</td><td class="right">${badge(r.codigoEstado)}</td></tr>`).join("");
       const intro='<p class="muted" style="margin:0 0 14px">Registro de quién hace qué y cuándo en la empresa (altas, cambios y bajas). Solo lectura, no se puede modificar.</p>';
       return panel("Actividad reciente",intro+`<table><thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Detalle</th><th class="right">Resultado</th></tr></thead><tbody>${filas}</tbody></table>`);
     }
@@ -6735,13 +6751,13 @@
           vAjustes(); }); }
     async function cambiarRol(id,rol){ try{ await api(`/usuarios/${id}/rol`,{method:"POST",body:JSON.stringify({rol})}); toast("Rol actualizado.","ok"); }catch(e){ toast(e.message,"err"); vAjustes(); } }
     async function revocarMiembro(id,nombre){ if(!confirm(`¿Revocar el acceso de ${nombre}?`))return; try{ await api(`/usuarios/${id}/revocar`,{method:"POST"}); toast("Acceso revocado.","ok"); vAjustes(); }catch(e){ toast(e.message,"err"); } }
-    function modalSerie(){ const anio=new Date().getFullYear();
+    function modalSerie(){ const anio=anioActual();
       abrir("Nueva serie de facturación",`<label>Prefijo de la serie</label><input id="s_pref" maxlength="10" style="text-transform:uppercase"/>
         <div class="grid2"><div><label>Ejercicio</label><input id="s_anio" type="number" value="${anio}"/></div><div><label>Documento</label><select id="s_tipo"><option value="Factura">Factura</option></select></div></div>
         `,
         async()=>{ await api("/series",{method:"POST",body:JSON.stringify({tipoDocumento:val("s_tipo"),ejercicio:Number(val("s_anio")),prefijo:val("s_pref")})}); vAjustes(); }); }
 
-    async function descargarCsv(){ const anio=new Date().getFullYear();
+    async function descargarCsv(){ const anio=anioActual();
       const r=await fetch(`/informes/libro-iva/csv?tipo=Repercutido&desde=${anio}-01-01&hasta=${anio}-12-31`,{headers:{Authorization:"Bearer "+token}});
       const b=await r.blob(); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download="libro-iva.csv"; a.click(); URL.revokeObjectURL(u); }
 
@@ -6994,7 +7010,7 @@
     // La ficha del artículo es la de React (alta, edición, copia y pestañas de precios o variantes).
     function modalProducto(id, opc){ abrirFichaReact("articulo", id||null, opc); }
     async function modalStock(id){ const p=await api(`/productos/${id}`).catch(()=>null); const movs=await api(`/productos/${id}/stock`).catch(()=>[]);
-      const hist=movs.length?`<table><thead><tr><th>Fecha</th><th>Tipo</th><th class="num">Cantidad</th><th class="num">Stock</th></tr></thead><tbody>${movs.map(m=>`<tr><td class="muted">${new Date(m.fecha).toLocaleDateString("es-ES")}</td><td>${tipoMov(m.tipo)}${m.motivo?` <span class="muted">· ${m.motivo}</span>`:''}</td><td class="num">${numCant(m.cantidad)}</td><td class="num">${numCant(m.stockResultante)}</td></tr>`).join("")}</tbody></table>`:'<p class="muted">Sin movimientos todavía.</p>';
+      const hist=movs.length?`<table><thead><tr><th>Fecha</th><th>Tipo</th><th class="num">Cantidad</th><th class="num">Stock</th></tr></thead><tbody>${movs.map(m=>`<tr><td class="muted">${fdate(m.fecha)}</td><td>${tipoMov(m.tipo)}${m.motivo?` <span class="muted">· ${m.motivo}</span>`:''}</td><td class="num">${numCant(m.cantidad)}</td><td class="num">${numCant(m.stockResultante)}</td></tr>`).join("")}</tbody></table>`:'<p class="muted">Sin movimientos todavía.</p>';
       abrir(`Stock · ${p?p.nombre:''}`,`<div style="margin-bottom:6px">Existencias actuales: <strong>${p?numCant(p.stock||0):'—'}</strong></div>
         <div class="grid2"><div><label>Tipo de movimiento</label><select id="st_tipo"><option value="Entrada">Entrada (compra)</option><option value="Salida">Salida (merma/rotura)</option><option value="Ajuste">Ajuste (recuento)</option></select></div><div><label>Cantidad</label><input id="st_cant" type="number" step="0.001" value="0"/></div></div>
         <label>Motivo</label><input id="st_motivo"/>
@@ -7082,7 +7098,7 @@
       window._cacheProvGasto=provs; window._tiposIvaGasto=tiposIva;
       const opts=`<option value="">— Sin proveedor —</option>`+provs.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
       const actOpts=`<option value="">— Sin actividad —</option>`+(acts||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.nombre||a.codigo||'')}</option>`).join("");
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       abrir("Nuevo gasto",`<label>Concepto</label><input id="g_conc"/>
         <div class="grid2"><div><label>Proveedor</label><select id="g_prov" onchange="gIrpfProveedor()">${opts}</select></div><div><label>Fecha de la factura</label><input id="g_fecha" type="date" value="${hoy}" onchange="gDocCompra()"/></div></div>
         <div id="g_docwrap" style="display:none"><label>Lugar de la entrega</label><input id="g_lugar" maxlength="120"/><div class="sub" id="g_docnota" style="font-size:12px;margin-top:4px"></div></div>
@@ -7123,7 +7139,7 @@
       const serieBox=prefijos.length>1?`<div><label>Serie</label><select id="f_serie">${prefijos.map(p=>`<option value="${p}">${p}</option>`).join("")}</select></div>`:`<div></div>`;
       const vencSel=`<select id="f_venc" onchange="facTotal()"><option value="0">Contado</option><option value="15">15 días</option><option value="30">30 días</option><option value="60">60 días</option><option value="90">90 días</option></select>`;
       const actOpts=`<option value="">— Sin actividad —</option>`+(acts||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.nombre||a.codigo||'')}</option>`).join("");
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       _facLineas = (src&&src.lineas&&src.lineas.length)
         ? src.lineas.map(facLineaDe)
         : [{descripcion:"",cantidad:1,precio:0,iva:ivaGeneral(),dto:0}];
@@ -7316,7 +7332,7 @@
       if(tt){ const filas=conBase.map(k=>`<tr><td>Base ${k==="REG"?REGIMEN_IVA_TXT[reg]:(buckets[k].pct?ivaCorto(impuestoDe(k)):'exenta')}</td><td class="num">${eur(buckets[k].base)}</td><td class="num muted">${esIgic(k)?"IGIC":"IVA"} ${eur(buckets[k].cuota)}</td></tr>`).join("");
         const fecha=(document.getElementById("f_fecha")||{}).value; const dias=Number((document.getElementById("f_venc")||{}).value)||0;
         let venc="";
-        if(fecha){ const d=new Date(fecha+"T00:00:00"); d.setDate(d.getDate()+dias); venc=`<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><span class="muted" style="font-size:12px">Vencimiento estimado</span><br><strong>${d.toLocaleDateString('es-ES')}</strong> · ${eur(totalDoc)} <span class="muted">(${dias===0?'al contado':dias+' días'})</span></div>`; }
+        if(fecha){ venc=`<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><span class="muted" style="font-size:12px">Vencimiento estimado</span><br><strong>${fdate(masDias(fecha,dias))}</strong> · ${eur(totalDoc)} <span class="muted">(${dias===0?'al contado':dias+' días'})</span></div>`; }
         tt.innerHTML=`<table style="width:100%"><tbody>${filas||'<tr><td class="muted">Añade líneas para ver el desglose.</td></tr>'}
           <tr style="border-top:1px solid var(--line)"><td>Base imponible</td><td class="num"><strong>${eur(base)}</strong></td><td></td></tr>
           <tr><td>Total ${impuesto}</td><td class="num">${eur(iva)}</td><td></td></tr>
@@ -7366,7 +7382,7 @@
       if(!cs.length){ alert("Primero crea un cliente para poder facturarle de forma periódica."); return; }
       const opts=cs.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join("");
       const per=`<select id="r_per"><option value="Semanal">Semanal</option><option value="Mensual" selected>Mensual</option><option value="Trimestral">Trimestral</option><option value="Semestral">Semestral</option><option value="Anual">Anual</option></select>`;
-      const hoy=new Date().toISOString().slice(0,10);
+      const hoy=hoyIso();
       abrir("Nueva factura periódica",`<label>Nombre de la suscripción</label><input id="r_nom"/>
         <div class="grid2"><div><label>Cliente</label><select id="r_cli">${opts}</select></div><div><label>Se factura</label>${per}</div></div>
         <div class="grid2"><div><label>Primera emisión</label><input id="r_fecha" type="date" value="${hoy}"/></div><div><label>IRPF (%)</label><input id="r_irpf" type="number" value="0"/></div></div>

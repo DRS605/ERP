@@ -1,4 +1,5 @@
 /** Utilidades de formato en español (euros y fechas), compartidas por toda la SPA. */
+import { enLaEmpresa } from "./hoy";
 
 /**
  * Formatea un importe en euros con separador de miles «.» y decimal «,»: 1234.5 → "1.234,50 €".
@@ -27,28 +28,19 @@ export function eurPrecio(n: number | null | undefined, decimales = 4): string {
   return `${negativo ? "−" : ""}${entera},${decimal} €`;
 }
 
-/** Formatea una fecha ISO (YYYY-MM-DD o completa) como DD/MM/AAAA. Cadena vacía si no hay fecha. */
+/** Un instante lleva su zona («…T10:00:00Z», «…+02:00»); un día suelto, no. */
+const conZona = (iso: string) => /T.*(Z|[+-]\d\d:?\d\d)$/.test(iso) && !Number.isNaN(Date.parse(iso));
+
+/** Un día (AAAA-MM-DD) o un instante como DD/MM/AAAA; el instante, en el día de la empresa. Cadena vacía si no hay. */
 export function fecha(iso: string | null | undefined): string {
   if (!iso) return "";
-  const partes = String(iso).slice(0, 10).split("-");
-  return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : String(iso);
+  const partes = (conZona(iso) ? enLaEmpresa(new Date(iso)).dia : iso.slice(0, 10)).split("-");
+  return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : iso;
 }
 
-/** Formatea un instante (fecha y hora ISO con zona) como el día DD/MM/AAAA en la hora local. Vacío si no hay. */
-export function dia(instante: string | null | undefined): string {
-  if (!instante) return "";
-  const d = new Date(instante);
-  if (Number.isNaN(d.getTime())) return fecha(instante);
-  const dos = (n: number) => String(n).padStart(2, "0");
-  return `${dos(d.getDate())}/${dos(d.getMonth() + 1)}/${d.getFullYear()}`;
-}
-
-/** Un instante con su hora local: DD/MM/AAAA HH:MM. Vacío si no hay. */
-export function fechaHora(instante: string | null | undefined): string {
-  const d = new Date(instante ?? "");
-  if (Number.isNaN(d.getTime())) return dia(instante);
-  return `${dia(instante)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
+/** Un instante con la hora de la empresa: DD/MM/AAAA HH:MM. Vacío si no hay. */
+export const fechaHora = (iso: string | null | undefined): string =>
+  iso && conZona(iso) ? `${fecha(iso)} ${enLaEmpresa(new Date(iso)).hora}` : fecha(iso);
 
 /** Formatea una cantidad sin decimales innecesarios (2 → "2", 1.5 → "1,5"). */
 export function cantidad(n: number): string {

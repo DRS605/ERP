@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Infraestructura.Persistencia;
 using AlxorCore.Persistencia;
 using Microsoft.EntityFrameworkCore;
@@ -45,9 +46,11 @@ public sealed class ServicioCopias
     private readonly OpcionesCopias _opc;
     private readonly IServiceScopeFactory _ambitos;
     private readonly ILogger<ServicioCopias> _log;
+    private readonly IReloj _reloj;
 
-    public ServicioCopias(IConfiguration cfg, IOptions<OpcionesCopias> opc, IServiceScopeFactory ambitos, ILogger<ServicioCopias> log)
+    public ServicioCopias(IConfiguration cfg, IOptions<OpcionesCopias> opc, IServiceScopeFactory ambitos, ILogger<ServicioCopias> log, RelojSistema reloj)
     {
+        _reloj = reloj;
         _cfg = cfg;
         _opc = opc.Value;
         _ambitos = ambitos;
@@ -94,7 +97,7 @@ public sealed class ServicioCopias
         var pgDump = LocalizarPgDump() ?? throw new InvalidOperationException(
             "No encuentro pg_dump. Instala PostgreSQL o indica la ruta en Backups:PgDump.");
 
-        var nombre = NombresCopia.Nuevo(DateTime.UtcNow);
+        var nombre = NombresCopia.Nuevo(_reloj.Ahora);
         var destino = Path.Combine(Carpeta(), nombre);
 
         var psi = new ProcessStartInfo(pgDump)
@@ -162,7 +165,7 @@ public sealed class ServicioCopias
         }
 
         var copias = Listar();
-        return new EstadoSistemaDto(version, ok, tamano, DateTimeOffset.UtcNow, empresas,
+        return new EstadoSistemaDto(version, ok, tamano, _reloj.AhoraUtc, empresas,
             _opc.Automatica, Carpeta(), copias.Count > 0 ? copias[0] : null);
     }
 
@@ -255,8 +258,9 @@ public static class NombresCopia
     public const string PrefijoAntiguo = "alxor_";
     public const string Extension = ".backup";
 
-    public static string Nuevo(DateTime utc) =>
-        Prefijo + utc.ToString("yyyyMMdd_HHmmss", System.Globalization.CultureInfo.InvariantCulture) + Extension;
+    /// <summary>«core-evolution_20261219_080503.backup», con la hora de aquí: es la que se busca al querer volver a un momento.</summary>
+    public static string Nuevo(DateTimeOffset cuando) =>
+        Prefijo + cuando.ToString("yyyyMMdd_HHmmss", System.Globalization.CultureInfo.InvariantCulture) + Extension;
 
     public static bool EsCopia(string nombre) =>
         nombre.EndsWith(Extension, StringComparison.OrdinalIgnoreCase)

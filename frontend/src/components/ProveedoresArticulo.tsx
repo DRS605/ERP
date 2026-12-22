@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { cantidad, eurPrecio, fecha } from "../lib/format";
-import { hoyIso } from "../lib/cartasPorte";
 import type { FormularioArticulo } from "../lib/articulos";
 import type { Opcion } from "../lib/tipos";
 import { cantidadCon, unidadPara } from "../lib/unidades";
@@ -12,6 +11,7 @@ import {
 } from "../lib/proveedoresArticulo";
 import { Campo, SelectorMaestro } from "./Ficha";
 import { Modal } from "./Modal";
+import { hoyIso } from "../lib/hoy";
 
 interface Props {
   form: FormularioArticulo;

@@ -1,5 +1,6 @@
 import { api } from "./cliente";
 import type { CondicionPortes } from "./tipos";
+import { hoyIso } from "./hoy";
 
 // T7c2b: carta de porte como documento de control del transporte (Orden FOM/2861/2012), con el transportista, el
 // vehículo, el remolque y el conductor elegidos de la ficha del transportista.
@@ -133,12 +134,6 @@ let contador = 0;
 const nuevaClave = () => `m${++contador}`;
 
 export const mercanciaVacia = (): FilaMercancia => ({ clave: nuevaClave(), descripcion: "", lote: "", embalaje: "", bultos: "", pesoKg: "" });
-
-/** Hoy en la zona del navegador, como AAAA-MM-DD. */
-export function hoyIso(ahora = new Date()): string {
-  const dos = (n: number) => String(n).padStart(2, "0");
-  return `${ahora.getFullYear()}-${dos(ahora.getMonth() + 1)}-${dos(ahora.getDate())}`;
-}
 
 export const formularioVacio = (hoy = hoyIso()): FormularioCarta => ({
   fechaExpedicion: hoy, destinatarioClienteId: "", destinatarioNombre: "", destinatarioNif: "", destinatarioDomicilio: "", lugarOrigen: "",

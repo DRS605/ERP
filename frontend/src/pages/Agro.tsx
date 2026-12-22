@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { cantidad, fecha } from "../lib/format";
+import { hoyIso, anioActual } from "../lib/hoy";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
@@ -13,7 +14,6 @@ interface Producto { id: string; nombre: string; }
 interface Almacen { id: string; nombre: string; }
 interface SalidaForm { productoDestinoId: string; categoria: string; cantidad: string; }
 
-const hoy = () => new Date().toISOString().slice(0, 10);
 const salidaVacia = (): SalidaForm => ({ productoDestinoId: "", categoria: "", cantidad: "" });
 
 export function Agro() {
@@ -28,7 +28,7 @@ export function Agro() {
   const [nuevaFinca, setNuevaFinca] = useState(false);
   const [fincaForm, setFincaForm] = useState({ codigo: "", nombre: "", provincia: "", referenciaSigpac: "", superficieHa: "" });
   const [nuevaPartida, setNuevaPartida] = useState(false);
-  const [partidaForm, setPartidaForm] = useState({ codigo: "", productoId: "", fincaId: "", cultivo: "", fechaRecoleccion: hoy(), campania: String(new Date().getFullYear()), observaciones: "" });
+  const [partidaForm, setPartidaForm] = useState({ codigo: "", productoId: "", fincaId: "", cultivo: "", fechaRecoleccion: hoyIso(), campania: String(anioActual()), observaciones: "" });
   const [detalle, setDetalle] = useState<Partida | null>(null);
   const [clasifs, setClasifs] = useState<Clasificacion[]>([]);
   const [clasificar, setClasificar] = useState<Partida | null>(null);
@@ -72,7 +72,7 @@ export function Agro() {
     if (!clasificar) return;
     const salidas = clForm.salidas.filter((s) => s.productoDestinoId && Number(s.cantidad) > 0).map((s) => ({ productoDestinoId: s.productoDestinoId, cantidad: Number(s.cantidad) || 0, categoria: s.categoria.trim() || null }));
     if (salidas.length === 0) { toast("Añade al menos una salida comercial.", "err"); return; }
-    const r = await api.post("/inventario/clasificaciones", { partidaId: clasificar.id, productoOrigenId: clForm.productoOrigenId, almacenId: clForm.almacenId, cantidadOrigen: Number(clForm.cantidadOrigen) || 0, loteOrigen: clForm.loteOrigen.trim() || null, fecha: hoy(), salidas })
+    const r = await api.post("/inventario/clasificaciones", { partidaId: clasificar.id, productoOrigenId: clForm.productoOrigenId, almacenId: clForm.almacenId, cantidadOrigen: Number(clForm.cantidadOrigen) || 0, loteOrigen: clForm.loteOrigen.trim() || null, fecha: hoyIso(), salidas })
       .then(() => true).catch((e: Error) => { toast(e.message, "err"); return false; });
     if (!r) return;
     setClasificar(null);

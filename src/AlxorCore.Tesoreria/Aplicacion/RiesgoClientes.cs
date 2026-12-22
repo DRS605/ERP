@@ -96,7 +96,7 @@ public sealed class CalculoRiesgoClientes
         _reloj = reloj;
     }
 
-    private DateOnly Hoy => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy => _reloj.Hoy;
 
     /// <summary>Riesgo que se compara con el límite del cliente, sin el pedido indicado.</summary>
     public async Task<decimal> RiesgoAsync(Guid empresaId, Guid clienteId, Guid? excluirPedidoId, CancellationToken ct = default)

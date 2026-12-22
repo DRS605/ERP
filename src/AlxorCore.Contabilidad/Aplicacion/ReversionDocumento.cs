@@ -43,7 +43,7 @@ public sealed class ReversionDocumento : IReversionContable
                 var lineas = original.Apuntes
                     .Select(a => new LineaAsiento(a.CuentaCodigo, a.Haber, a.Debe, a.Concepto))
                     .ToList();
-                var hoy = DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+                var hoy = _reloj.Hoy;
                 var ejercicio = hoy.Year;
                 var numero = await _asientos.SiguienteNumeroAsync(empresaId, ejercicio, ct).ConfigureAwait(false);
                 var concepto = "Anulación · " + original.Concepto;

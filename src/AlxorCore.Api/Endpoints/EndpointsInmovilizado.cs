@@ -83,7 +83,7 @@ public static class EndpointsInmovilizado
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var anio = ejercicio ?? reloj.AhoraUtc.Year;
+        var anio = ejercicio ?? reloj.Hoy.Year;
         var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, anio, tipoImpuesto ?? 0.25m, impuestoDiferido ?? true, ct).ConfigureAwait(false);
         return resultado.EsCorrecto ? Results.Ok(resultado.Valor) : ResultadosHttp.AProblema(resultado.Error);
     }

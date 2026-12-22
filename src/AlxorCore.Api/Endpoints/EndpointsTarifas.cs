@@ -284,7 +284,7 @@ public static class EndpointsTarifas
                 : ResultadosHttp.AProblema(Error.Validacion("tarifa.falta_columna", falta));
         }
 
-        var opciones = new OpcionesImportarTarifa(p.Desde ?? DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime), p.Hasta, p.Nombre, p.AnadirNuevos, p.Previsualizar);
+        var opciones = new OpcionesImportarTarifa(p.Desde ?? reloj.Hoy, p.Hasta, p.Nombre, p.AnadirNuevos, p.Previsualizar);
         var tarifa = await poner(lector.Leer(mapa), opciones).ConfigureAwait(false);
         return tarifa.EsCorrecto ? Results.Ok(new EndpointsPreciosCompra.LecturaTarifaDto(lector.Columnas, mapa, null, tarifa.Valor)) : ResultadosHttp.AProblema(tarifa.Error);
     }

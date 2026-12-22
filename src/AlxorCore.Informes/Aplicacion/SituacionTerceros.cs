@@ -95,7 +95,7 @@ public sealed class ConsultarSituacionTerceros
         _condiciones = condiciones;
     }
 
-    private DateOnly Hoy => DateOnly.FromDateTime(_reloj.AhoraUtc.UtcDateTime);
+    private DateOnly Hoy => _reloj.Hoy;
 
     /// <summary>La situación de un cliente en la empresa.</summary>
     public async Task<Resultado<SituacionClienteDto>> ClienteAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)

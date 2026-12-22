@@ -1669,7 +1669,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   cuánto cambia, quién y cómo. Impreso y CSV. El histórico de la ficha ya dice quién cambió el precio. De paso: en los informes impresos las filas
   de varias líneas no se parten entre dos páginas. Migración `SustituyeYUsuarioEnPrecios`. Ver `docs/modulos/tarifas.md`. **Con esto queda cerrado
   A6.**
-- Pendiente general: el programa calcula «hoy» en UTC; entre medianoche y la 1:00 (las 2:00 en verano) da el día anterior, también al fechar documentos.
+- **Día y hora de la empresa** ✅ — «hoy» es el día en el domicilio de la empresa (la península, o Canarias con código postal 35 o 38), no el de UTC, que
+  de madrugada aún es ayer: fechas y series de los documentos, vencimientos, informes, avisos, impresos, ficheros y procesos nocturnos. Las tres
+  interfaces y el portal usan el mismo día, esté donde esté el ordenador. De paso: el registro VERI\*FACTU declaraba la hora en UTC y ahora lleva la
+  de la empresa con su huso; los anteriores siguen valiendo tal como se generaron. La copia diaria se hace a su hora en España aunque el servidor
+  esté en otra. Dos pruebas impiden volver a sacar el día de otro reloj. Migración `HusoDeLosRegistrosVerifactu`. Ver
+  `docs/modulos/organizacion.md`.
 - Siguiente: A7 logística, lotes y almacén · A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

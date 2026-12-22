@@ -65,7 +65,7 @@ public sealed class ConsolidacionEndpointsTests : IClassFixture<FabricaApiPrueba
         await FacturaYGastoAsync(cli, clienteId, baseVenta: 500m, baseGasto: 200m);
 
         // Consolidado del grupo.
-        var anio = DateTime.UtcNow.Year;
+        var anio = Ayudas.Hoy.Year;
         var c = await cli.GetFromJsonAsync<ConsolidadoResp>($"/grupo/consolidado?ejercicio={anio}");
 
         c!.SociedadesGrupo.Should().Be(2);

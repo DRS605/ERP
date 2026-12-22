@@ -198,7 +198,7 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo<MovimientoInventario>(Error.Validacion("consumo.no_anulable", "Solo se anulan los consumos internos."));
         }
 
-        var hoy = DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime);
+        var hoy = reloj.Hoy;
         return Resultado.Ok(new MovimientoInventario(Guid.NewGuid(), EmpresaId, ProductoId, AlmacenId, UbicacionId, Tipo, -Cantidad,
             hoy > Fecha ? hoy : Fecha, Recortar($"Anulación: {Motivo ?? "Consumo"}"), Referencia, Lote, CosteUnitario, CentroCosteId, ProyectoId, null, Id, reloj.AhoraUtc)
         {

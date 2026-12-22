@@ -232,7 +232,7 @@ public sealed class CrearBloqueoTercero
         return Resultado.Ok(BloqueoTerceroDto.Desde(creado.Valor, Hoy(_reloj)));
     }
 
-    internal static DateOnly Hoy(IReloj reloj) => DateOnly.FromDateTime(reloj.AhoraUtc.UtcDateTime);
+    internal static DateOnly Hoy(IReloj reloj) => reloj.Hoy;
 }
 
 /// <summary>Caso de uso: cambia un bloqueo activo (proceso, nivel, motivo o vigencia).</summary>

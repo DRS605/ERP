@@ -4,6 +4,7 @@ import { useToast } from "../lib/toast";
 import { eur, fecha, cantidad } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { etiquetaMedio, type MedioPago } from "../lib/formasPago";
+import { hoyIso } from "../lib/hoy";
 
 /** Un vencimiento de cobro que se puede remesar (o que ya va en una remesa). */
 interface Vencimiento {
@@ -55,7 +56,6 @@ interface Fichero { fichero: string; nombreArchivo: string; numero: number; tota
 
 type Pestana = "adeudos" | "remesas" | "pagos";
 
-const hoy = () => new Date().toISOString().slice(0, 10);
 const claveVenc = (v: Vencimiento) => `${v.tipo}:${v.documentoId}:${v.numero}`;
 const seleccionable = (v: Vencimiento) => v.domiciliable && v.remesaNumero == null;
 /** En una remesa SEPA de un esquema concreto solo entran los adeudos con mandato de ese esquema. */
@@ -102,7 +102,7 @@ export function Remesas() {
   const [gastos, setGastos] = useState<GastoPagable[] | null>(null);
 
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [fechaOp, setFechaOp] = useState(hoy());
+  const [fechaOp, setFechaOp] = useState(hoyIso());
   const [formato, setFormato] = useState("sepa");
   // Esquema de la remesa SEPA: vacío = automático (B2B solo si todos los adeudos lo son).
   const [esquema, setEsquema] = useState("");
@@ -252,7 +252,7 @@ export function Remesas() {
 
   const colsRemesas: Columna<Remesa>[] = [
     { clave: "num", titulo: "Nº", render: (r) => <strong>{r.numero}</strong> },
-    { clave: "fecha", titulo: "Generada", render: (r) => fecha(r.creadoEn.slice(0, 10)) },
+    { clave: "fecha", titulo: "Generada", render: (r) => fecha(r.creadoEn) },
     { clave: "cargo", titulo: "Primer cargo", render: (r) => (r.fechaCargo ? fecha(r.fechaCargo) : "—") },
     { clave: "formato", titulo: "Formato", filtro: "opciones", render: (r) => (r.formato === "SepaXml" ? `SEPA ${r.esquema}` : "Cuaderno 19") },
     { clave: "adeudos", titulo: "Adeudos", suma: (t) => cantidad(t), numerica: true, render: (r) => (r.devueltos > 0 ? `${r.numeroAdeudos} (${r.devueltos} dev.)` : String(r.numeroAdeudos)) },

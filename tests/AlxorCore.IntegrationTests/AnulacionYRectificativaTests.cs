@@ -34,7 +34,7 @@ public sealed class AnulacionYRectificativaTests : IClassFixture<FabricaApiPrueb
     private sealed record CarteraResp(List<LineaCartera> Vencimientos);
     private sealed record RemesaResp(int NumeroAdeudos, decimal Total, List<string> Omitidas);
 
-    private static readonly int Ejercicio = DateTime.UtcNow.Year;
+    private static readonly int Ejercicio = Ayudas.Hoy.Year;
 
     private static async Task ModoCompletoAsync(HttpClient c, bool automatica)
     {

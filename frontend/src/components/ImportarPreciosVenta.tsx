@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { hoyIso } from "../lib/cartasPorte";
 import { articulos, articulosQueCambian, CAMPOS_VENTA, type LecturaTarifa } from "../lib/preciosCompra";
 import { CampoFichero, ColumnasTarifa, FilasTarifa, useFicheroPrecios, type FicheroPrecios } from "./LecturaTarifa";
 import { Modal } from "./Modal";
+import { hoyIso } from "../lib/hoy";
 
 export interface FicheroPreciosVenta extends FicheroPrecios { desde: string | null; hasta: string | null; anadirNuevos: boolean }
 

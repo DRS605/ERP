@@ -1,3 +1,5 @@
+using AlxorCore.Nucleo.Tiempo;
+
 namespace AlxorCore.Nucleo.Multiempresa;
 
 /// <summary>
@@ -30,6 +32,9 @@ public interface IContextoEmpresa
     /// </summary>
     Guid? UsuarioId => null;
 
+    /// <summary>Zona horaria de la empresa activa, la de su domicilio. Sin empresa, la península.</summary>
+    ZonaHoraria Zona => ZonaHoraria.Peninsula;
+
     /// <summary>Devuelve el grupo activo o lanza si no hay ninguno. Útil en operaciones sobre maestros compartidos.</summary>
     Guid GrupoRequerido => GrupoId
         ?? throw new InvalidOperationException("La operación requiere un grupo activo y no hay ninguno en el contexto.");
@@ -47,4 +52,7 @@ public interface IContextoEmpresaMutable : IContextoEmpresa
 
     /// <summary>Fija el grupo activo del ámbito actual (para acceder a los maestros compartidos en procesos en segundo plano).</summary>
     void FijarGrupo(Guid grupoId);
+
+    /// <summary>Fija la zona horaria de la empresa activa: con ella se decide qué día es hoy.</summary>
+    void FijarZona(ZonaHoraria zona);
 }
