@@ -109,10 +109,6 @@ public static class EndpointsCatalogo
             .WithSummary("Histórico de movimientos de stock del producto; con ?traspasos=true, también los traspasos entre almacenes.")
             .RequierePermiso(Permisos.ProductoLeer);
 
-        productos.MapGet("/reposicion", ReposicionAsync)
-            .WithSummary("Artículos en su punto de pedido o en su stock mínimo (el mayor), contando lo pendiente de recibir, con cantidad sugerida y proveedor recomendado.")
-            .RequierePermiso(Permisos.ProductoLeer);
-
         productos.MapPut("/{id:guid}/niveles-stock", NivelesStockAsync)
             .WithSummary("Fija el stock mínimo y máximo (reposición) de un artículo.")
             .RequierePermiso(Permisos.ProductoGestionar);
@@ -384,13 +380,6 @@ public static class EndpointsCatalogo
 
     public sealed record PeticionNiveles(decimal Minimo, decimal Maximo, int PlazoEntregaDias = 0, decimal StockSeguridad = 0m);
 
-    public sealed record ReposicionDto(Guid ProductoId, string? Referencia, string Nombre, decimal StockActual, decimal StockMinimo, decimal StockMaximo,
-        decimal CantidadSugerida, Guid? ProveedorHabitualId, string? ProveedorHabitual, decimal PrecioCompra,
-        decimal ConsumoMedioDiario, decimal PuntoPedido, int PlazoEntregaDias, decimal? CoberturaDias,
-        Guid? ProveedorRecomendadoId, string? ProveedorRecomendado, decimal PrecioRecomendado, int PlazoRecomendado, string Criterio,
-        string Unidad, string UnidadCompra, decimal FactorCompra, decimal CantidadCompra, decimal PrecioUnidadCompra,
-        decimal Umbral, decimal PendienteRecibir);
-
     /// <summary>Todos los proveedores del artículo, cada uno con los campos de <see cref="DatosProveedorArticulo"/>.</summary>
     public sealed record PeticionProveedores(IReadOnlyList<JsonElement>? Proveedores);
 
@@ -460,82 +449,6 @@ public static class EndpointsCatalogo
 
         var leido = ActualizacionParcial.Fusionar<ProveedorArticuloDto, DatosProveedorArticulo>(guardado, linea, json);
         return leido.EsFallo ? leido : Resultado.Ok(leido.Valor with { Precios = nuevo.Valor.Precios, PrecioCompra = nuevo.Valor.PrecioCompra });
-    }
-
-    /// <summary>Ventana (días) sobre la que se mide el consumo medio para la reposición inteligente.</summary>
-    private const int VentanaConsumoDias = 90;
-
-    private static async Task<IResult> ReposicionAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad,
-        ListarProductos productosCaso, MaestroUnidades maestroUnidades, CondicionesCompra condicionesCompra, AlxorCore.Terceros.Aplicacion.ProveedoresParaPedir proveedoresParaPedir,
-        AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedoresConsulta, AlxorCore.Facturacion.Aplicacion.IConsultaFacturas consultaFacturas, AlxorCore.Compras.Aplicacion.IRepositorioPedidos pedidosCompra,
-        AlxorCore.Nucleo.Tiempo.IReloj reloj, string? criterio, CancellationToken ct)
-    {
-        if (contexto.GrupoId is null || contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        var porPlazo = string.Equals(criterio, "plazo", StringComparison.OrdinalIgnoreCase);
-        var criterioProveedor = porPlazo ? CriterioProveedor.Plazo : CriterioProveedor.Precio;
-        var etiquetaCriterio = porPlazo ? "plazo" : "precio";
-
-        var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
-        var productos = await productosCaso.EjecutarAsync(contexto.GrupoId.Value, permitidas, ct).ConfigureAwait(false);
-        var proveedores = await proveedoresParaPedir.ListarAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false);
-        var nombreProveedor = (await proveedoresConsulta.ListarAsync(contexto.GrupoId.Value, ct: ct).ConfigureAwait(false)).ToDictionary(x => x.Id, x => x.Nombre);
-        var unidades = await maestroUnidades.UnidadesAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false);
-
-        // Consumo medio diario por artículo = unidades vendidas en la ventana / días de la ventana.
-        var hoy = reloj.Hoy;
-        var lineas = await consultaFacturas.ListarLineasMargenAsync(contexto.EmpresaId.Value, hoy.AddDays(-VentanaConsumoDias), hoy, ct).ConfigureAwait(false);
-        var consumoDiario = lineas
-            .Where(l => l.ProductoId is not null)
-            .GroupBy(l => l.ProductoId!.Value)
-            .ToDictionary(g => g.Key, g => g.Sum(l => l.Cantidad) / VentanaConsumoDias);
-
-        var pendienteRecibir = await pedidosCompra.PendienteRecibirPorProductoAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false);
-
-        var faltan = productos
-            .Where(p => p.ControlarStock)
-            .Select(p =>
-            {
-                var consumo = Math.Round(consumoDiario.GetValueOrDefault(p.Id, 0m), 3, MidpointRounding.AwayFromZero);
-                var enCamino = pendienteRecibir.GetValueOrDefault(p.Id);
-                var propuesta = PropuestaReposicion.Calcular(p.Stock, enCamino, consumo, p.PlazoEntregaDias, p.StockSeguridad, p.StockMinimo, p.StockMaximo);
-                var coberturaDias = consumo > 0m ? Math.Round(p.Stock / consumo, 1, MidpointRounding.AwayFromZero) : (decimal?)null;
-                return (p, consumo, enCamino, propuesta, coberturaDias);
-            })
-            .Where(x => x.propuesta.HayQuePedir)
-            .ToList();
-        var ofertas = await condicionesCompra.OfertasAsync(contexto.GrupoId.Value, contexto.EmpresaId.Value,
-            faltan.Select(x => new NecesidadArticulo(x.p, x.propuesta.Cantidad)).ToList(), hoy, proveedores.Plazos, ct).ConfigureAwait(false);
-        var reposicion = faltan
-            .Select(x =>
-            {
-                var (p, consumo, enCamino, propuesta, coberturaDias) = x;
-                var sugerida = propuesta.Cantidad;
-                var provNombre = p.ProveedorHabitualId is { } pid && nombreProveedor.TryGetValue(pid, out var n) ? n : null;
-
-                // Proveedor recomendado: el mejor por el criterio pedido con lo que cuesta pedirle lo que falta; sin
-                // condiciones de ninguno, el habitual al precio de la ficha.
-                var mejor = CondicionesCompra.Mejor(ofertas[p.Id], criterioProveedor);
-                var recId = mejor?.ProveedorId ?? p.ProveedorHabitualId;
-                var recPrecio = mejor?.PrecioBase ?? p.PrecioCompra;
-                var recPlazo = mejor is { PlazoEntregaDias: > 0 } ? mejor.PlazoEntregaDias : p.PlazoEntregaDias;
-                var recNombre = recId is { } rid && nombreProveedor.TryGetValue(rid, out var rn) ? rn : null;
-
-                // Lo que falta está en unidades base; al proveedor se le pide en la suya (30 botellas = 3 cajas de 12), con su mínimo y sus múltiplos.
-                var unidadCompra = mejor?.Unidad ?? p.UnidadCompra ?? p.Unidad;
-                var factorCompra = mejor?.Factor ?? p.FactorCompra;
-                var cantidadCompra = mejor?.Cantidad ?? UnidadMedida.AlAlza(unidades, unidadCompra, sugerida / factorCompra);
-
-                return new ReposicionDto(p.Id, p.Referencia, p.Nombre, p.Stock, p.StockMinimo, p.StockMaximo, sugerida,
-                    p.ProveedorHabitualId, provNombre, p.PrecioCompra, consumo, propuesta.PuntoPedido, p.PlazoEntregaDias, coberturaDias,
-                    recId, recNombre, Redondeo.Precio(recPrecio), recPlazo, etiquetaCriterio,
-                    p.Unidad, unidadCompra, factorCompra, cantidadCompra, Redondeo.Precio(recPrecio * factorCompra),
-                    propuesta.Umbral, enCamino);
-            })
-            .OrderBy(r => r.CoberturaDias ?? decimal.MaxValue)
-            .ThenByDescending(r => r.Umbral - r.StockActual)
-            .ToList();
-
-        return Results.Ok(reposicion);
     }
 
     private static async Task<IResult> BuscarAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, BuscarProductos caso,

@@ -1692,7 +1692,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
 - **A7b2a Niveles de stock por almacén y temporada** ✅ — además de los niveles de la ficha, cada almacén puede tener los suyos, todo el año o en
   una temporada, con su punto de pedido, sus múltiplos y cómo se repone: comprando a un proveedor o trayéndolo de otro almacén. Migraciones
   `NivelesStock` (Inventario) y `SoltarNivelesArticulo`. Ver `docs/modulos/inventario.md`.
-- Siguiente: A7b2b una sola reposición con esos niveles · A7c logística y comercio exterior · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
+- **A7b2b Una sola reposición e informe de niveles** ✅ — había dos listas que no se conocían (lo que faltaba para los pedidos y lo que bajaba de sus
+  niveles) y podían pedir lo mismo dos veces. Ahora hay un solo cálculo, por almacén y en toda la empresa, que cuenta los pedidos, la fabricación, lo
+  que está en camino, los borradores y lo que un almacén va a llevarse de otro. La pantalla «Reposición» crea los pedidos, uno por proveedor y almacén de
+  entrega, los traspasos y las órdenes de fabricación. El informe «Niveles de stock» dice qué está bajo mínimo, por reponer o sobre máximo, y se exporta e
+  imprime. De paso: un servicio propio ya no sale como compra pendiente. Se retiran `/productos/reposicion` y `/compras/necesidades-venta`. Ver
+  `docs/modulos/compras.md`.
+- Siguiente: A7c logística y comercio exterior · A7d kits · A7e referencias del cliente · A7f plástico · A8 informes y
   procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

@@ -95,7 +95,7 @@ export function crearApi(fetchFn: typeof fetch, obtenerToken: ObtenerToken) {
     put: <T>(ruta: string, body?: unknown, headers?: Record<string, string>) => peticion<T>(ruta, { method: "PUT", body, headers }),
     del: <T>(ruta: string) => peticion<T>(ruta, { method: "DELETE" }),
     /** Descarga un fichero (PDF, remesa…) con la sesión; los errores llegan como ApiError con el motivo. */
-    archivo: (ruta: string) => peticion<Blob>(ruta, { binario: true }),
+    archivo: (ruta: string, body?: unknown) => peticion<Blob>(ruta, body === undefined ? { binario: true } : { binario: true, method: "POST", body }),
   };
 }
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { ProveedorToast } from "../lib/toast";
 import { ARTICULO } from "../lib/articulos.fixture";
 import { UNIDADES } from "../lib/unidades.fixture";
@@ -13,7 +14,8 @@ import { resumenLeido } from "../components/LectorCodigos";
 import type { ArticuloLeido } from "../lib/codigosBarras";
 import { Presupuestos } from "./Presupuestos";
 import { PedidosCompra } from "./PedidosCompra";
-import { Aprovisionamiento } from "./Aprovisionamiento";
+import { Reposicion } from "./Reposicion";
+import { reposicion } from "../lib/reposicion.fixture";
 import { Stock } from "./Stock";
 import { Recuentos } from "./Recuentos";
 
@@ -46,7 +48,7 @@ beforeEach(() => {
   post.mockResolvedValue({ id: "x1" });
 });
 
-const montar = (C: () => React.JSX.Element) => render(<ProveedorToast><C /></ProveedorToast>);
+const montar = (C: () => React.JSX.Element) => render(<MemoryRouter><ProveedorToast><C /></ProveedorToast></MemoryRouter>);
 function leer(codigo: string) {
   const campo = screen.getByLabelText("Código de barras o de artículo");
   fireEvent.change(campo, { target: { value: codigo } });
@@ -111,13 +113,13 @@ describe("Lectura en los documentos", () => {
     ] })));
   });
 
-  it("aprovisionamiento enseña lo que falta en la unidad base y lo que se pide en la de compra", async () => {
-    datos["/compras/necesidades-venta"] = [{ productoId: "a1", descripcion: "Agua 1,5 l", demandaVenta: 24, fisico: 0, pendienteRecibir: 0, aComprar: 24, proveedorHabitualId: "v1", proveedorId: "v1", proveedorNombre: "Manantial",
-      precioCompra: 0.25, precioFicha: 0.25, unidad: "botella", unidadCompra: "caja", factorCompra: 6, cantidadCompra: 4, precioUnidadCompra: 1.5, aviso: null,
-      ofertas: [{ proveedorId: "v1", nombre: "Manantial", habitual: true, referencia: null, unidad: "caja", factor: 6, cantidad: 4, precio: 1.5, deFicha: true, plazoEntregaDias: 0 }] }];
-    montar(Aprovisionamiento);
+  it("la reposición enseña lo que falta en la unidad base y lo que se pide en la de compra", async () => {
+    datos["/compras/reposicion"] = [reposicion({ productoId: "a1", nombre: "Agua 1,5 l", unidad: "botella", ventas: 24, previsto: -24, cantidad: 24, proveedorHabitualId: "v1", proveedorId: "v1", proveedorNombre: "Manantial",
+      precioFicha: 0.25, unidadCompra: "caja", factorCompra: 6, cantidadCompra: 4, precioUnidadCompra: 1.5,
+      ofertas: [{ proveedorId: "v1", nombre: "Manantial", habitual: true, referencia: null, unidad: "caja", factor: 6, cantidad: 4, precio: 1.5, deFicha: true, plazoEntregaDias: 0 }] })];
+    montar(Reposicion);
     expect(await screen.findByText("24 botellas")).toBeInTheDocument();
-    expect(valor("Cantidad a pedir de Agua 1,5 l")).toBe("4");
+    expect(valor("Cantidad de Agua 1,5 l")).toBe("4");
     expect(screen.getByText("cajas")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /^Manantial · 4 cajas a 1,50\s€ · habitual$/ })).toBeInTheDocument();
   });

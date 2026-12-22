@@ -52,10 +52,11 @@ Numeración correlativa **por empresa y ejercicio** (índice único `ux_orden_se
 ## MRP ligero: la producción alimenta las compras
 
 La **demanda de componentes** de las órdenes abiertas (planificadas o en curso) se expone por el puerto
-`IDemandaProduccion` (lo implementa Producción). Compras la suma a la demanda de ventas al calcular las
-**necesidades de compra** (`GET /compras/necesidades-venta`): así el aprovisionamiento tiene en cuenta
-tanto lo que se vende como lo que hay que fabricar, netando contra el stock físico y lo ya pedido a
-proveedor. Lo que falte de un componente se convierte en un encargo a su proveedor habitual.
+`IDemandaProduccion` (lo implementa Producción). Compras la suma a la demanda de ventas al calcular la
+[reposición](compras.md) (`GET /compras/reposicion`): así cuenta tanto lo que se vende como lo que hay que
+fabricar, contra lo que hay y lo ya pedido a proveedor. Lo que falte de un componente se convierte en un encargo
+a su proveedor habitual. Lo que darán las órdenes abiertas también cuenta: no se compra lo que ya se está fabricando,
+y un artículo con escandallo se puede mandar fabricar desde la propia pantalla de Reposición.
 
 ## Persistencia
 

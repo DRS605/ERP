@@ -263,24 +263,13 @@ Inventario).
   libro anterior: ya no se escriben. La migración `UnificarLibroExistencias` (Inventario) trasladó su
   contenido (ver [Inventario](inventario.md#un-solo-libro-de-existencias)).
 
-## Reposición inteligente (punto de pedido)
+## Niveles de reposición
 
 Cada artículo con control de stock guarda cuatro niveles de reposición (`PUT /productos/{id}/niveles-stock`):
 `StockMinimo`, `StockMaximo`, `PlazoEntregaDias` (lead time del proveedor) y `StockSeguridad` (colchón).
 
-`GET /productos/reposicion` no se queda en el mínimo clásico: calcula un **punto de pedido** por consumo real.
-
-- **Consumo medio diario**: suma las unidades vendidas del artículo en los últimos 90 días (líneas de
-  factura emitida, puerto `IConsultaFacturas` de Facturación) y las divide entre 90.
-- **Punto de pedido** = `consumo_medio × PlazoEntregaDias + StockSeguridad`.
-- **Umbral** = el **mayor** entre el punto de pedido y el `StockMinimo`: un artículo con 12 en el almacén, mínimo 25 y 5 de
-  seguridad se propone. (Antes el punto de pedido sustituía al mínimo y ese artículo no salía.)
-- **Lo pendiente de recibir cuenta**: un artículo entra en la lista cuando su umbral es > 0 y `Stock + pendiente ≤ umbral`, con
-  lo pedido a proveedores en pedidos confirmados que no ha llegado. Así no se pide dos veces lo mismo.
-- **Cantidad sugerida** = `max(StockMaximo, umbral) − Stock − pendiente` (nunca negativa).
-- El cálculo es puro (`Dominio/PropuestaReposicion.cs`).
-- **Cobertura** (días) = `Stock / consumo_medio`: cuántos días aguanta el stock al ritmo de venta actual.
-  La lista se ordena por cobertura ascendente (lo más urgente primero).
+Valen para toda la empresa; en Inventario se afinan [por almacén y temporada](inventario.md#niveles-de-stock-por-almacén-y-temporada). Con ellos y
+con lo que falta para servir se calcula la [reposición](compras.md), que está en Compras.
 
 Así se pide **cuándo** y **cuánto** según la demanda, no por un mínimo fijo que se queda corto o sobra.
 
@@ -311,10 +300,10 @@ Al recibir un pedido de compra quedan anotados en las condiciones la **última c
 pactó otro precio, el nuevo desde el día del pedido: ver
 [compras](compras.md#precio-de-la-línea-y-precios-nuevos-al-recibir-a5b).
 
-La reposición añade un **proveedor recomendado** por fila (nunca uno de baja o bloqueado para pedidos): el mejor según `criterio` (`precio` = el más barato, por defecto;
-`plazo` = el más rápido), con lo que hay que pedirle (su unidad, mínimo y múltiplos) y el precio de esa cantidad en euros. A
-igualdad gana el habitual; el que no tiene precio o plazo no puede ser el mejor. Sin proveedores con condiciones se recomienda
-el habitual al precio de compra de la ficha.
+La [reposición](compras.md) propone un proveedor por artículo con estas condiciones (nunca uno de baja o bloqueado para pedidos). Entre los que
+las tienen, el más barato o el más rápido se deciden con lo que hay que pedirle a cada uno (su unidad, mínimo y múltiplos) y el precio de esa
+cantidad en euros; a igualdad gana el habitual, y el que no tiene precio o plazo no puede ser el mejor. Sin proveedores con condiciones se propone el
+habitual al precio de compra de la ficha.
 
 ### Cambiar muchos precios de compra a la vez (A5c)
 
@@ -363,7 +352,6 @@ los artículos que se le compran y no vienen en su tarifa. Admite hasta 50.000 f
 | `POST` | `/productos/{id}/stock` | permiso `producto.gestionar` | Registra un movimiento de stock. |
 | `PUT` | `/productos/{id}/niveles-stock` | permiso `producto.gestionar` | Fija niveles de reposición: mínimo, máximo, plazo de entrega y stock de seguridad. **204** |
 | `GET` · `PUT` | `/productos/{id}/proveedores` | JWT + empresa · permiso `producto.gestionar` | Proveedores del artículo con sus condiciones y precios. `PUT` deja los que se envían y ninguno más; de los que ya estaban solo cambia lo que se manda (sin `precios`, los conserva; `precioCompra` pone el precio de la unidad base desde hoy). |
-| `GET` | `/productos/reposicion` | JWT + empresa | Artículos a reponer con punto de pedido, consumo medio, cobertura y proveedor recomendado (`criterio=precio\|plazo`). |
 | `GET` · `POST` | `/unidades-medida` | JWT + empresa · permiso `producto.gestionar` | Lista (`soloActivas`) con cuántos artículos usan cada una; crea una propia. |
 | `GET` · `PUT` · `DELETE` | `/unidades-medida/{id}` | JWT + empresa · permiso `producto.gestionar` | Ficha; cambiar el código lo cambia en los artículos; solo se eliminan las propias sin uso. |
 | `GET` | `/unidades-medida/{id}/uso` | JWT + empresa | Artículos que la usan. |

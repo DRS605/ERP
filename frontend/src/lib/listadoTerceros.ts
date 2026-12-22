@@ -405,8 +405,8 @@ export function nombreArchivoCorrespondencia(que: "etiquetas" | "mailing", clase
 }
 
 /** Descarga el listado (PDF), el detalle de datos (PDF) o la exportación (CSV). */
-export async function descargarListado(ruta: string, archivo: string) {
-  const blob = await api.archivo(ruta);
+export async function descargarListado(ruta: string, archivo: string, body?: unknown) {
+  const blob = await (body === undefined ? api.archivo(ruta) : api.archivo(ruta, body));
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

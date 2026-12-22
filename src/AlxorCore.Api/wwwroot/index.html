@@ -3137,21 +3137,13 @@
     }
     async function invLiberarReserva(id){ if(!confirm("¿Liberar esta reserva? El stock vuelve a estar disponible."))return; try{ await api("/inventario/reservas/"+id+"/liberar",{method:"POST"}); toast("Reserva liberada.","ok"); invDisponibilidad(window._resvProd); }catch(e){ toast(e.message,"err"); } }
     async function invServirReserva(id){ if(!confirm("¿Servir esta reserva? Se generará la salida de stock."))return; try{ await api("/inventario/reservas/"+id+"/servir",{method:"POST"}); toast("Reserva servida (salida registrada).","ok"); invDisponibilidad(window._resvProd); }catch(e){ toast(e.message,"err"); } }
-    async function invReposicion(crit){
+    // Lo que hay que reponer (el mismo cálculo que en Pedidos de compra): aquí se ve y se pide lo que se compra.
+    async function invReposicion(){
       const cont=document.getElementById("inv_repos"); if(!cont) return;
-      if(crit) window._reposCrit=crit;
-      const criterio=window._reposCrit||"precio";
-      let rep=[]; try{ rep=await api("/productos/reposicion?criterio="+criterio); }catch(e){ return; }
-      if(!rep.length){ cont.innerHTML=""; return; }
-      window._repos=rep;
-      const filas=rep.map((r,i)=>{
-        const cob=r.coberturaDias==null?'<span class="muted">—</span>':`<span class="pill ${r.coberturaDias<=r.plazoEntregaDias?'neg':(r.coberturaDias<=r.plazoEntregaDias*2?'wait':'ok')}">${numCant(r.coberturaDias)} d</span>`;
-        const prov=r.proveedorRecomendado?`${cpEscapar(r.proveedorRecomendado)} <span class="muted" style="font-size:11px">· ${eurPrecio(r.precioUnidadCompra??r.precioRecomendado)}${r.unidadCompra?'/'+cpEscapar(r.unidadCompra):''}${r.plazoRecomendado?' · '+r.plazoRecomendado+' d':''}</span>`:'<span class="muted">—</span>';
-        return `<tr><td><strong>${cpEscapar(r.nombre)}</strong>${r.referencia?` <span class="muted" style="font-size:12px">${cpEscapar(r.referencia)}</span>`:''}</td><td class="num"><span class="pill ${r.stockActual<=0?'neg':'wait'}">${numCant(r.stockActual)}</span></td><td class="num muted">${numCant(r.consumoMedioDiario)}</td><td class="num">${r.pendienteRecibir?numCant(r.pendienteRecibir):""}</td><td class="num muted" title="Mínimo ${numCant(r.stockMinimo)} · punto de pedido ${numCant(r.puntoPedido)}">${numCant(r.umbral)}</td><td class="num">${cob}</td><td class="num"><strong>${cantidadCon(r.cantidadCompra??r.cantidadSugerida,r.unidadCompra)}</strong>${r.factorCompra&&r.factorCompra!==1?`<div class="muted" style="font-size:11px">faltan ${cantidadCon(r.cantidadSugerida,r.unidad)}</div>`:''}</td><td>${prov}</td><td class="right"><button class="btn small secondary" onclick="reposPedir(${i})">Pedir</button></td></tr>`;}).join("");
-      const sel=`<label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:0">Mejor por <select onchange="invReposicion(this.value)" style="width:auto;padding:4px 30px 4px 8px"><option value="precio"${criterio==="precio"?" selected":""}>precio</option><option value="plazo"${criterio==="plazo"?" selected":""}>plazo</option></select></label>`;
-      cont.innerHTML=panel("Reposición necesaria",`<table><thead><tr><th>Artículo</th><th class="num">Stock</th><th class="num">Consumo/día</th><th class="num">Por recibir</th><th class="num">Pedir con</th><th class="num">Cobertura</th><th class="num">A pedir</th><th>Proveedor recomendado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`,sel);
+      let rep=[]; try{ rep=await api("/compras/reposicion"); }catch(e){ return; }
+      cont.innerHTML=panelReposicion(rep);
     }
-    function reposPedir(i){ const r=(window._repos||[])[i]; if(!r) return; modalPedido(r.proveedorRecomendadoId||r.proveedorHabitualId||null,[{d:r.nombre,c:r.cantidadCompra??r.cantidadSugerida,u:r.unidadCompra,prodId:r.productoId}]); }
+    function reposPedir(i){ const r=(window._repos||[])[i]; if(!r) return; modalPedido(r.proveedorId||r.proveedorHabitualId||null,[{d:r.nombre,c:r.cantidadCompra,u:r.unidadCompra,prodId:r.productoId}]); }
     async function verValoracion(){
       const cont=document.getElementById("inv_stock"), a=document.getElementById("va_fecha")?.value||""; cont.innerHTML='<div class="muted">Calculando…</div>';
       const v=await api("/inventario/valoracion"+(a?"?fecha="+a:""));
@@ -3345,8 +3337,8 @@
     }
     async function vPedidos(){
       view('<div class="muted">Cargando…</div>');
-      const [ps,nec]=await Promise.all([api("/compras/pedidos"),api("/compras/necesidades-venta").catch(()=>[])]);
-      const filas=ps.map(p=>({ id:p.id, numero:p.numeroCompleto, proveedor:p.proveedorTexto, fecha:p.fecha, lineas:p.lineas.length, total:p.total, estado:p.estado }));
+      const [ps,rep]=await Promise.all([api("/compras/pedidos"),api("/compras/reposicion").catch(()=>[])]);
+      const filas=ps.map(p=>({ id:p.id, numero:p.numeroCompleto, proveedor:p.proveedorTexto, fecha:p.fecha, lineas:p.lineas.length, total:p.total, estado:p.estado, doc:p }));
       const cols=[
         {k:"numero",label:"Nº",tipo:"texto",ancho:"110px",render:r=>`<strong>${cpEscapar(r.numero)}</strong>`},
         {k:"proveedor",label:"Proveedor",tipo:"texto",grupo:true,render:r=>cpEscapar(r.proveedor)},
@@ -3354,14 +3346,14 @@
         {k:"lineas",label:"Líneas",tipo:"num"},
         {k:"total",label:"Total",tipo:"eur",agg:"suma"},
         {k:"estado",label:"Estado",tipo:"texto",grupo:true,valor:r=>r.estado,render:r=>estadoPillCompra(r.estado)},
-        {k:"acc",label:"",tipo:"texto",valor:()=>"",render:r=>_accPedido(r)},
+        {k:"acc",label:"",tipo:"texto",valor:()=>"",render:r=>_accPedido(r.doc)},
       ];
       const opc={ sortK:"fecha", sortDir:"desc", csvNombre:"pedidos-compra", seleccion:true, filtroFila:true, selImporte:r=>r.total,
         toolbar:`<button class="btn small" onclick="modalPedido()">+ Nuevo</button>`,
         accionesSel:[{label:"Confirmar", fn:"pedidosConfirmarSel", clase:"primary"},{label:"Cancelar", fn:"pedidosCancelarSel", clase:"danger"}] };
       const cuerpo=ps.length?gridReporte("pedidos",cols,filas,opc)
         :vacio("compras","Sin pedidos de compra","Crea un pedido a proveedor (o conviértelo desde una solicitud aprobada).",`<button class="btn small" onclick="modalPedido()">+ Nuevo pedido</button>`);
-      view(panelNecesidades(nec)+panel("Pedidos de compra",cuerpo));
+      view(panelReposicion(rep)+panel("Pedidos de compra",cuerpo));
     }
     async function _pedidosAccionMasa(clave,estados,accion,verbo){
       const sel=gridSeleccion(clave).filter(r=>estados.includes(r.estado));
@@ -3374,21 +3366,30 @@
     }
     const pedidosConfirmarSel = clave => _pedidosAccionMasa(clave,["Borrador"],"confirmar","confirmar");
     const pedidosCancelarSel = clave => _pedidosAccionMasa(clave,["Borrador","Confirmado","Recibido","PendienteAprobacion"],"cancelar","cancelar");
-    function panelNecesidades(nec){
-      if(!nec||!nec.length) return "";
-      const conProv=nec.filter(n=>n.proveedorId);
-      const filas=nec.map(n=>`<tr><td><strong>${cpEscapar(n.descripcion)}</strong></td><td>${n.proveedorNombre?cpEscapar(n.proveedorNombre):'<span class="neg">sin proveedor</span>'}${n.aviso?`<br><span style="font-size:12px;color:var(--warn)">${cpEscapar(n.aviso)}</span>`:""}</td><td class="num muted">${numCant(n.demandaVenta)}</td><td class="num muted">${numCant(n.fisico)}</td><td class="num muted">${numCant(n.pendienteRecibir)}</td><td class="num">${cantidadCon(n.aComprar,n.unidad)}</td><td class="num"><strong>${cantidadCon(n.cantidadCompra??n.aComprar,n.unidadCompra)}</strong></td><td class="num">${eurPrecio(n.precioUnidadCompra??n.precioCompra)}</td></tr>`).join("");
-      const accion=conProv.length?`<button class="btn small" onclick="generarEncargos()">Generar ${conProv.length} encargo(s)</button>`:"";
-      return panel("Necesidades de compra (por ventas)",
-        `
-         <table><thead><tr><th>Artículo</th><th>Proveedor</th><th class="num">Demanda</th><th class="num">Físico</th><th class="num">Pedido</th><th class="num">Falta</th><th class="num">A pedir</th><th class="num">Precio</th></tr></thead><tbody>${filas}</tbody></table>`,
-        accion);
+    function panelReposicion(rep){
+      window._repos=rep||[];
+      if(!rep||!rep.length) return "";
+      // Lo que ya está en un pedido en borrador no se vuelve a pedir, y lo que se trae de otro almacén no se compra.
+      const porPedir=rep.filter(r=>r.reponer==="Compra"&&r.proveedorId&&r.enBorrador<r.cantidad);
+      const filas=rep.map((r,i)=>{
+        const origen=(r.otrosAlmacenes||[]).find(a=>a.almacenId===r.almacenOrigenId);
+        const como=r.reponer==="Traspaso"?(origen?`Traer de ${cpEscapar(origen.nombre)}: ${numCant(r.cantidadTraspaso)}`:'<span class="neg">Se trae de otro almacén, que hoy no tiene</span>')
+          :r.proveedorId?`${cpEscapar(r.proveedorNombre)}: ${numCant(r.cantidadCompra)} ${cpEscapar(r.unidadCompra)} a ${eurPrecio(r.precioUnidadCompra)}`:'<span class="neg">Sin proveedor</span>';
+        const aviso=r.aviso?`<br><span style="font-size:12px;color:var(--warn)">${cpEscapar(r.aviso)}</span>`:r.enBorrador>0?`<br><span class="muted" style="font-size:12px">${numCant(r.enBorrador)} en pedidos en borrador</span>`:"";
+        return `<tr><td><strong>${cpEscapar(r.nombre)}</strong>${r.almacenNombre?`<br><span class="muted" style="font-size:12px">En ${cpEscapar(r.almacenNombre)}</span>`:""}</td>
+          <td class="num">${numCant(r.fisico)}</td><td class="num">${numCant(r.ventas+r.produccion+r.reservado+r.paraTraspasar)}</td><td class="num">${numCant(r.porRecibir+r.enFabricacion)}</td>
+          <td class="num"><strong>${numCant(r.cantidad)}</strong> ${cpEscapar(r.unidad)}</td><td>${como}${aviso}</td>
+          <td class="right">${r.reponer==="Compra"?`<button class="btn small ghost" onclick="reposPedir(${i})">Pedir</button>`:""}</td></tr>`; }).join("");
+      return panel("Reposición",
+        `<table><thead><tr><th>Artículo</th><th class="num">Hay</th><th class="num">Comprometido</th><th class="num">En camino</th><th class="num">Falta</th><th>Cómo</th><th></th></tr></thead><tbody>${filas}</tbody></table>`,
+        porPedir.length?`<button class="btn small" onclick="generarEncargos()">Pedir ${porPedir.length===1?"un artículo":porPedir.length+" artículos"}</button>`:"");
     }
     async function generarEncargos(){
-      if(!confirm("Se creará un pedido de compra en borrador por proveedor. ¿Continuar?"))return;
-      try{ const r=await api("/compras/necesidades-venta/generar",{method:"POST",body:JSON.stringify({})});
+      if(!confirm("Se creará un pedido de compra en borrador por cada proveedor y almacén. ¿Continuar?"))return;
+      try{ const r=await api("/compras/reposicion/generar",{method:"POST",body:JSON.stringify({})});
         const nped=r.pedidos?.length||0, nsin=r.sinProveedor?.length||0;
-        toast(`${nped} pedido(s) de compra creado(s)`+(nsin?`; ${nsin} artículo(s) sin proveedor`:"")+"."+(r.errores?.length?" Sin crear: "+r.errores.join(" "):""),r.errores?.length?"err":"ok"); vPedidos();
+        toast(`${nped} pedido(s) de compra creado(s)`+(nsin?`; ${nsin} artículo(s) sin proveedor`:"")+"."+(r.errores?.length?" Sin crear: "+r.errores.join(" "):""),r.errores?.length?"err":"ok");
+        if(document.getElementById("inv_repos")) invReposicion(); else vPedidos();
       }catch(e){ toast(e.message,"err"); } }
     async function modalPedido(prov, lineas, solId){
       const [provs,prods]=await Promise.all([api("/proveedores").catch(()=>[]),api("/productos").catch(()=>[])]);

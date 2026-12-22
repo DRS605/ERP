@@ -732,6 +732,10 @@ def main():
     presupuesto = llamar("POST", "/presupuestos", {"clienteId": clientes[2], "diasValidez": 30, "lineas": [
         {"productoId": papel, "cantidad": 100}, {"productoId": productos["LIBRO"], "cantidad": 6}]})
     paso(f"presupuesto {presupuesto['numeroCompleto']} a Talleres Ebro, con sus precios")
+    # Y un pedido con más papel del que hay: en Reposición sale junto con lo que falta por sus niveles, en una sola compra.
+    pedido = llamar("POST", "/pedidos-venta", {"clienteId": clientes[2], "lineas": [{"productoId": papel, "cantidad": 30}, {"productoId": productos["LIBRO"], "cantidad": 4}]})
+    llamar("POST", f"/pedidos-venta/{pedido['id']}/confirmar")
+    paso(f"pedido {pedido['numeroCompleto']} confirmado: falta papel para servirlo")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

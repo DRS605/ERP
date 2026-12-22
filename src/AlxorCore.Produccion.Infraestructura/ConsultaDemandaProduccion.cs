@@ -5,9 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace AlxorCore.Produccion.Infraestructura;
 
 /// <summary>
-/// Implementación del puerto <see cref="IDemandaProduccion"/>: suma, por componente, lo que consumirán las
-/// órdenes de fabricación <b>abiertas</b> (planificadas o en curso). Es la demanda de producción que, junto
-/// con la de ventas, usa Compras para calcular qué aprovisionar.
+/// Implementación del puerto <see cref="IDemandaProduccion"/>: lo que consumirán y lo que darán las órdenes de fabricación
+/// <b>abiertas</b> (planificadas o en curso), en el almacén de cada una.
 /// </summary>
 internal sealed class ConsultaDemandaProduccion : IDemandaProduccion
 {
@@ -15,17 +14,17 @@ internal sealed class ConsultaDemandaProduccion : IDemandaProduccion
 
     public ConsultaDemandaProduccion(ProduccionDbContext contexto) => _contexto = contexto;
 
-    public async Task<IReadOnlyList<DemandaProducto>> ComponentesPendientesAsync(Guid empresaId, CancellationToken ct = default)
-    {
-        var ordenes = await _contexto.Ordenes.AsNoTracking()
-            .Where(o => o.EmpresaId == empresaId
-                && (o.Estado == EstadoOrdenFabricacion.Planificada || o.Estado == EstadoOrdenFabricacion.EnCurso))
-            .ToListAsync(ct).ConfigureAwait(false);
+    public async Task<IReadOnlyList<DemandaProducto>> ComponentesPendientesAsync(Guid empresaId, CancellationToken ct = default) =>
+        Sumar((await AbiertasAsync(empresaId, ct).ConfigureAwait(false)).SelectMany(o => o.Componentes.Select(c => new DemandaProducto(c.ComponenteId, c.CantidadTotal, o.AlmacenId))));
 
-        return ordenes
-            .SelectMany(o => o.Componentes)
-            .GroupBy(c => c.ComponenteId)
-            .Select(g => new DemandaProducto(g.Key, Math.Round(g.Sum(x => x.CantidadTotal), 3, MidpointRounding.AwayFromZero)))
-            .ToList();
-    }
+    public async Task<IReadOnlyList<DemandaProducto>> EnFabricacionAsync(Guid empresaId, CancellationToken ct = default) =>
+        Sumar((await AbiertasAsync(empresaId, ct).ConfigureAwait(false)).Select(o => new DemandaProducto(o.ProductoId, o.Cantidad, o.AlmacenId)));
+
+    private Task<List<OrdenFabricacion>> AbiertasAsync(Guid empresaId, CancellationToken ct) =>
+        _contexto.Ordenes.AsNoTracking()
+            .Where(o => o.EmpresaId == empresaId && (o.Estado == EstadoOrdenFabricacion.Planificada || o.Estado == EstadoOrdenFabricacion.EnCurso))
+            .ToListAsync(ct);
+
+    private static List<DemandaProducto> Sumar(IEnumerable<DemandaProducto> filas) =>
+        filas.GroupBy(d => (d.ProductoId, d.AlmacenId)).Select(g => new DemandaProducto(g.Key.ProductoId, Math.Round(g.Sum(d => d.Cantidad), 3, MidpointRounding.AwayFromZero), g.Key.AlmacenId)).ToList();
 }

@@ -73,6 +73,12 @@ public sealed record SugerenciaArticuloCompra(Guid ProductoId, string Descripcio
 /// <summary>Un proveedor al que se suele comprar un artículo (aprendido del histórico de pedidos). El último precio, con sus descuentos.</summary>
 public sealed record SugerenciaProveedorCompra(Guid ProveedorId, string ProveedorNombre, int Veces, decimal UltimoPrecio, DateOnly UltimaFecha, string? Unidad = null);
 
+/// <summary>Lo que hay pedido de un artículo para un almacén, en unidades base.</summary>
+/// <param name="AlmacenId">Null = el pedido no dice almacén.</param>
+/// <param name="PorRecibir">Lo que falta por llegar de pedidos confirmados o en curso.</param>
+/// <param name="EnBorrador">Lo de pedidos que aún no se han confirmado, o que esperan aprobación.</param>
+public sealed record CompraPendiente(Guid ProductoId, Guid? AlmacenId, decimal PorRecibir, decimal EnBorrador);
+
 public interface IRepositorioPedidos
 {
     Task<PedidoCompra?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
@@ -95,8 +101,8 @@ public interface IRepositorioPedidos
     /// <summary>Proveedores a los que se suele comprar este artículo, por frecuencia y recencia (con su último precio).</summary>
     Task<IReadOnlyList<SugerenciaProveedorCompra>> ProveedoresFrecuentesDeArticuloAsync(Guid empresaId, Guid productoId, int limite, CancellationToken ct = default);
 
-    /// <summary>Unidades base pendientes de recibir por artículo (pedidos confirmados o parcialmente recibidos).</summary>
-    Task<IReadOnlyDictionary<Guid, decimal>> PendienteRecibirPorProductoAsync(Guid empresaId, CancellationToken ct = default);
+    /// <summary>Lo pedido de cada artículo que aún no ha llegado, por almacén de entrega.</summary>
+    Task<IReadOnlyList<CompraPendiente>> PendienteRecibirAsync(Guid empresaId, CancellationToken ct = default);
 }
 
 public interface IRepositorioAlbaranes

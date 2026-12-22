@@ -19,12 +19,12 @@ internal sealed class ConsultaDemandaVentas : IDemandaVentas
         var filas = await _contexto.PedidosVenta.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && (p.Estado == EstadoPedidoVenta.Confirmado || p.Estado == EstadoPedidoVenta.Servido))
             .SelectMany(p => p.Lineas.Where(l => l.ProductoId != null)
-                .Select(l => new { ProductoId = l.ProductoId!.Value, Pendiente = l.Cantidad - l.CantidadServida }))
+                .Select(l => new { ProductoId = l.ProductoId!.Value, p.AlmacenId, Pendiente = l.Cantidad - l.CantidadServida }))
             .ToListAsync(ct).ConfigureAwait(false);
 
         return filas.Where(x => x.Pendiente > 0m)
-            .GroupBy(x => x.ProductoId)
-            .Select(g => new DemandaProducto(g.Key, Math.Round(g.Sum(x => x.Pendiente), 3, MidpointRounding.AwayFromZero)))
+            .GroupBy(x => (x.ProductoId, x.AlmacenId))
+            .Select(g => new DemandaProducto(g.Key.ProductoId, Math.Round(g.Sum(x => x.Pendiente), 3, MidpointRounding.AwayFromZero), g.Key.AlmacenId))
             .ToList();
     }
 }

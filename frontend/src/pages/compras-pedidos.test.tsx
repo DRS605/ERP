@@ -1,16 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { ProveedorToast } from "../lib/toast";
 
 const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
+vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true } }));
 
 import { PedidosCompra } from "./PedidosCompra";
 import { SolicitudesCompra } from "./SolicitudesCompra";
-import { Aprovisionamiento } from "./Aprovisionamiento";
+import { Reposicion } from "./Reposicion";
+import { reposicion } from "../lib/reposicion.fixture";
 
 function montar(C: () => React.JSX.Element) {
-  return render(<ProveedorToast><C /></ProveedorToast>);
+  return render(<MemoryRouter><ProveedorToast><C /></ProveedorToast></MemoryRouter>);
 }
 const PEDIDO = {
   id: "pc1", estado: "Borrador", ejercicio: 2026, numero: 1, numeroCompleto: "PC2026/000001",
@@ -19,7 +22,7 @@ const PEDIDO = {
   lineas: [{ id: "l1", productoId: null, descripcion: "Cajas", cantidad: 10, precioUnitario: 12.1, importe: 121, cantidadRecibida: 0, cantidadFacturada: 0, pendienteRecibir: 10 }],
 };
 
-describe("Compras: pedidos, solicitudes, aprovisionamiento", () => {
+describe("Compras: pedidos, solicitudes, reposición", () => {
   beforeEach(() => { get.mockReset(); post.mockReset(); });
 
   it("Pedidos de compra lista y confirma un pedido borrador", async () => {
@@ -133,40 +136,40 @@ describe("Compras: pedidos, solicitudes, aprovisionamiento", () => {
   });
 
   const oferta = (proveedorId: string, nombre: string, mas: object) => ({ proveedorId, nombre, habitual: false, referencia: null, unidad: "caja", factor: 5, cantidad: 3, precio: 20, deFicha: false, plazoEntregaDias: 2, ...mas });
-  const NECESIDAD = {
-    productoId: "p1", descripcion: "Papel A4", demandaVenta: 12, fisico: 0, pendienteRecibir: 0, aComprar: 12, proveedorHabitualId: "prov1", proveedorId: "prov1", proveedorNombre: "Habitual SL",
-    unidad: "paquete", unidadCompra: "caja", factorCompra: 5, cantidadCompra: 3, precioUnidadCompra: 20, precioFicha: 4, aviso: null,
+  const FALTA = reposicion({
+    productoId: "p1", nombre: "Papel A4", unidad: "paquete", ventas: 12, previsto: -12, cantidad: 12, proveedorHabitualId: "prov1", proveedorId: "prov1", proveedorNombre: "Habitual SL",
+    unidadCompra: "caja", factorCompra: 5, cantidadCompra: 3, precioUnidadCompra: 20, precioFicha: 4,
     ofertas: [oferta("prov1", "Habitual SL", { habitual: true, deFicha: true }), oferta("prov2", "Barato SL", { cantidad: 10, precio: 13.5, plazoEntregaDias: 9 })],
-  };
+  });
 
-  it("Aprovisionamiento encarga lo propuesto y deja elegir otro proveedor y otra cantidad", async () => {
-    get.mockImplementation((r: string) => Promise.resolve(r === "/compras/necesidades-venta" ? [NECESIDAD]
+  it("Reposición encarga lo propuesto y deja elegir otro proveedor y otra cantidad", async () => {
+    get.mockImplementation((r: string) => Promise.resolve(r === "/compras/reposicion" ? [FALTA]
       : r === "/proveedores" ? [{ id: "prov1", nombre: "Habitual SL" }, { id: "prov2", nombre: "Barato SL", pedidoMinimo: 200 }, { id: "prov3", nombre: "Otro SL" }]
       : r.startsWith("/compras/precio?") ? { ...TARIFA, precioNeto: 13 } : []));
     post.mockResolvedValue({ pedidos: [{ id: "pc9", numeroCompleto: "PC2026/000009" }], sinProveedor: [], errores: [] });
-    montar(Aprovisionamiento);
+    montar(Reposicion);
     expect(await screen.findByText("Se creará un pedido")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Crear pedido"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/necesidades-venta/generar", { criterio: "Habitual", encargos: [{ productoId: "p1", proveedorId: "prov1", cantidad: 3 }] }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/compras/reposicion/generar", { criterio: "Habitual", encargos: [{ productoId: "p1", almacenId: null, proveedorId: "prov1", cantidad: 3 }] }));
 
-    fireEvent.change(await screen.findByLabelText("Proveedor de Papel A4"), { target: { value: "prov2" } });
-    expect(screen.getByLabelText("Cantidad a pedir de Papel A4")).toHaveValue(10);
+    fireEvent.change(await screen.findByLabelText("Cómo se repone Papel A4"), { target: { value: "compra:prov2" } });
+    expect(screen.getByLabelText("Cantidad de Papel A4")).toHaveValue(10);
     expect(screen.getByText(/Su pedido mínimo es de 200,00/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Cantidad a pedir de Papel A4"), { target: { value: "20" } });
+    fireEvent.change(screen.getByLabelText("Cantidad de Papel A4"), { target: { value: "20" } });
     // Otra cantidad, otro precio: 20 cajas a 13 €.
     await waitFor(() => expect(screen.getAllByText(/260,00/).length).toBeGreaterThan(0));
     fireEvent.click(screen.getByText("Crear pedido"));
-    await waitFor(() => expect(post).toHaveBeenLastCalledWith("/compras/necesidades-venta/generar", { criterio: "Habitual", encargos: [{ productoId: "p1", proveedorId: "prov2", cantidad: 20 }] }));
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith("/compras/reposicion/generar", { criterio: "Habitual", encargos: [{ productoId: "p1", almacenId: null, proveedorId: "prov2", cantidad: 20 }] }));
   });
 
-  it("Aprovisionamiento dice por qué no se puede pedir al habitual y qué pedidos no se han creado", async () => {
-    get.mockImplementation((r: string) => Promise.resolve(r === "/compras/necesidades-venta" ? [{ ...NECESIDAD, proveedorId: null, proveedorNombre: null, ofertas: [], aviso: "Habitual SL está bloqueado para pedidos: calidad." }]
+  it("Reposición dice por qué no se puede pedir al habitual y qué pedidos no se han creado", async () => {
+    get.mockImplementation((r: string) => Promise.resolve(r === "/compras/reposicion" ? [{ ...FALTA, proveedorId: null, proveedorNombre: null, ofertas: [], aviso: "Habitual SL está bloqueado para pedidos: calidad." }]
       : r === "/proveedores" ? [{ id: "prov3", nombre: "Otro SL" }] : []));
     post.mockResolvedValue({ pedidos: [], sinProveedor: [], errores: ["Otro SL está de baja."] });
-    montar(Aprovisionamiento);
+    montar(Reposicion);
     expect(await screen.findByText(/está bloqueado para pedidos: calidad/)).toBeInTheDocument();
     expect(screen.getByText("Crear pedido")).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Proveedor de Papel A4"), { target: { value: "prov3" } });
+    fireEvent.change(screen.getByLabelText("Cómo se repone Papel A4"), { target: { value: "compra:prov3" } });
     fireEvent.click(screen.getByText("Crear pedido"));
     expect(await screen.findByText("Otro SL está de baja.")).toBeInTheDocument();
   });

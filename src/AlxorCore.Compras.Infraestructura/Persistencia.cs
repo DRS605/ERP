@@ -287,18 +287,23 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
     private static decimal Neto(decimal precio, decimal descuento, decimal descuento2) =>
         Math.Round(precio * (1m - (descuento / 100m)) * (1m - (descuento2 / 100m)), PedidoCompra.DecimalesPrecio, MidpointRounding.AwayFromZero);
 
-    public async Task<IReadOnlyDictionary<Guid, decimal>> PendienteRecibirPorProductoAsync(Guid empresaId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<CompraPendiente>> PendienteRecibirAsync(Guid empresaId, CancellationToken ct = default)
     {
-        // Lo ya pedido a proveedor y aún no recibido, en unidades base: pedidos confirmados o parcialmente recibidos.
+        EstadoPedido[] enBorrador = [EstadoPedido.Borrador, EstadoPedido.PendienteAprobacion];
+        EstadoPedido[] vivos = [EstadoPedido.Confirmado, EstadoPedido.Recibido, .. enBorrador];
         var filas = await _contexto.Pedidos.AsNoTracking()
-            .Where(p => p.EmpresaId == empresaId && (p.Estado == EstadoPedido.Confirmado || p.Estado == EstadoPedido.Recibido))
+            .Where(p => p.EmpresaId == empresaId && vivos.Contains(p.Estado))
             .SelectMany(p => p.Lineas.Where(l => l.ProductoId != null)
-                .Select(l => new { ProductoId = l.ProductoId!.Value, Pendiente = (l.Cantidad - l.CantidadRecibida) * l.FactorUnidad }))
+                .Select(l => new { ProductoId = l.ProductoId!.Value, p.AlmacenId, p.Estado, Pendiente = (l.Cantidad - l.CantidadRecibida) * l.FactorUnidad }))
             .ToListAsync(ct).ConfigureAwait(false);
 
         return filas.Where(x => x.Pendiente > 0m)
-            .GroupBy(x => x.ProductoId)
-            .ToDictionary(g => g.Key, g => Math.Round(g.Sum(x => x.Pendiente), 3, MidpointRounding.AwayFromZero));
+            .GroupBy(x => (x.ProductoId, x.AlmacenId))
+            .Select(g => new CompraPendiente(g.Key.ProductoId, g.Key.AlmacenId, Suma(g.Where(x => !enBorrador.Contains(x.Estado)).Select(x => x.Pendiente)),
+                Suma(g.Where(x => enBorrador.Contains(x.Estado)).Select(x => x.Pendiente))))
+            .ToList();
+
+        static decimal Suma(IEnumerable<decimal> cantidades) => Math.Round(cantidades.Sum(), 3, MidpointRounding.AwayFromZero);
     }
 }
 

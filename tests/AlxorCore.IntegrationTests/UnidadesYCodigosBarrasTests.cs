@@ -231,34 +231,34 @@ public sealed class UnidadesYCodigosBarrasTests : IClassFixture<FabricaApiPrueba
         await c.PutAsJsonAsync($"/productos/{agua}/niveles-stock", new { Minimo = 20m, Maximo = 50m });
 
         // Reposición: faltan 50 botellas, que son 9 cajas (8,33 al alza) a 1,50 €.
-        var rep = (await LeerAsync(c, "/productos/reposicion")).EnumerateArray().Single(r => r.GetProperty("productoId").GetGuid() == agua);
-        Numero(rep, "cantidadSugerida").Should().Be(50m);
+        var rep = (await LeerAsync(c, "/compras/reposicion")).EnumerateArray().Single(r => r.GetProperty("productoId").GetGuid() == agua);
+        Numero(rep, "cantidad").Should().Be(50m);
         Texto(rep, "unidadCompra").Should().Be("caja");
         Numero(rep, "cantidadCompra").Should().Be(9m);
         Numero(rep, "precioUnidadCompra").Should().Be(1.5m);
 
-        // Un pedido de venta de 24 botellas se encarga como 4 cajas: antes se pedían 24 cajas (144 botellas).
+        // Un pedido de venta de 24 botellas se suma a lo que falta por sus niveles, en un solo encargo: 74 botellas, que son 13 cajas.
         var venta = await CrearAsync(c, "/pedidos-venta", new
         {
             ClienteId = cliente,
             Lineas = new[] { new { ProductoId = agua, Descripcion = "Agua", Cantidad = 24m, PrecioUnitario = 0.6m, CodigoIva = "IVA10", PorcentajeDescuento = 0m } },
         });
         await JsonAsync(await c.PostAsync($"/pedidos-venta/{Id(venta)}/confirmar", null));
-        var necesidad = (await LeerAsync(c, "/compras/necesidades-venta")).EnumerateArray().Single();
-        Numero(necesidad, "aComprar").Should().Be(24m);
+        var necesidad = (await LeerAsync(c, "/compras/reposicion")).EnumerateArray().Single();
+        Numero(necesidad, "cantidad").Should().Be(74m);
         Texto(necesidad, "unidad").Should().Be("botella");
-        Numero(necesidad, "cantidadCompra").Should().Be(4m);
+        Numero(necesidad, "cantidadCompra").Should().Be(13m);
 
-        var encargo = (await JsonAsync(await c.PostAsJsonAsync("/compras/necesidades-venta/generar", new { }))).GetProperty("pedidos")[0];
+        var encargo = (await JsonAsync(await c.PostAsJsonAsync("/compras/reposicion/generar", new { }))).GetProperty("pedidos")[0];
         var linea = encargo.GetProperty("lineas")[0];
-        Numero(linea, "cantidad").Should().Be(4m);
+        Numero(linea, "cantidad").Should().Be(13m);
         Texto(linea, "unidad").Should().Be("caja");
         Numero(linea, "precioUnitario").Should().Be(1.5m);
-        Numero(encargo, "total").Should().Be(6m);
+        Numero(encargo, "total").Should().Be(19.5m);
 
         // Lo pendiente de recibir también cuenta en botellas: ya no falta nada.
         await JsonAsync(await c.PostAsync($"/compras/pedidos/{Id(encargo)}/confirmar", null));
-        (await LeerAsync(c, "/compras/necesidades-venta")).EnumerateArray().Should().BeEmpty();
+        (await LeerAsync(c, "/compras/reposicion")).EnumerateArray().Should().BeEmpty();
         (await LeerAsync(c, $"/compras/sugerencias/articulo/{agua}/proveedores"))[0].GetProperty("unidad").GetString().Should().Be("caja");
     }
 

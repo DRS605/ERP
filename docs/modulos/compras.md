@@ -146,34 +146,43 @@ La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambio
 | `POST` | `/compras/pedidos/{id}/facturar` | `compra.gestionar` | Factura lo recibido sin facturar, o el pedido entero si no hay recepciones (genera gasto / asiento). |
 | `POST` | `/compras/pedidos/{id}/cancelar` | `compra.gestionar` | Cancela. |
 
-**Aprovisionamiento por demanda de venta** (`/compras/necesidades-venta`)
+**Reposición** (`/compras/reposicion`)
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `GET` | `/compras/necesidades-venta` | `compra.leer` | Lo que falta por comprar, con el proveedor propuesto (`criterio=Habitual\|Precio\|Plazo`) y lo que cuesta pedírselo a los demás. |
-| `POST` | `/compras/necesidades-venta/generar` | `compra.gestionar` | Crea un pedido de compra (borrador) por proveedor. |
+| `GET` | `/compras/reposicion` | `compra.leer` | Todo lo que hay que reponer, por almacén o en toda la empresa, con el proveedor propuesto (`criterio=Habitual\|Precio\|Plazo`), lo que cuesta pedírselo a los demás y de qué almacén se puede traer. |
+| `POST` | `/compras/reposicion/generar` | `compra.gestionar` | Crea un pedido de compra (borrador) por proveedor y almacén de entrega. |
+| `GET` | `/compras/reposicion/niveles` | `inventario.leer` | Informe de niveles: cada artículo con niveles, por almacén y en toda la empresa, y cómo está. |
 
-Calcula, por artículo, `aComprar = max(0, demanda_venta − físico − pendiente_de_recibir)`, donde:
+Hay **un solo cálculo** (`CalcularReposicion`, y en el dominio `PropuestaReposicion` y `PlanReposicion`) para lo que falta para servir y lo que
+ha llegado a sus niveles de stock. Antes eran dos listas que no se conocían y podían pedir lo mismo dos veces. Para cada artículo:
 
-- **demanda_venta**: pendiente de servir de los pedidos de venta **confirmados o servidos** (puerto
-  `IDemandaVentas`, lo implementa Facturación), **más** los componentes de las órdenes de fabricación
-  abiertas (puerto `IDemandaProduccion`, lo implementa Producción): así se aprovisiona tanto lo que se
-  vende como lo que hay que fabricar.
-- **físico**: stock multi-almacén total del artículo (puerto `IExistenciasConsulta`, lo implementa
-  Inventario) — se usa el **físico**, no el disponible, porque el stock reservado cubre esa misma demanda.
-- **pendiente_de_recibir**: lo ya pedido a proveedor y aún no recibido (pedidos de compra confirmados o
-  parcialmente recibidos).
+- **Previsto** = lo que hay y se puede servir + lo pedido a proveedores sin recibir + lo que se está fabricando − lo comprometido: pedidos de
+  venta pendientes de servir (`IDemandaVentas`), componentes de las órdenes de fabricación abiertas (`IDemandaProduccion`) y reservas a mano. Los
+  lotes que hoy no se pueden servir (`IStockParaReponer`) no cuentan.
+- **Cuándo**: si el previsto es negativo (**falta para servir**), o si llega al **umbral**, que es el mayor entre el mínimo y el punto de pedido.
+  Este es el puesto a mano o, si no lo hay, `consumo diario × plazo + seguridad`, con el consumo de los últimos 90 días (en un almacén, también lo
+  que otros se llevan de él). Sin plazo en el nivel ni en la ficha vale el del proveedor.
+- **Cuánto**: hasta el máximo o, sin él, hasta el umbral, en los múltiplos del nivel.
+- **Dónde**: primero cada almacén con [niveles propios](inventario.md#niveles-de-stock-por-almacén-y-temporada) y después toda la empresa. El que da a
+  otro cuenta lo que le van a pedir; lo que ya se propone comprar para un almacén cuenta en el total.
+- **Cómo**: comprando, o con un traspaso si el nivel lo dice (hasta donde llegue lo que el origen tiene libre).
+- Lo que está en **pedidos en borrador** se avisa y se descuenta de lo que se pide; si ya está todo, no se vuelve a pedir solo.
+- Los artículos sin control de existencias o de baja salen solo por lo que falte para servir; un servicio, si se compra a un proveedor.
 
-**A quién** se propone pedir cada artículo lo dice el criterio: el proveedor **habitual** (por defecto; si no lo hay o no se le
-puede pedir, el más barato), el **más barato** o el que **antes lo sirve**. De cada proveedor se da lo que habría que pedirle, en su
-unidad y con su mínimo y sus múltiplos, y el precio de esa cantidad. No se propone a los que están de baja o bloqueados para pedidos
-de compra (`ProveedoresParaPedir`); si es el habitual, se dice por qué.
+**A quién** se propone pedir cada artículo lo dice el criterio: el proveedor **habitual** (por defecto: el del nivel de stock o, si no dice, el del
+artículo; si no lo hay o no se le puede pedir, el más barato), el **más barato** o el que **antes lo sirve**. De cada proveedor se da lo que habría
+que pedirle, en su unidad y con su mínimo y sus múltiplos, y el precio de esa cantidad. No se propone a los que están de baja o bloqueados para
+pedidos de compra (`ProveedoresParaPedir`); si es el que tocaba, se dice por qué.
 
-`generar` admite, por artículo, otro proveedor y otra cantidad (`encargos`) y crea un pedido en borrador por proveedor con
-`CrearPedido`, que pone los precios. Un proveedor sin condiciones se puede elegir: se le pide como dice la ficha. Lo que no tiene
-proveedor vuelve en `sinProveedor`, y si el pedido de un proveedor no se puede crear, los demás sí, y su motivo vuelve en `errores`.
-Es distinto de la **reposición por stock mínimo** (`punto de pedido`), que mira `StockMinimo`: aquí el
-disparador es la demanda real de ventas.
+`generar` admite, por artículo y almacén, otro proveedor y otra cantidad (`encargos`) y crea los pedidos con `CrearPedido`, que pone los precios.
+Un proveedor sin condiciones se puede elegir: se le pide como dice la ficha. Lo que no tiene proveedor vuelve en `sinProveedor`, y si el pedido de
+un proveedor no se puede crear, los demás sí, y su motivo vuelve en `errores`.
+
+En la interfaz es **Compras → Reposición** (también en Almacén): cada fila dice por qué falta y se elige cómo reponerla, comprando, trayéndola de
+otro almacén o fabricándola si tiene escandallo. Los pedidos, los traspasos y las órdenes de fabricación se crean con botones separados.
+**Almacén → Niveles de stock** es el informe: bajo mínimo, por reponer, sobre máximo o bien, con lo que falta, lo que sobra y lo que vale; se filtra, se
+exporta y se imprime como se ve.
 
 **Asignación al recibir (cierre del circuito):** cuando se **recibe** un pedido de compra indicando
 almacén, además de dar entrada al stock, el stock recién entrado se **reserva a los pedidos de venta** que
@@ -185,8 +194,8 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
 ## Composición
 
 - Resuelve el proveedor en **Terceros** (`IConsultaProveedores`) al crear un pedido con `ProveedorId`.
-- El aprovisionamiento por ventas lee la demanda y el stock de otros módulos por **puertos en el núcleo**
-  (`IDemandaVentas`, `IExistenciasConsulta`) y la ficha del artículo por `IConsultaProductos` (Catálogo).
+- La reposición lee la demanda y el stock de otros módulos por **puertos en el núcleo**
+  (`IDemandaVentas`, `IDemandaProduccion`, `IStockParaReponer`) y la ficha del artículo por `IConsultaProductos` (Catálogo).
 - La factura del pedido se contabiliza por el puerto **`IContabilizador`** de Recepción/Contabilidad,
   así que respeta el **modo de contabilidad** (Simple = gasto; Completo = gasto + asiento). No es
   una transacción única entre módulos (mejora futura).

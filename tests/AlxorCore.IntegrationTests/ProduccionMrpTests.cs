@@ -16,7 +16,7 @@ public sealed class ProduccionMrpTests : IClassFixture<FabricaApiPruebas>
     private sealed record AlmacenResp(Guid Id);
     private sealed record DispCompResp(Guid ComponenteId, string Nombre, decimal Necesaria, decimal Fisico, decimal Falta);
     private sealed record DispOrdenResp(Guid OrdenId, bool Completa, List<DispCompResp> Componentes);
-    private sealed record NecesidadResp(Guid ProductoId, decimal AComprar, Guid? ProveedorHabitualId);
+    private sealed record NecesidadResp(Guid ProductoId, decimal Cantidad, decimal Produccion, Guid? ProveedorHabitualId);
 
     private static async Task<(Guid Componente, Guid Conjunto, Guid Almacen)> CrearCompuestoAsync(HttpClient c, Guid? proveedor = null)
     {
@@ -61,9 +61,9 @@ public sealed class ProduccionMrpTests : IClassFixture<FabricaApiPruebas>
         // Orden de 4 conjuntos, sin stock de componentes → necesidad de comprar 8 de A.
         await cliente.PostAsJsonAsync("/produccion/ordenes", new { ProductoId = conj, Cantidad = 4m, AlmacenId = alm });
 
-        var nec = await cliente.GetFromJsonAsync<List<NecesidadResp>>("/compras/necesidades-venta");
+        var nec = await cliente.GetFromJsonAsync<List<NecesidadResp>>("/compras/reposicion");
         var n = nec!.Single(x => x.ProductoId == a);
-        n.AComprar.Should().Be(8m);
+        (n.Cantidad, n.Produccion).Should().Be((8m, 8m));
         n.ProveedorHabitualId.Should().Be(proveedor);
     }
 }

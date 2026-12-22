@@ -1,8 +1,12 @@
+using System.Security.Claims;
 using AlxorCore.Api.Comun;
 using AlxorCore.Compras.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Seguridad;
+using AlxorCore.Organizacion.Aplicacion.CasosDeUso;
+using AlxorCore.Organizacion.Dominio;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -48,11 +52,14 @@ public static class EndpointsCompras
         sug.MapGet("/articulo/{productoId:guid}/proveedores", ProveedoresDeArticuloAsync)
             .WithSummary("Proveedores a los que se suele comprar este artículo (aprendido del histórico).").RequierePermiso(Permisos.CompraLeer);
 
-        var nec = rutas.MapGroup("/compras/necesidades-venta").WithTags("Compras · Aprovisionamiento");
-        nec.MapGet("", NecesidadesVentaAsync)
-            .WithSummary("Necesidades de compra según la demanda de los pedidos de venta (pendiente − físico − pedido), con el proveedor que se propone (criterio=Habitual|Precio|Plazo) y lo que cuesta pedírselo a los demás.").RequierePermiso(Permisos.CompraLeer);
-        nec.MapPost("/generar", GenerarEncargosAsync)
-            .WithSummary("Genera un pedido de compra (borrador) por proveedor: con lo propuesto o con el proveedor y la cantidad que se diga de cada artículo.").RequierePermiso(Permisos.CompraGestionar);
+        var rep = rutas.MapGroup("/compras/reposicion").WithTags("Compras · Reposición");
+        rep.MapGet("", ReposicionAsync)
+            .WithSummary("Lo que hay que reponer por almacén o en toda la empresa: lo que falta para los pedidos de venta y la fabricación y lo que ha llegado a sus niveles, con el proveedor que se propone (criterio=Habitual|Precio|Plazo), lo que cuesta pedírselo a los demás y de qué almacén se puede traer.")
+            .RequierePermiso(Permisos.CompraLeer);
+        rep.MapPost("/generar", GenerarEncargosAsync)
+            .WithSummary("Genera un pedido de compra (borrador) por proveedor y almacén de entrega: con lo propuesto o con el proveedor y la cantidad que se diga de cada artículo.").RequierePermiso(Permisos.CompraGestionar);
+        rep.MapGet("/niveles", NivelesAsync)
+            .WithSummary("Informe de niveles de stock: cada artículo con niveles, por almacén o en toda la empresa, y si está bajo mínimo, por reponer, sobre máximo o bien.").RequierePermiso(Permisos.InventarioLeer);
 
         return rutas;
     }
@@ -157,16 +164,28 @@ public static class EndpointsCompras
         return (await caso.EjecutarAsync(contexto.EmpresaId!.Value, productoId, proveedorId, unidad, cantidad, fecha, ct).ConfigureAwait(false)).AOk();
     }
 
-    private static async Task<IResult> NecesidadesVentaAsync(CriterioEncargo? criterio, IContextoEmpresa contexto, NecesidadesCompra caso, CancellationToken ct)
+    /// <summary>Las actividades cuyos artículos puede ver el usuario. Null = todas.</summary>
+    private static async Task<IReadOnlyCollection<Guid>?> ActividadesAsync(ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, CancellationToken ct) =>
+        usuario.ObtenerUsuarioId() is { } id ? await visibilidad.ActividadesPermitidasAsync(id, AreaVisibilidad.Articulos, ct).ConfigureAwait(false) : null;
+
+    private static async Task<IResult> ReposicionAsync(CriterioEncargo? criterio, IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, CalcularReposicion caso, CancellationToken ct)
     {
-        if (Empresa(contexto) is null) return SinEmpresa();
-        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId!.Value, criterio ?? CriterioEncargo.Habitual, ct).ConfigureAwait(false));
+        if (Empresa(contexto) is not { } empresaId) return SinEmpresa();
+        var actividades = await ActividadesAsync(usuario, visibilidad, ct).ConfigureAwait(false);
+        return Results.Ok(await caso.ProponerAsync(empresaId, criterio ?? CriterioEncargo.Habitual, actividades, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> GenerarEncargosAsync(GenerarEncargosComando? comando, IContextoEmpresa contexto, GenerarEncargosCompra caso, CancellationToken ct)
+    private static async Task<IResult> NivelesAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, CalcularReposicion caso, CancellationToken ct)
     {
-        if (Empresa(contexto) is null) return SinEmpresa();
-        var r = await caso.EjecutarAsync(contexto.EmpresaId!.Value, comando ?? new GenerarEncargosComando(), ct).ConfigureAwait(false);
+        if (Empresa(contexto) is not { } empresaId) return SinEmpresa();
+        return Results.Ok(await caso.NivelesAsync(empresaId, await ActividadesAsync(usuario, visibilidad, ct).ConfigureAwait(false), ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> GenerarEncargosAsync(GenerarEncargosComando? comando, IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, GenerarEncargosCompra caso, CancellationToken ct)
+    {
+        if (Empresa(contexto) is not { } empresaId) return SinEmpresa();
+        var actividades = await ActividadesAsync(usuario, visibilidad, ct).ConfigureAwait(false);
+        var r = await caso.EjecutarAsync(empresaId, comando ?? new GenerarEncargosComando(), actividades, ct).ConfigureAwait(false);
         return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
     }
 

@@ -30,7 +30,7 @@ public sealed class PreciosPedidoCompraTests : IClassFixture<FabricaApiPruebas>
     private sealed record ProductoResp(decimal PrecioCompra);
     private sealed record HistoricoResp(decimal PrecioVenta, decimal PrecioCompra);
     private sealed record OfertaResp(Guid ProveedorId, string Nombre, bool Habitual, string? Referencia, string Unidad, decimal Cantidad, decimal Precio, bool DeFicha, int PlazoEntregaDias);
-    private sealed record NecesidadResp(Guid ProductoId, decimal AComprar, Guid? ProveedorHabitualId, Guid? ProveedorId, string? ProveedorNombre, string UnidadCompra, decimal CantidadCompra,
+    private sealed record NecesidadResp(Guid ProductoId, decimal Cantidad, Guid? ProveedorHabitualId, Guid? ProveedorId, string? ProveedorNombre, string UnidadCompra, decimal CantidadCompra,
         decimal PrecioUnidadCompra, decimal PrecioCompra, List<OfertaResp> Ofertas, string? Aviso);
     private sealed record EncargosResp(List<PedidoResp> Pedidos, List<NecesidadResp> SinProveedor, List<string> Errores);
 
@@ -220,15 +220,15 @@ public sealed class PreciosPedidoCompraTests : IClassFixture<FabricaApiPruebas>
         await DemandaAsync(c, papel, 12m);
 
         // El habitual no tiene condiciones: se le pide con las de la ficha, 3 cajas de 5 a 20 €.
-        var n = (await c.GetFromJsonAsync<List<NecesidadResp>>("/compras/necesidades-venta"))!.Single();
+        var n = (await c.GetFromJsonAsync<List<NecesidadResp>>("/compras/reposicion"))!.Single();
         (n.ProveedorId, n.UnidadCompra, n.CantidadCompra, n.PrecioUnidadCompra).Should().Be((habitual, "caja", 3m, 20m));
         n.Ofertas.Select(o => (o.Nombre, o.Unidad, o.Cantidad, o.Precio, o.DeFicha)).Should().Equal(
             ("Habitual SL", "caja", 3m, 20m, true), ("Barato SL", "caja", 10m, 13.5m, false), ("Rápido SL", "paquete", 12m, 5m, false));
-        (await c.GetFromJsonAsync<List<NecesidadResp>>("/compras/necesidades-venta?criterio=Precio"))!.Single().ProveedorId.Should().Be(barato);
-        (await c.GetFromJsonAsync<List<NecesidadResp>>("/compras/necesidades-venta?criterio=Plazo"))!.Single().ProveedorId.Should().Be(rapido);
+        (await c.GetFromJsonAsync<List<NecesidadResp>>("/compras/reposicion?criterio=Precio"))!.Single().ProveedorId.Should().Be(barato);
+        (await c.GetFromJsonAsync<List<NecesidadResp>>("/compras/reposicion?criterio=Plazo"))!.Single().ProveedorId.Should().Be(rapido);
 
-        (await c.PostAsJsonAsync("/compras/necesidades-venta/generar", new { Encargos = new[] { new { ProductoId = papel, ProveedorId = barato, Cantidad = 0m } } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var hecho = await LeerAsync<EncargosResp>(await c.PostAsJsonAsync("/compras/necesidades-venta/generar", new { Encargos = new[] { new { ProductoId = papel, ProveedorId = barato, Cantidad = 12m } } }));
+        (await c.PostAsJsonAsync("/compras/reposicion/generar", new { Encargos = new[] { new { ProductoId = papel, ProveedorId = barato, Cantidad = 0m } } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var hecho = await LeerAsync<EncargosResp>(await c.PostAsJsonAsync("/compras/reposicion/generar", new { Encargos = new[] { new { ProductoId = papel, ProveedorId = barato, Cantidad = 12m } } }));
         hecho.Errores.Should().BeEmpty();
         var linea = hecho.Pedidos.Single().Lineas.Single();
         hecho.Pedidos.Single().ProveedorTexto.Should().Be("Barato SL");
@@ -245,14 +245,14 @@ public sealed class PreciosPedidoCompraTests : IClassFixture<FabricaApiPruebas>
         var sujeto = (await c.GetFromJsonAsync<JsonElement>($"/proveedores/{habitual}")).GetProperty("sujetoId").GetGuid();
         (await c.PostAsJsonAsync($"/sujetos/{sujeto}/bloqueos", new { Proceso = "PedidosCompra", Motivo = "Calidad", Nivel = "Bloqueo" })).IsSuccessStatusCode.Should().BeTrue();
 
-        var n = (await c.GetFromJsonAsync<List<NecesidadResp>>("/compras/necesidades-venta"))!.Single();
+        var n = (await c.GetFromJsonAsync<List<NecesidadResp>>("/compras/reposicion"))!.Single();
         n.ProveedorHabitualId.Should().Be(habitual);
         n.ProveedorId.Should().BeNull();
         n.Aviso.Should().Contain("Calidad");
 
         // A él no se le puede encargar; a otro sin condiciones, sí, con las de la ficha.
-        (await c.PostAsJsonAsync("/compras/necesidades-venta/generar", new { Encargos = new[] { new { ProductoId = papel, ProveedorId = habitual } } })).StatusCode.Should().Be(HttpStatusCode.Conflict);
-        var hecho = await LeerAsync<EncargosResp>(await c.PostAsJsonAsync("/compras/necesidades-venta/generar", new { Encargos = new[] { new { ProductoId = papel, ProveedorId = otro } } }));
+        (await c.PostAsJsonAsync("/compras/reposicion/generar", new { Encargos = new[] { new { ProductoId = papel, ProveedorId = habitual } } })).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var hecho = await LeerAsync<EncargosResp>(await c.PostAsJsonAsync("/compras/reposicion/generar", new { Encargos = new[] { new { ProductoId = papel, ProveedorId = otro } } }));
         var linea = hecho.Pedidos.Single().Lineas.Single();
         (linea.Cantidad, linea.Unidad, linea.PrecioUnitario).Should().Be((1m, "caja", 20m));
     }

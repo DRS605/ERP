@@ -639,6 +639,11 @@ Write-Host "Presupuestos"
 $presupuesto = Call POST "/presupuestos" @{ clienteId = $clientes[2]; diasValidez = 30; lineas = @(
     @{ productoId = $papel; cantidad = 100 }, @{ productoId = $productos["LIBRO"]; cantidad = 6 }) }
 Paso "presupuesto $($presupuesto.numeroCompleto) a Talleres Ebro, con sus precios"
+# Y un pedido con mas papel del que hay: en Reposicion sale junto con lo que falta por sus niveles, en una sola compra.
+$pedidoVenta = Call POST "/pedidos-venta" @{ clienteId = $clientes[2]; lineas = @(
+    @{ productoId = $papel; cantidad = 30 }, @{ productoId = $productos["LIBRO"]; cantidad = 4 }) }
+$null = Call POST "/pedidos-venta/$($pedidoVenta.id)/confirmar"
+Paso "pedido $($pedidoVenta.numeroCompleto) confirmado: falta papel para servirlo"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

@@ -82,6 +82,8 @@ pestaña **Almacén**, se afina **por almacén o temporada** (`NivelStock`), en 
 `GET` y `PUT /inventario/niveles-stock/productos/{id}` con `{ niveles: [...] }`: se guarda la lista entera. Se van con el artículo si se elimina, y
 un proveedor que esté en alguno no se puede eliminar.
 
+Los usan la pantalla **Reposición**, que propone la compra o el traspaso, y el informe **Niveles de stock** (ver [compras](compras.md)).
+
 ## Reservas de stock (disponible vs físico)
 
 Las reservas evitan comprometer dos veces el mismo stock. Se modelan como un **libro mayor**

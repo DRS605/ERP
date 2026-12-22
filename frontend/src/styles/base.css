@@ -2656,6 +2656,7 @@ button.enlace {
 .filtro-criterio {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
 }
@@ -2664,15 +2665,36 @@ button.enlace {
 }
 .filtro-criterio select {
   width: auto;
+  max-width: 100%;
+}
+.filtro-criterio .segmentado {
+  margin: 0;
+}
+.filtro-criterio a {
+  margin-left: auto;
+  color: var(--link);
 }
 .tabla-encargos {
   margin-top: 0;
 }
 .tabla-encargos .col-articulo {
-  min-width: 13em;
+  min-width: 17em;
 }
 .tabla-encargos td select {
+  width: 100%;
+  min-width: 12.5em;
   max-width: 24em;
+}
+@media (min-width: 721px) {
+  .tabla-encargos .con-nota {
+    min-width: 8.8em;
+  }
+}
+/* Las notas de una cantidad parten la línea en vez de ensanchar la columna. */
+.tabla-encargos td.num .dato-menor {
+  max-width: 11em;
+  margin-left: auto;
+  white-space: normal;
 }
 .cantidad-unidad {
   display: inline-flex;

@@ -14,8 +14,8 @@ public sealed class AprovisionamientoVentasTests : IClassFixture<FabricaApiPrueb
 
     private sealed record IdResp(Guid Id);
     private sealed record AlmacenResp(Guid Id);
-    private sealed record NecesidadResp(Guid ProductoId, string Descripcion, decimal DemandaVenta, decimal Fisico,
-        decimal PendienteRecibir, decimal AComprar, Guid? ProveedorHabitualId, string? ProveedorNombre, decimal PrecioCompra);
+    private sealed record NecesidadResp(Guid ProductoId, string Nombre, string Motivo, decimal Ventas, decimal Fisico,
+        decimal PorRecibir, decimal Cantidad, Guid? ProveedorHabitualId, string? ProveedorNombre, decimal PrecioCompra);
     private sealed record LineaPedidoCompraResp(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal PrecioUnitario);
     private sealed record PedidoCompraResp(Guid Id, string Estado, string NumeroCompleto, string ProveedorTexto, decimal Total, List<LineaPedidoCompraResp> Lineas);
     private sealed record EncargosResp(List<PedidoCompraResp> Pedidos, List<NecesidadResp> SinProveedor);
@@ -41,17 +41,18 @@ public sealed class AprovisionamientoVentasTests : IClassFixture<FabricaApiPrueb
         (await cliente.PostAsync($"/pedidos-venta/{pv.Id}/confirmar", null)).StatusCode.Should().Be(HttpStatusCode.OK);
 
         // A comprar = 12 − 5 físico − 0 pedido = 7, con el proveedor habitual del artículo.
-        var nec = await cliente.GetFromJsonAsync<List<NecesidadResp>>("/compras/necesidades-venta");
+        var nec = await cliente.GetFromJsonAsync<List<NecesidadResp>>("/compras/reposicion");
         var n = nec!.Single(x => x.ProductoId == prod.Id);
-        n.DemandaVenta.Should().Be(12m);
+        n.Motivo.Should().Be("SinCubrir");
+        n.Ventas.Should().Be(12m);
         n.Fisico.Should().Be(5m);
-        n.PendienteRecibir.Should().Be(0m);
-        n.AComprar.Should().Be(7m);
+        n.PorRecibir.Should().Be(0m);
+        n.Cantidad.Should().Be(7m);
         n.ProveedorHabitualId.Should().Be(proveedor.Id);
         n.ProveedorNombre.Should().Be("Suministros Centro SL");
 
         // Generar encargos: un pedido de compra al proveedor habitual con 7 unidades al precio de compra.
-        var gen = (await (await cliente.PostAsJsonAsync("/compras/necesidades-venta/generar", new { })).Content.ReadFromJsonAsync<EncargosResp>())!;
+        var gen = (await (await cliente.PostAsJsonAsync("/compras/reposicion/generar", new { })).Content.ReadFromJsonAsync<EncargosResp>())!;
         gen.SinProveedor.Should().BeEmpty();
         gen.Pedidos.Should().HaveCount(1);
         var ped = gen.Pedidos.Single();
@@ -64,7 +65,7 @@ public sealed class AprovisionamientoVentasTests : IClassFixture<FabricaApiPrueb
 
         // Una vez pedido (confirmado), ese artículo ya no aparece como necesidad: 12 − 5 − 7 = 0.
         (await cliente.PostAsync($"/compras/pedidos/{ped.Id}/confirmar", null)).StatusCode.Should().Be(HttpStatusCode.OK);
-        var nec2 = await cliente.GetFromJsonAsync<List<NecesidadResp>>("/compras/necesidades-venta");
+        var nec2 = await cliente.GetFromJsonAsync<List<NecesidadResp>>("/compras/reposicion");
         nec2!.Should().NotContain(x => x.ProductoId == prod.Id);
     }
 
@@ -95,7 +96,7 @@ public sealed class AprovisionamientoVentasTests : IClassFixture<FabricaApiPrueb
         (d0!.FisicoTotal, d0.ReservadoTotal, d0.DisponibleTotal).Should().Be((5m, 5m, 0m));
 
         // Generar el encargo (7) y confirmarlo.
-        var gen = (await (await cliente.PostAsJsonAsync("/compras/necesidades-venta/generar", new { })).Content.ReadFromJsonAsync<EncargosResp>())!;
+        var gen = (await (await cliente.PostAsJsonAsync("/compras/reposicion/generar", new { })).Content.ReadFromJsonAsync<EncargosResp>())!;
         var pedidoCompraId = gen.Pedidos.Single().Id;
         var pc = (await cliente.GetFromJsonAsync<PedidoCompraFull>($"/compras/pedidos/{pedidoCompraId}"))!;
         var lineaCompra = pc.Lineas.Single(l => l.ProductoId == prod.Id);
@@ -126,7 +127,7 @@ public sealed class AprovisionamientoVentasTests : IClassFixture<FabricaApiPrueb
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var cli = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Otro Cliente SL", NifFiscal = "B12345674" })).Content.ReadFromJsonAsync<IdResp>())!;
         // Artículo SIN proveedor habitual.
-        var prod = (await (await cliente.PostAsJsonAsync("/productos", new { Nombre = "Pieza suelta", PrecioUnitario = 5m, PrecioCompra = 1m, CodigoIva = "IVA21" })).Content.ReadFromJsonAsync<IdResp>())!;
+        var prod = (await (await cliente.PostAsJsonAsync("/productos", new { Nombre = "Pieza suelta", Tipo = "Bien", PrecioUnitario = 5m, PrecioCompra = 1m, CodigoIva = "IVA21" })).Content.ReadFromJsonAsync<IdResp>())!;
 
         var pv = (await (await cliente.PostAsJsonAsync("/pedidos-venta", new
         {
@@ -135,8 +136,8 @@ public sealed class AprovisionamientoVentasTests : IClassFixture<FabricaApiPrueb
         })).Content.ReadFromJsonAsync<IdResp>())!;
         await cliente.PostAsync($"/pedidos-venta/{pv.Id}/confirmar", null);
 
-        var gen = (await (await cliente.PostAsJsonAsync("/compras/necesidades-venta/generar", new { })).Content.ReadFromJsonAsync<EncargosResp>())!;
+        var gen = (await (await cliente.PostAsJsonAsync("/compras/reposicion/generar", new { })).Content.ReadFromJsonAsync<EncargosResp>())!;
         gen.Pedidos.Should().BeEmpty();
-        gen.SinProveedor.Should().ContainSingle(n => n.ProductoId == prod.Id && n.AComprar == 3m);
+        gen.SinProveedor.Should().ContainSingle(n => n.ProductoId == prod.Id && n.Cantidad == 3m);
     }
 }

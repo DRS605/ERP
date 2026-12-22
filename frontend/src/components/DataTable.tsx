@@ -26,6 +26,10 @@ export interface Columna<T> {
   filtro?: TipoFiltro | false;
   sinOrden?: boolean;
   sinExportar?: boolean;
+  /** No se ve en la tabla: solo sale en el fichero exportado. */
+  soloExportar?: boolean;
+  /** Lo que se exporta, si no es lo mismo con lo que se ordena y se filtra. */
+  exporta?: (fila: T) => Valor;
   /** Total de la columna sobre las filas que se ven, en el pie de la tabla. */
   suma?: (total: number) => ReactNode;
   /** Se quita mientras la vista rápida está abierta, para dejarle sitio (lo que muestra ya sale en el panel). */
@@ -34,6 +38,7 @@ export interface Columna<T> {
 
 const ordenable = <T,>(c: Columna<T>) => !!c.titulo && !c.sinOrden;
 const filtrable = <T,>(c: Columna<T>) => !!c.titulo && c.filtro !== false;
+const visible = <T,>(c: Columna<T>) => !c.soloExportar;
 const exportable = <T,>(c: Columna<T>) => !!c.titulo && !c.sinExportar;
 
 const AYUDA_FILTRO: Partial<Record<TipoFiltro, string>> = {
@@ -93,7 +98,7 @@ export function useTabla<T>(columnas: Columna<T>[], filas: T[]): EstadoTabla<T> 
     const invalidos = new Set<string>();
     let indices = filas.map((_, i) => i);
     for (const c of columnas) {
-      if (!filtrable(c)) continue;
+      if (!filtrable(c) || !visible(c)) continue;
       const texto = (filtros[c.clave] ?? "").trim();
       if (!verFiltros && !texto) continue;
       const tipo = c.filtro || tipoDeColumna(c.numerica, valores(c));
@@ -128,13 +133,13 @@ export function useTabla<T>(columnas: Columna<T>[], filas: T[]): EstadoTabla<T> 
 
     const exportar = () => {
       const cols = columnas.filter(exportable);
-      return { cabeceras: cols.map((c) => c.titulo), filas: indices.map((i) => cols.map((c) => valores(c)[i])) };
+      return { cabeceras: cols.map((c) => c.titulo), filas: indices.map((i) => cols.map((c) => (c.exporta ? c.exporta(filas[i]) : valores(c)[i]))) };
     };
     return { visibles: indices.map((i) => filas[i]), tipos, opciones, invalidos, sumas, exportar };
   }, [columnas, filas, filtros, verFiltros, orden]);
 
   return {
-    columnas,
+    columnas: columnas.filter(visible),
     filas,
     ...calculo,
     orden,

@@ -16,8 +16,8 @@ public sealed class ReposicionEndpointsTests : IClassFixture<FabricaApiPruebas>
     public ReposicionEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
 
     private sealed record ProductoResp(Guid Id, string Nombre, decimal StockMinimo, decimal StockMaximo);
-    private sealed record ReposResp(Guid ProductoId, string Nombre, decimal StockActual, decimal StockMinimo, decimal StockMaximo, decimal CantidadSugerida,
-        string? ProveedorHabitual, decimal ConsumoMedioDiario, decimal PuntoPedido, int PlazoEntregaDias, decimal? CoberturaDias, decimal Umbral, decimal PendienteRecibir);
+    private sealed record ReposResp(Guid ProductoId, string Motivo, decimal Fisico, decimal Minimo, decimal Cantidad, decimal ConsumoDiario, decimal PuntoPedido, int PlazoEntregaDias,
+        decimal Umbral, decimal PorRecibir);
 
     [Fact]
     public async Task Un_articulo_bajo_minimo_aparece_en_reposicion_con_cantidad_sugerida()
@@ -32,11 +32,11 @@ public sealed class ReposicionEndpointsTests : IClassFixture<FabricaApiPruebas>
         (await cliente.PutAsJsonAsync($"/productos/{prod.Id}/niveles-stock", new { Minimo = 10m, Maximo = 30m }))
             .StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        var rep = await cliente.GetFromJsonAsync<List<ReposResp>>("/productos/reposicion");
+        var rep = await cliente.GetFromJsonAsync<List<ReposResp>>("/compras/reposicion");
         var fila = rep!.Single(r => r.ProductoId == prod.Id);
-        fila.StockActual.Should().Be(0m);
-        fila.StockMinimo.Should().Be(10m);
-        fila.CantidadSugerida.Should().Be(30m);   // repone hasta el máximo (30 − 0)
+        fila.Fisico.Should().Be(0m);
+        fila.Minimo.Should().Be(10m);
+        fila.Cantidad.Should().Be(30m);   // repone hasta el máximo (30 − 0)
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public sealed class ReposicionEndpointsTests : IClassFixture<FabricaApiPruebas>
             Nombre = "Papel A4", Referencia = "PAP-A4", PrecioUnitario = 3m, PrecioCompra = 2m, CodigoIva = "IVA21", Tipo = "Bien", ControlarStock = true,
         })).Content.ReadFromJsonAsync<ProductoResp>())!;
 
-        var rep = await cliente.GetFromJsonAsync<List<ReposResp>>("/productos/reposicion");
+        var rep = await cliente.GetFromJsonAsync<List<ReposResp>>("/compras/reposicion");
         rep!.Should().NotContain(r => r.ProductoId == prod.Id);
     }
 
@@ -91,12 +91,12 @@ public sealed class ReposicionEndpointsTests : IClassFixture<FabricaApiPruebas>
             Lineas = new[] { new { ProductoId = prod.Id, Cantidad = 180m, Descripcion = "Cable", PrecioUnitario = 5m, CodigoIva = "IVA21" } },
         })).EnsureSuccessStatusCode();
 
-        var rep = await cliente.GetFromJsonAsync<List<ReposResp>>("/productos/reposicion");
+        var rep = await cliente.GetFromJsonAsync<List<ReposResp>>("/compras/reposicion");
         var fila = rep!.Single(r => r.ProductoId == prod.Id);
-        fila.ConsumoMedioDiario.Should().Be(2m);   // 180 / 90
+        fila.ConsumoDiario.Should().Be(2m);   // 180 / 90
         fila.PlazoEntregaDias.Should().Be(7);
         fila.PuntoPedido.Should().Be(14m);          // 2 × 7 + 0
-        fila.CantidadSugerida.Should().Be(14m - fila.StockActual); // repone hasta el punto de pedido
+        fila.Cantidad.Should().Be(14m - fila.Fisico); // repone hasta el punto de pedido
     }
 
     [Fact]
@@ -110,9 +110,9 @@ public sealed class ReposicionEndpointsTests : IClassFixture<FabricaApiPruebas>
         (await cliente.PostAsJsonAsync($"/productos/{prod.Id}/stock", new { Tipo = "Entrada", Cantidad = 12m })).EnsureSuccessStatusCode();
         (await cliente.PutAsJsonAsync($"/productos/{prod.Id}/niveles-stock", new { Minimo = 25m, Maximo = 100m, PlazoEntregaDias = 2, StockSeguridad = 5m })).EnsureSuccessStatusCode();
 
-        async Task<ReposResp?> PropuestaAsync() => (await cliente.GetFromJsonAsync<List<ReposResp>>("/productos/reposicion"))!.SingleOrDefault(r => r.ProductoId == prod.Id);
+        async Task<ReposResp?> PropuestaAsync() => (await cliente.GetFromJsonAsync<List<ReposResp>>("/compras/reposicion"))!.SingleOrDefault(r => r.ProductoId == prod.Id);
         var fila = (await PropuestaAsync())!;
-        (fila.PuntoPedido, fila.Umbral, fila.PendienteRecibir, fila.CantidadSugerida).Should().Be((5m, 25m, 0m, 88m));
+        (fila.PuntoPedido, fila.Umbral, fila.PorRecibir, fila.Cantidad).Should().Be((5m, 25m, 0m, 88m));
 
         async Task PedirAsync(decimal cantidad)
         {
@@ -123,7 +123,7 @@ public sealed class ReposicionEndpointsTests : IClassFixture<FabricaApiPruebas>
 
         await PedirAsync(8m);
         fila = (await PropuestaAsync())!;
-        (fila.PendienteRecibir, fila.CantidadSugerida).Should().Be((8m, 80m));
+        (fila.PorRecibir, fila.Cantidad).Should().Be((8m, 80m));
 
         await PedirAsync(80m);
         (await PropuestaAsync()).Should().BeNull("lo que falta ya está pedido");

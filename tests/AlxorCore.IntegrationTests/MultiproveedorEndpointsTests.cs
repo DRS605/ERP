@@ -17,8 +17,8 @@ public sealed class MultiproveedorEndpointsTests : IClassFixture<FabricaApiPrueb
     public MultiproveedorEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
 
     private sealed record IdResp(Guid Id);
-    private sealed record ReposResp(Guid ProductoId, decimal CantidadSugerida, Guid? ProveedorRecomendadoId, string? ProveedorRecomendado,
-        decimal PrecioRecomendado, int PlazoRecomendado, string Criterio, string UnidadCompra, decimal FactorCompra, decimal CantidadCompra, decimal PrecioUnidadCompra);
+    private sealed record ReposResp(Guid ProductoId, decimal Cantidad, Guid? ProveedorId, string? ProveedorNombre,
+        decimal PrecioCompra, int PlazoProveedorDias, string UnidadCompra, decimal FactorCompra, decimal CantidadCompra, decimal PrecioUnidadCompra);
     private sealed record PrecioResp(DateOnly Desde, DateOnly? Hasta, decimal CantidadDesde, decimal Precio, decimal Descuento, decimal Descuento2, decimal? PvpRecomendado,
         decimal Neto, bool Vigente, string Origen);
     private sealed record ProvResp(Guid ProveedorId, bool Habitual, bool Activo, string? ReferenciaProveedor, string? DescripcionProveedor, string UnidadPedido, decimal CantidadMinima,
@@ -53,11 +53,10 @@ public sealed class MultiproveedorEndpointsTests : IClassFixture<FabricaApiPrueb
             },
         })).StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var rep = await cli.GetFromJsonAsync<List<ReposResp>>("/productos/reposicion");
+        var rep = await cli.GetFromJsonAsync<List<ReposResp>>("/compras/reposicion");
         var fila = rep!.Single(r => r.ProductoId == prod);
-        fila.Criterio.Should().Be("precio");
-        fila.ProveedorRecomendadoId.Should().Be(provB);   // el más barato
-        fila.PrecioRecomendado.Should().Be(4m);
+        fila.ProveedorId.Should().Be(provB);   // el más barato
+        fila.PrecioCompra.Should().Be(4m);
     }
 
     [Fact]
@@ -73,11 +72,10 @@ public sealed class MultiproveedorEndpointsTests : IClassFixture<FabricaApiPrueb
             },
         });
 
-        var rep = await cli.GetFromJsonAsync<List<ReposResp>>("/productos/reposicion?criterio=plazo");
+        var rep = await cli.GetFromJsonAsync<List<ReposResp>>("/compras/reposicion?criterio=Plazo");
         var fila = rep!.Single(r => r.ProductoId == prod);
-        fila.Criterio.Should().Be("plazo");
-        fila.ProveedorRecomendadoId.Should().Be(provA);   // el más rápido
-        fila.PlazoRecomendado.Should().Be(2);
+        fila.ProveedorId.Should().Be(provA);   // el más rápido
+        fila.PlazoProveedorDias.Should().Be(2);
     }
 
     [Fact]
@@ -187,9 +185,9 @@ public sealed class MultiproveedorEndpointsTests : IClassFixture<FabricaApiPrueb
             new { ProveedorId = provB, PrecioCompra = 0.8m },
             new { ProveedorId = (await (await cli.PostAsJsonAsync("/proveedores", new { Nombre = "Sin servicio SL" })).Content.ReadFromJsonAsync<IdResp>())!.Id, PrecioCompra = 0.1m, Activo = false });
 
-        var fila = (await cli.GetFromJsonAsync<List<ReposResp>>("/productos/reposicion"))!.Single(r => r.ProductoId == prod);
-        fila.ProveedorRecomendadoId.Should().Be(provA); // 9 € / 12 = 0,75 € pidiendo 4 cajas; el que ya no se usa no cuenta
-        (fila.UnidadCompra, fila.FactorCompra, fila.CantidadCompra, fila.PrecioRecomendado, fila.PrecioUnidadCompra).Should().Be(("caja", 12m, 4m, 0.75m, 9m));
+        var fila = (await cli.GetFromJsonAsync<List<ReposResp>>("/compras/reposicion"))!.Single(r => r.ProductoId == prod);
+        fila.ProveedorId.Should().Be(provA); // 9 € / 12 = 0,75 € pidiendo 4 cajas; el que ya no se usa no cuenta
+        (fila.UnidadCompra, fila.FactorCompra, fila.CantidadCompra, fila.PrecioCompra, fila.PrecioUnidadCompra).Should().Be(("caja", 12m, 4m, 0.75m, 9m));
     }
 
     [Fact]
@@ -199,12 +197,12 @@ public sealed class MultiproveedorEndpointsTests : IClassFixture<FabricaApiPrueb
         var guardados = await GuardarAsync(cli, prod, new { ProveedorId = provA, PrecioCompra = 1m, Divisa = "usd" }, new { ProveedorId = provB, PrecioCompra = 0.95m });
         var dolares = guardados.Single(p => p.ProveedorId == provA);
         (dolares.Divisa, dolares.PrecioCompra, dolares.PrecioCompraEuros).Should().Be(("USD", 1m, null)); // sin tipo de cambio no se sabe
-        (await cli.GetFromJsonAsync<List<ReposResp>>("/productos/reposicion"))!.Single(r => r.ProductoId == prod).ProveedorRecomendadoId.Should().Be(provB);
+        (await cli.GetFromJsonAsync<List<ReposResp>>("/compras/reposicion"))!.Single(r => r.ProductoId == prod).ProveedorId.Should().Be(provB);
 
         (await cli.PostAsJsonAsync("/tipos-cambio", new { Divisa = "USD", Fecha = Hoy, TasaEur = 0.9m })).StatusCode.Should().Be(HttpStatusCode.Created);
         (await ProveedoresAsync(cli, prod)).Single(p => p.ProveedorId == provA).PrecioCompraEuros.Should().Be(0.9m);
-        var fila = (await cli.GetFromJsonAsync<List<ReposResp>>("/productos/reposicion"))!.Single(r => r.ProductoId == prod);
-        (fila.ProveedorRecomendadoId, fila.PrecioRecomendado).Should().Be((provA, 0.9m));
+        var fila = (await cli.GetFromJsonAsync<List<ReposResp>>("/compras/reposicion"))!.Single(r => r.ProductoId == prod);
+        (fila.ProveedorId, fila.PrecioCompra).Should().Be((provA, 0.9m));
         (await CodigoErrorAsync(cli, prod, new { ProveedorId = provA, Divisa = "XXX" })).Should().Be("proveedores.divisa_no_valida");
     }
 
@@ -238,7 +236,7 @@ public sealed class MultiproveedorEndpointsTests : IClassFixture<FabricaApiPrueb
 
         (await CodigoErrorAsync(cli, prod, new { ProveedorId = provA }, new { ProveedorId = provB })).Should().Be("proveedores.proveedor_de_baja");
         (await GuardarAsync(cli, prod, new { ProveedorId = provA, PlazoEntregaDias = 3 })).Single().PrecioCompra.Should().Be(1m);
-        (await cli.GetFromJsonAsync<List<ReposResp>>("/productos/reposicion"))!.Single(r => r.ProductoId == prod).ProveedorRecomendadoId.Should().BeNull();
+        (await cli.GetFromJsonAsync<List<ReposResp>>("/compras/reposicion"))!.Single(r => r.ProductoId == prod).ProveedorId.Should().BeNull();
     }
 
     [Fact]

@@ -1,6 +1,6 @@
 // Pantallas de la interfaz React. El marco (Shell) las pinta dentro de sus pestañas de trabajo, cada una con su
 // propia dirección; las listas con ficha llevan el id opcional (/clientes, /clientes/{id}, /clientes/nuevo).
-import type { RouteObject } from "react-router-dom";
+import { Navigate, type RouteObject } from "react-router-dom";
 import { Inicio } from "./pages/Inicio";
 import { Clientes } from "./pages/Clientes";
 import { Proveedores } from "./pages/Proveedores";
@@ -44,7 +44,8 @@ import { Recuentos } from "./pages/Recuentos";
 import { Caducidades } from "./pages/Caducidades";
 import { PedidosCompra } from "./pages/PedidosCompra";
 import { SolicitudesCompra } from "./pages/SolicitudesCompra";
-import { Aprovisionamiento } from "./pages/Aprovisionamiento";
+import { NivelesDeStock } from "./pages/NivelesDeStock";
+import { Reposicion } from "./pages/Reposicion";
 import { Proyectos } from "./pages/Proyectos";
 import { Produccion } from "./pages/Produccion";
 import { Personal } from "./pages/Personal";
@@ -118,7 +119,9 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/precios-venta", element: <PreciosVenta /> },
   { path: "/cambios-precio", element: <CambiosPrecio /> },
   { path: "/solicitudes-compra", element: <SolicitudesCompra /> },
-  { path: "/aprovisionamiento", element: <Aprovisionamiento /> },
+  { path: "/reposicion", element: <Reposicion /> },
+  { path: "/aprovisionamiento", element: <Navigate to="/reposicion" replace /> },
+  { path: "/niveles-stock", element: <NivelesDeStock /> },
   { path: "/proyectos", element: <Proyectos /> },
   { path: "/produccion", element: <Produccion /> },
   { path: "/personal", element: <Personal /> },

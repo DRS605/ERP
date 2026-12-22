@@ -187,7 +187,8 @@ public sealed class ProveedoresDeArticulo
 }
 
 /// <summary>Un artículo que hay que comprar y cuánto hace falta, en su unidad base.</summary>
-public sealed record NecesidadArticulo(ProductoDto Articulo, decimal Cantidad);
+/// <param name="ProveedorId">A quién se le quiere pedir además del habitual: sale entre las ofertas aunque no tenga condiciones propias.</param>
+public sealed record NecesidadArticulo(ProductoDto Articulo, decimal Cantidad, Guid? ProveedorId = null);
 
 /// <summary>Cómo quedaría un pedido de un artículo a uno de sus proveedores.</summary>
 /// <param name="Cantidad">Lo que habría que pedirle, en su unidad de pedido, contando su mínimo y sus múltiplos.</param>
@@ -213,8 +214,8 @@ public sealed class CondicionesCompra
     }
 
     /// <summary>
-    /// Las ofertas de los proveedores activos de cada artículo, y la del habitual aunque no tenga condiciones propias: se le pide
-    /// con las de la ficha. <paramref name="proveedores"/> son los del maestro a los que se puede comprar, con el plazo de su
+    /// Las ofertas de los proveedores activos de cada artículo, y las del habitual y el preferido aunque no tengan condiciones
+    /// propias: se les pide con las de la ficha. <paramref name="proveedores"/> son los del maestro a los que se puede comprar, con el plazo de su
     /// ficha: los que no estén se saltan.
     /// </summary>
     public async Task<ILookup<Guid, OfertaProveedor>> OfertasAsync(Guid grupoId, Guid empresaId, IReadOnlyCollection<NecesidadArticulo> necesidades, DateOnly dia,
@@ -226,7 +227,7 @@ public sealed class CondicionesCompra
         var condiciones = (await _proveedores.DeArticulosAsync(necesidades.Select(n => n.Articulo.Id).ToList(), ct).ConfigureAwait(false)).ToLookup(c => c.ProductoId);
         var tasas = new Dictionary<string, decimal?>(StringComparer.Ordinal);
         var ofertas = new List<OfertaProveedor>();
-        foreach (var (articulo, necesaria) in necesidades)
+        foreach (var (articulo, necesaria, preferido) in necesidades)
         {
             foreach (var c in condiciones[articulo.Id].Where(c => c.Activo && proveedores.ContainsKey(c.ProveedorId)))
             {
@@ -242,10 +243,15 @@ public sealed class CondicionesCompra
                     precio, c.PlazoEntregaDias > 0 ? c.PlazoEntregaDias : proveedores[c.ProveedorId] ?? 0));
             }
 
-            if (articulo.ProveedorHabitualId is { } habitual && proveedores.TryGetValue(habitual, out var plazo) && !condiciones[articulo.Id].Any(c => c.ProveedorId == habitual))
+            foreach (var sinCondiciones in new[] { articulo.ProveedorHabitualId, preferido }.OfType<Guid>().Distinct())
             {
+                if (!proveedores.TryGetValue(sinCondiciones, out var plazo) || condiciones[articulo.Id].Any(c => c.ProveedorId == sinCondiciones))
+                {
+                    continue;
+                }
+
                 var unidad = articulo.UnidadCompra ?? articulo.Unidad;
-                ofertas.Add(new OfertaProveedor(articulo.Id, habitual, true, null, unidad, articulo.FactorCompra, UnidadMedida.AlAlza(unidades, unidad, necesaria / articulo.FactorCompra),
+                ofertas.Add(new OfertaProveedor(articulo.Id, sinCondiciones, sinCondiciones == articulo.ProveedorHabitualId, null, unidad, articulo.FactorCompra, UnidadMedida.AlAlza(unidades, unidad, necesaria / articulo.FactorCompra),
                     articulo.PrecioCompra > 0m ? articulo.PrecioCompra : null, articulo.PlazoEntregaDias > 0 ? articulo.PlazoEntregaDias : plazo ?? 0, DeFicha: true));
             }
         }
