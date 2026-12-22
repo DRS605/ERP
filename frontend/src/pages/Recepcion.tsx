@@ -152,11 +152,14 @@ export function Recepcion() {
             <>
               <label htmlFor="r_prov">Proveedor</label>
               <select id="r_prov" value={rev.proveedorId} onChange={(e) => setRev({ ...rev, proveedorId: e.target.value })}>
-                <option value="">— Escribir proveedor —</option>
+                <option value="">Otro, sin ficha</option>
                 {proveedores.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
               </select>
               {!rev.proveedorId && (
-                <input style={{ marginTop: 6 }} value={rev.proveedorTexto} onChange={(e) => setRev({ ...rev, proveedorTexto: e.target.value })} placeholder="Nombre del proveedor" aria-label="Nombre del proveedor" />
+                <>
+                  <label htmlFor="r_provtxt">Nombre del proveedor</label>
+                  <input id="r_provtxt" value={rev.proveedorTexto} onChange={(e) => setRev({ ...rev, proveedorTexto: e.target.value })} />
+                </>
               )}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>

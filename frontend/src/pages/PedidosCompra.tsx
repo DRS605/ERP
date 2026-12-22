@@ -286,10 +286,15 @@ export function PedidosCompra() {
             <div>
               <label htmlFor="pc_prov">Proveedor</label>
               <select id="pc_prov" value={cab.proveedorId} onChange={(e) => elegirProveedor(e.target.value)}>
-                <option value="">— Escribir proveedor —</option>
+                <option value="">Otro, sin ficha</option>
                 {proveedores.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
               </select>
-              {!cab.proveedorId && <input style={{ marginTop: 6 }} value={cab.proveedorTexto} onChange={(e) => setCab({ ...cab, proveedorTexto: e.target.value })} placeholder="Nombre del proveedor" aria-label="Nombre del proveedor" />}
+              {!cab.proveedorId && (
+                <>
+                  <label htmlFor="pc_provtxt">Nombre del proveedor</label>
+                  <input id="pc_provtxt" value={cab.proveedorTexto} onChange={(e) => setCab({ ...cab, proveedorTexto: e.target.value })} />
+                </>
+              )}
             </div>
             <div>
               <label htmlFor="pc_fecha">Fecha</label>
