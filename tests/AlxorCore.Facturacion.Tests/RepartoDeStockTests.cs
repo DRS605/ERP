@@ -20,20 +20,18 @@ public class RepartoDeStockTests
 
     private int _numero;
 
-    private PedidoVenta Pedido(params (Guid? Articulo, decimal Cantidad)[] lineas)
+    private PedidoVenta Pedido(params (Guid? Articulo, decimal Cantidad)[] lineas) => PedidoDe(lineas.Select(l => new LineaDePedido(null, l.Articulo, "Línea", l.Cantidad, 2m, 0m, "IVA4")).ToList());
+
+    private PedidoVenta PedidoDe(IReadOnlyList<LineaDePedido> lineas)
     {
-        var p = PedidoVenta.Crear(Guid.NewGuid(), Guid.NewGuid(), "Cliente SL", new DateOnly(2026, 3, 1), ++_numero, null,
-            lineas.Select(l => (l.Articulo, "Línea", l.Cantidad, 2m, 0m, "IVA4")).ToList(), new RelojFijo()).Valor;
+        var p = PedidoVenta.Crear(Guid.NewGuid(), Guid.NewGuid(), "Cliente SL", new DateOnly(2026, 3, 1), ++_numero, lineas, new RelojFijo()).Valor;
         p.Confirmar().EsCorrecto.Should().BeTrue();
         return p;
     }
 
-    private PedidoVenta PedidoDeKit(decimal unidades, params (Guid Articulo, decimal Cantidad)[] componentes)
-    {
-        var p = Pedido((Guid.NewGuid(), unidades));
-        p.EstablecerInstantaneas([new InstantaneaDeLinea(new KitDeLinea(true, componentes.Select(c => new ComponenteDeLinea(c.Articulo, null, "Pieza", c.Cantidad, "ud")).ToList()))]);
-        return p;
-    }
+    private PedidoVenta PedidoDeKit(decimal unidades, params (Guid Articulo, decimal Cantidad)[] componentes) =>
+        PedidoDe([new LineaDePedido(null, Guid.NewGuid(), "Línea", unidades, 2m, 0m, "IVA4",
+            new InstantaneaDeLinea(new KitDeLinea(true, componentes.Select(c => new ComponenteDeLinea(c.Articulo, null, "Pieza", c.Cantidad, "ud")).ToList())))]);
 
     private static StockParaEntregar Stock(params (Guid Articulo, Guid Almacen, decimal Libre, (PedidoVenta Pedido, decimal Cantidad)[] Reservado)[] hay) => new(
         hay.GroupBy(h => h.Articulo).ToDictionary(g => g.Key, g => new StockDeArticulo(

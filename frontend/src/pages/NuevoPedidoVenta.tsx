@@ -8,25 +8,27 @@ import { EnCurso } from "../components/DocumentoLeido";
 import { Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { LineasVenta } from "../components/LineasVenta";
+import { RecuperarLineas } from "../components/RecuperarLineas";
 import { useCargosDocumento } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
 import { eur, fecha } from "../lib/format";
 import { useImpuestos } from "../lib/impuestos";
-import { ivaDeLinea, lineasPorCalcular, type LineaEnAlbaran } from "../lib/lineasAlbaran";
+import { conRecuperadas, ivaDeLinea, lineaRecuperada, lineasPorCalcular, type LineaEnAlbaran } from "../lib/lineasAlbaran";
 import {
-  conPropuestaDePedido, copiaDeLineas, cuerpoPedidoNuevo, faltaEnPedido, formularioPedidoVacio, propuestaDePedido, SIN_PROPUESTA_PEDIDO, situacionDe, type FormularioPedido, type ParaPedido, type PedidoVenta,
+  conCargosDePresupuestos, conPropuestaDePedido, copiaDeLineas, cuerpoPedidoNuevo, faltaEnPedido, formularioPedidoVacio, propuestaDePedido, SIN_PROPUESTA_PEDIDO, situacionDe, useCargosDePresupuestos,
+  type FormularioPedido, type ParaPedido, type PedidoVenta,
 } from "../lib/pedidosVenta";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
 
 interface Props {
-  /** Con qué se abre: ?cliente= o ?copia= con el pedido que se repite. */
+  /** Con qué se abre: ?cliente=, ?presupuesto= con el que se pide o ?copia= con el pedido que se repite. */
   consulta: URLSearchParams;
   onHecho: (pedido: PedidoVenta) => void;
   onCerrar: () => void;
 }
 
-/** Un pedido nuevo: con el cliente llega lo habitual en él y se añade lo que pide. Se puede dejar en borrador o confirmarlo ya. */
+/** Un pedido nuevo: con el cliente llega lo habitual en él y se añade lo que pide, de sus presupuestos o del catálogo. Se puede dejar en borrador o confirmarlo ya. */
 export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
   const riesgo = useControlRiesgo();
   const [cliente, setCliente] = useState<Cliente | null>(null);
@@ -34,6 +36,7 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
   const [form, setForm] = useState<FormularioPedido>(formularioPedidoVacio);
   const [copiado, setCopiado] = useState<PedidoVenta | null>(null);
   const [error, setError] = useState("");
+  const [recuperando, setRecuperando] = useState(false);
   const maestros = useMaestrosVenta(true);
   const { impuestos } = useImpuestos(true);
   const tiposIva = useTiposIvaEmpresa(true);
@@ -47,19 +50,30 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
   const poner = (cambio: Partial<FormularioPedido>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
 
-  /** Con el cliente llegan lo habitual en él y lo que ya tiene pedido. */
-  async function empezar(c: Cliente) {
+  const documentos = useMemo(() => para?.documentos ?? [], [para]);
+  useCargosDePresupuestos(cargos, form.lineas, documentos);
+
+  /** Con el cliente llegan lo habitual en él, lo que ya tiene pedido y lo que se le ha presupuestado. */
+  async function empezar(c: Cliente, presupuesto?: string) {
     setError("");
     if (c.esPotencial) return setError(`${c.nombre} es un cliente potencial: solo se le hacen presupuestos.`);
     try {
-      setPara(await api.get<ParaPedido>(`/pedidos-venta/nuevo?clienteId=${c.id}`));
+      const suyo = await api.get<ParaPedido>(`/pedidos-venta/nuevo?clienteId=${c.id}`);
+      const d = presupuesto ? suyo.documentos?.find((x) => x.id === presupuesto) : undefined;
+      if (presupuesto && !d) setError("A ese presupuesto no le queda nada por pedir.");
+      setPara(suyo);
       setCliente(c);
+      if (d) setLineas((antes) => conRecuperadas(antes, d.lineas.map((l) => lineaRecuperada(d, l))));
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se ha podido empezar el pedido.");
     }
   }
   useEffect(() => {
-    const [suCliente, copia] = [consulta.get("cliente"), consulta.get("copia")];
+    const [suCliente, copia, presupuesto] = ["cliente", "copia", "presupuesto"].map((k) => consulta.get(k));
+    if (presupuesto) {
+      api.get<{ clienteId: string }>(`/presupuestos/${presupuesto}`).then((p) => api.get<Cliente>(`/clientes/${p.clienteId}`)).then((c) => empezar(c, presupuesto)).catch((e: Error) => setError(e.message));
+      return;
+    }
     if (!suCliente && !copia) return;
     const original = copia ? api.get<PedidoVenta>(`/pedidos-venta/${copia}`) : Promise.resolve(null);
     original.then(async (p) => {
@@ -71,14 +85,17 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
     }).catch((e: Error) => setError(e.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  /** Los artículos se quedan, con los precios del otro cliente. */
+  /** Lo que salía de sus presupuestos se quita, con sus cargos; los artículos sueltos se quedan, con los precios del otro cliente. */
   function otroCliente() {
+    cargos.cambiar((lista) => conCargosDePresupuestos(lista, [], documentos.filter((d) => form.lineas.some((l) => l.origen?.id === d.id))));
     setCliente(null);
     setPara(null);
-    setLineas((antes) => antes.map((l) => (l.aMano ? l : { ...l, tarifa: undefined })));
+    setLineas((antes) => antes.filter((l) => !l.origen).map((l) => (l.aMano ? l : { ...l, tarifa: undefined })));
   }
 
-  const propuesta = useMemo(() => (para ? propuestaDePedido(para, direcciones?.[0] ?? "") : SIN_PROPUESTA_PEDIDO), [para, direcciones]);
+  // La cabecera propuesta cambia con los presupuestos que se recuperan: se pone donde no se haya escrito otra cosa.
+  const deSusDocumentos = [...new Set(form.lineas.map((l) => l.origen?.id ?? ""))].join();
+  const propuesta = useMemo(() => (para ? propuestaDePedido(para, form.lineas, direcciones?.[0] ?? "") : SIN_PROPUESTA_PEDIDO), [para, deSusDocumentos, direcciones]); // eslint-disable-line react-hooks/exhaustive-deps
   const anterior = useRef(SIN_PROPUESTA_PEDIDO);
   useEffect(() => {
     const antes = anterior.current;
@@ -122,7 +139,7 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
                     <h3 className="seccion-ficha">Lo que se pide</h3>
                     {copiado && <p className="aviso" role="note">Es lo mismo que el {copiado.numeroCompleto}, con los precios de hoy.</p>}
                     <LineasVenta documento="pedido" lineas={form.lineas} onCambio={setLineas} clienteId={cliente.id} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
-                      conRecargo={!!cliente.recargoEquivalencia} cargos={cargos} />
+                      conRecargo={!!cliente.recargoEquivalencia} cargos={cargos} onRecuperar={documentos.length > 0 ? () => setRecuperando(true) : undefined} textoRecuperar={`Recuperar de sus presupuestos (${documentos.length})`} />
                   </>
                 )}
               </>
@@ -131,6 +148,9 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
           { id: "envio", titulo: "Envío", contenido: <CamposEnvio form={form} poner={poner} maestros={maestros} direcciones={direcciones ?? []} /> },
           { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} poner={poner} salen="en el pedido, en su albarán y en su factura" /> },
         ]} />
+      {recuperando && (
+        <RecuperarLineas para="pedido" documentos={documentos} puestas={form.lineas} onCerrar={() => setRecuperando(false)} onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperando(false); }} />
+      )}
       {riesgo.dialogo}
     </>
   );

@@ -258,6 +258,7 @@ El presupuesto, sus estados, sus versiones y su API están en `ventas.md`. Aquí
 - **Aceptar facturando** (`POST /presupuestos/{id}/aceptar`): `AceptarPresupuesto` construye un `EmitirFacturaComando` con sus líneas, sus cargos y su cabecera y **reutiliza el caso de
   uso de emisión** (`EmitirFactura`), de modo que la factura aplica todos los invariantes fiscales (numeración correlativa, congelado de datos, VeriFactu, F1–F5). El presupuesto
   queda `Aceptado` con su `factura_id`. Se pueden indicar la **serie**, el **vencimiento** y la fecha.
+- **Solo entero**: con algo suyo en un pedido o en un albarán ya no se factura directamente; se factura desde ellos.
 - **Reabrir**: vuelve a estar pendiente, como antes de aceptarlo, si se anula esa factura.
 - Su **PDF** deja claro que no es una factura: sin numeración fiscal ni VeriFactu, y con el día hasta el que vale.
 

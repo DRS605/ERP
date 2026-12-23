@@ -160,8 +160,8 @@ public interface IDocumentoConCargos
 
     IReadOnlyList<LineaCargoVenta> Cargos { get; }
 
-    /// <summary>La factura que llevó los de importe fijo. Null si aún no se han cobrado.</summary>
-    Guid? FacturaCargosId { get; }
+    /// <summary>Los de importe fijo ya se han cobrado, o se cobran con otro documento: no van más.</summary>
+    bool CargosFijosCobrados { get; }
 }
 
 public static class DocumentoConCargos
@@ -170,14 +170,14 @@ public static class DocumentoConCargos
     public static IReadOnlyList<CargoAparte> CargosDe(this IDocumentoConCargos documento, IReadOnlyList<LineaParaCargos> lineas, bool conFijos = true)
     {
         ArgumentNullException.ThrowIfNull(documento);
-        return CalculoCargos.Aparte(documento.Cargos.Select(c => c.Datos()), lineas, conFijos && documento.FacturaCargosId is null);
+        return CalculoCargos.Aparte(documento.Cargos.Select(c => c.Datos()), lineas, conFijos && !documento.CargosFijosCobrados);
     }
 
     /// <summary>Tiene cargos o abonos de importe fijo que aún no se han cobrado.</summary>
     public static bool CargosFijosPendientes(this IDocumentoConCargos documento)
     {
         ArgumentNullException.ThrowIfNull(documento);
-        return documento.FacturaCargosId is null && documento.Cargos.Any(c => c is { Destino: DestinoCargo.Aparte, Calculo: CalculoCargo.Importe });
+        return !documento.CargosFijosCobrados && documento.Cargos.Any(c => c is { Destino: DestinoCargo.Aparte, Calculo: CalculoCargo.Importe });
     }
 }
 

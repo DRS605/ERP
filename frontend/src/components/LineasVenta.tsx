@@ -130,12 +130,19 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
               const libres = seMira && esPedido ? libresPara(l.productoId, lineas, hay.get(l.productoId), almacenId, pedidas) : null;
               const menosDeLoServido = Number(l.cantidad) < (l.minima ?? 0);
               const deMas = l.origen?.pendiente !== undefined && Number(l.cantidad) > l.origen.pendiente;
+              // De un presupuesto se puede pedir más de lo que se ofreció, al mismo precio; entregar más de lo que falta, no.
+              const seExcede = deMas && !esPedido;
               const n = i + 1;
               const nombre = l.descripcion || `la línea ${n}`;
               const puedeCantidad = !soloPrecios && !cerrada && anulada === 0;
               const escribirPrecio = (valor: string) => cambiar(l.clave, { precioUnitario: valor.trim() === "" ? null : Number(valor), aMano: true });
               const notas = [
-                l.origen && <span key="origen" className={deMas ? "mal" : undefined}>{l.origen.tipo === "Pedido" ? "Del pedido" : "Del presupuesto"} <span className="mono">{l.origen.numero}</span>{deMas && `, al que solo le faltan ${cantidadCon(l.origen.pendiente!, articulo?.unidad)}`}</span>,
+                l.origen && (
+                  <span key="origen" className={seExcede ? "mal" : undefined}>
+                    {l.origen.tipo === "Pedido" ? "Del pedido" : "Del presupuesto"} <span className="mono">{l.origen.numero}</span>
+                    {deMas && (seExcede ? `, al que solo le faltan ${cantidadCon(l.origen.pendiente!, articulo?.unidad)}` : `, donde quedaban ${cantidadCon(l.origen.pendiente!, articulo?.unidad)}: el resto va al mismo precio`)}
+                  </span>
+                ),
                 falta && (
                   <span key="stock" className="mal">
                     {l.lote ? `Del lote ${l.lote} ${stock.hay > 0 ? `solo hay ${cantidadCon(stock.hay, articulo?.unidad)}` : "no queda nada"}.`
@@ -178,7 +185,7 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
                     <td data-titulo="Cantidad" className="num">
                       {puedeCantidad ? (
                         <span className="cantidad-unidad">
-                          <input type="number" step="any" min={0} className="num" aria-label={`Cantidad de ${nombre}`} aria-invalid={falta || deMas || menosDeLoServido || undefined} autoFocus={!!l.productoId && l.clave === ultima} value={l.cantidad}
+                          <input type="number" step="any" min={0} className="num" aria-label={`Cantidad de ${nombre}`} aria-invalid={falta || seExcede || menosDeLoServido || undefined} autoFocus={!!l.productoId && l.clave === ultima} value={l.cantidad}
                             onChange={(e) => cambiar(l.clave, { cantidad: Number(e.target.value) })}
                             onKeyDown={(e) => {
                               if (e.key !== "Enter") return;

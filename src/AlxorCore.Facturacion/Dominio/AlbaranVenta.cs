@@ -472,6 +472,8 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
     /// <summary>La factura que llevó los de importe fijo: solo se cobran una vez.</summary>
     public Guid? FacturaCargosId { get; private set; }
 
+    public bool CargosFijosCobrados => FacturaCargosId is not null;
+
     /// <summary>Los cargos y abonos que van aparte, calculados sobre todo el albarán.</summary>
     public IReadOnlyList<CargoAparte> CargosAparte => CalculoCargos.Aparte(Cargos.Select(c => c.Datos()), Lineas.Select(l => l.ParaCargos(l.Cantidad)).ToList());
 

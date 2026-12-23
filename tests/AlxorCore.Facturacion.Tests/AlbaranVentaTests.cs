@@ -212,7 +212,7 @@ public class AlbaranVentaTests
         var p = Presupuesto.Crear(Guid.NewGuid(), "P-1", Guid.NewGuid(), "Cliente SL", Fecha, Fecha.AddDays(30),
             [new NuevaLinea("Naranja", 10m, 2m, "IVA4", 4m), new NuevaLinea("Limón", 5m, 3m, "IVA4", 4m)], Reloj).Valor;
         var (naranja, limon) = (p.Lineas[0].Id, p.Lineas[1].Id);
-        p.AdmiteEntregas.Should().BeTrue();
+        p.Recuperable.Should().BeTrue();
 
         p.RegistrarEntrega([(naranja, 11m)]).Error.Codigo.Should().Be("presupuesto.entrega_excede");
         p.RegistrarEntrega([(naranja, 6m), (naranja, 5m)]).Error.Codigo.Should().Be("presupuesto.entrega_excede", "entre las dos pasan de 10");
@@ -222,8 +222,8 @@ public class AlbaranVentaTests
 
         p.RegistrarEntrega([(naranja, 6m), (naranja, 2m)]).EsCorrecto.Should().BeTrue();
         p.Estado.Should().Be(EstadoPresupuesto.Aceptado);
-        p.Lineas.Select(l => l.PendienteServir).Should().Equal(2m, 5m);
-        p.MarcarConvertidoEnPedido(Guid.NewGuid()).EsFallo.Should().BeTrue("lo entregado se serviría dos veces");
+        p.Lineas.Select(l => l.Pendiente).Should().Equal(2m, 5m);
+        p.RegistrarPedido([(naranja, 3m)]).Error.Codigo.Should().Be("presupuesto.entrega_excede", "lo entregado se serviría dos veces");
         p.MarcarAceptado(Guid.NewGuid()).EsFallo.Should().BeTrue("y se facturaría dos veces");
         p.RegistrarEntrega([(limon, 5m)]).EsCorrecto.Should().BeTrue("se sigue entregando");
 
@@ -231,7 +231,7 @@ public class AlbaranVentaTests
         p.Estado.Should().Be(EstadoPresupuesto.Aceptado, "los limones siguen entregados");
         p.DeshacerEntrega([(limon, 5m)]);
         p.Estado.Should().Be(EstadoPresupuesto.Borrador);
-        p.MarcarConvertidoEnPedido(Guid.NewGuid()).EsCorrecto.Should().BeTrue();
+        p.MarcarAceptado(Guid.NewGuid()).EsCorrecto.Should().BeTrue();
         p.RegistrarEntrega([(naranja, 1m)]).Error.Codigo.Should().Be("presupuesto.no_entregable");
     }
 

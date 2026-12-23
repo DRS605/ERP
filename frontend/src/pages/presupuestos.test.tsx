@@ -17,18 +17,18 @@ import { Presupuestos } from "./Presupuestos";
 
 const NARANJA = { id: "nar", referencia: "N-1", nombre: "Naranja", precioUnitario: 3.5, codigoIva: "IVA4", controlarStock: true, seguimiento: "Lote", unidad: null } as unknown as Articulo;
 const linea = (id: string, descripcion: string, mas: Partial<LineaPresupuesto> = {}): LineaPresupuesto =>
-  ({ id, productoId: "nar", descripcion, cantidad: 10, cantidadServida: 0, precioUnitario: 3, precioSinCargos: 3, porcentajeDescuento: 0, codigoIva: "IVA4", base: 30, cargos: [], ...mas });
+  ({ id, productoId: "nar", descripcion, cantidad: 10, cantidadServida: 0, cantidadPedida: 0, cantidadCerrada: 0, motivoCerrada: null, pendiente: 10, precioUnitario: 3, precioSinCargos: 3, porcentajeDescuento: 0, codigoIva: "IVA4", base: 30, cargos: [], ...mas });
 const CABECERA: CabeceraPresupuesto = {
   referencia: "OF-77", atencionDe: "Pepa Ruiz", plazoEntrega: "10 días", comercialId: "co1", comercialNombre: "Lucía", almacenId: null, almacenNombre: null, direccionEnvio: "Muelle 3", incoterm: null, transportistaId: null,
   transportistaNombre: null, portes: "NoAplica", centroCosteId: null, formaPagoId: null, formaPagoNombre: null, observaciones: "Precios de campaña", notasInternas: null,
 };
 const presupuesto = (mas: Partial<Presupuesto> = {}): Presupuesto => ({
   id: "q1", numeroCompleto: "P2026/000001", clienteId: "c1", clienteNombre: "Frutas Pérez", fecha: "2026-12-02", validez: "2099-01-01", estado: "Borrador", situacion: "Borrador", abierto: true, version: 1, versiones: [],
-  cabecera: CABECERA, formaPagoCliente: "Giro 30 días", enviadoEn: null, enviadoA: null, rechazadoEn: null, motivoRechazo: null, total: 31.2, facturaId: null, pedidoVentaId: null, lineas: [linea("l1", "Naranja")], cargos: [],
+  cabecera: CABECERA, formaPagoCliente: "Giro 30 días", enviadoEn: null, enviadoA: null, rechazadoEn: null, motivoRechazo: null, total: 31.2, facturaId: null, conPendiente: true, lineas: [linea("l1", "Naranja")], cargos: [],
   totales: { base: 30, iva: 1.2, recargo: 0, total: 31.2, desglose: [{ codigoIva: "IVA4", porcentaje: 4, base: 30, cuota: 1.2, porcentajeRecargo: 0, recargo: 0 }] }, carga: { kilos: 150, bultos: 10, pales: null, sinPeso: 0 }, ...mas,
 });
 const enviado = (mas: Partial<Presupuesto> = {}) => presupuesto({ estado: "Enviado", situacion: "Enviado", enviadoEn: "2026-12-02T09:30:00Z", enviadoA: "compras@perez.es", ...mas });
-const aceptado = (mas: Partial<Presupuesto> = {}) => presupuesto({ estado: "Aceptado", situacion: "EnPedido", abierto: false, pedidoVentaId: "p9", ...mas });
+const aceptado = (mas: Partial<Presupuesto> = {}) => presupuesto({ estado: "Aceptado", situacion: "EnPedido", abierto: false, conPendiente: false, ...mas });
 const resumen = (n: number, mas: Partial<ResumenPresupuesto> = {}): ResumenPresupuesto => ({
   id: `q${n}`, numeroCompleto: `P2026/00000${n}`, fecha: "2026-12-02", validez: "2099-01-01", clienteId: "c1", clienteNombre: `Cliente ${n}`, situacion: "Borrador", abierto: true, version: 1, referencia: null, atencionDe: null,
   comercialNombre: null, formaPagoNombre: null, lineas: 1, base: 100, total: 121, enviadoEn: null, motivoRechazo: null, acaboEn: null, ...mas,
@@ -329,21 +329,69 @@ describe("La ficha del presupuesto", () => {
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/albaranes/nuevo?presupuesto=q1"));
   });
 
-  it("entregado en parte no se rechaza ni se convierte: se entrega lo que falta", async () => {
-    montar("/presupuestos/q1", { "/presupuestos/q1": aceptado({ situacion: "EntregadoParcial", pedidoVentaId: null, lineas: [linea("l1", "Naranja", { cantidadServida: 4 })] }) });
+  it("entregado en parte no se rechaza ni se convierte: se entrega o se pide lo que falta", async () => {
+    const router = montar("/presupuestos/q1", { "/presupuestos/q1": aceptado({ situacion: "EntregadoParcial", conPendiente: true, lineas: [linea("l1", "Naranja", { cantidadServida: 4, pendiente: 6 })] }) });
     const tabla = await screen.findByRole("table", { name: "Lo que se ofrece" });
     expect(within(tabla).getByRole("columnheader", { name: "Entregado" })).toBeInTheDocument();
     expect(await ficha()).toHaveTextContent("Entregado en parte");
     const botones = await acciones();
     expect(botones).toContain("Entregar lo que falta");
     for (const nombre of ["Rechazar", "Aceptar", "Versión nueva", "Guardar"]) expect(botones).not.toContain(nombre);
+    pulsar("Pedir lo que falta");
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/pedidos-venta/nuevo?presupuesto=q1"));
+  });
+
+  it("si solo quiere una parte, se elige en el pedido", async () => {
+    const router = montar("/presupuestos/q1", { "/presupuestos/q1": enviado() });
+    fireEvent.click(await screen.findByRole("button", { name: "Aceptar" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Aceptar P2026/000001" });
+    fireEvent.click(within(dialogo).getByLabelText(/Hacer un pedido con una parte/));
+    expect(within(dialogo).queryByLabelText("Fecha de entrega")).toBeNull();
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Elegir qué se pide" }));
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/pedidos-venta/nuevo?presupuesto=q1"));
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("pedido en parte dice lo que falta, y lo que ya no quiere se da por cerrado y se vuelve a abrir", async () => {
+    const parcial = (mas: Partial<LineaPresupuesto> = {}, conPendiente = true) => aceptado({
+      situacion: conPendiente ? "PedidoParcial" : "EnPedido", conPendiente, lineas: [linea("l1", "Naranja", { cantidadPedida: 6, pendiente: 4 }), linea("l2", "Limón", { cantidadServida: 3, pendiente: 7 }), linea("l3", "Pomelo", { cantidadPedida: 10, pendiente: 0, ...mas })],
+    });
+    montar("/presupuestos/q1", { "/presupuestos/q1": parcial() });
+    const filas = () => within(screen.getByRole("table", { name: "Lo que se ofrece" })).getAllByRole("row").map((f) => liso(f.textContent));
+    await screen.findByRole("table", { name: "Lo que se ofrece" });
+    expect(await ficha()).toHaveTextContent("Pedido en parte");
+    expect(filas()[0]).toContain("CantidadEn pedidosEntregadoFalta");
+    expect(filas()[1]).toContain("Naranja1064");
+    expect(filas()[2]).toContain("Limón1037");
+    expect(await acciones()).toEqual(expect.arrayContaining(["Pedir lo que falta", "Entregar lo que falta", "Dar por cerrado"]));
+
+    pulsar("Dar por cerrado");
+    const dialogo = await screen.findByRole("dialog", { name: "Dar por cerrado P2026/000001" });
+    expect(within(dialogo).getAllByRole("row").map((f) => f.textContent)).toEqual(["ArtículoAceptadoFalta", "Naranja6 de 104", "Limón3 de 107"]);
+    fireEvent.click(within(dialogo).getByLabelText("Naranja"));
+    fireEvent.click(within(dialogo).getByLabelText("Limón"));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Dar por cerrado" }));
+    expect(await within(dialogo).findByText("Elige qué ya no se espera.")).toBeInTheDocument();
+    fireEvent.click(within(dialogo).getByLabelText("Limón"));
+    fireEvent.change(within(dialogo).getByLabelText("Motivo"), { target: { value: " Compra en otro sitio " } });
+    post.mockResolvedValue(parcial({ cantidadPedida: 8, cantidadCerrada: 2, motivoCerrada: "Compra en otro sitio" }, false));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Dar por cerrado" }));
+    await waitFor(() => expect(mandado(post, "/presupuestos/q1/cerrar")).toEqual({ lineas: ["l2"], motivo: "Compra en otro sitio" }));
+    expect(await screen.findByText("Ya no se esperan 2: Compra en otro sitio")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /lo que falta|Dar por cerrado/ })).toBeNull();
+
+    post.mockResolvedValue(parcial());
+    pulsar("Volver a abrir");
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith("/presupuestos/q1/reabrir", {}));
+    expect(await screen.findByText("Lo que faltaba se puede volver a pedir.")).toBeInTheDocument();
   });
 
   it("quien no vende ni lo entrega ni lo acepta", async () => {
     permisos.sin = "factura.emitir";
-    montar("/presupuestos/q1", { "/presupuestos/q1": aceptado({ situacion: "EntregadoParcial", pedidoVentaId: null, lineas: [linea("l1", "Naranja", { cantidadServida: 4 })] }) });
+    montar("/presupuestos/q1", { "/presupuestos/q1": aceptado({ situacion: "EntregadoParcial", conPendiente: true, lineas: [linea("l1", "Naranja", { cantidadServida: 4, pendiente: 6 })] }) });
     await screen.findByRole("table", { name: "Lo que se ofrece" });
     expect((await acciones()).filter((b) => /Entregar|Aceptar|Copiar|Guardar/.test(b ?? ""))).toEqual([]);
+    expect(screen.queryByRole("button", { name: /Pedir|Dar por cerrado/ })).toBeNull();
   });
 
   it("rechazado dice por qué, y se puede volver a abrir", async () => {

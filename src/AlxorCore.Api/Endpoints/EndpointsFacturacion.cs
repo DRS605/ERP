@@ -131,7 +131,12 @@ public static class EndpointsFacturacion
 
         presupuestos.MapPost("/{id:guid}/reabrir", (Guid id, IContextoEmpresa c, DecidirPresupuesto caso, ObtenerPresupuesto obtener, CancellationToken ct) =>
                 CambiarPresupuestoAsync(c, obtener, id, e => caso.VolverAAbrirAsync(e, id, ct), ct))
-            .WithSummary("Un presupuesto rechazado vuelve a estar pendiente de que conteste el cliente.")
+            .WithSummary("Un presupuesto rechazado vuelve a estar pendiente de que conteste el cliente, y lo que se dio por cerrado, de pedirse o entregarse.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
+        presupuestos.MapPost("/{id:guid}/cerrar", (Guid id, CerrarPresupuestoCuerpo d, IContextoEmpresa c, DecidirPresupuesto caso, ObtenerPresupuesto obtener, CancellationToken ct) =>
+                CambiarPresupuestoAsync(c, obtener, id, e => caso.DarPorCerradoAsync(e, id, d.Lineas, d.Motivo, ct), ct))
+            .WithSummary("El cliente ya no quiere lo que falta de un presupuesto del que ha pedido una parte: de esas líneas o, si no se dicen, de todas.")
             .RequierePermiso(Permisos.FacturaEmitir);
 
         presupuestos.MapPost("/{id:guid}/version", async (Guid id, IContextoEmpresa c, EdicionPresupuestos caso, CancellationToken ct) =>
@@ -422,3 +427,7 @@ public sealed record RechazarPresupuestoCuerpo(string? Motivo = null);
 /// <param name="Validez">Null = hasta el día que valía.</param>
 /// <param name="NotasInternas">Como han de quedar.</param>
 public sealed record SeguirPresupuestoCuerpo(DateOnly? Validez = null, string? NotasInternas = null);
+
+/// <summary>Lo que el cliente ya no quiere de un presupuesto.</summary>
+/// <param name="Lineas">Null = todo lo que falta.</param>
+public sealed record CerrarPresupuestoCuerpo(IReadOnlyList<Guid>? Lineas = null, string? Motivo = null);

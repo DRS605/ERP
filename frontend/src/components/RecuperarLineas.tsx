@@ -6,9 +6,23 @@ import { avisoVariosPedidos, lineaRecuperada, quedaPorEntregar, type DocumentoRe
 import { MarcaFilas, marcarFilas } from "./MarcaFilas";
 import { Modal } from "./Modal";
 
+/** Un albarán entrega lo que falta de los pedidos y de los presupuestos, y no más; un pedido pide lo que se presupuestó, y si el cliente quiere más, también. */
+const TEXTOS = {
+  albaran: {
+    titulo: "Recuperar de pedidos y presupuestos", anadir: "Añadir al albarán", columna: "Se entrega", tabla: "Por entregar del", nada: "Este cliente no tiene nada más por entregar.", elige: "Elige qué se entrega.",
+    cuanto: "Cuánto se entrega de", indica: "Indica cuánto se entrega de", quedan: "por entregar",
+  },
+  pedido: {
+    titulo: "Recuperar de presupuestos", anadir: "Añadir al pedido", columna: "Se pide", tabla: "Por pedir del", nada: "No queda nada más por pedir de sus presupuestos.", elige: "Elige qué se pide.",
+    cuanto: "Cuánto se pide de", indica: "Indica cuánto se pide de", quedan: "por pedir",
+  },
+};
+
 interface Props {
+  /** El documento al que van. */
+  para?: keyof typeof TEXTOS;
   documentos: DocumentoRecuperable[];
-  /** Las que ya están en el albarán, y las que tenía guardadas. */
+  /** Las que ya están en él, y las que tenía guardadas. */
   puestas: LineaEnAlbaran[];
   guardadas?: LineaEnAlbaran[];
   /** Cómo quiere el cliente sus albaranes. */
@@ -17,8 +31,10 @@ interface Props {
   onCerrar: () => void;
 }
 
-/** Lo que el cliente tiene por servir en sus pedidos y lo que se le ha presupuestado: se elige qué se entrega y cuánto. */
-export function RecuperarLineas({ documentos, puestas, guardadas = [], albaranes, onRecuperar, onCerrar }: Props) {
+/** Lo que el cliente tiene por servir en sus pedidos y lo que se le ha presupuestado: se elige qué se entrega o se pide y cuánto. */
+export function RecuperarLineas({ para = "albaran", documentos, puestas, guardadas = [], albaranes, onRecuperar, onCerrar }: Props) {
+  const textos = TEXTOS[para];
+  const deMas = para === "pedido";
   const quedan = documentos.map((d) => ({ d, lineas: d.lineas.map((l) => ({ l, queda: quedaPorEntregar(l, puestas, guardadas) })).filter((x) => x.queda > 0) })).filter((x) => x.lineas.length > 0);
   const [elegidas, setElegidas] = useState<Set<string>>(new Set());
   const [escritas, setEscritas] = useState<Record<string, string>>({});
@@ -32,18 +48,18 @@ export function RecuperarLineas({ documentos, puestas, guardadas = [], albaranes
     for (const { d, lineas } of quedan) {
       for (const { l, queda } of lineas.filter((x) => elegidas.has(x.l.id))) {
         const cuanto = escritas[l.id] === undefined ? queda : Number(escritas[l.id]);
-        if (!(cuanto > 0)) throw new Error(`Indica cuánto se entrega de «${l.descripcion}».`);
-        if (cuanto > queda) throw new Error(`De «${l.descripcion}» solo quedan ${cantidad(queda)} por entregar.`);
+        if (!(cuanto > 0)) throw new Error(`${textos.indica} «${l.descripcion}».`);
+        if (cuanto > queda && !deMas) throw new Error(`De «${l.descripcion}» solo quedan ${cantidad(queda)} ${textos.quedan}.`);
         nuevas.push(lineaRecuperada(d, l, cuanto));
       }
     }
-    if (nuevas.length === 0) throw new Error("Elige qué se entrega.");
+    if (nuevas.length === 0) throw new Error(textos.elige);
     onRecuperar(nuevas);
   }
 
   return (
-    <Modal titulo="Recuperar de pedidos y presupuestos" ancho={860} textoGuardar="Añadir al albarán" onCerrar={onCerrar} onGuardar={quedan.length > 0 ? recuperar : undefined}>
-      {quedan.length === 0 && <p className="vacio-ficha">Este cliente no tiene nada más por entregar.</p>}
+    <Modal titulo={textos.titulo} ancho={860} textoGuardar={textos.anadir} onCerrar={onCerrar} onGuardar={quedan.length > 0 ? recuperar : undefined}>
+      {quedan.length === 0 && <p className="vacio-ficha">{textos.nada}</p>}
       {quedan.map(({ d, lineas }) => {
         const claves = lineas.map((x) => x.l.id);
         const caducado = d.validez !== null && d.validez < hoyIso();
@@ -58,8 +74,8 @@ export function RecuperarLineas({ documentos, puestas, guardadas = [], albaranes
               {d.validez && <span className={caducado ? "dato mal" : "dato"}>{caducado ? "Caducó" : "Vale hasta"} el {fecha(d.validez)}</span>}
               <span className="dato">{eur(d.total)}</span>
             </h3>
-            <table className="tabla-ficha tabla-lineas" aria-label={`Por entregar del ${d.numeroCompleto}`}>
-              <thead><tr><th aria-label="Elegir" /><th>Artículo</th><th className="num">{d.tipo === "Pedido" ? "Pedido" : "Presupuestado"}</th><th className="num">Falta</th><th className="num">Se entrega</th><th className="num">Precio</th></tr></thead>
+            <table className="tabla-ficha tabla-lineas" aria-label={`${textos.tabla} ${d.numeroCompleto}`}>
+              <thead><tr><th aria-label="Elegir" /><th>Artículo</th><th className="num">{d.tipo === "Pedido" ? "Pedido" : "Presupuestado"}</th><th className="num">Falta</th><th className="num">{textos.columna}</th><th className="num">Precio</th></tr></thead>
               <tbody>
                 {lineas.map(({ l, queda }) => (
                   <tr key={l.id}>
@@ -67,8 +83,8 @@ export function RecuperarLineas({ documentos, puestas, guardadas = [], albaranes
                     <td data-titulo="Artículo"><div>{l.descripcion}{l.referenciaCliente && <span className="dato-menor">Su ref. {l.referenciaCliente}</span>}</div></td>
                     <td data-titulo={d.tipo === "Pedido" ? "Pedido" : "Presupuestado"} className="num">{cantidad(l.cantidad)}</td>
                     <td data-titulo="Falta" className="num">{cantidad(queda)}</td>
-                    <td data-titulo="Se entrega" className="num">
-                      <input type="number" step="any" min={0} max={queda} className="num" aria-label={`Cuánto se entrega de ${l.descripcion}`} value={escritas[l.id] ?? String(queda)}
+                    <td data-titulo={textos.columna} className="num">
+                      <input type="number" step="any" min={0} max={deMas ? undefined : queda} className="num" aria-label={`${textos.cuanto} ${l.descripcion}`} value={escritas[l.id] ?? String(queda)}
                         onChange={(e) => { setEscritas((x) => ({ ...x, [l.id]: e.target.value })); marcar([l.id], Number(e.target.value) > 0); }} />
                     </td>
                     <td data-titulo="Precio" className="num">{eurPrecio(l.precioUnitario, 6)}{l.porcentajeDescuento > 0 && <span className="dato-menor">− {cantidad(l.porcentajeDescuento)} %</span>}</td>

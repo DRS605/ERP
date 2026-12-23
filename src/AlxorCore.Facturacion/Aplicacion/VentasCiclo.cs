@@ -32,12 +32,20 @@ public sealed record LineaPedidoVentaDto(Guid Id, Guid? ProductoId, string Descr
     /// <summary>El precio sin los cargos y abonos del pedido que van dentro de él.</summary>
     public decimal PrecioSinCargos { get; init; }
 
+    /// <summary>El presupuesto del que sale. Null si no sale de ninguno.</summary>
+    public Guid? PresupuestoId { get; init; }
+
+    public Guid? LineaPresupuestoId { get; init; }
+
+    /// <summary>De lo que se pide, lo que estaba en el presupuesto. Lo demás se pidió de más, al precio que se ofreció.</summary>
+    public decimal CantidadPresupuesto { get; init; }
+
     /// <summary>Los cargos y abonos que lleva en su precio o en su coste, suyos o del presupuesto.</summary>
     public IReadOnlyList<CargoDeLinea> Cargos { get; init; } = [];
 }
 
 public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int Numero, string NumeroCompleto, Guid ClienteId, string ClienteNombre,
-    DateOnly Fecha, Guid? PresupuestoOrigenId, Guid? FacturaId, decimal Total, bool ServidoCompleto,
+    DateOnly Fecha, Guid? FacturaId, decimal Total, bool ServidoCompleto,
     Guid? ComercialId, string? ComercialNombre, Guid? AlmacenId, string? AlmacenNombre, string? DireccionEnvio,
     string? Incoterm, Guid? TransportistaId, string? TransportistaNombre, PortesFactura Portes,
     Guid? CentroCosteId, string? Observaciones, decimal TotalCargos, IReadOnlyList<CargoVentaDto> Cargos, IReadOnlyList<LineaPedidoVentaDto> Lineas,
@@ -87,8 +95,11 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
     /// <summary>Lo que pesa y abulta.</summary>
     public CargaDeVenta? Carga { get; init; }
 
+    /// <summary>De los que salen sus líneas. Solo al consultar uno.</summary>
+    public IReadOnlyList<DocumentoVinculado> Presupuestos { get; init; } = [];
+
     public static PedidoVentaDto Desde(PedidoVenta p) => new(p.Id, p.Estado.ToString(), p.Ejercicio, p.Numero, p.NumeroCompleto, p.ClienteId, p.ClienteNombre,
-        p.Fecha, p.PresupuestoOrigenId, p.FacturaId, p.Total, p.ServidoCompleto,
+        p.Fecha, p.FacturaId, p.Total, p.ServidoCompleto,
         p.ComercialId, p.ComercialNombre, p.AlmacenId, p.AlmacenNombre, p.DireccionEnvio,
         p.Incoterm, p.TransportistaId, p.TransportistaNombre, p.Portes,
         p.CentroCosteId, p.Observaciones, p.TotalCargos,
@@ -102,6 +113,9 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
                 ConMovimiento = l.ConMovimiento,
                 PrecioSinCargos = l.PrecioSinCargos,
                 Cargos = l.Cargos,
+                PresupuestoId = l.PresupuestoId,
+                LineaPresupuestoId = l.LineaPresupuestoId,
+                CantidadPresupuesto = l.CantidadPresupuesto,
             }).ToList(),
         p.FacturaIds,
         (p.Estado is EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido) && p.PendienteDeFacturar().Count > 0)
@@ -200,14 +214,16 @@ public interface IConsultaPedidosVenta
 /// </summary>
 /// <param name="PrecioUnitario">Sin los cargos y abonos del pedido que entran en el precio.</param>
 /// <param name="Id">La que ya tenía el pedido, al cambiarlo. Null = se añade.</param>
+/// <param name="LineaPresupuestoId">La línea del presupuesto de la que sale una que se añade: lo que se deja a null se toma de ella. Se puede pedir más de lo que quedaba.</param>
 public sealed record LineaPedidoVentaComando(string? Descripcion, decimal Cantidad, decimal? PrecioUnitario = null,
-    string? CodigoIva = null, decimal? PorcentajeDescuento = null, Guid? ProductoId = null, Guid? Id = null);
+    string? CodigoIva = null, decimal? PorcentajeDescuento = null, Guid? ProductoId = null, Guid? Id = null, Guid? PresupuestoId = null, Guid? LineaPresupuestoId = null);
 
 /// <summary>
-/// Alta de un pedido de venta. Lo que se deja a null lo pone la ficha del cliente: comercial,
-/// transportista, Incoterm, portes y observaciones (las suyas para documentos). Para dejar a propósito
-/// el pedido sin Incoterm u observaciones se envía cadena vacía.
+/// Alta de un pedido de venta. Lo que se deja a null lo ponen los presupuestos de los que salen sus líneas o, si no sale de ninguno, la ficha del cliente:
+/// comercial, transportista, Incoterm, portes y observaciones (las suyas para documentos). Para dejar algo a propósito sin poner se envía una cadena vacía o
+/// un identificador a ceros.
 /// </summary>
+/// <param name="Cargos">Null = los que iban aparte en sus presupuestos.</param>
 /// <param name="FechaEntrega">El día en que el cliente lo quiere.</param>
 /// <param name="Referencia">El número que le da el cliente. Pasa a sus albaranes y a su factura.</param>
 /// <param name="OmitirCargosDefecto">Sin los cargos y abonos que la empresa mete siempre en el precio o en el coste.</param>
@@ -218,9 +234,8 @@ public sealed record LineaPedidoVentaComando(string? Descripcion, decimal Cantid
 /// <param name="NotasInternas">Lo que solo se lee dentro.</param>
 /// <param name="Confirmar">Queda ya confirmado, con la mercancía reservada. Si no se puede confirmar, no se guarda.</param>
 public sealed record CrearPedidoVentaComando(Guid ClienteId, IReadOnlyList<LineaPedidoVentaComando> Lineas, DateOnly? Fecha = null,
-    Guid? ComercialId = null, string? ComercialNombre = null,
-    Guid? AlmacenId = null, string? AlmacenNombre = null, string? DireccionEnvio = null,
-    string? Incoterm = null, Guid? TransportistaId = null, string? TransportistaNombre = null, PortesFactura? Portes = null,
+    Guid? ComercialId = null, Guid? AlmacenId = null, string? DireccionEnvio = null,
+    string? Incoterm = null, Guid? TransportistaId = null, PortesFactura? Portes = null,
     Guid? CentroCosteId = null, string? Observaciones = null, IReadOnlyList<CargoComando>? Cargos = null, DateOnly? FechaEntrega = null, string? Referencia = null,
     bool OmitirCargosDefecto = false, Guid? FormaPagoId = null, string? SolicitadoPor = null, ViaPedido? Via = null, bool Urgente = false, string? NotasInternas = null, bool Confirmar = false);
 
@@ -239,38 +254,18 @@ public sealed class CrearPedidoVenta
     private readonly IResolverSerie _resolverSerie;
     private readonly IUnidadDeTrabajoFacturacion _unidad;
     private readonly IReloj _reloj;
-    private readonly IRepositorioComerciales _comerciales;
-    private readonly IRepositorioTransportistas _transportistas;
-    private readonly PropuestaTransportista _propuestaTransportista;
-    private readonly AlxorCore.Catalogo.Aplicacion.IIvaPorClase _ivaPorClase;
-    private readonly AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa _resolverIva;
-    private readonly LineasDeVenta _lineasDeVenta;
-    private readonly CargosDeVenta _cargos;
-    private readonly AlxorCore.Catalogo.Aplicacion.IConsultaProductos? _productos;
-    private readonly AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes _almacenes;
-
-    private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
+    private readonly PreparacionPedidos _preparacion;
+    private readonly PresupuestosEnPedidos _enPresupuestos;
     private readonly CabecerasDeVenta _cabeceras;
+    private readonly IConsultaAlmacenes _almacenes;
+    private readonly ImputacionCentros _centros;
     private readonly DecidirPedidoVenta _decidir;
     private readonly IAvisosPeticion _avisos;
 
-    public CrearPedidoVenta(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IRepositorioAlbaranesVenta albaranes, IConsultaClientes clientes,
-        ControlBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj,
-        IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas, PropuestaTransportista propuestaTransportista,
-        AlxorCore.Catalogo.Aplicacion.IIvaPorClase ivaPorClase, AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa resolverIva, LineasDeVenta lineasDeVenta, CargosDeVenta cargos,
-        CabecerasDeVenta cabeceras, DecidirPedidoVenta decidir, IAvisosPeticion avisos, AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes almacenes, AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
+    public CrearPedidoVenta(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IRepositorioAlbaranesVenta albaranes, IConsultaClientes clientes, ControlBloqueosTercero bloqueos,
+        IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj, PreparacionPedidos preparacion, PresupuestosEnPedidos enPresupuestos, CabecerasDeVenta cabeceras,
+        IConsultaAlmacenes almacenes, ImputacionCentros centros, DecidirPedidoVenta decidir, IAvisosPeticion avisos)
     {
-        _cabeceras = cabeceras;
-        _decidir = decidir;
-        _avisos = avisos;
-        _almacenes = almacenes;
-        _centros = centros;
-        _productos = productos;
-        _propuestaTransportista = propuestaTransportista;
-        _ivaPorClase = ivaPorClase;
-        _resolverIva = resolverIva;
-        _lineasDeVenta = lineasDeVenta;
-        _cargos = cargos;
         _pedidos = pedidos;
         _presupuestos = presupuestos;
         _albaranes = albaranes;
@@ -279,306 +274,165 @@ public sealed class CrearPedidoVenta
         _resolverSerie = resolverSerie;
         _unidad = unidad;
         _reloj = reloj;
-        _comerciales = comerciales;
-        _transportistas = transportistas;
-    }
-
-    /// <summary>
-    /// Cabecera comercial del pedido: lo indicado o, si no, lo de la ficha del cliente (el transportista, su
-    /// habitual o el de la ruta de su zona). Los nombres del comercial y del transportista se congelan (se
-    /// buscan si no vienen); un id que no existe se descarta.
-    /// </summary>
-    private async Task<(Guid? ComercialId, string? ComercialNombre, Guid? TransportistaId, string? TransportistaNombre, Error? Fallo)> ResolverCabeceraAsync(
-        ClienteDto cliente, Guid? comercialId, string? comercialNombre, Guid? transportistaId, string? transportistaNombre, CancellationToken ct)
-    {
-        var delCliente = false;
-        if (comercialId is null && cliente.ComercialId is { } cmCliente)
-        {
-            comercialId = cmCliente;
-            comercialNombre = null;
-            delCliente = true;
-        }
-
-        if (comercialId is { } cm)
-        {
-            // Un comercial de baja no entra en un pedido nuevo: el habitual del cliente se omite y uno indicado se rechaza.
-            var comercial = await _comerciales.ObtenerPorIdAsync(cm, ct).ConfigureAwait(false);
-            if (comercial is { Activo: false })
-            {
-                if (!delCliente)
-                {
-                    return (null, null, null, null, Error.Validacion("pedido_venta.comercial_de_baja", $"El comercial «{comercial.Nombre}» está de baja: elige otro o deja el pedido sin comercial."));
-                }
-
-                comercial = null;
-            }
-
-            comercialId = comercial?.Id;
-            comercialNombre = comercial is null ? null : string.IsNullOrWhiteSpace(comercialNombre) ? comercial.Nombre : comercialNombre;
-        }
-
-        if (transportistaId is null)
-        {
-            var propuesto = await _propuestaTransportista.ParaClienteAsync(cliente, ct).ConfigureAwait(false);
-            return (comercialId, comercialNombre, propuesto?.Id, propuesto?.Nombre, null);
-        }
-
-        if (transportistaId is { } tr)
-        {
-            // Un transportista de baja no entra en un pedido nuevo.
-            var transportista = await _transportistas.ObtenerPorIdAsync(tr, ct).ConfigureAwait(false);
-            if (transportista is { Activo: false })
-            {
-                return (null, null, null, null, Error.Validacion("pedido_venta.transportista_de_baja",
-                    $"El transportista «{transportista.Nombre}» está de baja: elige otro o deja el pedido sin transportista."));
-            }
-
-            if (string.IsNullOrWhiteSpace(transportistaNombre))
-            {
-                transportistaId = transportista is null ? null : tr;
-                transportistaNombre = transportista?.Nombre;
-            }
-        }
-
-        return (comercialId, comercialNombre, transportistaId, transportistaNombre, null);
-    }
-
-    /// <summary>
-    /// Aplica el régimen de IVA de la ficha del cliente (intracomunitario, exportación, exento, ISP) a
-    /// los códigos de IVA de las líneas: las que llevarían cuota pasan al tipo del régimen.
-    /// </summary>
-    private async Task<Resultado<List<(Guid?, string, decimal, decimal, decimal, string)>>> AplicarRegimenAsync(
-        Guid empresaId, ClienteDto? cliente, List<(Guid?, string, decimal, decimal, decimal, string)> lineas, CancellationToken ct)
-    {
-        if (cliente is null)
-        {
-            return Resultado.Ok(lineas);
-        }
-
-        var regimen = await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
-        if (regimen.EsFallo)
-        {
-            return Resultado.Fallo<List<(Guid?, string, decimal, decimal, decimal, string)>>(regimen.Error);
-        }
-
-        var resultado = new List<(Guid?, string, decimal, decimal, decimal, string)>(lineas.Count);
-        foreach (var l in lineas)
-        {
-            resultado.Add(l with { Item6 = await RegimenIvaVenta.CodigoLineaAsync(empresaId, l.Item6, regimen.Valor, _resolverIva, ct).ConfigureAwait(false) });
-        }
-
-        return Resultado.Ok(resultado);
+        _preparacion = preparacion;
+        _enPresupuestos = enPresupuestos;
+        _cabeceras = cabeceras;
+        _almacenes = almacenes;
+        _centros = centros;
+        _decidir = decidir;
+        _avisos = avisos;
     }
 
     public async Task<Resultado<PedidoVentaDto>> EjecutarAsync(Guid empresaId, CrearPedidoVentaComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
-        var cliente = await _clientes.ObtenerAsync(comando.ClienteId, ct).ConfigureAwait(false);
-        if (cliente is null)
+        if (comando.Lineas?.Any(l => l.LineaPresupuestoId is not null) == true)
         {
-            return Resultado.Fallo<PedidoVentaDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
+            // Que nadie esté entregando ni pidiendo lo mismo del presupuesto a la vez.
+            await _albaranes.BloquearAsync(empresaId, ct).ConfigureAwait(false);
+        }
+
+        if (await _clientes.ObtenerAsync(comando.ClienteId, ct).ConfigureAwait(false) is not { } cliente)
+        {
+            return No(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
         }
 
         if (!cliente.Activo)
         {
-            return Resultado.Fallo<PedidoVentaDto>(TerceroDeBaja.Cliente(cliente.Nombre));
-        }
-
-        if (_productos is not null
-            && await AlxorCore.Catalogo.Aplicacion.ArticuloEnDocumento.ComprobarVentaAsync(_productos, (comando.Lineas ?? []).Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
-        {
-            return Resultado.Fallo<PedidoVentaDto>(articulo);
-        }
-
-        if (_centros is not null && await _centros.ComprobarAsync(empresaId, comando.CentroCosteId, ct: ct).ConfigureAwait(false) is { } centroNoValido)
-        {
-            return Resultado.Fallo<PedidoVentaDto>(centroNoValido);
-        }
-
-        var almacen = comando.AlmacenId is { } deSalida ? await _almacenes.ParaServirAsync(deSalida, ct).ConfigureAwait(false) : null;
-        if (almacen is { EsFallo: true })
-        {
-            return Resultado.Fallo<PedidoVentaDto>(almacen.Error);
+            return No(TerceroDeBaja.Cliente(cliente.Nombre));
         }
 
         if (cliente.EsPotencial)
         {
-            return Resultado.Fallo<PedidoVentaDto>(CondicionesVentaCliente.ErrorPotencial(cliente));
+            return No(CondicionesVentaCliente.ErrorPotencial(cliente));
         }
 
-        if (await _bloqueos.ClienteAsync(cliente, ProcesoBloqueado.PedidosVenta, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
+        var fecha = comando.Fecha ?? _reloj.Hoy;
+        if (await _bloqueos.ClienteAsync(cliente, ProcesoBloqueado.PedidosVenta, fecha, ct).ConfigureAwait(false) is { } bloqueo)
         {
-            return Resultado.Fallo<PedidoVentaDto>(bloqueo);
+            return No(bloqueo);
         }
 
-        var regimen = await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
-        if (regimen.EsFallo)
+        var lineas = await _preparacion.LineasAsync(empresaId, cliente.Id, cliente, fecha, comando.Lineas ?? [], comando.Cargos, null, !comando.OmitirCargosDefecto, ct).ConfigureAwait(false);
+        if (lineas.EsFallo)
         {
-            return Resultado.Fallo<PedidoVentaDto>(regimen.Error);
+            return No(lineas.Error);
         }
 
-        var pedidas = (comando.Lineas ?? []).Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.PrecioUnitario, string.IsNullOrWhiteSpace(l.CodigoIva) ? null : l.CodigoIva.Trim(),
-            l.PorcentajeDescuento, l.ProductoId)).ToList();
-        var resueltas = await _lineasDeVenta.ResolverAsync(empresaId, pedidas,
-            _lineasDeVenta.Venta(cliente.Id, comando.Fecha ?? _reloj.Hoy, aMano: true), regimen.Valor, ct: ct).ConfigureAwait(false);
-        if (resueltas.EsFallo)
+        var cabecera = await CabeceraAsync(empresaId, comando, cliente, lineas.Valor.Presupuestos, ct).ConfigureAwait(false);
+        if (cabecera.EsFallo)
         {
-            return Resultado.Fallo<PedidoVentaDto>(resueltas.Error);
+            return No(cabecera.Error);
         }
 
-        var conCargos = await _cargos.PonerAsync(empresaId, cliente, resueltas.Valor, resueltas.Valor.ConvertAll(_ => true), comando.Cargos, !comando.OmitirCargosDefecto, esFactura: false, regimen.Valor, ct)
-            .ConfigureAwait(false);
-        if (conCargos.EsFallo)
-        {
-            return Resultado.Fallo<PedidoVentaDto>(conCargos.Error);
-        }
-
-        var lineas = conCargos.Valor.Lineas.ConvertAll(l => (l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva));
-        var cabecera = await ResolverCabeceraAsync(cliente, comando.ComercialId, comando.ComercialNombre, comando.TransportistaId, comando.TransportistaNombre, ct).ConfigureAwait(false);
-        if (cabecera.Fallo is { } falloCabecera)
-        {
-            return Resultado.Fallo<PedidoVentaDto>(falloCabecera);
-        }
-
-        var formaPago = await _cabeceras.FormaPagoAsync(comando.FormaPagoId, null, null, ct).ConfigureAwait(false);
-        if (formaPago.EsFallo)
-        {
-            return Resultado.Fallo<PedidoVentaDto>(formaPago.Error);
-        }
-
-        return await CrearInternoAsync(empresaId, comando.ClienteId, cliente.Nombre, comando.Fecha, null, lineas, comando.Confirmar, ct, p =>
-        {
-            p.EstablecerInstantaneas(conCargos.Valor.Lineas.ConvertAll(l => l.Instantanea ?? new InstantaneaDeLinea()));
-            p.EstablecerComercial(cabecera.ComercialId, cabecera.ComercialNombre);
-            p.EstablecerEnvio(comando.AlmacenId, almacen?.Valor ?? comando.AlmacenNombre, comando.DireccionEnvio);
-            p.EstablecerExpedicion(comando.Incoterm ?? cliente.Incoterm, cabecera.TransportistaId, cabecera.TransportistaNombre, comando.Portes ?? CondicionesVentaCliente.Portes(cliente));
-            p.EstablecerCentroCoste(comando.CentroCosteId);
-            p.EstablecerFormaPago(formaPago.Valor.Id, formaPago.Valor.Nombre);
-            p.EstablecerSolicitud(comando.SolicitadoPor, comando.Via, comando.Urgente);
-            p.EstablecerNotasInternas(comando.NotasInternas);
-            p.EstablecerObservaciones(comando.Observaciones ?? cliente.ObservacionesDocumentos);
-            return Acordado(p, comando.FechaEntrega, comando.Referencia) is { EsFallo: true } noVale ? noVale : p.EstablecerCargos(conCargos.Valor.Cargos.Select(c => c.Datos).ToList());
-        }).ConfigureAwait(false);
-    }
-
-    public async Task<Resultado<PedidoVentaDto>> DesdePresupuestoAsync(Guid empresaId, CrearPedidoDesdePresupuestoComando comando, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(comando);
-
-        // Que nadie lo esté entregando con un albarán mientras se convierte.
-        await _albaranes.BloquearAsync(empresaId, ct).ConfigureAwait(false);
-        var presupuesto = await _presupuestos.ObtenerPorIdAsync(comando.PresupuestoId, ct).ConfigureAwait(false);
-        if (presupuesto is null)
-        {
-            return Resultado.Fallo<PedidoVentaDto>(Error.NoEncontrado("presupuesto.no_encontrado", "No se encontró el presupuesto."));
-        }
-
-        // Un presupuesto se acepta una sola vez: o se factura o se convierte en un pedido, no las dos cosas
-        // ni dos pedidos.
-        if (presupuesto.PuedeAceptarse() is { EsFallo: true } cerrado)
-        {
-            return Resultado.Fallo<PedidoVentaDto>(cerrado.Error);
-        }
-
-        var cliente = await _clientes.ObtenerAsync(presupuesto.ClienteId, ct).ConfigureAwait(false);
-        if (cliente is { Activo: false })
-        {
-            return Resultado.Fallo<PedidoVentaDto>(TerceroDeBaja.Cliente(cliente.Nombre));
-        }
-
-        if (cliente is { EsPotencial: true })
-        {
-            return Resultado.Fallo<PedidoVentaDto>(CondicionesVentaCliente.ErrorPotencial(cliente));
-        }
-
-        if (cliente is not null && await _bloqueos.ClienteAsync(cliente, ProcesoBloqueado.PedidosVenta, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
-        {
-            return Resultado.Fallo<PedidoVentaDto>(bloqueo);
-        }
-
-        var lineasRegimen = await AplicarRegimenAsync(empresaId, cliente, presupuesto.Lineas
-            .Select(l => ((Guid?)l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva)).ToList(), ct).ConfigureAwait(false);
-        if (lineasRegimen.EsFallo)
-        {
-            return Resultado.Fallo<PedidoVentaDto>(lineasRegimen.Error);
-        }
-
-        var lineas = lineasRegimen.Valor;
-
-        // Los que entran en el precio ya están en el de cada línea.
-        var cargos = await _cargos.ResolverAsync(empresaId, cliente, presupuesto.Cargos.Where(c => c.Destino == DestinoCargo.Aparte).Select(c => CargoComando.De(c.Datos())).ToList(), deSiempre: false,
-            esFactura: false, regimen: null, ct).ConfigureAwait(false);
-        if (cargos.EsFallo)
-        {
-            return Resultado.Fallo<PedidoVentaDto>(cargos.Error);
-        }
-
-        var c = await _cabeceras.CompletarAsync(presupuesto, ct).ConfigureAwait(false);
-        var caducado = presupuesto.Caducado(_reloj.Hoy);
-        var pedido = await CrearInternoAsync(empresaId, presupuesto.ClienteId, presupuesto.ClienteNombre, comando.Fecha, presupuesto.Id, lineas, comando.Confirmar, ct,
-            p =>
-            {
-                p.EstablecerInstantaneas(presupuesto.Lineas.Select(l => l.Instantanea()).ToList());
-                p.EstablecerComercial(c.ComercialId, c.ComercialNombre);
-                p.EstablecerEnvio(c.AlmacenId, c.AlmacenNombre, c.DireccionEnvio);
-                p.EstablecerExpedicion(c.Incoterm, c.TransportistaId, c.TransportistaNombre, c.Portes);
-                p.EstablecerCentroCoste(c.CentroCosteId);
-                p.EstablecerFormaPago(c.FormaPagoId, c.FormaPagoNombre);
-                p.EstablecerSolicitud(c.AtencionDe, null, false);
-                p.EstablecerObservaciones(c.Observaciones);
-                p.EstablecerNotasInternas(c.NotasInternas);
-                return Acordado(p, comando.FechaEntrega, comando.Referencia ?? c.Referencia) is { EsFallo: true } noVale ? noVale
-                    : p.EstablecerCargos(cargos.Valor.Select(x => x.Datos).ToList()) is { EsFallo: true } sinCargos ? sinCargos
-                    : presupuesto.MarcarConvertidoEnPedido(p.Id);
-            }).ConfigureAwait(false);
-        if (pedido.EsCorrecto && caducado)
-        {
-            _avisos.Avisar(DecidirPresupuesto.Caduco(presupuesto));
-        }
-
-        return pedido;
-    }
-
-    /// <summary>Lo que ha dicho el cliente: para cuándo lo quiere y qué número le da él.</summary>
-    private static Resultado Acordado(PedidoVenta pedido, DateOnly? entrega, string? referencia) =>
-        pedido.EstablecerFechaEntrega(entrega) is { EsFallo: true } fecha ? fecha : pedido.EstablecerReferencia(referencia);
-
-    private async Task<Resultado<PedidoVentaDto>> CrearInternoAsync(Guid empresaId, Guid clienteId, string clienteNombre, DateOnly? fechaOpt, Guid? presupuestoId,
-        List<(Guid?, string, decimal, decimal, decimal, string)> lineas, bool confirmar, CancellationToken ct, Func<PedidoVenta, Resultado>? aplicarCabecera = null)
-    {
-        var fecha = fechaOpt ?? _reloj.Hoy;
         var numero = await _pedidos.SiguienteNumeroAsync(empresaId, fecha.Year, ct).ConfigureAwait(false);
-        var serie = await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.PedidoVenta, clienteId, ct).ConfigureAwait(false);
-        var pedido = PedidoVenta.Crear(empresaId, clienteId, clienteNombre, fecha, numero, presupuestoId, lineas, _reloj, serie);
-        if (pedido.EsFallo)
+        var serie = await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.PedidoVenta, cliente.Id, ct).ConfigureAwait(false);
+        var hecho = PedidoVenta.Crear(empresaId, cliente.Id, cliente.Nombre, fecha, numero, lineas.Valor.Lineas, _reloj, serie);
+        if (hecho.EsFallo)
         {
-            return Resultado.Fallo<PedidoVentaDto>(pedido.Error);
+            return No(hecho.Error);
         }
 
-        if (aplicarCabecera?.Invoke(pedido.Valor) is { EsFallo: true } fallo)
+        var (pedido, c) = (hecho.Valor, cabecera.Valor);
+        pedido.EstablecerComercial(c.ComercialId, c.ComercialNombre);
+        pedido.EstablecerEnvio(c.AlmacenId, c.AlmacenNombre, c.DireccionEnvio);
+        pedido.EstablecerExpedicion(c.Incoterm, c.TransportistaId, c.TransportistaNombre, c.Portes);
+        pedido.EstablecerCentroCoste(c.CentroCosteId);
+        pedido.EstablecerFormaPago(c.FormaPagoId, c.FormaPagoNombre);
+        pedido.EstablecerSolicitud(c.AtencionDe, comando.Via, comando.Urgente);
+        pedido.EstablecerNotasInternas(c.NotasInternas);
+        pedido.EstablecerObservaciones(c.Observaciones);
+        var puesto = pedido.EstablecerFechaEntrega(comando.FechaEntrega) is { EsFallo: true } entrega ? entrega
+            : pedido.EstablecerReferencia(c.Referencia) is { EsFallo: true } referencia ? referencia
+            : pedido.EstablecerCargos(lineas.Valor.Cargos ?? []) is { EsFallo: true } cargos ? cargos
+            : _enPresupuestos.Anotar(pedido, [], lineas.Valor.Presupuestos);
+        if (puesto.EsFallo)
         {
-            return Resultado.Fallo<PedidoVentaDto>(fallo.Error);
+            return No(puesto.Error);
         }
 
-        var confirmado = confirmar ? await _decidir.ConfirmarSinGuardarAsync(pedido.Valor, ct).ConfigureAwait(false) : Resultado.Ok<string?>(null);
+        var confirmado = comando.Confirmar ? await _decidir.ConfirmarSinGuardarAsync(pedido, ct).ConfigureAwait(false) : Resultado.Ok<string?>(null);
         if (confirmado.EsFallo)
         {
-            return Resultado.Fallo<PedidoVentaDto>(confirmado.Error);
+            return No(confirmado.Error);
         }
 
-        if (await EdicionPedidosVenta.RepetidoAsync(_pedidos, pedido.Valor, ct).ConfigureAwait(false) is { } repetido)
+        if (await EdicionPedidosVenta.RepetidoAsync(_pedidos, pedido, ct).ConfigureAwait(false) is { } repetido)
         {
             _avisos.Avisar(repetido);
         }
 
-        _pedidos.Agregar(pedido.Valor);
+        _pedidos.Agregar(pedido);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        if (confirmar)
+        if (comando.Confirmar)
         {
-            await _decidir.ReservarAsync(pedido.Valor, ct).ConfigureAwait(false);
+            await _decidir.ReservarAsync(pedido, ct).ConfigureAwait(false);
         }
 
-        return Resultado.Ok(PedidoVentaDto.Desde(pedido.Valor) with { AvisoRiesgo = confirmado.Valor });
+        return Resultado.Ok(PedidoVentaDto.Desde(pedido) with { AvisoRiesgo = confirmado.Valor });
+    }
+
+    private static Resultado<PedidoVentaDto> No(Error error) => Resultado.Fallo<PedidoVentaDto>(error);
+
+    /// <summary>Lo que se indica y, en lo demás, lo de sus presupuestos —el primero que lo diga— o, si no sale de ninguno, lo de la ficha del cliente.</summary>
+    private async Task<Resultado<CabeceraPresupuesto>> CabeceraAsync(Guid empresaId, CrearPedidoVentaComando d, ClienteDto cliente, IReadOnlyList<Presupuesto> presupuestos, CancellationToken ct)
+    {
+        var suyas = new List<CabeceraPresupuesto>();
+        foreach (var presupuesto in presupuestos)
+        {
+            suyas.Add(await _cabeceras.CompletarAsync(presupuesto, ct).ConfigureAwait(false));
+        }
+
+        var propone = suyas.Count > 0 ? CabeceraPresupuesto.Juntar(suyas) : EdicionPresupuestos.DeSuFicha(await _cabeceras.DelClienteAsync(empresaId, cliente, ct).ConfigureAwait(false));
+        var comercial = await _cabeceras.ComercialAsync(DocumentoConCabecera.Pedido, d.ComercialId ?? propone.ComercialId, propone.ComercialId, propone.ComercialNombre, ct).ConfigureAwait(false);
+        var transportista = await _cabeceras.TransportistaAsync(DocumentoConCabecera.Pedido, d.TransportistaId ?? propone.TransportistaId, propone.TransportistaId, propone.TransportistaNombre, ct)
+            .ConfigureAwait(false);
+        var formaPago = await _cabeceras.FormaPagoAsync(d.FormaPagoId ?? propone.FormaPagoId, propone.FormaPagoId, propone.FormaPagoNombre, ct).ConfigureAwait(false);
+        var almacen = d.AlmacenId is { } elegido && elegido != Guid.Empty && elegido != propone.AlmacenId ? await _almacenes.ParaServirAsync(elegido, ct).ConfigureAwait(false)
+            : Resultado.Ok(propone.AlmacenNombre ?? string.Empty);
+        if (comercial.EsFallo || transportista.EsFallo || formaPago.EsFallo || almacen.EsFallo)
+        {
+            return Resultado.Fallo<CabeceraPresupuesto>(comercial.EsFallo ? comercial.Error : transportista.EsFallo ? transportista.Error : formaPago.EsFallo ? formaPago.Error : almacen.Error);
+        }
+
+        return await _centros.ComprobarAsync(empresaId, d.CentroCosteId, propone.CentroCosteId, ct).ConfigureAwait(false) is { } centroNoValido ? Resultado.Fallo<CabeceraPresupuesto>(centroNoValido)
+            : Resultado.Ok(propone with
+            {
+                Referencia = d.Referencia ?? propone.Referencia,
+                AtencionDe = d.SolicitadoPor ?? propone.AtencionDe,
+                ComercialId = comercial.Valor.Id,
+                ComercialNombre = comercial.Valor.Nombre,
+                AlmacenId = d.AlmacenId ?? propone.AlmacenId,
+                AlmacenNombre = almacen.Valor,
+                DireccionEnvio = d.DireccionEnvio ?? propone.DireccionEnvio,
+                Incoterm = d.Incoterm ?? propone.Incoterm,
+                TransportistaId = transportista.Valor.Id,
+                TransportistaNombre = transportista.Valor.Nombre,
+                Portes = d.Portes ?? propone.Portes,
+                CentroCosteId = d.CentroCosteId ?? propone.CentroCosteId,
+                FormaPagoId = formaPago.Valor.Id,
+                FormaPagoNombre = formaPago.Valor.Nombre,
+                Observaciones = d.Observaciones ?? propone.Observaciones,
+                NotasInternas = d.NotasInternas ?? propone.NotasInternas,
+            });
+    }
+
+    /// <summary>Un pedido con todo lo que queda de un presupuesto: entero o, si ya se ha pedido o entregado una parte, el resto.</summary>
+    public async Task<Resultado<PedidoVentaDto>> DesdePresupuestoAsync(Guid empresaId, CrearPedidoDesdePresupuestoComando comando, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(comando);
+
+        // Que nadie lo esté entregando ni pidiendo a la vez.
+        await _albaranes.BloquearAsync(empresaId, ct).ConfigureAwait(false);
+        if (await _presupuestos.ObtenerPorIdAsync(comando.PresupuestoId, ct).ConfigureAwait(false) is not { } presupuesto)
+        {
+            return No(Error.NoEncontrado("presupuesto.no_encontrado", "No se encontró el presupuesto."));
+        }
+
+        return presupuesto.PuedePedirse() is { EsFallo: true } cerrado ? No(cerrado.Error)
+            : await EjecutarAsync(empresaId, new CrearPedidoVentaComando(presupuesto.ClienteId,
+                presupuesto.Lineas.Where(l => l.Pendiente > 0m).Select(l => new LineaPedidoVentaComando(null, l.Pendiente, PresupuestoId: presupuesto.Id, LineaPresupuestoId: l.Id)).ToList(),
+                comando.Fecha, FechaEntrega: comando.FechaEntrega, Referencia: comando.Referencia, Confirmar: comando.Confirmar), ct).ConfigureAwait(false);
     }
 }
 
@@ -588,7 +442,7 @@ public sealed class DecidirPedidoVenta
     public const string OrigenReserva = "PedidoVenta";
 
     private readonly IRepositorioPedidosVenta _repo;
-    private readonly IRepositorioPresupuestos _presupuestos;
+    private readonly PresupuestosEnPedidos _enPresupuestos;
     private readonly IRepositorioAlbaranesVenta _albaranes;
     private readonly IUnidadDeTrabajoFacturacion _unidad;
     private readonly IReservasStock _reservas;
@@ -596,11 +450,11 @@ public sealed class DecidirPedidoVenta
     private readonly CalculoPendienteFacturar _pendiente;
     private readonly ControlRiesgoVenta _controlRiesgo;
 
-    public DecidirPedidoVenta(IRepositorioPedidosVenta repo, IRepositorioPresupuestos presupuestos, IRepositorioAlbaranesVenta albaranes, IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas,
+    public DecidirPedidoVenta(IRepositorioPedidosVenta repo, PresupuestosEnPedidos enPresupuestos, IRepositorioAlbaranesVenta albaranes, IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas,
         IConsultaClientes clientes, CalculoPendienteFacturar pendiente, ControlRiesgoVenta controlRiesgo)
     {
         _repo = repo;
-        _presupuestos = presupuestos;
+        _enPresupuestos = enPresupuestos;
         _albaranes = albaranes;
         _unidad = unidad;
         _reservas = reservas;
@@ -742,19 +596,17 @@ public sealed class DecidirPedidoVenta
     internal static Error NoExiste() => Error.NoEncontrado("pedidoventa.no_encontrado", "No se encontró el pedido.");
 
     /// <summary>
-    /// Cancela el pedido y libera cualquier reserva de stock asociada. Si venía de un presupuesto y no
-    /// llegó a facturarse nada, el presupuesto vuelve a borrador (se puede rechazar o volver a convertir).
+    /// Cancela el pedido y libera cualquier reserva de stock asociada. Lo que tomaba de sus presupuestos y no ha salido
+    /// vuelve a estar pendiente en ellos: se puede pedir, entregar o dar por cerrado.
     /// </summary>
     public Task<Resultado<PedidoVentaDto>> CancelarAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
         CambiarAsync(empresaId, id, async p =>
         {
+            var tomaba = p.Tomado();
             var r = p.Cancelar();
-            if (r.EsCorrecto && p.Facturaciones.Count == 0)
+            if (r.EsCorrecto)
             {
-                foreach (var presupuesto in await _presupuestos.ListarPorPedidoAsync(id, ct).ConfigureAwait(false))
-                {
-                    presupuesto.Reabrir(p.Id);
-                }
+                await _enPresupuestos.DevolverAsync(empresaId, [(p, tomaba)], ct).ConfigureAwait(false);
             }
 
             return r;

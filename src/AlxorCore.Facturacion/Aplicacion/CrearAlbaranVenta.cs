@@ -288,7 +288,8 @@ public sealed class CrearAlbaranVenta
 
 // ----------------------------------------------------------------------------- Lo que se puede recuperar
 
-/// <param name="PendienteServir">Lo que falta por entregar.</param>
+/// <param name="CantidadServida">Lo entregado; de un presupuesto, también lo que ya está en pedidos.</param>
+/// <param name="PendienteServir">Lo que falta por entregar; de un presupuesto, sin lo que ya está en pedidos ni lo que se ha dado por cerrado.</param>
 public sealed record LineaRecuperable(Guid Id, Guid? ProductoId, string Descripcion, decimal Cantidad, decimal CantidadServida, decimal PendienteServir, decimal PrecioUnitario,
     decimal PorcentajeDescuento, string CodigoIva, string? ReferenciaCliente, bool EsKit);
 
@@ -300,7 +301,16 @@ public sealed record LineaRecuperable(Guid Id, Guid? ProductoId, string Descripc
 /// <param name="FormaPagoId">Cómo se paga. Null = como diga la ficha del cliente.</param>
 public sealed record DocumentoRecuperable(Guid Id, string Tipo, string NumeroCompleto, DateOnly Fecha, DateOnly? Validez, decimal Total, Guid? ComercialId, Guid? AlmacenId, string? DireccionEnvio,
     string? Incoterm, Guid? TransportistaId, PortesFactura Portes, Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaRecuperable> Lineas, DateOnly? FechaEntrega = null,
-    string? Referencia = null, Guid? FormaPagoId = null);
+    string? Referencia = null, Guid? FormaPagoId = null)
+{
+    /// <summary>A quién se dirigía el presupuesto en casa del cliente.</summary>
+    public string? AtencionDe { get; init; }
+
+    public string? NotasInternas { get; init; }
+
+    /// <summary>De un presupuesto, los cargos y abonos aparte que han de llevar los pedidos que salgan de él. Sin importe: depende de lo que lleve cada uno.</summary>
+    public IReadOnlyList<CargoVentaDto> Cargos { get; init; } = [];
+}
 
 /// <summary>Con qué se empieza un albarán de un cliente.</summary>
 /// <param name="Propuesta">La cabecera que se le pone si no sale de ningún documento.</param>
@@ -314,10 +324,10 @@ public sealed class EmpezarAlbaran
     private readonly IConsultaClientes _clientes;
     private readonly CabecerasDeVenta _cabeceras;
     private readonly IRepositorioPedidosVenta _pedidos;
-    private readonly IRepositorioPresupuestos _presupuestos;
+    private readonly PresupuestosEnPedidos _presupuestos;
     private readonly IReservasStock _reservas;
 
-    public EmpezarAlbaran(IConsultaClientes clientes, CabecerasDeVenta cabeceras, IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IReservasStock reservas)
+    public EmpezarAlbaran(IConsultaClientes clientes, CabecerasDeVenta cabeceras, IRepositorioPedidosVenta pedidos, PresupuestosEnPedidos presupuestos, IReservasStock reservas)
     {
         _clientes = clientes;
         _cabeceras = cabeceras;
@@ -349,20 +359,8 @@ public sealed class EmpezarAlbaran
                 p.CentroCosteId, p.Observaciones, lineas, p.FechaEntrega, p.Referencia, p.FormaPagoId));
         }
 
-        // Un presupuesto anterior a que llevara cabecera propone la habitual del cliente.
         var habitual = await _cabeceras.DelClienteAsync(empresaId, cliente, ct).ConfigureAwait(false);
-        foreach (var p in await _presupuestos.ListarPorEntregarAsync(empresaId, clienteId, ct).ConfigureAwait(false))
-        {
-            var lineas = p.Lineas.Where(l => l.PendienteServir > 0m).Select(l => new LineaRecuperable(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, l.CantidadServida, l.PendienteServir, l.PrecioUnitario,
-                l.PorcentajeDescuento, l.CodigoIva, l.ReferenciaCliente, l.Kit is not null)).ToList();
-            if (lineas.Count > 0)
-            {
-                var c = p.Cabecera ?? EdicionPresupuestos.DeSuFicha(habitual);
-                documentos.Add(new DocumentoRecuperable(p.Id, "Presupuesto", p.NumeroCompleto, p.Fecha, p.Validez, p.Total, c.ComercialId, c.AlmacenId, c.DireccionEnvio, c.Incoterm, c.TransportistaId, c.Portes,
-                    c.CentroCosteId, c.Observaciones, lineas, null, c.Referencia, c.FormaPagoId));
-            }
-        }
-
+        documentos.AddRange(await _presupuestos.RecuperablesAsync(empresaId, clienteId, habitual, ct).ConfigureAwait(false));
         return Resultado.Ok(new ParaAlbaranDto(habitual, documentos, cliente.AgrupacionAlbaran));
     }
 }

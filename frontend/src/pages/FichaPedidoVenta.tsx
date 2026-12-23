@@ -11,6 +11,7 @@ import { EnviarDocumento } from "../components/EnviarDocumento";
 import { facturasEmitidas, type FacturaHecha } from "../components/FacturarAlbaranes";
 import { ErrorFicha, Ficha } from "../components/Ficha";
 import { LineasVenta } from "../components/LineasVenta";
+import { RecuperarLineas } from "../components/RecuperarLineas";
 import { TrazaDocumento } from "../components/TrazaDocumento";
 import { cargoEscrito, cuerpoCargo, useCargosDocumento } from "../lib/cargosVenta";
 import { textoCentro } from "../lib/centrosCoste";
@@ -18,9 +19,11 @@ import { api } from "../lib/cliente";
 import { PORTES } from "../lib/comercioExterior";
 import { cantidad, fecha } from "../lib/format";
 import { useImpuestos } from "../lib/impuestos";
-import { ivaDeLinea, lineasPorCalcular, type LineaEnAlbaran } from "../lib/lineasAlbaran";
+import { conRecuperadas, ivaDeLinea, lineasPorCalcular, type DocumentoRecuperable, type LineaEnAlbaran } from "../lib/lineasAlbaran";
 import { descargarListado } from "../lib/listadoTerceros";
-import { conEntregas, cuerpoPedido, faltaEnPedido, formularioDePedido, nombreVia, porServir, situacionDe, textoCarga, type FormularioPedido, type LineaPedido, type PedidoVenta } from "../lib/pedidosVenta";
+import {
+  conEntregas, cuerpoPedido, faltaEnPedido, formularioDePedido, nombreVia, porServir, situacionDe, textoCarga, useCargosDePresupuestos, type FormularioPedido, type LineaPedido, type ParaPedido, type PedidoVenta,
+} from "../lib/pedidosVenta";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
@@ -60,7 +63,8 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
   const puede = sesion.tienePermiso("factura.emitir");
   const edita = puede && !!p.puedeCambiarse;
   const [form, setForm] = useState<FormularioPedido>(() => formularioDePedido(p));
-  const [dialogo, setDialogo] = useState<"cancelar" | "servido" | "enviar" | null>(null);
+  const [dialogo, setDialogo] = useState<"cancelar" | "servido" | "enviar" | "recuperar" | null>(null);
+  const [documentos, setDocumentos] = useState<DocumentoRecuperable[]>([]);
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const maestros = useMaestrosVenta(edita);
   const { impuestos } = useImpuestos(edita);
@@ -78,6 +82,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
   const cerrados = !!p.conMovimiento;
   const cargos = useCargosDocumento({ clienteId: p.puedeCambiarse ? p.clienteId : "", lineas: edita ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha, repartidos: cerrados });
   const { empezar } = cargos;
+  useCargosDePresupuestos(cargos, form.lineas, documentos, cerrados);
   useEffect(() => {
     setForm(formularioDePedido(p));
     empezar(p.clienteId, p.cargos);
@@ -113,6 +118,11 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
       toast(facturasEmitidas([f]), "ok");
     });
   }
+  async function recuperar() {
+    setDocumentos((await api.get<ParaPedido>(`/pedidos-venta/nuevo?clienteId=${p.clienteId}`)).documentos ?? []);
+    setDialogo("recuperar");
+  }
+  const guardadas = useMemo(() => formularioDePedido(p).lineas, [p]);
   const avisando = (hacer: () => Promise<unknown>) => () => void hacer().catch((e: Error) => toast(e.message, "err"));
   const reabrir = () => riesgo.ejecutar((cabeceras) => api.post<PedidoVenta>(`/pedidos-venta/${p.id}/reabrir`, {}, cabeceras), (r) => { onCambio(r); toast("Vuelve a estar por entregar.", "ok"); });
   const imprimir = () => descargarListado(`/pedidos-venta/${p.id}/pdf`, `Pedido-${p.numeroCompleto.replace(/\//g, "-")}.pdf`);
@@ -168,7 +178,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
                 <h3 className="seccion-ficha">Lo que se {p.estado === "Cancelado" ? "pidió" : "pide"}</h3>
                 {edita ? (
                   <LineasVenta documento="pedido" lineas={form.lineas} onCambio={setLineas} clienteId={p.clienteId} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
-                    conRecargo={!!cliente?.recargoEquivalencia} pedidas={p.lineas} cargos={cargos} cargosCerrados={cerrados ? p.cargos ?? [] : undefined} />
+                    conRecargo={!!cliente?.recargoEquivalencia} pedidas={p.lineas} cargos={cargos} cargosCerrados={cerrados ? p.cargos ?? [] : undefined} onRecuperar={avisando(recuperar)} textoRecuperar="Recuperar de sus presupuestos" />
                 ) : <>{leidas}<TotalesLeidos totales={p.totales} lineas={p.lineas} cargos={p.cargos} enLaFactura={cargos.enLaFactura} /></>}
                 {falta && !cambiado && reservado > 0 && ir && <p className="nota-totales">Tiene mercancía reservada en el almacén. <Enlace a={`/reservas?texto=${encodeURIComponent(p.numeroCompleto)}`}>Ver sus reservas</Enlace></p>}
                 {p.mencionPlastico && <p className="mencion-documento">{p.mencionPlastico}</p>}
@@ -198,8 +208,12 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
       {dialogo === "cancelar" && (
         <Confirmacion titulo={`Cancelar ${p.numeroCompleto}`} textoAceptar="Cancelar pedido" peligro onCancelar={() => setDialogo(null)}
           onAceptar={async () => { onCambio(await api.post<PedidoVenta>(`/pedidos-venta/${p.id}/cancelar`, {})); setDialogo(null); toast("Pedido cancelado.", "ok"); }}>
-          Deja de estar por entregar y se suelta lo que tenga reservado.{p.presupuestoOrigenId && !p.facturaIds?.length ? " Su presupuesto vuelve a estar abierto." : ""} No se puede deshacer.
+          Deja de estar por entregar y se suelta lo que tenga reservado.{p.presupuestos?.length ? ` Lo que salía ${p.presupuestos.length === 1 ? `del presupuesto ${p.presupuestos[0].numero} se podrá` : "de sus presupuestos se podrá"} volver a pedir.` : ""} No se puede deshacer.
         </Confirmacion>
+      )}
+      {dialogo === "recuperar" && (
+        <RecuperarLineas para="pedido" documentos={documentos} puestas={form.lineas} guardadas={guardadas} onCerrar={() => setDialogo(null)}
+          onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setDialogo(null); }} />
       )}
       {dialogo === "servido" && <DarPorServido pedido={p} onCerrar={() => setDialogo(null)} onHecho={(r) => { onCambio(r); setDialogo(null); toast("Lo que faltaba ya no se espera.", "ok"); }} />}
       {dialogo === "enviar" && <EnviarDocumento que={`el pedido ${p.numeroCompleto}`} ruta={`/pedidos-venta/${p.id}`} onCerrar={() => setDialogo(null)} />}

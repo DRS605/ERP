@@ -1,9 +1,10 @@
 // Pedidos de venta: tipos de la API, en qué están, los filtros de la lista, la cabecera que se propone y lo que se manda al hacerlos o cambiarlos.
 import type { KitDeLinea } from "../components/DescripcionLinea";
+import { useEffect, useRef } from "react";
 import { conPropuesta, escrito as o, NINGUNO, type CabeceraVenta, type PropuestaCabecera } from "./cabeceraVenta";
-import { sumanAlPrecio, type CargoDeLinea, type CargoVenta, type TotalesVenta } from "./cargosVenta";
+import { cargoEscrito, cuerpoCargo, sumanAlPrecio, type CargoDeLinea, type CargoEscrito, type CargoVenta, type ControlCargos, type TotalesVenta } from "./cargosVenta";
 import { hoyIso } from "./hoy";
-import { cuerpoLineaAlbaran, type LineaEnAlbaran } from "./lineasAlbaran";
+import { cuerpoLineaAlbaran, type DocumentoRecuperable, type LineaEnAlbaran } from "./lineasAlbaran";
 import type { CondicionPortes } from "./tipos";
 
 export type SituacionPedido = "Borrador" | "Confirmado" | "ServidoParcial" | "FacturadoParcial" | "Servido" | "Facturado" | "Cancelado";
@@ -48,6 +49,10 @@ export interface LineaPedido {
   reservado?: number | null;
   /** Se ha entregado, facturado o dado por servido algo. */
   conMovimiento?: boolean;
+  /** El presupuesto del que sale, si sale de alguno, y cuánto de lo que se pide estaba en él. */
+  presupuestoId?: string | null;
+  lineaPresupuestoId?: string | null;
+  cantidadPresupuesto?: number;
   kit?: KitDeLinea | null;
   referenciaCliente?: string | null;
   cargos?: CargoDeLinea[];
@@ -67,7 +72,8 @@ export interface PedidoVenta {
   fecha: string;
   fechaEntrega?: string | null;
   referencia?: string | null;
-  presupuestoOrigenId?: string | null;
+  /** De los que salen sus líneas. */
+  presupuestos?: { id: string; numero: string }[];
   facturaIds?: string[];
   comercialId?: string | null;
   comercialNombre?: string | null;
@@ -129,7 +135,12 @@ export interface ResumenPedido {
 export interface ListaPedidos { pedidos: ResumenPedido[]; hayMas: boolean }
 
 /** GET /pedidos-venta/nuevo: con qué se empieza un pedido de un cliente. */
-export interface ParaPedido { propuesta: PropuestaCabecera; abiertos: ResumenPedido[] }
+export interface ParaPedido {
+  propuesta: PropuestaCabecera;
+  abiertos: ResumenPedido[];
+  /** Sus presupuestos con algo por pedir o entregar. */
+  documentos?: DocumentoRecuperable[];
+}
 
 /** Falta algo por entregar y ya tendría que haber salido. */
 export const conRetraso = (p: Pick<ResumenPedido, "fechaEntrega" | "porServir">) => p.porServir > 0 && !!p.fechaEntrega && p.fechaEntrega < hoyIso();
@@ -171,11 +182,13 @@ export const formularioPedidoVacio = (): FormularioPedido => ({
 });
 
 /** Una línea del pedido guardado. Con algo ya entregado, sus cargos y abonos no se reparten de nuevo: se queda con los que tiene. */
-export const lineaDePedido = (l: LineaPedido, p: Pick<PedidoVenta, "conMovimiento" | "presupuestoOrigenId" | "cargos">): LineaEnAlbaran => ({
+export const lineaDePedido = (l: LineaPedido, p: Pick<PedidoVenta, "conMovimiento" | "presupuestos" | "cargos">): LineaEnAlbaran => ({
   clave: l.id, id: l.id, productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad: l.cantidad, precioUnitario: l.precioSinCargos ?? l.precioUnitario, descuento: l.porcentajeDescuento ?? 0,
   codigoIva: l.codigoIva, fijado: true, lote: "", esKit: !!l.kit, kit: l.kit, referenciaCliente: l.referenciaCliente, facturada: 0, suman: p.conMovimiento ? sumanAlPrecio(l.precioUnitario, l.precioSinCargos) : undefined,
   movida: !!l.conMovimiento, anulada: l.cantidadAnulada, minima: Math.max(l.cantidadServida, l.cantidadFacturada + (l.cantidadSinFactura ?? 0)),
-  conLosDeSiempre: !!p.presupuestoOrigenId && !l.cargos?.some((c) => p.cargos?.[(c.orden ?? 0) - 1]?.porDefecto),
+  origen: l.presupuestoId && l.lineaPresupuestoId
+    ? { tipo: "Presupuesto", id: l.presupuestoId, lineaId: l.lineaPresupuestoId, numero: p.presupuestos?.find((x) => x.id === l.presupuestoId)?.numero ?? "", tomaba: l.cantidadPresupuesto } : undefined,
+  conLosDeSiempre: !!l.presupuestoId && !l.cargos?.some((c) => p.cargos?.[(c.orden ?? 0) - 1]?.porDefecto),
 });
 
 export const formularioDePedido = (p: PedidoVenta): FormularioPedido => ({
@@ -185,19 +198,22 @@ export const formularioDePedido = (p: PedidoVenta): FormularioPedido => ({
 });
 
 function cuerpoLinea(l: LineaEnAlbaran, iva: (l: LineaEnAlbaran) => string) {
-  const { id, productoId, descripcion, cantidad, precioUnitario, porcentajeDescuento, codigoIva } = cuerpoLineaAlbaran(l, iva(l));
-  return { id, productoId, descripcion, cantidad, precioUnitario, porcentajeDescuento, codigoIva };
+  const { id, productoId, descripcion, cantidad, precioUnitario, porcentajeDescuento, codigoIva, presupuestoId, lineaPresupuestoId } = cuerpoLineaAlbaran(l, iva(l));
+  return { id, productoId, descripcion, cantidad, precioUnitario, porcentajeDescuento, codigoIva, presupuestoId, lineaPresupuestoId };
 }
-const comun = (f: FormularioPedido, iva: (l: LineaEnAlbaran) => string) => ({
-  fecha: o(f.fecha), fechaEntrega: o(f.fechaEntrega), referencia: o(f.referencia), almacenId: o(f.almacenId), direccionEnvio: o(f.direccionEnvio), portes: f.portes, centroCosteId: o(f.centroCosteId),
-  formaPagoId: o(f.formaPagoId), solicitadoPor: o(f.solicitadoPor), via: f.via || null, urgente: f.urgente, notasInternas: o(f.notasInternas), lineas: f.lineas.map((l) => cuerpoLinea(l, iva)),
-});
+const comun = (f: FormularioPedido, iva: (l: LineaEnAlbaran) => string) =>
+  ({ fecha: o(f.fecha), fechaEntrega: o(f.fechaEntrega), portes: f.portes, via: f.via || null, urgente: f.urgente, lineas: f.lineas.map((l) => cuerpoLinea(l, iva)) });
 /** El cuerpo de PUT /pedidos-venta/{id}: el pedido entero. */
-export const cuerpoPedido = (f: FormularioPedido, iva: (l: LineaEnAlbaran) => string) =>
-  ({ ...comun(f, iva), comercialId: o(f.comercialId), transportistaId: o(f.transportistaId), incoterm: o(f.incoterm), observaciones: o(f.observaciones) });
+export const cuerpoPedido = (f: FormularioPedido, iva: (l: LineaEnAlbaran) => string) => ({
+  ...comun(f, iva), referencia: o(f.referencia), almacenId: o(f.almacenId), direccionEnvio: o(f.direccionEnvio), centroCosteId: o(f.centroCosteId), formaPagoId: o(f.formaPagoId), solicitadoPor: o(f.solicitadoPor),
+  notasInternas: o(f.notasInternas), comercialId: o(f.comercialId), transportistaId: o(f.transportistaId), incoterm: o(f.incoterm), observaciones: o(f.observaciones),
+});
 /** El cuerpo de POST /pedidos-venta. Lo que se deja sin decir lo propone el servidor, pero aquí ya se ve lo propuesto: lo que está vacío es que no lleva. */
-export const cuerpoPedidoNuevo = (clienteId: string, f: FormularioPedido, iva: (l: LineaEnAlbaran) => string) =>
-  ({ clienteId, ...comun(f, iva), comercialId: f.comercialId || NINGUNO, transportistaId: f.transportistaId || NINGUNO, incoterm: f.incoterm, observaciones: f.observaciones.trim() });
+export const cuerpoPedidoNuevo = (clienteId: string, f: FormularioPedido, iva: (l: LineaEnAlbaran) => string) => ({
+  clienteId, ...comun(f, iva), comercialId: f.comercialId || NINGUNO, transportistaId: f.transportistaId || NINGUNO, almacenId: f.almacenId || NINGUNO, centroCosteId: f.centroCosteId || NINGUNO,
+  formaPagoId: f.formaPagoId || NINGUNO, incoterm: f.incoterm, referencia: f.referencia.trim(), direccionEnvio: f.direccionEnvio.trim(), solicitadoPor: f.solicitadoPor.trim(), notasInternas: f.notasInternas.trim(),
+  observaciones: f.observaciones.trim(),
+});
 
 /** Lo que impide guardar las líneas; null si están bien. */
 export function faltaEnPedido(lineas: LineaEnAlbaran[]): string | null {
@@ -212,12 +228,65 @@ export function faltaEnPedido(lineas: LineaEnAlbaran[]): string | null {
 
 // ---------------------------------------------------------------------------- Lo que se propone en un pedido nuevo
 
-type Propuesta = Pick<FormularioPedido, "comercialId" | "transportistaId" | "portes" | "incoterm" | "direccionEnvio" | "observaciones" | "fechaEntrega">;
-export const SIN_PROPUESTA_PEDIDO: Propuesta = { comercialId: "", transportistaId: "", portes: "NoAplica", incoterm: "", direccionEnvio: "", observaciones: "", fechaEntrega: "" };
-/** Lo habitual del cliente: quién le vende, quién se lo lleva, adónde y el próximo día en que pasa su ruta. */
-export const propuestaDePedido = ({ propuesta: p }: ParaPedido, direccionHabitual: string): Propuesta => ({
-  comercialId: p.comercialId ?? "", transportistaId: p.transportistaId ?? "", portes: p.portes, incoterm: p.incoterm ?? "", direccionEnvio: direccionHabitual, observaciones: p.observaciones ?? "", fechaEntrega: p.proximoReparto ?? "",
-});
+type Propuesta = Pick<FormularioPedido, "comercialId" | "transportistaId" | "portes" | "incoterm" | "direccionEnvio" | "observaciones" | "fechaEntrega" | "referencia" | "solicitadoPor" | "almacenId" | "centroCosteId" | "formaPagoId" | "notasInternas">;
+export const SIN_PROPUESTA_PEDIDO: Propuesta = {
+  comercialId: "", transportistaId: "", portes: "NoAplica", incoterm: "", direccionEnvio: "", observaciones: "", fechaEntrega: "", referencia: "", solicitadoPor: "", almacenId: "", centroCosteId: "", formaPagoId: "", notasInternas: "",
+};
+/** Lo que cabe en «Su número de pedido». */
+const LARGO_REFERENCIA = 60;
+/**
+ * Lo que dicen los presupuestos de los que sale —el primero que lo diga, como lo pone el servidor— o, si no sale de ninguno, lo habitual del cliente: quién le vende, quién se lo lleva y adónde.
+ * El día de entrega es siempre el próximo en que pasa su ruta.
+ */
+export function propuestaDePedido({ propuesta: p, documentos = [] }: ParaPedido, lineas: Pick<LineaEnAlbaran, "origen">[], direccionHabitual: string): Propuesta {
+  const fechaEntrega = p.proximoReparto ?? "";
+  const suyos = presupuestosDe(lineas, documentos);
+  if (suyos.length === 0) {
+    return { ...SIN_PROPUESTA_PEDIDO, comercialId: p.comercialId ?? "", transportistaId: p.transportistaId ?? "", portes: p.portes, incoterm: p.incoterm ?? "", direccionEnvio: direccionHabitual, observaciones: p.observaciones ?? "", fechaEntrega };
+  }
+  const primero = (que: (d: DocumentoRecuperable) => string | null | undefined) => suyos.map(que).find((v) => !!v) ?? "";
+  const referencias = [...new Set(suyos.map((d) => d.referencia).filter((r) => !!r))].join(", ");
+  return {
+    comercialId: primero((d) => d.comercialId), transportistaId: primero((d) => d.transportistaId), portes: suyos.map((d) => d.portes).find((v) => v !== "NoAplica") ?? "NoAplica", incoterm: primero((d) => d.incoterm),
+    direccionEnvio: primero((d) => d.direccionEnvio), observaciones: primero((d) => d.observaciones), referencia: referencias.length <= LARGO_REFERENCIA ? referencias : primero((d) => d.referencia),
+    solicitadoPor: primero((d) => d.atencionDe), almacenId: primero((d) => d.almacenId), centroCosteId: primero((d) => d.centroCosteId), formaPagoId: primero((d) => d.formaPagoId), notasInternas: primero((d) => d.notasInternas),
+    fechaEntrega,
+  };
+}
+const presupuestosDe = (lineas: Pick<LineaEnAlbaran, "origen">[], documentos: DocumentoRecuperable[]) =>
+  [...new Set(lineas.map((l) => l.origen?.id))].flatMap((id) => documentos.find((d) => d.id === id) ?? []);
+
+/** Los cargos y abonos aparte de los presupuestos que han entrado en el pedido, sin repetir los que ya están, y sin los de los que han salido de él si no los lleva otro de los que siguen. */
+export function conCargosDePresupuestos(lista: CargoEscrito[], entran: DocumentoRecuperable[], salen: DocumentoRecuperable[], siguen: DocumentoRecuperable[] = []): CargoEscrito[] {
+  const igual = (c: CargoEscrito) => JSON.stringify(cuerpoCargo(c));
+  const suyos = (documentos: DocumentoRecuperable[]) => documentos.flatMap((d) => (d.cargos ?? []).map((c) => igual(cargoEscrito(c))));
+  const deLosQueSiguen = new Set(suyos(siguen));
+  const fuera = new Set(suyos(salen).filter((c) => !deLosQueSiguen.has(c)));
+  const quedan = lista.filter((c) => !fuera.has(igual(c)));
+  const estan = new Set(quedan.map(igual));
+  const nuevos = entran.flatMap((d) => d.cargos ?? []).map(cargoEscrito).filter((c) => !estan.has(igual(c)) && !!estan.add(igual(c)));
+  return [...quedan, ...nuevos];
+}
+
+/**
+ * Al recuperar líneas de un presupuesto entran en el pedido sus cargos y abonos aparte, y al quitar la última, salen.
+ * @param documentos Los que se han podido recuperar. De los que no están no se sabe qué llevan.
+ * @param cerrados Con algo ya entregado, los del pedido no se cambian.
+ */
+export function useCargosDePresupuestos(cargos: ControlCargos, lineas: Pick<LineaEnAlbaran, "origen">[], documentos: DocumentoRecuperable[], cerrados = false) {
+  const { cambiar } = cargos;
+  const suyos = [...new Set(lineas.flatMap((l) => (l.origen?.tipo === "Presupuesto" ? [l.origen.id] : [])))].join();
+  const antes = useRef(suyos);
+  useEffect(() => {
+    if (suyos === antes.current) return;
+    const [tenia, tiene] = [antes.current.split(","), suyos.split(",")];
+    antes.current = suyos;
+    if (cerrados) return;
+    const siguen = documentos.filter((d) => tiene.includes(d.id));
+    const [entran, salen] = [siguen.filter((d) => !tenia.includes(d.id)), documentos.filter((d) => tenia.includes(d.id) && !tiene.includes(d.id))];
+    if (entran.length + salen.length > 0) cambiar((lista) => conCargosDePresupuestos(lista, entran, salen, siguen));
+  }, [suyos, documentos, cerrados, cambiar]);
+}
 export const conPropuestaDePedido = (f: FormularioPedido, antes: Propuesta, ahora: Propuesta) => conPropuesta<FormularioPedido, Propuesta>(f, antes, ahora);
 
 type LineaCopiable = Pick<LineaPedido, "id" | "productoId" | "descripcion" | "cantidad" | "precioUnitario" | "precioSinCargos" | "porcentajeDescuento" | "codigoIva" | "kit" | "referenciaCliente">;

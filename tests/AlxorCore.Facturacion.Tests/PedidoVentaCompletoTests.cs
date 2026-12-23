@@ -15,10 +15,10 @@ public class PedidoVentaCompletoTests
     private static readonly Guid Naranja = Guid.NewGuid();
     private static readonly Guid Limon = Guid.NewGuid();
 
-    private static PedidoVenta Pedido(bool confirmado = true)
+    private static PedidoVenta Pedido(bool confirmado = true, MedidasDeLinea? naranja = null, MedidasDeLinea? limon = null)
     {
-        var p = PedidoVenta.Crear(Guid.NewGuid(), Guid.NewGuid(), "Cliente SL", new DateOnly(2026, 3, 10), 1, null,
-            new (Guid?, string, decimal, decimal, decimal, string)[] { (Naranja, "Naranja", 10m, 2m, 0m, "IVA4"), (Limon, "Limón", 5m, 3m, 10m, "IVA4") }, Reloj).Valor;
+        var p = PedidoVenta.Crear(Guid.NewGuid(), Guid.NewGuid(), "Cliente SL", new DateOnly(2026, 3, 10), 1,
+            [new LineaDePedido(null, Naranja, "Naranja", 10m, 2m, 0m, "IVA4", new InstantaneaDeLinea(Medidas: naranja)), new LineaDePedido(null, Limon, "Limón", 5m, 3m, 10m, "IVA4", new InstantaneaDeLinea(Medidas: limon))], Reloj).Valor;
         if (confirmado)
         {
             p.Confirmar().EsCorrecto.Should().BeTrue();
@@ -148,8 +148,7 @@ public class PedidoVentaCompletoTests
     [Fact]
     public void Lo_que_pesa_y_abulta_es_lo_que_se_va_a_entregar()
     {
-        var p = Pedido();
-        p.EstablecerInstantaneas([new InstantaneaDeLinea(Medidas: new MedidasDeLinea(1.5m, 4m, 40m)), new InstantaneaDeLinea(Medidas: new MedidasDeLinea(null, 1m, null))]);
+        var p = Pedido(naranja: new MedidasDeLinea(1.5m, 4m, 40m), limon: new MedidasDeLinea(null, 1m, null));
         p.Carga.Should().Be(new CargaDeVenta(15m, 3m + 5m, 0.25m, 1), "10 naranjas son 3 bultos de 4, el último sin llenar, y el limón no dice lo que pesa");
         p.RegistrarEntrega([(p.Lineas[0].Id, 4m)]).EsCorrecto.Should().BeTrue();
         p.DarPorServido([p.Lineas[0].Id], null).EsCorrecto.Should().BeTrue();

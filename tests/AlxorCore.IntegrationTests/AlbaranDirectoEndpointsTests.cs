@@ -25,7 +25,7 @@ public sealed class AlbaranDirectoEndpointsTests : IClassFixture<FabricaApiPrueb
     private sealed record LineaDocumentoDto(Guid Id, string Descripcion, decimal Cantidad, decimal CantidadServida);
     private sealed record PedidoDto(Guid Id, string NumeroCompleto, string Estado, List<LineaDocumentoDto> Lineas);
     private sealed record PresupuestoDto(Guid Id, string NumeroCompleto, string Estado, List<LineaDocumentoDto> Lineas);
-    private sealed record PresupuestoResumenDto(Guid Id, string Estado, bool ConEntregas, bool EntregadoDelTodo);
+    private sealed record PresupuestoResumenDto(Guid Id, string Estado, string Situacion, bool FaltaAlgo);
     private sealed record FacturaDto(Guid Id, decimal BaseImponible);
     private sealed record HuecoDto(string? Lote, decimal Cantidad, decimal Apartado);
     private sealed record EnAlmacenDto(Guid AlmacenId, decimal Fisico, List<HuecoDto> Huecos);
@@ -178,10 +178,14 @@ public sealed class AlbaranDirectoEndpointsTests : IClassFixture<FabricaApiPrueb
         (await HayAsync(c, limon)).Should().Match<DisponibilidadDto>(d => d.FisicoTotal == 44m && d.ReservadoTotal == 4m);
         (await PedidoAsync(c, p2.Id)).Estado.Should().Be("Servido");
         (await RecuperableAsync()).SelectMany(r => r.Lineas).Select(l => l.PendienteServir).Should().BeEquivalentTo([3m, 4m, 3m]);
-        (await c.GetFromJsonAsync<List<PresupuestoResumenDto>>("/presupuestos"))!.Single().Should().Match<PresupuestoResumenDto>(p => p.ConEntregas && !p.EntregadoDelTodo && p.Estado == "Aceptado");
+        (await c.GetFromJsonAsync<List<PresupuestoResumenDto>>("/presupuestos"))!.Single().Should().Match<PresupuestoResumenDto>(p => p.Estado == "Aceptado" && p.Situacion == "EntregadoParcial" && p.FaltaAlgo);
 
-        // Lo entregado de un presupuesto no se puede además pedir ni facturar entero.
-        await ProblemaAsync(await c.PostAsJsonAsync("/pedidos-venta/desde-presupuesto", new { PresupuestoId = presupuesto.Id }), HttpStatusCode.Conflict, "presupuesto.no_borrador");
+        // Lo entregado de un presupuesto no se puede además pedir ni facturar entero: un pedido se lleva solo lo que falta, y una vez.
+        Task<HttpResponseMessage> PedirloAsync() => c.PostAsJsonAsync("/pedidos-venta/desde-presupuesto", new { PresupuestoId = presupuesto.Id });
+        var resto = await LeerAsync<PedidoDto>(await PedirloAsync());
+        resto.Lineas.Select(l => l.Cantidad).Should().Equal(3m);
+        await ProblemaAsync(await PedirloAsync(), HttpStatusCode.Conflict, "presupuesto.nada_pendiente");
+        await LeerAsync<PedidoDto>(await c.PostAsync($"/pedidos-venta/{resto.Id}/cancelar", null));
         await ProblemaAsync(await c.PostAsync($"/presupuestos/{presupuesto.Id}/aceptar", null), HttpStatusCode.Conflict, "presupuesto.no_borrador");
 
         await LeerAsync<AlbaranDto>(await c.PostAsJsonAsync($"/albaranes-venta/{a.Id}/anular", new { Motivo = "Error" }));

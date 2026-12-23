@@ -17,11 +17,11 @@ public class FacturacionPedidoVentaTests
 
     private static PedidoVenta Pedido()
     {
-        var p = PedidoVenta.Crear(Guid.NewGuid(), Guid.NewGuid(), "Cliente SL", Fecha, 1, null,
-            new (Guid?, string, decimal, decimal, decimal, string)[]
+        var p = PedidoVenta.Crear(Guid.NewGuid(), Guid.NewGuid(), "Cliente SL", Fecha, 1,
+            new LineaDePedido[]
             {
-                (Guid.NewGuid(), "Naranja", 10m, 2m, 0m, "IVA4"),
-                (Guid.NewGuid(), "Limón", 5m, 3m, 0m, "IVA4"),
+                new(null, Guid.NewGuid(), "Naranja", 10m, 2m, 0m, "IVA4"),
+                new(null, Guid.NewGuid(), "Limón", 5m, 3m, 0m, "IVA4"),
             }, Reloj).Valor;
         p.EstablecerCargos([new DatosCargo("Portes", 12m, "IVA21")]);
         p.Confirmar();
@@ -113,21 +113,22 @@ public class FacturacionPedidoVentaTests
     }
 
     [Fact]
-    public void Un_presupuesto_se_acepta_una_sola_vez_y_se_reabre_si_se_deshace_su_documento()
+    public void Un_presupuesto_se_factura_una_sola_vez_y_se_reabre_si_se_anula_su_factura()
     {
         var presupuesto = Presupuesto.Crear(Guid.NewGuid(), "P-1", Guid.NewGuid(), "Cliente SL", Fecha, Fecha.AddDays(30),
             [new NuevaLinea("Naranja", 10m, 2m, "IVA4", 4m)], Reloj).Valor;
-        var pedido = Guid.NewGuid();
+        var factura = Guid.NewGuid();
 
-        presupuesto.MarcarConvertidoEnPedido(pedido).EsCorrecto.Should().BeTrue();
+        presupuesto.MarcarAceptado(factura).EsCorrecto.Should().BeTrue();
         presupuesto.Estado.Should().Be(EstadoPresupuesto.Aceptado);
-        presupuesto.MarcarConvertidoEnPedido(Guid.NewGuid()).EsFallo.Should().BeTrue();
-        presupuesto.MarcarAceptado(Guid.NewGuid()).EsFallo.Should().BeTrue("ni se factura además de convertirlo en pedido");
+        presupuesto.MarcarAceptado(Guid.NewGuid()).EsFallo.Should().BeTrue();
+        presupuesto.PuedePedirse().Error.Mensaje.Should().Contain("ya está facturado", "ni se pide además de facturarlo");
+        presupuesto.RegistrarPedido([(presupuesto.Lineas[0].Id, 1m)]).Error.Codigo.Should().Be("presupuesto.no_entregable");
 
-        presupuesto.Reabrir(Guid.NewGuid()).Should().BeFalse("otro documento no lo reabre");
-        presupuesto.Reabrir(pedido).Should().BeTrue();
+        presupuesto.Reabrir(Guid.NewGuid()).Should().BeFalse("otra factura no lo reabre");
+        presupuesto.Reabrir(factura).Should().BeTrue();
         presupuesto.Estado.Should().Be(EstadoPresupuesto.Borrador);
-        presupuesto.PedidoVentaId.Should().BeNull();
+        presupuesto.FacturaId.Should().BeNull();
     }
 }
 
@@ -137,8 +138,8 @@ public class PrecioPedidoVentaTests
     [Fact]
     public void La_linea_conserva_cuatro_decimales()
     {
-        var p = PedidoVenta.Crear(Guid.NewGuid(), Guid.NewGuid(), "Cliente SL", new DateOnly(2026, 3, 10), 1, null,
-            new (Guid?, string, decimal, decimal, decimal, string)[] { (null, "Tornillo M4", 1000m, 0.1234m, 0m, "IVA21") }, new RelojFijo()).Valor;
+        var p = PedidoVenta.Crear(Guid.NewGuid(), Guid.NewGuid(), "Cliente SL", new DateOnly(2026, 3, 10), 1,
+            [new LineaDePedido(null, null, "Tornillo M4", 1000m, 0.1234m, 0m, "IVA21")], new RelojFijo()).Valor;
 
         p.Lineas.Single().PrecioUnitario.Should().Be(0.1234m); // antes 0,12
         p.Lineas.Single().Base.Should().Be(123.40m);

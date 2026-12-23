@@ -41,7 +41,13 @@ public enum ViaPedido
 /// <summary>Una línea de un pedido tal como ha de quedar.</summary>
 /// <param name="LineaId">La que ya tenía el pedido. Null = se añade.</param>
 /// <param name="Precio">Con los cargos y abonos que van dentro de él.</param>
-public sealed record LineaDePedido(Guid? LineaId, Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio, decimal Descuento, string CodigoIva, InstantaneaDeLinea? Instantanea = null);
+/// <param name="Presupuesto">De qué línea de qué presupuesto sale, si sale de alguna.</param>
+public sealed record LineaDePedido(Guid? LineaId, Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio, decimal Descuento, string CodigoIva, InstantaneaDeLinea? Instantanea = null,
+    LineaDePresupuesto? Presupuesto = null);
+
+/// <summary>Lo que un pedido toma de una línea de un presupuesto.</summary>
+/// <param name="Cantidad">Nunca más de lo que quedaba de ella: lo que se pide de más no sale del presupuesto.</param>
+public sealed record LineaDePresupuesto(Guid PresupuestoId, Guid LineaId, decimal Cantidad);
 
 /// <summary>Línea de un pedido de venta, con seguimiento de lo servido y lo facturado.</summary>
 public sealed class LineaPedidoVenta
@@ -93,6 +99,15 @@ public sealed class LineaPedidoVenta
 
     /// <summary>Por qué se dio por servida. Null si no se ha dicho o sigue abierta.</summary>
     public string? MotivoAnulada { get; private set; }
+
+    /// <summary>El presupuesto del que sale. Null si no sale de ninguno.</summary>
+    public Guid? PresupuestoId { get; private set; }
+
+    /// <summary>La línea de él. Null en los pedidos anteriores a que se guardara de los que no se ha podido saber.</summary>
+    public Guid? LineaPresupuestoId { get; private set; }
+
+    /// <summary>Lo que toma de lo que se ofreció en ella. Lo que se pide de más no cuenta.</summary>
+    public decimal CantidadPresupuesto { get; private set; }
 
     /// <summary>¿Se ha entregado, facturado o dado por servido algo de ella? Entonces solo cambia cuánto se pide.</summary>
     public bool ConMovimiento => CantidadServida > 0m || CantidadFacturada > 0m || CantidadSinFactura > 0m || CantidadAnulada > 0m;
@@ -147,8 +162,18 @@ public sealed class LineaPedidoVenta
     /// <summary>Lo que guarda de su artículo, sin los cargos de este pedido.</summary>
     internal InstantaneaDeLinea SinSusCargos() => new(Kit, ReferenciaCliente, Medidas, Cargos.Where(c => c.Heredado).ToList());
 
+    internal void DelPresupuesto(LineaDePresupuesto? origen) => (PresupuestoId, LineaPresupuestoId, CantidadPresupuesto) = (origen?.PresupuestoId, origen?.LineaId, origen?.Cantidad ?? 0m);
+
+    /// <summary>El pedido se ha cancelado: del presupuesto solo se queda con lo que ya había salido.</summary>
+    internal void SoltarPresupuesto() => CantidadPresupuesto = Math.Min(CantidadPresupuesto, Math.Max(CantidadServida, CantidadFacturada + CantidadSinFactura));
+
     internal void Cambiar(int orden, LineaDePedido datos)
     {
+        if (datos.Presupuesto is not null || LineaPresupuestoId is not null)
+        {
+            DelPresupuesto(datos.Presupuesto);
+        }
+
         Orden = orden;
         ProductoId = datos.ProductoId;
         Descripcion = datos.Descripcion.Trim();
@@ -240,7 +265,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     }
 
     private PedidoVenta(Guid id, Guid empresaId, Guid clienteId, string clienteNombre, DateOnly fecha,
-        int ejercicio, int numero, string? serie, Guid? presupuestoOrigenId, DateTimeOffset ahora)
+        int ejercicio, int numero, string? serie, DateTimeOffset ahora)
         : base(id, empresaId)
     {
         ClienteId = clienteId;
@@ -249,7 +274,6 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         Ejercicio = ejercicio;
         Numero = numero;
         Serie = string.IsNullOrWhiteSpace(serie) ? null : serie.Trim().ToUpperInvariant();
-        PresupuestoOrigenId = presupuestoOrigenId;
         Estado = EstadoPedidoVenta.Borrador;
         CreadoEn = ahora;
     }
@@ -276,8 +300,6 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
     public static string NumeroDe(string? serie, int ejercicio, int numero) =>
         serie is { Length: > 0 } ? $"{serie}{ejercicio}/{numero:D5}" : numero.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-    public Guid? PresupuestoOrigenId { get; private set; }
 
     public EstadoPedidoVenta Estado { get; private set; }
 
@@ -481,6 +503,23 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
     public IReadOnlyList<LineaPedidoVenta> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
+    /// <summary>Los presupuestos de los que salen sus líneas, en el orden en que aparecen.</summary>
+    public IReadOnlyList<Guid> PresupuestoIds => Lineas.Select(l => l.PresupuestoId).OfType<Guid>().Distinct().ToList();
+
+    /// <summary>Lo que toma de cada línea de sus presupuestos.</summary>
+    public IReadOnlyList<LineaDePresupuesto> Tomado() =>
+        _lineas.Where(l => l is { PresupuestoId: not null, LineaPresupuestoId: not null, CantidadPresupuesto: > 0m }).GroupBy(l => (l.PresupuestoId, l.LineaPresupuestoId))
+            .Select(g => new LineaDePresupuesto(g.Key.PresupuestoId!.Value, g.Key.LineaPresupuestoId!.Value, g.Sum(l => l.CantidadPresupuesto))).ToList();
+
+    /// <summary>De un pedido cancelado, lo que ya no sale vuelve a su presupuesto.</summary>
+    private void SoltarPresupuestos()
+    {
+        if (Estado is EstadoPedidoVenta.Cancelado)
+        {
+            _lineas.ForEach(l => l.SoltarPresupuesto());
+        }
+    }
+
     /// <summary>Lo que cada factura del pedido facturó de cada línea (un pedido puede facturarse en varias veces).</summary>
     public IReadOnlyList<FacturacionPedidoVenta> Facturaciones => _facturaciones;
 
@@ -489,6 +528,8 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     /// facturan una vez; los porcentuales van en cada factura sobre lo que factura. Null si aún no se han facturado.
     /// </summary>
     public Guid? FacturaCargosId { get; private set; }
+
+    public bool CargosFijosCobrados => FacturaCargosId is not null;
 
     /// <summary>Facturas emitidas desde el pedido (sin repetir), en orden.</summary>
     public IReadOnlyList<Guid> FacturaIds => _facturaciones.OrderBy(f => f.Orden).Select(f => f.FacturaId).Distinct().ToList();
@@ -537,10 +578,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         return Resultado.Ok();
     }
 
-    public static Resultado<PedidoVenta> Crear(Guid empresaId, Guid clienteId, string? clienteNombre, DateOnly fecha,
-        int numero, Guid? presupuestoOrigenId,
-        IReadOnlyList<(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio, decimal Descuento, string CodigoIva)> lineas,
-        IReloj reloj, string? serie = null)
+    public static Resultado<PedidoVenta> Crear(Guid empresaId, Guid clienteId, string? clienteNombre, DateOnly fecha, int numero, IReadOnlyList<LineaDePedido> lineas, IReloj reloj, string? serie = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(lineas);
@@ -562,14 +600,22 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
             }
         }
 
-        var pedido = new PedidoVenta(Guid.NewGuid(), empresaId, clienteId, clienteNombre.Trim(), fecha, fecha.Year, numero, serie, presupuestoOrigenId, reloj.AhoraUtc);
+        var pedido = new PedidoVenta(Guid.NewGuid(), empresaId, clienteId, clienteNombre.Trim(), fecha, fecha.Year, numero, serie, reloj.AhoraUtc);
         foreach (var l in lineas)
         {
-            pedido._lineas.Add(new LineaPedidoVenta(Guid.NewGuid(), pedido._lineas.Count + 1, l.ProductoId, l.Descripcion.Trim(), l.Cantidad,
-                Redondeo.PrecioLinea(l.Precio), l.Descuento, string.IsNullOrWhiteSpace(l.CodigoIva) ? "IVA21" : l.CodigoIva.Trim()));
+            pedido.Anadir(l, pedido._lineas.Count + 1);
         }
 
         return Resultado.Ok(pedido);
+    }
+
+    private void Anadir(LineaDePedido l, int orden)
+    {
+        var nueva = new LineaPedidoVenta(Guid.NewGuid(), orden, l.ProductoId, l.Descripcion.Trim(), l.Cantidad, Redondeo.PrecioLinea(l.Precio), l.Descuento,
+            string.IsNullOrWhiteSpace(l.CodigoIva) ? "IVA21" : l.CodigoIva.Trim());
+        nueva.Fijar(l.Instantanea ?? new InstantaneaDeLinea());
+        nueva.DelPresupuesto(l.Presupuesto);
+        _lineas.Add(nueva);
     }
 
     private static Error? NoValida(string? descripcion, decimal cantidad, decimal precio) =>
@@ -666,9 +712,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
             }
             else
             {
-                var nueva = new LineaPedidoVenta(Guid.NewGuid(), i + 1, l.ProductoId, l.Descripcion.Trim(), l.Cantidad, Redondeo.PrecioLinea(l.Precio), l.Descuento, l.CodigoIva.Trim());
-                nueva.Fijar(l.Instantanea ?? new InstantaneaDeLinea());
-                _lineas.Add(nueva);
+                Anadir(l, i + 1);
             }
         }
 
@@ -750,16 +794,6 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         return Resultado.Ok();
     }
 
-    /// <summary>Fija lo que cada línea guarda de su artículo, en su orden.</summary>
-    public void EstablecerInstantaneas(IReadOnlyList<InstantaneaDeLinea> instantaneas)
-    {
-        ArgumentNullException.ThrowIfNull(instantaneas);
-        foreach (var (linea, instantanea) in Lineas.Zip(instantaneas))
-        {
-            linea.Fijar(instantanea);
-        }
-    }
-
     public Resultado Confirmar()
     {
         if (Estado is not EstadoPedidoVenta.Borrador)
@@ -829,6 +863,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
         if (Estado is EstadoPedidoVenta.Cancelado)
         {
+            SoltarPresupuestos();
             return [];
         }
 
@@ -1010,7 +1045,11 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
             FacturaId = _facturaciones.Count > 0 ? _facturaciones.MaxBy(f => f.Orden)!.FacturaId : null;
         }
 
-        if (Estado is not EstadoPedidoVenta.Cancelado)
+        if (Estado is EstadoPedidoVenta.Cancelado)
+        {
+            SoltarPresupuestos();
+        }
+        else
         {
             RecalcularEstado();
         }
@@ -1036,7 +1075,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
     /// <summary>
     /// Cancela el pedido. Si ya tiene facturas, cancela lo que queda pendiente (lo facturado sigue
-    /// facturado). Un pedido facturado del todo no se cancela.
+    /// facturado). Un pedido facturado del todo no se cancela. Lo que no ha salido deja de tomarse de su presupuesto.
     /// </summary>
     public Resultado Cancelar()
     {
@@ -1046,6 +1085,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         }
 
         Estado = EstadoPedidoVenta.Cancelado;
+        SoltarPresupuestos();
         return Resultado.Ok();
     }
 }

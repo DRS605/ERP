@@ -35,6 +35,7 @@ public sealed class AnularFactura
     private readonly ContabilidadAlbaranes _contabilidadAlbaranes;
     private readonly DespacharSalida _despachar;
     private readonly IRepositorioPresupuestos _presupuestos;
+    private readonly PresupuestosEnPedidos _enPresupuestos;
     private readonly IReservasStock _reservas;
     private readonly IProyectosFacturacion _proyectos;
     private readonly IConsultaCartasPorte _cartas;
@@ -52,6 +53,7 @@ public sealed class AnularFactura
         ContabilidadAlbaranes contabilidadAlbaranes,
         DespacharSalida despachar,
         IRepositorioPresupuestos presupuestos,
+        PresupuestosEnPedidos enPresupuestos,
         IReservasStock reservas,
         IProyectosFacturacion proyectos,
         IConsultaCartasPorte cartas,
@@ -68,6 +70,7 @@ public sealed class AnularFactura
         _contabilidadAlbaranes = contabilidadAlbaranes;
         _despachar = despachar;
         _presupuestos = presupuestos;
+        _enPresupuestos = enPresupuestos;
         _reservas = reservas;
         _proyectos = proyectos;
         _cartas = cartas;
@@ -132,6 +135,7 @@ public sealed class AnularFactura
         // Origen: el pedido vuelve a tener pendiente lo que esta factura facturó, y el presupuesto aceptado
         // con ella vuelve a estar pendiente. Se guarda junto con la anulación (misma unidad de trabajo).
         var pedidos = await _pedidos.ListarPorFacturaAsync(factura.Id, ct).ConfigureAwait(false);
+        var cancelados = PresupuestosEnPedidos.DeCancelados(pedidos);
         var recontabilizados = new List<Guid>();
         foreach (var albaran in await _albaranes.ListarPorFacturaAsync(empresaId, factura.Id, ct).ConfigureAwait(false))
         {
@@ -165,6 +169,7 @@ public sealed class AnularFactura
             presupuesto.LiberarCargosFijos(factura.Id);
         }
 
+        await _enPresupuestos.DevolverAsync(empresaId, cancelados, ct).ConfigureAwait(false);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
 
         if (recontabilizados.Count > 0)

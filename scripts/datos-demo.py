@@ -1074,6 +1074,20 @@ def main():
     salido = llamar("POST", "/pedidos-venta/desde-presupuesto", {"presupuestoId": aceptado["id"], "fechaEntrega": (HOY + timedelta(days=4)).isoformat(), "referencia": "PC-2310", "confirmar": True})
     paso(f"5 presupuestos más: el {segunda['numeroCompleto']}, uno que caduca pasado mañana, uno caducado, uno rechazado y el {aceptado['numeroCompleto']}, del que ha salido el pedido {salido['numeroCompleto']}")
 
+    # Lo que se acepta por partes: uno con la mitad en un pedido, que espera el resto, y otro del que el cliente ya no quiere lo que falta.
+    def pedir(cliente, oferta, cuanto, **cabecera):
+        return llamar("POST", "/pedidos-venta", {"clienteId": clientes[cliente], "confirmar": True, "omitirCargosDefecto": True, **cabecera,
+                                                  "lineas": [{"presupuestoId": oferta["id"], "lineaPresupuestoId": l["id"], "cantidad": cuanto[l["productoId"]]} for l in oferta["lineas"] if l["productoId"] in cuanto]})
+
+    curso = ofrecer(4, 7, 30, [(productos["LIBRO"], 24), (productos["CURSO"], 3)], referencia="Aula municipal", atencionDe="Biblioteca")
+    llamar("POST", f"/presupuestos/{curso['id']}/enviado")
+    mitad = pedir(4, curso, {productos["LIBRO"]: 10}, referencia="Aula municipal, 1.ª entrega")
+    oficina = ofrecer(2, 8, 30, [(papel, 40), (productos["LIBRO"], 6)], referencia="Oficina técnica")
+    llamar("POST", f"/presupuestos/{oficina['id']}/enviado")
+    pedir(2, oficina, {papel: 25}, referencia="Oficina técnica")
+    llamar("POST", f"/presupuestos/{oficina['id']}/cerrar", {"motivo": "El resto lo compran el año que viene"})
+    paso(f"2 presupuestos aceptados en parte: del {curso['numeroCompleto']} falta casi todo (pedido {mitad['numeroCompleto']}) y del {oficina['numeroCompleto']} no se espera nada más")
+
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima
     #    (y no la emita al vuelo el proceso automático en segundo plano).

@@ -56,7 +56,7 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
             return null;
         }
 
-        var pedidos = await Pedidos(empresaId).Where(p => p.PresupuestoOrigenId == id).Select(p => p.Id).ToListAsync(ct).ConfigureAwait(false);
+        var pedidos = await Pedidos(empresaId).Where(p => p.Lineas.Any(l => l.PresupuestoId == id)).Select(p => p.Id).ToListAsync(ct).ConfigureAwait(false);
         return await DePedidosAsync(empresaId, pedidos, presupuesto, ct).ConfigureAwait(false);
     }
 
@@ -76,7 +76,7 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
 
         // Un albarán con lo de varios pedidos puede ir en varias facturas: solo valen las que llevan algo de estos.
         var facturas = albaranes.SelectMany(a => FacturasDe(a, Suya)).Concat(pedidos.SelectMany(p => p.FacturaIds)).Concat(presupuesto?.FacturaId is { } directa ? [directa] : []).Distinct().ToList();
-        var origenes = pedidos.Select(p => p.PresupuestoOrigenId).OfType<Guid>().Where(o => o != delPresupuesto).Distinct().ToList();
+        var origenes = pedidos.SelectMany(p => p.PresupuestoIds).Where(o => o != delPresupuesto).Distinct().ToList();
         return new Historia(
             [.. presupuesto is null ? [] : new[] { presupuesto }, .. origenes.Count == 0 ? [] : await Presupuestos(empresaId).Where(p => origenes.Contains(p.Id)).ToListAsync(ct).ConfigureAwait(false)],
             pedidos, albaranes,
@@ -151,7 +151,7 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
     {
         var pedidos = pedidoIds.Count == 0 && facturaIds.Count == 0 ? []
             : await Pedidos(empresaId).Where(p => pedidoIds.Contains(p.Id) || p.Facturaciones.Any(f => facturaIds.Contains(f.FacturaId))).ToListAsync(ct).ConfigureAwait(false);
-        var ids = pedidos.Select(p => p.PresupuestoOrigenId).OfType<Guid>().Concat(presupuestoIds).Distinct().ToList();
+        var ids = pedidos.SelectMany(p => p.PresupuestoIds).Concat(presupuestoIds).Distinct().ToList();
         var presupuestos = ids.Count == 0 && facturaIds.Count == 0 ? []
             : await Presupuestos(empresaId).Where(p => ids.Contains(p.Id) || (p.FacturaId != null && facturaIds.Contains(p.FacturaId.Value))).ToListAsync(ct).ConfigureAwait(false);
         return (presupuestos, pedidos);
@@ -208,7 +208,11 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
             }
         }
 
-        h.Pedidos.ForEach(p => Enlazar(p.PresupuestoOrigenId, p.Id));
+        foreach (var (p, presupuesto) in h.Pedidos.SelectMany(p => p.PresupuestoIds.Select(o => (p, o))))
+        {
+            Enlazar(presupuesto, p.Id);
+        }
+
         h.Presupuestos.ForEach(p => Enlazar(p.Id, p.FacturaId));
         foreach (var f in facturas.Values)
         {

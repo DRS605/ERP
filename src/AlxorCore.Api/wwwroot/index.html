@@ -1898,7 +1898,7 @@
       alert(r.emitidas?`Se ${r.emitidas===1?"ha emitido 1 factura":"han emitido "+r.emitidas+" facturas"} automáticamente.`:"No había facturas periódicas vencidas."); vRecurrentes(); }catch(e){ alert(e.message);} }
     /* ---------- Presupuestos ---------- */
     const SITUACION_PRESUPUESTO={Borrador:["Borrador","part"],Enviado:["Enviado","part"],Caducado:["Caducado","wait"],Rechazado:["Rechazado","neg"],Sustituido:["Sustituido","wait"],
-      EnPedido:["En pedido","ok"],Facturado:["Facturado","ok"],EntregadoParcial:["Entregado en parte","wait"],Entregado:["Entregado","ok"]};
+      PedidoParcial:["Pedido en parte","wait"],EnPedido:["En pedido","ok"],Facturado:["Facturado","ok"],EntregadoParcial:["Entregado en parte","wait"],Entregado:["Entregado","ok"]};
     async function vPresupuestos() {
       view('<div class="muted">Cargando…</div>');
       const ps=await api("/presupuestos");

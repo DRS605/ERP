@@ -24,7 +24,6 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
         builder.Property(p => p.Ejercicio).HasColumnName("ejercicio").IsRequired();
         builder.Property(p => p.Numero).HasColumnName("numero").IsRequired();
         builder.Property(p => p.Serie).HasColumnName("serie").HasMaxLength(10);
-        builder.Property(p => p.PresupuestoOrigenId).HasColumnName("presupuesto_origen_id");
         builder.Property(p => p.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(p => p.FacturaId).HasColumnName("factura_id");
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
@@ -66,6 +65,10 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
             linea.Property(l => l.CantidadSinFactura).HasColumnName("cantidad_sin_factura").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
             linea.Property(l => l.CantidadAnulada).HasColumnName("cantidad_anulada").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
             linea.Property(l => l.MotivoAnulada).HasColumnName("motivo_anulada").HasMaxLength(PedidoVenta.LongitudMaximaMotivo);
+            linea.Property(l => l.PresupuestoId).HasColumnName("presupuesto_id");
+            linea.Property(l => l.LineaPresupuestoId).HasColumnName("linea_presupuesto_id");
+            linea.Property(l => l.CantidadPresupuesto).HasColumnName("cantidad_presupuesto").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
+            linea.HasIndex(l => l.PresupuestoId).HasDatabaseName("ix_linea_pedido_venta_presupuesto").HasFilter("presupuesto_id IS NOT NULL");
             linea.Property(l => l.Kit).HasColumnName("kit").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<KitDeLinea>());
             linea.Property(l => l.ReferenciaCliente).HasColumnName("referencia_cliente").HasMaxLength(InstantaneaDeLinea.LongitudMaximaReferenciaCliente);
             linea.MedidasYCargos();
@@ -88,6 +91,7 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
             f.HasIndex(x => x.FacturaId).HasDatabaseName("ix_facturacion_pedido_venta_factura");
         });
         builder.Property(p => p.FacturaCargosId).HasColumnName("factura_cargos_id");
+        builder.Ignore(p => p.PresupuestoIds);
         builder.Ignore(p => p.FacturaIds);
         builder.Ignore(p => p.CargosAparte);
         builder.Ignore(p => p.HayEntregas);
@@ -291,7 +295,15 @@ internal sealed class RepositorioPedidosVenta : IRepositorioPedidosVenta, IConsu
     public async Task<PedidoVentaDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default)
     {
         var p = await _contexto.PedidosVenta.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct).ConfigureAwait(false);
-        return p is null ? null : PedidoVentaDto.Desde(p);
+        if (p is null)
+        {
+            return null;
+        }
+
+        var suyos = p.PresupuestoIds;
+        var presupuestos = suyos.Count == 0 ? [] : await _contexto.Presupuestos.AsNoTracking().Where(x => suyos.Contains(x.Id)).OrderBy(x => x.Fecha).ThenBy(x => x.NumeroCompleto)
+            .Select(x => new DocumentoVinculado(x.Id, x.NumeroCompleto, x.Estado.ToString(), null)).ToListAsync(ct).ConfigureAwait(false);
+        return PedidoVentaDto.Desde(p) with { Presupuestos = presupuestos };
     }
 
     public Task<PedidoVentaDto?> ObtenerAsync(Guid id, CancellationToken ct = default) => ObtenerDtoAsync(id, ct);

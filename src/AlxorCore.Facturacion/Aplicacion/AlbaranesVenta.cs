@@ -497,6 +497,7 @@ public sealed class GestionAlbaranesVenta
     private readonly DespacharSalida _despachar;
     private readonly ContabilidadAlbaranes _contabilidad;
     private readonly IRepositorioPresupuestos _presupuestos;
+    private readonly PresupuestosEnPedidos _enPresupuestos;
     private readonly PreparacionAlbaranes _preparacion;
     private readonly CabecerasDeVenta _cabeceras;
     private readonly IConsultaClientes _clientes;
@@ -508,7 +509,8 @@ public sealed class GestionAlbaranesVenta
     private readonly ObtenerAlbaranVenta _obtener;
     private readonly IReloj _reloj;
 
-    public GestionAlbaranesVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, PreparacionAlbaranes preparacion, CabecerasDeVenta cabeceras,
+    public GestionAlbaranesVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, PresupuestosEnPedidos enPresupuestos,
+        PreparacionAlbaranes preparacion, CabecerasDeVenta cabeceras,
         IUnidadDeTrabajoFacturacion unidad, DespacharSalida despachar, ContabilidadAlbaranes contabilidad, IConsultaClientes clientes, ImputacionCentros centros, IConsultaCartasPorte cartas,
         IConsultaAlmacenes almacenes, PlasticoEnVentas plastico, IStockVentas stock, ObtenerAlbaranVenta obtener, IReloj reloj)
     {
@@ -518,6 +520,7 @@ public sealed class GestionAlbaranesVenta
         _despachar = despachar;
         _contabilidad = contabilidad;
         _presupuestos = presupuestos;
+        _enPresupuestos = enPresupuestos;
         _preparacion = preparacion;
         _cabeceras = cabeceras;
         _clientes = clientes;
@@ -613,6 +616,7 @@ public sealed class GestionAlbaranesVenta
             return No(lote);
         }
 
+        var cancelados = PresupuestosEnPedidos.DeCancelados(preparadas.Valor.Pedidos);
         var entrega = PreparacionAlbaranes.Entregar(albaran.Lineas, preparadas.Valor);
         if (entrega.EsFallo)
         {
@@ -774,6 +778,7 @@ public sealed class GestionAlbaranesVenta
         }
 
         var pedidos = await _pedidos.ListarPorIdsAsync(empresaId, albaran.PedidoIds, ct).ConfigureAwait(false);
+        var cancelados = PresupuestosEnPedidos.DeCancelados(pedidos);
         if (estabaCerrado)
         {
             PedidosDeAlbaran.Reabrir(albaran, pedidos);
@@ -782,6 +787,7 @@ public sealed class GestionAlbaranesVenta
         var vuelvenAServir = new EntregaDePedidos([], pedidos.Select(p => (p, (IReadOnlyList<LineaAReservar>)p.DeshacerEntrega(albaran.Lineas.Where(l => l.PedidoId == p.Id && l.LineaPedidoId is not null)
             .Select(l => (l.LineaPedidoId!.Value, l.Cantidad)).ToList()).SelectMany(x => x.Linea.Mercancia(x.Cantidad)).Select(m => new LineaAReservar(m.ProductoId, m.Cantidad)).ToList()))
             .Where(p => p.Item2.Count > 0).ToList());
+        await _enPresupuestos.DevolverAsync(empresaId, cancelados, ct).ConfigureAwait(false);
         var guardado = await GuardarAsync(albaran, recontabilizar: true, null, null, ct).ConfigureAwait(false);
 
         var vuelve = PreparacionAlbaranes.Mercancia(albaran);

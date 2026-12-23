@@ -7,13 +7,14 @@ import { cuerpoLineaAlbaran, type LineaEnAlbaran } from "./lineasAlbaran";
 import type { CargaDeVenta } from "./pedidosVenta";
 import type { CondicionPortes } from "./tipos";
 
-export type SituacionPresupuesto = "Borrador" | "Enviado" | "Caducado" | "Rechazado" | "Sustituido" | "EnPedido" | "Facturado" | "EntregadoParcial" | "Entregado";
+export type SituacionPresupuesto = "Borrador" | "Enviado" | "Caducado" | "Rechazado" | "Sustituido" | "PedidoParcial" | "EnPedido" | "Facturado" | "EntregadoParcial" | "Entregado";
 export const SITUACIONES_PRESUPUESTO: Record<SituacionPresupuesto, { nombre: string; clase: string }> = {
   Borrador: { nombre: "Borrador", clase: "" },
   Enviado: { nombre: "Enviado", clase: "info" },
   Caducado: { nombre: "Caducado", clase: "warn" },
   Rechazado: { nombre: "Rechazado", clase: "err" },
   Sustituido: { nombre: "Sustituido", clase: "" },
+  PedidoParcial: { nombre: "Pedido en parte", clase: "warn" },
   EnPedido: { nombre: "En pedido", clase: "ok" },
   Facturado: { nombre: "Facturado", clase: "ok" },
   EntregadoParcial: { nombre: "Entregado en parte", clase: "warn" },
@@ -26,8 +27,15 @@ export interface LineaPresupuesto {
   productoId?: string | null;
   descripcion: string;
   cantidad: number;
-  /** Lo que ya se ha entregado con albaranes. */
+  /** Lo que ya se ha entregado con albaranes hechos del propio presupuesto. */
   cantidadServida?: number;
+  /** Lo que está en pedidos. */
+  cantidadPedida?: number;
+  /** Lo que el cliente ya no quiere, y por qué. */
+  cantidadCerrada?: number;
+  motivoCerrada?: string | null;
+  /** Lo que aún se puede pedir o entregar. */
+  pendiente?: number;
   precioUnitario: number;
   /** El que se le puso, sin los cargos y abonos que entran en él. */
   precioSinCargos?: number;
@@ -85,7 +93,8 @@ export interface Presupuesto {
   motivoRechazo?: string | null;
   total: number;
   facturaId: string | null;
-  pedidoVentaId?: string | null;
+  /** Queda algo que se puede pedir o entregar. */
+  conPendiente?: boolean;
   lineas: LineaPresupuesto[];
   cargos?: CargoVenta[];
   totales?: TotalesVenta | null;
@@ -114,7 +123,7 @@ export interface ResumenPresupuesto {
   total: number;
   enviadoEn: string | null;
   motivoRechazo: string | null;
-  /** «Pedido PV2026/000004» */
+  /** «Pedidos PV2026/000004, PV2026/000007» */
   acaboEn: string | null;
 }
 export interface ListaPresupuestos { presupuestos: ResumenPresupuesto[]; hayMas: boolean }
@@ -122,9 +131,9 @@ export interface ListaPresupuestos { presupuestos: ResumenPresupuesto[]; hayMas:
 /** GET /presupuestos/nuevo: con qué se empieza un presupuesto de un cliente. */
 export interface ParaPresupuesto { propuesta: PropuestaCabecera; diasValidez: number; abiertos: ResumenPresupuesto[] }
 
-/** Lo que falta por entregar, si se ha empezado a entregar con albaranes. */
-export const entregas = (p: Pick<Presupuesto, "lineas">) => ({
-  empezado: p.lineas.some((l) => (l.cantidadServida ?? 0) > 0), falta: p.lineas.some((l) => (l.cantidadServida ?? 0) < l.cantidad),
+/** Qué se ha hecho ya con lo que se ofreció: si hay algo en pedidos, entregado sin pedido o dado por cerrado. */
+export const avanceDe = ({ lineas }: Pick<Presupuesto, "lineas">) => ({
+  pedido: lineas.some((l) => (l.cantidadPedida ?? 0) > 0), entregado: lineas.some((l) => (l.cantidadServida ?? 0) > 0), cerrado: lineas.some((l) => (l.cantidadCerrada ?? 0) > 0),
 });
 
 /** Los días que van de una fecha a otra; null si falta alguna. */
@@ -146,7 +155,7 @@ export function caducaPronto(p: Pick<ResumenPresupuesto, "situacion" | "validez"
 export interface FiltrosPresupuestos { texto: string; situacion: string; desde: string; hasta: string; caducaHasta: string }
 export const FILTRO_SITUACIONES = [
   { valor: "Abiertos", nombre: "Sin contestar" }, { valor: "Borradores", nombre: "Borradores" }, { valor: "Enviados", nombre: "Enviados" }, { valor: "Caducados", nombre: "Caducados" },
-  { valor: "Aceptados", nombre: "Aceptados" }, { valor: "Rechazados", nombre: "Rechazados" }, { valor: "Sustituidos", nombre: "Versiones anteriores" },
+  { valor: "Aceptados", nombre: "Aceptados" }, { valor: "AceptadosEnParte", nombre: "Aceptados en parte" }, { valor: "Rechazados", nombre: "Rechazados" }, { valor: "Sustituidos", nombre: "Versiones anteriores" },
 ];
 export const filtrosDeConsulta = (q: URLSearchParams): FiltrosPresupuestos => {
   const situacion = q.get("situacion") ?? "";

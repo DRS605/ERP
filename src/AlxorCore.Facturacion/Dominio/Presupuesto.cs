@@ -11,7 +11,7 @@ public enum EstadoPresupuesto
     /// <summary>Se está preparando: aún no lo tiene el cliente y se puede cambiar entero.</summary>
     Borrador = 1,
 
-    /// <summary>Aceptado: se ha convertido en una factura o en un pedido de venta (solo una vez), o se ha empezado a entregar con albaranes.</summary>
+    /// <summary>Aceptado: se ha facturado entero, o se ha empezado a pasar a pedidos o a entregar con albaranes.</summary>
     Aceptado = 2,
 
     /// <summary>Rechazado por el cliente.</summary>
@@ -70,6 +70,36 @@ public sealed record CabeceraPresupuesto
 
     /// <summary>Solo se leen dentro.</summary>
     public string? NotasInternas { get; init; }
+
+    /// <summary>La de un documento que sale de varios presupuestos: de cada cosa, lo del primero que la diga. Las referencias del cliente van todas, si caben.</summary>
+    internal static CabeceraPresupuesto Juntar(IReadOnlyList<CabeceraPresupuesto> suyas)
+    {
+        var referencias = suyas.Select(c => c.Referencia).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var (comercial, almacen, transportista, formaPago) = (suyas.FirstOrDefault(c => c.ComercialId is not null), suyas.FirstOrDefault(c => c.AlmacenId is not null),
+            suyas.FirstOrDefault(c => c.TransportistaId is not null), suyas.FirstOrDefault(c => c.FormaPagoId is not null));
+        return new CabeceraPresupuesto
+        {
+            Referencia = string.Join(", ", referencias) is { Length: > 0 and <= PedidoVenta.LongitudMaximaReferencia } todas ? todas : referencias.FirstOrDefault(),
+            AtencionDe = Primero(c => c.AtencionDe),
+            PlazoEntrega = Primero(c => c.PlazoEntrega),
+            ComercialId = comercial?.ComercialId,
+            ComercialNombre = comercial?.ComercialNombre,
+            AlmacenId = almacen?.AlmacenId,
+            AlmacenNombre = almacen?.AlmacenNombre,
+            DireccionEnvio = Primero(c => c.DireccionEnvio),
+            Incoterm = Primero(c => c.Incoterm),
+            TransportistaId = transportista?.TransportistaId,
+            TransportistaNombre = transportista?.TransportistaNombre,
+            Portes = suyas.Select(c => c.Portes).FirstOrDefault(p => p != PortesFactura.NoAplica, PortesFactura.NoAplica),
+            CentroCosteId = suyas.Select(c => c.CentroCosteId).FirstOrDefault(c => c is not null),
+            FormaPagoId = formaPago?.FormaPagoId,
+            FormaPagoNombre = formaPago?.FormaPagoNombre,
+            Observaciones = Primero(c => c.Observaciones),
+            NotasInternas = Primero(c => c.NotasInternas),
+        };
+
+        string? Primero(Func<CabeceraPresupuesto, string?> que) => suyas.Select(que).FirstOrDefault(t => t is not null);
+    }
 
     /// <summary>Sin espacios sobrantes, sin pasarse de lo que cabe y sin nombres de lo que no se ha elegido.</summary>
     internal CabeceraPresupuesto Limpia()
@@ -179,15 +209,34 @@ public sealed class LineaPresupuesto : EntidadBase<Guid>
     /// <summary>Lo que ya se ha entregado con albaranes hechos directamente del presupuesto.</summary>
     public decimal CantidadServida { get; private set; }
 
-    public decimal PendienteServir => Math.Max(0m, Cantidad - CantidadServida);
+    /// <summary>Lo que está en pedidos: se entrega y se factura desde ellos.</summary>
+    public decimal CantidadPedida { get; private set; }
 
-    internal void Servir(decimal cantidad) => CantidadServida = Math.Max(0m, Math.Round(CantidadServida + cantidad, 3, MidpointRounding.AwayFromZero));
+    /// <summary>Lo que se ofreció y el cliente ya no quiere.</summary>
+    public decimal CantidadCerrada { get; private set; }
+
+    /// <summary>Por qué no lo quiere. Null si no se ha dicho o no se ha cerrado nada.</summary>
+    public string? MotivoCerrada { get; private set; }
+
+    /// <summary>Lo que aún puede pasar a un pedido o a un albarán.</summary>
+    public decimal Pendiente => Math.Max(0m, Cantidad - CantidadServida - CantidadPedida - CantidadCerrada);
+
+    internal void Servir(decimal cantidad) => CantidadServida = Sumar(CantidadServida, cantidad);
+
+    internal void Pedir(decimal cantidad) => CantidadPedida = Sumar(CantidadPedida, cantidad);
+
+    /// <summary>Lo que falta ya no se espera.</summary>
+    internal void Cerrar(string? motivo) => (CantidadCerrada, MotivoCerrada) = (CantidadCerrada + Pendiente, motivo);
+
+    internal void Abrir() => (CantidadCerrada, MotivoCerrada) = (0m, null);
+
+    private static decimal Sumar(decimal tenia, decimal cantidad) => Math.Max(0m, Math.Round(tenia + cantidad, 3, MidpointRounding.AwayFromZero));
 }
 
 /// <summary>
 /// Presupuesto (oferta) a un cliente. <b>No es un documento fiscal</b>: no lleva numeración correlativa legal ni VeriFactu. Se cambia mientras es un borrador;
-/// cuando el cliente ya lo tiene, lo que se le ofrece de más o de menos va en una versión nueva con el mismo número. Al aceptarlo pasa a ser un pedido o una
-/// factura, o se entrega directamente con albaranes.
+/// cuando el cliente ya lo tiene, lo que se le ofrece de más o de menos va en una versión nueva con el mismo número. Al aceptarlo se factura entero, o pasa a
+/// pedidos o se entrega con albaranes, de una vez o por partes.
 /// </summary>
 public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 {
@@ -261,8 +310,9 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     public string Situacion(DateOnly hoy) =>
         Caducado(hoy) ? "Caducado"
         : Estado != EstadoPresupuesto.Aceptado ? Estado.ToString()
-        : ConEntregas ? _lineas.TrueForAll(l => l.PendienteServir <= 0m) ? "Entregado" : "EntregadoParcial"
-        : PedidoVentaId is null ? "Facturado" : "EnPedido";
+        : FacturaId is not null ? "Facturado"
+        : ConPendiente ? ConPedidos ? "PedidoParcial" : "EntregadoParcial"
+        : ConEntregas && !ConPedidos ? "Entregado" : "EnPedido";
 
     public Guid ClienteId { get; private set; }
 
@@ -290,16 +340,19 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     /// <summary>Factura resultante si se aceptó facturándolo, o null.</summary>
     public Guid? FacturaId { get; private set; }
 
-    /// <summary>Pedido de venta resultante si se aceptó convirtiéndolo en pedido, o null.</summary>
-    public Guid? PedidoVentaId { get; private set; }
-
     public DateTimeOffset CreadoEn { get; private set; }
 
     /// <summary>Se ha entregado algo de él con albaranes, sin pasar por un pedido.</summary>
     public bool ConEntregas => _lineas.Any(l => l.CantidadServida > 0m);
 
-    /// <summary>Se puede entregar directamente: sigue abierto, o ya se ha empezado a entregar y no se convirtió en otro documento.</summary>
-    public bool AdmiteEntregas => Abierto || (Estado == EstadoPresupuesto.Aceptado && ConEntregas && FacturaId is null && PedidoVentaId is null);
+    /// <summary>Algo de él está en pedidos.</summary>
+    public bool ConPedidos => _lineas.Any(l => l.CantidadPedida > 0m);
+
+    /// <summary>Queda algo que no está ni entregado ni en un pedido, y que el cliente no ha dicho que ya no quiere.</summary>
+    public bool ConPendiente => _lineas.Any(l => l.Pendiente > 0m);
+
+    /// <summary>Lo que quede de él se puede pasar a un pedido o a un albarán: está abierto, o aceptado sin facturarlo entero.</summary>
+    public bool Recuperable => Abierto || (Estado == EstadoPresupuesto.Aceptado && FacturaId is null);
 
     public IReadOnlyList<LineaPresupuesto> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
@@ -308,6 +361,11 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
     /// <summary>La factura que llevó los de importe fijo, si se factura lo entregado con albaranes: solo se cobran una vez.</summary>
     public Guid? FacturaCargosId { get; private set; }
+
+    /// <summary>El pedido que lleva los de importe fijo: se cobran con él.</summary>
+    public Guid? PedidoCargosId { get; private set; }
+
+    public bool CargosFijosCobrados => FacturaCargosId is not null || PedidoCargosId is not null;
 
     /// <summary>Lo que suman las líneas, sin los cargos y abonos que van aparte.</summary>
     public decimal NetoLineas => Redondeo.Dos(_lineas.Sum(l => l.Base));
@@ -320,6 +378,19 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
     /// <summary>Se ha anulado esa factura: sus cargos de importe fijo vuelven a estar por cobrar.</summary>
     public void LiberarCargosFijos(Guid facturaId) => FacturaCargosId = FacturaCargosId == facturaId ? null : FacturaCargosId;
+
+    /// <summary>Un pedido que toma algo de él lleva los de importe fijo, o ya no los lleva: entonces vuelven a estar por cobrar.</summary>
+    public void CargosFijosEnPedido(Guid pedidoId, bool losLleva)
+    {
+        if (losLleva && !CargosFijosCobrados)
+        {
+            PedidoCargosId = pedidoId;
+        }
+        else if (!losLleva && PedidoCargosId == pedidoId)
+        {
+            PedidoCargosId = null;
+        }
+    }
 
     public static Resultado<Presupuesto> Crear(
         Guid empresaId, string numeroCompleto, Guid clienteId, string clienteNombre, DateOnly fecha, DateOnly validez, IReadOnlyList<NuevaLinea> lineas, IReloj reloj,
@@ -508,12 +579,23 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
     // ------------------------------------------------------------------------- Lo que contesta
 
-    /// <summary>Se puede pasar entero a un pedido o a una factura. Una sola vez: o a uno, o a la otra.</summary>
+    /// <summary>Se puede facturar entero: nada de él se ha pedido ni entregado.</summary>
     public Resultado PuedeAceptarse() => Abierto ? Resultado.Ok() : Resultado.Fallo(Error.Conflicto("presupuesto.no_borrador",
-        FacturaId is not null || PedidoVentaId is not null ? $"El presupuesto {NumeroCompleto} ya se convirtió en un pedido o en una factura."
+        ConPedidos ? $"El presupuesto {NumeroCompleto} ya está en un pedido: se factura desde él."
         : ConEntregas ? $"El presupuesto {NumeroCompleto} ya se está entregando con albaranes: lo que falta se recupera en otro albarán, y se facturan ellos."
-        : Estado == EstadoPresupuesto.Sustituido ? $"Del presupuesto {NumeroCompleto} hay una versión más nueva: acepta esa."
-        : $"El presupuesto {NumeroCompleto} está rechazado: si el cliente ha cambiado de idea, vuelve a abrirlo."));
+        : NoRecuperable()));
+
+    /// <summary>Lo que queda de él puede pasar a un pedido.</summary>
+    public Resultado PuedePedirse() => !Recuperable ? Resultado.Fallo(Error.Conflicto("presupuesto.no_borrador", NoRecuperable()))
+        : ConPendiente ? Resultado.Ok()
+        : Resultado.Fallo(Error.Conflicto("presupuesto.nada_pendiente", $"Al presupuesto {NumeroCompleto} no le queda nada: todo está ya en un pedido, entregado o cerrado."));
+
+    private string NoRecuperable() => Estado switch
+    {
+        EstadoPresupuesto.Sustituido => $"Del presupuesto {NumeroCompleto} hay una versión más nueva: usa esa.",
+        EstadoPresupuesto.Rechazado => $"El presupuesto {NumeroCompleto} está rechazado: si el cliente ha cambiado de idea, vuelve a abrirlo.",
+        _ => $"El presupuesto {NumeroCompleto} ya está facturado.",
+    };
 
     public Resultado MarcarAceptado(Guid facturaId)
     {
@@ -527,49 +609,33 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         return Resultado.Ok();
     }
 
-    /// <summary>Acepta el presupuesto convirtiéndolo en un pedido de venta. No se convierte dos veces.</summary>
-    public Resultado MarcarConvertidoEnPedido(Guid pedidoId)
+    /// <summary>Vuelve a dejar el presupuesto pendiente, como estaba, porque se ha anulado la factura con la que se aceptó. Solo si es la suya.</summary>
+    public bool Reabrir(Guid facturaId)
     {
-        if (PuedeAceptarse() is { EsFallo: true } no)
-        {
-            return no;
-        }
-
-        Estado = EstadoPresupuesto.Aceptado;
-        PedidoVentaId = pedidoId;
-        return Resultado.Ok();
-    }
-
-    /// <summary>
-    /// Vuelve a dejar el presupuesto pendiente, como estaba, porque el documento en que se convirtió se deshizo
-    /// (factura anulada o pedido cancelado sin facturar). Solo si ese documento es el suyo.
-    /// </summary>
-    public bool Reabrir(Guid documentoId)
-    {
-        if (Estado != EstadoPresupuesto.Aceptado || (FacturaId != documentoId && PedidoVentaId != documentoId))
+        if (Estado != EstadoPresupuesto.Aceptado || FacturaId != facturaId)
         {
             return false;
         }
 
-        Estado = Pendiente();
-        FacturaId = null;
-        PedidoVentaId = null;
+        (Estado, FacturaId) = (Pendiente(), null);
         return true;
     }
 
     /// <summary>Anota lo que se entrega de él con un albarán, sin pasar por un pedido. Entregar algo es aceptarlo.</summary>
-    public Resultado RegistrarEntrega(IReadOnlyList<(Guid LineaId, decimal Cantidad)> entregas)
+    public Resultado RegistrarEntrega(IReadOnlyList<(Guid LineaId, decimal Cantidad)> entregas) => Tomar(entregas, "por entregar", (l, cantidad) => l.Servir(cantidad));
+
+    /// <summary>Anota lo que toma de él un pedido. Pedir algo es aceptarlo.</summary>
+    public Resultado RegistrarPedido(IReadOnlyList<(Guid LineaId, decimal Cantidad)> pedidas) => Tomar(pedidas, "por pedir", (l, cantidad) => l.Pedir(cantidad));
+
+    private Resultado Tomar(IReadOnlyList<(Guid LineaId, decimal Cantidad)> lineas, string que, Action<LineaPresupuesto, decimal> anotar)
     {
-        ArgumentNullException.ThrowIfNull(entregas);
-        if (!AdmiteEntregas)
+        ArgumentNullException.ThrowIfNull(lineas);
+        if (!Recuperable)
         {
-            return Resultado.Fallo(Error.Conflicto("presupuesto.no_entregable", Estado == EstadoPresupuesto.Rechazado
-                ? $"El presupuesto {NumeroCompleto} está rechazado."
-                : Estado == EstadoPresupuesto.Sustituido ? $"Del presupuesto {NumeroCompleto} hay una versión más nueva: entrega esa."
-                : $"El presupuesto {NumeroCompleto} ya se convirtió en un pedido o en una factura."));
+            return Resultado.Fallo(Error.Conflicto("presupuesto.no_entregable", NoRecuperable()));
         }
 
-        foreach (var suyas in entregas.GroupBy(e => e.LineaId))
+        foreach (var suyas in lineas.GroupBy(e => e.LineaId))
         {
             var linea = _lineas.SingleOrDefault(l => l.Id == suyas.Key);
             if (linea is null)
@@ -579,39 +645,86 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
             if (suyas.Any(e => e.Cantidad <= 0m))
             {
-                return Resultado.Fallo(Error.Validacion("presupuesto.entrega_invalida", "La cantidad entregada debe ser mayor que cero."));
+                return Resultado.Fallo(Error.Validacion("presupuesto.entrega_invalida", "La cantidad debe ser mayor que cero."));
             }
 
-            if (suyas.Sum(e => e.Cantidad) > linea.PendienteServir)
+            if (suyas.Sum(e => e.Cantidad) > linea.Pendiente)
             {
-                return Resultado.Fallo(Error.Validacion("presupuesto.entrega_excede",
-                    $"De «{linea.Descripcion}» quedan {linea.PendienteServir.EnEspanol()} por entregar en el presupuesto {NumeroCompleto}."));
+                return Resultado.Fallo(Error.Validacion("presupuesto.entrega_excede", linea.Pendiente > 0m || linea.CantidadPedida == 0m
+                    ? $"De «{linea.Descripcion}» quedan {linea.Pendiente.EnEspanol()} {que} en el presupuesto {NumeroCompleto}."
+                    : $"Lo de «{linea.Descripcion}» del presupuesto {NumeroCompleto} ya está en un pedido."));
             }
         }
 
-        foreach (var (lineaId, cantidad) in entregas)
+        foreach (var (lineaId, cantidad) in lineas)
         {
-            _lineas.Single(l => l.Id == lineaId).Servir(cantidad);
+            anotar(_lineas.Single(l => l.Id == lineaId), cantidad);
         }
 
         Estado = EstadoPresupuesto.Aceptado;
         return Resultado.Ok();
     }
 
-    /// <summary>Deshace lo entregado con un albarán que se anula o se cambia. Si ya no queda nada entregado, vuelve a estar pendiente, como antes.</summary>
-    public void DeshacerEntrega(IReadOnlyList<(Guid LineaId, decimal Cantidad)> entregas)
+    /// <summary>Deshace lo entregado con un albarán que se anula o se cambia. Si ya no queda nada tomado de él, vuelve a estar pendiente, como antes.</summary>
+    public void DeshacerEntrega(IReadOnlyList<(Guid LineaId, decimal Cantidad)> entregas) => Devolver(entregas, (l, cantidad) => l.Servir(-cantidad));
+
+    /// <summary>Un pedido ya no toma eso de él, porque se ha cancelado o cambiado. Si ya no queda nada tomado, vuelve a estar pendiente, como antes.</summary>
+    public void DeshacerPedido(IReadOnlyList<(Guid LineaId, decimal Cantidad)> pedidas) => Devolver(pedidas, (l, cantidad) => l.Pedir(-cantidad));
+
+    private void Devolver(IReadOnlyList<(Guid LineaId, decimal Cantidad)> lineas, Action<LineaPresupuesto, decimal> anotar)
     {
-        ArgumentNullException.ThrowIfNull(entregas);
-        var seEntregaba = Estado == EstadoPresupuesto.Aceptado && AdmiteEntregas;
-        foreach (var (lineaId, cantidad) in entregas)
+        ArgumentNullException.ThrowIfNull(lineas);
+        foreach (var (lineaId, cantidad) in lineas)
         {
-            _lineas.SingleOrDefault(l => l.Id == lineaId)?.Servir(-cantidad);
+            if (_lineas.SingleOrDefault(l => l.Id == lineaId) is { } linea)
+            {
+                anotar(linea, cantidad);
+            }
         }
 
-        if (seEntregaba && !ConEntregas)
+        if (lineas.Count > 0)
+        {
+            VolverSiNoTieneNada();
+        }
+    }
+
+    /// <summary>Sin nada pedido ni entregado, no está aceptado: vuelve a estar como antes de aceptarlo, con todo lo que se ofreció.</summary>
+    private void VolverSiNoTieneNada()
+    {
+        if (Estado == EstadoPresupuesto.Aceptado && FacturaId is null && !ConEntregas && !ConPedidos)
         {
             Estado = Pendiente();
+            _lineas.ForEach(l => l.Abrir());
         }
+    }
+
+    /// <summary>El cliente ya no quiere lo que falta de esas líneas: ni se espera ni se ofrece al hacer otro documento. Si no ha querido nada, lo que toca es rechazarlo.</summary>
+    /// <param name="lineaIds">Null = todas las que tengan algo pendiente.</param>
+    public Resultado DarPorCerrado(IReadOnlyCollection<Guid>? lineaIds, string? motivo)
+    {
+        if (Abierto)
+        {
+            return Resultado.Fallo(Error.Conflicto("presupuesto.nada_pedido", $"Del presupuesto {NumeroCompleto} no se ha pedido ni entregado nada: si el cliente no lo quiere, recházalo."));
+        }
+
+        if (!Recuperable)
+        {
+            return Resultado.Fallo(Error.Conflicto("presupuesto.no_abierto", NoRecuperable()));
+        }
+
+        if (lineaIds?.All(id => _lineas.Exists(l => l.Id == id)) == false)
+        {
+            return Resultado.Fallo(Error.Validacion("presupuesto.linea_desconocida", $"Una de las líneas no es del presupuesto {NumeroCompleto}."));
+        }
+
+        var suyas = _lineas.Where(l => l.Pendiente > 0m && lineaIds?.Contains(l.Id) != false).ToList();
+        if (suyas.Count == 0)
+        {
+            return Resultado.Fallo(Error.Conflicto("presupuesto.nada_pendiente", lineaIds is null ? $"Al presupuesto {NumeroCompleto} no le queda nada pendiente." : "De eso ya no queda nada pendiente."));
+        }
+
+        suyas.ForEach(l => l.Cerrar(CabeceraPresupuesto.Recortar(motivo, LongitudMaximaMotivo)));
+        return Resultado.Ok();
     }
 
     /// <summary>El cliente ha dicho que no.</summary>
@@ -626,15 +739,22 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         return Resultado.Ok();
     }
 
-    /// <summary>El cliente ha cambiado de idea: vuelve a estar pendiente, como antes de rechazarlo.</summary>
+    /// <summary>El cliente ha cambiado de idea: vuelve a estar pendiente, como antes de rechazarlo, o vuelve a estarlo lo que se dio por cerrado.</summary>
     public Resultado VolverAAbrir()
     {
-        if (Estado != EstadoPresupuesto.Rechazado)
+        if (Estado == EstadoPresupuesto.Rechazado)
         {
-            return Resultado.Fallo(Error.Conflicto("presupuesto.no_rechazado", $"El presupuesto {NumeroCompleto} no está rechazado."));
+            (Estado, RechazadoEn, MotivoRechazo) = (Pendiente(), null, null);
+            return Resultado.Ok();
         }
 
-        (Estado, RechazadoEn, MotivoRechazo) = (Pendiente(), null, null);
+        if (!_lineas.Exists(l => l.CantidadCerrada > 0m))
+        {
+            return Resultado.Fallo(Error.Conflicto("presupuesto.no_rechazado", $"El presupuesto {NumeroCompleto} no está rechazado ni tiene nada cerrado."));
+        }
+
+        _lineas.ForEach(l => l.Abrir());
+        VolverSiNoTieneNada();
         return Resultado.Ok();
     }
 

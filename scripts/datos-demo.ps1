@@ -992,6 +992,20 @@ $null = Call POST "/presupuestos/$($aceptado.id)/enviado"
 $salido = Call POST "/pedidos-venta/desde-presupuesto" @{ presupuestoId = $aceptado.id; fechaEntrega = (Get-Date).AddDays(4).ToString("yyyy-MM-dd"); referencia = "PC-2310"; confirmar = $true }
 Paso "5 presupuestos mas: el $($segunda.numeroCompleto), uno que caduca pasado manana, uno caducado, uno rechazado y el $($aceptado.numeroCompleto), del que ha salido el pedido $($salido.numeroCompleto)"
 
+# Lo que se acepta por partes: uno con la mitad en un pedido, que espera el resto, y otro del que el cliente ya no quiere lo que falta.
+function Pedir([int]$cliente, $oferta, $cuanto, [string]$referencia) {
+    $lineasPedir = @($oferta.lineas | Where-Object { $cuanto.ContainsKey([string]$_.productoId) } | ForEach-Object { @{ presupuestoId = $oferta.id; lineaPresupuestoId = $_.id; cantidad = $cuanto[[string]$_.productoId] } })
+    Call POST "/pedidos-venta" @{ clienteId = $clientes[$cliente]; confirmar = $true; omitirCargosDefecto = $true; referencia = $referencia; lineas = $lineasPedir }
+}
+$cursoAula = Ofrecer 4 7 30 @(@{ productoId = $productos["LIBRO"]; cantidad = 24 }, @{ productoId = $productos["CURSO"]; cantidad = 3 }) @{ referencia = "Aula municipal"; atencionDe = "Biblioteca" }
+$null = Call POST "/presupuestos/$($cursoAula.id)/enviado"
+$mitad = Pedir 4 $cursoAula @{ [string]$productos["LIBRO"] = 10 } "Aula municipal, 1a entrega"
+$oficina = Ofrecer 2 8 30 @(@{ productoId = $papel; cantidad = 40 }, @{ productoId = $productos["LIBRO"]; cantidad = 6 }) @{ referencia = "Oficina tecnica" }
+$null = Call POST "/presupuestos/$($oficina.id)/enviado"
+$null = Pedir 2 $oficina @{ [string]$papel = 25 } "Oficina tecnica"
+$null = Call POST "/presupuestos/$($oficina.id)/cerrar" @{ motivo = "El resto lo compran el ano que viene" }
+Paso "2 presupuestos aceptados en parte: del $($cursoAula.numeroCompleto) falta casi todo (pedido $($mitad.numeroCompleto)) y del $($oficina.numeroCompleto) no se espera nada mas"
+
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.
 Write-Host "Facturacion periodica"

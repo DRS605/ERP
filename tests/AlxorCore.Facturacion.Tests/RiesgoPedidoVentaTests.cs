@@ -25,11 +25,11 @@ public class RiesgoPedidoVentaTests
 
     private static PedidoVenta Pedido(bool confirmar = true)
     {
-        var p = PedidoVenta.Crear(Empresa, Cliente, "Cliente SL", new DateOnly(2026, 3, 1), 1, null,
-            new (Guid?, string, decimal, decimal, decimal, string)[]
+        var p = PedidoVenta.Crear(Empresa, Cliente, "Cliente SL", new DateOnly(2026, 3, 1), 1,
+            new LineaDePedido[]
             {
-                (Guid.NewGuid(), "Naranja", 10m, 2m, 10m, "IVA4"),   // neto 18
-                (Guid.NewGuid(), "Servicio", 1m, 100m, 0m, "IVA21"), // neto 100
+                new(null, Guid.NewGuid(), "Naranja", 10m, 2m, 10m, "IVA4"),   // neto 18
+                new(null, Guid.NewGuid(), "Servicio", 1m, 100m, 0m, "IVA21"), // neto 100
             }, Reloj).Valor;
         if (confirmar)
         {

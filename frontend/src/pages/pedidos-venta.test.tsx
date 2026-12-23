@@ -11,9 +11,12 @@ vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: (p: string) => p !== p
 
 import { NINGUNO } from "../lib/cabeceraVenta";
 import { hoyIso } from "../lib/hoy";
-import { baseDeLinea, libresPara } from "../lib/lineasAlbaran";
+import { cargoEscrito, type CargoVenta } from "../lib/cargosVenta";
+import { baseDeLinea, conRecuperadas, ivaDeLinea, libresPara, lineaRecuperada, lineasPorCalcular, quedaPorEntregar, type DocumentoRecuperable, type LineaRecuperable } from "../lib/lineasAlbaran";
 import type { Articulo } from "../lib/articulos";
-import { conRetraso, copiaDeLineas, filtrosApi, filtrosDeConsulta, lineaDePedido, situacionDe, textoCarga, type LineaPedido, type PedidoVenta, type ResumenPedido } from "../lib/pedidosVenta";
+import {
+  conCargosDePresupuestos, conRetraso, copiaDeLineas, filtrosApi, filtrosDeConsulta, lineaDePedido, propuestaDePedido, situacionDe, textoCarga, type LineaPedido, type ParaPedido, type PedidoVenta, type ResumenPedido,
+} from "../lib/pedidosVenta";
 import { PedidosVenta } from "./PedidosVenta";
 
 const NARANJA = { id: "nar", referencia: "N-1", nombre: "Naranja", precioUnitario: 3.5, codigoIva: "IVA4", controlarStock: true, seguimiento: "Lote", unidad: null } as unknown as Articulo;
@@ -37,6 +40,15 @@ const PARA = {
   propuesta: { comercialId: "co1", transportistaId: null, incoterm: "CPT", portes: "Pagados", observaciones: "Llamar antes", formaPago: { id: "fp1", nombre: "Giro 30 días" }, proximoReparto: "2099-01-07" },
   abiertos: [resumen(4, { referencia: "PO-90", fechaEntrega: "2099-01-02", situacion: "ServidoParcial" })],
 };
+
+const recuperable = (id: string, descripcion: string, mas: Partial<LineaRecuperable> = {}): LineaRecuperable =>
+  ({ id, productoId: "nar", descripcion, cantidad: 10, cantidadServida: 6, pendienteServir: 4, precioUnitario: 3, porcentajeDescuento: 5, codigoIva: "IVA4", referenciaCliente: null, esKit: false, ...mas });
+const cargo = (concepto: string, valor: number, mas: Partial<CargoVenta> = {}): CargoVenta =>
+  ({ id: concepto, concepto, valor, codigoIva: "IVA21", porcentaje: false, esAbono: false, calculo: "Importe", destino: "Aparte", reparto: "PorImporte", base: "Neto", porDefecto: false, porcentajeIva: 21, cantidad: 1, importe: valor, ...mas }) as CargoVenta;
+const oferta = (n: number, mas: Partial<DocumentoRecuperable> = {}): DocumentoRecuperable => ({
+  id: `q${n}`, tipo: "Presupuesto", numeroCompleto: `P2026/00000${n}`, fecha: "2026-12-01", validez: "2099-01-01", total: 120, comercialId: "co2", almacenId: "a2", direccionEnvio: "Muelle 9", incoterm: "DAP", transportistaId: null,
+  portes: "Debidos", centroCosteId: null, formaPagoId: "fp2", observaciones: null, referencia: `OF-${n}`, atencionDe: "Pepa", notasInternas: "Mirar el palé", cargos: [cargo("Montaje", 50)], lineas: [recuperable(`o${n}`, "Naranja")], ...mas,
+});
 
 let datos: Record<string, unknown>;
 const BASE = (): Record<string, unknown> => ({
@@ -269,10 +281,10 @@ describe("La ficha del pedido", () => {
   });
 
   it("se cancela diciendo qué supone", async () => {
-    montar("/pedidos-venta/p1", { "/pedidos-venta/p1": pedido({ presupuestoOrigenId: "q1" }) });
+    montar("/pedidos-venta/p1", { "/pedidos-venta/p1": pedido({ presupuestos: [{ id: "q1", numero: "P2026/000001" }] }) });
     fireEvent.click(await screen.findByRole("button", { name: "Cancelar pedido" }));
     const dialogo = await screen.findByRole("alertdialog", { name: "Cancelar PV2026/000001" });
-    expect(dialogo).toHaveTextContent("Su presupuesto vuelve a estar abierto.");
+    expect(dialogo).toHaveTextContent("Lo que salía del presupuesto P2026/000001 se podrá volver a pedir.");
     post.mockResolvedValue(pedido({ estado: "Cancelado", situacion: "Cancelado", puedeCambiarse: false, hayQueFacturar: false }));
     fireEvent.click(within(dialogo).getByRole("button", { name: "Cancelar pedido" }));
     expect(await screen.findByText("Este pedido está cancelado.")).toBeInTheDocument();
@@ -297,6 +309,115 @@ describe("La ficha del pedido", () => {
     get.mockImplementation((r: string) => (r === "/pedidos-venta/p7" ? Promise.reject(new Error("No existe el pedido.")) : Promise.resolve(datos[r.split("?")[0]] ?? [])));
     montar("/pedidos-venta/p7");
     expect(await screen.findByText("No existe el pedido.")).toBeInTheDocument();
+  });
+});
+
+describe("Lo que se pide de un presupuesto", () => {
+  it("se elige de sus presupuestos con su precio, su cabecera y sus cargos, y se puede pedir más de lo que quedaba", async () => {
+    montar("/pedidos-venta/nuevo", { "/pedidos-venta/nuevo": { ...PARA, documentos: [oferta(1, { lineas: [recuperable("o1", "Naranja"), recuperable("o2", "Limón", { productoId: null })] }), oferta(2)] } });
+    await screen.findByLabelText("Cliente");
+    await elegirCliente();
+    pulsar("Recuperar de sus presupuestos (2)");
+    const dialogo = await screen.findByRole("dialog", { name: "Recuperar de presupuestos" });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al pedido" }));
+    expect(await within(dialogo).findByText("Elige qué se pide.")).toBeInTheDocument();
+    const suya = within(dialogo).getByRole("table", { name: "Por pedir del P2026/000001" });
+    expect(within(suya).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["", "Artículo", "Presupuestado", "Falta", "Se pide", "Precio"]);
+    fireEvent.change(within(suya).getByLabelText("Cuánto se pide de Naranja"), { target: { value: "6" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al pedido" }));
+
+    const tabla = await screen.findByRole("table", { name: "Lo que se pide" });
+    expect(liso(tabla.textContent)).toMatch(/Del presupuesto P2026\/000001, donde quedaban 4: el resto va al mismo precio/);
+    expect(screen.getByLabelText("Cantidad de Naranja")).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByLabelText("Su número de pedido")).toHaveValue("OF-1");
+    expect(screen.getByLabelText("Solicitado por")).toHaveValue("Pepa");
+    expect(screen.getByLabelText("Comercial")).toHaveValue("co2");
+    escribir("Su número de pedido", "PO-12");
+    escribir("Solicitado por", "");
+    pulsar("Confirmar pedido");
+    await waitFor(() => expect(mandado(post, "/pedidos-venta")).toMatchObject({
+      clienteId: "c1", referencia: "PO-12", solicitadoPor: "", almacenId: "a2", formaPagoId: "fp2", centroCosteId: NINGUNO, incoterm: "DAP", portes: "Debidos", direccionEnvio: "Muelle 9", notasInternas: "Mirar el palé", confirmar: true,
+      lineas: [{ id: null, productoId: "nar", cantidad: 6, precioUnitario: 3, porcentajeDescuento: 5, codigoIva: "IVA4", presupuestoId: "q1", lineaPresupuestoId: "o1" }], cargos: [{ concepto: "Montaje", valor: 50 }],
+    }));
+  });
+
+  it("desde el presupuesto entra todo lo que le falta; con otro cliente sale, con sus cargos", async () => {
+    montar("/pedidos-venta/nuevo?presupuesto=q1", { "/presupuestos/q1": { clienteId: "c1" }, "/pedidos-venta/nuevo": { ...PARA, documentos: [oferta(1)] } });
+    expect(await screen.findByLabelText("Cantidad de Naranja")).toHaveValue(4);
+    await waitFor(() => expect(screen.getByDisplayValue("Montaje")).toBeInTheDocument());
+    await anadirNaranja();
+    pulsar("Cambiar");
+    escribir("Cliente", "fru");
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Frutas Pérez/ }));
+    await waitFor(() => expect(screen.getAllByLabelText("Cantidad de Naranja")).toHaveLength(1));
+    expect(screen.queryByDisplayValue("Montaje")).toBeNull();
+    expect(screen.queryByText(/Del presupuesto/)).toBeNull();
+  });
+
+  it("si ya no le queda nada lo dice, y al quitar la última línea de un presupuesto salen sus cargos", async () => {
+    montar("/pedidos-venta/nuevo?presupuesto=q7", { "/presupuestos/q7": { clienteId: "c1" }, "/pedidos-venta/nuevo": { ...PARA, documentos: [oferta(1)] } });
+    expect(await screen.findByText("A ese presupuesto no le queda nada por pedir.")).toBeInTheDocument();
+    pulsar("Recuperar de sus presupuestos (1)");
+    const dialogo = await screen.findByRole("dialog", { name: "Recuperar de presupuestos" });
+    fireEvent.click(within(dialogo).getByLabelText("Elegir todo lo del presupuesto P2026/000001"));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al pedido" }));
+    await waitFor(() => expect(screen.getByDisplayValue("Montaje")).toBeInTheDocument());
+    pulsar("Quitar Naranja");
+    await screen.findByText("Todavía no se ha pedido nada.");
+    escribir("Añadir un artículo", "nar");
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Naranja/ }));
+    await screen.findByLabelText("Cantidad de Naranja");
+    expect(screen.queryByDisplayValue("Montaje")).toBeNull();
+  });
+
+  it("también al cambiar un pedido, contando con lo que ya se llevaba", async () => {
+    const suyo = pedido({ presupuestos: [{ id: "q1", numero: "P2026/000001" }], lineas: [linea("l1", "Naranja", { presupuestoId: "q1", lineaPresupuestoId: "o1", cantidad: 8, cantidadPresupuesto: 6, codigoIva: "IVA21" })] });
+    montar("/pedidos-venta/p1", { "/pedidos-venta/p1": suyo, "/pedidos-venta/nuevo": { ...PARA, documentos: [oferta(1), oferta(2)] } });
+    expect(await screen.findByText("P2026/000001")).toBeInTheDocument();
+    pulsar("Recuperar de sus presupuestos");
+    const dialogo = await screen.findByRole("dialog", { name: "Recuperar de presupuestos" });
+    expect(within(within(dialogo).getByRole("table", { name: "Por pedir del P2026/000001" })).getByLabelText("Cuánto se pide de Naranja")).toHaveValue(2);
+    fireEvent.click(within(dialogo).getByLabelText("Elegir todo lo del presupuesto P2026/000001"));
+    fireEvent.click(within(dialogo).getByLabelText("Elegir todo lo del presupuesto P2026/000002"));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al pedido" }));
+    await waitFor(() => expect(screen.getByDisplayValue("Montaje")).toBeInTheDocument());
+    pulsar("Guardar");
+    await waitFor(() => expect(mandado(put, "/pedidos-venta/p1")).toMatchObject({
+      lineas: [{ id: "l1", cantidad: 10, codigoIva: "IVA21", presupuestoId: null }, { id: null, cantidad: 4, presupuestoId: "q2", lineaPresupuestoId: "o2" }], cargos: [{ concepto: "Montaje", valor: 50 }],
+    }));
+  });
+
+  it("lo que dicen varios presupuestos lo pone el primero que lo diga, y las referencias van todas si caben", () => {
+    const para = { ...PARA, documentos: [oferta(1, { almacenId: null, portes: "NoAplica", referencia: "A".repeat(40) }), oferta(2, { incoterm: "EXW" }), oferta(3, { referencia: "B".repeat(40) })] } as unknown as ParaPedido;
+    const de = (...n: number[]) => propuestaDePedido(para, n.map((i) => lineaRecuperada(para.documentos![i - 1], para.documentos![i - 1].lineas[0])), "Muelle 3");
+    expect(de(1, 2)).toMatchObject({ almacenId: "a2", portes: "Debidos", incoterm: "DAP", direccionEnvio: "Muelle 9", referencia: `${"A".repeat(40)}, OF-2`, fechaEntrega: "2099-01-07" });
+    expect(de(1, 3).referencia).toBe("A".repeat(40));
+    expect(de()).toMatchObject({ comercialId: "co1", direccionEnvio: "Muelle 3", referencia: "", solicitadoPor: "", fechaEntrega: "2099-01-07" });
+  });
+
+  it("los cargos no se repiten, y si los lleva otro de los presupuestos que siguen, se quedan", () => {
+    const propio = cargoEscrito(cargo("Portes", 20));
+    const [uno, otro] = [oferta(1), oferta(2, { cargos: [cargo("Montaje", 50), cargo("Seguro", 9)] })];
+    const con = conCargosDePresupuestos([propio], [uno, otro], []);
+    expect(con.map((c) => c.concepto)).toEqual(["Portes", "Montaje", "Seguro"]);
+    expect(conCargosDePresupuestos(con, [], [otro], [uno]).map((c) => c.concepto)).toEqual(["Portes", "Montaje"]);
+    expect(conCargosDePresupuestos(con, [], [uno, otro])).toEqual([propio]);
+  });
+
+  it("de lo pedido de más no vuelve nada, lo que ya no se espera no se amplía y los cargos de siempre no se ponen dos veces", () => {
+    const p = pedido({ presupuestos: [{ id: "q1", numero: "P2026/000001" }], cargos: [cargo("Ecotasa", 1, { porDefecto: true, destino: "Precio" as never })] });
+    const suya = lineaDePedido(linea("l1", "Naranja", { presupuestoId: "q1", lineaPresupuestoId: "o1", cantidad: 12, cantidadPresupuesto: 10 }), p);
+    const queda = recuperable("o1", "Naranja", { pendienteServir: 0 });
+    expect(suya.origen).toMatchObject({ tipo: "Presupuesto", numero: "P2026/000001", tomaba: 10 });
+    expect([quedaPorEntregar(queda, [suya], [suya]), quedaPorEntregar(queda, [{ ...suya, cantidad: 7 }], [suya])]).toEqual([0, 3]);
+    const nueva = lineaRecuperada(oferta(1), recuperable("o1", "Naranja"));
+    expect(conRecuperadas([suya], [nueva])[0].cantidad).toBe(16);
+    expect(conRecuperadas([{ ...suya, anulada: 2 }], [nueva])).toHaveLength(2);
+    const conElSuyo = lineaDePedido(linea("l2", "Naranja", { presupuestoId: "q1", lineaPresupuestoId: "o2", cargos: [{ orden: 1 } as never] }), p);
+    expect(lineasPorCalcular([suya, nueva, conElSuyo], (l) => l.codigoIva).map((l) => l.deOtroDocumento)).toEqual([true, true, false]);
+    const regimen = { codigo: "EXENTO", nombre: "Exento", porcentaje: 0 } as never;
+    const tipos = [{ codigo: "IVA4", nombre: "IVA 4%", porcentaje: 4 }] as never;
+    expect([ivaDeLinea(suya, tipos, regimen), ivaDeLinea(nueva, tipos, regimen)]).toEqual(["IVA4", "EXENTO"]);
   });
 });
 

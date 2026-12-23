@@ -17,6 +17,17 @@ public sealed record LineaPresupuestoDto(
     /// <summary>Lo entregado con albaranes hechos directamente del presupuesto.</summary>
     public decimal CantidadServida { get; init; }
 
+    /// <summary>Lo que está en pedidos.</summary>
+    public decimal CantidadPedida { get; init; }
+
+    /// <summary>Lo que el cliente ya no quiere, y por qué.</summary>
+    public decimal CantidadCerrada { get; init; }
+
+    public string? MotivoCerrada { get; init; }
+
+    /// <summary>Lo que aún se puede pedir o entregar. Cero si el presupuesto ya no admite nada más.</summary>
+    public decimal Pendiente { get; init; }
+
     /// <summary>El precio sin los cargos y abonos del presupuesto que van dentro de él.</summary>
     public decimal PrecioSinCargos { get; init; }
 
@@ -30,9 +41,11 @@ public sealed record VersionPresupuesto(Guid Id, string NumeroCompleto, int Vers
 /// <summary>Vista de un presupuesto.</summary>
 public sealed record PresupuestoDto(
     Guid Id, string NumeroCompleto, Guid ClienteId, string ClienteNombre, DateOnly Fecha, DateOnly Validez,
-    string Estado, decimal BaseImponible, decimal CuotaIva, decimal Total, Guid? FacturaId, IReadOnlyList<LineaPresupuestoDto> Lineas,
-    Guid? PedidoVentaId)
+    string Estado, decimal BaseImponible, decimal CuotaIva, decimal Total, Guid? FacturaId, IReadOnlyList<LineaPresupuestoDto> Lineas)
 {
+    /// <summary>Queda algo que se puede pedir o entregar.</summary>
+    public bool ConPendiente { get; init; }
+
     /// <summary>El impuesto de los envases de plástico que se añadirá en la factura. Solo al consultar uno.</summary>
     public string? MencionPlastico { get; init; }
 
@@ -83,11 +96,15 @@ public sealed record PresupuestoDto(
             {
                 Id = l.Id,
                 CantidadServida = l.CantidadServida,
+                CantidadPedida = l.CantidadPedida,
+                CantidadCerrada = l.CantidadCerrada,
+                MotivoCerrada = l.MotivoCerrada,
+                Pendiente = p.Recuperable ? l.Pendiente : 0m,
                 PrecioSinCargos = l.PrecioSinCargos,
                 Cargos = l.Cargos,
-            }).ToList(),
-            p.PedidoVentaId)
+            }).ToList())
         {
+            ConPendiente = p.Recuperable && p.ConPendiente,
             NetoLineas = p.NetoLineas,
             Cargos = cargos,
             Situacion = p.Situacion(hoy),
@@ -114,16 +131,12 @@ public sealed record PresupuestoDto(
 
 /// <summary>Resumen de presupuesto para listados.</summary>
 public sealed record PresupuestoResumen(
-    Guid Id, string NumeroCompleto, DateOnly Fecha, DateOnly Validez, string ClienteNombre, decimal Total, string Estado, Guid? FacturaId,
-    Guid? PedidoVentaId = null, Guid? ClienteId = null)
+    Guid Id, string NumeroCompleto, DateOnly Fecha, DateOnly Validez, string ClienteNombre, decimal Total, string Estado, Guid? FacturaId, Guid? ClienteId = null)
 {
-    /// <summary>Se está entregando con albaranes, sin pasar por un pedido.</summary>
-    public bool ConEntregas { get; init; }
+    /// <summary>Se ha aceptado, pero queda algo que no se ha pedido ni entregado.</summary>
+    public bool FaltaAlgo { get; init; }
 
-    /// <summary>Con esos albaranes ya se ha entregado entero.</summary>
-    public bool EntregadoDelTodo { get; init; }
-
-    /// <summary>En qué está: como el estado, pero dice si ha caducado y, una vez aceptado, en qué acabó.</summary>
+    /// <summary>En qué está: como el estado, pero dice si ha caducado y, una vez aceptado, en qué acabó o cuánto falta.</summary>
     public string Situacion { get; init; } = nameof(EstadoPresupuesto.Borrador);
 
     /// <summary>Se espera la respuesta del cliente, o que se le mande.</summary>
@@ -148,16 +161,15 @@ public sealed record PresupuestoResumen(
 
     public string? MotivoRechazo { get; init; }
 
-    /// <summary>El número del pedido o de la factura en que acabó.</summary>
+    /// <summary>Los pedidos o la factura en que acabó: «Pedido PV2026/00004».</summary>
     public string? AcaboEn { get; init; }
 
     public static PresupuestoResumen De(Presupuesto p, DateOnly hoy)
     {
         ArgumentNullException.ThrowIfNull(p);
-        return new PresupuestoResumen(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.ClienteNombre, p.Total, p.Estado.ToString(), p.FacturaId, p.PedidoVentaId, p.ClienteId)
+        return new PresupuestoResumen(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.ClienteNombre, p.Total, p.Estado.ToString(), p.FacturaId, p.ClienteId)
         {
-            ConEntregas = p.ConEntregas,
-            EntregadoDelTodo = p.ConEntregas && p.Lineas.All(l => l.PendienteServir <= 0m),
+            FaltaAlgo = !p.Abierto && p.Recuperable && p.ConPendiente,
             Situacion = p.Situacion(hoy),
             Abierto = p.Abierto,
             Version = p.Version,
@@ -191,6 +203,9 @@ public enum PresupuestosBuscados
 
     /// <summary>De los que hay una versión más nueva.</summary>
     Sustituidos = 7,
+
+    /// <summary>Aceptados solo en parte: queda algo que ni se ha pedido ni se ha entregado, y no se ha dado por cerrado.</summary>
+    AceptadosEnParte = 8,
 }
 
 /// <summary>Qué presupuestos se buscan.</summary>
@@ -211,14 +226,11 @@ public interface IRepositorioPresupuestos
     /// <summary>Presupuestos (con seguimiento) que acabaron en la factura indicada.</summary>
     Task<IReadOnlyList<Presupuesto>> ListarPorFacturaAsync(Guid facturaId, CancellationToken ct = default);
 
-    /// <summary>Presupuestos (con seguimiento) que se convirtieron en el pedido indicado.</summary>
-    Task<IReadOnlyList<Presupuesto>> ListarPorPedidoAsync(Guid pedidoId, CancellationToken ct = default);
-
     /// <summary>Esos presupuestos, para cambiarlos.</summary>
     Task<IReadOnlyList<Presupuesto>> ListarPorIdsAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
 
-    /// <summary>Los de un cliente que se pueden entregar directamente, del más antiguo al más reciente, solo para leer.</summary>
-    Task<IReadOnlyList<Presupuesto>> ListarPorEntregarAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default);
+    /// <summary>Los de un cliente con algo que se puede pasar a un pedido o a un albarán, del más antiguo al más reciente, solo para leer.</summary>
+    Task<IReadOnlyList<Presupuesto>> ListarRecuperablesAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default);
 
     void Agregar(Presupuesto presupuesto);
 
@@ -341,6 +353,10 @@ public sealed class DecidirPresupuesto
             p.AnotarEnvio(_reloj.AhoraUtc, null);
             return Resultado.Ok();
         }, ct);
+
+    /// <summary>El cliente ya no quiere lo que falta de esas líneas, o de todas: deja de esperarse.</summary>
+    public Task<Resultado> DarPorCerradoAsync(Guid empresaId, Guid id, IReadOnlyList<Guid>? lineaIds, string? motivo, CancellationToken ct = default) =>
+        CambiarAsync(empresaId, id, p => p.DarPorCerrado(lineaIds, motivo), ct);
 
     public Task<Resultado> VolverABorradorAsync(Guid empresaId, Guid id, CancellationToken ct = default) => CambiarAsync(empresaId, id, p => p.VolverABorrador(), ct);
 

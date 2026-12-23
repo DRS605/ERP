@@ -29,7 +29,7 @@ public sealed class PresupuestoCompletoEndpointsTests : IClassFixture<FabricaApi
     private sealed record TotalesDto(decimal Base, decimal Iva, decimal Recargo, decimal Total);
     private sealed record VersionDto(Guid Id, string NumeroCompleto, int Version, string Situacion);
     private sealed record PresupuestoDto(Guid Id, string NumeroCompleto, DateOnly Fecha, DateOnly Validez, string Estado, string Situacion, bool Abierto, int Version, CabeceraDto? Cabecera, string? FormaPagoCliente,
-        DateTimeOffset? EnviadoEn, string? EnviadoA, string? MotivoRechazo, Guid? FacturaId, Guid? PedidoVentaId, decimal Total, TotalesDto Totales, List<LineaDto> Lineas, List<VersionDto> Versiones);
+        DateTimeOffset? EnviadoEn, string? EnviadoA, string? MotivoRechazo, Guid? FacturaId, decimal Total, TotalesDto Totales, List<LineaDto> Lineas, List<VersionDto> Versiones);
     private sealed record ResumenDto(Guid Id, string NumeroCompleto, string Situacion, string? Referencia, string? ComercialNombre, decimal Base, decimal Total, string? AcaboEn);
     private sealed record ListaDto(List<ResumenDto> Presupuestos, bool HayMas);
     private sealed record FormaDto(Guid Id, string Nombre);
@@ -226,7 +226,7 @@ public sealed class PresupuestoCompletoEndpointsTests : IClassFixture<FabricaApi
             .Be((e.Transportista, "Pagados", e.Contado, "Precios con el transporte incluido", "Se puede bajar un 5 %"));
         (await VerAsync(c, p.Id)).Situacion.Should().Be("EnPedido");
         (await c.GetFromJsonAsync<ListaDto>("/presupuestos/lista?situacion=Aceptados"))!.Presupuestos.Should().ContainSingle().Which.AcaboEn.Should().Be($"Pedido {pedido.NumeroCompleto}");
-        (await ProblemaAsync(await c.PostAsJsonAsync("/pedidos-venta/desde-presupuesto", new { PresupuestoId = p.Id }), HttpStatusCode.Conflict, "presupuesto.no_borrador")).Should().Contain("ya se convirtió");
+        (await ProblemaAsync(await c.PostAsJsonAsync("/pedidos-venta/desde-presupuesto", new { PresupuestoId = p.Id }), HttpStatusCode.Conflict, "presupuesto.nada_pendiente")).Should().Contain("no le queda nada");
 
         (await c.PostAsJsonAsync($"/pedidos-venta/{pedido.Id}/cancelar", new { })).StatusCode.Should().Be(HttpStatusCode.OK);
         (await VerAsync(c, p.Id)).Situacion.Should().Be("Enviado");

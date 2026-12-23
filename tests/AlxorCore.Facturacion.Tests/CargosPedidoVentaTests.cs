@@ -16,8 +16,7 @@ public class CargosPedidoVentaTests
 
     private static PedidoVenta Nuevo()
     {
-        var lineas = new[] { ((Guid?)null, "Servicio", 10m, 100m, 0m, "IVA21") };
-        var r = PedidoVenta.Crear(Empresa, Guid.NewGuid(), "Cliente SL", new DateOnly(2026, 3, 1), 1, null, lineas, Reloj, "A");
+        var r = PedidoVenta.Crear(Empresa, Guid.NewGuid(), "Cliente SL", new DateOnly(2026, 3, 1), 1, [new LineaDePedido(null, null, "Servicio", 10m, 100m, 0m, "IVA21")], Reloj, "A");
         r.EsCorrecto.Should().BeTrue();
         return r.Valor; // NetoLineas = 1000
     }

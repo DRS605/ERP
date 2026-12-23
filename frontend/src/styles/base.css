@@ -913,6 +913,10 @@ html.embebida body {
   min-height: 36px;
   margin: 0;
 }
+/* Una marca con su texto en una fila de tabla. */
+.tabla-ficha td .casilla {
+  margin: 0;
+}
 /* Varias marcas juntas en una celda. */
 .pills {
   display: inline-flex;
@@ -4109,6 +4113,14 @@ td .contacto-lote {
 .totales-documento {
   max-width: 300px;
   margin: 14px 0 0 auto;
+}
+
+/* Las tablas de cada documento, con las columnas a la misma altura. */
+.documento-recuperable th:first-child {
+  width: 48px;
+}
+.documento-recuperable th.num {
+  width: 118px;
 }
 
 /* En qué se convierte lo que se acepta. */

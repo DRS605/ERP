@@ -38,24 +38,23 @@ public sealed class PedidoVentaCabeceraTests : IClassFixture<FabricaApiPruebas>
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var clienteId = await CrearClienteAsync(c);
-        // El comercial ha de existir: un id que no es de ningún comercial se descarta (como en la factura).
+        // El comercial y el transportista han de existir: con uno que no existe no se hace el pedido.
         var comercial = (await (await c.PostAsJsonAsync("/comerciales", new { Nombre = "Ana Vega" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         var almacen = (await (await c.PostAsJsonAsync("/inventario/almacenes", new { Codigo = "CEN", Nombre = "Almacén Central" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
-        var transportista = Guid.NewGuid();
+        var transportista = (await (await c.PostAsJsonAsync("/transportistas", new { Nombre = "Transportes Sur SA" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         var centro = await Ayudas.CrearCentroAsync(c);
+        (await c.PostAsJsonAsync("/pedidos-venta", new { ClienteId = clienteId, Lineas = new[] { new { Descripcion = "Servicio", Cantidad = 1m, PrecioUnitario = 1m } }, TransportistaId = Guid.NewGuid() }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         var pedido = (await (await c.PostAsJsonAsync("/pedidos-venta", new
         {
             ClienteId = clienteId,
             Lineas = new[] { new { Descripcion = "Servicio", Cantidad = 10m, PrecioUnitario = 100m, CodigoIva = "IVA21" } },
             ComercialId = comercial,
-            ComercialNombre = "Ana Vega",
             AlmacenId = almacen,
-            AlmacenNombre = "Almacén Central",
             DireccionEnvio = "Pol. Ind. La Vega, nave 7",
             Incoterm = "cif",
             TransportistaId = transportista,
-            TransportistaNombre = "Transportes Sur SA",
             Portes = "Debidos",
             CentroCosteId = centro,
             Observaciones = "Preparar para el lunes.",
@@ -67,7 +66,7 @@ public sealed class PedidoVentaCabeceraTests : IClassFixture<FabricaApiPruebas>
         pedido.AlmacenId.Should().Be(almacen);
         pedido.DireccionEnvio.Should().Be("Pol. Ind. La Vega, nave 7");
         pedido.Incoterm.Should().Be("CIF");
-        pedido.TransportistaId.Should().Be(transportista);
+        (pedido.TransportistaId, pedido.TransportistaNombre).Should().Be((transportista, "Transportes Sur SA"));
         pedido.Portes.Should().Be("Debidos");
         pedido.CentroCosteId.Should().Be(centro);
         pedido.Observaciones.Should().Be("Preparar para el lunes.");

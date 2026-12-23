@@ -3,6 +3,7 @@ import { AceptarPresupuesto } from "../components/AceptarPresupuesto";
 import { Confirmacion } from "../components/BajaTercero";
 import { nombreIncoterm } from "../components/CabeceraVenta";
 import { useControlRiesgo } from "../components/ControlRiesgo";
+import { CerrarPresupuesto } from "../components/DarPorServido";
 import { CampoValidez } from "../components/DatosPresupuesto";
 import { DialogoMotivo } from "../components/DialogoMotivo";
 import { DatosDocumento, LineasLeidas, TotalesLeidos } from "../components/DocumentoLeido";
@@ -19,7 +20,7 @@ import { PORTES } from "../lib/comercioExterior";
 import { cantidad, eur, fecha, fechaHora } from "../lib/format";
 import { descargarListado } from "../lib/listadoTerceros";
 import { textoCarga } from "../lib/pedidosVenta";
-import { entregas, escritoEn, formularioDePresupuesto, situacionPresupuesto, type Presupuesto } from "../lib/presupuestos";
+import { avanceDe, escritoEn, formularioDePresupuesto, situacionPresupuesto, type LineaPresupuesto, type Presupuesto } from "../lib/presupuestos";
 import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import type { Cliente } from "../lib/tipos";
@@ -55,7 +56,7 @@ export function FichaPresupuesto({ id, ...resto }: Props) {
   return <Abierto presupuesto={presupuesto} {...resto} onCambio={(p) => { if (p) setPresupuesto(p); else void leer(); resto.onCambio(); }} />;
 }
 
-type Dialogo = "aceptar" | "rechazar" | "enviar" | "eliminar" | null;
+type Dialogo = "aceptar" | "rechazar" | "cerrar" | "enviar" | "eliminar" | null;
 
 function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<Props, "id" | "onCambio"> & { presupuesto: Presupuesto; onCambio: (cambiado?: Presupuesto) => void }) {
   const toast = useToast();
@@ -102,7 +103,9 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
 
   const c = p.cabecera;
   const situacion = situacionPresupuesto(p);
-  const { empezado, falta } = entregas(p);
+  const { pedido, entregado, cerrado } = avanceDe(p);
+  // El cliente ha aceptado una parte: lo demás se puede pedir o entregar, o ya no lo quiere.
+  const falta = p.estado === "Aceptado" && !!p.conPendiente;
   const versiones = p.versiones ?? [];
   const ultima = p.estado === "Sustituido" ? versiones[0] : undefined;
   const centro = maestros.centros.find((x) => x.id === c?.centroCosteId);
@@ -118,7 +121,11 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
   ];
 
   const editables = edita ? pestanasEditables(edicion, { formaPagoCliente: p.formaPagoCliente, suAlmacen: c?.almacenId ?? "" }) : null;
-  const documentos: Pestana = { id: "documentos", titulo: "Documentos relacionados", contenido: <TrazaDocumento tipo="Presupuesto" id={p.id} version={`${p.situacion}${p.lineas.reduce((t, l) => t + (l.cantidadServida ?? 0), 0)}`} /> };
+  const documentos: Pestana = { id: "documentos", titulo: "Documentos relacionados", contenido: <TrazaDocumento tipo="Presupuesto" id={p.id} version={`${p.situacion}${p.lineas.reduce((t, l) => t + (l.cantidadServida ?? 0) + (l.cantidadPedida ?? 0), 0)}`} /> };
+  const avance: { titulo: string; valor: (l: LineaPresupuesto) => number | undefined }[] = [
+    ...(pedido ? [{ titulo: "En pedidos", valor: (l: LineaPresupuesto) => l.cantidadPedida }] : []), ...(entregado ? [{ titulo: "Entregado", valor: (l: LineaPresupuesto) => l.cantidadServida }] : []),
+    ...(falta ? [{ titulo: "Falta", valor: (l: LineaPresupuesto) => l.pendiente }] : []),
+  ];
   const leidas: Pestana = {
     id: "presupuesto", titulo: "Presupuesto",
     contenido: (
@@ -129,7 +136,8 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
         <DatosDocumento datos={datos} />
         {puede && p.abierto && <div className="rejilla"><CampoValidez form={form} poner={poner} /></div>}
         <h3 className="seccion-ficha">Lo que se ofrece</h3>
-        <LineasLeidas titulo="Lo que se ofrece" lineas={p.lineas} totales={p.totales} avance={empezado ? [{ titulo: "Entregado", valor: (l) => l.cantidadServida }] : []} />
+        <LineasLeidas titulo="Lo que se ofrece" lineas={p.lineas} totales={p.totales} avance={avance}
+          nota={(l) => !!l.cantidadCerrada && <span className="dato-menor">Ya no {l.cantidadCerrada === 1 ? "se espera" : "se esperan"} {cantidad(l.cantidadCerrada)}{l.motivoCerrada && `: ${l.motivoCerrada}`}</span>} />
         <TotalesLeidos totales={p.totales} lineas={p.lineas} cargos={p.cargos} enLaFactura={cargos.enLaFactura} />
         {p.mencionPlastico && <p className="mencion-documento">{p.mencionPlastico}</p>}
       </>
@@ -163,10 +171,13 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
   ];
 
   const entregar = () => ir?.(`/albaranes/nuevo?presupuesto=${p.id}`);
+  const pedir = () => ir?.(`/pedidos-venta/nuevo?presupuesto=${p.id}`);
+  // Se sigue como se empezó; de la otra forma también se puede.
+  const [seguir, otraForma] = pedido || !entregado ? [{ texto: "Pedir lo que falta", onHacer: pedir }, { texto: "Entregar lo que falta", onHacer: entregar }] : [{ texto: "Entregar lo que falta", onHacer: entregar }, { texto: "Pedir lo que falta", onHacer: pedir }];
   const principal = !puede ? undefined
     : esBorrador ? { texto: "Enviar al cliente", onHacer: alDia("enviar") }
     : p.abierto ? { texto: "Aceptar", onHacer: alDia("aceptar") }
-    : empezado && falta && ir ? { texto: "Entregar lo que falta", onHacer: entregar } : undefined;
+    : falta && ir ? seguir : undefined;
   return (
     <>
       <Ficha titulo={`Presupuesto ${p.numeroCompleto}`} sigueAbierta soloLectura={!puede || (!p.abierto && !cambiado)} onCerrar={onCerrar} onGuardar={guardar} principal={principal}
@@ -176,17 +187,19 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
             {edita && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("eliminar")}>Eliminar</button>}
             {puede && p.abierto && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("rechazar")}>Rechazar</button>}
             {puede && p.estado === "Enviado" && <button type="button" className="btn small terciario" onClick={avisando(hacer("borrador", "Vuelve a ser un borrador."))}>Volver a borrador</button>}
-            {puede && p.estado === "Rechazado" && <button type="button" className="btn small terciario" onClick={avisando(hacer("reabrir", "Vuelve a estar pendiente."))}>Volver a abrir</button>}
+            {puede && falta && <button type="button" className="btn small terciario" onClick={() => setDialogo("cerrar")}>Dar por cerrado</button>}
+            {puede && (p.estado === "Rechazado" || (p.estado === "Aceptado" && cerrado)) && <button type="button" className="btn small terciario" onClick={avisando(hacer("reabrir", p.estado === "Rechazado" ? "Vuelve a estar pendiente." : "Lo que faltaba se puede volver a pedir."))}>Volver a abrir</button>}
             {puede && (p.estado === "Enviado" || p.estado === "Rechazado") && <button type="button" className="btn small terciario" onClick={avisando(otraVersion)}>Versión nueva</button>}
             {puede && ir && <button type="button" className="btn small terciario" onClick={() => ir(`/presupuestos/nuevo?copia=${p.id}`)}>Copiar</button>}
             {(!edita && p.estado !== "Sustituido") && <button type="button" className="btn small terciario" onClick={avisando(alDia("enviar"))}>Enviar</button>}
             <button type="button" className="btn small secondary" onClick={avisando(imprimir)}>Imprimir</button>
             {edita && <button type="button" className="btn small secondary" onClick={avisando(alDia("aceptar"))}>Aceptar</button>}
+            {puede && falta && ir && <button type="button" className="btn small secondary" onClick={otraForma.onHacer}>{otraForma.texto}</button>}
           </>
         }
         pestanas={pestanas} />
       {dialogo === "aceptar" && (
-        <AceptarPresupuesto presupuesto={p} riesgo={riesgo} onCerrar={() => setDialogo(null)} onAlbaran={entregar}
+        <AceptarPresupuesto presupuesto={p} riesgo={riesgo} onCerrar={() => setDialogo(null)} onAlbaran={entregar} onParte={pedir}
           onPedido={(pedido) => { onCambio(); setDialogo(null); toast(`Pedido ${pedido.numeroCompleto} ${pedido.estado === "Borrador" ? "en borrador" : "confirmado"}.`, "ok"); ir?.(`/pedidos-venta/${pedido.id}`); }}
           onFactura={(f) => { onCambio(); setDialogo(null); toast(facturasEmitidas([f]), "ok"); }} />
       )}
@@ -196,6 +209,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
           Deja de estar pendiente. Si el cliente cambia de idea se puede volver a abrir, o hacer otra versión.
         </DialogoMotivo>
       )}
+      {dialogo === "cerrar" && <CerrarPresupuesto presupuesto={p} onCerrar={() => setDialogo(null)} onHecho={(q) => { onCambio(q); setDialogo(null); toast("Lo que faltaba ya no se espera.", "ok"); }} />}
       {dialogo === "eliminar" && (
         <Confirmacion titulo={`Eliminar ${p.numeroCompleto}`} textoAceptar="Eliminar" peligro onCancelar={() => setDialogo(null)}
           onAceptar={async () => {

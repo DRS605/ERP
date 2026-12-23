@@ -304,7 +304,7 @@ public sealed class PreparacionAlbaranes
         {
             var presupuesto = presupuestos[l.PresupuestoId!.Value];
             return presupuesto.Lineas.FirstOrDefault(x => x.Id == lineaPresupuesto) is { } x
-                ? Resultado.Ok<NuevaLineaAlbaran?>(new NuevaLineaAlbaran(x.ProductoId, x.Descripcion, x.PendienteServir, x.PrecioUnitario, x.PorcentajeDescuento, x.CodigoIva, null, null, null, x.Instantanea(), presupuesto.Id, x.Id))
+                ? Resultado.Ok<NuevaLineaAlbaran?>(new NuevaLineaAlbaran(x.ProductoId, x.Descripcion, x.Pendiente, x.PrecioUnitario, x.PorcentajeDescuento, x.CodigoIva, null, null, null, x.Instantanea(), presupuesto.Id, x.Id))
                 : Resultado.Fallo<NuevaLineaAlbaran?>(Error.Validacion("presupuesto.linea_desconocida", $"Una de las líneas no es del presupuesto {presupuesto.NumeroCompleto}."));
         }
 

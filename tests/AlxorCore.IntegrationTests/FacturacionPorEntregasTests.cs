@@ -23,10 +23,10 @@ public sealed class FacturacionPorEntregasTests : IClassFixture<FabricaApiPrueba
     private sealed record IdResp(Guid Id);
     private sealed record ProblemaResp(string? Codigo, string? Detail);
     private sealed record LineaPedidoResp(Guid Id, decimal Cantidad, decimal CantidadServida, decimal CantidadFacturada);
-    private sealed record PedidoResp(Guid Id, string Estado, Guid? FacturaId, List<Guid> FacturaIds, bool HayQueFacturar, List<LineaPedidoResp> Lineas);
+    private sealed record PedidoResp(Guid Id, string Estado, Guid? FacturaId, List<Guid> FacturaIds, bool HayQueFacturar, List<LineaPedidoResp> Lineas, List<IdResp>? Presupuestos = null);
     private sealed record LineaFacturaResp(string Descripcion, decimal Cantidad, decimal Base);
     private sealed record FacturaResp(Guid Id, string NumeroCompleto, decimal BaseImponible, decimal Total, List<LineaFacturaResp> Lineas);
-    private sealed record PresupuestoResp(Guid Id, string Estado, Guid? FacturaId, Guid? PedidoVentaId);
+    private sealed record PresupuestoResp(Guid Id, string Estado, string Situacion, Guid? FacturaId);
     private sealed record ProyectoResp(Guid Id, Guid? FacturaId, decimal ImporteFacturado);
     private sealed record ProductoResp(Guid Id, decimal Stock);
     private sealed record DisponibilidadResp(decimal FisicoTotal, decimal ReservadoTotal, decimal DisponibleTotal);
@@ -182,7 +182,7 @@ public sealed class FacturacionPorEntregasTests : IClassFixture<FabricaApiPrueba
         var pedidoId = (await pedido.Content.ReadFromJsonAsync<IdResp>())!.Id;
         var leido = (await c.GetFromJsonAsync<PresupuestoResp>($"/presupuestos/{presupuesto}"))!;
         leido.Estado.Should().Be("Aceptado");
-        leido.PedidoVentaId.Should().Be(pedidoId);
+        leido.Situacion.Should().Be("EnPedido");
 
         (await c.PostAsJsonAsync("/pedidos-venta/desde-presupuesto", new { PresupuestoId = presupuesto })).StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await c.PostAsJsonAsync($"/presupuestos/{presupuesto}/aceptar", new { })).StatusCode.Should().Be(HttpStatusCode.Conflict);
@@ -271,7 +271,7 @@ public sealed class FacturacionPorEntregasTests : IClassFixture<FabricaApiPrueba
     }
 
     [Fact]
-    public async Task La_migracion_libera_lo_facturado_con_facturas_anuladas_y_acepta_presupuestos_convertidos()
+    public async Task Las_migraciones_liberan_lo_facturado_con_facturas_anuladas_y_enlazan_los_pedidos_con_sus_presupuestos()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var vigente = await PedidoConfirmadoAsync(c, null, 5m);
@@ -285,17 +285,31 @@ public sealed class FacturacionPorEntregasTests : IClassFixture<FabricaApiPrueba
 
         // Estado de antes de B0-10: sin anotaciones por factura, el pedido de la factura anulada seguía
         // «Facturado», lo facturado sin albarán no contaba como servido y el presupuesto seguía en borrador.
+        // Cada pedido guardaba solo de qué presupuesto venía, y cada presupuesto en qué pedido acabó.
         await EjecutarSqlAsync($"""
+            ALTER TABLE facturacion.pedido_venta ADD COLUMN presupuesto_origen_id uuid;
+            ALTER TABLE facturacion.presupuesto ADD COLUMN pedido_venta_id uuid;
             DELETE FROM facturacion.facturacion_pedido_venta WHERE pedido_venta_id IN ('{vigente.Id}', '{anulado.Id}');
             UPDATE facturacion.pedido_venta SET estado = 'Facturado', factura_id = '{facturaAnulada.Id}', factura_cargos_id = NULL WHERE id = '{anulado.Id}';
             UPDATE facturacion.pedido_venta SET factura_cargos_id = NULL WHERE id = '{vigente.Id}';
             UPDATE facturacion.linea_pedido_venta SET cantidad_facturada = cantidad, cantidad_servida = 0 WHERE pedido_venta_id IN ('{vigente.Id}', '{anulado.Id}');
-            UPDATE facturacion.presupuesto SET estado = 'Borrador', pedido_venta_id = NULL WHERE id = '{presupuesto}';
+            UPDATE facturacion.pedido_venta SET presupuesto_origen_id = '{presupuesto}' WHERE id = '{desdePresupuesto}';
+            UPDATE facturacion.linea_pedido_venta SET presupuesto_id = NULL, linea_presupuesto_id = NULL, cantidad_presupuesto = 0 WHERE pedido_venta_id = '{desdePresupuesto}';
+            UPDATE facturacion.presupuesto SET estado = 'Borrador', pedido_cargos_id = NULL WHERE id = '{presupuesto}';
+            UPDATE facturacion.linea_presupuesto SET cantidad_pedida = 0 WHERE presupuesto_id = '{presupuesto}';
             """);
-
-        var sql = string.Concat(new FacturacionPorEntregasYPresupuestoUnico().UpOperations.OfType<SqlOperation>().Select(o => o.Sql));
-        await EjecutarSqlAsync(sql);
-        await EjecutarSqlAsync(sql); // Idempotente.
+        try
+        {
+            foreach (var sql in new Migration[] { new FacturacionPorEntregasYPresupuestoUnico(), new PresupuestoPorPartes() }.Select(m => string.Concat(m.UpOperations.OfType<SqlOperation>().Select(o => o.Sql))))
+            {
+                await EjecutarSqlAsync(sql);
+                await EjecutarSqlAsync(sql); // Idempotente.
+            }
+        }
+        finally
+        {
+            await EjecutarSqlAsync("ALTER TABLE facturacion.pedido_venta DROP COLUMN presupuesto_origen_id; ALTER TABLE facturacion.presupuesto DROP COLUMN pedido_venta_id;");
+        }
 
         var libre = (await PedidoAsync(c, anulado.Id))!;
         libre.Estado.Should().Be("Confirmado");
@@ -309,7 +323,10 @@ public sealed class FacturacionPorEntregasTests : IClassFixture<FabricaApiPrueba
 
         var p = (await c.GetFromJsonAsync<PresupuestoResp>($"/presupuestos/{presupuesto}"))!;
         p.Estado.Should().Be("Aceptado");
-        p.PedidoVentaId.Should().Be(desdePresupuesto);
+        p.Situacion.Should().Be("EnPedido");
+        (await PedidoAsync(c, desdePresupuesto))!.Presupuestos!.Select(x => x.Id).Should().Equal(presupuesto);
+        (await c.PostAsync($"/pedidos-venta/{desdePresupuesto}/cancelar", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await c.GetFromJsonAsync<PresupuestoResp>($"/presupuestos/{presupuesto}"))!.Situacion.Should().Be("Borrador", "cada línea ya sabe de cuál sale");
 
         // Y ahora anular la factura vigente sí deshace lo que facturó.
         await AnularAsync(c, facturaVigente.Id);

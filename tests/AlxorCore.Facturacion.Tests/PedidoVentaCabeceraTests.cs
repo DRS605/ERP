@@ -17,8 +17,7 @@ public class PedidoVentaCabeceraTests
 
     private static PedidoVenta Nuevo()
     {
-        var lineas = new[] { ((Guid?)Guid.NewGuid(), "Cajas", 10m, 100m, 0m, "IVA21") };
-        var r = PedidoVenta.Crear(Empresa, Guid.NewGuid(), "Cliente SL", new DateOnly(2026, 3, 1), 1, null, lineas, Reloj, "A");
+        var r = PedidoVenta.Crear(Empresa, Guid.NewGuid(), "Cliente SL", new DateOnly(2026, 3, 1), 1, [new LineaDePedido(null, Guid.NewGuid(), "Cajas", 10m, 100m, 0m, "IVA21")], Reloj, "A");
         r.EsCorrecto.Should().BeTrue();
         return r.Valor;
     }
