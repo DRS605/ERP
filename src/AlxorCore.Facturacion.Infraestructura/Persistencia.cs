@@ -334,6 +334,9 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
 
     public void Agregar(Factura factura) => _contexto.Facturas.Add(factura);
 
+    public Task<DateOnly?> UltimaFechaAsync(Guid empresaId, string serie, int ejercicio, CancellationToken ct = default) =>
+        _contexto.Facturas.Where(f => f.EmpresaId == empresaId && f.Prefijo == serie && f.Ejercicio == ejercicio).MaxAsync(f => (DateOnly?)f.FechaEmision, ct);
+
     public async Task<string?> UltimaHuellaAsync(Guid empresaId, CancellationToken ct = default)
     {
         // Cadena sin bifurcaciones: dos emisiones o anulaciones simultáneas de la misma empresa leerían el

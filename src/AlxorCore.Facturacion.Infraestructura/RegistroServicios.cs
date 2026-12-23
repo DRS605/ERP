@@ -70,6 +70,7 @@ public static class RegistroServicios
         servicios.AddScoped<CambiarEstadoFacturaRecurrente>();
         servicios.AddScoped<ListarFacturasRecurrentes>();
         servicios.AddScoped<ObtenerFacturaRecurrente>();
+        servicios.AddScoped<EmitirFacturaRecurrente>();
         servicios.AddScoped<EmitirFacturasRecurrentesVencidas>();
 
         servicios.AddScoped<RepositorioPresupuestos>();
@@ -103,6 +104,9 @@ public static class RegistroServicios
         servicios.AddScoped<ContabilidadAlbaranes>();
         servicios.AddScoped<GestionAlbaranesVenta>();
         servicios.AddScoped<FacturarAlbaranesVenta>();
+        servicios.AddScoped<PrepararFacturacion>();
+        servicios.AddScoped<CalcularFacturasDeAlbaranes>();
+        servicios.AddScoped<FacturarEnBloque>();
         servicios.AddScoped<FacturarPedidoVenta>();
         servicios.AddScoped<FacturarProyecto>();
 

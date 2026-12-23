@@ -1811,7 +1811,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   **lote** o se deja el que toque. En el ya hecho se cambian **cantidades, lotes, almacén y día**, y se añaden y quitan líneas: en el almacén solo se mueve la
   diferencia. El albarán dice siempre de qué almacén salió, y lo que no viene de un pedido cuenta en el límite de riesgo. Migración `AlbaranDirecto`. Ver
   `docs/modulos/ventas.md`.
-- Siguiente: **V1b**, albaranar y facturar en bloque. Después, los documentos a página completa (V2) y el diseñador de impresos.
+- **V1b1 Facturar en bloque** ✅ — página **Facturar en bloque**: propone las facturas de todos los albaranes pendientes según la **ficha de cada cliente** (cada mes,
+  quincena, semana o día; todo junto, por dirección, por pedido, por referencia o por albarán), con sus importes, vencimientos y avisos, y emite las marcadas. Nunca junta
+  meses ni comerciales distintos. Una que falla no frena a las demás, y si algo ha cambiado desde que se enseñó no se emite. Varias facturas se **imprimen en un solo
+  PDF** y se **envían por correo** a sus clientes, también desde la lista de facturas. Las periódicas también van cada una por su cuenta. Migración
+  `FacturacionDelCliente`. Ver `docs/modulos/ventas.md`.
+- Siguiente: **V1b2** IVA por fecha de operación, **V1b3** entregar pedidos en bloque, **V1b4** una carta de porte para varios albaranes, y **V1c** cargos y abonos que
+  afectan al precio de la mercancía. Después, los documentos a página completa (V2) y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

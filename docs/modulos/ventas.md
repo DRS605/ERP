@@ -99,8 +99,37 @@ la cantidad que se diga de cada línea.
 - Los cargos porcentuales de cada pedido van sobre lo que se factura de ese pedido. Los de importe fijo, una sola vez.
 - La factura y lo que se anota en albaranes y pedidos se guardan juntos. Dos facturas a la vez del mismo albarán no
   lo duplican: la segunda responde 409.
-- Una factura solo puede reunir entregas de un mismo mes natural (art. 13 del RD 1619/2012). Hoy la pantalla lo
-  **avisa**; repartirlas sola en una factura por mes llega con la facturación en bloque (V1b).
+- Una factura solo puede reunir entregas de un mismo mes natural (art. 13 del RD 1619/2012). Aquí la pantalla lo
+  **avisa**; al facturar en bloque se reparten solas en una factura por mes.
+
+### Facturar en bloque (V1b1)
+
+**Ventas › Facturar en bloque** (`/facturacion-bloque`) factura de una vez los albaranes pendientes. Primero enseña las
+facturas que saldrían y después emite las que se dejen marcadas.
+
+- **Cómo quiere sus facturas cada cliente** está en su ficha (pestaña Comercial): cada cuánto (mes, quincena, semana o
+  día) y qué albaranes van juntos (todos, por dirección de envío, por pedido, por referencia o uno por factura). Se puede
+  usar otro reparto para una tanda sin tocar las fichas.
+- **Nunca se mezclan** entregas de meses distintos (la semana que cae entre dos meses se parte) ni de comerciales
+  distintos, porque la comisión sale de la factura. Un albarán con líneas de dos pedidos se reparte si se factura por pedido.
+- **La propuesta** se calcula con el mismo código que la factura (`EmitirFactura.PreverAsync`): importes, vencimientos, forma de
+  pago y riesgo son los que tendrá. No guarda nada. Cada factura avisa de lo que haya que saber: avisos del cliente, límite de
+  riesgo, fuera de plazo (el día 15 del mes siguiente, art. 11 del RD 1619/2012) o periodo sin terminar (sale sin
+  marcar). También avisa si la serie ya tiene facturas de una fecha posterior.
+- **Fuera** quedan los albaranes con líneas sin precio y los que se quiten a mano, con su motivo a la vista.
+- **Al emitir**, cada factura va por su cuenta (`IEjecutorAislado`): si una falla, se dice por qué y se sigue. La petición lleva
+  el total que se enseñó; si mientras tanto ha cambiado un precio, no se emite (409 `factura.total_distinto`) y no gasta número.
+  La pantalla las pide de cinco en cinco: enseña por dónde va y se puede parar.
+- **Los portes de un pedido** que se reparte en varias facturas van solo en la primera (`SinCargosFijosDe`).
+- Con las emitidas, **Imprimir juntas** da un solo PDF (`POST /facturas/impresion`, hasta 300) y **Enviar por correo** manda cada
+  una a los emails para facturas de su cliente y dice cuáles no han salido. Lo mismo se puede hacer en la lista de facturas.
+- Con la empresa en modo «bloquear» por riesgo, hay que pedir expresamente que se facture a quien lo supera, y tener permiso.
+- Máximos: 300 facturas por propuesta (si hay más, se dice cuántas) y 25 por petición de emisión.
+- La propuesta se calcula en hasta cuatro partes a la vez (`CalcularFacturasDeAlbaranes`), con las facturas de un cliente siempre en la
+  misma: 300 clientes con 1.200 albaranes tardan unos 2 segundos. Los artículos de un documento se leen en una consulta y los tipos de
+  IVA de la empresa una vez por petición, también al emitir una factura suelta.
+
+La **facturación periódica** también emite ahora cada factura por separado: la que falla no deja nada a medias en las demás.
 
 ### Impreso, correo y portal
 
@@ -183,6 +212,9 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
 | `POST` | `/albaranes-venta` | `factura.emitir` | Hace un albarán con artículos y líneas de pedidos y presupuestos. **201** |
 | `PUT` | `/albaranes-venta/{id}` | `factura.emitir` | Cambia la cabecera y, si se mandan, las líneas, el día y el almacén. |
 | `POST` | `/albaranes-venta/facturar` | `factura.emitir` | Una factura con uno o varios (`albaranIds`), enteros o por `lineas`. **201** |
+| `POST` | `/albaranes-venta/facturacion/propuesta` | `factura.emitir` | Las facturas que saldrían de los albaranes pendientes. Filtros: fechas, cliente, tipo, zona, comercial, almacén y periodicidad. No guarda nada. |
+| `POST` | `/albaranes-venta/facturacion` | `factura.emitir` | Emite varias (las `peticion` de la propuesta) y dice cómo ha ido cada una. |
+| `POST` | `/facturas/impresion` | `factura.leer` | Un solo PDF con varias facturas (`ids`). |
 | `POST` | `/albaranes-venta/{id}/cerrar` · `/reabrir` | `factura.emitir` | Lo cierra sin factura, con su motivo, o lo vuelve a abrir. |
 | `POST` | `/albaranes-venta/{id}/anular` | `factura.emitir` | Lo anula, con su motivo. |
 
@@ -225,10 +257,12 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
     - el relleno de la migración.
   - `AlbaranesVentaEndpointsTests`: factura de varios albaranes o de una parte, precio propio, cierre y reapertura, anulación
     con su mercancía y su reserva, asiento rehecho, lista e impresos, carta de porte, relleno de los antiguos y dos facturas a la vez.
-- **Unitarios** (`FacturacionPedidoVentaTests`, `AlbaranVentaTests`): las mismas reglas sobre el dominio.
-- **React** (`albaranes-venta.test.tsx`): lista, filtros, factura de varios y de una parte, ficha, motivos, impresión y envío.
+  - `FacturacionEnBloqueEndpointsTests`: reparto según cada ficha y el total que se enseñó, por pedido con los portes una vez, una que
+    falla no frena a las demás, filtros y albaranes fuera, avisos y riesgo, impresión conjunta y permisos.
+- **Unitarios** (`FacturacionPedidoVentaTests`, `AlbaranVentaTests`, `PeriodosFacturaTests`): las mismas reglas sobre el dominio.
+- **React** (`facturacion-bloque.test.tsx`; `albaranes-venta.test.tsx`): lista, filtros, factura de varios y de una parte, ficha, motivos, impresión y envío.
 
 ## Futuro (documentado)
 
-- V1b: albaranar y facturar en bloque, criterio de facturación por cliente y una factura por mes natural.
+- V1b2: IVA por fecha de operación. V1b3: entregar pedidos en bloque. V1b4: una carta de porte para varios albaranes.
 - Totales de presupuesto y pedido con el recargo de equivalencia del cliente (el albarán y la factura ya lo llevan).

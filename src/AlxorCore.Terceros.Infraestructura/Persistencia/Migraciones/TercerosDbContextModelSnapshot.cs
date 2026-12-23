@@ -303,6 +303,14 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<string>("AgrupacionFactura")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("TodoJunto")
+                        .HasColumnName("agrupacion_factura");
+
                     b.Property<bool>("AlbaranValorado")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -424,6 +432,14 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("observaciones_documentos");
+
+                    b.Property<string>("PeriodicidadFactura")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Mensual")
+                        .HasColumnName("periodicidad_factura");
 
                     b.Property<decimal>("PorcentajeIrpfDefecto")
                         .HasColumnType("numeric(5,2)")

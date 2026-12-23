@@ -963,6 +963,8 @@ indican otra cosa.
 | Descuento por pronto pago | `DescuentoProntoPago` | de 0 a 100 %, con 2 decimales (`cliente.pronto_pago_invalido`) |
 | Portes | `Portes` | `NoAplica` (no se indican) · `Pagados` (los paga la empresa) · `Debidos` (los paga el cliente) |
 | Incoterm | `Incoterm` | Incoterm 2020: EXW, FCA, CPT, CIP, DAP, DPU, DDP, FAS, FOB, CFR, CIF; se guarda en mayúsculas; vacío = ninguno (`cliente.incoterm_invalido`) |
+| Cada cuánto se le factura | `PeriodicidadFactura` | `Mensual` · `Quincenal` · `Semanal` · `Diaria`; lo usa **Facturar en bloque** (ver `ventas.md`) |
+| Qué albaranes van en la misma factura | `AgrupacionFactura` | `TodoJunto` · `PorDireccion` · `PorPedido` · `PorReferencia` · `PorAlbaran` |
 | Observaciones para documentos | `ObservacionesDocumentos` | hasta 1000 caracteres; se proponen en sus pedidos y facturas, y salen impresas |
 | Observaciones internas | `Observaciones` | hasta 2000 caracteres; no salen en ningún documento |
 | Cliente potencial | `EsPotencial` | se le hacen presupuestos, pero no pedidos, facturas, tickets ni facturas recurrentes |
@@ -1002,7 +1004,8 @@ existían no se emiten mientras el cliente sea potencial.
   avisa si es potencial. Las observaciones solo se sustituyen si estaban vacías o eran las propuestas.
   Se envía lo que queda en el formulario, también lo que se ha vaciado a propósito.
 - **Importación CSV** (`POST /clientes/importar`): admite las columnas `potencial` (sí/no), `incoterm`,
-  `portes` (pagados/debidos), `pronto pago`, `observaciones` y `observaciones documentos`. Un Incoterm
+  `portes` (pagados/debidos), `pronto pago`, `observaciones`, `observaciones documentos`, `periodicidad factura` (mensual,
+  quincenal, semanal, diaria), `agrupación factura` (todo, dirección, pedido, referencia, albarán) y `albaranes con precios`. Un Incoterm
   erróneo marca la fila con su error, también al previsualizar.
 
 ### Persistencia y tests

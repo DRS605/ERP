@@ -274,6 +274,8 @@ public class ListadoTercerosTests
         datos["Transportista"].Should().Be("Ebro Express");
         datos["Portes"].Should().Be("Pagados");
         datos["Dto. pronto pago"].Should().Be("2 %");
+        datos["Se le factura"].Should().Be("Cada mes");
+        datos["Albaranes"].Should().Be("Sin precios");
         datos["Límite de riesgo"].Should().Be("9.000,00 €");
         datos["Recargo equiv."].Should().Be("Sí");
         datos["Retención IRPF"].Should().Be("1 %");

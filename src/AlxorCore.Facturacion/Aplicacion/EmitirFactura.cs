@@ -48,7 +48,13 @@ public sealed record LineaComando(
 /// <param name="YaContado">Lo que ese documento ya sumaba, con IVA, en lo servido sin facturar del riesgo del cliente.</param>
 /// <param name="AlGuardar">Lo que se anota en él: se guarda a la vez que la factura.</param>
 /// <param name="PedidoId">El pedido que se factura sin albarán: no cuenta en el riesgo, y sale lo que tenía reservado.</param>
-internal sealed record OrigenFactura(decimal YaContado, Func<Factura, Resultado> AlGuardar, Guid? PedidoId = null);
+/// <param name="TotalPrevisto">El total con el que se dio por buena. Si ahora saldría otro, no se emite.</param>
+internal sealed record OrigenFactura(decimal YaContado, Func<Factura, Resultado> AlGuardar, Guid? PedidoId = null, decimal? TotalPrevisto = null);
+
+/// <summary>Cómo saldría una factura si se emitiera ahora. No tiene número ni se guarda.</summary>
+/// <param name="Serie">Null = la de facturas de la empresa.</param>
+public sealed record FacturaPrevista(string? Serie, decimal Base, decimal Iva, decimal Recargo, decimal Retencion, decimal Total, string? FormaPago,
+    IReadOnlyList<VencimientoFacturaDto> Vencimientos, string? AvisoRiesgo);
 
 /// <summary>
 /// Datos para emitir una factura. <c>DiasVencimiento</c> es el plazo de pago (0 = contado).
@@ -237,39 +243,112 @@ public sealed class EmitirFactura
     internal Task<Resultado<FacturaDto>> DeAlbaranesAsync(Guid empresaId, EmitirFacturaComando comando, OrigenFactura origen, CancellationToken ct = default)
         => EmitirAsync(empresaId, comando, Guid.Empty, origen, ct);
 
+    /// <summary>Calcula la factura de unos albaranes con las mismas comprobaciones que al emitirla, sin numerarla ni guardar nada.</summary>
+    internal async Task<Resultado<FacturaPrevista>> PreverAsync(Guid empresaId, EmitirFacturaComando comando, OrigenFactura origen, CancellationToken ct = default)
+    {
+        var preparada = await PrepararAsync(empresaId, comando, Guid.Empty, origen, ct).ConfigureAwait(false);
+        if (preparada.EsFallo)
+        {
+            return Resultado.Fallo<FacturaPrevista>(preparada.Error);
+        }
+
+        var p = preparada.Valor;
+        var provisional = p.Provisional(empresaId, _reloj);
+        if (provisional.EsFallo)
+        {
+            return Resultado.Fallo<FacturaPrevista>(provisional.Error);
+        }
+
+        var f = provisional.Valor;
+        var riesgo = await ComprobarRiesgoAsync(empresaId, p, f.Total, origen, ct).ConfigureAwait(false);
+        if (riesgo.EsFallo)
+        {
+            return Resultado.Fallo<FacturaPrevista>(riesgo.Error);
+        }
+
+        var cobro = riesgo.Valor.Cobro;
+        cobro.GenerarVencimientos(f);
+        return Resultado.Ok(new FacturaPrevista(p.Serie, f.BaseImponible, f.CuotaIva, f.RecargoTotal, f.RetencionIrpf, f.Total, cobro.FormaPagoNombre,
+            f.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList(), riesgo.Valor.Aviso));
+    }
+
+    /// <summary>Cuándo y cómo se cobra.</summary>
+    private sealed record CobroFactura(PlazosPago Plazos, string? FormaPagoNombre)
+    {
+        public void GenerarVencimientos(Factura f) =>
+            f.GenerarVencimientos(Plazos.GeneraVencimiento, Plazos.DiasPrimerPlazo, Plazos.NumeroPlazos, Plazos.DiasEntrePlazos, Plazos.DiasPago, Plazos.FinDeMes, Plazos.Tramos);
+    }
+
+    /// <summary>Una factura con todo resuelto y comprobado, a falta de su número.</summary>
+    private sealed record FacturaPreparada(EmitirFacturaComando Comando, ClienteDto Cliente, AlxorCore.Terceros.Dominio.Comercial? Comercial, ClienteFacturado Facturado,
+        List<NuevaLinea> Lineas, IReadOnlyList<(decimal PrecioUnitario, decimal PorcentajeDescuento)> Precios, decimal ProntoPago, string? MencionPlastico, string? MencionFiscal,
+        DateOnly FechaEmision, DateOnly FechaOperacion, decimal PorcentajeIrpf, string? Serie, FormaPagoDto? FormaPago, CobroFactura Cobro)
+    {
+        /// <summary>La factura con el número 0: para saber lo que suma antes de gastar un número.</summary>
+        public Resultado<Factura> Provisional(Guid empresaId, IReloj reloj) => ConNumero(empresaId,
+            new NumeroFactura(string.IsNullOrWhiteSpace(Serie) ? SerieNumeracion.PrefijoFacturaPorDefecto : Serie!, FechaEmision.Year, 0), Cobro, reloj);
+
+        public Resultado<Factura> ConNumero(Guid empresaId, NumeroFactura numero, CobroFactura cobro, IReloj reloj) =>
+            Factura.Emitir(empresaId, numero, FechaEmision, FechaOperacion, Facturado, Lineas, PorcentajeIrpf, reloj, cobro.Plazos.UltimoVencimiento(FechaEmision));
+    }
+
+    /// <summary>
+    /// Control de riesgo del cliente. Lo que sale de un pedido o de un albarán no cuenta en el riesgo: lo que se factura deja de estar pendiente de
+    /// facturar para pasar a estar pendiente de cobro.
+    /// </summary>
+    private async Task<Resultado<(string? Aviso, CobroFactura Cobro)>> ComprobarRiesgoAsync(Guid empresaId, FacturaPreparada p, decimal total, OrigenFactura? origen, CancellationToken ct)
+    {
+        if (p.Cliente.LimiteRiesgo is not > 0m)
+        {
+            return Resultado.Ok<(string?, CobroFactura)>((null, p.Cobro));
+        }
+
+        var decision = await _controlRiesgo.ComprobarAsync(empresaId, p.Cliente.Id, p.Cliente.LimiteRiesgo, total, origen?.PedidoId, DocumentoRiesgo.Factura, origen?.YaContado ?? 0m, ct)
+            .ConfigureAwait(false);
+        if (decision.EsFallo)
+        {
+            return Resultado.Fallo<(string?, CobroFactura)>(decision.Error);
+        }
+
+        // Se emite, pero puede forzarse el cobro al contado: un único vencimiento en la fecha de emisión.
+        return Resultado.Ok<(string?, CobroFactura)>((decision.Valor.Aviso, decision.Valor.ForzarContado
+            ? new CobroFactura(PlazosPago.Contado, "Contado (límite de riesgo superado)")
+            : p.Cobro));
+    }
+
     // Lo que viene de un pedido o de un albarán ya se comprobó al hacerlo: que después se haya dado de baja el cliente, un artículo, el comercial o el
     // transportista, o se haya bloqueado el almacén, no impide facturar lo que ya se sirvió.
-    private async Task<Resultado<FacturaDto>> EmitirAsync(Guid empresaId, EmitirFacturaComando comando, Guid solicitanteUsuarioId, OrigenFactura? origen, CancellationToken ct)
+    private async Task<Resultado<FacturaPreparada>> PrepararAsync(Guid empresaId, EmitirFacturaComando comando, Guid solicitanteUsuarioId, OrigenFactura? origen, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(comando);
         comando = comando with { Lineas = PlasticoEnVentas.SinImpuesto(comando.Lineas ?? []) };
         if (comando.Lineas.Count == 0)
         {
-            return Resultado.Fallo<FacturaDto>(Error.Validacion("factura.sin_lineas", "La factura debe tener al menos una línea."));
+            return Resultado.Fallo<FacturaPreparada>(Error.Validacion("factura.sin_lineas", "La factura debe tener al menos una línea."));
         }
 
         var cliente = await _clientes.ObtenerAsync(comando.ClienteId, ct).ConfigureAwait(false);
         if (cliente is null)
         {
-            return Resultado.Fallo<FacturaDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
+            return Resultado.Fallo<FacturaPreparada>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
         }
 
         // Dado de baja: no se le hacen facturas nuevas, pero lo ya servido de un pedido se le puede facturar.
         if (!cliente.Activo && origen is null)
         {
-            return Resultado.Fallo<FacturaDto>(TerceroDeBaja.Cliente(cliente.Nombre));
+            return Resultado.Fallo<FacturaPreparada>(TerceroDeBaja.Cliente(cliente.Nombre));
         }
 
         // Igual con los artículos: en una factura nueva solo los que se venden y no están de baja.
         if (origen is null
             && await AlxorCore.Catalogo.Aplicacion.ArticuloEnDocumento.ComprobarVentaAsync(_productos, comando.Lineas.Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
         {
-            return Resultado.Fallo<FacturaDto>(articulo);
+            return Resultado.Fallo<FacturaPreparada>(articulo);
         }
 
         if (cliente.EsPotencial)
         {
-            return Resultado.Fallo<FacturaDto>(CondicionesVentaCliente.ErrorPotencial(cliente));
+            return Resultado.Fallo<FacturaPreparada>(CondicionesVentaCliente.ErrorPotencial(cliente));
         }
 
         // El centro que elige quien factura ha de existir y estar activo. El de un pedido o el de una factura que ya se
@@ -277,7 +356,7 @@ public sealed class EmitirFactura
         if (_centros is not null && solicitanteUsuarioId != Guid.Empty
             && await _centros.ComprobarAsync(empresaId, comando.CentroCosteId, ct: ct).ConfigureAwait(false) is { } centroNoValido)
         {
-            return Resultado.Fallo<FacturaDto>(centroNoValido);
+            return Resultado.Fallo<FacturaPreparada>(centroNoValido);
         }
 
         // La fecha de emisión se necesita ya para resolver el precio de tarifa (su vigencia).
@@ -287,13 +366,13 @@ public sealed class EmitirFactura
         // Cliente bloqueado para facturas (o para ventas) en esa fecha: también la de un pedido o recurrente.
         if (await _bloqueos.ClienteAsync(cliente, ProcesoBloqueado.FacturasVenta, fechaEmision, ct).ConfigureAwait(false) is { } bloqueo)
         {
-            return Resultado.Fallo<FacturaDto>(bloqueo);
+            return Resultado.Fallo<FacturaPreparada>(bloqueo);
         }
 
         // Cierre de periodo: no se emiten facturas con fecha dentro de un periodo bloqueado.
         if (!await _control.PermiteAsync(empresaId, TipoDocumento.Factura, fechaEmision, ct).ConfigureAwait(false))
         {
-            return Resultado.Fallo<FacturaDto>(Error.Validacion("factura.periodo_bloqueado", "El periodo de facturación está cerrado para esa fecha."));
+            return Resultado.Fallo<FacturaPreparada>(Error.Validacion("factura.periodo_bloqueado", "El periodo de facturación está cerrado para esa fecha."));
         }
 
         // Comercial de la venta: el indicado en el comando o, por defecto, el comercial habitual del cliente; si el id
@@ -307,7 +386,7 @@ public sealed class EmitirFactura
             {
                 if (comando.ComercialId is not null)
                 {
-                    return Resultado.Fallo<FacturaDto>(Error.Validacion("factura.comercial_de_baja", $"El comercial «{comercial.Nombre}» está de baja: elige otro o déjala sin comercial."));
+                    return Resultado.Fallo<FacturaPreparada>(Error.Validacion("factura.comercial_de_baja", $"El comercial «{comercial.Nombre}» está de baja: elige otro o déjala sin comercial."));
                 }
 
                 comercial = null;
@@ -324,7 +403,7 @@ public sealed class EmitirFactura
         var regimen = await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
         if (regimen.EsFallo)
         {
-            return Resultado.Fallo<FacturaDto>(regimen.Error);
+            return Resultado.Fallo<FacturaPreparada>(regimen.Error);
         }
 
         var ivaRegimen = regimen.Valor;
@@ -334,7 +413,7 @@ public sealed class EmitirFactura
         var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, comando.Lineas, venta, ivaRegimen, recargoEquivalencia, ct: ct).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
-            return Resultado.Fallo<FacturaDto>(resolucion.Error);
+            return Resultado.Fallo<FacturaPreparada>(resolucion.Error);
         }
 
         var lineas = resolucion.Valor;
@@ -391,7 +470,7 @@ public sealed class EmitirFactura
                 var resCargos = await ResolucionLineasFactura.ResolverAsync(cargoComandos, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, ivaRegimen: ivaRegimen).ConfigureAwait(false);
                 if (resCargos.EsFallo)
                 {
-                    return Resultado.Fallo<FacturaDto>(resCargos.Error);
+                    return Resultado.Fallo<FacturaPreparada>(resCargos.Error);
                 }
 
                 lineas = [.. lineas, .. resCargos.Valor.Select(nl => nl with { PermiteImporteNegativo = true })];
@@ -419,7 +498,7 @@ public sealed class EmitirFactura
         {
             if (comando.FormaPagoId is not null)
             {
-                return Resultado.Fallo<FacturaDto>(Error.Validacion("forma_pago.uso_incompatible",
+                return Resultado.Fallo<FacturaPreparada>(Error.Validacion("forma_pago.uso_incompatible",
                     $"La forma de pago «{formaPago.Nombre}» es solo para pagos a proveedores; elige una de cobro."));
             }
 
@@ -430,17 +509,8 @@ public sealed class EmitirFactura
         // de pago; sin forma, los días de las condiciones o los del comando. Los días de pago del cliente en
         // esta empresa mandan sobre el día fijo de la forma; una forma al contado no se mueve. Cada plazo de la
         // cartera multiplazo se lleva a los mismos días de pago.
-        var plazos = PlazosPago.Resolver(formaPago, condiciones, comando.DiasVencimiento ?? 0);
-        var diasVencimiento = plazos.DiasPrimerPlazo;
-        var diasPago = plazos.DiasPago;
-        var fechaVencimiento = plazos.UltimoVencimiento(fechaEmision);
+        var cobro = new CobroFactura(PlazosPago.Resolver(formaPago, condiciones, comando.DiasVencimiento ?? 0), formaPago?.Nombre);
         var porcentajeIrpf = comando.PorcentajeIrpf ?? cliente.PorcentajeIrpfDefecto;
-        var generaVencimiento = plazos.GeneraVencimiento;
-        var numeroPlazos = plazos.NumeroPlazos;
-        var diasEntrePlazos = plazos.DiasEntrePlazos;
-        var finDeMes = plazos.FinDeMes;
-        var tramos = plazos.Tramos;
-        string? formaPagoNombre = formaPago?.Nombre;
 
         // La actividad de negocio se hereda del cliente, salvo que se indique una en el comando
         // (el acceso del usuario a esa actividad lo valida la capa de API antes de llegar aquí).
@@ -456,91 +526,80 @@ public sealed class EmitirFactura
             serie = await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.Factura, cliente.Id, ct).ConfigureAwait(false);
         }
 
+        return Resultado.Ok(new FacturaPreparada(comando, cliente, comercial, clienteFacturado, lineas, precios, prontoPago, conPlastico.Mencion, mencionFiscal,
+            fechaEmision, fechaOperacion, porcentajeIrpf, serie, formaPago, cobro));
+    }
+
+    private async Task<Resultado<FacturaDto>> EmitirAsync(Guid empresaId, EmitirFacturaComando peticion, Guid solicitanteUsuarioId, OrigenFactura? origen, CancellationToken ct)
+    {
+        var preparada = await PrepararAsync(empresaId, peticion, solicitanteUsuarioId, origen, ct).ConfigureAwait(false);
+        if (preparada.EsFallo)
+        {
+            return Resultado.Fallo<FacturaDto>(preparada.Error);
+        }
+
+        var p = preparada.Valor;
+        var (comando, cliente, comercial, lineas, fechaEmision) = (p.Comando, p.Cliente, p.Comercial, p.Lineas, p.FechaEmision);
+
         // Control de aprobación por umbral (solo en emisiones iniciadas por un usuario). El total se
         // proyecta con una factura provisional (número 0) que se descarta. Si supera el umbral, NO se
         // emite: se guarda el comando y se abre una solicitud; al aprobarla se emitirá de verdad.
-        if (solicitanteUsuarioId != Guid.Empty)
+        var provisional = p.Provisional(empresaId, _reloj);
+        if (provisional.EsFallo)
         {
-            var prefijoProv = string.IsNullOrWhiteSpace(serie) ? "FA" : serie!;
-            var provAprob = Factura.Emitir(empresaId, new NumeroFactura(prefijoProv, fechaEmision.Year, 0), fechaEmision, fechaOperacion, clienteFacturado, lineas, porcentajeIrpf, _reloj, fechaVencimiento);
-            if (provAprob.EsFallo)
-            {
-                return Resultado.Fallo<FacturaDto>(provAprob.Error);
-            }
+            return Resultado.Fallo<FacturaDto>(provisional.Error);
+        }
 
-            var totalProyectado = provAprob.Valor.Total;
-            if (await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, totalProyectado, ct).ConfigureAwait(false))
+        var total = provisional.Valor.Total;
+        if (origen?.TotalPrevisto is { } previsto && previsto != total)
+        {
+            return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.total_distinto",
+                $"Al prepararla sumaba {Redondeo.Formatear(previsto)} € y ahora sumaría {Redondeo.Formatear(total)} €: algo ha cambiado. Vuelve a prepararla."));
+        }
+
+        if (solicitanteUsuarioId != Guid.Empty && await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, total, ct).ConfigureAwait(false))
+        {
+            // Se guarda con los precios de hoy: es lo que se aprueba, aunque al emitirla la tarifa haya cambiado.
+            var comandoJson = System.Text.Json.JsonSerializer.Serialize(comando with
             {
-                // Se guarda con los precios de hoy: es lo que se aprueba, aunque al emitirla la tarifa haya cambiado.
-                var comandoJson = System.Text.Json.JsonSerializer.Serialize(comando with
+                Lineas = comando.Lineas.Select((l, i) => l with
                 {
-                    Lineas = comando.Lineas.Select((l, i) => l with
-                    {
-                        PrecioUnitario = l.PrecioEnUnidadPrecio is > 0m ? l.PrecioUnitario : precios[i].PrecioUnitario,
-                        PorcentajeDescuento = precios[i].PorcentajeDescuento,
-                    }).ToList(),
-                });
-                var solicitud = Dominio.SolicitudFacturaPendiente.Crear(empresaId, comandoJson, cliente.Nombre, totalProyectado, solicitanteUsuarioId, _reloj.AhoraUtc);
-                _solicitudesFactura.Agregar(solicitud);
-                await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-                await _aprobaciones.AbrirSolicitudAsync(empresaId, TipoDocumentoAprobacion, solicitud.Id, $"Factura a {cliente.Nombre}", totalProyectado, solicitanteUsuarioId, ct).ConfigureAwait(false);
-                return Resultado.Ok(FacturaDto.Pendiente(solicitud.Id, cliente.Nombre, totalProyectado, fechaEmision));
-            }
+                    PrecioUnitario = l.PrecioEnUnidadPrecio is > 0m ? l.PrecioUnitario : p.Precios[i].PrecioUnitario,
+                    PorcentajeDescuento = p.Precios[i].PorcentajeDescuento,
+                }).ToList(),
+            });
+            var solicitud = Dominio.SolicitudFacturaPendiente.Crear(empresaId, comandoJson, cliente.Nombre, total, solicitanteUsuarioId, _reloj.AhoraUtc);
+            _solicitudesFactura.Agregar(solicitud);
+            await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+            await _aprobaciones.AbrirSolicitudAsync(empresaId, TipoDocumentoAprobacion, solicitud.Id, $"Factura a {cliente.Nombre}", total, solicitanteUsuarioId, ct).ConfigureAwait(false);
+            return Resultado.Ok(FacturaDto.Pendiente(solicitud.Id, cliente.Nombre, total, fechaEmision));
         }
 
-        // Control de riesgo del cliente: se comprueba ANTES de numerar (para no consumir número si se
-        // bloquea). El total proyectado se calcula con una factura provisional (número 0) que se descarta.
-        // Lo que sale de un pedido o de un albarán no cuenta en el riesgo: lo que se factura deja de estar
-        // pendiente de facturar para pasar a estar pendiente de cobro.
-        string? avisoRiesgo = null;
-        if (cliente.LimiteRiesgo is > 0m)
+        // El riesgo se comprueba ANTES de numerar, para no gastar un número si se bloquea.
+        var riesgo = await ComprobarRiesgoAsync(empresaId, p, total, origen, ct).ConfigureAwait(false);
+        if (riesgo.EsFallo)
         {
-            var prefijoProvisional = string.IsNullOrWhiteSpace(serie) ? "FA" : serie!;
-            var provisional = Factura.Emitir(empresaId, new NumeroFactura(prefijoProvisional, fechaEmision.Year, 0), fechaEmision, fechaOperacion, clienteFacturado, lineas, porcentajeIrpf, _reloj, fechaVencimiento);
-            if (provisional.EsFallo)
-            {
-                return Resultado.Fallo<FacturaDto>(provisional.Error);
-            }
-
-            var decision = await _controlRiesgo.ComprobarAsync(empresaId, cliente.Id, cliente.LimiteRiesgo, provisional.Valor.Total, origen?.PedidoId, DocumentoRiesgo.Factura, origen?.YaContado ?? 0m, ct)
-                .ConfigureAwait(false);
-            if (decision.EsFallo)
-            {
-                return Resultado.Fallo<FacturaDto>(decision.Error);
-            }
-
-            avisoRiesgo = decision.Valor.Aviso;
-            if (decision.Valor.ForzarContado)
-            {
-                // Se emite, pero se fuerza el cobro al contado: un único vencimiento en la fecha de emisión.
-                generaVencimiento = false;
-                diasVencimiento = 0;
-                numeroPlazos = 1;
-                diasEntrePlazos = 0;
-                diasPago = null;
-                finDeMes = false;
-                tramos = null;
-                fechaVencimiento = fechaEmision;
-                formaPagoNombre = "Contado (límite de riesgo superado)";
-            }
+            return Resultado.Fallo<FacturaDto>(riesgo.Error);
         }
+
+        var (avisoRiesgo, cobro) = riesgo.Valor;
 
         // La numeración es lo último antes de crear y guardar (minimiza huecos).
-        var numero = await _numeracion.SiguienteAsync(empresaId, TipoDocumento.Factura, fechaEmision.Year, serie, ct).ConfigureAwait(false);
+        var numero = await _numeracion.SiguienteAsync(empresaId, TipoDocumento.Factura, fechaEmision.Year, p.Serie, ct).ConfigureAwait(false);
         if (numero.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(numero.Error);
         }
 
         var numeroFactura = new NumeroFactura(numero.Valor.Prefijo, numero.Valor.Ejercicio, numero.Valor.Numero);
-        var factura = Factura.Emitir(empresaId, numeroFactura, fechaEmision, fechaOperacion, clienteFacturado, lineas, porcentajeIrpf, _reloj, fechaVencimiento);
+        var factura = p.ConNumero(empresaId, numeroFactura, cobro, _reloj);
         if (factura.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(factura.Error);
         }
 
-        factura.Valor.EstablecerMencionFiscal(mencionFiscal);
-        factura.Valor.EstablecerMencionPlastico(conPlastico.Mencion);
+        factura.Valor.EstablecerMencionFiscal(p.MencionFiscal);
+        factura.Valor.EstablecerMencionPlastico(p.MencionPlastico);
         await CentrosFactura.FijarAsync(empresaId, factura.Valor, comando.CentroCosteId, _centros, ct).ConfigureAwait(false);
         factura.Valor.EstablecerReferenciaObservaciones(comando.Referencia, comando.Observaciones ?? cliente.ObservacionesDocumentos);
 
@@ -580,9 +639,9 @@ public sealed class EmitirFactura
         var transportistaNombre = transportista?.Nombre;
 
         factura.Valor.EstablecerExpedicion(comando.Incoterm ?? cliente.Incoterm, transportistaId, transportistaNombre, comando.Portes ?? CondicionesVentaCliente.Portes(cliente));
-        factura.Valor.EstablecerProntoPago(prontoPago);
-        factura.Valor.EstablecerFormaPago(formaPagoNombre == formaPago?.Nombre ? formaPago?.Id : null, formaPagoNombre);
-        factura.Valor.GenerarVencimientos(generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diasPago, finDeMes, tramos);
+        factura.Valor.EstablecerProntoPago(p.ProntoPago);
+        factura.Valor.EstablecerFormaPago(cobro.FormaPagoNombre == p.FormaPago?.Nombre ? p.FormaPago?.Id : null, cobro.FormaPagoNombre);
+        cobro.GenerarVencimientos(factura.Valor);
         if (origen?.AlGuardar(factura.Valor) is { EsFallo: true } noAnotada)
         {
             return Resultado.Fallo<FacturaDto>(noAnotada.Error);
@@ -614,9 +673,9 @@ public sealed class EmitirFactura
 
         // Si la forma de pago registra el pago automáticamente, se cobra el total en el acto (queda
         // saldada, fuera de la cartera). Se omite si el pago se registra aparte.
-        if (formaPago?.RegistrarPagoAutomatico == true)
+        if (p.FormaPago?.RegistrarPagoAutomatico == true)
         {
-            await _pagos.RegistrarCobroTotalAsync(empresaId, f.Id, f.Total, f.FechaEmision, MetodoPagoAutomatico(formaPago), ct).ConfigureAwait(false);
+            await _pagos.RegistrarCobroTotalAsync(empresaId, f.Id, f.Total, f.FechaEmision, MetodoPagoAutomatico(p.FormaPago), ct).ConfigureAwait(false);
         }
 
         return Resultado.Ok(FacturaDto.Desde(f) with { AvisoRiesgo = avisoRiesgo });
@@ -655,19 +714,12 @@ internal static class ResolucionLineasFactura
         Guid? empresaId = null, IResolverIvaEmpresa? resolverIva = null, bool preciosConIvaIncluido = false,
         VentaConTarifa? venta = null, string? ivaDefecto = null, IvaResuelto? ivaRegimen = null)
     {
-        var articulos = new Dictionary<Guid, ProductoDto>();
-        foreach (var id in lineas.Select(l => l.ProductoId).OfType<Guid>().Distinct())
-        {
-            if (await productos.ObtenerAsync(id, ct).ConfigureAwait(false) is { } articulo)
-            {
-                articulos[id] = articulo;
-            }
-        }
+        var articulos = await productos.ObtenerVariosAsync(lineas.Select(l => l.ProductoId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
 
         var kits = await productos.KitsAsync(articulos.Values.Where(a => a.Composicion == AlxorCore.Catalogo.Dominio.TipoComposicion.Kit).Select(a => a.Id).ToList(), ct).ConfigureAwait(false);
         var referencias = venta is null || empresaId is not { } deEmpresa ? new Dictionary<Guid, ReferenciaVendida>()
-            : await venta.Referencias.DelDiaAsync(deEmpresa, venta.ClienteId, venta.Fecha, articulos.Keys, ct).ConfigureAwait(false);
-        var precios = await PreciosDeLineas.AbrirAsync(empresaId, venta, articulos.Values, lineas.Any(l => l.ProductoId is not null && l.PrecioUnitario is null), ct).ConfigureAwait(false);
+            : await venta.Referencias.DelDiaAsync(deEmpresa, venta.ClienteId, venta.Fecha, articulos.Keys.ToList(), ct).ConfigureAwait(false);
+        var precios = await PreciosDeLineas.AbrirAsync(empresaId, venta, articulos.Values.ToList(), lineas.Any(l => l.ProductoId is not null && l.PrecioUnitario is null), ct).ConfigureAwait(false);
         var resueltas = new List<NuevaLinea>(lineas.Count);
         foreach (var linea in lineas)
         {

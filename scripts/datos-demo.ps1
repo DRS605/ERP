@@ -887,7 +887,9 @@ Paso "1 orden de fabricacion terminada, con lo que ha costado cada unidad"
 # esperan la siguiente; una mas, hecha sin pedido, lleva un pack sin precio. A Talleres Ebro se le ha facturado una parte y se le anula uno que no era
 # suyo, y la sesion de prueba de Nebula no se cobra. El bar pide sus albaranes con precios, y en uno se lleva parte de dos pedidos, con su lote, el
 # film de su presupuesto y un paquete de papel que pidio al cargar.
-$null = Call PUT "/clientes/$($clientes[3])" @{ albaranValorado = $true }
+# El bar quiere una factura por pedido cada semana; Talleres Ebro, una por cada referencia suya.
+$null = Call PUT "/clientes/$($clientes[3])" @{ albaranValorado = $true; agrupacionFactura = "PorPedido"; periodicidadFactura = "Semanal" }
+$null = Call PUT "/clientes/$($clientes[2])" @{ agrupacionFactura = "PorReferencia" }
 function Pedir([int]$cliente, $lineasPedido) {
     $p = Call POST "/pedidos-venta" @{ clienteId = $clientes[$cliente]; lineas = @($lineasPedido) }
     $null = Call POST "/pedidos-venta/$($p.id)/confirmar"

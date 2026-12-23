@@ -312,6 +312,8 @@ public static class ImpresoListadoTerceros
             new("Portes", Portes(c.Portes)),
             new("Incoterm", c.Incoterm ?? "—"),
             new("Dto. pronto pago", c.DescuentoProntoPago > 0m ? Porcentaje(c.DescuentoProntoPago) : "—"),
+            new("Se le factura", Facturacion(c)),
+            new("Albaranes", c.AlbaranValorado ? "Con precios" : "Sin precios"),
             new("Límite de riesgo", c.LimiteRiesgo is { } lim ? Eur(lim) : "Sin límite"),
             new("Régimen de IVA", RegimenCliente(c.RegimenIva)),
             new("Recargo equiv.", c.RecargoEquivalencia ? "Sí" : "No"),
@@ -333,6 +335,25 @@ public static class ImpresoListadoTerceros
 
         datos.AddRange(Fechas(d.Linea));
         return datos;
+    }
+
+    private static string Facturacion(ClienteDto c)
+    {
+        var cada = c.PeriodicidadFactura switch
+        {
+            PeriodicidadFactura.Quincenal => "Cada quincena",
+            PeriodicidadFactura.Semanal => "Cada semana",
+            PeriodicidadFactura.Diaria => "Cada día",
+            _ => "Cada mes",
+        };
+        return c.AgrupacionFactura switch
+        {
+            AgrupacionFactura.PorDireccion => $"{cada}, una por dirección",
+            AgrupacionFactura.PorPedido => $"{cada}, una por pedido",
+            AgrupacionFactura.PorReferencia => $"{cada}, una por referencia",
+            AgrupacionFactura.PorAlbaran => $"{cada}, una por albarán",
+            _ => cada,
+        };
     }
 
     private static List<FichaPdfDato> DatosProveedor(DetalleTerceroDto d, ProveedorDto p)

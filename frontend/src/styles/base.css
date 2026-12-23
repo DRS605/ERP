@@ -3989,3 +3989,50 @@ td .contacto-lote {
   max-width: 300px;
   margin: 14px 0 0 auto;
 }
+
+/* ------------------------------------------- Facturar en bloque (V1b1) */
+.tarjeta-lista.tabla-desplazable > .tabla-ficha {
+  margin: 0;
+}
+.dialogo p + p {
+  margin-top: 8px;
+}
+.resumen-bloque {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 0 10px;
+}
+.impide {
+  color: var(--neg);
+}
+.calculando {
+  opacity: 0.55;
+}
+.tabla-bloque > thead th,
+.tabla-bloque > tbody > tr > td {
+  vertical-align: top;
+}
+.tabla-bloque .fila-detalle > td {
+  padding: 0 10px 12px 40px;
+}
+.avance {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 16px;
+}
+.avance progress {
+  flex: 1;
+  height: 10px;
+  accent-color: var(--accent);
+}
+.barra-elegidos > .aviso {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+}
+@media (max-width: 720px) {
+  .tabla-bloque .fila-detalle > td {
+    padding: 0 0 12px 12px;
+  }
+}

@@ -12,7 +12,7 @@ import { consultaDe } from "../lib/documentosAlmacen";
 import { eur, fecha } from "../lib/format";
 import { descargarListado } from "../lib/listadoTerceros";
 import type { Almacen } from "../lib/movimientosStock";
-import { RutaFicha, useConsulta, useFichaDeLista } from "../lib/ruta";
+import { RutaFicha, useConsulta, useFichaDeLista, useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { FichaAlbaranVenta } from "./FichaAlbaranVenta";
@@ -23,6 +23,7 @@ export function AlbaranesVenta() {
   const toast = useToast();
   const riesgo = useControlRiesgo();
   const inicial = useConsulta();
+  const ir = useIr();
   const [lista, setLista] = useState<ListaAlbaranes | null>(null);
   const [error, setError] = useState("");
   const [filtros, setFiltros] = useState<FiltrosAlbaranes>(() => filtrosDeConsulta(inicial));
@@ -108,6 +109,7 @@ export function AlbaranesVenta() {
             <div className="acciones-lista">
               <button type="button" className="btn small terciario" onClick={() => void descargar("pdf")}>PDF</button>
               {sesion.tienePermiso("datos.exportar") && <button type="button" className="btn small terciario" onClick={() => void descargar("csv")}>Hoja de cálculo</button>}
+              {puede && ir && <button type="button" className="btn small secondary" onClick={() => ir("/facturacion-bloque")}>Facturar en bloque</button>}
               {puede && <button type="button" className="btn small" onClick={() => abrir(null)}>+ Nuevo albarán</button>}
             </div>
           </div>

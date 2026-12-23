@@ -322,6 +322,50 @@ public sealed class ObtenerFacturaRecurrente
 /// <param name="Omitidas">Recurrencias vencidas que no se pudieron emitir y por qué (cliente bloqueado, de baja…); se reintentan la próxima vez.</param>
 public sealed record ResultadoEmisionRecurrente(int Emitidas, IReadOnlyList<Guid> FacturasCreadas, IReadOnlyList<string>? Omitidas = null);
 
+/// <summary>Emite una factura recurrente vencida y avanza su próxima fecha.</summary>
+public sealed class EmitirFacturaRecurrente
+{
+    private readonly IRepositorioFacturasRecurrentes _repositorio;
+    private readonly EmitirFactura _emitir;
+    private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
+
+    public EmitirFacturaRecurrente(IRepositorioFacturasRecurrentes repositorio, EmitirFactura emitir, IUnidadDeTrabajoFacturacion unidadDeTrabajo)
+    {
+        _repositorio = repositorio;
+        _emitir = emitir;
+        _unidadDeTrabajo = unidadDeTrabajo;
+    }
+
+    public async Task<Resultado<Guid>> EjecutarAsync(Guid empresaId, Guid recurrenteId, DateOnly hoy, CancellationToken ct = default)
+    {
+        var recurrente = await _repositorio.ObtenerPorIdAsync(recurrenteId, ct).ConfigureAwait(false);
+        if (recurrente is null)
+        {
+            return Resultado.Fallo<Guid>(Error.NoEncontrado("recurrente.no_encontrada", "La factura recurrente no existe."));
+        }
+
+        var comando = new EmitirFacturaComando(
+            recurrente.ClienteId,
+            recurrente.Lineas
+                .Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.SegunTarifa ? null : l.PrecioUnitario, l.CodigoIva, l.SegunTarifa ? null : l.PorcentajeDescuento, l.ProductoId))
+                .ToList(),
+            FechaEmision: hoy,
+            PorcentajeIrpf: recurrente.PorcentajeIrpf);
+
+        var factura = await _emitir.EjecutarAsync(empresaId, comando, ct).ConfigureAwait(false);
+        if (factura.EsFallo)
+        {
+            return Resultado.Fallo<Guid>(factura.Error);
+        }
+
+        // Las líneas según tarifa se quedan con el precio que han llevado, para verlo hasta la siguiente.
+        recurrente.PonerPrecios(factura.Valor.Lineas.Take(recurrente.Lineas.Count).Select(l => (l.PrecioUnitario, l.PorcentajeDescuento)).ToList());
+        recurrente.RegistrarEmision(hoy);
+        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(factura.Valor.Id);
+    }
+}
+
 /// <summary>
 /// Caso de uso central de la facturación automática: emite todas las recurrencias vencidas de la
 /// empresa activa. Cada una genera una factura ordinaria real (con numeración e invariantes) y
@@ -330,16 +374,13 @@ public sealed record ResultadoEmisionRecurrente(int Emitidas, IReadOnlyList<Guid
 public sealed class EmitirFacturasRecurrentesVencidas
 {
     private readonly IRepositorioFacturasRecurrentes _repositorio;
-    private readonly EmitirFactura _emitir;
-    private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
+    private readonly IEjecutorAislado _aislado;
     private readonly IReloj _reloj;
 
-    public EmitirFacturasRecurrentesVencidas(
-        IRepositorioFacturasRecurrentes repositorio, EmitirFactura emitir, IUnidadDeTrabajoFacturacion unidadDeTrabajo, IReloj reloj)
+    public EmitirFacturasRecurrentesVencidas(IRepositorioFacturasRecurrentes repositorio, IEjecutorAislado aislado, IReloj reloj)
     {
         _repositorio = repositorio;
-        _emitir = emitir;
-        _unidadDeTrabajo = unidadDeTrabajo;
+        _aislado = aislado;
         _reloj = reloj;
     }
 
@@ -352,28 +393,17 @@ public sealed class EmitirFacturasRecurrentesVencidas
         var omitidas = new List<string>();
         foreach (var recurrente in vencidas)
         {
-            var comando = new EmitirFacturaComando(
-                recurrente.ClienteId,
-                recurrente.Lineas
-                    .Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.SegunTarifa ? null : l.PrecioUnitario, l.CodigoIva, l.SegunTarifa ? null : l.PorcentajeDescuento, l.ProductoId))
-                    .ToList(),
-                FechaEmision: hoy,
-                PorcentajeIrpf: recurrente.PorcentajeIrpf);
-
-            var factura = await _emitir.EjecutarAsync(empresaId, comando, ct).ConfigureAwait(false);
+            // Cada una por su cuenta: la que no se puede emitir no frena al resto ni le deja nada a medias. Queda vencida,
+            // se dice por qué y se reintenta en la siguiente pasada.
+            var factura = await _aislado.EjecutarAsync<EmitirFacturaRecurrente, Guid>(empresaId, caso => caso.EjecutarAsync(empresaId, recurrente.Id, hoy, ct)).ConfigureAwait(false);
             if (factura.EsFallo)
             {
-                // Una recurrencia que no se puede emitir no frena al resto: se omite (queda vencida y se
-                // reintenta en la siguiente pasada) y se dice por qué.
                 omitidas.Add($"{recurrente.Nombre}: {factura.Error.Mensaje}");
-                continue;
             }
-
-            // Las líneas según tarifa se quedan con el precio que han llevado, para verlo hasta la siguiente.
-            recurrente.PonerPrecios(factura.Valor.Lineas.Take(recurrente.Lineas.Count).Select(l => (l.PrecioUnitario, l.PorcentajeDescuento)).ToList());
-            recurrente.RegistrarEmision(hoy);
-            await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-            creadas.Add(factura.Valor.Id);
+            else
+            {
+                creadas.Add(factura.Valor);
+            }
         }
 
         return Resultado.Ok(new ResultadoEmisionRecurrente(creadas.Count, creadas, omitidas));

@@ -158,10 +158,11 @@ public static class ArticuloEnDocumento
     {
         ArgumentNullException.ThrowIfNull(productos);
         ArgumentNullException.ThrowIfNull(ids);
-        foreach (var id in ids.OfType<Guid>().Distinct())
+        var suyos = ids.OfType<Guid>().Distinct().ToList();
+        var articulos = await productos.ObtenerVariosAsync(suyos, ct).ConfigureAwait(false);
+        foreach (var id in suyos)
         {
-            var producto = await productos.ObtenerAsync(id, ct).ConfigureAwait(false);
-            if (producto is not null && regla(producto) is { } error)
+            if (articulos.TryGetValue(id, out var producto) && regla(producto) is { } error)
             {
                 return error;
             }

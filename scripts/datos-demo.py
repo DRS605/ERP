@@ -975,7 +975,9 @@ def main():
     # esperan la siguiente; una más, hecha sin pedido, lleva un pack sin precio. A Talleres Ebro se le ha facturado una parte y se le anula uno que no era
     # suyo, y la sesión de prueba de Nébula no se cobra. El bar pide sus albaranes con precios, y en uno se lleva parte de dos pedidos, con su lote, el
     # film de su presupuesto y un paquete de papel que pidió al cargar.
-    llamar("PUT", f"/clientes/{clientes[3]}", {"albaranValorado": True})
+    # El bar quiere una factura por pedido cada semana; Talleres Ebro, una por cada referencia suya.
+    llamar("PUT", f"/clientes/{clientes[3]}", {"albaranValorado": True, "agrupacionFactura": "PorPedido", "periodicidadFactura": "Semanal"})
+    llamar("PUT", f"/clientes/{clientes[2]}", {"agrupacionFactura": "PorReferencia"})
 
     def pedir(cliente, lineas):
         p = llamar("POST", "/pedidos-venta", {"clienteId": clientes[cliente], "lineas": [{"productoId": a, "cantidad": n} for a, n in lineas]})

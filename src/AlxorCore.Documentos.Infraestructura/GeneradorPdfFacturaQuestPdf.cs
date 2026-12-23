@@ -18,12 +18,21 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
     {
         ArgumentNullException.ThrowIfNull(factura);
         ArgumentNullException.ThrowIfNull(emisor);
-
-        // Un ticket (factura simplificada) se imprime en formato rollo de 80 mm; el resto en A4.
-        return string.Equals(factura.Tipo, "Simplificada", StringComparison.OrdinalIgnoreCase)
-            ? GenerarTicket(factura, emisor)
-            : GenerarFacturaA4(factura, emisor);
+        return Documento(factura, emisor).GeneratePdf();
     }
+
+    public byte[] GenerarVarias(IReadOnlyList<FacturaDto> facturas, EmpresaDto emisor)
+    {
+        ArgumentNullException.ThrowIfNull(facturas);
+        ArgumentNullException.ThrowIfNull(emisor);
+        return Document.Merge(facturas.Select(f => Documento(f, emisor))).UseOriginalPageNumbers().GeneratePdf();
+    }
+
+    // Un ticket (factura simplificada) se imprime en formato rollo de 80 mm; el resto en A4.
+    private static Document Documento(FacturaDto factura, EmpresaDto emisor) =>
+        string.Equals(factura.Tipo, "Simplificada", StringComparison.OrdinalIgnoreCase)
+            ? Ticket(factura, emisor)
+            : FacturaA4(factura, emisor);
 
     /// <summary>
     /// Genera el PNG del QR de cotejo de la AEAT, o null si la factura aún no tiene registro (huella) o si la
@@ -44,7 +53,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
         return new PngByteQRCode(datos).GetGraphic(12);
     }
 
-    private static byte[] GenerarFacturaA4(FacturaDto factura, EmpresaDto emisor)
+    private static Document FacturaA4(FacturaDto factura, EmpresaDto emisor)
     {
         var titulo = ContenidoLegalFactura.Titulo(factura);
         var hayDescuentos = ContenidoLegalFactura.HayDescuentos(factura);
@@ -53,7 +62,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
         var mezcla = cuadro.Any(c => c.EsIgic) && cuadro.Any(c => !c.EsIgic);
         var hayRecargo = cuadro.Any(c => c.CuotaRecargo != 0m);
 
-        var documento = Document.Create(contenedor =>
+        return Document.Create(contenedor =>
         {
             contenedor.Page(pagina =>
             {
@@ -361,15 +370,13 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                 pagina.Footer().AlignCenter().Text(texto => PlantillaImpreso.EscribirPie(texto, emisor));
             });
         });
-
-        return documento.GeneratePdf();
     }
 
     /// <summary>Genera el PDF de un ticket (factura simplificada) en formato rollo de 80 mm.</summary>
-    private static byte[] GenerarTicket(FacturaDto factura, EmpresaDto emisor)
+    private static Document Ticket(FacturaDto factura, EmpresaDto emisor)
     {
         var impuesto = ContenidoLegalFactura.NombreImpuesto(factura);
-        var documento = Document.Create(contenedor =>
+        return Document.Create(contenedor =>
         {
             contenedor.Page(pagina =>
             {
@@ -473,7 +480,5 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                 });
             });
         });
-
-        return documento.GeneratePdf();
     }
 }

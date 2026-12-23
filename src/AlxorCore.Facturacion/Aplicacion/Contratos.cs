@@ -181,6 +181,9 @@ public interface IRepositorioFacturas
     /// se encadenen con el mismo anterior: llámalo justo antes de generar el registro y guarda después.
     /// </summary>
     Task<string?> UltimaHuellaAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>La fecha más reciente de las facturas de una serie en un ejercicio. Null si no hay ninguna.</summary>
+    Task<DateOnly?> UltimaFechaAsync(Guid empresaId, string serie, int ejercicio, CancellationToken ct = default);
 }
 
 /// <summary>Consultas de lectura de facturas (las usan la API, Tesorería e Informes).</summary>

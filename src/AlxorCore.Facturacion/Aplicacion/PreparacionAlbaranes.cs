@@ -147,6 +147,7 @@ public sealed class PreparacionAlbaranes
             return Resultado.Fallo<LineasPreparadas>(noVale);
         }
 
+        var articulos = await _productos.ObtenerVariosAsync(datos.Where(d => d.LineaId is null).Select(d => d.Datos.ProductoId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
         for (var i = 0; i < datos.Count; i++)
         {
             var linea = datos[i].Datos;
@@ -157,7 +158,7 @@ public sealed class PreparacionAlbaranes
 
             if (datos[i].LineaId is null && linea.ProductoId is { } id)
             {
-                datos[i] = datos[i] with { Datos = linea with { CosteUnitario = (await _productos.ObtenerAsync(id, ct).ConfigureAwait(false))?.PrecioCompra } };
+                datos[i] = datos[i] with { Datos = linea with { CosteUnitario = articulos.GetValueOrDefault(id)?.PrecioCompra } };
             }
         }
 

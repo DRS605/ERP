@@ -9,6 +9,9 @@ namespace AlxorCore.Api.Endpoints;
 /// <summary>Petición para enviar una factura por correo. Sin email, va a los recomendados del cliente para facturas.</summary>
 public sealed record EnviarFacturaPeticion(string? Email = null);
 
+/// <summary>Las facturas que se imprimen juntas.</summary>
+public sealed record ImprimirFacturasPeticion(IReadOnlyList<Guid>? Ids);
+
 /// <summary>Petición para enviar un presupuesto por correo. Sin email, va a los recomendados del cliente para presupuestos.</summary>
 public sealed record EnviarPresupuestoPeticion(string? Email = null);
 
@@ -24,6 +27,19 @@ public static class EndpointsDocumentos
 
         rutas.MapGet("/facturas/{id:guid}/pdf", PdfAsync)
             .WithTags("Documentos").WithSummary("Descarga el PDF de una factura.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        rutas.MapPost("/facturas/impresion", async (ImprimirFacturasPeticion peticion, IContextoEmpresa contexto, GenerarPdfFactura caso, CancellationToken ct) =>
+            {
+                if (contexto.EmpresaId is not { } empresaId)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                var pdf = await caso.VariasAsync(empresaId, peticion.Ids, ct).ConfigureAwait(false);
+                return pdf.EsCorrecto ? Results.File(pdf.Valor.Contenido, "application/pdf", pdf.Valor.NombreArchivo) : ResultadosHttp.AProblema(pdf.Error);
+            })
+            .WithTags("Documentos").WithSummary("Un solo PDF con varias facturas, en el orden en que se piden.")
             .RequierePermiso(Permisos.FacturaLeer);
 
         rutas.MapPost("/facturas/{id:guid}/enviar", EnviarAsync)

@@ -33,6 +33,7 @@ import { Actividades } from "./pages/Actividades";
 import { Facturas } from "./pages/Facturas";
 import { Presupuestos } from "./pages/Presupuestos";
 import { AlbaranesVenta } from "./pages/AlbaranesVenta";
+import { FacturacionEnBloque } from "./pages/FacturacionEnBloque";
 import { PedidosVenta } from "./pages/PedidosVenta";
 import { Gastos } from "./pages/Gastos";
 import { Recepcion } from "./pages/Recepcion";
@@ -121,6 +122,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/presupuestos/:id?", element: <Presupuestos /> },
   { path: "/pedidos-venta/:id?", element: <PedidosVenta /> },
   { path: "/albaranes/:id?", element: <AlbaranesVenta /> },
+  { path: "/facturacion-bloque", element: <FacturacionEnBloque /> },
   { path: "/gastos", element: <Gastos /> },
   { path: "/recepcion", element: <Recepcion /> },
   { path: "/cuentas-bancarias", element: <CuentasBancarias /> },

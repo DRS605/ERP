@@ -247,11 +247,15 @@ public sealed class BloqueoTerceroTests : IClassFixture<FabricaApiPruebas>
         {
             Nombre = "Cuota mantenimiento", ClienteId = cliente.Id, Periodicidad = "Mensual", PrimeraEmision = "2026-01-01", Lineas = UnaLineaVenta,
         })).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await c.PostAsJsonAsync("/facturas-recurrentes", new
+        {
+            Nombre = "Cuota del otro", ClienteId = (await ClienteAsync(c, "Otro SL")).Id, Periodicidad = "Mensual", PrimeraEmision = "2026-01-02", Lineas = UnaLineaVenta,
+        })).StatusCode.Should().Be(HttpStatusCode.Created);
         await BloquearAsync(c, cliente.SujetoId, "FacturasVenta", "Contrato suspendido");
 
         var resultado = (await (await c.PostAsync(new Uri("/facturas-recurrentes/procesar", UriKind.Relative), null)).Content.ReadFromJsonAsync<RecurrentesResp>())!;
 
-        resultado.Emitidas.Should().Be(0);
+        resultado.Emitidas.Should().Be(1, "la del otro cliente sí se emite");
         resultado.Omitidas.Should().ContainSingle().Which.Should().StartWith("Cuota mantenimiento: ").And.Contain("Contrato suspendido");
     }
 

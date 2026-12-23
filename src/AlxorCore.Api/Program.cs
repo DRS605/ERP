@@ -101,6 +101,9 @@ builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IAvisosPeticion, AlxorCor
 // cuando la aplicación esté escalada horizontalmente (varias réplicas).
 builder.Services.AddSingleton<AlxorCore.Api.Comun.CerrojoTareas>();
 
+// Cada documento de un proceso en bloque, con sus propios servicios y su propia conexión.
+builder.Services.AddSingleton<AlxorCore.Nucleo.Aplicacion.IEjecutorAislado, AlxorCore.Api.Comun.EjecutorAislado>();
+
 // Orquestador de implantación: exporta/importa la configuración de una empresa como plantilla.
 builder.Services.AddScoped<AlxorCore.Api.Endpoints.Implantacion.ServicioImplantacion>();
 

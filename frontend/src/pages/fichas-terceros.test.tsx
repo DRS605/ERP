@@ -272,8 +272,8 @@ describe("Ficha de cliente con pestañas", () => {
     expect(cuerpo).not.toHaveProperty("limiteRiesgo");
     expect(cuerpo).toMatchObject({ descuentoProntoPago: 2, portes: "Debidos", incoterm: "FCA", esPotencial: false, observacionesDocumentos: "Descargar en muelle 3." });
     expect(cuerpo).toMatchObject({ regimenIva: "General", excluirModelo347: false, informarPlastico: false, exencionPlastico: null, declaracionPlastico: null });
-    expect(cuerpo).toMatchObject({ albaranValorado: false });
-    expect(Object.keys(cuerpo)).toHaveLength(36);
+    expect(cuerpo).toMatchObject({ albaranValorado: false, agrupacionFactura: "TodoJunto", periodicidadFactura: "Mensual" });
+    expect(Object.keys(cuerpo)).toHaveLength(38);
   });
 
   it("un alta nueva propone el siguiente código y exige la razón social", async () => {

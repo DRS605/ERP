@@ -42,6 +42,29 @@ public static class ImportacionCsv
             : Nucleo.Comun.CondicionPortes.NoAplica;
     }
 
+    /// <summary>Qué albaranes van juntos en la factura: «dirección», «pedido», «referencia» o «albarán» (basta que lo diga); vacío o «todo», todos.</summary>
+    public static Terceros.Dominio.AgrupacionFactura AgrupacionFactura(string? valor)
+    {
+        var v = LectorCsv.Normalizar(valor ?? string.Empty).ToUpperInvariant();
+        return v.Length == 0 || v.Contains("TODO", StringComparison.Ordinal) ? Terceros.Dominio.AgrupacionFactura.TodoJunto
+            : v.Contains("DIRECCI", StringComparison.Ordinal) ? Terceros.Dominio.AgrupacionFactura.PorDireccion
+            : v.Contains("PEDIDO", StringComparison.Ordinal) ? Terceros.Dominio.AgrupacionFactura.PorPedido
+            : v.Contains("REFERENCIA", StringComparison.Ordinal) ? Terceros.Dominio.AgrupacionFactura.PorReferencia
+            : v.Contains("ALBARAN", StringComparison.Ordinal) ? Terceros.Dominio.AgrupacionFactura.PorAlbaran
+            : (Terceros.Dominio.AgrupacionFactura)(-1);
+    }
+
+    /// <summary>Cada cuánto se le factura: «mensual»/«mes», «quincenal», «semanal» o «diaria»; vacío, cada mes. Lo que no encaja hace que la fila se rechace.</summary>
+    public static Terceros.Dominio.PeriodicidadFactura PeriodicidadFactura(string? valor)
+    {
+        var v = LectorCsv.Normalizar(valor ?? string.Empty).ToUpperInvariant();
+        return v.Length == 0 || v.Contains("MES", StringComparison.Ordinal) || v.Contains("MENSUAL", StringComparison.Ordinal) ? Terceros.Dominio.PeriodicidadFactura.Mensual
+            : v.Contains("QUINCEN", StringComparison.Ordinal) ? Terceros.Dominio.PeriodicidadFactura.Quincenal
+            : v.Contains("SEMANA", StringComparison.Ordinal) ? Terceros.Dominio.PeriodicidadFactura.Semanal
+            : v.Contains("DIA", StringComparison.Ordinal) ? Terceros.Dominio.PeriodicidadFactura.Diaria
+            : (Terceros.Dominio.PeriodicidadFactura)(-1);
+    }
+
     /// <summary>
     /// Régimen de IVA del cliente: vacío o «general»; «intracomunitario»/«UE»; «exportación»; «exento»;
     /// «ISP»/«inversión del sujeto pasivo» (basta el principio, sin importar tildes). Un valor que no

@@ -48,7 +48,9 @@ public sealed record DatosCliente(
     bool InformarPlastico = false,
     RegimenPlastico? ExencionPlastico = null,
     DateOnly? DeclaracionPlastico = null,
-    bool AlbaranValorado = false);
+    bool AlbaranValorado = false,
+    AgrupacionFactura AgrupacionFactura = AgrupacionFactura.TodoJunto,
+    PeriodicidadFactura PeriodicidadFactura = PeriodicidadFactura.Mensual);
 
 /// <summary>Caso de uso: crear un cliente en la empresa activa.</summary>
 public sealed class CrearCliente
@@ -170,6 +172,10 @@ public sealed class CrearCliente
 
         cliente.MarcarPotencial(datos.EsPotencial);
         cliente.EstablecerAlbaranValorado(datos.AlbaranValorado);
+        if (cliente.EstablecerFacturacion(datos.AgrupacionFactura, datos.PeriodicidadFactura) is { EsFallo: true } facturacion)
+        {
+            return facturacion;
+        }
 
         var dir3 = cliente.EstablecerCentrosDir3(datos.EsAdministracionPublica, datos.Dir3OficinaContable, datos.Dir3OrganoGestor, datos.Dir3UnidadTramitadora);
         if (dir3.EsFallo)

@@ -390,6 +390,24 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
 
     public void EstablecerAlbaranValorado(bool valorado) => AlbaranValorado = valorado;
 
+    /// <summary>Qué entregas suyas van en la misma factura.</summary>
+    public AgrupacionFactura AgrupacionFactura { get; private set; }
+
+    /// <summary>Cada cuánto se le factura lo entregado.</summary>
+    public PeriodicidadFactura PeriodicidadFactura { get; private set; }
+
+    public Resultado EstablecerFacturacion(AgrupacionFactura agrupacion, PeriodicidadFactura periodicidad)
+    {
+        if (!Enum.IsDefined(agrupacion) || !Enum.IsDefined(periodicidad))
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.facturacion_invalida", "Elige cómo se agrupan sus albaranes al facturar y cada cuánto se le factura."));
+        }
+
+        AgrupacionFactura = agrupacion;
+        PeriodicidadFactura = periodicidad;
+        return Resultado.Ok();
+    }
+
     /// <summary>Notas internas del cliente (vacío = sin notas).</summary>
     public Resultado EstablecerObservaciones(string? observaciones)
     {

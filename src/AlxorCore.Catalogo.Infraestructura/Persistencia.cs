@@ -410,9 +410,16 @@ internal sealed class RepositorioTiposIva : IRepositorioTiposIva, IResolverIvaEm
 {
     private readonly CatalogoDbContext _contexto;
 
+    // Los de la empresa, para resolver códigos: cada línea de cada documento pregunta por el suyo.
+    private (Guid Empresa, Dictionary<string, IvaResuelto> PorCodigo)? _resueltos;
+
     public RepositorioTiposIva(CatalogoDbContext contexto) => _contexto = contexto;
 
-    public void Agregar(TipoIva tipo) => _contexto.TiposIva.Add(tipo);
+    public void Agregar(TipoIva tipo)
+    {
+        _resueltos = null;
+        _contexto.TiposIva.Add(tipo);
+    }
 
     public Task<TipoIva?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.TiposIva.SingleOrDefaultAsync(t => t.Id == id, ct);
@@ -434,13 +441,15 @@ internal sealed class RepositorioTiposIva : IRepositorioTiposIva, IResolverIvaEm
 
     public async Task<IvaResuelto?> ResolverAsync(Guid empresaId, string codigo, CancellationToken ct = default)
     {
-        var t = await ObtenerPorCodigoAsync(empresaId, codigo, ct).ConfigureAwait(false);
-        if (t is not null)
+        ArgumentNullException.ThrowIfNull(codigo);
+        if (_resueltos is not { } leidos || leidos.Empresa != empresaId)
         {
-            return new IvaResuelto(t.Codigo, t.Porcentaje, t.RecargoEquivalencia, t.Clase, t.PorcentajeRepercutido, t.MencionFactura);
+            leidos = (empresaId, (await _contexto.TiposIva.AsNoTracking().Where(t => t.EmpresaId == empresaId).ToListAsync(ct).ConfigureAwait(false))
+                .ToDictionary(t => t.Codigo, t => new IvaResuelto(t.Codigo, t.Porcentaje, t.RecargoEquivalencia, t.Clase, t.PorcentajeRepercutido, t.MencionFactura), StringComparer.Ordinal));
+            _resueltos = leidos;
         }
 
-        return await DelCatalogoEstandarAsync(empresaId, codigo, ct).ConfigureAwait(false);
+        return leidos.PorCodigo.Count == 0 ? DelCatalogoEstandar(codigo) : leidos.PorCodigo.GetValueOrDefault(codigo.Trim().ToUpperInvariant());
     }
 
     // Puerto básico de Núcleo (solo el número): misma búsqueda en el catálogo de la empresa. Implementación
@@ -457,13 +466,8 @@ internal sealed class RepositorioTiposIva : IRepositorioTiposIva, IResolverIvaEm
     /// mientras tanto, sus códigos (NOSUJETO, REAGP12, INTRA…) se resuelven con él. Con el catálogo ya
     /// sembrado manda el de la empresa: un código que borró o no tiene no existe.
     /// </summary>
-    private async Task<IvaResuelto?> DelCatalogoEstandarAsync(Guid empresaId, string codigo, CancellationToken ct)
+    private static IvaResuelto? DelCatalogoEstandar(string codigo)
     {
-        if (await _contexto.TiposIva.AnyAsync(t => t.EmpresaId == empresaId, ct).ConfigureAwait(false))
-        {
-            return null;
-        }
-
         var c = codigo.Trim().ToUpperInvariant();
         foreach (var p in TipoIva.Predeterminados)
         {
@@ -944,6 +948,14 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
 
     public Task<ProductoDto?> ObtenerAsync(Guid productoId, CancellationToken ct = default) =>
         UnoAsync(_contexto.Productos.Where(p => p.Id == productoId), ct);
+
+    // Todos en una consulta: un documento lleva muchas líneas, y un proceso en bloque, muchos documentos.
+    public async Task<IReadOnlyDictionary<Guid, ProductoDto>> ObtenerVariosAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(productoIds);
+        return productoIds.Count == 0 ? new Dictionary<Guid, ProductoDto>()
+            : (await ConDtoAsync(await PorVariosIdsAsync(productoIds, ct).ConfigureAwait(false), ct).ConfigureAwait(false)).ToDictionary(p => p.Id);
+    }
 
     public Task<ProductoDto?> PorCodigoBarrasAsync(IReadOnlyList<string> claves, CancellationToken ct = default) =>
         claves.Count == 0 ? Task.FromResult<ProductoDto?>(null)

@@ -1,4 +1,5 @@
 /** Tipos de datos que devuelve la API de Core Evolution (los usados por la SPA). */
+import type { AgrupacionFactura, PeriodicidadFactura } from "./facturacionBloque";
 import type { RegimenPlastico } from "./plastico";
 
 export interface Usuario {
@@ -80,6 +81,9 @@ export interface Cliente {
   incoterm?: string | null;
   /** Sus albaranes se imprimen y se le envían con precios. */
   albaranValorado?: boolean;
+  /** Qué entregas van en la misma factura y cada cuánto se le factura. */
+  agrupacionFactura?: AgrupacionFactura;
+  periodicidadFactura?: PeriodicidadFactura;
   /** Régimen de IVA de sus ventas: fuera del general fija el IVA de las líneas sujetas. */
   regimenIva?: RegimenIvaCliente;
   /** Sus facturas no entran en el modelo 347. */

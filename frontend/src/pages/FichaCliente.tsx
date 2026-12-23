@@ -18,6 +18,7 @@ import { sesion } from "../lib/sesion";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { EXENCIONES_CLIENTE, type RegimenPlastico } from "../lib/plastico";
+import { AGRUPACIONES_FACTURA, PERIODICIDADES_FACTURA, type AgrupacionFactura, type PeriodicidadFactura } from "../lib/facturacionBloque";
 import { REGIMENES_IVA } from "../lib/regimenIva";
 import { fecha } from "../lib/format";
 import type { Cliente, CondicionPortes, Opcion, RegimenIvaCliente } from "../lib/tipos";
@@ -53,6 +54,8 @@ interface Formulario {
   portes: CondicionPortes;
   incoterm: string;
   albaranValorado: boolean;
+  agrupacionFactura: AgrupacionFactura;
+  periodicidadFactura: PeriodicidadFactura;
   observaciones: string;
   observacionesDocumentos: string;
   regimenIva: RegimenIvaCliente;
@@ -68,7 +71,7 @@ const vacio: Formulario = {
   comercialId: "", tarifaId: "", zonaRepartoId: "", transportistaHabitualId: "", formaPagoDefectoId: "",
   porcentajeIrpfDefecto: "0", recargoEquivalencia: false, esAdministracionPublica: false,
   dir3OficinaContable: "", dir3OrganoGestor: "", dir3UnidadTramitadora: "",
-  esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", albaranValorado: false, observaciones: "", observacionesDocumentos: "",
+  esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", albaranValorado: false, agrupacionFactura: "TodoJunto", periodicidadFactura: "Mensual", observaciones: "", observacionesDocumentos: "",
   regimenIva: "General", excluirModelo347: false, informarPlastico: false, exencionPlastico: "", declaracionPlastico: "",
 };
 
@@ -103,6 +106,8 @@ function desde(c: Cliente): Formulario {
     portes: c.portes ?? "NoAplica",
     incoterm: c.incoterm ?? "",
     albaranValorado: !!c.albaranValorado,
+    agrupacionFactura: c.agrupacionFactura ?? "TodoJunto",
+    periodicidadFactura: c.periodicidadFactura ?? "Mensual",
     observaciones: c.observaciones ?? "",
     observacionesDocumentos: c.observacionesDocumentos ?? "",
     regimenIva: c.regimenIva ?? "General",
@@ -153,6 +158,8 @@ function cuerpo(f: Formulario) {
     portes: f.portes,
     incoterm: ref(f.incoterm),
     albaranValorado: f.albaranValorado,
+    agrupacionFactura: f.agrupacionFactura,
+    periodicidadFactura: f.periodicidadFactura,
     observaciones: notas(f.observaciones),
     observacionesDocumentos: notas(f.observacionesDocumentos),
     regimenIva: f.regimenIva,
@@ -479,6 +486,16 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
               {INCOTERMS.map((i) => (
                 <option key={i.codigo} value={i.codigo}>{i.codigo} · {i.nombre}</option>
               ))}
+            </select>
+          </Campo>
+          <Campo etiqueta="Se le factura" id="c_cada" ancho={3}>
+            <select id="c_cada" value={form.periodicidadFactura} onChange={(e) => set("periodicidadFactura", e.target.value as PeriodicidadFactura)}>
+              {PERIODICIDADES_FACTURA.map((p) => (<option key={p.valor} value={p.valor}>{p.nombre}</option>))}
+            </select>
+          </Campo>
+          <Campo etiqueta="Sus albaranes, en facturas" id="c_agrupa" ancho={3}>
+            <select id="c_agrupa" value={form.agrupacionFactura} onChange={(e) => set("agrupacionFactura", e.target.value as AgrupacionFactura)}>
+              {AGRUPACIONES_FACTURA.map((a) => (<option key={a.valor} value={a.valor}>{a.nombre}</option>))}
             </select>
           </Campo>
           <div className="campo ancho-6">

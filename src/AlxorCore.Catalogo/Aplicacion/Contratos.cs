@@ -289,6 +289,22 @@ public interface IConsultaProductos
 {
     Task<ProductoDto?> ObtenerAsync(Guid productoId, CancellationToken ct = default);
 
+    /// <summary>Esos artículos, también los de baja; los que no existan no salen.</summary>
+    async Task<IReadOnlyDictionary<Guid, ProductoDto>> ObtenerVariosAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(productoIds);
+        var articulos = new Dictionary<Guid, ProductoDto>();
+        foreach (var id in productoIds.Distinct())
+        {
+            if (await ObtenerAsync(id, ct).ConfigureAwait(false) is { } articulo)
+            {
+                articulos[id] = articulo;
+            }
+        }
+
+        return articulos;
+    }
+
     Task<IReadOnlyList<ProductoDto>> ListarAsync(Guid grupoId, bool incluirInactivos = false, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default);
 
     /// <summary>Búsqueda paginada y filtrada de productos (el filtrado ocurre en la base de datos).</summary>

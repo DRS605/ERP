@@ -11,6 +11,9 @@ public interface IGeneradorPdfFactura
 {
     /// <summary>Genera el PDF de la factura con los datos del emisor (la empresa).</summary>
     byte[] Generar(FacturaDto factura, EmpresaDto emisor);
+
+    /// <summary>Un solo PDF con esas facturas, una detrás de otra. Cada una numera sus propias páginas.</summary>
+    byte[] GenerarVarias(IReadOnlyList<FacturaDto> facturas, EmpresaDto emisor);
 }
 
 /// <summary>Puerto de generación del PDF de un presupuesto.</summary>
@@ -154,6 +157,38 @@ public sealed class GenerarPdfFactura
 
         var bytes = _generador.Generar(factura, empresa);
         return Resultado.Ok(new DocumentoPdf($"{factura.NumeroCompleto.Replace('/', '-')}.pdf", bytes));
+    }
+
+    /// <summary>Cuántas facturas caben en un solo PDF.</summary>
+    public const int MaximoVarias = 300;
+
+    /// <summary>Un solo PDF con varias facturas, en el orden en que se piden.</summary>
+    public async Task<Resultado<DocumentoPdf>> VariasAsync(Guid empresaId, IReadOnlyList<Guid>? facturaIds, CancellationToken ct = default)
+    {
+        var ids = (facturaIds ?? []).Distinct().ToList();
+        if (ids.Count is 0 or > MaximoVarias)
+        {
+            return Resultado.Fallo<DocumentoPdf>(Error.Validacion("factura.cuantas_imprimir", $"Elige entre 1 y {MaximoVarias} facturas para imprimirlas juntas."));
+        }
+
+        var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        if (empresa is null)
+        {
+            return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
+        }
+
+        var facturas = new List<FacturaDto>(ids.Count);
+        foreach (var id in ids)
+        {
+            if (await _facturas.ObtenerAsync(id, ct).ConfigureAwait(false) is not { } factura)
+            {
+                return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("factura.no_encontrada", "Una de las facturas no existe."));
+            }
+
+            facturas.Add(factura);
+        }
+
+        return Resultado.Ok(new DocumentoPdf(facturas.Count == 1 ? $"{facturas[0].NumeroCompleto.Replace('/', '-')}.pdf" : $"facturas-{facturas.Count}.pdf", _generador.GenerarVarias(facturas, empresa)));
     }
 }
 

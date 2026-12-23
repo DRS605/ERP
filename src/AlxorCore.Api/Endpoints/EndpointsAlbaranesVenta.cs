@@ -3,6 +3,7 @@ using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Informes.Aplicacion;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
@@ -82,6 +83,13 @@ public static class EndpointsAlbaranesVenta
                 return r.EsCorrecto ? r.ACreado($"/facturas/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
             })
             .WithSummary("Factura uno o varios albaranes del mismo cliente en una sola factura: todo lo pendiente o, con «lineas», lo que se diga de cada una.").RequierePermiso(Permisos.FacturaEmitir);
+
+        albaranes.MapPost("/facturacion/propuesta", async (PrepararFacturacionComando d, IContextoEmpresa c, PrepararFacturacion caso, CancellationToken ct) =>
+                c.EmpresaId is { } e && c.GrupoId is { } g ? (await caso.EjecutarAsync(e, g, d, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Prepara las facturas de los albaranes pendientes, como pide la ficha de cada cliente, con lo que sumará cada una. No emite nada.").RequierePermiso(Permisos.FacturaEmitir);
+        albaranes.MapPost("/facturacion", async (IReadOnlyList<FacturarAlbaranesComando> facturas, IContextoEmpresa c, FacturarEnBloque caso, CancellationToken ct) =>
+                c.EmpresaId is { } e ? (await caso.EjecutarAsync(e, facturas, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Emite varias facturas de albaranes, cada una por su cuenta, y dice cómo ha ido cada una, en el mismo orden.").RequierePermiso(Permisos.FacturaEmitir);
 
         albaranes.MapGet("/{id:guid}", (Guid id, IContextoEmpresa c, ObtenerAlbaranVenta caso, CancellationToken ct) => HacerAsync(c, e => caso.EjecutarAsync(e, id, ct)))
             .WithSummary("Un albarán con sus líneas, sus totales con IVA, los lotes que salieron, sus pedidos y sus facturas.").RequierePermiso(Permisos.FacturaLeer);

@@ -112,6 +112,8 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.RegimenIva).HasColumnName("regimen_iva").HasMaxLength(25).HasConversion<string>().IsRequired();
         builder.Property(c => c.ExcluirModelo347).HasColumnName("excluir_modelo_347").IsRequired();
         builder.Property(c => c.AlbaranValorado).HasColumnName("albaran_valorado").IsRequired().HasDefaultValue(false);
+        builder.Property(c => c.AgrupacionFactura).HasColumnName("agrupacion_factura").HasMaxLength(20).HasConversion<string>().IsRequired().HasDefaultValue(AgrupacionFactura.TodoJunto).HasSentinel(AgrupacionFactura.TodoJunto);
+        builder.Property(c => c.PeriodicidadFactura).HasColumnName("periodicidad_factura").HasMaxLength(20).HasConversion<string>().IsRequired().HasDefaultValue(PeriodicidadFactura.Mensual).HasSentinel(PeriodicidadFactura.Mensual);
         builder.Property(c => c.InformarPlastico).HasColumnName("informar_plastico").IsRequired().HasDefaultValue(false);
         builder.Property(c => c.ExencionPlastico).HasColumnName("exencion_plastico").HasMaxLength(30).HasConversion<string>();
         builder.Property(c => c.DeclaracionPlastico).HasColumnName("declaracion_plastico");

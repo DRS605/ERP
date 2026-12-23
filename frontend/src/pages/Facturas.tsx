@@ -8,6 +8,8 @@ import { useToast } from "../lib/toast";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
+import { FacturasJuntas } from "../components/FacturasJuntas";
+import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
 import { Modal } from "../components/Modal";
 import type { Actividad, Cliente, FacturaResumen } from "../lib/tipos";
 import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
@@ -98,6 +100,11 @@ export function Facturas() {
   const [anulando, setAnulando] = useState(false);
   const [motivoAnular, setMotivoAnular] = useState("");
   const [rect, setRect] = useState<Rectificacion | null>(null);
+
+  const [elegidas, setElegidas] = useState<Set<string>>(new Set());
+  // Se imprimen de la más antigua a la más nueva, al revés que en la lista.
+  const juntas = (facturas ?? []).filter((f) => elegidas.has(f.id)).reverse();
+  const marcar = (claves: string[], si: boolean) => setElegidas((antes) => marcarFilas(antes, claves, si));
 
   const [creando, setCreando] = useState(false);
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -303,6 +310,10 @@ export function Facturas() {
   const cobros = saldo?.movimientos ?? [];
 
   const columnas: Columna<FacturaResumen>[] = [
+    {
+      clave: "marca", titulo: "", cabecera: (v) => <MarcaFilas claves={v.map((f) => f.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Elegir todas las facturas a la vista" />,
+      render: (f) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[f.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir ${f.numeroCompleto}`} /></span>,
+    },
     { clave: "num", titulo: "Número", render: (f) => <strong className="mono">{f.numeroCompleto}</strong> },
     { clave: "cliente", titulo: "Cliente", render: (f) => f.clienteNombre },
     { clave: "fecha", titulo: "Emisión", render: (f) => fecha(f.fechaEmision) },
@@ -321,6 +332,13 @@ export function Facturas() {
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       {facturas === null && !error && <p className="muted">Cargando…</p>}
 
+      {juntas.length > 0 && (
+        <div className="barra-elegidos" role="toolbar" aria-label="Con las facturas elegidas">
+          <strong>{juntas.length === 1 ? "1 elegida" : `${juntas.length} elegidas`} · {eur(juntas.reduce((t, f) => t + f.total, 0))}</strong>
+          <FacturasJuntas facturas={juntas} />
+          <button type="button" className="btn small terciario" onClick={() => setElegidas(new Set())}>Quitar la selección</button>
+        </div>
+      )}
       {facturas && (
         <div className="tarjeta-lista">
           <DataTable nombres={["factura", "facturas"]} columnas={columnas} filas={facturas} claveFila={(f) => f.id} onFila={abrir} vacio="Aún no hay facturas." />
