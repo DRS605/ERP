@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { almacenDePartida, almacenesDeEntrada, almacenesDeTraspaso, textoAlmacen } from "../lib/almacenes";
 import { api } from "../lib/cliente";
 import {
-  claveHueco, describirHueco, nombreUbicacion, sumarLeido,
+  claveHueco, describirHueco, nombreUbicacion, sumarLeido, ubicacionesDeEntrada,
   type Almacen, type ArticuloStock, type DisponibilidadArticulo, type Ubicacion,
 } from "../lib/movimientosStock";
 import { habitualEn, leerUbicaciones, type UbicacionesDefecto } from "../lib/ubicacionesDefecto";
@@ -38,9 +39,11 @@ interface Props {
 const OTRO = "otro";
 
 /** Entrada, salida, ajuste o traspaso de un artículo en un almacén. */
-export function MovimientoAlmacen({ tipo, almacenId: inicial, almacenes, articulos, fijo, onRegistrado, onCerrar }: Props) {
+export function MovimientoAlmacen({ tipo, almacenId: inicial, almacenes: todos, articulos, fijo, onRegistrado, onCerrar }: Props) {
+  // En uno bloqueado no se puede entrar nada, pero sí sacar y contar lo que tiene.
+  const almacenes = tipo === "entrada" ? almacenesDeEntrada(todos) : todos;
   const [form, setForm] = useState({
-    productoId: fijo?.id ?? "", almacenId: inicial, cantidad: "", fecha: hoyIso(), ubicacionId: "", lote: "", caducidad: "", coste: "", motivo: "", referencia: "",
+    productoId: fijo?.id ?? "", almacenId: almacenes.some((a) => a.id === inicial) ? inicial : almacenDePartida(almacenes), cantidad: "", fecha: hoyIso(), ubicacionId: "", lote: "", caducidad: "", coste: "", motivo: "", referencia: "",
     destinoId: "", ubicacionDestinoId: "",
   });
   const [ubicaciones, setUbicaciones] = useState<Ubicacion[]>([]);
@@ -81,16 +84,17 @@ export function MovimientoAlmacen({ tipo, almacenId: inicial, almacenes, articul
   // De dónde sale: "" = lo que toque según el artículo. Un recuento es siempre de un sitio concreto.
   const [elegido, setElegido] = useState<string | null>(null);
   const leidoEn = form.lote ? huecos.find((h) => h.lote === form.lote) : huecos[0];
-  const origen = elegido ?? (!ajuste ? "" : leidoEn ? claveHueco(leidoEn) : OTRO);
+  // Lo caducado y lo retenido (bloqueado, en cuarentena) solo sale si se elige.
+  const servibles = huecos.filter((h) => h.estado !== "Caducado" && !h.retenido && (!form.lote || h.lote === form.lote));
+  const origen = elegido ?? (!ajuste && (servibles.length > 0 || !leidoEn) ? "" : leidoEn ? claveHueco(leidoEn) : OTRO);
   const hueco = huecos.find((h) => claveHueco(h) === origen);
-  const servibles = huecos.filter((h) => h.estado !== "Caducado" && (!form.lote || h.lote === form.lote));
   const enOrigen = hueco ? hueco.cantidad : servibles.reduce((t, h) => t + h.cantidad, 0);
   const primero = reglas.trazabilidad === "Ninguna" ? "" : articulo?.salidaLotes === "Antiguedad" ? ", primero lo que antes entró" : ", primero lo que antes caduca";
   const automatico = form.lote ? `Lote ${form.lote}, de donde haya` : `De donde haya${primero}`;
 
   const conUbicaciones = (almacen: string) => ubicaciones.some((u) => u.almacenId === almacen);
   // Con ubicaciones, también se mueve dentro del mismo almacén.
-  const destinos = almacenes.filter((a) => a.id !== form.almacenId || conUbicaciones(a.id));
+  const destinos = almacenesDeTraspaso(almacenes).filter((a) => a.id !== form.almacenId || conUbicaciones(a.id));
   const destinoId = destinos.some((a) => a.id === form.destinoId) ? form.destinoId : (destinos.find((a) => a.id !== form.almacenId) ?? destinos[0])?.id ?? "";
 
   const elegirAlmacen = (almacenId: string) => {
@@ -150,7 +154,7 @@ export function MovimientoAlmacen({ tipo, almacenId: inicial, almacenes, articul
       <Campo etiqueta={etiqueta} id={id} ancho={ancho}>
         <select id={id} value={form[campo]} onChange={poner(campo)}>
           <option value="">{habitual ? `La habitual: ${habitual.ubicacionCodigo}` : "Sin ubicación"}</option>
-          {ubicaciones.filter((u) => u.almacenId === almacen).map((u) => <option key={u.id} value={u.id}>{nombreUbicacion(u)}</option>)}
+          {ubicacionesDeEntrada(ubicaciones).filter((u) => u.almacenId === almacen).map((u) => <option key={u.id} value={u.id}>{nombreUbicacion(u)}</option>)}
         </select>
       </Campo>
     );
@@ -175,7 +179,7 @@ export function MovimientoAlmacen({ tipo, almacenId: inicial, almacenes, articul
         )}
         <Campo etiqueta={traspaso ? "Desde el almacén" : "Almacén"} id="mv_almacen">
           <select id="mv_almacen" value={form.almacenId} onChange={(e) => elegirAlmacen(e.target.value)}>
-            {almacenes.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
+            {almacenes.map((a) => <option key={a.id} value={a.id}>{textoAlmacen(a)}</option>)}
           </select>
         </Campo>
         {!entrada && (

@@ -1,6 +1,7 @@
 // Cuánto debe haber de un artículo en un almacén o en toda la empresa, todo el año o en una temporada, y cómo se repone: comprándolo o
 // trayéndolo de otro almacén. Sin ninguno valen los de la ficha para toda la empresa. Son de la empresa activa.
 import { useEffect, useRef, useState } from "react";
+import { leerAlmacenes } from "./almacenes";
 import { nuevaClave } from "./articulos";
 import { api } from "./cliente";
 import type { Almacen } from "./movimientosStock";
@@ -119,7 +120,7 @@ export function useNivelesStock(id?: string, copiaDe?: string) {
   const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
 
   useEffect(() => {
-    if (ve) api.get<Almacen[]>("/inventario/almacenes").then((l) => setAlmacenes(Array.isArray(l) ? l : [])).catch(() => setAlmacenes([]));
+    if (ve) void leerAlmacenes().then(setAlmacenes);
   }, [ve]);
   useEffect(() => {
     const deQuien = id ?? copiaDe;

@@ -123,7 +123,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/prevision-tesoreria", element: <PrevisionTesoreria /> },
   { path: "/financiacion", element: <Financiacion /> },
   { path: "/contabilidad", element: <Contabilidad /> },
-  { path: "/almacenes", element: <Almacenes /> },
+  { path: "/almacenes/:id?", element: <Almacenes /> },
   { path: "/stock", element: <Stock /> },
   { path: "/recuentos", element: <Recuentos /> },
   { path: "/caducidades", element: <Caducidades /> },

@@ -1,9 +1,10 @@
 // Dónde se guarda un artículo en cada almacén si la entrada no lo dice: su ubicación habitual, y la de lo que sirve un
 // proveedor si va a otro sitio. Lo que no pone el artículo lo hereda de su familia. Es de la empresa activa.
 import { useEffect, useRef, useState } from "react";
+import { leerAlmacenes } from "./almacenes";
 import { nuevaClave } from "./articulos";
 import { api } from "./cliente";
-import type { Almacen, Ubicacion } from "./movimientosStock";
+import { ubicacionesDeEntrada, type Almacen, type Ubicacion } from "./movimientosStock";
 import { sesion } from "./sesion";
 
 /** Una regla guardada, como la da la API. */
@@ -83,8 +84,8 @@ export function useUbicacionesDefecto({ recurso, id, copiaDe, familiaId, familia
 
   useEffect(() => {
     if (!ve) return;
-    api.get<Almacen[]>("/inventario/almacenes").then((l) => setAlmacenes(Array.isArray(l) ? l : [])).catch(() => setAlmacenes([]));
-    api.get<Ubicacion[]>("/inventario/ubicaciones").then((l) => setUbicaciones(Array.isArray(l) ? l : [])).catch(() => setUbicaciones([]));
+    void leerAlmacenes().then(setAlmacenes);
+    api.get<Ubicacion[]>("/inventario/ubicaciones").then((l) => setUbicaciones(Array.isArray(l) ? ubicacionesDeEntrada(l) : [])).catch(() => setUbicaciones([]));
   }, [ve]);
 
   useEffect(() => {

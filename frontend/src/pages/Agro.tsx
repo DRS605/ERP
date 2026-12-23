@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { almacenDePartida, almacenesDeEntrada, leerAlmacenes } from "../lib/almacenes";
 import { api } from "../lib/cliente";
+import type { Almacen } from "../lib/movimientosStock";
 import { useToast } from "../lib/toast";
 import { cantidad, fecha } from "../lib/format";
 import { hoyIso, anioActual } from "../lib/hoy";
@@ -11,7 +13,6 @@ interface Partida { id: string; codigo: string; productoId: string | null; finca
 interface LineaClasif { productoDestinoId: string; categoria: string | null; cantidad: number; loteDestino: string | null; }
 interface Clasificacion { id: string; partidaId: string; productoOrigenId: string; almacenId: string; cantidadOrigen: number; merma: number; fecha: string; lineas: LineaClasif[]; }
 interface Producto { id: string; nombre: string; }
-interface Almacen { id: string; nombre: string; }
 interface SalidaForm { productoDestinoId: string; categoria: string; cantidad: string; }
 
 const salidaVacia = (): SalidaForm => ({ productoDestinoId: "", categoria: "", cantidad: "" });
@@ -39,7 +40,7 @@ export function Agro() {
   useEffect(() => {
     cargarFincas(); cargarPartidas();
     api.get<Producto[]>("/productos").then(setProductos).catch(() => setProductos([]));
-    api.get<Almacen[]>("/inventario/almacenes").then(setAlmacenes).catch(() => setAlmacenes([]));
+    void leerAlmacenes().then((l) => setAlmacenes(almacenesDeEntrada(l)));
   }, [cargarFincas, cargarPartidas]);
 
   const nombreProd = useMemo(() => new Map(productos.map((p) => [p.id, p.nombre])), [productos]);
@@ -65,7 +66,7 @@ export function Agro() {
     setClasifs(cs);
   }
   function abrirClasificar(p: Partida) {
-    setClForm({ productoOrigenId: p.productoId || "", almacenId: almacenes[0]?.id ?? "", cantidadOrigen: "", loteOrigen: "", salidas: [salidaVacia()] });
+    setClForm({ productoOrigenId: p.productoId || "", almacenId: almacenDePartida(almacenes), cantidadOrigen: "", loteOrigen: "", salidas: [salidaVacia()] });
     setClasificar(p); setDetalle(null);
   }
   async function guardarClasificacion() {

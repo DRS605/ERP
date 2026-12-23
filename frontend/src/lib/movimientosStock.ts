@@ -5,7 +5,18 @@ import type { ArticuloLeido } from "./codigosBarras";
 import { fecha } from "./format";
 import { cantidadCon } from "./unidades";
 
-export interface Almacen { id: string; codigo: string; nombre: string; activo: boolean; }
+export interface Almacen {
+  id: string;
+  codigo: string;
+  nombre: string;
+  activo: boolean;
+  tipo?: "Propio" | "Deposito" | "Movil" | "Transito";
+  bloqueado?: boolean;
+  motivoBloqueo?: string | null;
+  /** El de la empresa: adonde va, y de donde sale, lo que no dice almacén. */
+  esPrincipal?: boolean;
+  sirveVentas?: boolean;
+}
 export interface ArticuloStock {
   id: string;
   referencia: string;
@@ -18,7 +29,9 @@ export interface ArticuloStock {
   salidaLotes?: OrdenSalidaLote;
 }
 
-export interface Ubicacion { id: string; almacenId: string; codigo: string; nombre: string | null }
+export interface Ubicacion { id: string; almacenId: string; codigo: string; nombre: string | null; activa?: boolean; bloqueada?: boolean }
+/** Donde se puede guardar algo: ni de baja ni bloqueada. */
+export const ubicacionesDeEntrada = <U extends Ubicacion>(lista: U[]) => lista.filter((u) => u.activa !== false && !u.bloqueada);
 export const nombreUbicacion = (u: Pick<Ubicacion, "codigo" | "nombre">) => (u.nombre && u.nombre !== u.codigo ? `${u.codigo} · ${u.nombre}` : u.codigo);
 
 /** Lo que hay de un artículo en una ubicación y un lote de un almacén. */
@@ -30,7 +43,9 @@ export interface Hueco {
   /** Cuándo entró el lote por primera vez. */
   entrada: string | null;
   cantidad: number;
-  estado: "Servible" | "PocaVida" | "Caducado";
+  estado: "Servible" | "PocaVida" | "Caducado" | "Retenido" | "FueraDeVentas";
+  /** Por qué no se sirve: su almacén o su ubicación están bloqueados, o es de cuarentena. */
+  retenido?: string | null;
 }
 export interface DisponibilidadAlmacen {
   almacenId: string;
@@ -45,11 +60,11 @@ export interface DisponibilidadAlmacen {
 /** Respuesta de GET /inventario/disponibilidad/{id}. */
 export interface DisponibilidadArticulo { fisicoTotal: number; reservadoTotal: number; disponibleTotal: number; porAlmacen: DisponibilidadAlmacen[] }
 
-export const ESTADO_HUECO: Record<Hueco["estado"], string> = { Servible: "", PocaVida: "Poca vida", Caducado: "Caducado" };
+export const ESTADO_HUECO: Record<Hueco["estado"], string> = { Servible: "", PocaVida: "Poca vida", Caducado: "Caducado", Retenido: "No se sirve", FueraDeVentas: "No se vende de aquí" };
 export const claveHueco = (h: Hueco) => `${h.ubicacionId ?? ""}|${h.lote ?? ""}`;
 /** Un hueco para elegirlo: «A-01 · lote L-22, caduca 03/01/2027: 40 kg». */
 export const describirHueco = (h: Hueco, unidad?: string | null) =>
-  `${[h.ubicacion ?? (h.lote ? "" : "Sin ubicación"), h.lote && `lote ${h.lote}`].filter(Boolean).join(" · ")}${h.caducidad ? `, ${h.estado === "Caducado" ? "caducó" : "caduca"} ${fecha(h.caducidad)}` : ""}: ${cantidadCon(h.cantidad, unidad)}`;
+  `${[h.ubicacion ?? (h.lote ? "" : "Sin ubicación"), h.lote && `lote ${h.lote}`].filter(Boolean).join(" · ")}${h.caducidad ? `, ${h.estado === "Caducado" ? "caducó" : "caduca"} ${fecha(h.caducidad)}` : ""}${h.retenido ? `, ${h.retenido}` : ""}: ${cantidadCon(h.cantidad, unidad)}`;
 
 /** Nombre legible de cada tipo de movimiento del libro de existencias. */
 const TIPO_MOVIMIENTO: Record<string, string> = {

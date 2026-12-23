@@ -136,9 +136,11 @@ internal sealed class MontajeProduccionInventario : IMontajeProduccion
     private readonly EntradasStock _entradas;
     private readonly StockPorLotes _stock;
     private readonly IConsultaArticulosInventario _articulos;
+    private readonly LugaresStock _lugares;
 
-    public MontajeProduccionInventario(MontajeArticulo montaje, EntradasStock entradas, StockPorLotes stock, IConsultaArticulosInventario articulos)
+    public MontajeProduccionInventario(MontajeArticulo montaje, EntradasStock entradas, StockPorLotes stock, IConsultaArticulosInventario articulos, LugaresStock lugares)
     {
+        _lugares = lugares;
         _montaje = montaje; _entradas = entradas; _stock = stock; _articulos = articulos;
     }
 
@@ -165,6 +167,8 @@ internal sealed class MontajeProduccionInventario : IMontajeProduccion
             ? Resultado.Fallo<IReadOnlyList<LoteFabricado>>(montaje.Error)
             : Resultado.Ok<IReadOnlyList<LoteFabricado>>(preparados.Valor.Where(l => l.Codigo is not null).Select(l => new LoteFabricado(l.Codigo!, l.Cantidad, l.Caducidad)).ToList());
     }
+
+    public Task<Error?> AdmiteAsync(Guid almacenId, CancellationToken ct = default) => _lugares.AdmiteEntradaAsync(almacenId, ct: ct);
 
     public async Task<IReadOnlyDictionary<Guid, decimal>> UtilizableAsync(Guid empresaId, Guid almacenId, IReadOnlyCollection<Guid> componentes, CancellationToken ct = default)
     {

@@ -37,24 +37,28 @@ public sealed class UbicacionHabitual
 {
     private readonly IRepositorioUbicacionesDefecto _reglas;
     private readonly IConsultaArticulosInventario _articulos;
+    private readonly LugaresStock _lugares;
 
-    public UbicacionHabitual(IRepositorioUbicacionesDefecto reglas, IConsultaArticulosInventario articulos)
+    public UbicacionHabitual(IRepositorioUbicacionesDefecto reglas, IConsultaArticulosInventario articulos, LugaresStock lugares)
     {
         _reglas = reglas;
         _articulos = articulos;
+        _lugares = lugares;
     }
 
-    /// <returns>Null si ni el artículo ni sus familias tienen ubicación en ese almacén.</returns>
+    /// <summary>La del artículo o la de su familia y, si no tienen o está bloqueada o de baja, la de entrada del almacén.</summary>
+    /// <returns>Null si no hay ninguna.</returns>
     public async Task<Guid?> ResolverAsync(Guid empresaId, Guid productoId, Guid almacenId, Guid? proveedorId = null, CancellationToken ct = default)
     {
         var reglas = await _reglas.DeAlmacenAsync(empresaId, almacenId, productoId, ct).ConfigureAwait(false);
-        if (reglas.Count == 0)
+        if (reglas.Count > 0)
         {
-            return null;
+            var enUso = await _lugares.EnUsoAsync(reglas.Select(r => r.UbicacionId).Distinct().ToList(), ct).ConfigureAwait(false);
+            reglas = reglas.Where(r => enUso.Contains(r.UbicacionId)).ToList();
         }
 
         var familias = reglas.Any(r => r.FamiliaId is not null) ? await _articulos.FamiliasDeArticuloAsync(productoId, ct).ConfigureAwait(false) : [];
-        return UbicacionDefecto.Elegir(reglas, productoId, familias, proveedorId)?.UbicacionId;
+        return UbicacionDefecto.Elegir(reglas, productoId, familias, proveedorId)?.UbicacionId ?? await _lugares.EntradaDeAsync(almacenId, ct).ConfigureAwait(false);
     }
 }
 

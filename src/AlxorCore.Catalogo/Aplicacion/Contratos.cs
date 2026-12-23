@@ -254,7 +254,14 @@ public enum UsoArticulo
 /// <summary>Lo que hace falta de un artículo para valorar sus existencias.</summary>
 /// <param name="PrecioCompra">Coste de la ficha, por unidad de stock.</param>
 public sealed record ArticuloValorable(Guid Id, string? Referencia, string Nombre, ClaseArticulo Clase, decimal PrecioCompra, string Unidad,
-    SeguimientoArticulo Seguimiento, ReglasLote Lotes);
+    SeguimientoArticulo Seguimiento, ReglasLote Lotes)
+{
+    /// <summary>Lo que pesa la unidad de stock con su envase, en kilos; si no se sabe, el peso neto.</summary>
+    public decimal? Kilos { get; init; }
+
+    /// <summary>Los metros cúbicos que ocupa la unidad de stock.</summary>
+    public decimal? Metros { get; init; }
+}
 
 /// <summary>Consulta de varios artículos a la vez: para valorar existencias y para saber cómo lleva cada uno sus lotes.</summary>
 public interface IConsultaArticulosValorables

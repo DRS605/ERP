@@ -6,7 +6,6 @@ const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(),
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
 vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
 
-import { Almacenes } from "./Almacenes";
 import { Stock } from "./Stock";
 import { Recuentos } from "./Recuentos";
 import { Caducidades } from "./Caducidades";
@@ -17,33 +16,8 @@ function montar(C: () => React.JSX.Element) {
 const ALM = [{ id: "a1", codigo: "ALM01", nombre: "Central", activo: true, esCompartido: false }];
 const PROD = [{ id: "p1", referencia: "REF1", nombre: "Tornillo" }];
 
-describe("Inventario: almacenes, stock, recuentos, caducidades", () => {
+describe("Inventario: stock, recuentos, caducidades", () => {
   beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); del.mockReset(); });
-
-  it("Almacenes lista y abre sus ubicaciones", async () => {
-    get.mockImplementation((r: string) => {
-      if (r === "/inventario/almacenes") return Promise.resolve(ALM);
-      if (r.startsWith("/inventario/ubicaciones")) return Promise.resolve([{ id: "u1", almacenId: "a1", codigo: "A-01", nombre: "Pasillo A" }]);
-      return Promise.resolve([]);
-    });
-    montar(Almacenes);
-    expect(await screen.findByText("Central")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Central"));
-    expect(await screen.findByText("A-01")).toBeInTheDocument();
-  });
-
-  it("Almacenes comparte un almacén con el grupo", async () => {
-    get.mockImplementation((r: string) => {
-      if (r === "/inventario/almacenes") return Promise.resolve(ALM);
-      return Promise.resolve([]);
-    });
-    put.mockResolvedValue({ ...ALM[0], esCompartido: true });
-    montar(Almacenes);
-    expect(await screen.findByText("Central")).toBeInTheDocument();
-    expect(screen.getByText("Privado")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Compartir"));
-    await waitFor(() => expect(put).toHaveBeenCalledWith("/inventario/almacenes/a1/compartir", { compartido: true }));
-  });
 
   it("Stock muestra existencias y registra una entrada", async () => {
     get.mockImplementation((r: string) => {

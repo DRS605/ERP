@@ -54,6 +54,9 @@ public interface IMontajeProduccion
     Task<IReadOnlyDictionary<Guid, decimal>> UtilizableAsync(Guid empresaId, Guid almacenId, IReadOnlyCollection<Guid> componentes, CancellationToken ct = default);
 
     Task<ReglasFabricado> ReglasAsync(Guid productoId, CancellationToken ct = default);
+
+    /// <summary>Null si en ese almacén puede entrar lo que se fabrique.</summary>
+    Task<Error?> AdmiteAsync(Guid almacenId, CancellationToken ct = default);
 }
 
 // ---------------------------------------------------------------------------- Comandos
@@ -73,11 +76,13 @@ public sealed class CrearOrden
 {
     private readonly IRepositorioOrdenes _ordenes;
     private readonly IConsultaListaMateriales _listaMateriales;
+    private readonly IMontajeProduccion _montaje;
     private readonly IUnidadDeTrabajoProduccion _unidad;
     private readonly IReloj _reloj;
 
-    public CrearOrden(IRepositorioOrdenes ordenes, IConsultaListaMateriales listaMateriales, IUnidadDeTrabajoProduccion unidad, IReloj reloj)
+    public CrearOrden(IRepositorioOrdenes ordenes, IConsultaListaMateriales listaMateriales, IMontajeProduccion montaje, IUnidadDeTrabajoProduccion unidad, IReloj reloj)
     {
+        _montaje = montaje;
         _ordenes = ordenes; _listaMateriales = listaMateriales; _unidad = unidad; _reloj = reloj;
     }
 
@@ -93,6 +98,11 @@ public sealed class CrearOrden
         if (bom is null)
         {
             return Resultado.Fallo<OrdenFabricacionDto>(Error.Validacion("orden.no_compuesto", "El artículo no existe o no tiene lista de materiales."));
+        }
+
+        if (await _montaje.AdmiteAsync(comando.AlmacenId, ct).ConfigureAwait(false) is { } noEntra)
+        {
+            return Resultado.Fallo<OrdenFabricacionDto>(noEntra);
         }
 
         var fecha = comando.Fecha ?? _reloj.Hoy;

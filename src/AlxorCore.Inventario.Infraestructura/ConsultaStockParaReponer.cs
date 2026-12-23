@@ -14,9 +14,11 @@ internal sealed class ConsultaStockParaReponer : IStockParaReponer
     private readonly InventarioDbContext _contexto;
     private readonly IRepositorioAlmacenes _almacenes;
     private readonly IConsultaArticulosInventario _articulos;
+    private readonly LugaresStock _lugares;
 
-    public ConsultaStockParaReponer(InventarioDbContext contexto, IRepositorioAlmacenes almacenes, IConsultaArticulosInventario articulos)
+    public ConsultaStockParaReponer(InventarioDbContext contexto, IRepositorioAlmacenes almacenes, IConsultaArticulosInventario articulos, LugaresStock lugares)
     {
+        _lugares = lugares;
         _contexto = contexto;
         _almacenes = almacenes;
         _articulos = articulos;
@@ -60,21 +62,27 @@ internal sealed class ConsultaStockParaReponer : IStockParaReponer
         return new StockParaReponer(almacenes, (await _almacenes.ObtenerPorDefectoAsync(empresaId, ct).ConfigureAwait(false))?.Id, stock, niveles);
     }
 
-    /// <summary>Lo que hay en lotes que hoy no se le pueden servir a un cliente, según las reglas de cada artículo.</summary>
+    /// <summary>
+    /// Lo que hay y hoy no se le puede servir a un cliente: en lotes caducados o con poca vida, según las reglas de cada artículo, y en
+    /// sitios bloqueados o en cuarentena. Lo de un almacén que no sirve ventas sí cuenta en el suyo: es lo que ese almacén gasta.
+    /// </summary>
     private async Task<Dictionary<(Guid ProductoId, Guid AlmacenId), decimal>> NoServibleAsync(Guid empresaId, DateOnly hoy, CancellationToken ct)
     {
-        var lotes = await (from e in _contexto.Existencias.AsNoTracking()
-                           join l in _contexto.Lotes.AsNoTracking() on new { e.EmpresaId, e.ProductoId, Codigo = e.Lote! } equals new { l.EmpresaId, l.ProductoId, l.Codigo }
-                           where e.EmpresaId == empresaId && e.Lote != null && e.Cantidad > 0m && l.Caducidad != null
-                           select new { e.ProductoId, e.AlmacenId, e.Lote, l.Caducidad, e.Cantidad }).ToListAsync(ct).ConfigureAwait(false);
-        if (lotes.Count == 0)
+        var existencias = await (from e in _contexto.Existencias.AsNoTracking()
+                                 join l in _contexto.Lotes.AsNoTracking() on new { e.EmpresaId, e.ProductoId, Codigo = e.Lote! } equals new { l.EmpresaId, l.ProductoId, l.Codigo } into suyo
+                                 from l in suyo.DefaultIfEmpty()
+                                 where e.EmpresaId == empresaId && e.Cantidad > 0m
+                                 select new { e.ProductoId, e.AlmacenId, e.UbicacionId, e.Lote, Caducidad = l == null ? null : l.Caducidad, e.Cantidad }).ToListAsync(ct).ConfigureAwait(false);
+        var lugar = await _lugares.DeAsync(existencias.Select(e => (e.AlmacenId, e.UbicacionId)), ct).ConfigureAwait(false);
+        var dudosas = existencias.Where(e => e.Caducidad is not null || lugar(e.AlmacenId, e.UbicacionId).Retenido is not null).ToList();
+        if (dudosas.Count == 0)
         {
             return [];
         }
 
-        var articulos = await _articulos.PorIdsAsync(lotes.Select(l => l.ProductoId).Distinct().ToList(), ct).ConfigureAwait(false);
-        return lotes.GroupBy(l => (l.ProductoId, l.AlmacenId)).ToDictionary(g => g.Key, g => ReglaReparto.Fuera(
-            g.Select(l => new HuecoStock(l.AlmacenId, null, null, l.Lote, l.Caducidad, l.Cantidad)),
-            CriterioSalida.De(articulos.GetValueOrDefault(g.Key.ProductoId)?.Lotes ?? new LotesArticulo(), QueLotes.ParaServir, hoy)).Total);
+        var articulos = await _articulos.PorIdsAsync(dudosas.Select(e => e.ProductoId).Distinct().ToList(), ct).ConfigureAwait(false);
+        return dudosas.GroupBy(e => (e.ProductoId, e.AlmacenId)).ToDictionary(g => g.Key, g => ReglaReparto.Fuera(
+            g.Select(e => HuecoStock.En(lugar(e.AlmacenId, e.UbicacionId), e.AlmacenId, e.UbicacionId, e.Lote, new FechasLote(e.Caducidad, hoy), e.Cantidad)),
+            CriterioSalida.De(articulos.GetValueOrDefault(g.Key.ProductoId)?.Lotes ?? new LotesArticulo(), QueLotes.ParaServir, hoy) with { ConFueraDeVentas = true }).Total);
     }
 }

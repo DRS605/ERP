@@ -21,6 +21,7 @@ public sealed class InventarioDbContext : DbContextEmpresaBase, IUnidadDeTrabajo
     public const string Esquema = "inventario";
 
     public DbSet<Almacen> Almacenes => Set<Almacen>();
+    public DbSet<AlmacenPrincipal> AlmacenesPrincipales => Set<AlmacenPrincipal>();
     public DbSet<Ubicacion> Ubicaciones => Set<Ubicacion>();
     public DbSet<Existencia> Existencias => Set<Existencia>();
     public DbSet<MovimientoInventario> Movimientos => Set<MovimientoInventario>();
@@ -40,44 +41,6 @@ public sealed class InventarioDbContext : DbContextEmpresaBase, IUnidadDeTrabajo
         modelBuilder.HasDefaultSchema(Esquema);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(InventarioDbContext).Assembly);
         AplicarFiltroMultiempresa(modelBuilder);
-    }
-}
-
-internal sealed class ConfiguracionAlmacen : IEntityTypeConfiguration<Almacen>
-{
-    public void Configure(EntityTypeBuilder<Almacen> b)
-    {
-        b.ToTable("almacen");
-        b.HasKey(x => x.Id);
-        b.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
-        b.Property(x => x.EmpresaId).HasColumnName("empresa_id").IsRequired();
-        b.Property(x => x.GrupoId).HasColumnName("grupo_id").IsRequired();
-        b.Property(x => x.EsCompartido).HasColumnName("es_compartido").IsRequired();
-        b.Property(x => x.Codigo).HasColumnName("codigo").HasMaxLength(Almacen.LongitudMaximaCodigo).IsRequired();
-        b.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(Almacen.LongitudMaximaNombre).IsRequired();
-        b.Property(x => x.Activo).HasColumnName("activo").IsRequired();
-        // Código único en todo el grupo (equivale a por-empresa en instalaciones de una sola empresa).
-        b.HasIndex(x => new { x.GrupoId, x.Codigo }).IsUnique().HasDatabaseName("ux_almacen_grupo_codigo");
-        b.Ignore(x => x.EventosDominio);
-    }
-}
-
-internal sealed class ConfiguracionUbicacion : IEntityTypeConfiguration<Ubicacion>
-{
-    public void Configure(EntityTypeBuilder<Ubicacion> b)
-    {
-        b.ToTable("ubicacion");
-        b.HasKey(x => x.Id);
-        b.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
-        b.Property(x => x.EmpresaId).HasColumnName("empresa_id").IsRequired();
-        b.Property(x => x.GrupoId).HasColumnName("grupo_id").IsRequired();
-        b.Property(x => x.EsCompartido).HasColumnName("es_compartido").IsRequired();
-        b.Property(x => x.AlmacenId).HasColumnName("almacen_id").IsRequired();
-        b.Property(x => x.Codigo).HasColumnName("codigo").HasMaxLength(40).IsRequired();
-        b.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(120).IsRequired();
-        // El almacén ya es único en el grupo, así que (almacén, código) basta para unicidad de ubicación.
-        b.HasIndex(x => new { x.AlmacenId, x.Codigo }).IsUnique().HasDatabaseName("ux_ubicacion_almacen_codigo");
-        b.Ignore(x => x.EventosDominio);
     }
 }
 
@@ -335,47 +298,6 @@ internal sealed class ConfiguracionNivelStock : IEntityTypeConfiguration<NivelSt
         b.Ignore(x => x.DeTemporada);
         b.Ignore(x => x.EventosDominio);
     }
-}
-
-internal sealed class RepositorioAlmacenes : IRepositorioAlmacenes
-{
-    private readonly InventarioDbContext _ctx;
-    public RepositorioAlmacenes(InventarioDbContext ctx) => _ctx = ctx;
-
-    public void Agregar(Almacen almacen) => _ctx.Almacenes.Add(almacen);
-    public Task<Almacen?> ObtenerAsync(Guid id, CancellationToken ct = default) => _ctx.Almacenes.SingleOrDefaultAsync(a => a.Id == id, ct);
-    public void AgregarUbicacion(Ubicacion ubicacion) => _ctx.Ubicaciones.Add(ubicacion);
-
-    public async Task<IReadOnlyList<AlmacenDto>> ListarAsync(CancellationToken ct = default)
-    {
-        // El filtro global (compartible) ya restringe a los propios de la empresa y los compartidos del grupo.
-        var lista = await _ctx.Almacenes.AsNoTracking().OrderBy(a => a.Codigo).ToListAsync(ct).ConfigureAwait(false);
-        return lista.Select(AlmacenDto.Desde).ToList();
-    }
-
-    public async Task<IReadOnlyList<UbicacionDto>> ListarUbicacionesAsync(Guid? almacenId = null, CancellationToken ct = default)
-    {
-        var q = _ctx.Ubicaciones.AsNoTracking().AsQueryable();
-        if (almacenId is { } aid)
-        {
-            q = q.Where(u => u.AlmacenId == aid);
-        }
-
-        var lista = await q.OrderBy(u => u.Codigo).ToListAsync(ct).ConfigureAwait(false);
-        return lista.Select(UbicacionDto.Desde).ToList();
-    }
-
-    public async Task<IReadOnlyList<Ubicacion>> CargarUbicacionesAsync(Guid almacenId, CancellationToken ct = default)
-    {
-        return await _ctx.Ubicaciones.Where(u => u.AlmacenId == almacenId).ToListAsync(ct).ConfigureAwait(false);
-    }
-
-    public Task<Almacen?> ObtenerPorDefectoAsync(Guid empresaId, CancellationToken ct = default) =>
-        // El filtro global ya deja solo los propios y los compartidos del grupo; primero los propios.
-        _ctx.Almacenes.Where(a => a.Activo)
-            .OrderByDescending(a => a.EmpresaId == empresaId)
-            .ThenBy(a => a.Codigo)
-            .FirstOrDefaultAsync(ct);
 }
 
 internal sealed class RepositorioExistencias : IRepositorioExistencias

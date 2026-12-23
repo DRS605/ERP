@@ -130,11 +130,18 @@ export function NuevoConsumo({ articulos, almacenId, inicial, onRegistrado, onCe
       vigente = false;
     };
   }, [productoId]);
+  // Lo elegido; si no hay nada elegido (o no es de este artículo), lo que encaje mejor: el lote leído y el almacén a la vista.
+  const elegida = existencias?.find((e) => claveExistencia(e) === origen)
+    ?? existencias?.find((e) => (!lote || e.lote === lote) && e.almacenId === almacenId)
+    ?? existencias?.find((e) => !lote || e.lote === lote);
+
+  // El centro que se propone es el del artículo o, si no tiene, el del almacén del que sale.
+  const saleDe = elegida?.almacenId;
   useEffect(() => {
     setSalida(null);
     if (!productoId) return;
     let vigente = true;
-    api.get<CosteSalida>(`/inventario/coste/${productoId}?cantidad=${cuantos > 0 ? cuantos : 1}`).then((c) => {
+    api.get<CosteSalida>(`/inventario/coste/${productoId}?cantidad=${cuantos > 0 ? cuantos : 1}${saleDe ? `&almacenId=${saleDe}` : ""}`).then((c) => {
       if (!vigente) return;
       setSalida(c);
       setCentroArticulo({ productoId, centro: c?.centroCosteId ?? "" });
@@ -142,12 +149,7 @@ export function NuevoConsumo({ articulos, almacenId, inicial, onRegistrado, onCe
     return () => {
       vigente = false;
     };
-  }, [productoId, cuantos]);
-
-  // Lo elegido; si no hay nada elegido (o no es de este artículo), lo que encaje mejor: el lote leído y el almacén a la vista.
-  const elegida = existencias?.find((e) => claveExistencia(e) === origen)
-    ?? existencias?.find((e) => (!lote || e.lote === lote) && e.almacenId === almacenId)
-    ?? existencias?.find((e) => !lote || e.lote === lote);
+  }, [productoId, cuantos, saleDe]);
 
   const elegido = centroElegido?.productoId === productoId ? centroElegido.centro : null;
   const centroCosteId = elegido ?? (centroArticulo.productoId === productoId ? centroArticulo.centro : "");

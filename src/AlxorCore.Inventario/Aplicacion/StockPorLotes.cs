@@ -7,22 +7,37 @@ public sealed record StockArticulo(ArticuloInventario Articulo, IReadOnlyList<Hu
 {
     public decimal FisicoEn(Guid almacenId) => ReglaReparto.Redondear(Huecos.Where(h => h.AlmacenId == almacenId).Sum(h => h.Cantidad));
 
-    /// <summary>Lo del almacén que no se sirve a un cliente, por caducado o por quedarle poca vida.</summary>
-    /// <param name="salvoLote">Un lote que se pide expresamente: ese sí se sirve.</param>
-    public decimal NoServibleEn(Guid almacenId, string? salvoLote = null) =>
-        ReglaReparto.Fuera(Huecos.Where(h => h.AlmacenId == almacenId && (salvoLote is null || !string.Equals(h.Lote, salvoLote, StringComparison.Ordinal))), ParaServir).Total;
+    /// <summary>Lo del almacén que no se sirve a un cliente: caducado, con poca vida, en un sitio bloqueado o en un almacén que no sirve ventas.</summary>
+    /// <param name="lotePedido">Un lote que se pide expresamente: ese se sirve aunque esté caducado, si no está retenido.</param>
+    public StockFuera FueraEn(Guid almacenId, string? lotePedido = null)
+    {
+        var suyos = Huecos.Where(h => h.AlmacenId == almacenId).ToList();
+        if (lotePedido is null)
+        {
+            return ReglaReparto.Fuera(suyos, ParaServir);
+        }
+
+        var pedidos = suyos.ToLookup(h => string.Equals(h.Lote, lotePedido, StringComparison.Ordinal));
+        var delLote = ReglaReparto.Fuera(pedidos[true], ParaServir.ParaLotePedido());
+        var demas = ReglaReparto.Fuera(pedidos[false], ParaServir);
+        return demas with { Retenido = demas.Retenido + delLote.Retenido, FueraDeVentas = demas.FueraDeVentas + delLote.FueraDeVentas };
+    }
+
+    public decimal NoServibleEn(Guid almacenId) => FueraEn(almacenId).Total;
 }
 
-/// <summary>Lee las existencias de un artículo con las fechas de sus lotes y las reglas de su ficha.</summary>
+/// <summary>Lee las existencias de un artículo con las fechas de sus lotes, lo que se puede hacer donde están y las reglas de su ficha.</summary>
 public sealed class StockPorLotes
 {
     private readonly IRepositorioExistencias _existencias;
     private readonly IRepositorioLotes _lotes;
     private readonly IConsultaArticulosInventario _articulos;
+    private readonly LugaresStock _lugares;
     private readonly IReloj _reloj;
 
-    public StockPorLotes(IRepositorioExistencias existencias, IRepositorioLotes lotes, IConsultaArticulosInventario articulos, IReloj reloj)
+    public StockPorLotes(IRepositorioExistencias existencias, IRepositorioLotes lotes, IConsultaArticulosInventario articulos, LugaresStock lugares, IReloj reloj)
     {
+        _lugares = lugares;
         _existencias = existencias;
         _lotes = lotes;
         _articulos = articulos;
@@ -36,11 +51,9 @@ public sealed class StockPorLotes
             ? await _lotes.FechasAsync(empresaId, productoId, ct).ConfigureAwait(false)
             : SinFechas;
         var articulo = await _articulos.ObtenerAsync(productoId, ct).ConfigureAwait(false);
-        var huecos = existencias.Select(e =>
-        {
-            var suyas = e.Lote is { } l ? fechas.GetValueOrDefault(l) : null;
-            return new HuecoStock(e.AlmacenId, e.UbicacionId, e.UbicacionCodigo, e.Lote, suyas?.Caducidad, e.Cantidad, suyas?.Entrada);
-        }).ToList();
+        var lugar = await _lugares.DeAsync(existencias.Select(e => (e.AlmacenId, e.UbicacionId)), ct).ConfigureAwait(false);
+        var huecos = existencias.Select(e => HuecoStock.En(lugar(e.AlmacenId, e.UbicacionId), e.AlmacenId, e.UbicacionId, e.Lote,
+            e.Lote is { } l ? fechas.GetValueOrDefault(l) : null, e.Cantidad)).ToList();
         var almacenes = new Dictionary<Guid, string>();
         foreach (var e in existencias)
         {

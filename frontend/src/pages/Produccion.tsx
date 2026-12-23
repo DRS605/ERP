@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { almacenDePartida, almacenesDeEntrada, leerAlmacenes } from "../lib/almacenes";
 import { api } from "../lib/cliente";
+import type { Almacen } from "../lib/movimientosStock";
 import { useToast } from "../lib/toast";
 import { fecha, cantidad } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
@@ -21,7 +23,6 @@ interface Disponibilidad {
   trazabilidad?: ReglasLotes["trazabilidad"]; lotePropuesto?: string | null; vidaUtilDias?: number | null;
 }
 interface Producto { id: string; nombre: string; }
-interface Almacen { id: string; nombre: string; }
 
 
 function estadoPill(e: string) {
@@ -48,14 +49,14 @@ export function Produccion() {
   useEffect(() => {
     cargar();
     api.get<Producto[]>("/productos").then(setProductos).catch(() => setProductos([]));
-    api.get<Almacen[]>("/inventario/almacenes").then((a) => { setAlmacenes(a); setForm((f) => ({ ...f, almacenId: a[0]?.id ?? "" })); }).catch(() => setAlmacenes([]));
+    void leerAlmacenes().then((todos) => { const a = almacenesDeEntrada(todos); setAlmacenes(a); setForm((f) => ({ ...f, almacenId: almacenDePartida(a) })); });
   }, [cargar]);
 
   async function crear() {
     const r = await api.post<Orden>("/produccion/ordenes", { productoId: form.productoId, cantidad: Number(form.cantidad) || 0, almacenId: form.almacenId, fecha: form.fecha || null })
       .catch((e: Error) => { toast(e.message, "err"); return null; });
     if (!r) return;
-    setNuevo(false); setForm({ productoId: "", cantidad: "1", almacenId: almacenes[0]?.id ?? "", fecha: hoyIso() });
+    setNuevo(false); setForm({ productoId: "", cantidad: "1", almacenId: almacenDePartida(almacenes), fecha: hoyIso() });
     toast("Orden creada.", "ok"); cargar();
   }
   async function verDetalle(o: Orden) {

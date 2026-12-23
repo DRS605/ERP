@@ -531,17 +531,16 @@ public sealed class EmitirFactura
         // La comisión de cada línea se congela ahora, con las reglas del comercial de hoy.
         await ComisionesFactura.FijarAsync(factura.Valor, comercial, _productos, _familias, ct).ConfigureAwait(false);
 
-        // Almacén de salida (dimensión logística) y dirección de envío. El nombre del almacén se congela;
-        // si el id no corresponde a un almacén de la empresa, la factura queda sin almacén.
-        if (comando.AlmacenId is { } almId)
+        // Almacén de salida, con su nombre congelado, y dirección de envío. Lo que viene de un pedido ya se comprobó al servirlo:
+        // que después se bloquee el almacén no impide facturarlo.
+        if (comando.AlmacenId is { } almId && comando.PedidoOrigenId is null
+            && await _almacenes.ParaServirAsync(almId, ct).ConfigureAwait(false) is { EsFallo: true } noSirve)
         {
-            var nombreAlmacen = await _almacenes.NombreAsync(empresaId, almId, ct).ConfigureAwait(false);
-            factura.Valor.EstablecerEnvio(nombreAlmacen is null ? null : almId, nombreAlmacen, comando.DireccionEnvio);
+            return Resultado.Fallo<FacturaDto>(noSirve.Error);
         }
-        else
-        {
-            factura.Valor.EstablecerEnvio(null, null, comando.DireccionEnvio);
-        }
+
+        var nombreAlmacen = comando.AlmacenId is { } suyo ? await _almacenes.NombreAsync(suyo, ct).ConfigureAwait(false) : null;
+        factura.Valor.EstablecerEnvio(nombreAlmacen is null ? null : comando.AlmacenId, nombreAlmacen, comando.DireccionEnvio);
 
         // Condición de entrega: Incoterm, transportista de la expedición y condición de portes; lo que el
         // comando no indica lo pone la ficha del cliente (el transportista, su habitual o el de la ruta de

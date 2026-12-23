@@ -50,6 +50,12 @@ public sealed record ArticuloInventario(Guid Id, string? Referencia, string Nomb
 {
     /// <summary>Cómo se llevan sus lotes.</summary>
     public LotesArticulo Lotes { get; init; } = new();
+
+    /// <summary>Lo que pesa una unidad, en kilos. Null si no se sabe.</summary>
+    public decimal? Kilos { get; init; }
+
+    /// <summary>Los metros cúbicos que ocupa una unidad. Null si no se sabe.</summary>
+    public decimal? Metros { get; init; }
 }
 
 /// <summary>Puerto: datos de los artículos, que son de Catálogo.</summary>
@@ -100,13 +106,15 @@ public sealed class ConsumoInterno
     private readonly IImputacionesProyecto _proyectos;
     private readonly EncolarSalidaInventario _salida;
     private readonly DespacharSalidaInventario _despachar;
+    private readonly LugaresStock _lugares;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
     public ConsumoInterno(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioConsumos consumos, IConsultaArticulosInventario articulos,
         IValoracionArticulos valoracion, IConfiguracionEmpresa configuracion, IConsultaCentrosCoste centros, ImputacionCentros imputacion, IImputacionesProyecto proyectos,
-        EncolarSalidaInventario salida, DespacharSalidaInventario despachar, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+        EncolarSalidaInventario salida, DespacharSalidaInventario despachar, LugaresStock lugares, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
+        _lugares = lugares;
         _existencias = existencias;
         _movimientos = movimientos;
         _consumos = consumos;
@@ -155,7 +163,9 @@ public sealed class ConsumoInterno
 
         var articulo = await _articulos.ObtenerAsync(c.ProductoId, ct).ConfigureAwait(false);
         var delArticulo = await _imputacion.DeArticuloAsync(empresaId, c.ProductoId, ct).ConfigureAwait(false);
-        var centro = c.CentroCosteId is { } indicado && indicado != Guid.Empty ? indicado : c.SinCentro ? null : delArticulo;
+        var centro = c.CentroCosteId is { } indicado && indicado != Guid.Empty ? indicado
+            : c.SinCentro ? null
+            : delArticulo ?? await _lugares.CentroAsync(empresaId, c.AlmacenId, ct).ConfigureAwait(false);
         var coste = Redondeo.Precio(c.CosteUnitario ?? await _valoracion.CosteDeSalidaAsync(empresaId, c.ProductoId, cantidad, ct).ConfigureAwait(false));
         var fecha = c.Fecha ?? _reloj.Hoy;
 
@@ -262,12 +272,14 @@ public sealed class ConsumoInterno
     }
 
     /// <summary>A qué coste saldría ahora una cantidad, para verlo antes de registrar el consumo.</summary>
-    public async Task<CosteSalidaDto> CosteAsync(Guid empresaId, Guid productoId, decimal cantidad, CancellationToken ct = default)
+    /// <param name="almacenId">De dónde se consume, para saber a qué centro iría si el artículo no tiene el suyo.</param>
+    public async Task<CosteSalidaDto> CosteAsync(Guid empresaId, Guid productoId, decimal cantidad, Guid? almacenId = null, CancellationToken ct = default)
     {
         var metodo = await _configuracion.MetodoValoracionAsync(empresaId, ct).ConfigureAwait(false);
         var coste = Redondeo.Precio(await _valoracion.CosteDeSalidaAsync(empresaId, productoId, cantidad, ct).ConfigureAwait(false));
         return new CosteSalidaDto(productoId, metodo.ToString(), cantidad, coste, Redondeo.Dos(Math.Max(cantidad, 0m) * coste),
-            await _imputacion.DeArticuloAsync(empresaId, productoId, ct).ConfigureAwait(false));
+            await _imputacion.DeArticuloAsync(empresaId, productoId, ct).ConfigureAwait(false)
+                ?? (almacenId is { } almacen ? await _lugares.CentroAsync(empresaId, almacen, ct).ConfigureAwait(false) : null));
     }
 
     // ------------------------------------------------------------------------------ Apoyo

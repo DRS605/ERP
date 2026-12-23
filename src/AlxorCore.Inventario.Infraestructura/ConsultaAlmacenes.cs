@@ -1,23 +1,36 @@
+using AlxorCore.Inventario.Aplicacion;
+using AlxorCore.Inventario.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
-using Microsoft.EntityFrameworkCore;
+using AlxorCore.Nucleo.Resultados;
 
 namespace AlxorCore.Inventario.Infraestructura;
 
-/// <summary>
-/// Implementación del puerto <see cref="IConsultaAlmacenes"/>: devuelve el nombre de un almacén de la
-/// empresa. La usa Facturación para congelar el almacén de salida en la factura.
-/// </summary>
+/// <summary>Implementación del puerto <see cref="IConsultaAlmacenes"/>: los almacenes de la empresa y los que comparte el grupo.</summary>
 internal sealed class ConsultaAlmacenes : IConsultaAlmacenes
 {
-    private readonly InventarioDbContext _contexto;
+    private readonly IRepositorioAlmacenes _almacenes;
 
-    public ConsultaAlmacenes(InventarioDbContext contexto) => _contexto = contexto;
+    public ConsultaAlmacenes(IRepositorioAlmacenes almacenes) => _almacenes = almacenes;
 
-    public async Task<string?> NombreAsync(Guid empresaId, Guid almacenId, CancellationToken ct = default)
+    public async Task<string?> NombreAsync(Guid almacenId, CancellationToken ct = default) => (await _almacenes.ObtenerAsync(almacenId, ct).ConfigureAwait(false))?.Nombre;
+
+    public async Task<Resultado<string>> ParaServirAsync(Guid almacenId, CancellationToken ct = default)
     {
-        return await _contexto.Almacenes.AsNoTracking()
-            .Where(a => a.EmpresaId == empresaId && a.Id == almacenId)
-            .Select(a => a.Nombre)
-            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (await _almacenes.ObtenerAsync(almacenId, ct).ConfigureAwait(false) is not { } almacen)
+        {
+            return Resultado.Fallo<string>(Error.Validacion("almacen.no_encontrado", "El almacén no existe."));
+        }
+
+        return almacen switch
+        {
+            { Activo: false } => No("almacen.inactivo", "está de baja"),
+            { Bloqueado: true } => No("almacen.bloqueado", $"está bloqueado ({almacen.MotivoBloqueo})"),
+            { Tipo: TipoAlmacen.Transito } => No("almacen.transito", "es de tránsito: la mercancía está de camino"),
+            { ParaVentas: false } => No("almacen.no_sirve_ventas", "no sirve ventas"),
+            _ => Resultado.Ok(almacen.Nombre),
+        };
+
+        Resultado<string> No(string codigo, string porque) =>
+            Resultado.Fallo<string>(Error.Validacion(codigo, $"No se puede servir desde {almacen.Nombre} porque {porque}. Elige otro almacén."));
     }
 }

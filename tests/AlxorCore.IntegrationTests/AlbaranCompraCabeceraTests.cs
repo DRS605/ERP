@@ -43,7 +43,7 @@ public sealed class AlbaranCompraCabeceraTests : IClassFixture<FabricaApiPruebas
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var pedido = await PedidoCompraConfirmadoAsync(c);
 
-        var almacen = Guid.NewGuid();
+        var almacen = (await (await c.PostAsJsonAsync("/inventario/almacenes", new { Codigo = "CEN", Nombre = "Almacén Central" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
         var transportista = Guid.NewGuid();
         var centro = await Ayudas.CrearCentroAsync(c);
 

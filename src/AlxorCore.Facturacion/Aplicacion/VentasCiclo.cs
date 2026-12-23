@@ -140,6 +140,7 @@ public sealed class CrearPedidoVenta
     private readonly AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa _resolverIva;
     private readonly LineasDeVenta _lineasDeVenta;
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaProductos? _productos;
+    private readonly AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes _almacenes;
 
     private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
 
@@ -147,8 +148,9 @@ public sealed class CrearPedidoVenta
         ControlBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj,
         IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas, PropuestaTransportista propuestaTransportista,
         AlxorCore.Catalogo.Aplicacion.IIvaPorClase ivaPorClase, AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa resolverIva, LineasDeVenta lineasDeVenta,
-        AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
+        AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes almacenes, AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
     {
+        _almacenes = almacenes;
         _centros = centros;
         _productos = productos;
         _propuestaTransportista = propuestaTransportista;
@@ -278,6 +280,12 @@ public sealed class CrearPedidoVenta
             return Resultado.Fallo<PedidoVentaDto>(centroNoValido);
         }
 
+        var almacen = comando.AlmacenId is { } deSalida ? await _almacenes.ParaServirAsync(deSalida, ct).ConfigureAwait(false) : null;
+        if (almacen is { EsFallo: true })
+        {
+            return Resultado.Fallo<PedidoVentaDto>(almacen.Error);
+        }
+
         if (cliente.EsPotencial)
         {
             return Resultado.Fallo<PedidoVentaDto>(CondicionesVentaCliente.ErrorPotencial(cliente));
@@ -324,7 +332,7 @@ public sealed class CrearPedidoVenta
         {
             p.EstablecerInstantaneas(resueltas.Valor.ConvertAll(l => l.Instantanea ?? new InstantaneaDeLinea()));
             p.EstablecerComercial(cabecera.ComercialId, cabecera.ComercialNombre);
-            p.EstablecerEnvio(comando.AlmacenId, comando.AlmacenNombre, comando.DireccionEnvio);
+            p.EstablecerEnvio(comando.AlmacenId, almacen?.Valor ?? comando.AlmacenNombre, comando.DireccionEnvio);
             p.EstablecerExpedicion(comando.Incoterm ?? cliente.Incoterm, cabecera.TransportistaId, cabecera.TransportistaNombre, comando.Portes ?? CondicionesVentaCliente.Portes(cliente));
             p.EstablecerCentroCoste(comando.CentroCosteId);
             p.EstablecerObservaciones(comando.Observaciones ?? cliente.ObservacionesDocumentos);
@@ -572,14 +580,16 @@ public sealed class EntregarPedido
     private readonly IRepositorioTransportistas? _transportistas;
     private readonly IConsultaClientes _clientes;
     private readonly PlasticoEnVentas _plastico;
+    private readonly AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes _almacenes;
 
     private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
 
     public EntregarPedido(IRepositorioPedidosVenta pedidos, IRepositorioAlbaranesVenta albaranes, IResolverSerie resolverSerie,
         IUnidadDeTrabajoFacturacion unidad, IReservasStock reservas, EncolarSalida encolarSalida, DespacharSalida despacharSalida,
-        ControlBloqueosTercero bloqueos, IReloj reloj, IConsultaClientes clientes, PlasticoEnVentas plastico, IRepositorioTransportistas? transportistas = null,
-        AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
+        ControlBloqueosTercero bloqueos, IReloj reloj, IConsultaClientes clientes, PlasticoEnVentas plastico, AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes almacenes,
+        IRepositorioTransportistas? transportistas = null, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
     {
+        _almacenes = almacenes;
         _centros = centros;
         _transportistas = transportistas;
         _clientes = clientes;
@@ -629,6 +639,14 @@ public sealed class EntregarPedido
             return Resultado.Fallo<AlbaranVentaDto>(centroNoValido);
         }
 
+        // El almacén se comprueba antes de guardar nada: el stock se descuenta después, y de un almacén bloqueado no saldría.
+        var almacenId = comando.AlmacenId ?? pedido.AlmacenId;
+        var almacen = almacenId is { } deSalida ? await _almacenes.ParaServirAsync(deSalida, ct).ConfigureAwait(false) : null;
+        if (almacen is { EsFallo: true })
+        {
+            return Resultado.Fallo<AlbaranVentaDto>(almacen.Error);
+        }
+
         var registro = pedido.RegistrarEntrega(entregas);
         if (registro.EsFallo)
         {
@@ -658,8 +676,7 @@ public sealed class EntregarPedido
         // Cabecera de gestión y logística del albarán (dimensiones informativas; no alteran importes ni stock).
         // El albarán HEREDA del pedido cada campo que la entrega no indique expresamente.
         albaran.Valor.EstablecerComercial(comando.ComercialId ?? pedido.ComercialId, comando.ComercialNombre ?? pedido.ComercialNombre);
-        albaran.Valor.EstablecerEnvio(comando.AlmacenId ?? pedido.AlmacenId, comando.AlmacenNombre ?? pedido.AlmacenNombre,
-            comando.DireccionEnvio ?? pedido.DireccionEnvio);
+        albaran.Valor.EstablecerEnvio(almacenId, almacen?.Valor ?? comando.AlmacenNombre ?? pedido.AlmacenNombre, comando.DireccionEnvio ?? pedido.DireccionEnvio);
         albaran.Valor.EstablecerExpedicion(comando.Incoterm ?? pedido.Incoterm, comando.TransportistaId ?? pedido.TransportistaId,
             comando.TransportistaNombre ?? pedido.TransportistaNombre, comando.Portes == PortesFactura.NoAplica ? pedido.Portes : comando.Portes);
         albaran.Valor.EstablecerTransporte(comando.Matricula, comando.Conductor, comando.FechaSalida, comando.FechaLlegada);

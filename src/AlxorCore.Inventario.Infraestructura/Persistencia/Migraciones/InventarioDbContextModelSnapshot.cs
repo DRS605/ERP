@@ -33,11 +33,34 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("activo");
 
+                    b.Property<bool>("Bloqueado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("bloqueado");
+
+                    b.Property<DateOnly?>("BloqueadoDesde")
+                        .HasColumnType("date")
+                        .HasColumnName("bloqueado_desde");
+
+                    b.Property<Guid?>("CentroCosteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("centro_coste_id");
+
+                    b.Property<Guid?>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
                     b.Property<string>("Codigo")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("codigo");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
 
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
@@ -51,11 +74,63 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
 
+                    b.Property<string>("Horario")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("horario");
+
+                    b.Property<string>("Matricula")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("matricula");
+
+                    b.Property<string>("MotivoBloqueo")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("motivo_bloqueo");
+
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasColumnName("nombre");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<Guid?>("ProveedorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proveedor_id");
+
+                    b.Property<string>("Responsable")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("responsable");
+
+                    b.Property<bool>("SirveVentas")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("sirve_ventas");
+
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("telefono");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Propio")
+                        .HasColumnName("tipo");
+
+                    b.Property<Guid?>("UbicacionEntradaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ubicacion_entrada_id");
 
                     b.HasKey("Id");
 
@@ -64,6 +139,29 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ux_almacen_grupo_codigo");
 
                     b.ToTable("almacen", "inventario");
+                });
+
+            modelBuilder.Entity("AlxorCore.Inventario.Dominio.AlmacenPrincipal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AlmacenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("almacen_id");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_almacen_principal_empresa");
+
+                    b.ToTable("almacen_principal", "inventario");
                 });
 
             modelBuilder.Entity("AlxorCore.Inventario.Dominio.Clasificacion", b =>
@@ -673,9 +771,40 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("Activa")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("activa");
+
                     b.Property<Guid>("AlmacenId")
                         .HasColumnType("uuid")
                         .HasColumnName("almacen_id");
+
+                    b.Property<string>("Altura")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("altura");
+
+                    b.Property<bool>("Bloqueada")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("bloqueada");
+
+                    b.Property<DateOnly?>("BloqueadaDesde")
+                        .HasColumnType("date")
+                        .HasColumnName("bloqueada_desde");
+
+                    b.Property<decimal?>("CapacidadPales")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("capacidad_pales");
+
+                    b.Property<decimal?>("CargaMaximaKg")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("carga_maxima_kg");
 
                     b.Property<string>("Codigo")
                         .IsRequired()
@@ -691,15 +820,62 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("es_compartido");
 
+                    b.Property<string>("Estanteria")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estanteria");
+
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
+
+                    b.Property<string>("Hueco")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("hueco");
+
+                    b.Property<string>("MotivoBloqueo")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("motivo_bloqueo");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasColumnName("nombre");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<int?>("OrdenPicking")
+                        .HasColumnType("integer")
+                        .HasColumnName("orden_picking");
+
+                    b.Property<string>("Pasillo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("pasillo");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Almacenaje")
+                        .HasColumnName("tipo");
+
+                    b.Property<decimal?>("VolumenM3")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("volumen_m3");
+
+                    b.Property<string>("Zona")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("zona");
 
                     b.HasKey("Id");
 
@@ -752,6 +928,65 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         {
                             t.HasCheckConstraint("ck_ubidef_de_quien", "(producto_id IS NULL) <> (familia_id IS NULL)");
                         });
+                });
+
+            modelBuilder.Entity("AlxorCore.Inventario.Dominio.Almacen", b =>
+                {
+                    b.OwnsOne("AlxorCore.Nucleo.Comun.Direccion", "Direccion", b1 =>
+                        {
+                            b1.Property<Guid>("AlmacenId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Calle")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasDefaultValue("")
+                                .HasColumnName("direccion_calle");
+
+                            b1.Property<string>("CodigoPostal")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(10)
+                                .HasColumnType("character varying(10)")
+                                .HasDefaultValue("")
+                                .HasColumnName("direccion_cp");
+
+                            b1.Property<string>("Pais")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(2)
+                                .HasColumnType("character varying(2)")
+                                .HasDefaultValue("ES")
+                                .HasColumnName("direccion_pais");
+
+                            b1.Property<string>("Poblacion")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasDefaultValue("")
+                                .HasColumnName("direccion_poblacion");
+
+                            b1.Property<string>("Provincia")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasDefaultValue("")
+                                .HasColumnName("direccion_provincia");
+
+                            b1.HasKey("AlmacenId");
+
+                            b1.ToTable("almacen", "inventario");
+
+                            b1.WithOwner()
+                                .HasForeignKey("AlmacenId");
+                        });
+
+                    b.Navigation("Direccion")
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AlxorCore.Inventario.Dominio.Clasificacion", b =>

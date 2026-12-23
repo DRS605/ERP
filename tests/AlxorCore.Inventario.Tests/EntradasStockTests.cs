@@ -10,13 +10,24 @@ namespace AlxorCore.Inventario.Tests;
 public class EntradasStockTests
 {
     private static readonly Guid Empresa = Guid.NewGuid();
-    private static readonly Guid Central = Guid.NewGuid();
+    private readonly AlmacenesEnMemoria _almacenes = new();
+    private readonly Almacen _central;
     private static readonly DateOnly Hoy = new(2027, 3, 10);
 
     private readonly Libro _libro = new();
-    private readonly EntradasStock _entradas;
+    public EntradasStockTests() => _central = _almacenes.Nuevo("CENTRAL");
 
-    public EntradasStockTests() => _entradas = new EntradasStock(_libro, _libro, _libro, _libro, new UbicacionHabitual(_libro, _libro), new RelojFijo());
+    private Guid Central => _central.Id;
+
+    // Una por operación, como en cada petición: los almacenes se leen una vez.
+    private EntradasStock Entradas
+    {
+        get
+        {
+            var lugares = new LugaresStock(_almacenes);
+            return new EntradasStock(_libro, _libro, _libro, _libro, new UbicacionHabitual(_libro, _libro, lugares), lugares, new RelojFijo());
+        }
+    }
 
     private Guid Articulo(TrazabilidadArticulo trazabilidad, int? vidaUtil = null)
     {
@@ -26,7 +37,7 @@ public class EntradasStockTests
     }
 
     private Task<Nucleo.Resultados.Resultado<IReadOnlyList<Existencia>>> EntrarAsync(Guid articulo, decimal cantidad, params LoteEntrada[] lotes) =>
-        _entradas.EntrarAsync(Empresa, new OrdenEntrada(articulo, Central, cantidad, TipoMovimientoInventario.Entrada, Hoy, "Prueba", Lotes: lotes, Origen: "AC/1"));
+        Entradas.EntrarAsync(Empresa, new OrdenEntrada(articulo, Central, cantidad, TipoMovimientoInventario.Entrada, Hoy, "Prueba", Lotes: lotes, Origen: "AC/1"));
 
     [Fact]
     public async Task Un_articulo_por_lote_no_entra_sin_el_y_uno_sin_trazabilidad_si()
@@ -100,8 +111,8 @@ public class EntradasStockTests
         var bascula = Articulo(TrazabilidadArticulo.Serie);
         var vistos = new HashSet<(Guid, string)>();
 
-        (await _entradas.PrepararAsync(Empresa, bascula, 1m, Hoy, [new LoteEntrada("S1")], vistos)).EsCorrecto.Should().BeTrue();
-        (await _entradas.PrepararAsync(Empresa, bascula, 1m, Hoy, [new LoteEntrada("S1")], vistos)).Error.Codigo.Should().Be("inventario.lote_repetido");
+        (await Entradas.PrepararAsync(Empresa, bascula, 1m, Hoy, [new LoteEntrada("S1")], vistos)).EsCorrecto.Should().BeTrue();
+        (await Entradas.PrepararAsync(Empresa, bascula, 1m, Hoy, [new LoteEntrada("S1")], vistos)).Error.Codigo.Should().Be("inventario.lote_repetido");
         _libro.Movimientos.Should().BeEmpty("preparar no registra nada");
     }
 
@@ -121,13 +132,13 @@ public class EntradasStockTests
         var zumo = Articulo(TrazabilidadArticulo.Lote, vidaUtil: 10);
         var bascula = Articulo(TrazabilidadArticulo.Serie);
 
-        (await _entradas.AdmitirRecuentoAsync(Empresa, zumo, null, 5m, 3m, Hoy))!.Codigo.Should().Be("inventario.lote_obligatorio");
-        (await _entradas.AdmitirRecuentoAsync(Empresa, zumo, null, 2m, 3m, Hoy)).Should().BeNull("de menos siempre se puede contar");
-        (await _entradas.AdmitirRecuentoAsync(Empresa, bascula, "S1", 2m, 1m, Hoy))!.Codigo.Should().Be("inventario.series_no_cuadran");
-        (await _entradas.AdmitirRecuentoAsync(Empresa, Articulo(TrazabilidadArticulo.Ninguna), null, 5m, 3m, Hoy)).Should().BeNull();
+        (await Entradas.AdmitirRecuentoAsync(Empresa, zumo, null, 5m, 3m, Hoy))!.Codigo.Should().Be("inventario.lote_obligatorio");
+        (await Entradas.AdmitirRecuentoAsync(Empresa, zumo, null, 2m, 3m, Hoy)).Should().BeNull("de menos siempre se puede contar");
+        (await Entradas.AdmitirRecuentoAsync(Empresa, bascula, "S1", 2m, 1m, Hoy))!.Codigo.Should().Be("inventario.series_no_cuadran");
+        (await Entradas.AdmitirRecuentoAsync(Empresa, Articulo(TrazabilidadArticulo.Ninguna), null, 5m, 3m, Hoy)).Should().BeNull();
         _libro.Lotes.Should().BeEmpty();
 
-        (await _entradas.AdmitirRecuentoAsync(Empresa, zumo, "NUEVO", 5m, 0m, Hoy)).Should().BeNull();
+        (await Entradas.AdmitirRecuentoAsync(Empresa, zumo, "NUEVO", 5m, 0m, Hoy)).Should().BeNull();
         _libro.Lotes.Should().ContainSingle(l => l.Codigo == "NUEVO" && l.Origen == "Recuento" && l.Caducidad == Hoy.AddDays(10));
     }
 
@@ -136,18 +147,58 @@ public class EntradasStockTests
     {
         var zumo = Articulo(TrazabilidadArticulo.Lote);
         var proveedor = Guid.NewGuid();
-        var (estanteria, muelle, otra) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (estanteria, muelle, otra) = (_almacenes.Ubicacion(_central, "A-01").Id, _almacenes.Ubicacion(_central, "MUELLE").Id, _almacenes.Ubicacion(_central, "B-01").Id);
         _libro.Reglas.Add(UbicacionDefecto.DeArticulo(Empresa, zumo, Central, null, estanteria));
         _libro.Reglas.Add(UbicacionDefecto.DeArticulo(Empresa, zumo, Central, proveedor, muelle));
         OrdenEntrada Orden(Guid? ubicacion, Guid? de) =>
             new(zumo, Central, 5m, TipoMovimientoInventario.Entrada, Hoy, "Prueba", UbicacionId: ubicacion, Lotes: [new LoteEntrada("L1")], ProveedorId: de);
 
-        await _entradas.EntrarAsync(Empresa, Orden(null, null));
-        await _entradas.EntrarAsync(Empresa, Orden(null, proveedor));
-        await _entradas.EntrarAsync(Empresa, Orden(otra, proveedor));
+        await Entradas.EntrarAsync(Empresa, Orden(null, null));
+        await Entradas.EntrarAsync(Empresa, Orden(null, proveedor));
+        await Entradas.EntrarAsync(Empresa, Orden(otra, proveedor));
 
         _libro.Movimientos.Select(m => m.UbicacionId).Should().Equal(estanteria, muelle, otra);
         _libro.Existencias.Select(e => e.UbicacionId).Should().BeEquivalentTo(new Guid?[] { estanteria, muelle, otra });
+    }
+
+    [Fact]
+    public async Task Lo_que_no_tiene_ubicacion_habitual_o_la_tiene_bloqueada_va_a_la_de_entrada_del_almacen()
+    {
+        var zumo = Articulo(TrazabilidadArticulo.Ninguna);
+        var (estanteria, muelle) = (_almacenes.Ubicacion(_central, "A-01"), _almacenes.Ubicacion(_central, "MUELLE"));
+        _central.Actualizar(new DatosAlmacen(_central.Codigo, _central.Nombre) { UbicacionEntradaId = muelle.Id });
+
+        await EntrarAsync(zumo, 1m);
+        _libro.Reglas.Add(UbicacionDefecto.DeArticulo(Empresa, zumo, Central, null, estanteria.Id));
+        await EntrarAsync(zumo, 1m);
+        estanteria.Bloquear("Estante roto", Hoy);
+        await EntrarAsync(zumo, 1m);
+        muelle.Desactivar();
+        await EntrarAsync(zumo, 1m);
+
+        _libro.Movimientos.Select(m => m.UbicacionId).Should().Equal(muelle.Id, estanteria.Id, muelle.Id, null);
+    }
+
+    [Fact]
+    public async Task En_lo_bloqueado_o_de_baja_no_entra_nada_y_al_de_transito_solo_se_traspasa()
+    {
+        var zumo = Articulo(TrazabilidadArticulo.Ninguna);
+        async Task<string> EntrarEnAsync(Guid almacen, Guid? ubicacion = null) =>
+            (await Entradas.EntrarAsync(Empresa, new OrdenEntrada(zumo, almacen, 1m, TipoMovimientoInventario.Entrada, Hoy, "Prueba", UbicacionId: ubicacion))).Error.Codigo;
+        var estanteria = _almacenes.Ubicacion(_central, "A-01");
+        var otro = _almacenes.Nuevo("OTRO");
+
+        (await EntrarEnAsync(otro.Id, estanteria.Id)).Should().Be("ubicacion.otro_almacen");
+        estanteria.Bloquear("Estante roto", Hoy);
+        (await EntrarEnAsync(Central, estanteria.Id)).Should().Be("ubicacion.bloqueada");
+        estanteria.Desbloquear();
+        estanteria.Desactivar();
+        (await EntrarEnAsync(Central, estanteria.Id)).Should().Be("ubicacion.inactiva");
+        otro.Bloquear("Obras", Hoy);
+        (await EntrarEnAsync(otro.Id)).Should().Be("almacen.bloqueado");
+        (await EntrarEnAsync(Guid.NewGuid())).Should().Be("almacen.no_encontrado");
+        (await EntrarEnAsync(_almacenes.Nuevo("CAMINO", TipoAlmacen.Transito).Id)).Should().Be("almacen.transito");
+        _libro.Movimientos.Should().BeEmpty();
     }
 
     private sealed class RelojFijo : IReloj

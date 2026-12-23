@@ -633,11 +633,18 @@ Paso "1 pedido de compra de papel en cajas y libros, con dos tipos de IVA"
 # Dos almacenes con sus ubicaciones. Lo que llega sin decir donde va a la de su familia o a la suya: los libros a su estanteria
 # y al mostrador de la tienda, el papel a la suya salvo el de la distribuidora, que viene en pales y se queda en el suelo.
 $general = @(Call GET "/inventario/almacenes")[0].id
-$tienda = (Call POST "/inventario/almacenes" @{ codigo = "TIENDA"; nombre = "Tienda" }).id
+$null = Call PUT "/inventario/almacenes/$general" @{ direccion = @{ calle = "Poligono La Red, parcela 14"; codigoPostal = "46470"; poblacion = "Catarroja"; provincia = "Valencia"; pais = "ES" };
+    responsable = "Encargado de almacen"; telefono = "961 220 340"; horario = "De 7:00 a 15:00" }
+$tienda = (Call POST "/inventario/almacenes" @{ codigo = "TIENDA"; nombre = "Tienda"; horario = "De 10:00 a 14:00" }).id
+$null = Call POST "/inventario/almacenes" @{ codigo = "FURGO"; nombre = "Furgoneta de reparto"; tipo = "Movil"; matricula = "4821 KLM" }
 $sitios = @{}
 foreach ($u in @(@($general, "A-01", "Estanteria de libros"), @($general, "A-02", "Papel y envases"), @($general, "B-01", "Bebidas"), @($general, "SUELO", "Pales"), @($tienda, "MOSTRADOR", "Mostrador"), @($tienda, "NEVERA", "Nevera"))) {
     $sitios[$u[1]] = @{ almacenId = $u[0]; ubicacionId = (Call POST "/inventario/ubicaciones" @{ almacenId = $u[0]; codigo = $u[1]; nombre = $u[2] }).id }
 }
+# Dos pasillos de preparacion de una vez, y un sitio para lo que hay que revisar: lo que se deja alli no se sirve.
+$null = Call POST "/inventario/almacenes/$general/ubicaciones/serie" @{ patron = @{ pasillos = "C-D"; estanterias = "01-04"; alturas = "1-3"; separador = "-" };
+    comunes = @{ tipo = "Picking"; cargaMaximaKg = 1200; capacidadPales = 2; volumenM3 = 4.5 }; ordenDesde = 10; previsualizar = $false }
+$null = Call POST "/inventario/ubicaciones" @{ almacenId = $general; codigo = "CUARENTENA"; nombre = "Pendiente de revisar"; tipo = "Cuarentena" }
 $null = Call PUT "/inventario/ubicaciones-defecto/familias/$($familias['libros'])" @{ reglas = @($sitios["A-01"], $sitios["MOSTRADOR"]) }
 $null = Call PUT "/inventario/ubicaciones-defecto/productos/$papel" @{ reglas = @($sitios["A-02"], ($sitios["SUELO"] + @{ proveedorId = $proveedores.distribuidora })) }
 # Lo que ya habia estaba sin colocar: se pasa a su sitio.
@@ -648,7 +655,7 @@ foreach ($c in @(@($productos['LIBRO'], "A-01"), @($papel, "A-02"))) {
         }
     }
 }
-Paso "Almacen general y tienda, con sus ubicaciones y donde se guardan los libros y el papel"
+Paso "Almacen general, tienda y furgoneta, con sus ubicaciones y donde se guardan los libros y el papel"
 # Otro a la distribuidora, ya recibido: 5 libros con el 42+5 pactado por telefono en vez del 40+5. Al recibirlo queda como su precio.
 $libros = Call POST "/compras/pedidos" @{ proveedorId = $proveedores.distribuidora; fecha = ("{0}-{1:d2}-01" -f $anio, $mesActual); lineas = @(@{ productoId = $productos['LIBRO']; descripcion = "Libro tecnico"; cantidad = 5; precioUnitario = 24; descuento = 42; descuento2 = 5 }) }
 $null = Call POST "/compras/pedidos/$($libros.id)/confirmar"

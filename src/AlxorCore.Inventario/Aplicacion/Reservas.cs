@@ -11,15 +11,16 @@ public sealed record ReservaStockDto(
     decimal Cantidad, string OrigenTipo, Guid? OrigenId, string? Referencia, string Estado, DateTimeOffset CreadoEn);
 
 /// <summary>Disponibilidad de un artículo en un almacén: físico, reservado y disponible.</summary>
-/// <param name="NoServible">Parte del físico en lotes caducados o a los que les queda menos vida de la que hay que servir: no está disponible.</param>
+/// <param name="NoServible">Parte del físico que no está disponible: en lotes caducados o a los que les queda menos vida de la que hay que servir, en sitios bloqueados o en un almacén que no sirve ventas.</param>
 /// <param name="Huecos">Dónde está el físico, en el orden en que sale; lo que no se sirve, al final.</param>
 public sealed record DisponibilidadAlmacenDto(Guid AlmacenId, string AlmacenNombre, decimal Fisico, decimal Reservado, decimal Disponible, decimal NoServible = 0m,
     IReadOnlyList<HuecoDto>? Huecos = null);
 
 /// <summary>Lo que hay de un artículo en una ubicación y un lote.</summary>
 /// <param name="Entrada">Cuándo entró el lote por primera vez.</param>
-/// <param name="Estado">«Servible», «PocaVida» o «Caducado».</param>
-public sealed record HuecoDto(Guid? UbicacionId, string? Ubicacion, string? Lote, DateOnly? Caducidad, DateOnly? Entrada, decimal Cantidad, string Estado);
+/// <param name="Estado">«Servible», «PocaVida», «Caducado», «Retenido» o «FueraDeVentas».</param>
+/// <param name="Retenido">Si está retenido, por qué.</param>
+public sealed record HuecoDto(Guid? UbicacionId, string? Ubicacion, string? Lote, DateOnly? Caducidad, DateOnly? Entrada, decimal Cantidad, string Estado, string? Retenido = null);
 
 /// <summary>Disponibilidad de un artículo (total y por almacén).</summary>
 public sealed record DisponibilidadDto(
@@ -83,7 +84,7 @@ public sealed class ConsultarDisponibilidad
     private static List<HuecoDto> Huecos(StockArticulo stock, Guid almacenId) =>
         ReglaReparto.Ordenar(stock.Huecos.Where(h => h.AlmacenId == almacenId && h.Cantidad != 0m), stock.ParaServir.SalePrimero)
             .Select(h => new HuecoDto(h.UbicacionId, h.UbicacionCodigo, h.Lote, h.Caducidad, h.Entrada, h.Cantidad,
-                stock.ParaServir.Caducado(h) ? "Caducado" : stock.ParaServir.ConPocaVida(h) ? "PocaVida" : "Servible"))
+                stock.ParaServir.PorQueNo(h)?.ToString() ?? "Servible", h.Retenido))
             .OrderBy(h => h.Estado == "Servible" ? 0 : 1)
             .ToList();
 
@@ -111,7 +112,7 @@ public sealed class GestionReservas
 
     /// <summary>
     /// Reserva stock de un artículo en un almacén si hay disponible suficiente. Lo que no se sirve a un cliente (caducado o con
-    /// poca vida) no cuenta, salvo que se reserve ese lote expresamente.
+    /// poca vida) no cuenta, salvo que se reserve ese lote expresamente; lo que está en un sitio bloqueado, nunca.
     /// </summary>
     public async Task<Resultado<ReservaStockDto>> ReservarAsync(Guid empresaId, ReservarComando comando, CancellationToken ct = default)
     {
@@ -124,7 +125,8 @@ public sealed class GestionReservas
 
         var lote = string.IsNullOrWhiteSpace(comando.Lote) ? null : comando.Lote.Trim();
         var stock = await _stock.ObtenerAsync(empresaId, comando.ProductoId, ct).ConfigureAwait(false);
-        var noServible = stock.NoServibleEn(comando.AlmacenId, lote);
+        var fuera = stock.FueraEn(comando.AlmacenId, lote);
+        var noServible = fuera.Total;
         var fisico = ConsultarDisponibilidad.Round(stock.FisicoEn(comando.AlmacenId) - noServible);
         var reservadoPorAlmacen = await _reservas.ReservadoActivoPorAlmacenAsync(empresaId, comando.ProductoId, ct).ConfigureAwait(false);
         var reservado = reservadoPorAlmacen.GetValueOrDefault(comando.AlmacenId, 0m);
@@ -132,8 +134,7 @@ public sealed class GestionReservas
 
         if (comando.Cantidad > disponible)
         {
-            var nota = noServible > 0m ? $", sin contar {noServible.EnEspanol()} en lotes caducados o con poca vida" : string.Empty;
-            return Resultado.Fallo<ReservaStockDto>(Error.Validacion("reserva.sin_disponible", $"No hay disponible suficiente en el almacén (disponible {disponible.EnEspanol()}{nota})."));
+            return Resultado.Fallo<ReservaStockDto>(Error.Validacion("reserva.sin_disponible", $"No hay disponible suficiente en el almacén (disponible {disponible.EnEspanol()}{fuera.Nota})."));
         }
 
         var delLote = lote is null ? comando.Cantidad

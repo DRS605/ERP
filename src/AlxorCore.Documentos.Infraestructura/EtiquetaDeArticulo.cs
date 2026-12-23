@@ -28,6 +28,12 @@ internal static partial class EtiquetaDeArticulo
     public static void Pintar(IContainer hueco, EtiquetaArticuloPdf e, FormatoEtiquetas formato, bool rollo)
     {
         var (ancho, alto) = (formato.Ancho - (2 * formato.MargenLados), formato.Alto - (2 * formato.MargenBordes) - 0.2f);
+        if (e is { Titular: true, Nombre: { Length: > 0 } titular })
+        {
+            PintarTitular(hueco, e, titular, formato, ancho, alto, rollo);
+            return;
+        }
+
         var minimo = Math.Clamp(alto * 0.36f, 5f, 28f);
         var letra = LetraMaxima;
         while (letra > LetraMinima && Letras(e, letra, ancho) + (e.Barras is null ? 0f : minimo) > alto)
@@ -82,6 +88,29 @@ internal static partial class EtiquetaDeArticulo
                         });
                     }
                 });
+            }
+        });
+    }
+
+    // El código llena el ancho sin pasar de media etiqueta; las barras, lo que queda.
+    private static void PintarTitular(IContainer hueco, EtiquetaArticuloPdf e, string titular, FormatoEtiquetas formato, float ancho, float alto, bool rollo)
+    {
+        var pie = Pie(e);
+        var letraPie = Math.Clamp(alto * 0.09f / MmPorPunto, LetraMinima, 14f);
+        var altoPie = pie.Length == 0 ? 0f : letraPie * Interlineado * MmPorPunto;
+        var letra = Math.Clamp(Math.Min(ancho / (titular.Length * 0.62f * MmPorPunto), alto * (e.Barras is null ? 0.7f : 0.45f) / (1.2f * MmPorPunto)), LetraMinima, 160f);
+        var barras = Math.Clamp(alto - (letra * 1.2f * MmPorPunto) - altoPie - 1.5f, 4f, 45f);
+        hueco.PaddingHorizontal(formato.MargenLados, Unit.Millimetre).PaddingVertical(formato.MargenBordes, Unit.Millimetre).AlignMiddle().ScaleToFit().Column(col =>
+        {
+            col.Item().AlignCenter().Text(titular).FontSize(letra).Bold().LineHeight(1.2f).ClampLines(1);
+            if (e.Barras is { } codigo)
+            {
+                col.Item().AlignCenter().Width(AnchoDe(codigo, ancho, rollo), Unit.Millimetre).Height(barras, Unit.Millimetre).Svg(hoja => Svg(codigo, hoja));
+            }
+
+            if (pie.Length > 0)
+            {
+                col.Item().PaddingTop(0.7f, Unit.Millimetre).AlignCenter().Text(pie).FontSize(letraPie).LineHeight(Interlineado).ClampLines(1);
             }
         });
     }

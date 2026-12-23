@@ -154,6 +154,9 @@ public interface IEntradaInventarioCompras
     /// <summary>Nombre de un almacén, o null si no existe.</summary>
     Task<string?> NombreAlmacenAsync(Guid almacenId, CancellationToken ct = default);
 
+    /// <summary>El nombre del almacén, si se puede pedir para él: existe, está de alta y no es de tránsito. Si está bloqueado, sí: ya se desbloqueará.</summary>
+    Task<Resultado<string>> AlmacenParaPedirAsync(Guid almacenId, CancellationToken ct = default);
+
     /// <summary>Cómo se llevan los lotes de esos artículos.</summary>
     Task<IReadOnlyDictionary<Guid, ReglasRecepcion>> ReglasAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
 }
@@ -300,12 +303,14 @@ public sealed class CrearPedido
     private readonly AlxorCore.Nucleo.Multiempresa.IContextoEmpresa? _contexto;
     private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
     private readonly AlxorCore.Catalogo.Aplicacion.PreciosDeCompra? _precios;
+    private readonly IEntradaInventarioCompras? _inventario;
 
     public CrearPedido(IRepositorioPedidos pedidos, IRepositorioSolicitudes solicitudes, IConsultaProveedores proveedores, ControlBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad, IReloj reloj,
         IRepositorioTransportistas? transportistas = null, AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null,
         AlxorCore.Catalogo.Aplicacion.MaestroUnidades? unidades = null, AlxorCore.Nucleo.Multiempresa.IContextoEmpresa? contexto = null,
-        AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null, AlxorCore.Catalogo.Aplicacion.PreciosDeCompra? precios = null)
+        AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null, AlxorCore.Catalogo.Aplicacion.PreciosDeCompra? precios = null, IEntradaInventarioCompras? inventario = null)
     {
+        _inventario = inventario;
         _precios = precios;
         _centros = centros;
         _pedidos = pedidos; _solicitudes = solicitudes; _proveedores = proveedores; _bloqueos = bloqueos; _resolverSerie = resolverSerie; _unidad = unidad; _reloj = reloj;
@@ -328,6 +333,12 @@ public sealed class CrearPedido
         if (_centros is not null && await _centros.ComprobarAsync(empresaId, comando.CentroCosteId, ct: ct).ConfigureAwait(false) is { } centroNoValido)
         {
             return Resultado.Fallo<PedidoDto>(centroNoValido);
+        }
+
+        var almacen = comando.AlmacenId is { } destino && _inventario is not null ? await _inventario.AlmacenParaPedirAsync(destino, ct).ConfigureAwait(false) : null;
+        if (almacen is { EsFallo: true })
+        {
+            return Resultado.Fallo<PedidoDto>(almacen.Error);
         }
 
         var proveedorTexto = comando.ProveedorTexto;
@@ -397,7 +408,7 @@ public sealed class CrearPedido
         }
 
         var portes = comando.Portes == PortesCompra.NoAplica && ficha is not null ? (PortesCompra)(int)ficha.Portes : comando.Portes;
-        pedido.Valor.EstablecerAlmacen(comando.AlmacenId, comando.AlmacenNombre);
+        pedido.Valor.EstablecerAlmacen(comando.AlmacenId, almacen?.Valor ?? comando.AlmacenNombre);
         pedido.Valor.EstablecerExpedicion(comando.Incoterm ?? ficha?.Incoterm, transportistaId, transportistaNombre, portes);
         pedido.Valor.EstablecerCentroCoste(comando.CentroCosteId);
         pedido.Valor.EstablecerObservaciones(comando.Observaciones ?? ficha?.ObservacionesDocumentos);

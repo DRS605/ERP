@@ -24,9 +24,9 @@ public enum SiFaltaStock
 
 /// <summary>
 /// Almacén por defecto de la empresa: adonde van los movimientos que no indican almacén (stock inicial y
-/// movimientos de la ficha del artículo, ventas sin almacén, recepciones sin almacén). Es el primero, por
-/// código, de sus almacenes activos; si la empresa aún no tiene ninguno se da de alta el «Almacén
-/// general», que se guarda con la unidad de trabajo de quien lo pide.
+/// movimientos de la ficha del artículo, ventas sin almacén, recepciones sin almacén). Es el que ha elegido
+/// como principal o, si no lo ha hecho, el primero por código de los suyos en uso; si la empresa aún no tiene
+/// ninguno se da de alta el «Almacén general», que se guarda con la unidad de trabajo de quien lo pide.
 /// </summary>
 public sealed class AlmacenPorDefecto
 {
@@ -59,7 +59,14 @@ public sealed class AlmacenPorDefecto
         // Sin grupo en el contexto (un proceso en segundo plano que solo fija la empresa) se usa la propia
         // empresa: el almacén nace privado y la RLS lo aísla por empresa.
         var grupo = _contexto.GrupoId ?? empresaId;
-        var nuevo = Almacen.Crear(empresaId, grupo, CodigoGeneral(empresaId), NombreGeneral).Valor;
+        var codigo = CodigoGeneral(empresaId);
+        if (_contexto.GrupoId is not null && await _almacenes.ExisteCodigoAsync(codigo, null, ct).ConfigureAwait(false))
+        {
+            // Ya tuvo uno y está de baja: el código es único.
+            codigo = "GEN-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        }
+
+        var nuevo = Almacen.Crear(empresaId, grupo, codigo, NombreGeneral).Valor;
         _almacenes.Agregar(nuevo);
         _resueltos[empresaId] = nuevo.Id;
         return nuevo.Id;
@@ -74,8 +81,8 @@ public sealed class AlmacenPorDefecto
 /// <param name="UbicacionId">Si se indica, solo sale de esa ubicación.</param>
 /// <param name="Lote">Si se indica, solo sale de ese lote.</param>
 /// <param name="Lotes">
-/// Qué lotes pueden salir. Por defecto, en las ventas los que se pueden servir a un cliente, y todos en mermas y
-/// ajustes, que suelen ser justo de lo caducado. Con un lote pedido expresamente no se excluye nada.
+/// Qué puede salir. Por defecto, en las ventas lo que se puede servir a un cliente, y todo en mermas y ajustes, que suelen
+/// ser justo de lo caducado. Un lote pedido expresamente sale aunque esté caducado, pero no de un sitio bloqueado.
 /// </param>
 public sealed record OrdenSalida(
     Guid ProductoId,
@@ -105,20 +112,20 @@ public sealed class SalidasStock
     private readonly IRepositorioExistencias _existencias;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IRepositorioLotes _lotes;
-    private readonly IRepositorioAlmacenes _almacenes;
     private readonly AlmacenPorDefecto _porDefecto;
     private readonly IConsultaArticulosInventario _articulos;
     private readonly UbicacionHabitual _ubicaciones;
+    private readonly LugaresStock _lugares;
     private readonly IReloj _reloj;
 
     public SalidasStock(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioLotes lotes,
-        IRepositorioAlmacenes almacenes, AlmacenPorDefecto porDefecto, IConsultaArticulosInventario articulos, UbicacionHabitual ubicaciones, IReloj reloj)
+        AlmacenPorDefecto porDefecto, IConsultaArticulosInventario articulos, UbicacionHabitual ubicaciones, LugaresStock lugares, IReloj reloj)
     {
+        _lugares = lugares;
         _ubicaciones = ubicaciones;
         _existencias = existencias;
         _movimientos = movimientos;
         _lotes = lotes;
-        _almacenes = almacenes;
         _porDefecto = porDefecto;
         _articulos = articulos;
         _reloj = reloj;
@@ -162,9 +169,20 @@ public sealed class SalidasStock
 
         // Lo que se sirve a un cliente no sale de lotes caducados ni con poca vida, salvo que se pida ese lote
         // expresamente. Una merma o un ajuste sí los da de baja: suele ser justo lo caducado lo que se tira.
-        var lotes = orden.Lote is not null ? QueLotes.Todos : orden.Lotes ?? (orden.Tipo == TipoMovimientoInventario.Venta ? QueLotes.ParaServir : QueLotes.Todos);
+        var lotes = orden.Lotes ?? (orden.Tipo == TipoMovimientoInventario.Venta ? QueLotes.ParaServir : QueLotes.Todos);
         var articulo = await _articulos.ObtenerAsync(orden.ProductoId, ct).ConfigureAwait(false);
         var criterio = CriterioSalida.De(articulo.Lotes, lotes, fecha);
+        if (orden.Lote is not null)
+        {
+            criterio = criterio.ParaLotePedido();
+        }
+
+        // Quien dice de qué ubicación se saca a mano ya sabe que está bloqueada.
+        if (orden.UbicacionId is not null && lotes != QueLotes.ParaServir)
+        {
+            criterio = criterio with { ConRetenido = true };
+        }
+
         var tramos = ReglaReparto.Repartir(huecos.Keys, cantidad, criterio, preferente).ToList();
         var asignado = ReglaReparto.Redondear(tramos.Sum(t => t.Cantidad));
         if (asignado < cantidad && orden.SiFalta == SiFaltaStock.Fallar)
@@ -173,8 +191,9 @@ public sealed class SalidasStock
                 $"No hay stock suficiente (disponible {asignado.EnEspanol()}{ReglaReparto.Fuera(huecos.Keys, criterio).Nota})."));
         }
 
-        // Una entrega ya es un hecho: antes de dejar el almacén en negativo, sale de lo que tiene poca vida. De lo caducado, nunca.
-        if (asignado < cantidad && orden.SiFalta == SiFaltaStock.DejarEnNegativo && lotes == QueLotes.ParaServir)
+        // Una entrega ya es un hecho: antes de dejar el almacén en negativo, sale de lo que tiene poca vida. De lo caducado o lo
+        // que está en un sitio bloqueado, nunca.
+        if (asignado < cantidad && orden.SiFalta == SiFaltaStock.DejarEnNegativo && criterio.Lotes == QueLotes.ParaServir)
         {
             tramos.AddRange(ReglaReparto.Repartir(huecos.Keys.Where(h => !criterio.Sale(h)), cantidad - asignado, criterio with { Lotes = QueLotes.SinCaducar }, preferente));
             asignado = ReglaReparto.Redondear(tramos.Sum(t => t.Cantidad));
@@ -277,20 +296,10 @@ public sealed class SalidasStock
             fechas = await _lotes.FechasAsync(empresaId, productoId, ct).ConfigureAwait(false);
         }
 
-        var codigos = new Dictionary<Guid, string>();
-        if (existencias.Any(e => e.UbicacionId is not null))
-        {
-            foreach (var u in await _almacenes.ListarUbicacionesAsync(null, ct).ConfigureAwait(false))
-            {
-                codigos[u.Id] = u.Codigo;
-            }
-        }
-
+        var lugar = await _lugares.DeAsync(existencias.Select(e => (e.AlmacenId, e.UbicacionId)), ct).ConfigureAwait(false);
         foreach (var e in existencias)
         {
-            var codigo = e.UbicacionId is { } u && codigos.TryGetValue(u, out var c) ? c : null;
-            var suyas = e.Lote is { } l ? fechas.GetValueOrDefault(l) : null;
-            huecos[new HuecoStock(e.AlmacenId, e.UbicacionId, codigo, e.Lote, suyas?.Caducidad, e.Cantidad, suyas?.Entrada)] = e;
+            huecos[HuecoStock.En(lugar(e.AlmacenId, e.UbicacionId), e.AlmacenId, e.UbicacionId, e.Lote, e.Lote is { } l ? fechas.GetValueOrDefault(l) : null, e.Cantidad)] = e;
         }
 
         return huecos;

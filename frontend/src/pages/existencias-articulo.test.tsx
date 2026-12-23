@@ -142,6 +142,26 @@ describe("Existencias del artículo", () => {
     })));
   });
 
+  it("lo que hay en un almacén bloqueado no se sirve, pero se puede llevar a otro eligiendo de dónde sale", async () => {
+    const motivo = "el almacén Central está bloqueado (obras)";
+    get.mockImplementation((r: string) => Promise.resolve(r === "/inventario/almacenes"
+      ? [{ id: "a1", codigo: "CEN", nombre: "Central", activo: true, bloqueado: true }, { id: "a2", codigo: "TIE", nombre: "Tienda", activo: true, esPrincipal: true }, { id: "a3", codigo: "V", nombre: "Viejo", activo: false }]
+      : r === "/inventario/disponibilidad/y"
+        ? { ...DISPONIBILIDAD, porAlmacen: [{ ...DISPONIBILIDAD.porAlmacen[0], disponible: 0, noServible: 20, huecos: [{ ...hueco("u1", "A-01", "L1", 20, "Retenido"), retenido: motivo }] }] }
+        : RUTAS[r.split("?")[0]] ?? []));
+    montar("existencias");
+    expect(await screen.findByTitle(motivo)).toHaveTextContent("No se sirve");
+    fireEvent.click(await screen.findByRole("button", { name: "Traspaso" }));
+    const d = within(await screen.findByRole("dialog", { name: "Traspaso · Yogur" }));
+    await waitFor(() => expect(d.getByLabelText("Sale de")).toHaveValue("u1|L1"));
+    expect(within(d.getByLabelText("Desde el almacén")).getAllByRole("option").map(texto)).toEqual(["Central (bloqueado)", "Tienda"]);
+    fireEvent.click(d.getByRole("button", { name: "Cancelar" }));
+    // Una entrada empieza en el principal: en el bloqueado no se puede.
+    fireEvent.click(screen.getByRole("button", { name: "Entrada" }));
+    const e = within(await screen.findByRole("dialog", { name: "Entrada · Yogur" }));
+    expect(within(e.getByLabelText("Almacén")).getAllByRole("option").map(texto)).toEqual(["Tienda"]);
+  });
+
   it("sin permiso para mover el almacén solo se consulta, y sin verlo, solo sus movimientos", async () => {
     sin.permisos = ["inventario.gestionar"];
     const { unmount } = montar("existencias");

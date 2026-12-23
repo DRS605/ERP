@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useState } from "react";
+import { almacenDePartida } from "../lib/almacenes";
 import { api } from "../lib/cliente";
 import { fecha } from "../lib/format";
+import type { Almacen } from "../lib/movimientosStock";
 import { eurLinea, useCambiosPrecio, type LineaPedido, type Pedido } from "../lib/pedidosCompra";
 import { cantidadCon } from "../lib/unidades";
 import type { EtiquetaPedida } from "../lib/etiquetas";
@@ -31,8 +33,8 @@ export function etiquetasDe(recibidas: LineaRecibida[], pedido: Pedido): Etiquet
 }
 
 /** Recepción de un pedido: qué ha llegado, con qué albarán y si los precios nuevos quedan como los del proveedor. */
-export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }: { pedido: Pedido; almacenes: { id: string; nombre: string }[]; onRecibido: (avisos: string[], etiquetas: EtiquetaPedida[]) => void; onCerrar: () => void }) {
-  const [form, setForm] = useState({ almacenId: almacenes[0]?.id ?? "", referencia: "", fecha: hoyIso() });
+export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }: { pedido: Pedido; almacenes: Almacen[]; onRecibido: (avisos: string[], etiquetas: EtiquetaPedida[]) => void; onCerrar: () => void }) {
+  const [form, setForm] = useState({ almacenId: almacenDePartida(almacenes), referencia: "", fecha: hoyIso() });
   const [lineas, setLineas] = useState<Record<string, { cantidad: string; lote: string }>>(() => Object.fromEntries(pedido.lineas.map((l) => [l.id, { cantidad: String(l.pendienteRecibir), lote: "" }])));
   const [lotes, setLotes] = useState<Record<string, FilaLote[]>>(() => Object.fromEntries(pedido.lineas.map((l) => [l.id, [loteVacio()]])));
   const [reglas, setReglas] = useState<Record<string, PorRecibir>>({});

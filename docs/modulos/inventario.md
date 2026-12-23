@@ -5,9 +5,10 @@ por recuento y traspaso), trazabilidad y **ubicación por defecto** del artícul
 
 ## Conceptos
 
-- **Almacén** (`Almacen`): almacén físico o lógico de la empresa (código + nombre).
-- **Ubicación** (`Ubicacion`): posición dentro de un almacén (p. ej. `A-1`, `PASILLO-3`). Opcional:
-  un almacén puede llevar stock sin ubicaciones.
+- **Almacén** (`Almacen`): un local, un depósito en casa de otro, un vehículo o el tránsito, con su dirección, su contacto y cómo se
+  usa. Uno por empresa es el **principal**. Ver [Almacenes y ubicaciones](#almacenes-y-ubicaciones-al1).
+- **Ubicación** (`Ubicacion`): posición dentro de un almacén (p. ej. `A-01-2`), con su tipo, lo que le cabe y su puesto en el
+  recorrido. Opcional: un almacén puede llevar stock sin ubicaciones.
 - **Existencia** (`Existencia`): stock de un artículo en un almacén y, opcionalmente, una ubicación
   y un **lote o número de serie**. Nunca queda negativa. La existencia se identifica por
   empresa · artículo · almacén · ubicación · **lote**, así que un mismo artículo mantiene saldos
@@ -19,6 +20,55 @@ por recuento y traspaso), trazabilidad y **ubicación por defecto** del artícul
   stock y alimenta la trazabilidad.
 - **Ubicación por defecto** (`UbicacionDefecto`): dónde se guarda en un almacén un artículo, o todos los de
   una familia; **venga de quien venga** o **solo lo que sirve un proveedor**.
+
+## Almacenes y ubicaciones (AL1)
+
+Almacén → **Almacenes**, con una ficha a página completa: datos, dirección y contacto, uso, ubicaciones y existencias.
+
+**El almacén**
+
+- **Tipo**: local propio, depósito en casa de un cliente o de un proveedor (dice de quién es la casa), vehículo (con su matrícula) o
+  tránsito. En el de tránsito solo se entra con un traspaso.
+- **Principal**: uno por empresa; de él se parte cuando no se elige otro. Puede ser uno compartido de otra empresa del grupo. Sin elegirlo,
+  un local propio que sirve ventas va antes que un depósito, un vehículo o un taller.
+- **Se sirve a los clientes desde aquí**: sin marcar (un taller, un almacén de materia prima) lo que hay cuenta en las existencias, pero ni
+  se ofrece ni se reserva para vender.
+- **Ubicación de entrada**: adonde va lo que llega sin ubicación y sin una habitual en su artículo o su familia.
+- **Centro de coste**: se propone en lo que se consume en él si el artículo no tiene el suyo. Solo en la empresa del almacén.
+- **Compartido** con las empresas del grupo. Solo su empresa puede dejar de compartirlo, darlo de baja o eliminarlo, y no puede dejar de
+  compartirlo mientras otra tenga allí existencias.
+- El **código** es único en todo el grupo.
+
+**La ubicación**: zona, pasillo, estantería, altura y hueco; tipo (almacenaje, preparación, entrada, salida, cuarentena, devoluciones);
+kilos, palés y metros cúbicos que admite; y su puesto en el **recorrido**. Al servir se coge primero de las de preparación y después por ese
+orden, siempre dentro de lo que mande el lote (lo que antes caduca o antes entró). Lo que está en cuarentena o en devoluciones no se
+sirve. La lista enseña cuántos artículos, kilos y metros cúbicos hay en cada una y avisa de la que pasa de lo que aguanta.
+
+**Muchas a la vez**: «Crear varias» monta los códigos con tramos (`A-D`, `01-12`, `1,3,5`) en cada parte y enseña antes cuáles se crean y
+cuáles ya existían; hasta 5.000. En la lista se eligen para bloquearlas, darlas de baja, eliminarlas o imprimir sus **etiquetas**, con
+el código grande y en código de barras, en las mismas hojas y rollos que las de los artículos.
+
+**Bloquear** (con su motivo) un almacén o una ubicación: no entra nada, y lo que hay dentro no se sirve, no se reserva ni se gasta al
+fabricar. Sí se puede sacar, contar o llevar a otro sitio a mano, eligiendo de dónde sale. Una anulación o una devolución vuelve a su sitio
+aunque esté bloqueado. Un documento de venta no admite un almacén bloqueado, de baja o que no sirve ventas; uno que ya lo llevaba desde
+antes se sigue pudiendo facturar.
+
+**Dar de baja** pide que no quede nada, ni existencias ni reservas; **eliminar**, que no se haya usado nunca. El principal no se puede ni
+bloquear, ni dar de baja, ni eliminar: antes se nombra otro.
+
+| Ruta | Qué hace |
+|---|---|
+| `GET` · `POST /inventario/almacenes` | Lista con ubicaciones y artículos; alta |
+| `GET` · `PUT` · `DELETE /inventario/almacenes/{id}` | Ficha; el `PUT` admite solo lo que cambia |
+| `PUT /{id}/principal` · `PUT /{id}/compartir` | Hacerlo principal; compartirlo o dejar de hacerlo |
+| `POST /{id}/bloquear` · `/desbloquear` · `/baja` · `/reactivar` | Estados |
+| `GET /{id}/ubicaciones` · `GET /{id}/contenido?ubicacionId=` | Ocupación; qué hay |
+| `POST /{id}/ubicaciones/serie` | Crear varias (`previsualizar`) |
+| `GET` · `POST /inventario/ubicaciones` · `GET` · `PUT /inventario/ubicaciones/{id}` | Ubicaciones |
+| `POST /inventario/ubicaciones/acciones` | Bloquear, desbloquear, baja, reactivar o eliminar varias: todas o ninguna |
+| `POST /inventario/ubicaciones/etiquetas/muestra` · `/pdf` | Etiquetas |
+
+Migración `AlmacenesCompletos`. Pruebas: `AlmacenesTests`, `AlmacenesEndpointsTests` y `almacenes.test.tsx`.
 
 ## Movimientos
 
@@ -42,7 +92,10 @@ cuyo sitio no se conoce, traspaso a otro almacén) va a la habitual del artícul
 
 1. La del **artículo**: primero la del proveedor que lo sirve y, si no, la general.
 2. La de su **familia**, y si no la de la familia de encima, y así hasta arriba; en cada una, también primero la del proveedor.
-3. Sin ninguna, queda sin ubicación.
+3. La **ubicación de entrada** del almacén, si la tiene.
+4. Sin ninguna, queda sin ubicación.
+
+La que esté bloqueada o de baja se salta.
 
 Así los libros van a su estantería sin decirlo en cada artículo, y el papel que llega en palés de la distribuidora se queda en
 el suelo mientras el de la papelería va a la suya.
@@ -64,7 +117,8 @@ que hay de verdad en cada sitio: una salida sale «de donde haya» o del lote y 
 concreto y dice cuánto sobra o falta; un traspaso propone la ubicación habitual del destino y también mueve dentro del almacén.
 Lo caducado o con poca vida no sale solo: para darlo de baja se elige su lote.
 
-`GET /inventario/disponibilidad/{productoId}` da ese desglose en `huecos` (`estado`: `Servible`, `PocaVida` o `Caducado`).
+`GET /inventario/disponibilidad/{productoId}` da ese desglose en `huecos` (`estado`: `Servible`, `PocaVida`, `Caducado`, `Retenido`
+—con el motivo en `retenido`— o `FueraDeVentas`).
 
 ## Niveles de stock por almacén y temporada
 

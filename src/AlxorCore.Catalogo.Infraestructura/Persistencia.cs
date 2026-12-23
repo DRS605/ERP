@@ -692,7 +692,7 @@ internal sealed class ConsultaArticulosValorables : IConsultaArticulosValorables
         var pedidos = ids.Distinct().ToList();
         return await _contexto.Productos.AsNoTracking().Where(p => pedidos.Contains(p.Id))
             .Select(p => new ArticuloValorable(p.Id, p.Referencia, p.Nombre, p.Clase, p.PrecioCompra, p.Unidad, p.Seguimiento,
-                new ReglasLote(p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes)))
+                new ReglasLote(p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes)) { Kilos = p.PesoBruto ?? p.PesoNeto, Metros = p.Volumen })
             .ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
     }
 

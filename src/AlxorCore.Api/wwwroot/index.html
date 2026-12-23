@@ -1931,6 +1931,10 @@
     }
     // Artículos que se ofrecen en documentos de venta, tickets y tarifas.
     const seVenden=ps=>(ps||[]).filter(p=>p.seVende!==false);
+    // Almacenes para elegir: los que siguen en uso, con el principal delante; donde algo entra o se fabrica, tampoco los bloqueados ni el de tránsito.
+    const almEnUso=as=>(as||[]).filter(a=>a.activo!==false).sort((a,b)=>(b.esPrincipal===true)-(a.esPrincipal===true));
+    const almEntrada=as=>almEnUso(as).filter(a=>!a.bloqueado&&a.tipo!=="Transito");
+    const almTexto=a=>cpEscapar(a.codigo+" · "+a.nombre)+(a.bloqueado?" (bloqueado)":"");
     // Para el buscador de las líneas: código y nombre a la vista, y además se encuentra por sus códigos de barras.
     const comboArticulos=ps=>seVenden(ps).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre,b:codigosDe(p)}));
     async function modalPresupuestoVenta(src){ const [cs,prods]=await Promise.all([api("/clientes"),api("/productos").catch(()=>[]),cargarImpuestos()]); _cacheCli=cs;
@@ -2812,12 +2816,13 @@
       document.getElementById("modalOk").style.display="none";
     }
     async function modalOrden(){
-      const [prods,almacenes]=await Promise.all([api("/productos").catch(()=>[]),api("/inventario/almacenes").catch(()=>[])]);
+      const [prods,almTodos]=await Promise.all([api("/productos").catch(()=>[]),api("/inventario/almacenes").catch(()=>[])]);
+      const almacenes=almEntrada(almTodos);
       const compuestos=prods.filter(p=>p.esCompuesto&&p.composicion!=="Kit");
       if(!compuestos.length){ toast("Primero define un artículo compuesto (con lista de materiales).","err"); return; }
       if(!almacenes.length){ toast("Crea un almacén primero.","err"); return; }
       const prodOpts=compuestos.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
-      const almOpts=almacenes.map(a=>`<option value="${a.id}">${a.codigo} · ${a.nombre}</option>`).join("");
+      const almOpts=almacenes.map(a=>`<option value="${a.id}">${almTexto(a)}</option>`).join("");
       abrir("Nueva orden de fabricación",`<label>Artículo a fabricar (compuesto)</label><select id="of_prod" onchange="ofEscandallo()">${prodOpts}</select>
         <div class="grid2"><div><label>Cantidad</label><input id="of_cant" type="number" step="0.001" value="1" oninput="ofEscandallo()"/></div><div><label>Almacén</label><select id="of_alm">${almOpts}</select></div></div>
         <div id="of_esc" style="margin-top:12px"></div>`,
@@ -2937,7 +2942,7 @@
       const [prod,alm,fincas,partidas,cad]=await Promise.all([
         api("/productos"), api("/inventario/almacenes").catch(()=>[]), api("/inventario/fincas").catch(()=>[]),
         api("/inventario/partidas").catch(()=>[]), api("/inventario/caducidades?dias=30").catch(()=>[])]);
-      _agroProd=prod; _agroAlm=alm; _agroFincas=fincas; _agroPartidas=partidas;
+      _agroProd=prod; _agroAlm=almEntrada(alm); _agroFincas=fincas; _agroPartidas=partidas;
       const pName=id=>{ const p=prod.find(x=>x.id===id); return p?p.nombre:(id||"").slice(0,8); };
       const cadRows=(cad||[]).map(c=>{ const est=c.caducado?'<span class="pill neg">Caducado</span>':c.servible===false?`<span class="pill neg" title="Pide ${c.diasMinimosVida} días al servir">No se sirve</span>`:(c.diasParaCaducar!=null&&c.diasParaCaducar<=7?'<span class="pill" style="background:#fde68a;color:#92400e">Urge</span>':'<span class="pill ok">OK</span>');
         return `<tr><td>${pName(c.productoId)}</td><td class="mono">${c.lote}</td><td>${c.caducidad?fdate(c.caducidad):'—'}</td><td class="num">${c.diasParaCaducar==null?'—':c.diasParaCaducar+' d'}</td><td class="num">${numCant(c.stock)}</td><td>${est}</td></tr>`; }).join("");
@@ -3056,7 +3061,7 @@
       cont.innerHTML=panel("Recuentos de inventario",tabla,`<button class="btn small" onclick="modalNuevoRecuento()">+ Nuevo recuento</button>`);
     }
     function modalNuevoRecuento(){
-      const almOpts=(_cacheAlm||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.codigo)} · ${cpEscapar(a.nombre)}</option>`).join("");
+      const almOpts=almEnUso(_cacheAlm).map(a=>`<option value="${a.id}">${almTexto(a)}</option>`).join("");
       if(!almOpts){ toast("Crea un almacén primero.","neg"); return; }
       abrir("Nuevo recuento",
         `<div class="grid2"><div><label>Almacén</label><select id="rc_alm">${almOpts}</select></div><div><label>Descripción</label><input id="rc_desc"/></div></div>
@@ -3088,7 +3093,7 @@
     async function recuentoAnular(id){ if(!confirm("¿Anular este recuento? No se ajustará nada."))return; try{ await api(`/inventario/recuentos/${id}/anular`,{method:"POST"}); toast("Recuento anulado.","ok"); cerrarModal(); invRecuentos(); }catch(e){ toast(e.message,"neg"); } }
     function modalPicking(){
       const prodOpts=(_cacheProdInv||[]).filter(p=>p.controlarStock).map(p=>`<option value="${p.id}">${cpEscapar(p.codigo?(p.codigo+' · '):'')}${cpEscapar(p.nombre)}</option>`).join("");
-      const almOpts=(_cacheAlm||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.codigo)} · ${cpEscapar(a.nombre)}</option>`).join("");
+      const almOpts=almEnUso(_cacheAlm).map(a=>`<option value="${a.id}">${almTexto(a)}</option>`).join("");
       if(!almOpts||!prodOpts){ toast("Necesitas almacenes y artículos con control de stock.","neg"); return; }
       const body=`<div class="grid2"><div><label>Artículo</label><select id="pk_prod">${prodOpts}</select></div><div><label>Almacén</label><select id="pk_alm">${almOpts}</select></div></div>
         <div style="max-width:220px;margin-top:10px"><label>Cantidad a preparar</label><input id="pk_cant" type="number" step="0.001" min="0" value="1"/></div>
@@ -3133,7 +3138,7 @@
       }catch(e){ box.innerHTML='<p style="color:#c0392b">'+cpEscapar(e.message)+'</p>'; }
     }
     function modalReservar(productoId){
-      const almOpts=(_cacheAlm||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.codigo)} · ${cpEscapar(a.nombre)}</option>`).join("");
+      const almOpts=almEnUso(_cacheAlm).map(a=>`<option value="${a.id}">${almTexto(a)}</option>`).join("");
       abrir("Reservar stock",
         `<div class="grid2"><div><label>Almacén</label><select id="rv_alm">${almOpts}</select></div><div><label>Cantidad</label><input id="rv_cant" type="number" step="0.001" min="0" value="0"/></div></div>
          <label>Referencia</label><input id="rv_ref"/>`,
@@ -3163,7 +3168,7 @@
       const compuestos=_cacheProdInv.filter(x=>x.esCompuesto&&x.composicion!=="Kit");
       if(!compuestos.length){ toast("No hay artículos compuestos.","err"); return; }
       const prodOpts=compuestos.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
-      const almOpts=_cacheAlm.map(a=>`<option value="${a.id}">${a.codigo} · ${a.nombre}</option>`).join("");
+      const almOpts=almEnUso(_cacheAlm).map(a=>`<option value="${a.id}">${almTexto(a)}</option>`).join("");
       abrir("Montar artículo compuesto",`
         <label>Artículo compuesto</label><select id="mo_prod" onchange="montajeEscandallo()">${prodOpts}</select>
         <div class="grid2"><div><label>Cantidad a montar</label><input id="mo_cant" type="number" step="0.001" value="1" oninput="montajeEscandallo()"/></div><div><label>Almacén</label><select id="mo_alm">${almOpts}</select></div></div>
@@ -3200,7 +3205,7 @@
       const destinos=await api("/inventario/consumos/destinos").catch(()=>null)||{centros:[],proyectos:[]};
       const destOpts=(l,vacia)=>`<option value="">${vacia}</option>`+(l||[]).map(d=>`<option value="${d.id}">${cpEscapar(d.nombre)}</option>`).join("");
       const prodOpts=_cacheProdInv.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join("");
-      const almOpts=_cacheAlm.map(a=>`<option value="${a.id}">${a.codigo} · ${a.nombre}</option>`).join("");
+      const almOpts=almEnUso(_cacheAlm).map(a=>`<option value="${a.id}">${almTexto(a)}</option>`).join("");
       abrir("Movimiento de stock",`
         <label>Tipo</label><select id="mv_tipo" onchange="movTipo()">
           <option value="entrada">Entrada</option><option value="salida">Salida</option><option value="consumo">Consumo interno</option><option value="ajuste">Ajuste (recuento)</option><option value="traspaso">Traspaso</option></select>
@@ -3449,7 +3454,7 @@
       const conArticulo=p.lineas.some(l=>l.productoId);
       const filas=p.lineas.filter(l=>l.pendienteRecibir>0).map(l=>{ const seg=segDe(l.productoId);
         return `<div class="cmp-rec" data-id="${l.id}" data-seg="${seg}" style="margin-bottom:10px"><div style="display:grid;grid-template-columns:3fr 1fr;gap:8px;align-items:center"><div>${l.descripcion}${l.productoId?` <span class="pill" style="font-size:10px">${seg!=="Ninguno"?(seg==="Serie"?"nº serie":"lote"):"artículo"}</span>`:''} <span class="muted" style="font-size:12px">(pendiente ${cantidadCon(l.pendienteRecibir,l.unidad)}${l.factorUnidad&&l.factorUnidad!==1?" de "+numCant(l.factorUnidad):""})</span></div><input class="rec-cant" type="number" step="0.001" value="${l.pendienteRecibir}" max="${l.pendienteRecibir}"/></div>${seg!=="Ninguno"?`<div class="rec-lotes" style="margin:6px 0 0 16px">${lotesHtml(seg)}</div>`:""}</div>`;}).join("");
-      const almOpts=almacenes.map(a=>`<option value="${a.id}">${a.nombre}</option>`).join("");
+      const almOpts=almEntrada(almacenes).map(a=>`<option value="${a.id}">${cpEscapar(a.nombre)}</option>`).join("");
       const almBloque=(almacenes.length&&conArticulo)?`<label style="margin-top:12px">Almacén de entrada <span class="tip" data-tip="Da entrada al stock y reserva lo recibido a los pedidos de venta que lo esperan.">i</span></label><select id="rec_alm"><option value="">— No dar entrada a inventario —</option>${almOpts}</select>`:'';
       abrir("Recibir mercancía",`<div class="grid2"><div><label>Fecha</label><input id="rec_fecha" type="date" value="${hoyIso()}"/></div><div><label>Nº albarán proveedor</label><input id="rec_ref"/></div></div>
         ${almBloque}
@@ -7196,7 +7201,7 @@
       _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre+(c.esPotencial?" (potencial)":"")}));
       _comboData['prod']=comboArticulos(prods);
       const comOpts=`<option value="">— Según el cliente —</option>`+(coms||[]).map(c=>`<option value="${c.id}">${cpEscapar(c.nombre)}</option>`).join("");
-      const almOpts=`<option value="">— Sin almacén —</option>`+(alms||[]).filter(a=>a.activo!==false).map(a=>`<option value="${a.id}">${cpEscapar((a.codigo?a.codigo+" · ":"")+a.nombre)}</option>`).join("");
+      const almOpts=`<option value="">— Sin almacén —</option>`+almEntrada(alms).filter(a=>a.sirveVentas!==false).map(a=>`<option value="${a.id}">${cpEscapar((a.codigo?a.codigo+" · ":"")+a.nombre)}</option>`).join("");
       const trOpts=`<option value="">— Según el cliente —</option>`+(trs||[]).map(t=>`<option value="${t.id}">${cpEscapar(t.nombre)}</option>`).join("");
       const incoList=["EXW","FCA","FAS","FOB","CFR","CIF","CPT","CIP","DAP","DPU","DDP"];
       const incoOpts=`<option value="">— Sin Incoterm —</option>`+incoList.map(i=>`<option value="${i}">${i}</option>`).join("");

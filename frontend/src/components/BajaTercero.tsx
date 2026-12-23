@@ -152,7 +152,7 @@ export function useBajaTercero<T extends TerceroConBaja>({ recurso, articulo, te
       </Confirmacion>
     ) : (
       <Confirmacion titulo={`No se puede eliminar «${nombre}»`} onCancelar={() => setDialogo(null)}>
-        {dialogo.mensaje.split(" Puedes darlo de baja")[0]} Ya está dado de baja: {esCosa ? "no se pone en" : "no se le hacen"} documentos nuevos y se
+        {dialogo.mensaje.split(/ Puedes darl[oa] de baja/)[0]} Ya está dado de baja: {esCosa ? "no se pone en" : "no se le hacen"} documentos nuevos y se
         conserva su histórico.
       </Confirmacion>
     );

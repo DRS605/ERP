@@ -8,19 +8,13 @@ using AlxorCore.Nucleo.Resultados;
 
 namespace AlxorCore.Api.Endpoints;
 
-/// <summary>Endpoints REST del módulo Inventario (multi-almacén, ubicaciones, movimientos).</summary>
+/// <summary>Endpoints REST del módulo Inventario (movimientos, lotes, reservas, recuentos). Los almacenes y sus ubicaciones están en <see cref="EndpointsAlmacenes"/>.</summary>
 public static class EndpointsInventario
 {
     public static IEndpointRouteBuilder MapearInventario(this IEndpointRouteBuilder rutas)
     {
         ArgumentNullException.ThrowIfNull(rutas);
         var g = rutas.MapGroup("/inventario").WithTags("Inventario");
-
-        g.MapGet("/almacenes", ListarAlmacenesAsync).WithSummary("Lista los almacenes visibles (propios de la empresa y compartidos del grupo).").RequierePermiso(Permisos.InventarioLeer);
-        g.MapPost("/almacenes", CrearAlmacenAsync).WithSummary("Crea un almacén (privado o compartido con el grupo).").RequierePermiso(Permisos.InventarioGestionar);
-        g.MapPut("/almacenes/{id:guid}/compartir", CompartirAlmacenAsync).WithSummary("Comparte o deja de compartir un almacén con el grupo.").RequierePermiso(Permisos.InventarioGestionar);
-        g.MapGet("/ubicaciones", ListarUbicacionesAsync).WithSummary("Lista las ubicaciones (opcional por almacén).").RequierePermiso(Permisos.InventarioLeer);
-        g.MapPost("/ubicaciones", CrearUbicacionAsync).WithSummary("Crea una ubicación en un almacén.").RequierePermiso(Permisos.InventarioGestionar);
 
         g.MapGet("/stock/producto/{productoId:guid}", StockProductoAsync).WithSummary("Existencias de un artículo por almacén/ubicación.").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/stock/almacen/{almacenId:guid}", StockAlmacenAsync).WithSummary("Existencias de un almacén.").RequierePermiso(Permisos.InventarioLeer);
@@ -54,7 +48,7 @@ public static class EndpointsInventario
         g.MapGet("/consumos", ConsumosAsync).WithSummary("Consumos internos con su coste y su destino (filtros: desde, hasta, centroCosteId, sinCentro, proyectoId, productoId, almacenId).").RequierePermiso(Permisos.InventarioLeer);
         g.MapPost("/consumos/{id:guid}/anular", AnularConsumoAsync).WithSummary("Anula un consumo: la mercancía vuelve al almacén, se quita del proyecto y se deshace su contabilización.").RequierePermiso(Permisos.InventarioGestionar);
         g.MapGet("/consumos/destinos", DestinosConsumoAsync).WithSummary("Centros de coste activos y proyectos abiertos a los que se puede imputar un consumo.").RequierePermiso(Permisos.InventarioLeer);
-        g.MapGet("/coste/{productoId:guid}", CosteAsync).WithSummary("Coste de sacar una cantidad (?cantidad=) de un artículo con el método de valoración de la empresa, y el centro de coste al que iría su consumo.").RequierePermiso(Permisos.InventarioLeer);
+        g.MapGet("/coste/{productoId:guid}", CosteAsync).WithSummary("Coste de sacar una cantidad (?cantidad=) de un artículo con el método de valoración de la empresa, y el centro de coste al que iría su consumo si sale de ese almacén (?almacenId=).").RequierePermiso(Permisos.InventarioLeer);
         g.MapPost("/montaje", MontajeAsync).WithSummary("Monta un artículo compuesto: consume componentes y produce el compuesto.").RequierePermiso(Permisos.InventarioGestionar);
 
         g.MapGet("/recuentos", ListarRecuentosAsync).WithSummary("Lista los recuentos de inventario (opcional por almacén).").RequierePermiso(Permisos.InventarioLeer);
@@ -101,33 +95,6 @@ public static class EndpointsInventario
     public sealed record PeticionUbicaciones(IReadOnlyList<ReglaUbicacion>? Reglas);
 
     private static IResult SinEmpresa() => ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-
-    private static async Task<IResult> ListarAlmacenesAsync(IContextoEmpresa c, GestionAlmacenes caso, CancellationToken ct)
-        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.ListarAlmacenesAsync(ct).ConfigureAwait(false));
-
-    private static async Task<IResult> CrearAlmacenAsync(CrearAlmacenComando cmd, IContextoEmpresa c, GestionAlmacenes caso, CancellationToken ct)
-    {
-        if (c.EmpresaId is null || c.GrupoId is null) return SinEmpresa();
-        var r = await caso.CrearAlmacenAsync(c.EmpresaId.Value, c.GrupoId.Value, cmd, ct).ConfigureAwait(false);
-        return r.EsCorrecto ? r.ACreado("/inventario/almacenes") : ResultadosHttp.AProblema(r.Error);
-    }
-
-    private static async Task<IResult> CompartirAlmacenAsync(Guid id, CompartirAlmacenComando cmd, IContextoEmpresa c, GestionAlmacenes caso, CancellationToken ct)
-    {
-        if (c.EmpresaId is null || c.GrupoId is null) return SinEmpresa();
-        var r = await caso.FijarCompartidoAsync(id, cmd.Compartido, ct).ConfigureAwait(false);
-        return r.EsCorrecto ? Results.Ok(r.Valor) : ResultadosHttp.AProblema(r.Error);
-    }
-
-    private static async Task<IResult> ListarUbicacionesAsync(Guid? almacenId, IContextoEmpresa c, GestionAlmacenes caso, CancellationToken ct)
-        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.ListarUbicacionesAsync(almacenId, ct).ConfigureAwait(false));
-
-    private static async Task<IResult> CrearUbicacionAsync(CrearUbicacionComando cmd, IContextoEmpresa c, GestionAlmacenes caso, CancellationToken ct)
-    {
-        if (c.EmpresaId is null) return SinEmpresa();
-        var r = await caso.CrearUbicacionAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false);
-        return r.EsCorrecto ? r.ACreado("/inventario/ubicaciones") : ResultadosHttp.AProblema(r.Error);
-    }
 
     private static async Task<IResult> StockProductoAsync(Guid productoId, IContextoEmpresa c, ConsultasInventario caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.StockDeProductoAsync(c.EmpresaId.Value, productoId, ct).ConfigureAwait(false));
@@ -224,8 +191,8 @@ public static class EndpointsInventario
         return Results.Ok(new DestinosConsumoDto(activos, abiertos));
     }
 
-    private static async Task<IResult> CosteAsync(Guid productoId, decimal? cantidad, IContextoEmpresa c, ConsumoInterno caso, CancellationToken ct)
-        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.CosteAsync(c.EmpresaId.Value, productoId, cantidad ?? 1m, ct).ConfigureAwait(false));
+    private static async Task<IResult> CosteAsync(Guid productoId, decimal? cantidad, Guid? almacenId, IContextoEmpresa c, ConsumoInterno caso, CancellationToken ct)
+        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.CosteAsync(c.EmpresaId.Value, productoId, cantidad ?? 1m, almacenId, ct).ConfigureAwait(false));
 
     private static async Task<IResult> AjusteAsync(MovimientoComando cmd, IContextoEmpresa c, MovimientosInventario caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : (await caso.AjustarAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();

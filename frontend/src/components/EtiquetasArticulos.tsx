@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import {
-  copiasDe, copiasPorExistencias, cuantasEtiquetas, filasIniciales, MAXIMO_ETIQUETAS, medidaDeRollo, opcionesRecordadas, peticionEtiquetas, recordarOpciones, rolloDe,
-  type ArticuloParaEtiquetar, type EtiquetaPedida, type EtiquetasPrevistas, type FilaEtiqueta, type FormatoEtiqueta, type OpcionesEtiquetasArticulos, type PrecioEnEtiqueta,
+  copiasDe, copiasPorExistencias, cuantasEtiquetas, filasIniciales, MAXIMO_ETIQUETAS, opcionesRecordadas, peticionEtiquetas, recordarOpciones,
+  type ArticuloParaEtiquetar, type EtiquetaPedida, type EtiquetasPrevistas, type FilaEtiqueta, type OpcionesEtiquetasArticulos, type PrecioEnEtiqueta,
 } from "../lib/etiquetas";
 import { cantidad } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
 import { descargarListado } from "../lib/listadoTerceros";
 import type { Tarifa } from "../lib/tarifas";
 import { cantidadCon } from "../lib/unidades";
+import { PosicionYMuestra, SelectorFormatoEtiqueta, useFormatosEtiquetas } from "./HojaEtiquetas";
 import { Modal } from "./Modal";
 
 const lista = <T,>(ruta: string) => api.get<T[]>(ruta).then((l) => (Array.isArray(l) ? l : [])).catch(() => [] as T[]);
@@ -27,7 +28,7 @@ interface Props {
  */
 export function EtiquetasArticulos({ ids, pedidas, onCerrar }: Props) {
   const [o, setO] = useState<OpcionesEtiquetasArticulos>(opcionesRecordadas);
-  const [formatos, setFormatos] = useState<FormatoEtiqueta[]>([]);
+  const formatos = useFormatosEtiquetas();
   const [tarifas, setTarifas] = useState<Tarifa[]>([]);
   const [filas, setFilas] = useState<FilaEtiqueta[] | null>(null);
   const [vista, setVista] = useState<EtiquetasPrevistas | null>(null);
@@ -36,7 +37,6 @@ export function EtiquetasArticulos({ ids, pedidas, onCerrar }: Props) {
 
   useEffect(() => {
     let vivo = true;
-    void lista<FormatoEtiqueta>("/productos/etiquetas/formatos").then((l) => vivo && setFormatos(l));
     void lista<Tarifa>("/tarifas?soloActivas=true").then((l) => vivo && setTarifas(l));
     api.post<ArticuloParaEtiquetar[]>("/productos/etiquetas/articulos", { seleccion: { ids } })
       .then((l) => vivo && setFilas(filasIniciales(Array.isArray(l) ? l : [], pedidas)))
@@ -79,15 +79,7 @@ export function EtiquetasArticulos({ ids, pedidas, onCerrar }: Props) {
   const cambiar = <K extends keyof OpcionesEtiquetasArticulos>(clave: K, valor: OpcionesEtiquetasArticulos[K]) => setO((x) => ({ ...x, [clave]: valor }));
   const poner = (clave: number, cambio: Partial<FilaEtiqueta>) => setFilas((fs) => (fs ?? []).map((f) => (f.clave === clave ? { ...f, ...cambio } : f)));
   const formato = formatos.find((f) => f.codigo === o.formato) ?? null;
-  const aMedida = formatos.length > 0 && !formato ? medidaDeRollo(o.formato) : null;
-  const hojas = formatos.filter((f) => !f.esRollo);
-  const rollos = formatos.filter((f) => f.esRollo);
-
-  function elegirFormato(codigo: string) {
-    // La posición de partida tiene que caber en la hoja nueva.
-    const nuevo = formatos.find((f) => f.codigo === codigo);
-    setO((x) => ({ ...x, formato: codigo, posicion: nuevo && x.posicion > nuevo.porHoja ? 1 : x.posicion }));
-  }
+  const hoja = { prefijo: "ea", formatos, formato: o.formato, posicion: o.posicion, onCambio: (c: Partial<Pick<OpcionesEtiquetasArticulos, "formato" | "posicion">>) => setO((x) => ({ ...x, ...c })) };
 
   async function imprimir() {
     if (total === 0) throw new Error("Pon cuántas etiquetas quieres de algún artículo.");
@@ -106,31 +98,7 @@ export function EtiquetasArticulos({ ids, pedidas, onCerrar }: Props) {
     <Modal titulo="Etiquetas de artículos" ancho={940} onGuardar={imprimir} onCerrar={onCerrar} textoGuardar="Imprimir etiquetas">
       <div className="dialogo-etiquetas">
         <div className="cabecera-pedido">
-          <div className="ancha">
-            <label htmlFor="ea_formato">Hoja o rollo</label>
-            <select id="ea_formato" value={aMedida ? "medida" : o.formato} onChange={(e) => elegirFormato(e.target.value === "medida" ? "rollo-60x40" : e.target.value)}>
-              {formatos.length === 0 && <option value={o.formato}>Cargando…</option>}
-              {hojas.length > 0 && <optgroup label="Hojas A4">{hojas.map((f) => <option key={f.codigo} value={f.codigo}>{f.nombre}</option>)}</optgroup>}
-              {rollos.length > 0 && (
-                <optgroup label="Rollos">
-                  {rollos.map((f) => <option key={f.codigo} value={f.codigo}>{f.nombre}</option>)}
-                  <option value="medida">Rollo de otra medida</option>
-                </optgroup>
-              )}
-            </select>
-          </div>
-          {aMedida && (
-            <>
-              <div>
-                <label htmlFor="ea_ancho">Ancho en mm</label>
-                <input id="ea_ancho" inputMode="decimal" autoComplete="off" value={aMedida.ancho} onChange={(e) => cambiar("formato", rolloDe(e.target.value.replace(/[^\d.,]/g, ""), aMedida.alto))} />
-              </div>
-              <div>
-                <label htmlFor="ea_alto">Alto en mm</label>
-                <input id="ea_alto" inputMode="decimal" autoComplete="off" value={aMedida.alto} onChange={(e) => cambiar("formato", rolloDe(aMedida.ancho, e.target.value.replace(/[^\d.,]/g, "")))} />
-              </div>
-            </>
-          )}
+          <SelectorFormatoEtiqueta {...hoja} />
           <div>
             <label htmlFor="ea_precio">Precio</label>
             <select id="ea_precio" value={o.precio} onChange={(e) => cambiar("precio", e.target.value as PrecioEnEtiqueta)}>
@@ -213,26 +181,7 @@ export function EtiquetasArticulos({ ids, pedidas, onCerrar }: Props) {
           </>
         )}
 
-        <div className={formato && !formato.esRollo ? "hoja-y-muestra" : undefined}>
-          {formato && !formato.esRollo && (
-            <div className="campo">
-              <label id="ea_posicion">Empezar en la etiqueta {o.posicion}</label>
-              <div className="hoja-etiquetas" role="group" aria-labelledby="ea_posicion"
-                style={{ gridTemplateColumns: `repeat(${formato.columnas}, 1fr)`, aspectRatio: `${formato.columnas * formato.ancho} / ${formato.filas * formato.alto}` }}>
-                {Array.from({ length: formato.porHoja }, (_, i) => i + 1).map((n) => (
-                  <button key={n} type="button" aria-label={`Empezar en la posición ${n}`} aria-pressed={o.posicion === n}
-                    className={n < o.posicion ? "usada" : n === o.posicion ? "primera" : ""} onClick={() => cambiar("posicion", n)} />
-                ))}
-              </div>
-            </div>
-          )}
-          <div className="campo">
-            <label>Primera etiqueta</label>
-            {vista?.muestra
-              ? <img className="muestra-articulo" src={`data:image/png;base64,${vista.muestra}`} alt="Así sale la primera etiqueta" />
-              : <p className="vacio-ficha">{error || total === 0 ? "Sin etiquetas." : "Preparando…"}</p>}
-          </div>
-        </div>
+        <PosicionYMuestra {...hoja} muestra={vista?.muestra} vacio={error || total === 0 ? "Sin etiquetas." : "Preparando…"} />
 
         {error && <p className="aviso error" role="alert">{error}</p>}
         {total > MAXIMO_ETIQUETAS && <p className="aviso error" role="alert">Son {cuantasEtiquetas(total)}: como mucho {MAXIMO_ETIQUETAS.toLocaleString("es-ES")} de una vez.</p>}

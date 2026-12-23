@@ -41,6 +41,7 @@ public static class RegistroServicios
         // Libro único de existencias: entradas y salidas con las reglas de lote de cada artículo, almacén por defecto y los puertos de Catálogo que lo
         // usan (stock de la ficha del artículo y descuento por ventas).
         servicios.AddScoped<AlmacenPorDefecto>();
+        servicios.AddScoped<LugaresStock>();
         servicios.AddScoped<StockPorLotes>();
         servicios.AddScoped<UbicacionHabitual>();
         servicios.AddScoped<EntradasStock>();
@@ -49,6 +50,7 @@ public static class RegistroServicios
         servicios.AddScoped<AlxorCore.Catalogo.Aplicacion.IStockVentas, StockVentasInventario>();
 
         servicios.AddScoped<GestionAlmacenes>();
+        servicios.AddScoped<GestionUbicaciones>();
         servicios.AddScoped<GestionRecuentos>();
         servicios.AddScoped<PlanificacionPicking>();
         servicios.AddScoped<MovimientosInventario>();

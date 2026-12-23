@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import type { Articulo, MovimientoStock } from "../lib/articulos";
+import { almacenDePartida, leerAlmacenes } from "../lib/almacenes";
 import { api } from "../lib/cliente";
 import type { EtiquetaPedida } from "../lib/etiquetas";
 import { cantidad, eurPrecio, fecha } from "../lib/format";
@@ -50,7 +51,7 @@ export function ExistenciasArticulo({ articulo, onStock }: { articulo: Articulo;
   }, [id, ve]);
   useEffect(cargar, [cargar]);
   useEffect(() => {
-    if (ve) lista<Almacen>("/inventario/almacenes").then(setAlmacenes);
+    if (ve) void leerAlmacenes().then(setAlmacenes);
   }, [ve]);
 
   function registrado(tipo: TipoMovimiento) {
@@ -80,7 +81,7 @@ export function ExistenciasArticulo({ articulo, onStock }: { articulo: Articulo;
         {puede && almacenes.length > 0 && (
           <div className="acciones-lista">
             {(["traspaso", "ajuste", "salida", "entrada"] as TipoMovimiento[]).map((tipo) => (
-              <button key={tipo} type="button" className={tipo === "entrada" ? "btn small" : "btn small secondary"} onClick={() => setAbierto({ tipo, almacenId: conStock[0]?.almacenId ?? almacenes[0].id })}>
+              <button key={tipo} type="button" className={tipo === "entrada" ? "btn small" : "btn small secondary"} onClick={() => setAbierto({ tipo, almacenId: conStock[0]?.almacenId ?? almacenDePartida(almacenes) })}>
                 {tipo === "ajuste" ? "Ajuste" : MOVIMIENTOS[tipo].titulo}
               </button>
             ))}
@@ -117,12 +118,15 @@ export function ExistenciasArticulo({ articulo, onStock }: { articulo: Articulo;
                   </tr>
                   {detalle.map((h) => (
                     <tr key={claveHueco(h)} className="fila-hueco">
-                      <td data-titulo="Ubicación">{h.ubicacion ?? "Sin ubicación"}</td>
+                      <td data-titulo="Ubicación">
+                        {h.ubicacion ?? "Sin ubicación"}
+                        {h.retenido && <span className="pill warn marca-baja" title={h.retenido}>{ESTADO_HUECO.Retenido}</span>}
+                      </td>
                       {conLote && <td className="mono" data-titulo="Lote">{h.lote}</td>}
                       {conCaducidad && (
                         <td data-titulo="Caducidad">
                           {h.caducidad && fecha(h.caducidad)}
-                          {ESTADO_HUECO[h.estado] && <span className={h.estado === "Caducado" ? "pill err" : "pill warn"}>{ESTADO_HUECO[h.estado]}</span>}
+                          {(h.estado === "Caducado" || h.estado === "PocaVida") && <span className={h.estado === "Caducado" ? "pill err" : "pill warn"}>{ESTADO_HUECO[h.estado]}</span>}
                         </td>
                       )}
                       {conLote && <td data-titulo="Entró">{h.entrada && fecha(h.entrada)}</td>}

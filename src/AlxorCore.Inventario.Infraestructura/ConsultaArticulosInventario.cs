@@ -13,7 +13,10 @@ internal sealed class ConsultaArticulosInventario : IConsultaArticulosInventario
 
     public async Task<IReadOnlyDictionary<Guid, ArticuloInventario>> PorIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
         (await _articulos.PorIdsAsync(ids, ct).ConfigureAwait(false))
-            .ToDictionary(a => a.Key, a => new ArticuloInventario(a.Value.Id, a.Value.Referencia, a.Value.Nombre, a.Value.Unidad) { Lotes = Reglas(a.Value) });
+            .ToDictionary(a => a.Key, a => new ArticuloInventario(a.Value.Id, a.Value.Referencia, a.Value.Nombre, a.Value.Unidad)
+            {
+                Lotes = Reglas(a.Value), Kilos = a.Value.Kilos, Metros = a.Value.Metros,
+            });
 
     public Task<IReadOnlyList<Guid>> FamiliasDeArticuloAsync(Guid productoId, CancellationToken ct = default) => _articulos.FamiliasDeArticuloAsync(productoId, ct);
 

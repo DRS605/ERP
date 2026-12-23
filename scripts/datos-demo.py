@@ -739,11 +739,18 @@ def main():
     # Dos almacenes con sus ubicaciones. Lo que llega sin decir dónde va a la de su familia o a la suya: los libros a su estantería
     # y al mostrador de la tienda, el papel a la suya salvo el de la distribuidora, que viene en palés y se queda en el suelo.
     general = llamar("GET", "/inventario/almacenes")[0]["id"]
-    tienda = llamar("POST", "/inventario/almacenes", {"codigo": "TIENDA", "nombre": "Tienda"})["id"]
+    llamar("PUT", f"/inventario/almacenes/{general}", {"direccion": {"calle": "Polígono La Red, parcela 14", "codigoPostal": "46470", "poblacion": "Catarroja", "provincia": "Valencia", "pais": "ES"},
+                                                       "responsable": "Encargado de almacén", "telefono": "961 220 340", "horario": "De 7:00 a 15:00"})
+    tienda = llamar("POST", "/inventario/almacenes", {"codigo": "TIENDA", "nombre": "Tienda", "horario": "De 10:00 a 14:00"})["id"]
+    llamar("POST", "/inventario/almacenes", {"codigo": "FURGO", "nombre": "Furgoneta de reparto", "tipo": "Movil", "matricula": "4821 KLM"})
     sitios = {}
     for almacen, codigo, nombre in [(general, "A-01", "Estantería de libros"), (general, "A-02", "Papel y envases"), (general, "B-01", "Bebidas"), (general, "SUELO", "Palés"),
                                     (tienda, "MOSTRADOR", "Mostrador"), (tienda, "NEVERA", "Nevera")]:
         sitios[codigo] = {"almacenId": almacen, "ubicacionId": llamar("POST", "/inventario/ubicaciones", {"almacenId": almacen, "codigo": codigo, "nombre": nombre})["id"]}
+    # Dos pasillos de preparación de una vez, y un sitio para lo que hay que revisar: lo que se deja allí no se sirve.
+    llamar("POST", f"/inventario/almacenes/{general}/ubicaciones/serie", {"patron": {"pasillos": "C-D", "estanterias": "01-04", "alturas": "1-3", "separador": "-"},
+        "comunes": {"tipo": "Picking", "cargaMaximaKg": 1200, "capacidadPales": 2, "volumenM3": 4.5}, "ordenDesde": 10, "previsualizar": False})
+    llamar("POST", "/inventario/ubicaciones", {"almacenId": general, "codigo": "CUARENTENA", "nombre": "Pendiente de revisar", "tipo": "Cuarentena"})
     llamar("PUT", f"/inventario/ubicaciones-defecto/familias/{familias['libros']}", {"reglas": [sitios["A-01"], sitios["MOSTRADOR"]]})
     llamar("PUT", f"/inventario/ubicaciones-defecto/productos/{papel}", {"reglas": [sitios["A-02"], {**sitios["SUELO"], "proveedorId": proveedores["distribuidora"]}]})
     # Lo que ya había estaba sin colocar: se pasa a su sitio.
@@ -752,7 +759,7 @@ def main():
             if e["cantidad"] > 0:
                 llamar("POST", "/inventario/traspaso", {"productoId": articulo, "almacenOrigenId": general, "almacenDestinoId": general, "cantidad": e["cantidad"],
                                                         "ubicacionDestinoId": sitios[codigo]["ubicacionId"], "motivo": "Colocar en su estantería"})
-    paso("Almacén general y tienda, con sus ubicaciones y dónde se guardan los libros y el papel")
+    paso("Almacén general, tienda y furgoneta, con sus ubicaciones y dónde se guardan los libros y el papel")
     # Otro a la distribuidora, ya recibido: 5 libros con el 42+5 pactado por teléfono en vez del 40+5. Al recibirlo queda como su precio.
     libros = llamar("POST", "/compras/pedidos", {"proveedorId": proveedores["distribuidora"], "fecha": f"{anio}-{mes_actual:02d}-01", "lineas": [
         {"productoId": productos["LIBRO"], "descripcion": "Libro técnico", "cantidad": 5, "precioUnitario": 24, "descuento": 42, "descuento2": 5}]})

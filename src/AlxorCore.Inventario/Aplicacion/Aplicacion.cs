@@ -7,16 +7,6 @@ using AlxorCore.Nucleo.Tiempo;
 namespace AlxorCore.Inventario.Aplicacion;
 
 // ---------------------------------------------------------------------------- DTOs
-public sealed record AlmacenDto(Guid Id, string Codigo, string Nombre, bool Activo, bool EsCompartido)
-{
-    public static AlmacenDto Desde(Almacen a) => new(a.Id, a.Codigo, a.Nombre, a.Activo, a.EsCompartido);
-}
-
-public sealed record UbicacionDto(Guid Id, Guid AlmacenId, string Codigo, string Nombre)
-{
-    public static UbicacionDto Desde(Ubicacion u) => new(u.Id, u.AlmacenId, u.Codigo, u.Nombre);
-}
-
 public sealed record ExistenciaDto(Guid ProductoId, Guid AlmacenId, string AlmacenNombre, Guid? UbicacionId, string? UbicacionCodigo, decimal Cantidad, string? Lote = null);
 
 /// <param name="Fecha">El día en que se movió la mercancía: el del documento.</param>
@@ -25,26 +15,6 @@ public sealed record MovimientoDto(Guid Id, Guid ProductoId, Guid AlmacenId, Gui
     DateTimeOffset CreadoEn = default);
 
 // ---------------------------------------------------------------------------- Puertos
-public interface IRepositorioAlmacenes
-{
-    void Agregar(Almacen almacen);
-    Task<Almacen?> ObtenerAsync(Guid id, CancellationToken ct = default);
-
-    /// <summary>Lista los almacenes visibles para el contexto (los propios de la empresa y los compartidos del grupo). El aislamiento lo garantiza el filtro global.</summary>
-    Task<IReadOnlyList<AlmacenDto>> ListarAsync(CancellationToken ct = default);
-    void AgregarUbicacion(Ubicacion ubicacion);
-    Task<IReadOnlyList<UbicacionDto>> ListarUbicacionesAsync(Guid? almacenId = null, CancellationToken ct = default);
-
-    /// <summary>Carga (con seguimiento) las ubicaciones de un almacén para actualizarlas, p. ej. al alternar el compartido.</summary>
-    Task<IReadOnlyList<Ubicacion>> CargarUbicacionesAsync(Guid almacenId, CancellationToken ct = default);
-
-    /// <summary>
-    /// Almacén por defecto de la empresa: el primero (por código) de sus almacenes propios activos o, si
-    /// no tiene, de los compartidos del grupo que ve. Null si no hay ninguno activo.
-    /// </summary>
-    Task<Almacen?> ObtenerPorDefectoAsync(Guid empresaId, CancellationToken ct = default);
-}
-
 public interface IRepositorioExistencias
 {
     /// <summary>Existencia exacta (almacén, ubicación y lote), incluida la recién añadida y aún sin guardar.</summary>
@@ -107,9 +77,6 @@ public interface IRepositorioLotes
 public interface IUnidadDeTrabajoInventario : IUnidadDeTrabajo;
 
 // ---------------------------------------------------------------------------- Comandos
-public sealed record CrearAlmacenComando(string Codigo, string Nombre, bool EsCompartido = false);
-public sealed record CompartirAlmacenComando(bool Compartido);
-public sealed record CrearUbicacionComando(Guid AlmacenId, string Codigo, string? Nombre = null);
 /// <param name="Lote">Lote (o número de serie) del movimiento.</param>
 /// <param name="Lotes">En una entrada, varios lotes en vez de uno: tienen que sumar la cantidad. Con números de serie, uno por unidad.</param>
 /// <param name="UbicacionId">En una entrada, null = la ubicación por defecto del artículo.</param>
@@ -123,83 +90,6 @@ public sealed record MovimientoComando(Guid ProductoId, Guid AlmacenId, decimal 
 public sealed record TraspasoComando(Guid ProductoId, decimal Cantidad, Guid AlmacenOrigenId, Guid AlmacenDestinoId, Guid? UbicacionOrigenId = null, Guid? UbicacionDestinoId = null, DateOnly? Fecha = null, string? Lote = null,
     string? Motivo = null, string? Referencia = null, bool Repartir = false);
 
-// ---------------------------------------------------------------------------- Almacenes y ubicaciones
-public sealed class GestionAlmacenes
-{
-    private readonly IRepositorioAlmacenes _repo;
-    private readonly IUnidadDeTrabajoInventario _unidad;
-
-    public GestionAlmacenes(IRepositorioAlmacenes repo, IUnidadDeTrabajoInventario unidad) { _repo = repo; _unidad = unidad; }
-
-    public async Task<Resultado<AlmacenDto>> CrearAlmacenAsync(Guid empresaId, Guid grupoId, CrearAlmacenComando comando, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(comando);
-        var almacen = Almacen.Crear(empresaId, grupoId, comando.Codigo, comando.Nombre, comando.EsCompartido);
-        if (almacen.EsFallo)
-        {
-            return Resultado.Fallo<AlmacenDto>(almacen.Error);
-        }
-
-        _repo.Agregar(almacen.Valor);
-        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(AlmacenDto.Desde(almacen.Valor));
-    }
-
-    public Task<IReadOnlyList<AlmacenDto>> ListarAlmacenesAsync(CancellationToken ct = default) => _repo.ListarAsync(ct);
-
-    public async Task<Resultado<UbicacionDto>> CrearUbicacionAsync(Guid empresaId, CrearUbicacionComando comando, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(comando);
-        var almacen = await _repo.ObtenerAsync(comando.AlmacenId, ct).ConfigureAwait(false);
-        if (almacen is null)
-        {
-            return Resultado.Fallo<UbicacionDto>(Error.NoEncontrado("almacen.no_encontrado", "No se encontró el almacén."));
-        }
-
-        // La ubicación hereda el ámbito (grupo/compartido) de su almacén: si el almacén es común al
-        // grupo, sus ubicaciones también lo son.
-        var ubicacion = Ubicacion.Crear(empresaId, almacen.GrupoId, comando.AlmacenId, comando.Codigo, comando.Nombre, almacen.EsCompartido);
-        if (ubicacion.EsFallo)
-        {
-            return Resultado.Fallo<UbicacionDto>(ubicacion.Error);
-        }
-
-        _repo.AgregarUbicacion(ubicacion.Valor);
-        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(UbicacionDto.Desde(ubicacion.Valor));
-    }
-
-    public Task<IReadOnlyList<UbicacionDto>> ListarUbicacionesAsync(Guid? almacenId, CancellationToken ct = default) => _repo.ListarUbicacionesAsync(almacenId, ct);
-
-    /// <summary>Comparte o deja de compartir un almacén con el grupo; alinea sus ubicaciones con el mismo ámbito.</summary>
-    public async Task<Resultado<AlmacenDto>> FijarCompartidoAsync(Guid almacenId, bool compartido, CancellationToken ct = default)
-    {
-        var almacen = await _repo.ObtenerAsync(almacenId, ct).ConfigureAwait(false);
-        if (almacen is null)
-        {
-            return Resultado.Fallo<AlmacenDto>(Error.NoEncontrado("almacen.no_encontrado", "No se encontró el almacén."));
-        }
-
-        if (compartido)
-        {
-            almacen.Compartir();
-        }
-        else
-        {
-            almacen.DejarDeCompartir();
-        }
-
-        var ubicaciones = await _repo.CargarUbicacionesAsync(almacenId, ct).ConfigureAwait(false);
-        foreach (var u in ubicaciones)
-        {
-            u.FijarCompartido(compartido);
-        }
-
-        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(AlmacenDto.Desde(almacen));
-    }
-}
-
 // ---------------------------------------------------------------------------- Movimientos de stock
 public sealed class MovimientosInventario
 {
@@ -209,12 +99,14 @@ public sealed class MovimientosInventario
     private readonly SalidasStock _salidas;
     private readonly StockPorLotes _stock;
     private readonly UbicacionHabitual _ubicaciones;
+    private readonly LugaresStock _lugares;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
     public MovimientosInventario(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, EntradasStock entradas, SalidasStock salidas, StockPorLotes stock,
-        UbicacionHabitual ubicaciones, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+        UbicacionHabitual ubicaciones, LugaresStock lugares, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
+        _lugares = lugares;
         _existencias = existencias; _movimientos = movimientos; _entradas = entradas; _salidas = salidas; _stock = stock; _ubicaciones = ubicaciones; _unidad = unidad; _reloj = reloj;
     }
 
@@ -303,6 +195,11 @@ public sealed class MovimientosInventario
         }
 
         c = c with { Lote = Limpio(c.Lote) };
+        if (await _lugares.ExisteAsync(c.AlmacenId, c.UbicacionId, ct).ConfigureAwait(false) is { } sinSitio)
+        {
+            return Resultado.Fallo<ExistenciaDto>(sinSitio);
+        }
+
         var fecha = c.Fecha ?? Hoy();
         var habia = await _existencias.ObtenerAsync(empresaId, c.ProductoId, c.AlmacenId, c.UbicacionId, c.Lote, ct).ConfigureAwait(false);
         if (await _entradas.AdmitirRecuentoAsync(empresaId, c.ProductoId, c.Lote, c.Cantidad, habia?.Cantidad ?? 0m, fecha, ct).ConfigureAwait(false) is { } noAdmitido)
@@ -338,6 +235,11 @@ public sealed class MovimientosInventario
         if (destinoId is null && c.AlmacenDestinoId != c.AlmacenOrigenId)
         {
             destinoId = await _ubicaciones.ResolverAsync(empresaId, c.ProductoId, c.AlmacenDestinoId, ct: ct).ConfigureAwait(false);
+        }
+
+        if (await _lugares.AdmiteEntradaAsync(c.AlmacenDestinoId, destinoId, deFuera: false, ct: ct).ConfigureAwait(false) is { } noEntra)
+        {
+            return Resultado.Fallo(noEntra);
         }
 
         List<(Guid? UbicacionId, string? Lote, decimal Cantidad)> tramos;
@@ -940,7 +842,7 @@ public sealed class GestionRecuentos
     {
         ArgumentNullException.ThrowIfNull(c);
         var almacen = await _almacenes.ObtenerAsync(c.AlmacenId, ct).ConfigureAwait(false);
-        if (almacen is null || almacen.EmpresaId != empresaId)
+        if (almacen is null)
         {
             return Resultado.Fallo<RecuentoDto>(Error.NoEncontrado("almacen.no_encontrado", "El almacén no existe."));
         }
@@ -1101,8 +1003,10 @@ public sealed record LineaPickingDto(Guid? UbicacionId, string? UbicacionCodigo,
 
 /// <param name="Caducado">Stock del almacén en lotes caducados: el plan no lo usa.</param>
 /// <param name="ConPocaVida">Stock en lotes a los que les quedan menos días de los que hay que servir: el plan tampoco lo usa.</param>
+/// <param name="Retenido">Stock en ubicaciones bloqueadas o en cuarentena, o de un almacén bloqueado.</param>
+/// <param name="FueraDeVentas">Todo el stock, si el almacén no sirve ventas.</param>
 public sealed record PickingPlanDto(Guid ProductoId, Guid AlmacenId, decimal Solicitado, decimal Asignado, decimal Falta,
-    bool Ejecutado, IReadOnlyList<LineaPickingDto> Lineas, decimal Caducado = 0m, decimal ConPocaVida = 0m);
+    bool Ejecutado, IReadOnlyList<LineaPickingDto> Lineas, decimal Caducado = 0m, decimal ConPocaVida = 0m, decimal Retenido = 0m, decimal FueraDeVentas = 0m);
 
 public sealed record PickingComando(Guid ProductoId, Guid AlmacenId, decimal Cantidad, string? Referencia = null);
 
@@ -1138,7 +1042,7 @@ public sealed class PlanificacionPicking
         var (lineas, fuera) = await ConstruirAsync(empresaId, productoId, almacenId, cantidad, ct).ConfigureAwait(false);
         var asignado = Math.Round(lineas.Sum(l => l.Cantidad), 3, MidpointRounding.AwayFromZero);
         var falta = Math.Round(Math.Max(0m, cantidad - asignado), 3, MidpointRounding.AwayFromZero);
-        return Resultado.Ok(new PickingPlanDto(productoId, almacenId, cantidad, asignado, falta, false, lineas, fuera.Caducado, fuera.ConPocaVida));
+        return Resultado.Ok(new PickingPlanDto(productoId, almacenId, cantidad, asignado, falta, false, lineas, fuera.Caducado, fuera.ConPocaVida, fuera.Retenido, fuera.FueraDeVentas));
     }
 
     /// <summary>Ejecuta el picking: genera la salida de stock de cada ubicación/lote del plan.</summary>
@@ -1171,15 +1075,16 @@ public sealed class PlanificacionPicking
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(new PickingPlanDto(c.ProductoId, c.AlmacenId, c.Cantidad, asignado, 0m, true, lineas, fuera.Caducado, fuera.ConPocaVida));
+        return Resultado.Ok(new PickingPlanDto(c.ProductoId, c.AlmacenId, c.Cantidad, asignado, 0m, true, lineas, fuera.Caducado, fuera.ConPocaVida, fuera.Retenido, fuera.FueraDeVentas));
     }
 
     private async Task<(IReadOnlyList<LineaPickingDto> Lineas, StockFuera Fuera)> ConstruirAsync(Guid empresaId, Guid productoId, Guid almacenId, decimal cantidad, CancellationToken ct)
     {
-        // Lo caducado y lo que tiene poca vida no se prepara: se informa aparte.
+        // Lo que no se sirve (caducado, con poca vida, bloqueado) no se prepara: se informa aparte.
         var stock = await _stock.ObtenerAsync(empresaId, productoId, ct).ConfigureAwait(false);
         var huecos = stock.Huecos.Where(h => h.AlmacenId == almacenId).ToList();
         var lineas = ReglaReparto.Repartir(huecos, cantidad, stock.ParaServir, almacenId)
+            .OrderBy(t => t.Hueco.Orden).ThenBy(t => t.Hueco.UbicacionCodigo ?? "\uffff", StringComparer.Ordinal) // en el orden en que se recorre el almacén
             .Select(t => new LineaPickingDto(t.Hueco.UbicacionId, t.Hueco.UbicacionCodigo, t.Hueco.Lote, t.Hueco.Caducidad, t.Cantidad))
             .ToList();
         return (lineas, ReglaReparto.Fuera(huecos, stock.ParaServir));

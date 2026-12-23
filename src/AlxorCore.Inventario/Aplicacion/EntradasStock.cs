@@ -43,7 +43,7 @@ public sealed record LoteEntrada(string Codigo, decimal? Cantidad = null, DateOn
 public sealed record LotePreparado(string? Codigo, decimal Cantidad, DateOnly? Caducidad = null, DateOnly? FechaFabricacion = null, string? LoteProveedor = null);
 
 /// <summary>Una entrada de stock de un artículo.</summary>
-/// <param name="UbicacionId">Null = la ubicación por defecto del artículo (o de su familia) en ese almacén, si tiene.</param>
+/// <param name="UbicacionId">Null = la ubicación por defecto del artículo (o de su familia) en ese almacén o, si no tiene, la de entrada del almacén.</param>
 public sealed record OrdenEntrada(
     Guid ProductoId,
     Guid AlmacenId,
@@ -60,8 +60,8 @@ public sealed record OrdenEntrada(
     Guid? ProveedorId = null);
 
 /// <summary>
-/// Entradas del libro de existencias: recepción de compras, producción, clasificación y movimientos a mano. Aplica las reglas
-/// del artículo: el que va por lote no entra sin él, cada número de serie es una unidad que no puede estar ya en el almacén,
+/// Entradas del libro de existencias: recepción de compras, producción, clasificación y movimientos a mano. No entra nada en un
+/// almacén o una ubicación de baja o bloqueados. Aplica las reglas del artículo: el que va por lote no entra sin él, cada número de serie es una unidad que no puede estar ya en el almacén,
 /// y la caducidad que no se indica sale de su vida útil. No guarda: lo hace quien la usa, con su unidad de trabajo.
 /// </summary>
 public sealed class EntradasStock
@@ -71,11 +71,13 @@ public sealed class EntradasStock
     private readonly IRepositorioLotes _lotes;
     private readonly IConsultaArticulosInventario _articulos;
     private readonly UbicacionHabitual _ubicaciones;
+    private readonly LugaresStock _lugares;
     private readonly IReloj _reloj;
 
     public EntradasStock(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioLotes lotes, IConsultaArticulosInventario articulos,
-        UbicacionHabitual ubicaciones, IReloj reloj)
+        UbicacionHabitual ubicaciones, LugaresStock lugares, IReloj reloj)
     {
+        _lugares = lugares;
         _ubicaciones = ubicaciones;
         _existencias = existencias;
         _movimientos = movimientos;
@@ -150,6 +152,11 @@ public sealed class EntradasStock
     public async Task<Resultado<IReadOnlyList<Existencia>>> EntrarAsync(Guid empresaId, OrdenEntrada orden, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(orden);
+        if (await _lugares.AdmiteEntradaAsync(orden.AlmacenId, orden.UbicacionId, ct: ct).ConfigureAwait(false) is { } noEntra)
+        {
+            return Resultado.Fallo<IReadOnlyList<Existencia>>(noEntra);
+        }
+
         var preparados = await PrepararAsync(empresaId, orden.ProductoId, orden.Cantidad, orden.Fecha, orden.Lotes, null, ct).ConfigureAwait(false);
         if (preparados.EsFallo)
         {

@@ -25,10 +25,12 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
     private readonly IConsultaArticulosInventario _articulos;
     private readonly IConsultaProductos _productos;
     private readonly IRepositorioAlmacenes _almacenes;
+    private readonly LugaresStock _lugares;
 
     public EntradaInventarioCompras(MovimientosInventario movimientos, EntradasStock entradas, AlmacenPorDefecto almacenPorDefecto,
-        IConsultaArticulosInventario articulos, IConsultaProductos productos, IRepositorioAlmacenes almacenes)
+        IConsultaArticulosInventario articulos, IConsultaProductos productos, IRepositorioAlmacenes almacenes, LugaresStock lugares)
     {
+        _lugares = lugares;
         _almacenes = almacenes;
         _movimientos = movimientos;
         _entradas = entradas;
@@ -61,6 +63,11 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lineas);
+        if (almacenId is { } destino && await _lugares.AdmiteEntradaAsync(destino, ct: ct).ConfigureAwait(false) is { } noEntra)
+        {
+            return Resultado.Fallo<IReadOnlyList<IReadOnlyList<LoteAlbaran>>>(noEntra);
+        }
+
         var series = new HashSet<(Guid, string)>();
         var resultado = new List<IReadOnlyList<LoteAlbaran>>(lineas.Count);
         foreach (var linea in lineas)
@@ -89,6 +96,11 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
 
     public async Task<string?> NombreAlmacenAsync(Guid almacenId, CancellationToken ct = default) =>
         (await _almacenes.ObtenerAsync(almacenId, ct).ConfigureAwait(false))?.Nombre;
+
+    public async Task<Resultado<string>> AlmacenParaPedirAsync(Guid almacenId, CancellationToken ct = default) =>
+        await _lugares.AdmiteEntradaAsync(almacenId, ct: ct).ConfigureAwait(false) is { Codigo: not "almacen.bloqueado" } error
+            ? Resultado.Fallo<string>(error)
+            : Resultado.Ok((await NombreAlmacenAsync(almacenId, ct).ConfigureAwait(false))!);
 
     public async Task<IReadOnlyDictionary<Guid, ReglasRecepcion>> ReglasAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default) =>
         (await _articulos.PorIdsAsync(productoIds, ct).ConfigureAwait(false)).ToDictionary(a => a.Key,

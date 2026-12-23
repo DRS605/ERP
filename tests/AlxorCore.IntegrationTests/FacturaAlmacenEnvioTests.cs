@@ -55,21 +55,14 @@ public sealed class FacturaAlmacenEnvioTests : IClassFixture<FabricaApiPruebas>
     }
 
     [Fact]
-    public async Task Almacen_inexistente_se_ignora_pero_conserva_la_direccion_de_envio()
+    public async Task Un_almacen_que_no_existe_se_rechaza()
     {
         var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var clienteId = (await (await cli.PostAsJsonAsync("/clientes", new { Nombre = "Cliente alm fantasma", NifFiscal = "B12345625" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
-        var creada = (await (await cli.PostAsJsonAsync("/facturas", new
-        {
-            ClienteId = clienteId,
-            AlmacenId = Guid.NewGuid(),
-            DireccionEnvio = "Calle del Puerto 3",
-            Lineas = new[] { LineaBasica },
-        })).Content.ReadFromJsonAsync<FacturaResp>())!;
+        var respuesta = await cli.PostAsJsonAsync("/facturas", new { ClienteId = clienteId, AlmacenId = Guid.NewGuid(), DireccionEnvio = "Calle del Puerto 3", Lineas = new[] { LineaBasica } });
 
-        creada.AlmacenId.Should().BeNull();
-        creada.AlmacenNombre.Should().BeNull();
-        creada.DireccionEnvio.Should().Be("Calle del Puerto 3");
+        respuesta.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+        (await respuesta.Content.ReadAsStringAsync()).Should().Contain("almacen.no_encontrado");
     }
 }

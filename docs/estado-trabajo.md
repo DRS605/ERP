@@ -1766,7 +1766,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   tarifa o cliente, con precios o sin ellos, impreso o por correo. Un artículo puede ser de **varias actividades**. Migración
   `OtrasActividadesArticulo`. Los códigos se han comprobado con un lector de programa; falta probarlos en papel con el lector y las etiquetas
   del cliente. Ver `docs/modulos/catalogo.md`, `informes.md` y `documentos.md`. Con esto queda cerrado el módulo de **Artículos**.
-- Siguiente: módulo de **Almacén** (bloqueo de lotes, traspasos con documento, reservas, maestros de almacenes y ubicaciones).
+- **AL1 Almacenes y ubicaciones completos** ✅ — ficha del almacén a página completa: tipo (local, depósito en casa de un tercero, vehículo,
+  tránsito), dirección, contacto, principal, si sirve ventas, ubicación de entrada, centro de coste, compartir, bloquear, baja y eliminar.
+  Ubicaciones con pasillo, estantería, altura y hueco, tipo, lo que aguantan y su puesto en el recorrido, creadas de muchas en muchas, con
+  etiquetas de código de barras y lo que hay en cada una. Lo bloqueado y lo que está en cuarentena ya no se sirve, y las ventas no admiten un
+  almacén que no existe, bloqueado o que no sirve (antes se ignoraba). Migración `AlmacenesCompletos`. Ver `docs/modulos/inventario.md`.
+- Siguiente en **Almacén**: lotes con bloqueo y cuarentena, documentos de almacén, traspasos con documento, reservas y recuentos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

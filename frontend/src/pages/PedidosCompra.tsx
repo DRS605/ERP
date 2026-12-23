@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { almacenesDeEntrada, leerAlmacenes } from "../lib/almacenes";
 import { api } from "../lib/cliente";
+import type { Almacen } from "../lib/movimientosStock";
 import { useToast } from "../lib/toast";
 import { eur, fecha, cantidad } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
@@ -18,7 +20,6 @@ import type { Opcion, Proveedor } from "../lib/tipos";
 import { cantidadCon } from "../lib/unidades";
 import { hoyIso } from "../lib/hoy";
 
-interface Almacen { id: string; nombre: string; }
 /** Lo que se registraría al facturar ahora el pedido (GET /compras/pedidos/{id}/propuesta-factura). */
 interface PropuestaFactura {
   porcentajeIrpf: number; base: number; cuota: number;
@@ -68,7 +69,7 @@ export function PedidosCompra() {
     cargar();
     api.get<Proveedor[]>("/proveedores").then(setProveedores).catch(() => setProveedores([]));
     api.get<ProductoCompra[]>("/productos").then(setProductos).catch(() => setProductos([]));
-    api.get<Almacen[]>("/inventario/almacenes").then(setAlmacenes).catch(() => setAlmacenes([]));
+    void leerAlmacenes().then((l) => setAlmacenes(almacenesDeEntrada(l)));
     api.get<TipoIvaEmpresa[]>("/tipos-iva").then((t) => setTiposIva(Array.isArray(t) ? t : [])).catch(() => setTiposIva([]));
     api.get<Opcion[]>("/transportistas").then((t) => setTransportistas(Array.isArray(t) ? t : [])).catch(() => setTransportistas([]));
   }, [cargar]);

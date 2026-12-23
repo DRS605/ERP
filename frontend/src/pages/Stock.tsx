@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { almacenDePartida, almacenesEnUso, textoAlmacen } from "../lib/almacenes";
 import { api } from "../lib/cliente";
 import { ConsumosInternos, NuevoConsumo } from "../components/ConsumosInternos";
 import { DataTable, type Columna } from "../components/DataTable";
@@ -40,7 +41,7 @@ export function Stock() {
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
-    api.get<Almacen[]>("/inventario/almacenes").then((a) => { setAlmacenes(a); setAlmacenId((id) => id || (a[0]?.id ?? "")); }).catch((e: Error) => setError(e.message));
+    api.get<Almacen[]>("/inventario/almacenes").then((l) => { const a = almacenesEnUso(l); setAlmacenes(a); setAlmacenId((id) => id || almacenDePartida(a)); }).catch((e: Error) => setError(e.message));
     api.get<ArticuloStock[]>("/productos").then(setArticulos).catch(() => setArticulos([]));
   }, []);
 
@@ -105,7 +106,7 @@ export function Stock() {
         </div>
         {vista === "existencias" && (
           <select aria-label="Almacén" value={almacenId} onChange={(e) => setAlmacenId(e.target.value)}>
-            {almacenes.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
+            {almacenes.map((a) => <option key={a.id} value={a.id}>{textoAlmacen(a)}</option>)}
           </select>
         )}
       </div>

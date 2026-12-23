@@ -26,6 +26,7 @@ public static class ReferenciasRegistros
                 ("facturacion.carta_porte.destinatario_cliente_id", "cartas de porte"),
                 ("facturacion.cargo_abono_defecto.cliente_destino_id", "cargos y abonos que se le ponen solos"),
                 ("proyectos.proyecto.cliente_id", "proyectos"),
+                ("inventario.almacen.cliente_id", "un almacén de mercancía en depósito"),
                 ("tesoreria.linea_remesa_adeudos.cliente_id", "remesas de adeudos"),
                 ("tesoreria.cartera_inicial.tercero_id", "cartera inicial pendiente"),
                 ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),
@@ -46,6 +47,7 @@ public static class ReferenciasRegistros
                 ("inventario.ubicacion_defecto.proveedor_id", "ubicaciones por defecto"),
                 ("inventario.nivel_stock.proveedor_id", "niveles de stock"),
                 ("inventario.lote.proveedor_id", "lotes que ha servido (trazabilidad)"),
+                ("inventario.almacen.proveedor_id", "un almacén de mercancía en depósito"),
                 ("tesoreria.cartera_inicial.tercero_id", "cartera inicial pendiente"),
                 ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),
                 ("contabilidad.documento_pendiente.tercero_id", "documentos pendientes de contabilizar"),
@@ -119,6 +121,32 @@ public static class ReferenciasRegistros
                 ("terceros.cliente.tarifa_id", "clientes"),
                 ("terceros.condiciones_tercero_empresa.tarifa_id", "clientes en una de las empresas"),
             ],
+            [TiposRegistro.Almacen] =
+            [
+                ("inventario.movimiento_inventario.almacen_id", "movimientos"),
+                ("inventario.existencia.almacen_id", "existencias"),
+                ("inventario.reserva_stock.almacen_id", "reservas"),
+                ("inventario.recuento.almacen_id", "recuentos"),
+                ("inventario.clasificacion.almacen_id", "clasificaciones"),
+                ("produccion.orden_fabricacion.almacen_id", "órdenes de fabricación"),
+                ("compras.pedido_compra.almacen_id", "pedidos de compra"),
+                ("compras.albaran_compra.almacen_id", "albaranes de compra"),
+                ("facturacion.pedido_venta.almacen_id", "pedidos de venta"),
+                ("facturacion.albaran_venta.almacen_id", "albaranes de venta"),
+                ("facturacion.factura.almacen_id", "facturas"),
+                ("inventario.nivel_stock.almacen_id", "niveles de stock de artículos"),
+                ("inventario.nivel_stock.almacen_origen_id", "artículos que se reponen desde él"),
+                ("inventario.ubicacion_defecto.almacen_id", "ubicaciones por defecto de artículos o familias"),
+                ("inventario.almacen_principal.almacen_id", "una empresa que lo usa como principal"),
+            ],
+            [TiposRegistro.Ubicacion] =
+            [
+                ("inventario.movimiento_inventario.ubicacion_id", "movimientos"),
+                ("inventario.existencia.ubicacion_id", "existencias"),
+                ("inventario.reserva_stock.ubicacion_id", "reservas"),
+                ("inventario.linea_recuento.ubicacion_id", "recuentos"),
+                ("inventario.ubicacion_defecto.ubicacion_id", "artículos o familias que se guardan en ella por defecto"),
+            ],
         };
 
     /// <summary>
@@ -151,6 +179,9 @@ public static class ReferenciasRegistros
         "inventario.nivel_stock.producto_id",
         "inventario.ubicacion_defecto.producto_id",
         "inventario.ubicacion_defecto.familia_id",
+        // Las ubicaciones van con su almacén, y si se elimina la de entrada el almacén se queda sin ella.
+        "inventario.ubicacion.almacen_id",
+        "inventario.almacen.ubicacion_entrada_id",
         // Y las de una familia, con ella.
         "catalogo.cuenta_articulo.familia_id",
         "catalogo.centro_coste_articulo.familia_id",

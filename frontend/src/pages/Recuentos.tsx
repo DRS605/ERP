@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { almacenDePartida, leerAlmacenes, textoAlmacen } from "../lib/almacenes";
 import { api } from "../lib/cliente";
+import type { Almacen } from "../lib/movimientosStock";
 import { useToast } from "../lib/toast";
 import { cantidad, fecha } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
@@ -7,7 +9,6 @@ import { Modal } from "../components/Modal";
 import { LectorCodigos } from "../components/LectorCodigos";
 import type { ArticuloLeido } from "../lib/codigosBarras";
 
-interface Almacen { id: string; nombre: string; }
 interface Producto { id: string; referencia: string; nombre: string; }
 interface Linea { id: string; productoId: string; ubicacionId: string | null; ubicacionCodigo: string | null; lote: string | null; stockTeorico: number; stockActual?: number | null; cantidadContada: number | null; contada: boolean; diferencia: number; }
 interface Recuento {
@@ -39,7 +40,7 @@ export function Recuentos() {
   }, []);
   useEffect(() => {
     cargar();
-    api.get<Almacen[]>("/inventario/almacenes").then((a) => { setAlmacenes(a); setForm((f) => ({ ...f, almacenId: a[0]?.id ?? "" })); }).catch(() => setAlmacenes([]));
+    void leerAlmacenes().then((a) => { setAlmacenes(a); setForm((f) => ({ ...f, almacenId: almacenDePartida(a) })); });
     api.get<Producto[]>("/productos").then(setProductos).catch(() => setProductos([]));
   }, [cargar]);
 
@@ -121,7 +122,7 @@ export function Recuentos() {
         <Modal titulo="Abrir recuento" onGuardar={crearRecuento} onCerrar={() => setAbrir(false)} textoGuardar="Abrir">
           <label htmlFor="rc_alm">Almacén</label>
           <select id="rc_alm" value={form.almacenId} onChange={(e) => setForm({ ...form, almacenId: e.target.value })}>
-            {almacenes.map((a) => (<option key={a.id} value={a.id}>{a.nombre}</option>))}
+            {almacenes.map((a) => (<option key={a.id} value={a.id}>{textoAlmacen(a)}</option>))}
           </select>
           <label htmlFor="rc_desc">Descripción</label>
           <input id="rc_desc" value={form.descripcion} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} />

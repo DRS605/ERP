@@ -318,4 +318,67 @@ public static class ComprobacionUsoSql
             PERFORM set_config('app.empresa_actual', original, true);
         END $f$;
         """;
+
+    /// <summary>
+    /// <c>alxor_stock_en_almacen(almacen, ubicaciones)</c>: las empresas del grupo con existencias (también negativas) o reservas en un
+    /// almacén o, si se indican, en alguna de esas ubicaciones, con cuántos artículos. El almacén se comparte, pero cada empresa solo ve
+    /// las suyas, y con las de cualquiera no se da de baja.
+    /// </summary>
+    public const string FuncionStockEnAlmacen = """
+        DROP FUNCTION IF EXISTS public.alxor_stock_en_almacen(uuid, uuid[]);
+        CREATE FUNCTION public.alxor_stock_en_almacen(p_almacen uuid, p_ubicaciones uuid[])
+        RETURNS TABLE (o_empresa_id uuid, o_empresa text, o_articulos integer)
+        LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, public AS $f$
+        DECLARE
+            original text := coalesce(current_setting('app.empresa_actual', true), '');
+            grupo uuid := NULLIF(current_setting('app.grupo_actual', true), '')::uuid;
+            emp record;
+            n integer;
+        BEGIN
+            IF grupo IS NULL THEN
+                RAISE EXCEPTION 'alxor_stock_en_almacen necesita un grupo seleccionado (app.grupo_actual).';
+            END IF;
+            FOR emp IN SELECT e.id, e.razon_social FROM organizacion.empresa e WHERE e.grupo_id = grupo ORDER BY e.razon_social LOOP
+                PERFORM set_config('app.empresa_actual', emp.id::text, true);
+                SELECT count(*) INTO n FROM (
+                    SELECT x.producto_id FROM inventario.existencia x
+                    WHERE x.empresa_id = emp.id AND x.almacen_id = p_almacen AND x.cantidad <> 0
+                      AND (p_ubicaciones IS NULL OR x.ubicacion_id = ANY (p_ubicaciones))
+                    UNION
+                    SELECT r.producto_id FROM inventario.reserva_stock r
+                    WHERE r.empresa_id = emp.id AND r.almacen_id = p_almacen AND r.estado = 'Activa'
+                      AND (p_ubicaciones IS NULL OR r.ubicacion_id = ANY (p_ubicaciones))) a;
+                IF n > 0 THEN o_empresa_id := emp.id; o_empresa := emp.razon_social; o_articulos := n; RETURN NEXT; END IF;
+            END LOOP;
+            PERFORM set_config('app.empresa_actual', original, true);
+        END $f$;
+        """;
+
+    /// <summary>
+    /// <c>alxor_codigo_de_almacen(codigo, excepto)</c>: ¿hay ya otro almacén en el grupo con ese código, aunque sea de otra empresa y no
+    /// lo comparta? El código es único en el grupo.
+    /// </summary>
+    public const string FuncionCodigoDeAlmacen = """
+        DROP FUNCTION IF EXISTS public.alxor_codigo_de_almacen(text, uuid);
+        CREATE FUNCTION public.alxor_codigo_de_almacen(p_codigo text, p_excepto uuid) RETURNS boolean
+        LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, public AS $f$
+        DECLARE
+            original text := coalesce(current_setting('app.empresa_actual', true), '');
+            grupo uuid := NULLIF(current_setting('app.grupo_actual', true), '')::uuid;
+            emp uuid;
+            hay boolean := false;
+        BEGIN
+            IF grupo IS NULL THEN
+                RAISE EXCEPTION 'alxor_codigo_de_almacen necesita un grupo seleccionado (app.grupo_actual).';
+            END IF;
+            FOR emp IN SELECT e.id FROM organizacion.empresa e WHERE e.grupo_id = grupo LOOP
+                PERFORM set_config('app.empresa_actual', emp::text, true);
+                SELECT EXISTS (SELECT 1 FROM inventario.almacen a
+                               WHERE a.grupo_id = grupo AND lower(a.codigo) = lower(p_codigo) AND a.id IS DISTINCT FROM p_excepto) INTO hay;
+                EXIT WHEN hay;
+            END LOOP;
+            PERFORM set_config('app.empresa_actual', original, true);
+            RETURN hay;
+        END $f$;
+        """;
 }

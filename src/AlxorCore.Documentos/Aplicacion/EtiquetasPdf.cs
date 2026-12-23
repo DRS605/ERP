@@ -129,7 +129,11 @@ public sealed record HojasEtiquetasPdf(
 /// <param name="Precio">Con su moneda: «12,95 €».</param>
 /// <param name="Detalle">Debajo del precio: a cuánto sale el kilo o que no lleva el IVA.</param>
 /// <param name="Lote">Con su caducidad: «Lote L25 · Cad. 31/03/2027».</param>
-public sealed record EtiquetaArticuloPdf(string? Nombre, string? Codigo, CodigoDeBarrasPdf? Barras, string? Unidad = null, string? Precio = null, string? Detalle = null, string? Lote = null, string? Marca = null);
+public sealed record EtiquetaArticuloPdf(string? Nombre, string? Codigo, CodigoDeBarrasPdf? Barras, string? Unidad = null, string? Precio = null, string? Detalle = null, string? Lote = null, string? Marca = null)
+{
+    /// <summary>El nombre es el código que hay que leer de lejos (una ubicación): va lo más grande que quepa y no se repite debajo de las barras.</summary>
+    public bool Titular { get; init; }
+}
 
 /// <summary>Puerto de generación del PDF de hojas de etiquetas.</summary>
 public interface IGeneradorPdfEtiquetas

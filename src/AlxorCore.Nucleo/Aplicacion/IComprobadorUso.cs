@@ -36,6 +36,8 @@ public static class TiposRegistro
     public const string Articulo = "articulo";
     public const string Familia = "familia";
     public const string Tarifa = "tarifa";
+    public const string Almacen = "almacen";
+    public const string Ubicacion = "ubicacion";
 }
 
 /// <summary>Reglas comunes para eliminar un maestro: solo si no se ha usado; si se ha usado, se da de baja.</summary>
@@ -46,7 +48,7 @@ public static class Bajas
 
     public static Error EnUso(string prefijo, string nombre, string uso) =>
         Error.Conflicto(prefijo + SufijoEnUso,
-            $"No se puede eliminar {nombre} porque ya tiene {uso}. Puedes darlo de baja: dejará de ofrecerse en los documentos nuevos y se conserva su histórico.");
+            $"No se puede eliminar {nombre} porque ya tiene {uso}. Puedes {(nombre.StartsWith("la ", StringComparison.Ordinal) ? "darla" : "darlo")} de baja: dejará de ofrecerse en los documentos nuevos y se conserva su histórico.");
 }
 
 /// <summary>Resultado de eliminar, dar de baja o reactivar un maestro.</summary>
