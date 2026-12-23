@@ -91,6 +91,13 @@ public static class EndpointsAlbaranesVenta
                 c.EmpresaId is { } e ? (await caso.EjecutarAsync(e, facturas, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
             .WithSummary("Emite varias facturas de albaranes, cada una por su cuenta, y dice cómo ha ido cada una, en el mismo orden.").RequierePermiso(Permisos.FacturaEmitir);
 
+        albaranes.MapPost("/entregas/propuesta", async (PrepararEntregasComando d, IContextoEmpresa c, PrepararEntregas caso, CancellationToken ct) =>
+                c.EmpresaId is { } e && c.GrupoId is { } g ? (await caso.EjecutarAsync(e, g, d, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Prepara los albaranes de los pedidos pendientes de servir, repartiendo lo que hay en el almacén por orden de entrega. No guarda nada.").RequierePermiso(Permisos.FacturaEmitir);
+        albaranes.MapPost("/entregas", async (IReadOnlyList<CrearAlbaranVentaComando> albaranesPedidos, IContextoEmpresa c, EntregarEnBloque caso, CancellationToken ct) =>
+                c.EmpresaId is { } e ? (await caso.EjecutarAsync(e, albaranesPedidos, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Hace varios albaranes, cada uno por su cuenta, y dice cómo ha ido cada uno, en el mismo orden.").RequierePermiso(Permisos.FacturaEmitir);
+
         albaranes.MapGet("/{id:guid}", (Guid id, IContextoEmpresa c, ObtenerAlbaranVenta caso, CancellationToken ct) => HacerAsync(c, e => caso.EjecutarAsync(e, id, ct)))
             .WithSummary("Un albarán con sus líneas, sus totales con IVA, los lotes que salieron, sus pedidos y sus facturas.").RequierePermiso(Permisos.FacturaLeer);
         albaranes.MapPut("/{id:guid}", (Guid id, ModificarAlbaranVentaComando d, IContextoEmpresa c, GestionAlbaranesVenta caso, CancellationToken ct) => HacerAsync(c, e => caso.ModificarAsync(e, id, d, ct)))

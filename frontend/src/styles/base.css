@@ -4016,6 +4016,53 @@ td .contacto-lote {
 .tabla-bloque .fila-detalle > td {
   padding: 0 10px 12px 40px;
 }
+section > .seccion-ficha:first-child:has(+ .tarjeta-lista) {
+  margin-bottom: 8px;
+}
+/* Entregar pedidos en bloque: dentro de cada albarán, sus pedidos con lo que se entrega de cada línea. */
+.pedido-de-entrega h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 6px 0 2px;
+  font-size: 13px;
+}
+.pedido-de-entrega h3 .btn {
+  margin-left: auto;
+}
+.pedido-de-entrega .dato {
+  font-weight: 400;
+  color: var(--muted);
+}
+.tabla-entrega input.num {
+  width: 110px;
+}
+/* Las columnas caen en el mismo sitio en todos los pedidos. */
+@media (min-width: 721px) {
+  .tabla-entrega {
+    table-layout: fixed;
+  }
+  .tabla-entrega .pendiente {
+    width: 150px;
+  }
+  .tabla-entrega .hay,
+  .tabla-entrega .base {
+    width: 110px;
+  }
+  .tabla-entrega .entrega {
+    width: 150px;
+  }
+}
+@media (max-width: 720px) {
+  .tabla-bloque td[data-titulo]:empty {
+    display: none;
+  }
+}
+.entrega-pedido {
+  max-width: 200px;
+  margin: 12px 0;
+}
 .avance {
   display: flex;
   align-items: center;

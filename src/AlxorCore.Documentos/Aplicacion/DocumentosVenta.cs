@@ -18,9 +18,12 @@ public sealed record DestinatarioImpreso(string Nombre, string? Nif, IReadOnlyLi
 /// <summary>Puerto de generación del PDF de un albarán de venta (nota de entrega).</summary>
 public interface IGeneradorPdfAlbaranVenta
 {
-    /// <param name="valorado">Con precios y totales.</param>
-    byte[] Generar(AlbaranVentaDto albaran, DestinatarioImpreso cliente, EmpresaDto emisor, bool valorado);
+    /// <summary>Un solo PDF con esos albaranes, uno detrás de otro. Cada uno numera sus propias páginas.</summary>
+    byte[] Generar(IReadOnlyList<AlbaranImpreso> albaranes, EmpresaDto emisor);
 }
+
+/// <param name="Valorado">Con precios y totales.</param>
+public sealed record AlbaranImpreso(AlbaranVentaDto Albaran, DestinatarioImpreso Cliente, bool Valorado);
 
 /// <summary>Caso de uso: generar el PDF de un pedido de venta.</summary>
 public sealed class GenerarPdfPedidoVenta
@@ -71,13 +74,21 @@ public sealed class GenerarPdfAlbaranVenta
         _generador = generador;
     }
 
+    /// <summary>Cuántos albaranes caben en un solo PDF.</summary>
+    public const int MaximoVarios = 300;
+
     /// <param name="valorado">Con precios y totales. Null = como diga la ficha del cliente.</param>
-    public async Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid albaranId, bool? valorado = null, CancellationToken ct = default)
+    public Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid albaranId, bool? valorado = null, CancellationToken ct = default) =>
+        VariosAsync(empresaId, [albaranId], valorado, ct);
+
+    /// <summary>Un solo PDF con varios albaranes, en el orden en que se piden.</summary>
+    /// <param name="valorado">Con precios y totales. Null = como diga la ficha de cada cliente.</param>
+    public async Task<Resultado<DocumentoPdf>> VariosAsync(Guid empresaId, IReadOnlyList<Guid>? albaranIds, bool? valorado = null, CancellationToken ct = default)
     {
-        var albaran = await _albaranes.EjecutarAsync(empresaId, albaranId, ct).ConfigureAwait(false);
-        if (albaran.EsFallo)
+        var ids = (albaranIds ?? []).Distinct().ToList();
+        if (ids.Count is 0 or > MaximoVarios)
         {
-            return Resultado.Fallo<DocumentoPdf>(albaran.Error);
+            return Resultado.Fallo<DocumentoPdf>(Error.Validacion("albaranventa.cuantos_imprimir", $"Elige entre 1 y {MaximoVarios} albaranes para imprimirlos juntos."));
         }
 
         var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
@@ -86,10 +97,26 @@ public sealed class GenerarPdfAlbaranVenta
             return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
         }
 
-        var a = albaran.Valor;
-        var cliente = await _clientes.ObtenerAsync(a.ClienteId, ct).ConfigureAwait(false);
-        var bytes = _generador.Generar(a, new DestinatarioImpreso(a.ClienteNombre, cliente?.NifIva ?? cliente?.NifFiscal, Domicilio(cliente)), empresa, valorado ?? cliente?.AlbaranValorado ?? false);
-        return Resultado.Ok(new DocumentoPdf($"albaran-{a.NumeroCompleto.Replace('/', '-')}.pdf", bytes));
+        var clientes = new Dictionary<Guid, ClienteDto?>();
+        var albaranes = new List<AlbaranImpreso>(ids.Count);
+        foreach (var id in ids)
+        {
+            var albaran = await _albaranes.EjecutarAsync(empresaId, id, ct).ConfigureAwait(false);
+            if (albaran.EsFallo)
+            {
+                return Resultado.Fallo<DocumentoPdf>(albaran.Error);
+            }
+
+            var a = albaran.Valor;
+            if (!clientes.TryGetValue(a.ClienteId, out var cliente))
+            {
+                clientes[a.ClienteId] = cliente = await _clientes.ObtenerAsync(a.ClienteId, ct).ConfigureAwait(false);
+            }
+
+            albaranes.Add(new AlbaranImpreso(a, new DestinatarioImpreso(a.ClienteNombre, cliente?.NifIva ?? cliente?.NifFiscal, Domicilio(cliente)), valorado ?? cliente?.AlbaranValorado ?? false));
+        }
+
+        return Resultado.Ok(new DocumentoPdf(albaranes.Count == 1 ? $"albaran-{albaranes[0].Albaran.NumeroCompleto.Replace('/', '-')}.pdf" : $"albaranes-{albaranes.Count}.pdf", _generador.Generar(albaranes, empresa)));
     }
 
     private static List<string> Domicilio(ClienteDto? c)

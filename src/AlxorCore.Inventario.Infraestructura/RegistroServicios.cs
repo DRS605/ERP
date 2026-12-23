@@ -75,6 +75,7 @@ public static class RegistroServicios
         servicios.AddScoped<ConsultarDisponibilidad>();
         servicios.AddScoped<ServicioReservasStock>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IReservasStock>(sp => sp.GetRequiredService<ServicioReservasStock>());
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IStockParaEntregar, ConsultaStockParaEntregar>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IStockParaReponer, ConsultaStockParaReponer>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IMovimientosPrevistos, ConsultaStockParaReponer>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IFabricacionPlastico, FabricacionPlasticoInventario>();

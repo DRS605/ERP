@@ -47,6 +47,7 @@ export function RecuperarLineas({ documentos, puestas, guardadas = [], onRecuper
               <MarcaFilas claves={claves} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir todo lo del ${d.tipo === "Pedido" ? "pedido" : "presupuesto"} ${d.numeroCompleto}`} />
               <span>{d.tipo} <span className="mono">{d.numeroCompleto}</span></span>
               <span className="dato">{fecha(d.fecha)}</span>
+              {d.fechaEntrega && <span className={d.fechaEntrega < hoyIso() ? "dato mal" : "dato"}>Para el {fecha(d.fechaEntrega)}</span>}
               {d.validez && <span className={caducado ? "dato mal" : "dato"}>{caducado ? "Caducó" : "Vale hasta"} el {fecha(d.validez)}</span>}
               <span className="dato">{eur(d.total)}</span>
             </h3>

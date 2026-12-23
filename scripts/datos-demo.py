@@ -1008,6 +1008,21 @@ def main():
         {"pedidoId": packs["id"], "lineaPedidoId": packs["lineas"][0]["id"], "cantidad": 1, "lote": "PK-002"},
         {"presupuestoId": oferta["id"], "lineaPresupuestoId": del_presupuesto, "cantidad": 2}, {"productoId": papel, "cantidad": 1}]})
     paso(f"albarán {varios['numeroCompleto']} al bar con lo de dos pedidos, su presupuesto y algo suelto; le quedan 4 zumos de uno y 6 del otro")
+    # Pedidos con su día de entrega, para «Entregar pedidos en bloque»: el del bar era para ayer; de tarrinas piden dos clientes más de lo que hay, así que
+    # el segundo se queda con lo que sobre, y el del ayuntamiento es para la semana que viene.
+    def para(cliente, dias, lineas, **mas):
+        p = llamar("POST", "/pedidos-venta", {"clienteId": clientes[cliente], "fecha": (HOY - timedelta(days=3)).isoformat(), "fechaEntrega": (HOY + timedelta(days=dias)).isoformat(),
+                                              "lineas": [{"productoId": a, "cantidad": n} for a, n in lineas], **mas})
+        llamar("POST", f"/pedidos-venta/{p['id']}/confirmar")
+
+    llamar("PUT", f"/pedidos-venta/{zumos['id']}/fecha-entrega", {"fecha": HOY.isoformat()})
+    para(3, -1, [(papel, 2), (zumo, 6)])
+    tarrina = productos["TARRINA"]
+    hay_tarrinas = int(llamar("GET", f"/inventario/disponibilidad/{tarrina}")["disponibleTotal"])
+    para(2, 0, [(tarrina, max(1, hay_tarrinas - 120)), (productos["LIBRO"], 1)])
+    para(0, 0, [(tarrina, 200)])
+    para(4, 7, [(productos["MENU"], 95)], **{"direccionEnvio": comedor["direccionEnvio"]})
+    paso("4 pedidos con su día de entrega: uno de ayer, dos de hoy que piden más tarrinas de las que hay y otro para la semana que viene")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

@@ -35,6 +35,11 @@ internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
                         col.Item().Text("PEDIDO").Bold().FontSize(16).FontColor(color);
                         col.Item().Text(pedido.NumeroCompleto);
                         col.Item().Text($"Fecha: {pedido.Fecha:dd/MM/yyyy}");
+                        if (pedido.FechaEntrega is { } entrega)
+                        {
+                            col.Item().Text($"Entrega: {entrega:dd/MM/yyyy}").SemiBold();
+                        }
+
                         col.Item().Text($"Estado: {pedido.Estado}").FontColor(Colors.Grey.Darken1);
                     });
                 });

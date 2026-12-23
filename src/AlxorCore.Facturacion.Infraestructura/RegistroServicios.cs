@@ -107,6 +107,8 @@ public static class RegistroServicios
         servicios.AddScoped<PrepararFacturacion>();
         servicios.AddScoped<CalcularFacturasDeAlbaranes>();
         servicios.AddScoped<FacturarEnBloque>();
+        servicios.AddScoped<PrepararEntregas>();
+        servicios.AddScoped<EntregarEnBloque>();
         servicios.AddScoped<FacturarPedidoVenta>();
         servicios.AddScoped<FacturarProyecto>();
 

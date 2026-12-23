@@ -36,6 +36,33 @@ public class PedidoVentaCabeceraTests
     }
 
     [Fact]
+    public void La_fecha_de_entrega_se_acuerda_y_se_quita_mientras_quede_algo_por_entregar()
+    {
+        var p = Nuevo();
+        p.ParaCuando.Should().Be(p.Fecha);
+        p.EstablecerFechaEntrega(p.Fecha.AddDays(-1)).Error.Codigo.Should().Be("pedidoventa.fecha_entrega");
+        p.EstablecerFechaEntrega(new DateOnly(2026, 3, 5)).EsCorrecto.Should().BeTrue();
+        p.ParaCuando.Should().Be(new DateOnly(2026, 3, 5));
+        p.EstablecerFechaEntrega(null).EsCorrecto.Should().BeTrue();
+        p.FechaEntrega.Should().BeNull();
+
+        p.Confirmar();
+        p.RegistrarEntrega([(p.Lineas[0].Id, 4m)]).EsCorrecto.Should().BeTrue();
+        p.EstablecerFechaEntrega(new DateOnly(2026, 3, 9)).EsCorrecto.Should().BeTrue("aún queda parte");
+        p.RegistrarEntrega([(p.Lineas[0].Id, 6m)]).EsCorrecto.Should().BeTrue();
+        p.EstablecerFechaEntrega(new DateOnly(2026, 3, 9)).EsCorrecto.Should().BeTrue("no cambia nada");
+        p.EstablecerFechaEntrega(new DateOnly(2026, 3, 10)).Error.Codigo.Should().Be("pedidoventa.nada_por_entregar");
+    }
+
+    [Fact]
+    public void De_un_pedido_cancelado_no_se_acuerda_la_entrega()
+    {
+        var p = Nuevo();
+        p.Cancelar().EsCorrecto.Should().BeTrue();
+        p.EstablecerFechaEntrega(new DateOnly(2026, 3, 5)).Error.Mensaje.Should().Be("El pedido está cancelado.");
+    }
+
+    [Fact]
     public void Establecer_cabecera_completa_guarda_todos_los_campos()
     {
         var p = Nuevo();

@@ -9,6 +9,8 @@ namespace AlxorCore.Api.Endpoints;
 /// <summary>Endpoints del ciclo de venta: pedido de venta y albarán de entrega.</summary>
 public static class EndpointsVentas
 {
+    public sealed record PeticionFechaEntrega(DateOnly? Fecha);
+
     public static IEndpointRouteBuilder MapearVentas(this IEndpointRouteBuilder rutas)
     {
         ArgumentNullException.ThrowIfNull(rutas);
@@ -37,6 +39,12 @@ public static class EndpointsVentas
 
         pedidos.MapPost("/{id:guid}/cancelar", CancelarAsync)
             .WithSummary("Cancela un pedido de venta.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
+        pedidos.MapPut("/{id:guid}/fecha-entrega", async (Guid id, PeticionFechaEntrega p, IContextoEmpresa c, DecidirPedidoVenta caso, CancellationToken ct) =>
+                c.EmpresaId is null ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await caso.CambiarFechaEntregaAsync(id, p.Fecha, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Cambia el día en que hay que entregar un pedido, o lo quita.")
             .RequierePermiso(Permisos.FacturaEmitir);
 
         pedidos.MapPost("/{id:guid}/entregar", EntregarAsync)

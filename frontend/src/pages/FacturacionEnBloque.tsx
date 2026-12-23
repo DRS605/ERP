@@ -1,12 +1,12 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { AvanceBloque } from "../components/AvanceBloque";
 import { Confirmacion } from "../components/BajaTercero";
 import { BuscadorCliente } from "../components/BuscadorCliente";
 import { PERMISO_FORZAR_RIESGO } from "../components/ControlRiesgo";
+import { DocumentosJuntos } from "../components/DocumentosJuntos";
 import { Enlace } from "../components/Enlace";
 import { SelectorMaestro } from "../components/Ficha";
-import { FacturasJuntas } from "../components/FacturasJuntas";
 import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
-import { leerAlmacenes } from "../lib/almacenes";
 import { CABECERA_FORZAR_RIESGO } from "../lib/api";
 import { api } from "../lib/cliente";
 import {
@@ -15,19 +15,14 @@ import {
 } from "../lib/facturacionBloque";
 import { eur, fecha } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
-import type { Almacen } from "../lib/movimientosStock";
+import { leerLista, leerMaestrosFiltro, SIN_MAESTROS_FILTRO, type MaestrosFiltro, type Opcion } from "../lib/maestrosFiltro";
 import { sesion } from "../lib/sesion";
+import { useTandas, type Proceso } from "../lib/tandas";
 
-interface Opcion { id: string; nombre: string; codigo?: string; activo?: boolean; activa?: boolean }
-interface Maestros { zonas: Opcion[]; comerciales: Opcion[]; formas: Opcion[]; tipos: Opcion[]; almacenes: Almacen[]; series: { tipoDocumento: string; ejercicio: number; prefijo: string }[] }
-const SIN_MAESTROS: Maestros = { zonas: [], comerciales: [], formas: [], tipos: [], almacenes: [], series: [] };
-
-/** Una factura del bloque y cómo ha ido. */
-interface Hecha { propuesta: FacturaPropuesta; r: FacturaDeBloque }
-interface Emision { total: number; hechas: Hecha[]; termina: boolean; corte: string | null }
+interface Maestros extends MaestrosFiltro { formas: Opcion[]; series: { tipoDocumento: string; ejercicio: number; prefijo: string }[] }
+const SIN_MAESTROS: Maestros = { ...SIN_MAESTROS_FILTRO, formas: [], series: [] };
 
 const facturas = (n: number) => (n === 1 ? "1 factura" : `${n} facturas`);
-const lista = <T,>(l: T[] | undefined | null): T[] => (Array.isArray(l) ? l : []);
 
 /**
  * Factura de una vez los albaranes pendientes, como pide la ficha de cada cliente. Enseña las facturas que saldrían, con sus albaranes, importes y avisos;
@@ -47,23 +42,15 @@ export function FacturacionEnBloque() {
   const [elegidas, setElegidas] = useState<Record<string, boolean>>({});
   const [abiertas, setAbiertas] = useState<Set<string>>(new Set());
   const [confirmando, setConfirmando] = useState(false);
-  const [emision, setEmision] = useState<Emision | null>(null);
   const [vez, setVez] = useState(0);
-  const parar = useRef(false);
+  const emision = useTandas<FacturaPropuesta, FacturaDeBloque>(DE_CADA_VEZ);
 
   useEffect(() => {
-    const leer = <T,>(ruta: string) => api.get<T[]>(ruta).then(lista).catch(() => [] as T[]);
-    void Promise.all([leer<Opcion>("/zonas-reparto"), leer<Opcion>("/comerciales"), leer<Opcion>("/formas-pago?uso=cobros"), leer<Opcion & { ambito: string }>("/tipos-tercero"), leerAlmacenes(), leer<Maestros["series"][number]>("/series")])
-      .then(([zonas, comerciales, formas, tipos, almacenes, series]) => setMaestros({
-        zonas, comerciales, formas, almacenes: lista(almacenes), series, tipos: tipos.filter((t) => t.ambito !== "Proveedor").map((t) => ({ ...t, id: t.nombre, codigo: undefined })),
-      }));
-    parar.current = false;
-    // Al salir de la pantalla no se empieza ninguna más.
-    return () => { parar.current = true; };
+    void Promise.all([leerMaestrosFiltro(), leerLista<Opcion>("/formas-pago?uso=cobros"), leerLista<Maestros["series"][number]>("/series")])
+      .then(([m, formas, series]) => setMaestros({ ...m, formas, series }));
   }, []);
 
-  const emitiendo = !!emision && !emision.termina;
-  const viendoResultado = emision !== null;
+  const viendoResultado = emision.proceso !== null;
   const cuerpo = useMemo(() => cuerpoPropuesta(filtros, fuera), [filtros, fuera]);
   useEffect(() => {
     if (viendoResultado) return;
@@ -80,13 +67,6 @@ export function FacturacionEnBloque() {
       clearTimeout(espera);
     };
   }, [cuerpo, forzar, viendoResultado, vez]);
-  // Con facturas a medio emitir, el navegador pregunta antes de cerrar.
-  useEffect(() => {
-    if (!emitiendo) return;
-    const avisar = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", avisar);
-    return () => window.removeEventListener("beforeunload", avisar);
-  }, [emitiendo]);
 
   const poner = (cambio: Partial<FiltrosFacturacion>) => setFiltros((f) => ({ ...f, ...cambio }));
   const propuestas = useMemo(() => propuesta?.facturas ?? [], [propuesta]);
@@ -101,30 +81,18 @@ export function FacturacionEnBloque() {
   const conMas = [filtros.desde, filtros.tipoCliente, filtros.zonaId, filtros.comercialId, filtros.almacenId, filtros.serie, filtros.formaPagoId].filter(Boolean).length;
   const enCurso = propuestas.filter((f) => f.peticion !== null && !f.periodoTerminado).length;
 
-  async function emitir() {
+  function emitir() {
     setConfirmando(false);
-    const pedidas = [...seEmiten];
-    const hechas: Hecha[] = [];
-    parar.current = false;
-    let corte: string | null = null;
-    setEmision({ total: pedidas.length, hechas: [], termina: false, corte });
-    for (let i = 0; i < pedidas.length && !parar.current && corte === null; i += DE_CADA_VEZ) {
-      const tanda = pedidas.slice(i, i + DE_CADA_VEZ);
-      await api.post<FacturaDeBloque[]>("/albaranes-venta/facturacion", tanda.map((f) => f.peticion), forzar ? { ...CABECERA_FORZAR_RIESGO } : undefined)
-        .then((r) => { r.forEach((x, n) => hechas.push({ propuesta: tanda[n], r: x })); })
-        .catch((e: unknown) => { corte = e instanceof Error ? e.message : "Se ha cortado la conexión."; });
-      setEmision({ total: pedidas.length, hechas: [...hechas], termina: false, corte });
-    }
-    setEmision({ total: pedidas.length, hechas: [...hechas], termina: true, corte });
+    void emision.empezar(seEmiten, (tanda) => api.post<FacturaDeBloque[]>("/albaranes-venta/facturacion", tanda.map((f) => f.peticion), forzar ? { ...CABECERA_FORZAR_RIESGO } : undefined));
   }
 
   function otraVez() {
-    setEmision(null);
+    emision.olvidar();
     setElegidas({});
     setVez((v) => v + 1);
   }
 
-  if (emision) return <Resultado emision={emision} fechaEmision={propuesta?.fechaEmision ?? filtros.fechaEmision} onParar={() => { parar.current = true; }} onOtraVez={otraVez} />;
+  if (emision.proceso) return <Resultado emision={emision.proceso} fechaEmision={propuesta?.fechaEmision ?? filtros.fechaEmision} onParar={emision.parar} onOtraVez={otraVez} />;
 
   return (
     <div>
@@ -235,7 +203,7 @@ export function FacturacionEnBloque() {
       )}
 
       {confirmando && propuesta && (
-        <Confirmacion titulo={`Emitir ${facturas(seEmiten.length)}`} textoAceptar={`Emitir ${facturas(seEmiten.length)}`} onAceptar={() => void emitir()} onCancelar={() => setConfirmando(false)}>
+        <Confirmacion titulo={`Emitir ${facturas(seEmiten.length)}`} textoAceptar={`Emitir ${facturas(seEmiten.length)}`} onAceptar={emitir} onCancelar={() => setConfirmando(false)}>
           <p>Con fecha {fecha(propuesta.fechaEmision)}, por {eur(importe)} en total. Se numeran en el orden de la lista.</p>
           <p>Una factura emitida no se borra: si algo está mal, se anula o se rectifica.</p>
         </Confirmacion>
@@ -287,30 +255,15 @@ function FilaPropuesta({ f, marcada, abierta, onMarcar, onAbrir, onDejar }: { f:
 }
 
 /** Por dónde va y, al terminar, qué facturas se han hecho y cuáles no. */
-function Resultado({ emision, fechaEmision, onParar, onOtraVez }: { emision: Emision; fechaEmision: string; onParar: () => void; onOtraVez: () => void }) {
-  const [parando, setParando] = useState(false);
-  const bien = emision.hechas.filter((h) => h.r.facturaId);
-  const mal = emision.hechas.filter((h) => !h.r.facturaId);
-  const sinHacer = emision.total - emision.hechas.length;
+function Resultado({ emision, fechaEmision, onParar, onOtraVez }: { emision: Proceso<FacturaPropuesta, FacturaDeBloque>; fechaEmision: string; onParar: () => void; onOtraVez: () => void }) {
+  const bien = emision.hechos.filter((h) => h.r.facturaId);
+  const mal = emision.hechos.filter((h) => !h.r.facturaId);
   const total = bien.reduce((t, h) => t + (h.r.total ?? 0), 0);
   return (
-    <div>
-      <div className="cabecera-lista">
-        <h1>{emision.termina ? `${facturas(bien.length)} ${bien.length === 1 ? "emitida" : "emitidas"}` : "Emitiendo las facturas"}</h1>
-        <div className="acciones-lista">
-          {emision.termina
-            ? <button type="button" className="btn" onClick={onOtraVez}>Preparar las que falten</button>
-            : <button type="button" className="btn secondary" disabled={parando} onClick={() => { setParando(true); onParar(); }}>{parando ? "Parando…" : "Parar"}</button>}
-        </div>
-      </div>
-      {!emision.termina && (
-        <div className="avance" role="status">
-          <progress max={emision.total} value={emision.hechas.length} aria-label="Facturas emitidas" />
-          <span>{emision.hechas.length} de {emision.total}</span>
-        </div>
-      )}
-      {emision.corte && <p className="aviso error" role="alert">Se ha cortado: {emision.corte} Puede que alguna de las últimas sí se haya emitido. Al preparar las que faltan no se repite ninguna.</p>}
-      {emision.termina && !emision.corte && sinHacer > 0 && <p className="aviso" role="note">Has parado antes de terminar: {sinHacer === 1 ? "queda 1 sin emitir" : `quedan ${sinHacer} sin emitir`}.</p>}
+    <AvanceBloque proceso={emision} onParar={onParar} onOtraVez={onOtraVez} textos={{
+      haciendo: "Emitiendo las facturas", hecho: `${facturas(bien.length)} ${bien.length === 1 ? "emitida" : "emitidas"}`, cuenta: "Facturas emitidas", otraVez: "Preparar las que falten",
+      corte: "Puede que alguna de las últimas sí se haya emitido. Al preparar las que faltan no se repite ninguna.", faltan: (n) => (n === 1 ? "queda 1 sin emitir" : `quedan ${n} sin emitir`),
+    }}>
       {mal.length > 0 && (
         <section aria-label="Las que no se han emitido">
           <h2 className="seccion-ficha">{mal.length === 1 ? "Una no se ha emitido" : `${mal.length} no se han emitido`}</h2>
@@ -333,7 +286,7 @@ function Resultado({ emision, fechaEmision, onParar, onOtraVez }: { emision: Emi
           {emision.termina && (
             <div className="barra-elegidos" role="toolbar" aria-label="Con las facturas emitidas">
               <strong>{eur(total)} · {fecha(fechaEmision)}</strong>
-              <FacturasJuntas facturas={bien.map((h) => ({ id: h.r.facturaId!, numeroCompleto: h.r.numeroCompleto ?? "", clienteNombre: h.propuesta.clienteNombre }))} />
+              <DocumentosJuntos clase="factura" documentos={bien.map((h) => ({ id: h.r.facturaId!, numeroCompleto: h.r.numeroCompleto ?? "", clienteNombre: h.propuesta.clienteNombre }))} />
             </div>
           )}
           <div className="tarjeta-lista tabla-desplazable">
@@ -350,6 +303,6 @@ function Resultado({ emision, fechaEmision, onParar, onOtraVez }: { emision: Emi
           </div>
         </section>
       )}
-    </div>
+    </AvanceBloque>
   );
 }

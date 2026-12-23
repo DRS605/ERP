@@ -29,6 +29,9 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
     /// <summary>El impuesto de los envases de plástico que se añadirá en la factura. Solo al consultar uno.</summary>
     public string? MencionPlastico { get; init; }
 
+    /// <summary>El día en que el cliente lo quiere. Null = no se ha acordado ninguno.</summary>
+    public DateOnly? FechaEntrega { get; init; }
+
     public static PedidoVentaDto Desde(PedidoVenta p) => new(p.Id, p.Estado.ToString(), p.Ejercicio, p.Numero, p.NumeroCompleto, p.ClienteId, p.ClienteNombre,
         p.Fecha, p.PresupuestoOrigenId, p.FacturaId, p.Total, p.ServidoCompleto,
         p.ComercialId, p.ComercialNombre, p.AlmacenId, p.AlmacenNombre, p.DireccionEnvio,
@@ -38,7 +41,7 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
         p.Lineas.Select(l => new LineaPedidoVentaDto(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento,
             l.CodigoIva, l.Base, l.CantidadServida, l.CantidadFacturada, l.PendienteServir, l.Kit, l.ReferenciaCliente) { CantidadSinFactura = l.CantidadSinFactura }).ToList(),
         p.FacturaIds,
-        (p.Estado is EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido) && p.PendienteDeFacturar().Count > 0);
+        (p.Estado is EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido) && p.PendienteDeFacturar().Count > 0) { FechaEntrega = p.FechaEntrega };
 }
 
 // ----------------------------------------------------------------------------- Puertos
@@ -79,13 +82,14 @@ public sealed record CargoPedidoComando(string Concepto, decimal Valor, string? 
 /// transportista, Incoterm, portes y observaciones (las suyas para documentos). Para dejar a propósito
 /// el pedido sin Incoterm u observaciones se envía cadena vacía.
 /// </summary>
+/// <param name="FechaEntrega">El día en que el cliente lo quiere.</param>
 public sealed record CrearPedidoVentaComando(Guid ClienteId, IReadOnlyList<LineaPedidoVentaComando> Lineas, DateOnly? Fecha = null,
     Guid? ComercialId = null, string? ComercialNombre = null,
     Guid? AlmacenId = null, string? AlmacenNombre = null, string? DireccionEnvio = null,
     string? Incoterm = null, Guid? TransportistaId = null, string? TransportistaNombre = null, PortesFactura? Portes = null,
-    Guid? CentroCosteId = null, string? Observaciones = null, IReadOnlyList<CargoPedidoComando>? Cargos = null);
+    Guid? CentroCosteId = null, string? Observaciones = null, IReadOnlyList<CargoPedidoComando>? Cargos = null, DateOnly? FechaEntrega = null);
 
-public sealed record CrearPedidoDesdePresupuestoComando(Guid PresupuestoId, DateOnly? Fecha = null);
+public sealed record CrearPedidoDesdePresupuestoComando(Guid PresupuestoId, DateOnly? Fecha = null, DateOnly? FechaEntrega = null);
 
 // ----------------------------------------------------------------------------- Pedidos
 public sealed class CrearPedidoVenta
@@ -302,7 +306,7 @@ public sealed class CrearPedidoVenta
             p.EstablecerExpedicion(comando.Incoterm ?? cliente.Incoterm, cabecera.TransportistaId, cabecera.TransportistaNombre, comando.Portes ?? CondicionesVentaCliente.Portes(cliente));
             p.EstablecerCentroCoste(comando.CentroCosteId);
             p.EstablecerObservaciones(comando.Observaciones ?? cliente.ObservacionesDocumentos);
-            return p.EstablecerCargos(cargos);
+            return p.EstablecerFechaEntrega(comando.FechaEntrega) is { EsFallo: true } fechaNoValida ? fechaNoValida : p.EstablecerCargos(cargos);
         }).ConfigureAwait(false);
     }
 
@@ -368,7 +372,7 @@ public sealed class CrearPedidoVenta
                     p.EstablecerObservaciones(cliente.ObservacionesDocumentos);
                 }
 
-                return presupuesto.MarcarConvertidoEnPedido(p.Id);
+                return p.EstablecerFechaEntrega(comando.FechaEntrega) is { EsFallo: true } fechaNoValida ? fechaNoValida : presupuesto.MarcarConvertidoEnPedido(p.Id);
             }).ConfigureAwait(false);
     }
 
@@ -487,6 +491,10 @@ public sealed class DecidirPedidoVenta
             return r;
         }, (p, c) => _reservas.LiberarPorOrigenAsync(p.EmpresaId, OrigenReserva, p.Id, c), ct).ConfigureAwait(false);
     }
+
+    /// <summary>Cambia el día en que hay que entregarlo. Null = el que se pueda.</summary>
+    public Task<Resultado<PedidoVentaDto>> CambiarFechaEntregaAsync(Guid id, DateOnly? fecha, CancellationToken ct = default) =>
+        CambiarAsync(id, p => p.EstablecerFechaEntrega(fecha), (_, _) => Task.CompletedTask, ct);
 
     private async Task<Resultado<PedidoVentaDto>> CambiarAsync(Guid id, Func<PedidoVenta, Resultado> accion,
         Func<PedidoVenta, CancellationToken, Task> despuesDeGuardar, CancellationToken ct)

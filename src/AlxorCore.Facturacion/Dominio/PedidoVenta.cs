@@ -81,7 +81,10 @@ public sealed class LineaPedidoVenta
     public IEnumerable<(Guid ProductoId, decimal Cantidad)> Mercancia(decimal unidades) => MercanciaDeLinea.De(ProductoId, Kit, unidades);
 
     /// <summary>Base imponible de la línea (con descuento aplicado).</summary>
-    public decimal Base => Redondeo.Dos(Cantidad * PrecioUnitario * (1m - PorcentajeDescuento / 100m));
+    public decimal Base => BaseDe(Cantidad);
+
+    /// <summary>Base imponible de una parte de la línea.</summary>
+    public decimal BaseDe(decimal unidades) => Redondeo.Dos(unidades * PrecioUnitario * (1m - PorcentajeDescuento / 100m));
 
     public decimal PendienteServir => Cantidad - CantidadServida;
 
@@ -240,6 +243,12 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
 
     public DateOnly Fecha { get; private set; }
 
+    /// <summary>El día en que el cliente lo quiere. Null = no se ha acordado ninguno.</summary>
+    public DateOnly? FechaEntrega { get; private set; }
+
+    /// <summary>Desde cuándo hay que entregarlo: el día acordado o, si no lo hay, el del pedido.</summary>
+    public DateOnly ParaCuando => FechaEntrega ?? Fecha;
+
     public int Ejercicio { get; private set; }
 
     public int Numero { get; private set; }
@@ -297,6 +306,28 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
 
     /// <summary>Observaciones del pedido, que se imprimen en el documento. Opcional.</summary>
     public string? Observaciones { get; private set; }
+
+    /// <summary>Acuerda el día de la entrega, o lo quita. Se puede cambiar mientras quede algo por entregar.</summary>
+    public Resultado EstablecerFechaEntrega(DateOnly? fecha)
+    {
+        if (fecha == FechaEntrega)
+        {
+            return Resultado.Ok();
+        }
+
+        if (Estado is EstadoPedidoVenta.Cancelado or EstadoPedidoVenta.Facturado || ServidoCompleto)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.nada_por_entregar", Estado is EstadoPedidoVenta.Cancelado ? "El pedido está cancelado." : "El pedido ya está entregado."));
+        }
+
+        if (fecha < Fecha)
+        {
+            return Resultado.Fallo(Error.Validacion("pedidoventa.fecha_entrega", "La entrega no puede ser anterior al pedido."));
+        }
+
+        FechaEntrega = fecha;
+        return Resultado.Ok();
+    }
 
     /// <summary>Fija el comercial del pedido (id y nombre). Null/vacío = sin comercial.</summary>
     public void EstablecerComercial(Guid? comercialId, string? nombre)

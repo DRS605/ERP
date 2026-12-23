@@ -15,16 +15,23 @@ namespace AlxorCore.Documentos.Infraestructura;
 /// </summary>
 internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVenta
 {
-    public byte[] Generar(AlbaranVentaDto albaran, DestinatarioImpreso cliente, EmpresaDto emisor, bool valorado)
+    public byte[] Generar(IReadOnlyList<AlbaranImpreso> albaranes, EmpresaDto emisor)
     {
-        ArgumentNullException.ThrowIfNull(albaran);
-        ArgumentNullException.ThrowIfNull(cliente);
+        ArgumentNullException.ThrowIfNull(albaranes);
         ArgumentNullException.ThrowIfNull(emisor);
+        return albaranes.Count == 1
+            ? Documento(albaranes[0], emisor).GeneratePdf()
+            : Document.Merge(albaranes.Select(a => Documento(a, emisor))).UseOriginalPageNumbers().GeneratePdf();
+    }
+
+    private static Document Documento(AlbaranImpreso impreso, EmpresaDto emisor)
+    {
+        var (albaran, cliente, valorado) = impreso;
         var hayDescuentos = valorado && albaran.Lineas.Any(l => l.PorcentajeDescuento != 0m);
         var porcentajes = albaran.Totales?.Desglose.GroupBy(d => d.CodigoIva, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Porcentaje, StringComparer.OrdinalIgnoreCase) ?? [];
         var impuesto = albaran.Lineas.Any(l => Impuesto.EsIgic(l.CodigoIva)) ? "IGIC" : "IVA";
 
-        var documento = Document.Create(contenedor =>
+        return Document.Create(contenedor =>
         {
             contenedor.Page(pagina =>
             {
@@ -218,8 +225,6 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
                 pagina.Footer().AlignCenter().Text(texto => PlantillaImpreso.EscribirPie(texto, emisor));
             });
         });
-
-        return documento.GeneratePdf();
     }
 
     /// <summary>Pares (etiqueta, valor) del bloque de transporte, solo con los campos informados.</summary>

@@ -99,6 +99,8 @@ export interface DocumentoRecuperable {
   centroCosteId: string | null;
   observaciones: string | null;
   lineas: LineaRecuperable[];
+  /** Cuándo quiere el cliente el pedido, si se ha acordado. */
+  fechaEntrega?: string | null;
 }
 
 /** GET /albaranes-venta/nuevo: con qué se empieza un albarán de un cliente. */

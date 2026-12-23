@@ -403,6 +403,9 @@ internal sealed class RepositorioExistencias : IRepositorioExistencias
     public Task<IReadOnlyList<ExistenciaDto>> ListarPorProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) =>
         ProyectarAsync(_ctx.Existencias.AsNoTracking().Where(e => e.EmpresaId == empresaId && e.ProductoId == productoId), ct);
 
+    public Task<IReadOnlyList<ExistenciaDto>> ListarPorProductosAsync(Guid empresaId, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default) =>
+        ProyectarAsync(_ctx.Existencias.AsNoTracking().Where(e => e.EmpresaId == empresaId && productoIds.Contains(e.ProductoId)), ct);
+
     public Task<IReadOnlyList<ExistenciaDto>> ListarPorAlmacenAsync(Guid empresaId, Guid almacenId, CancellationToken ct = default) =>
         ProyectarAsync(_ctx.Existencias.AsNoTracking().Where(e => e.EmpresaId == empresaId && e.AlmacenId == almacenId), ct);
 
@@ -458,6 +461,9 @@ internal sealed class RepositorioReservas : IRepositorioReservas
 
     public async Task<IReadOnlyList<ReservaStock>> VivasAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) =>
         await Vivas(_ctx, empresaId, _reloj.Hoy).Where(r => r.ProductoId == productoId).OrderBy(r => r.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<ReservaStock>> VivasDeVariosAsync(Guid empresaId, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default) =>
+        await Vivas(_ctx, empresaId, _reloj.Hoy).Where(r => productoIds.Contains(r.ProductoId)).OrderBy(r => r.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
 
     /// <summary>Las que apartan mercancía ese día: activas y sin vencer.</summary>
     internal static IQueryable<ReservaStock> Vivas(InventarioDbContext ctx, Guid empresaId, DateOnly hoy) =>
@@ -703,17 +709,20 @@ internal sealed class RepositorioLotes : IRepositorioLotes
     public Task<Lote?> ObtenerPorIdAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
         _ctx.Lotes.FirstOrDefaultAsync(l => l.EmpresaId == empresaId && l.Id == id, ct);
 
-    public async Task<IReadOnlyDictionary<string, FechasLote>> FechasAsync(Guid empresaId, Guid productoId, DateOnly hoy, CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<string, FechasLote>> FechasAsync(Guid empresaId, Guid productoId, DateOnly hoy, CancellationToken ct = default) =>
+        (await FechasDeVariosAsync(empresaId, [productoId], hoy, ct).ConfigureAwait(false)).ToDictionary(f => f.Key.Lote, f => f.Value, StringComparer.Ordinal);
+
+    public async Task<IReadOnlyDictionary<(Guid ProductoId, string Lote), FechasLote>> FechasDeVariosAsync(Guid empresaId, IReadOnlyCollection<Guid> productoIds, DateOnly hoy, CancellationToken ct = default)
     {
         var fichas = await _ctx.Lotes.AsNoTracking()
-            .Where(l => l.EmpresaId == empresaId && l.ProductoId == productoId)
+            .Where(l => l.EmpresaId == empresaId && productoIds.Contains(l.ProductoId))
             .ToListAsync(ct).ConfigureAwait(false);
-        var resultado = fichas.ToDictionary(f => f.Codigo, f => FechasDe(f, hoy), StringComparer.Ordinal);
+        var resultado = fichas.ToDictionary(f => (f.ProductoId, f.Codigo), f => FechasDe(f, hoy));
 
         // Los que ha dado de alta o corregido esta unidad de trabajo, que aún no están guardados.
-        foreach (var l in _ctx.Lotes.Local.Where(l => l.EmpresaId == empresaId && l.ProductoId == productoId))
+        foreach (var l in _ctx.Lotes.Local.Where(l => l.EmpresaId == empresaId && productoIds.Contains(l.ProductoId)))
         {
-            resultado[l.Codigo] = FechasDe(l, hoy);
+            resultado[(l.ProductoId, l.Codigo)] = FechasDe(l, hoy);
         }
 
         return resultado;

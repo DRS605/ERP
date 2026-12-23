@@ -921,6 +921,22 @@ $varios = Call POST "/albaranes-venta" @{ clienteId = $clientes[3]; referencia =
     @{ pedidoId = $packsPedidos.id; lineaPedidoId = $packsPedidos.lineas[0].id; cantidad = 1; lote = "PK-002" },
     @{ presupuestoId = $oferta.id; lineaPresupuestoId = $delPresupuesto; cantidad = 2 }, @{ productoId = $papel; cantidad = 1 }) }
 Paso "albaran $($varios.numeroCompleto) al bar con lo de dos pedidos, su presupuesto y algo suelto; le quedan 4 zumos de uno y 6 del otro"
+# Pedidos con su dia de entrega, para "Entregar pedidos en bloque": el del bar era para ayer; de tarrinas piden dos clientes mas de lo que hay, asi que
+# el segundo se queda con lo que sobre, y el del ayuntamiento es para la semana que viene.
+function Para([int]$cliente, [int]$dias, $lineasPedido, $mas = @{}) {
+    $cuerpo = @{ clienteId = $clientes[$cliente]; fecha = (Get-Date).AddDays(-3).ToString("yyyy-MM-dd"); fechaEntrega = (Get-Date).AddDays($dias).ToString("yyyy-MM-dd"); lineas = @($lineasPedido) }
+    foreach ($k in $mas.Keys) { $cuerpo[$k] = $mas[$k] }
+    $p = Call POST "/pedidos-venta" $cuerpo
+    $null = Call POST "/pedidos-venta/$($p.id)/confirmar"
+}
+$null = Call PUT "/pedidos-venta/$($zumosPedidos.id)/fecha-entrega" @{ fecha = (Get-Date).ToString("yyyy-MM-dd") }
+Para 3 -1 @(@{ productoId = $papel; cantidad = 2 }, @{ productoId = $zumo; cantidad = 6 })
+$tarrina = $productos["TARRINA"]
+$hayTarrinas = [int][Math]::Floor((Call GET "/inventario/disponibilidad/$tarrina").disponibleTotal)
+Para 2 0 @(@{ productoId = $tarrina; cantidad = [Math]::Max(1, $hayTarrinas - 120) }, @{ productoId = $productos["LIBRO"]; cantidad = 1 })
+Para 0 0 @(@{ productoId = $tarrina; cantidad = 200 })
+Para 4 7 @(@{ productoId = $productos["MENU"]; cantidad = 95 }) @{ direccionEnvio = $comedor.direccionEnvio }
+Paso "4 pedidos con su dia de entrega: uno de ayer, dos de hoy que piden mas tarrinas de las que hay y otro para la semana que viene"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

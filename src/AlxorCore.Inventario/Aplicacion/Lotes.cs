@@ -57,6 +57,9 @@ public interface IRepositorioLotes
     /// <summary>Caducidad, entrada y bloqueo de cada lote de un artículo ese día, por código de lote.</summary>
     Task<IReadOnlyDictionary<string, FechasLote>> FechasAsync(Guid empresaId, Guid productoId, DateOnly hoy, CancellationToken ct = default);
 
+    /// <summary>Lo mismo de varios artículos a la vez.</summary>
+    Task<IReadOnlyDictionary<(Guid ProductoId, string Lote), FechasLote>> FechasDeVariosAsync(Guid empresaId, IReadOnlyCollection<Guid> productoIds, DateOnly hoy, CancellationToken ct = default);
+
     /// <summary>La ficha de un lote por su identificador, para corregirla.</summary>
     Task<Lote?> ObtenerPorIdAsync(Guid empresaId, Guid id, CancellationToken ct = default);
 

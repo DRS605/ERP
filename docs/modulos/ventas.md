@@ -102,6 +102,32 @@ la cantidad que se diga de cada línea.
 - Una factura solo puede reunir entregas de un mismo mes natural (art. 13 del RD 1619/2012). Aquí la pantalla lo
   **avisa**; al facturar en bloque se reparten solas en una factura por mes.
 
+### Entregar pedidos en bloque (V1b3)
+
+**Ventas › Entregar pedidos en bloque** (`/entregas-bloque`, y el botón «Entregar en bloque» de Pedidos) hace de una vez los
+albaranes de los pedidos pendientes. Primero reparte lo que hay en el almacén y enseña los albaranes que saldrían; después hace los
+que se dejen marcados.
+
+- **Fecha de entrega.** El pedido guarda para qué día lo quiere el cliente (`FechaEntrega`): al hacerlo, desde un presupuesto o después
+  (`PUT /pedidos-venta/{id}/fecha-entrega`), mientras le quede algo por entregar. No puede ser anterior al pedido. Se imprime en el pedido,
+  y la lista la pone en rojo si ya ha pasado.
+- **Qué pedidos.** Los confirmados con algo por entregar cuyo día ya toca; sin día acordado, vale el del pedido. Se puede filtrar por cliente, tipo,
+  zona, comercial, transportista y almacén. Los que son para después se cuentan, pero no gastan mercancía.
+- **Cómo se reparte** (`RepartoDeStock`). Por orden de día de entrega y, a igualdad, de pedido. Cada uno cuenta con lo que tiene reservado y
+  con lo que queda libre; lo que otro cliente tiene apartado no se toca. Hay tres maneras: lo que haya de cada pedido, solo los pedidos
+  que se puedan servir completos, o todo aunque el almacén quede en negativo. Las líneas sin existencias (portes, servicios) acompañan
+  a la mercancía: no salen solas si no hay nada que entregar.
+- **A mano.** En cada pedido se ve lo pendiente y lo que hay, y se puede bajar la cantidad o dejarlo fuera: lo que se libera pasa a los siguientes.
+- **Un albarán por pedido, o uno por cliente** si van a la misma dirección, del mismo almacén, con el mismo transportista, comercial y condiciones de entrega.
+- **Fuera** quedan, con su motivo, los que no tienen nada en el almacén, los clientes bloqueados y los que se quitan a mano.
+- **Al hacerlos**, cada albarán va por su cuenta. Si mientras tanto alguien se ha llevado la mercancía, ese no se hace y dice cuánto hay
+  (409 `albaranventa.no_hay_bastante`), salvo que se haya elegido entregar todo.
+- Con los hechos, **Imprimir juntos** da un solo PDF (`POST /albaranes-venta/impresion`, hasta 300) y **Enviar por correo** manda cada uno a
+  su cliente. Lo mismo se puede hacer en la lista de albaranes.
+- Máximos: 300 albaranes por propuesta (si hay más, se dice cuántos) y 25 por petición. La pantalla los pide de cinco en cinco y se puede parar.
+- Con 590 pedidos pendientes de 200 clientes, la propuesta tarda unos 0,3 segundos.
+- API: `POST /albaranes-venta/entregas/propuesta` (no guarda nada) y `POST /albaranes-venta/entregas`. Migración `FechaEntregaPedido`.
+
 ### Facturar en bloque (V1b1)
 
 **Ventas › Facturar en bloque** (`/facturacion-bloque`) factura de una vez los albaranes pendientes. Primero enseña las
@@ -259,10 +285,12 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
     con su mercancía y su reserva, asiento rehecho, lista e impresos, carta de porte, relleno de los antiguos y dos facturas a la vez.
   - `FacturacionEnBloqueEndpointsTests`: reparto según cada ficha y el total que se enseñó, por pedido con los portes una vez, una que
     falla no frena a las demás, filtros y albaranes fuera, avisos y riesgo, impresión conjunta y permisos.
-- **Unitarios** (`FacturacionPedidoVentaTests`, `AlbaranVentaTests`, `PeriodosFacturaTests`): las mismas reglas sobre el dominio.
-- **React** (`facturacion-bloque.test.tsx`; `albaranes-venta.test.tsx`): lista, filtros, factura de varios y de una parte, ficha, motivos, impresión y envío.
+  - `EntregasEnBloqueEndpointsTests`: reparto por día de entrega y por lo que hay, tres maneras de entregar, cantidades a mano, juntar pedidos,
+    reservas de otros, clientes bloqueados, lo que cambia entre la propuesta y el albarán, impresión conjunta y permisos.
+- **Unitarios** (`FacturacionPedidoVentaTests`, `AlbaranVentaTests`, `PeriodosFacturaTests`, `RepartoDeStockTests`): las mismas reglas sobre el dominio.
+- **React** (`entregas-bloque.test.tsx`; `facturacion-bloque.test.tsx`; `albaranes-venta.test.tsx`): lista, filtros, factura de varios y de una parte, ficha, motivos, impresión y envío.
 
 ## Futuro (documentado)
 
-- V1b3: entregar pedidos en bloque. V1b4: una carta de porte para varios albaranes.
+- V1b4: una carta de porte para varios albaranes.
 - Totales de presupuesto y pedido con el recargo de equivalencia del cliente (el albarán y la factura ya lo llevan).

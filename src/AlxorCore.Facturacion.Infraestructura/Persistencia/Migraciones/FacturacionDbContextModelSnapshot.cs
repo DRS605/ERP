@@ -1159,6 +1159,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("date")
                         .HasColumnName("fecha");
 
+                    b.Property<DateOnly?>("FechaEntrega")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_entrega");
+
                     b.Property<string>("Incoterm")
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)")

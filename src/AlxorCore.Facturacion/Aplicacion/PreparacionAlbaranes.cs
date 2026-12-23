@@ -64,12 +64,13 @@ public sealed class PreparacionAlbaranes
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly IStockVentas _stock;
     private readonly IReservasStock _reservas;
+    private readonly IStockParaEntregar _paraEntregar;
     private readonly CalculoPendienteFacturar _pendiente;
     private readonly ControlRiesgoVenta _riesgo;
 
     public PreparacionAlbaranes(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IConsultaProductos productos, LineasDeVenta lineasDeVenta, IIvaPorClase ivaPorClase,
         IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas, PropuestaTransportista propuestaTransportista, ControlBloqueosTercero bloqueos, IStockVentas stock, IReservasStock reservas,
-        CalculoPendienteFacturar pendiente, ControlRiesgoVenta riesgo)
+        IStockParaEntregar paraEntregar, CalculoPendienteFacturar pendiente, ControlRiesgoVenta riesgo)
     {
         _pedidos = pedidos;
         _presupuestos = presupuestos;
@@ -82,6 +83,7 @@ public sealed class PreparacionAlbaranes
         _bloqueos = bloqueos;
         _stock = stock;
         _reservas = reservas;
+        _paraEntregar = paraEntregar;
         _pendiente = pendiente;
         _riesgo = riesgo;
     }
@@ -421,7 +423,7 @@ public sealed class PreparacionAlbaranes
 
     /// <summary>
     /// De qué almacén sale lo que no dice de cuál: del que lo tiene reservado para sus pedidos o, si no hay nada reservado, del que pueda servirlo todo.
-    /// Null si hay que juntarlo de varios.
+    /// Null si hay que juntarlo de varios, también cuando en el reservado no hay bastante y en otro sí.
     /// </summary>
     internal async Task<Guid?> AlmacenPropuestoAsync(Guid empresaId, LineasPreparadas preparadas, CancellationToken ct)
     {
@@ -434,10 +436,39 @@ public sealed class PreparacionAlbaranes
         return reservado.Count switch
         {
             0 => await _stock.AlmacenQueSirveAsync(empresaId, Mercancia(preparadas.Lineas.Select(l => l.Datos)), ct).ConfigureAwait(false),
-            1 => reservado.First(),
+            1 => await FaltaYLoHayEnOtroAsync(empresaId, preparadas, reservado.First(), ct).ConfigureAwait(false) ? null : reservado.First(),
             _ => null,
         };
     }
+
+    private async Task<bool> FaltaYLoHayEnOtroAsync(Guid empresaId, LineasPreparadas preparadas, Guid almacenId, CancellationToken ct)
+    {
+        var (lleva, pedidos) = (PorArticulo(preparadas), preparadas.PedidosQueQuedan.Select(p => p.Id).ToList());
+        var stock = await _paraEntregar.ObtenerAsync(empresaId, lleva.Keys, DecidirPedidoVenta.OrigenReserva, ct).ConfigureAwait(false);
+        return lleva.Any(l => stock.HayPara(pedidos, l.Key, almacenId) is { } aqui && aqui < l.Value && stock.HayPara(pedidos, l.Key, null) > aqui);
+    }
+
+    /// <summary>El primer artículo del que no hay bastante para lo que se entrega. Null si hay de todo.</summary>
+    /// <param name="almacenId">Del que sale. Null = de todos.</param>
+    internal async Task<Error?> NoHayBastanteAsync(Guid empresaId, LineasPreparadas preparadas, Guid? almacenId, CancellationToken ct)
+    {
+        var (lleva, pedidos) = (PorArticulo(preparadas), preparadas.PedidosQueQuedan.Select(p => p.Id).ToList());
+        var stock = await _paraEntregar.ObtenerAsync(empresaId, lleva.Keys, DecidirPedidoVenta.OrigenReserva, ct).ConfigureAwait(false);
+        foreach (var (articulo, cantidad) in lleva)
+        {
+            if (stock.HayPara(pedidos, articulo, almacenId) is { } hay && hay < cantidad)
+            {
+                var linea = preparadas.Lineas.Select(l => l.Datos).First(l => MercanciaDeLinea.De(l.ProductoId, l.Instantanea?.Kit, l.Cantidad).Any(m => m.ProductoId == articulo));
+                var nombre = linea.Instantanea?.Kit?.Componentes.FirstOrDefault(c => c.ProductoId == articulo)?.Descripcion ?? linea.Descripcion;
+                return Error.Conflicto("albaranventa.no_hay_bastante", $"De «{nombre}» hay {hay.EnEspanol()} para esta entrega y lleva {cantidad.EnEspanol()}.");
+            }
+        }
+
+        return null;
+    }
+
+    private static Dictionary<Guid, decimal> PorArticulo(LineasPreparadas preparadas) =>
+        Mercancia(preparadas.Lineas.Select(l => l.Datos)).GroupBy(l => l.ProductoId).ToDictionary(g => g.Key, g => g.Sum(l => l.Cantidad));
 
     /// <summary>Comprueba el límite de riesgo del cliente con lo que el albarán le añade: lo que no sale de un pedido, que ya contaba.</summary>
     /// <param name="antes">Lo que ya sumaba, si se está cambiando.</param>

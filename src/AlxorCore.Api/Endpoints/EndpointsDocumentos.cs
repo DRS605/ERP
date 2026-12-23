@@ -12,6 +12,10 @@ public sealed record EnviarFacturaPeticion(string? Email = null);
 /// <summary>Las facturas que se imprimen juntas.</summary>
 public sealed record ImprimirFacturasPeticion(IReadOnlyList<Guid>? Ids);
 
+/// <summary>Los albaranes que se imprimen juntos.</summary>
+/// <param name="Valorado">Con precios y totales. Null = como diga la ficha de cada cliente.</param>
+public sealed record ImprimirAlbaranesPeticion(IReadOnlyList<Guid>? Ids, bool? Valorado = null);
+
 /// <summary>Petición para enviar un presupuesto por correo. Sin email, va a los recomendados del cliente para presupuestos.</summary>
 public sealed record EnviarPresupuestoPeticion(string? Email = null);
 
@@ -64,6 +68,19 @@ public static class EndpointsDocumentos
 
         rutas.MapGet("/albaranes-venta/{id:guid}/pdf", PdfAlbaranVentaAsync)
             .WithTags("Documentos").WithSummary("Descarga el PDF de un albarán de venta.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        rutas.MapPost("/albaranes-venta/impresion", async (ImprimirAlbaranesPeticion peticion, IContextoEmpresa contexto, GenerarPdfAlbaranVenta caso, CancellationToken ct) =>
+            {
+                if (contexto.EmpresaId is not { } empresaId)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                var pdf = await caso.VariosAsync(empresaId, peticion.Ids, peticion.Valorado, ct).ConfigureAwait(false);
+                return pdf.EsCorrecto ? Results.File(pdf.Valor.Contenido, "application/pdf", pdf.Valor.NombreArchivo) : ResultadosHttp.AProblema(pdf.Error);
+            })
+            .WithTags("Documentos").WithSummary("Un solo PDF con varios albaranes de venta, en el orden en que se piden.")
             .RequierePermiso(Permisos.FacturaLeer);
 
         rutas.MapPost("/albaranes-venta/{id:guid}/enviar", EnviarAlbaranVentaAsync)

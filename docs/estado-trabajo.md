@@ -1821,7 +1821,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   del mes siguiente, y las rectificativas cuando se hacen. El 303 explica qué facturas entran o salen del trimestre por su entrega, y al facturar algo de un
   trimestre ya declarado se avisa. VeriFactu y Facturae llevan la fecha de operación, y el SII ya no envía facturas anuladas. Las facturas anteriores toman su
   fecha al actualizar: los periodos pasados pueden dar otra cifra. Migración `FechaDeDevengo`. Ver `docs/modulos/informes.md`.
-- Siguiente: **V1b3** entregar pedidos en bloque, **V1b4** una carta de porte para varios albaranes, y **V1c** cargos y abonos que
+- **V1b3 Entregar pedidos en bloque** ✅ — página **Entregar pedidos en bloque**: reparte lo que hay en el almacén entre los pedidos pendientes, por su **día de
+  entrega** (dato nuevo del pedido), y enseña los albaranes que saldrían con lo que falta de cada uno. Se entrega lo que haya, solo los completos o todo; un albarán
+  por pedido o uno por cliente y dirección. Al bajar una cantidad o dejar fuera un pedido, lo que se libera pasa a los siguientes. Una entrega que falla no frena a las
+  demás. Los albaranes se **imprimen en un solo PDF** y se **envían por correo**, también desde su lista. Migración `FechaEntregaPedido`. Ver `docs/modulos/ventas.md`.
+- Siguiente: **V1b4** una carta de porte para varios albaranes, y **V1c** cargos y abonos que
   afectan al precio de la mercancía. Después, los documentos a página completa (V2) y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

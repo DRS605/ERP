@@ -54,6 +54,9 @@ public sealed record ArticuloInventario(Guid Id, string? Referencia, string Nomb
     /// <summary>Cómo se llevan sus lotes.</summary>
     public LotesArticulo Lotes { get; init; } = new();
 
+    /// <summary>Uno que ya no existe: sin datos ni reglas, para que su stock se pueda seguir moviendo.</summary>
+    public static ArticuloInventario Desconocido(Guid id) => new(id, null, "Artículo", null);
+
     /// <summary>Lo que pesa una unidad, en kilos. Null si no se sabe.</summary>
     public decimal? Kilos { get; init; }
 
@@ -69,7 +72,7 @@ public interface IConsultaArticulosInventario
 
     /// <summary>Un artículo. Si ya no existe, uno sin datos ni reglas: su stock se sigue pudiendo mover.</summary>
     async Task<ArticuloInventario> ObtenerAsync(Guid id, CancellationToken ct = default) =>
-        (await PorIdsAsync([id], ct).ConfigureAwait(false)).GetValueOrDefault(id) ?? new ArticuloInventario(id, null, "Artículo", null);
+        (await PorIdsAsync([id], ct).ConfigureAwait(false)).GetValueOrDefault(id) ?? ArticuloInventario.Desconocido(id);
 
     /// <summary>Los artículos en cuyo nombre, código o alias está ese texto, también los de baja.</summary>
     Task<IReadOnlyList<Guid>> QueCoincidenAsync(string texto, CancellationToken ct = default);

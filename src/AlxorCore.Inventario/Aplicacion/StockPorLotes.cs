@@ -63,26 +63,44 @@ public sealed class StockPorLotes
         _reloj = reloj;
     }
 
-    public async Task<StockArticulo> ObtenerAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
+    public async Task<StockArticulo> ObtenerAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) =>
+        (await ObtenerVariosAsync(empresaId, [productoId], ct).ConfigureAwait(false))[productoId];
+
+    /// <summary>El de varios artículos, con las mismas consultas que el de uno.</summary>
+    public async Task<IReadOnlyDictionary<Guid, StockArticulo>> ObtenerVariosAsync(Guid empresaId, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
     {
-        var existencias = await _existencias.ListarPorProductoAsync(empresaId, productoId, ct).ConfigureAwait(false);
-        var fechas = existencias.Any(e => e.Lote is not null)
-            ? await _lotes.FechasAsync(empresaId, productoId, _reloj.Hoy, ct).ConfigureAwait(false)
-            : SinFechas;
-        var articulo = await _articulos.ObtenerAsync(productoId, ct).ConfigureAwait(false);
-        var lugar = await _lugares.DeAsync(existencias.Select(e => (e.AlmacenId, e.UbicacionId)), ct).ConfigureAwait(false);
-        var huecos = existencias.Select(e => HuecoStock.En(lugar(e.AlmacenId, e.UbicacionId), e.AlmacenId, e.UbicacionId, e.Lote,
-            e.Lote is { } l ? fechas.GetValueOrDefault(l) : null, e.Cantidad)).ToList();
-        var almacenes = new Dictionary<Guid, string>();
-        foreach (var e in existencias)
+        ArgumentNullException.ThrowIfNull(productoIds);
+        var ids = productoIds.Distinct().ToList();
+        if (ids.Count == 0)
         {
-            almacenes[e.AlmacenId] = e.AlmacenNombre;
+            return new Dictionary<Guid, StockArticulo>();
         }
 
-        var paraServir = CriterioSalida.De(articulo.Lotes, QueLotes.ParaServir, _reloj.Hoy);
-        var reservas = await _reservas.VivasAsync(empresaId, productoId, ct).ConfigureAwait(false);
-        var (conApartado, falta) = ReglaReparto.Apartar(huecos, reservas, paraServir);
-        return new StockArticulo(articulo, conApartado, almacenes, paraServir) { Reservas = reservas, SinCubrir = falta };
+        var existencias = await _existencias.ListarPorProductosAsync(empresaId, ids, ct).ConfigureAwait(false);
+        var conLote = existencias.Where(e => e.Lote is not null).Select(e => e.ProductoId).Distinct().ToList();
+        var fechas = conLote.Count > 0
+            ? await _lotes.FechasDeVariosAsync(empresaId, conLote, _reloj.Hoy, ct).ConfigureAwait(false)
+            : new Dictionary<(Guid, string), FechasLote>();
+        var articulos = await _articulos.PorIdsAsync(ids, ct).ConfigureAwait(false);
+        var lugar = await _lugares.DeAsync(existencias.Select(e => (e.AlmacenId, e.UbicacionId)), ct).ConfigureAwait(false);
+        var reservas = (await _reservas.VivasDeVariosAsync(empresaId, ids, ct).ConfigureAwait(false)).ToLookup(r => r.ProductoId);
+        var porArticulo = existencias.ToLookup(e => e.ProductoId);
+        return ids.ToDictionary(id => id, id =>
+        {
+            var articulo = articulos.GetValueOrDefault(id) ?? ArticuloInventario.Desconocido(id);
+            var huecos = porArticulo[id].Select(e => HuecoStock.En(lugar(e.AlmacenId, e.UbicacionId), e.AlmacenId, e.UbicacionId, e.Lote,
+                e.Lote is { } l ? fechas.GetValueOrDefault((id, l)) : null, e.Cantidad)).ToList();
+            var almacenes = new Dictionary<Guid, string>();
+            foreach (var e in porArticulo[id])
+            {
+                almacenes[e.AlmacenId] = e.AlmacenNombre;
+            }
+
+            var paraServir = CriterioSalida.De(articulo.Lotes, QueLotes.ParaServir, _reloj.Hoy);
+            var suyas = reservas[id].ToList();
+            var (conApartado, falta) = ReglaReparto.Apartar(huecos, suyas, paraServir);
+            return new StockArticulo(articulo, conApartado, almacenes, paraServir) { Reservas = suyas, SinCubrir = falta };
+        });
     }
 
     /// <summary>

@@ -160,6 +160,21 @@ public sealed class ControlBloqueosTercero
         return vetados;
     }
 
+    /// <summary>
+    /// Lo que afecta a varios terceros en una operación, para enseñarlo antes de hacerla: por sujeto, el mensaje del bloqueo que la impide y los de sus
+    /// avisos. No anota nada. Solo salen los que tienen algo.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, (string? Veto, IReadOnlyList<string> Avisos)>> RevisarAsync(IEnumerable<TerceroControlado> terceros, ProcesoBloqueado operacion, DateOnly? fecha,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(terceros);
+        var porSujeto = terceros.Where(t => t.SujetoId is not null).GroupBy(t => t.SujetoId!.Value).ToDictionary(g => g.Key, g => g.First());
+        return porSujeto.Count == 0 ? new Dictionary<Guid, (string?, IReadOnlyList<string>)>()
+            : (await _bloqueos.VigentesAsync(porSujeto.Keys.ToList(), fecha ?? Hoy, ct).ConfigureAwait(false)).Where(b => ProcesosBloqueo.Cubre(b.Proceso, operacion)).GroupBy(b => b.SujetoId)
+                .ToDictionary(g => g.Key, g => (g.Where(b => b.Nivel == NivelBloqueo.Bloqueo).Select(b => Mensaje(porSujeto[g.Key], b)).FirstOrDefault(),
+                    (IReadOnlyList<string>)g.Where(b => b.Nivel == NivelBloqueo.Aviso).Select(b => TextoAviso(porSujeto[g.Key], b)).ToList()));
+    }
+
     /// <summary>Mensaje de un bloqueo: «El cliente X está bloqueado para ventas: impago reiterado.»</summary>
     public static string Mensaje(TerceroControlado tercero, BloqueoTerceroDto bloqueo)
     {

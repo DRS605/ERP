@@ -149,6 +149,9 @@ public interface IRepositorioReservas
     /// <summary>Las que hoy apartan mercancía de un artículo: activas y sin vencer.</summary>
     Task<IReadOnlyList<ReservaStock>> VivasAsync(Guid empresaId, Guid productoId, CancellationToken ct = default);
 
+    /// <summary>Las de varios artículos a la vez, las más antiguas primero.</summary>
+    Task<IReadOnlyList<ReservaStock>> VivasDeVariosAsync(Guid empresaId, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
+
     /// <summary>Reservas activas de un documento de origen, también las vencidas (rastreadas, para poder resolverlas).</summary>
     Task<IReadOnlyList<ReservaStock>> ListarActivasPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
 

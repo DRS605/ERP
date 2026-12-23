@@ -13,11 +13,12 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// Un albarán nuevo. Lo que se deja a null lo ponen sus pedidos —el primero que lo diga— o, si no sale de ninguno, la ficha del cliente. Para dejarlo a
 /// propósito sin comercial, transportista o centro de coste se envía un identificador vacío; sin Incoterm, dirección u observaciones, un texto vacío.
 /// </summary>
-/// <param name="AlmacenId">De dónde sale la mercancía. Null = de donde esté reservada o la haya.</param>
+/// <param name="AlmacenId">De dónde sale la mercancía. Null = del de sus pedidos o de donde esté reservada o la haya. Un identificador vacío = se junta de varios.</param>
+/// <param name="SoloSiHay">No se hace si ahora no hay bastante de algo: el almacén no puede quedar en negativo.</param>
 public sealed record CrearAlbaranVentaComando(Guid ClienteId, IReadOnlyList<LineaAlbaranComando> Lineas, DateOnly? Fecha = null, string? Referencia = null, Guid? ComercialId = null,
     Guid? AlmacenId = null, string? DireccionEnvio = null, string? Incoterm = null, Guid? TransportistaId = null, PortesFactura? Portes = null,
     string? Matricula = null, string? Conductor = null, DateOnly? FechaSalida = null, DateOnly? FechaLlegada = null,
-    Guid? CentroCosteId = null, string? Observaciones = null, string? NotasInternas = null, int? Bultos = null, decimal? PesoKg = null);
+    Guid? CentroCosteId = null, string? Observaciones = null, string? NotasInternas = null, int? Bultos = null, decimal? PesoKg = null, bool SoloSiHay = false);
 
 public sealed record EntregaLineaComando(Guid LineaPedidoId, decimal Cantidad);
 
@@ -127,6 +128,11 @@ public sealed class CrearAlbaranVenta
             return No(lote);
         }
 
+        if (d.SoloSiHay && await _preparacion.NoHayBastanteAsync(empresaId, preparadas.Valor, c.Almacen?.Id, ct).ConfigureAwait(false) is { } noHay)
+        {
+            return No(noHay);
+        }
+
         var entrega = PreparacionAlbaranes.Entregar([], preparadas.Valor);
         if (entrega.EsFallo)
         {
@@ -205,7 +211,11 @@ public sealed class CrearAlbaranVenta
         }
 
         (Guid, string)? almacen = null;
-        if ((d.AlmacenId ?? pedidos.Select(p => p.AlmacenId).FirstOrDefault(x => x is not null)) is { } elegido)
+        if (d.AlmacenId == Guid.Empty)
+        {
+            almacen = null;
+        }
+        else if ((d.AlmacenId ?? pedidos.Select(p => p.AlmacenId).FirstOrDefault(x => x is not null)) is { } elegido)
         {
             var nombre = await _almacenes.ParaServirAsync(elegido, ct).ConfigureAwait(false);
             if (nombre.EsFallo)
@@ -247,8 +257,9 @@ public sealed record LineaRecuperable(Guid Id, Guid? ProductoId, string Descripc
 /// <summary>Un pedido con algo por servir o un presupuesto abierto, con lo que su cabecera propone para el albarán.</summary>
 /// <param name="Tipo">«Pedido» o «Presupuesto».</param>
 /// <param name="Validez">Hasta cuándo vale el presupuesto. Null en un pedido.</param>
+/// <param name="FechaEntrega">Cuándo quiere el cliente el pedido, si se ha acordado.</param>
 public sealed record DocumentoRecuperable(Guid Id, string Tipo, string NumeroCompleto, DateOnly Fecha, DateOnly? Validez, decimal Total, Guid? ComercialId, Guid? AlmacenId, string? DireccionEnvio,
-    string? Incoterm, Guid? TransportistaId, PortesFactura Portes, Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaRecuperable> Lineas);
+    string? Incoterm, Guid? TransportistaId, PortesFactura Portes, Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaRecuperable> Lineas, DateOnly? FechaEntrega = null);
 
 /// <summary>Con qué se empieza un albarán de un cliente.</summary>
 /// <param name="Propuesta">La cabecera que se le pone si no sale de ningún pedido.</param>
@@ -293,7 +304,7 @@ public sealed class EmpezarAlbaran
             // Si no dice de qué almacén, del que lo tiene reservado.
             var almacen = p.AlmacenId ?? (await _reservas.AlmacenesReservadosAsync(empresaId, DecidirPedidoVenta.OrigenReserva, p.Id, ct).ConfigureAwait(false) is [var unico] ? unico : null);
             documentos.Add(new DocumentoRecuperable(p.Id, "Pedido", p.NumeroCompleto, p.Fecha, null, p.Total, p.ComercialId, almacen, p.DireccionEnvio, p.Incoterm, p.TransportistaId, p.Portes,
-                p.CentroCosteId, p.Observaciones, lineas));
+                p.CentroCosteId, p.Observaciones, lineas, p.FechaEntrega));
         }
 
         documentos.AddRange((await _presupuestos.ListarPorEntregarAsync(empresaId, clienteId, ct).ConfigureAwait(false)).Select(p => new DocumentoRecuperable(p.Id, "Presupuesto", p.NumeroCompleto, p.Fecha,

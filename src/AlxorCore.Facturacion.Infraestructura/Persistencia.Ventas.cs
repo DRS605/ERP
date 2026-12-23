@@ -17,6 +17,8 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
         builder.Property(p => p.ClienteId).HasColumnName("cliente_id").IsRequired();
         builder.Property(p => p.ClienteNombre).HasColumnName("cliente_nombre").HasMaxLength(PedidoVenta.LongitudMaximaTexto).IsRequired();
         builder.Property(p => p.Fecha).HasColumnName("fecha").IsRequired();
+        builder.Property(p => p.FechaEntrega).HasColumnName("fecha_entrega");
+        builder.Ignore(p => p.ParaCuando);
         builder.Property(p => p.Ejercicio).HasColumnName("ejercicio").IsRequired();
         builder.Property(p => p.Numero).HasColumnName("numero").IsRequired();
         builder.Property(p => p.Serie).HasColumnName("serie").HasMaxLength(10);

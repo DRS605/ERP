@@ -8,7 +8,7 @@ import { useToast } from "../lib/toast";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { eur, fecha, cantidad, eurPrecio, trimestre } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
-import { FacturasJuntas } from "../components/FacturasJuntas";
+import { DocumentosJuntos } from "../components/DocumentosJuntos";
 import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
 import { Modal } from "../components/Modal";
 import type { Actividad, Cliente, FacturaResumen } from "../lib/tipos";
@@ -336,7 +336,7 @@ export function Facturas() {
       {juntas.length > 0 && (
         <div className="barra-elegidos" role="toolbar" aria-label="Con las facturas elegidas">
           <strong>{juntas.length === 1 ? "1 elegida" : `${juntas.length} elegidas`} · {eur(juntas.reduce((t, f) => t + f.total, 0))}</strong>
-          <FacturasJuntas facturas={juntas} />
+          <DocumentosJuntos clase="factura" documentos={juntas} />
           <button type="button" className="btn small terciario" onClick={() => setElegidas(new Set())}>Quitar la selección</button>
         </div>
       )}

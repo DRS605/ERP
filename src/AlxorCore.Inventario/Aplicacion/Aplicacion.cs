@@ -29,6 +29,9 @@ public interface IRepositorioExistencias
     /// </summary>
     Task<IReadOnlyList<Existencia>> CargarPorProductoAsync(Guid empresaId, Guid productoId, Guid? almacenId, CancellationToken ct = default);
     Task<IReadOnlyList<ExistenciaDto>> ListarPorProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default);
+
+    /// <summary>Las de varios artículos a la vez.</summary>
+    Task<IReadOnlyList<ExistenciaDto>> ListarPorProductosAsync(Guid empresaId, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
     Task<IReadOnlyList<ExistenciaDto>> ListarPorAlmacenAsync(Guid empresaId, Guid almacenId, CancellationToken ct = default);
     Task<IReadOnlyList<ExistenciaDto>> ListarPorLoteAsync(Guid empresaId, Guid productoId, string lote, CancellationToken ct = default);
 

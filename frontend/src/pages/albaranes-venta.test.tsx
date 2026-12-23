@@ -68,9 +68,16 @@ describe("Albaranes de venta", () => {
     const total = screen.getByText("Totales").closest("tr")!;
     expect(total).toHaveTextContent("250,00");
     expect(total).toHaveTextContent("180,00");
-    // Lo facturado y lo anulado no se elige.
-    expect(screen.queryByLabelText("Elegir ALB2026/000005")).toBeNull();
-    expect(screen.queryByLabelText("Elegir ALB2026/000006")).toBeNull();
+    // Lo facturado y lo anulado se elige para imprimirlo o enviarlo, no para facturarlo.
+    fireEvent.click(screen.getByLabelText("Elegir ALB2026/000005"));
+    fireEvent.click(screen.getByLabelText("Elegir ALB2026/000006"));
+    const barra = screen.getByRole("toolbar");
+    expect(within(barra).queryByRole("button", { name: /Facturar/ })).toBeNull();
+    fireEvent.click(screen.getByLabelText("Elegir ALB2026/000001"));
+    expect(within(barra).getByRole("button", { name: "Facturar 1 de los 3" })).toBeEnabled();
+    archivo.mockResolvedValue(new Blob());
+    fireEvent.click(within(barra).getByRole("button", { name: "Imprimir juntos" }));
+    await waitFor(() => expect(archivo).toHaveBeenCalledWith("/albaranes-venta/impresion", { ids: expect.arrayContaining([expect.any(String)]) }));
     fireEvent.click(within(fila).getByText("PV2026/000007"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/pedidos-venta/p1"));
   });
@@ -263,7 +270,8 @@ describe("Albaranes de venta", () => {
     permisos.sin = "factura.emitir";
     montar("/albaranes");
     await screen.findByText("ALB2026/000001");
-    expect(screen.queryByLabelText("Elegir ALB2026/000001")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Elegir ALB2026/000001"));
+    expect(within(screen.getByRole("toolbar")).getAllByRole("button").map((b) => b.textContent)).toEqual(["Imprimir", "Enviar por correo", "Quitar la selección"]);
     fireEvent.click(screen.getByText("ALB2026/000001"));
     expect(await screen.findByText("PV2026/000007")).toBeInTheDocument();
     for (const nombre of ["Facturar", "Anular", "Cerrar sin factura", "Guardar"]) expect(screen.queryByRole("button", { name: nombre })).toBeNull();

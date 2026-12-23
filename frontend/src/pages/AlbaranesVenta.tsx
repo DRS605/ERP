@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { DataTable, useTabla, type Columna } from "../components/DataTable";
+import { DocumentosJuntos } from "../components/DocumentosJuntos";
 import { DocumentosEnlazados } from "../components/Enlace";
 import { FacturarAlbaranes } from "../components/FacturarAlbaranes";
 import { FichaEnPagina } from "../components/Ficha";
@@ -64,17 +65,17 @@ export function AlbaranesVenta() {
   const poner = (cambio: Partial<FiltrosAlbaranes>) => { setFiltros((f) => ({ ...f, ...cambio })); setElegidos(new Set()); };
   const descargar = (formato: "pdf" | "csv") => descargarListado(`/albaranes-venta/lista.${formato}${consulta}`, `albaranes-venta.${formato}`).catch((e: Error) => toast(e.message, "err"));
   const marcados = albaranes.filter((a) => elegidos.has(a.id));
-  const impedimento = marcados.length > 0 ? impedimentoFacturar(marcados) : null;
+  const porFacturar = marcados.filter((a) => facturable(a.estado) || a.estado === "PendienteValorar");
+  const impedimento = porFacturar.length > 0 ? impedimentoFacturar(porFacturar) : null;
 
   const conAlmacen = almacenes.length > 1 && albaranes.some((a) => a.almacenNombre);
   const columnas = useMemo<Columna<ResumenAlbaran>[]>(() => {
-    const seElige = (a: ResumenAlbaran) => facturable(a.estado) || a.estado === "PendienteValorar";
     const marcar = (claves: string[], marcado: boolean) => setElegidos((antes) => marcarFilas(antes, claves, marcado));
     return [
-      ...(puede ? [{
-        clave: "marca", titulo: "", cabecera: (v: ResumenAlbaran[]) => <MarcaFilas claves={v.filter((a) => facturable(a.estado)).map((a) => a.id)} elegidos={elegidos} onMarcar={marcar} etiqueta="Elegir todos los que se pueden facturar" />,
-        render: (a: ResumenAlbaran) => seElige(a) && <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[a.id]} elegidos={elegidos} onMarcar={marcar} etiqueta={`Elegir ${a.numeroCompleto}`} /></span>,
-      }] : []),
+      {
+        clave: "marca", titulo: "", cabecera: (v: ResumenAlbaran[]) => <MarcaFilas claves={v.map((a) => a.id)} elegidos={elegidos} onMarcar={marcar} etiqueta="Elegir todos" />,
+        render: (a: ResumenAlbaran) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[a.id]} elegidos={elegidos} onMarcar={marcar} etiqueta={`Elegir ${a.numeroCompleto}`} /></span>,
+      },
       { clave: "fecha", titulo: "Fecha", valor: (a) => a.fecha, render: (a) => fecha(a.fecha) },
       { clave: "numero", titulo: "Número", valor: (a) => a.numeroCompleto, render: (a) => <><strong className="mono entero">{a.numeroCompleto}</strong>{a.referencia && <span className="dato-menor">{a.referencia}</span>}</> },
       { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (a) => a.clienteNombre, render: (a) => <>{a.clienteNombre}{a.direccionEnvio && <span className="dato-menor dos-lineas" title={a.direccionEnvio}>{a.direccionEnvio}</span>}</> },
@@ -88,7 +89,7 @@ export function AlbaranesVenta() {
       { clave: "base", titulo: "Base", numerica: true, valor: (a) => (a.estado === "Anulado" ? 0 : a.base), suma: (t) => eur(t), render: (a) => (a.estado === "Anulado" ? <s className="muted">{eur(a.base)}</s> : <>{eur(a.base)}{a.sinPrecio > 0 && <span className="dato-menor mal">{a.sinPrecio === 1 ? "1 línea sin precio" : `${a.sinPrecio} líneas sin precio`}</span>}</>) },
       { clave: "pendiente", titulo: "Sin facturar", numerica: true, valor: (a) => a.basePendiente, suma: (t) => eur(t), render: (a) => (a.basePendiente !== 0 ? <strong>{eur(a.basePendiente)}</strong> : "") },
     ];
-  }, [conAlmacen, elegidos, puede]);
+  }, [conAlmacen, elegidos]);
   const tabla = useTabla(columnas, albaranes);
 
   return (
@@ -135,9 +136,10 @@ export function AlbaranesVenta() {
           {marcados.length > 0 && (
             <div className="barra-elegidos" role="toolbar" aria-label="Con los albaranes elegidos">
               <strong>{marcados.length === 1 ? "1 elegido" : `${marcados.length} elegidos`} · {eur(marcados.reduce((t, a) => t + a.basePendiente, 0))}</strong>
-              <button type="button" className="btn small" disabled={!!impedimento} onClick={() => setFacturando(marcados)}>Facturar</button>
+              {puede && porFacturar.length > 0 && <button type="button" className="btn small" disabled={!!impedimento} onClick={() => setFacturando(porFacturar)}>{porFacturar.length === marcados.length ? "Facturar" : `Facturar ${porFacturar.length} de los ${marcados.length}`}</button>}
+              <DocumentosJuntos clase="albaran" documentos={marcados} />
               <button type="button" className="btn small terciario" onClick={() => setElegidos(new Set())}>Quitar la selección</button>
-              {impedimento && <span className="mal">{impedimento}</span>}
+              {puede && porFacturar.length > 0 && impedimento && <span className="mal">{impedimento}</span>}
             </div>
           )}
           {lista && (
