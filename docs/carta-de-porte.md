@@ -9,10 +9,12 @@ código QR que cualquier agente descarga en carretera. La carta lo emite (ver [D
 Aquí es un documento por empresa con su PDF. El transportista, el vehículo, el semirremolque y el conductor
 se eligen de la ficha del transportista (T7c2a) y la carta guarda una copia de sus datos.
 
-La carta puede salir de un **albarán** (A7c3b): trae el cliente, el destino, los portes, el transportista con su
-vehículo y su conductor, las fechas y la mercancía con sus lotes, y calcula de las fichas de los artículos los
-bultos, el peso, el volumen y lo que pide el ADR. Con mercancías peligrosas, la carta es también el documento
-de transporte del ADR (5.4.1).
+La carta puede salir de uno o varios **albaranes**, o de una **factura** que entrega la mercancía sin albarán: trae el
+cliente, el destino, los portes, el transportista con su vehículo y su conductor, las fechas y la mercancía con sus lotes, y
+calcula de las fichas de los artículos los bultos, el peso, el volumen y lo que pide el ADR. Con mercancías peligrosas, la
+carta es también el documento de transporte del ADR (5.4.1).
+
+Un vehículo que hace un **reparto** lleva una sola carta, con un **envío** por cada entrega (V1b4), y un solo DeCA.
 
 ## Qué lleva
 
@@ -20,17 +22,18 @@ de transporte del ADR (5.4.1).
 |---|---|
 | Cabecera | Número correlativo por empresa, serie y ejercicio (`SERIE·AÑO/00001`), fecha de expedición, estado (`Emitida` / `Anulada`) con motivo y fecha de anulación |
 | Cargador contractual | Razón social, NIF y domicilio de la empresa emisora (copiados al emitir; una carta antigua sin NIF o domicilio los completa al corregirla) |
-| Destinatario | Cliente del maestro (nombre, NIF y domicilio fiscal copiados) o datos escritos a mano |
-| Ruta | Lugar de origen (por defecto, el domicilio de la empresa) y de destino (por defecto, la **dirección de envío** predeterminada del cliente; si no tiene, su domicilio) |
+| Envíos | De 1 a 100, en el orden de la ruta. Cada uno, con su destinatario, su destino, su mercancía y, si no son los de la carta, su lugar de carga, su día de entrega y sus portes |
+| Destinatario (de cada envío) | Cliente del maestro (nombre, NIF y domicilio fiscal copiados) o datos escritos a mano, y su pedido o referencia |
+| Ruta | Lugar de origen (por defecto, el almacén del que sale lo que se entrega o, si no se sabe, el domicilio de la empresa) y de destino de cada envío (por defecto, la **dirección de envío** predeterminada del cliente; si no tiene, su domicilio) |
 | Transportista efectivo | Del maestro: nombre, NIF, domicilio, autorización de transporte y **modalidad** según su clase (carretera, agencia, medios propios; con medios propios, NIF y domicilio de la empresa). También puede escribirse a mano |
 | Vehículo | Matrícula (normalizada: `4521 kbd` → `4521KBD`) y descripción de la flota («Cabeza tractora · Volvo FH 500»); si es cabeza tractora, la carta pide el semirremolque |
 | Semirremolque o remolque | Matrícula y descripción («Semirremolque · Schmitz SKO · frigorífico») |
 | Conductor | Nombre y DNI/NIE (validado; un pasaporte u otro documento se admite sin validar) |
 | Documento de control | Si el transporte necesita DeCA o por qué no, y la autorización especial de circulación, si la lleva |
 | Fechas y condiciones | Fecha de carga, fecha de entrega (no anterior a la carga), portes (`Pagados` / `Debidos`; por defecto los del cliente) y temperatura de transporte |
-| Mercancías | Hasta 200 líneas en su orden: artículo y cantidad (o solo texto), descripción, **lote** (trazabilidad hasta el cliente), embalaje, bultos, peso (kg, con gramos) y volumen (m³, con litros); totales |
+| Mercancías (de cada envío) | Hasta 500 líneas en toda la carta, en su orden: artículo y cantidad (o solo texto), descripción, **lote** (trazabilidad hasta el cliente), embalaje, bultos, peso (kg, con gramos) y volumen (m³, con litros); totales |
 | Mercancía peligrosa | Por línea: su descripción del ADR (número ONU, nombre, etiquetas, grupo de embalaje y túnel), categoría de transporte, litros o kilos y cómo va (`Completo`, `CantidadLimitada`, `Exento`) |
-| Albarán | El albarán del que sale, con su número copiado |
+| Documento (de cada envío) | El albarán o la factura de la que sale, con su número copiado |
 | Observaciones | Texto libre que se imprime (hasta 1.000 caracteres) |
 
 ### Datos pendientes del documento de control
@@ -111,24 +114,43 @@ ahora, el motivo y la hora. Los ficheros anteriores se conservan (`GET /cartas-p
 
 ### Lo que no hace todavía
 
-- Un solo DeCA para varios envíos del mismo cargador con el mismo transportista: va con la carta para varios albaranes (Ventas).
 - La alternativa por plataformas eFTI.
 
-## Desde un albarán
+## Un reparto: varios envíos
 
-`GET /cartas-porte/propuesta?albaranId=` devuelve la carta sin guardar, para revisarla. `POST /cartas-porte` con
-`albaranId` y sin líneas hace lo mismo y la guarda. Lo que ya se haya indicado no se toca.
+- Si la carta tiene un solo envío, sus datos son los de la carta. Con varios, lo que un envío repite de la carta (lugar de carga,
+  día de entrega y portes) no se guarda dos veces: el envío solo dice lo que es distinto.
+- Los bultos, el peso y las mercancías peligrosas se suman de **todo el vehículo**, también para los puntos del ADR y la carga útil.
+- Los datos pendientes dicen de qué envío son: «peso de Naranja del envío 2 (Bar La Plaza)».
+- Un mismo albarán o una misma factura no puede ir en dos envíos (`cartaporte.documento_repetido`).
+- En el DeCA, el código QR es uno para toda la carta. La Resolución de 5 de junio de 2026 (apartado sexto) lo permite para varios
+  envíos del mismo cargador con el mismo transportista. Si después cambian los envíos, se anota como cualquier otro cambio.
+- En el PDF va cada envío en su caja, con su destinatario, su mercancía, su suma y su recibí, y al final el total del transporte.
 
-- **Destinatario**: el cliente del albarán. El destino es su dirección de envío; a otro destinatario no le vale.
+## Desde albaranes o facturas
+
+`GET /cartas-porte/propuesta?albaranId=&albaranId=&facturaId=` devuelve la carta sin guardar, para revisarla: un envío por
+documento, y `avisos` con lo que hay que elegir a mano. `POST /cartas-porte` con `envios: [{ albaranId }, { facturaId }]` (o con
+`albaranId` o `facturaId`, si es uno solo) y sin líneas hace lo mismo y la guarda. Lo que ya se haya indicado no se toca.
+
+- **Destinatario**: el cliente del documento. El destino es su dirección de envío; a otro destinatario no le vale.
+- **Se carga en** el almacén del que salió, con la dirección de su ficha. Si todos salen del mismo, lo dice la carta.
 - **Fechas**: la carga es la fecha de salida o la del albarán, nunca anterior a hoy; la entrega, la de llegada si no
   es anterior a la carga.
-- **Transportista**: el del albarán con su matrícula y su conductor. Si está de baja, la carta queda sin
-  transportista.
+- **Transportista**: el de los documentos con su matrícula y su conductor. Si está de baja, la carta queda sin
+  transportista. Si llevan transportistas, vehículos o conductores distintos, no se elige ninguno y se avisa
+  («Los documentos llevan transportistas distintos (…): elige el que hace este transporte»).
 - **Mercancía**: las líneas del mismo artículo se juntan, porque van en los mismos bultos. Los servicios no salen. Las
   líneas sin artículo salen con su texto, para completarlas.
-- **Lotes**: los que salieron de existencias con ese albarán. Con varios, cada uno con su cantidad: `L-1 (10), L-2 (4)`.
-- Un albarán con solo servicios → `cartaporte.albaran_sin_mercancia`. Uno que no existe → `cartaporte.albaran_no_existe`.
+- **Lotes**: los que salieron de existencias con ese albarán o esa factura. Con varios, cada uno con su cantidad: `L-1 (10), L-2 (4)`.
+- Un documento con solo servicios no va en la carta, y se avisa; si no queda ninguno → `cartaporte.sin_mercancia`.
+- **Facturas**: solo las que entregan ellas la mercancía. No valen una rectificativa (`cartaporte.factura_rectificativa`), una anulada
+  (`cartaporte.factura_anulada`) ni la que factura albaranes (`cartaporte.factura_con_albaran`): la carta se hace con ellos. Los portes y
+  otros conceptos sin artículo de una factura con artículos no son mercancía.
+- Lo que no existe → `cartaporte.albaran_no_existe` o `cartaporte.factura_no_existe`; un albarán anulado → `cartaporte.albaran_anulado`.
 - Un albarán puede tener más de una carta (dos camiones): la pantalla avisa de las que ya tiene.
+- Lo que va en una carta sin anular no se puede anular (`albaranventa.con_carta`, `factura.con_carta`): antes se quita de la carta o se
+  anula la carta.
 
 ## Bultos, peso y volumen
 
@@ -183,8 +205,9 @@ ahora, el motivo y la hora. Los ficheros anteriores se conservan (`GET /cartas-p
 
 ## Corregir y anular
 
-- `PUT /cartas-porte/{id}` corrige por partes (lo que no llega se conserva). Las mercancías se sustituyen
-  enteras y se renumeran en su orden. Errores:
+- `PUT /cartas-porte/{id}` corrige por partes (lo que no llega se conserva). Los envíos y sus mercancías se sustituyen
+  enteros y se renumeran en su orden. En una carta con un solo envío, su destinatario, su destino y sus líneas pueden ir también
+  directamente en el cuerpo; con varios hay que mandar `envios` (`cartaporte.varios_envios`). Errores:
   - fecha de expedición de otro ejercicio que el de su número → `cartaporte.ejercicio`;
   - carta anulada → `cartaporte.anulada`.
 - `POST /cartas-porte/{id}/anular` con `{ motivo }` (obligatorio, hasta 300 caracteres). La carta conserva
@@ -199,8 +222,8 @@ ahora, el motivo y la hora. Los ficheros anteriores se conservan (`GET /cartas-p
 | `GET` | `/cartas-porte` (resumen: estado, transportista, matrículas, totales y nº de datos pendientes) | `factura.leer` |
 | `GET` | `/cartas-porte/{id}` | `factura.leer` |
 | `GET` | `/cartas-porte/{id}/pdf` | `factura.leer` |
-| `GET` | `/cartas-porte/albaranes?desde=` (albaranes con los que aún no se ha hecho ninguna carta) | `factura.leer` |
-| `GET` | `/cartas-porte/propuesta?albaranId=` (la carta sin guardar y las que ya tiene el albarán) | `factura.leer` |
+| `GET` | `/cartas-porte/albaranes?desde=` (albaranes, y facturas que entregan sin albarán, con los que aún no se ha hecho ninguna carta) | `factura.leer` |
+| `GET` | `/cartas-porte/propuesta?albaranId=&facturaId=`, cada uno las veces que haga falta (la carta sin guardar, las que ya tienen y los avisos) | `factura.leer` |
 | `POST` | `/cartas-porte/calcular` | `factura.leer` |
 | `POST` | `/cartas-porte` | `factura.crear` |
 | `PUT` | `/cartas-porte/{id}` | `factura.crear` |
@@ -214,15 +237,17 @@ ahora, el motivo y la hora. Los ficheros anteriores se conservan (`GET /cartas-p
 
 Cuerpo de alta o corrección (`CrearCartaPorteComando`):
 
-- **Destinatario y ruta**: `destinatarioClienteId` o `destinatarioNombre` / `Nif` / `Domicilio`;
-  `lugarOrigen`, `lugarDestino`.
+- **Envíos**: `envios[]` con `destinatarioClienteId` o `destinatarioNombre` / `Nif` / `Domicilio`; `lugarDestino`, `referencia`,
+  `albaranId` o `facturaId`, `lineas` y, si no son los de la carta, `lugarOrigen`, `fechaEntrega` y `portes`.
+- **Con un solo envío** pueden ir sus datos directamente en la carta, sin `envios`.
+- **Ruta**: `lugarOrigen`.
 - **Fechas y condiciones**: `fechaExpedicion`, `fechaCarga`, `fechaEntrega`, `portes`, `temperatura`.
 - **Transportista**: `modalidad`, y `transportistaId` o `transportistaNombre` / `Nif` / `Domicilio` /
   `Autorizacion`.
 - **Vehículo, remolque y conductor**: `vehiculoId` o `matricula`; `remolqueId` o `matriculaRemolque`;
   `conductorId` o `conductorNombre` / `conductorDocumento`.
 - **Documento de control**: `exencionDeca`, `autorizacionEspecial` y, al corregir con el DeCA emitido, `motivoCambio`.
-- **Resto**: `observaciones`, `serie`, `albaranId`, y `lineas[]` con `descripcion`, `lote`, `embalaje`,
+- **Resto**: `observaciones`, `serie`; y cada una de las `lineas[]` con `descripcion`, `lote`, `embalaje`,
   `bultos`, `pesoKg`, `productoId`, `cantidad`, `unidad`, `volumenM3` y `adr` (`texto`, `numeroOnu`, `categoria`,
   `cantidad`, `medida`, `regimen`).
 
@@ -234,6 +259,7 @@ Cuerpo de alta o corrección (`CrearCartaPorteComando`):
   modificación. Una carta que lo necesita y aún no lo tiene avisa de que «esta copia no vale como documento de control».
 - **Cajas**: cargador contractual, destinatario y transportista efectivo (NIF, domicilio, autorización y
   modalidad); vehículo, semirremolque y conductor; origen, destino y fechas y condiciones.
+- **Envíos**, si hay más de uno: cada uno en su caja (ver [Un reparto](#un-reparto-varios-envíos)).
 - **Mercancías**: tabla con lote, embalaje, bultos, peso y, si se sabe, volumen, y su total (pesos a la española:
   `20.600,5`). Las peligrosas llevan debajo su descripción del ADR y su cantidad.
 - **Mercancías peligrosas (ADR)**: lo que va de cada categoría de transporte, el valor calculado y si supera los límites de
@@ -247,12 +273,13 @@ Cuerpo de alta o corrección (`CrearCartaPorteComando`):
 
 - **Lista** a página completa (`/cartas-porte`):
   - filtro por estado: Todas / Con datos pendientes / Sin DeCA / Anuladas;
-  - búsqueda por número, destinatario, destino, transportista, matrícula o conductor;
-  - columnas: número (con marcas *Anulada* y *ADR*), fecha, albarán, destinatario, destino, transportista con sus
+  - búsqueda por número, albarán, factura, destinatario, destino (de cualquiera de sus envíos), transportista, matrícula o conductor;
+  - columnas: número (con marcas *Anulada* y *ADR*), fecha, albarán o factura, destinatario, destino (de un reparto, el primero y cuántos más), transportista con sus
     matrículas (tractora / remolque), bultos y peso con su suma, y documento de control (*DeCA emitido* /
     *Sin DeCA* / *Faltan N* / *Completo*). El fichero exportado lleva además la fecha de carga y la matrícula en su columna;
   - botón PDF en cada fila;
-  - **Desde un albarán**: los albaranes sin carta desde una fecha (el último mes), con búsqueda.
+  - **Desde albaranes**: los albaranes y las facturas sin carta desde una fecha (el último mes), por transportista y con búsqueda. Se
+    marcan los que van en el mismo vehículo.
 - **Ficha** (`/cartas-porte/{id}`, `/cartas-porte/nuevo`) con pestañas:
   - **Datos**: fechas, destinatario (cliente o escrito), portes, ruta y cargador. Al elegir el cliente se
     ponen su domicilio, su dirección de envío como destino, sus portes y, en una carta nueva, su
@@ -264,6 +291,8 @@ Cuerpo de alta o corrección (`CrearCartaPorteComando`):
   - **Mercancías (n)**: tabla editable y totales. «Añadir artículo» trae de su ficha bultos, peso, volumen y ADR, y se
     vuelven a calcular al cambiar la cantidad; «Escribir otra mercancía» es una línea libre. Debajo, el cuadro de
     mercancías peligrosas con sus puntos y sus avisos, y otro aviso si el peso pasa de la carga útil del vehículo.
+  - **Envíos (n)**, en lugar de Mercancías, si hay más de uno: cada envío se abre y se cierra, se sube, se baja o se quita. Se añaden
+    otros **desde albaranes** o escribiéndolos. Debajo, lo que lleva el vehículo en total.
   - **DeCA** (en una carta por carretera guardada): lo que le falta o el botón de emitirlo. Emitido, su código QR, su
     dirección, cómo enviarlo y sus versiones con el motivo y los cambios de cada una.
   - **Notas**: observaciones y registro.
@@ -271,10 +300,12 @@ Cuerpo de alta o corrección (`CrearCartaPorteComando`):
   lectura.
 - Los errores llevan a la pestaña del campo.
 
-En la pantalla de **pedidos de venta**, cada albarán tiene su botón **Carta de porte**, que abre la carta ya rellena.
+La carta ya rellena se abre también desde:
 
-Pendiente para el módulo de Ventas: una sola carta para **varios albaranes** del mismo viaje, y la carta desde una
-factura sin albarán.
+- la ficha de un **albarán** y el **pedido de venta**;
+- la lista de **albaranes**, con los que se hayan marcado;
+- **Entregar pedidos en bloque**: de lo que se acaba de entregar, una carta por transportista;
+- la **factura** que entrega sin albarán.
 
 ## Tests
 
@@ -297,8 +328,11 @@ factura sin albarán.
   - matrícula escrita de la flota;
   - corrección parcial, ejercicio del número, anulación y PDF anulado;
   - transportista de baja y no eliminable con cartas.
-- `CartaPorteAlbaranTests` (5): la carta que sale de un albarán con sus lotes, bultos y ADR; lo que ya se había indicado;
+- `CartaPorteAlbaranTests` (8): la carta que sale de un albarán con sus lotes, bultos y ADR; lo que ya se había indicado;
   albaranes sin carta; cálculo a granel; y rechazos.
+- **Reparto**: `CartaPorteEnviosTests` (unitarios: lo que se repite, los totales, los rechazos de cada envío y los cambios del DeCA) y
+  `CartaPorteAlbaranTests`: tres envíos de dos albaranes y una factura con su PDF y su traza, lo que los documentos dicen distinto y qué
+  facturas no valen.
 - **DeCA**: `DecaTests` (unitarios: cuándo hace falta, exenciones, por qué no se emite, motivo y cambios anotados,
   anulación y dirección) y `DecaEndpointsTests` (6): emisión y descarga sin identificarse, el mismo fichero dentro y fuera,
   cambio con lo antiguo tachado y las horas en los metadatos, dirección ajena o caducada, exportación y agencia, correo y PDF de
@@ -311,5 +345,5 @@ factura sin albarán.
   - cambio de conductor;
   - error del servidor;
   - imprimir y anular;
-  - la carta desde un albarán, el cálculo al cambiar la cantidad y los puntos del ADR;
+  - la carta desde un albarán, el reparto con sus envíos (abrir, ordenar, quitar, añadir y el error de uno cerrado), el cálculo al cambiar la cantidad y los puntos del ADR;
   - el DeCA: emitirlo, enviarlo, sus versiones, el motivo de un cambio y el cliente extranjero.

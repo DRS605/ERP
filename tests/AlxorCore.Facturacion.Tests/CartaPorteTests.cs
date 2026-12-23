@@ -19,8 +19,8 @@ public class CartaPorteTests
     };
 
     // Carta con todo lo que pide el documento de control: transportista con NIF, tractora y semirremolque, conductor.
-    private static DatosCartaPorte Completa() => new(new DateOnly(2026, 3, 2), null, "Frutas del Sur SL", "B12345674", "C/ Mayor 1, 46001 Valencia",
-        "Almacén de Alzira", "Mercabarna, Barcelona", DosLineas())
+    private static DatosCartaPorte Completa() => DatosCarta.DeUnEnvio(new DateOnly(2026, 3, 2), "Frutas del Sur SL", "B12345674", "C/ Mayor 1, 46001 Valencia",
+        "Almacén de Alzira", "Mercabarna, Barcelona", DosLineas()) with
     {
         TransportistaNombre = "Transportes Bajo Aragón SL",
         TransportistaNif = "B44000001",
@@ -99,10 +99,9 @@ public class CartaPorteTests
         var datos = Completa() with
         {
             TransportistaNombre = null, TransportistaNif = null, Matricula = null, MatriculaRemolque = null, RequiereRemolque = false,
-            Lineas = new List<DatosLineaCartaPorte> { new("Envases vacíos", 3, 0m) },
         };
 
-        Crear(datos).DatosPendientes.Should().BeEquivalentTo("transportista", "matrícula del vehículo", "peso de la mercancía");
+        Crear(datos.ConLineas(new DatosLineaCartaPorte("Envases vacíos", 3, 0m))).DatosPendientes.Should().BeEquivalentTo("transportista", "matrícula del vehículo", "peso de la mercancía");
     }
 
     [Fact]
@@ -139,9 +138,9 @@ public class CartaPorteTests
     {
         var datos = error switch
         {
-            "destinatario_vacio" => Completa() with { DestinatarioNombre = "  " },
-            "sin_lineas" => Completa() with { Lineas = new List<DatosLineaCartaPorte> { new("  ", 1, 1m) } },
-            "cantidades" => Completa() with { Lineas = new List<DatosLineaCartaPorte> { new("Naranja", -1, 10m) } },
+            "destinatario_vacio" => Completa().Con(e => e with { DestinatarioNombre = "  " }),
+            "sin_lineas" => Completa().ConLineas(new DatosLineaCartaPorte("  ", 1, 1m)),
+            "cantidades" => Completa().ConLineas(new DatosLineaCartaPorte("Naranja", -1, 10m)),
             "remolque_igual" => Completa() with { MatriculaRemolque = "4521-KBD" },
             "fechas" => Completa() with { FechaCarga = new DateOnly(2026, 3, 5), FechaEntrega = new DateOnly(2026, 3, 4) },
             "conductor_documento_invalido" => Completa() with { ConductorDocumento = "12345678A" },
@@ -181,7 +180,7 @@ public class CartaPorteTests
     [Fact]
     public void El_peso_se_redondea_a_gramos()
     {
-        var c = Crear(Completa() with { Lineas = new List<DatosLineaCartaPorte> { new("Uva", 1, 12.34567m) } });
+        var c = Crear(Completa().ConLineas(new DatosLineaCartaPorte("Uva", 1, 12.34567m)));
 
         c.TotalPesoKg.Should().Be(12.346m);
     }
@@ -190,19 +189,15 @@ public class CartaPorteTests
     public void Actualizar_cambia_los_datos_y_conserva_numero_y_cargador()
     {
         var c = Crear(Completa(), "cp", 3);
-        var datos = Completa() with
-        {
-            DestinatarioNombre = "Hortalizas del Norte SA",
-            Matricula = "9999 ZZZ",
-            Lineas = new List<DatosLineaCartaPorte> { new("Caqui", 20, 400m, null, "Palé") },
-        };
+        var datos = (Completa() with { Matricula = "9999 ZZZ" })
+            .Con(e => e with { DestinatarioNombre = "Hortalizas del Norte SA", Lineas = [new("Caqui", 20, 400m, null, "Palé")] });
 
         var r = c.Actualizar(datos, Reloj);
 
         r.EsCorrecto.Should().BeTrue();
         c.NumeroCompleto.Should().Be("CP2026/00003");
         c.RemitenteNombre.Should().Be("Map Technology SL");
-        c.DestinatarioNombre.Should().Be("Hortalizas del Norte SA");
+        c.Envios.Should().ContainSingle().Which.DestinatarioNombre.Should().Be("Hortalizas del Norte SA");
         c.Matricula.Should().Be("9999ZZZ");
         c.Lineas.Should().ContainSingle().Which.Descripcion.Should().Be("Caqui");
         c.TotalPesoKg.Should().Be(400m);

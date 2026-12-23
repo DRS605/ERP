@@ -17,8 +17,8 @@ public class DecaTests
     private static readonly RelojFijo MasTarde = new() { AhoraUtc = new(2026, 12, 22, 15, 45, 0, TimeSpan.Zero) };
     private const string Url = "https://erp.ejemplo.es/deca/empresa/clave";
 
-    private static DatosCartaPorte Datos() => new(Dia, null, "Frutas del Sur SL", "B12345674", "C/ Mayor 1, 46001 Valencia", "Almacén de Alzira", "Mercabarna, Barcelona",
-        [new("Naranja Navel calibre 3", 10, 250.5m, "L-2611", "Palé"), new("Limón Verna", 5, 30m, null, "Caja")])
+    private static DatosCartaPorte Datos() => DatosCarta.DeUnEnvio(Dia, "Frutas del Sur SL", "B12345674", "C/ Mayor 1, 46001 Valencia", "Almacén de Alzira", "Mercabarna, Barcelona",
+        [new("Naranja Navel calibre 3", 10, 250.5m, "L-2611", "Palé"), new("Limón Verna", 5, 30m, null, "Caja")]) with
     {
         TransportistaNombre = "Transportes Bajo Aragón SL", TransportistaNif = "B44000001", Matricula = "4521KBD", ConductorNombre = "Javier Lahoz", FechaCarga = Dia,
     };
@@ -137,7 +137,7 @@ public class DecaTests
         Cambios(c, 2).Should().Equal("Vehículo: 4521KBD > 9999BBB", "Conductor: Javier Lahoz > -");
         c.CambiosDeca.Should().OnlyContain(x => x.Motivo == "Avería del camión" && x.Momento == MasTarde.AhoraUtc);
 
-        c.Actualizar(otroCamion with { LugarDestino = "Mercamadrid, Madrid" }, MasTarde, "Cambia el destino").EsCorrecto.Should().BeTrue();
+        c.Actualizar(otroCamion.Con(e => e with { LugarDestino = "Mercamadrid, Madrid" }), MasTarde, "Cambia el destino").EsCorrecto.Should().BeTrue();
         c.DecaVersion.Should().Be(3);
         Cambios(c, 3).Should().Equal("Lugar de destino: Mercabarna, Barcelona > Mercamadrid, Madrid");
         c.CambiosDeca.Should().HaveCount(3, "lo anterior se conserva");
@@ -147,10 +147,8 @@ public class DecaTests
     public void Las_mercancias_que_cambian_se_anotan_una_a_una()
     {
         var c = Emitida();
-        c.Actualizar(Datos() with
-        {
-            Lineas = [new("Limón Verna", 4, 24m, null, "Caja"), new("Pomelo", 1, 1200.5m, null, null), new("Naranja Navel calibre 3", 10, 250.5m, "L-2611", "Palé")],
-        }, MasTarde, "Falta una caja").EsCorrecto.Should().BeTrue();
+        c.Actualizar(Datos().ConLineas(new("Limón Verna", 4, 24m, null, "Caja"), new("Pomelo", 1, 1200.5m, null, null), new("Naranja Navel calibre 3", 10, 250.5m, "L-2611", "Palé")),
+            MasTarde, "Falta una caja").EsCorrecto.Should().BeTrue();
 
         Cambios(c, 2).Should().Equal(
             "Mercancía: Limón Verna · en Caja · 5 bultos · 30 kg > Limón Verna · en Caja · 4 bultos · 24 kg",
@@ -161,9 +159,8 @@ public class DecaTests
     public void Lo_que_no_se_lee_en_el_documento_no_pide_motivo()
     {
         var c = Emitida();
-        var lineas = Datos().Lineas.Reverse().ToList();
 
-        c.Actualizar(Datos() with { Lineas = lineas, DestinatarioClienteId = Guid.NewGuid() }, MasTarde).EsCorrecto.Should().BeTrue();
+        c.Actualizar(Datos().Con(e => e with { Lineas = e.Lineas.Reverse().ToList(), DestinatarioClienteId = Guid.NewGuid() }), MasTarde).EsCorrecto.Should().BeTrue();
 
         c.DecaVersion.Should().Be(1);
         c.DecaModificadoEn.Should().BeNull();

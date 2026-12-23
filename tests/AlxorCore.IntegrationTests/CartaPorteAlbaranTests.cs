@@ -9,7 +9,7 @@ namespace AlxorCore.IntegrationTests;
 
 /// <summary>
 /// La carta de porte que sale de un albarán de venta: destinatario, transporte y mercancía con sus lotes, bultos, peso, volumen y ADR; el
-/// cálculo de un artículo suelto y los albaranes que aún no tienen carta.
+/// cálculo de un artículo suelto y los albaranes que aún no tienen carta. Y la de un reparto, con un envío por albarán o por factura directa.
 /// </summary>
 public sealed class CartaPorteAlbaranTests : IClassFixture<FabricaApiPruebas>
 {
@@ -41,7 +41,7 @@ public sealed class CartaPorteAlbaranTests : IClassFixture<FabricaApiPruebas>
 
     private static List<JsonElement> Lineas(JsonElement carta) => carta.GetProperty("lineas").EnumerateArray().ToList();
 
-    private sealed record Caso(HttpClient Api, Guid Cliente, Guid Transportista, Guid Pintura, Guid Fertilizante, Guid Montaje);
+    private sealed record Caso(HttpClient Api, Guid Cliente, Guid Transportista, Guid Pintura, Guid Fertilizante, Guid Montaje, Guid Almacen);
 
     // Un cliente, un transportista con un conductor con certificado ADR, pintura en botes de 4 l (cajas de 4), un fertilizante por lotes en sacos y un servicio.
     private async Task<Caso> PrepararAsync(DateOnly? certificado = null)
@@ -66,7 +66,7 @@ public sealed class CartaPorteAlbaranTests : IClassFixture<FabricaApiPruebas>
         await JsonDeAsync(c.PostAsJsonAsync("/inventario/entrada", new { ProductoId = pintura, AlmacenId = almacen, Cantidad = 500m }));
         await JsonDeAsync(c.PostAsJsonAsync("/inventario/entrada", new { ProductoId = fertilizante, AlmacenId = almacen, Cantidad = 6m, Lote = "S-1", Caducidad = Ayudas.Hoy.AddDays(200) }));
         await JsonDeAsync(c.PostAsJsonAsync("/inventario/entrada", new { ProductoId = fertilizante, AlmacenId = almacen, Cantidad = 50m, Lote = "S-2", Caducidad = Ayudas.Hoy.AddDays(400) }));
-        return new Caso(c, cliente, transportista, pintura, fertilizante, montaje);
+        return new Caso(c, cliente, transportista, pintura, fertilizante, montaje, almacen);
     }
 
     private static async Task<JsonElement> JsonDeAsync(Task<HttpResponseMessage> peticion)
@@ -136,7 +136,7 @@ public sealed class CartaPorteAlbaranTests : IClassFixture<FabricaApiPruebas>
         var ya = (await LeerAsync(k.Api, $"/cartas-porte/propuesta?albaranId={Id(albaran)}")).GetProperty("yaEmitidas").EnumerateArray().Single();
         Texto(ya, "numeroCompleto").Should().Be(Texto(guardada, "numeroCompleto"));
         var enLista = (await LeerAsync(k.Api, "/cartas-porte")).EnumerateArray().Single();
-        (Texto(enLista, "albaranNumero"), enLista.GetProperty("llevaAdr").GetBoolean()).Should().Be((Texto(albaran, "numeroCompleto"), true));
+        (enLista.GetProperty("documentos")[0].GetString(), enLista.GetProperty("llevaAdr").GetBoolean()).Should().Be((Texto(albaran, "numeroCompleto"), true));
 
         // El artículo ya no se puede eliminar y, si se anula la carta, el albarán vuelve a estar pendiente.
         (await k.Api.DeleteAsync($"/productos/{k.Pintura}")).StatusCode.Should().Be(HttpStatusCode.Conflict);
@@ -174,7 +174,7 @@ public sealed class CartaPorteAlbaranTests : IClassFixture<FabricaApiPruebas>
     {
         var k = await PrepararAsync();
         var servicios = await ServirAsync(k, [(k.Montaje, "Montaje", 1m)]);
-        (await CodigoErrorAsync(await k.Api.GetAsync($"/cartas-porte/propuesta?albaranId={Id(servicios)}"))).Should().Be("cartaporte.albaran_sin_mercancia");
+        (await CodigoErrorAsync(await k.Api.GetAsync($"/cartas-porte/propuesta?albaranId={Id(servicios)}"))).Should().Be("cartaporte.sin_mercancia");
 
         var albaran = await ServirAsync(k, [(k.Pintura, "Esmalte", 4m)], new { TransportistaId = k.Transportista, Matricula = "4521KBD" });
         await JsonDeAsync(k.Api.PostAsync($"/transportistas/{k.Transportista}/baja", null));
@@ -212,5 +212,145 @@ public sealed class CartaPorteAlbaranTests : IClassFixture<FabricaApiPruebas>
         var texto = new string(string.Concat(documento.GetPages().Select(p => p.Text)).Where(ch => !char.IsWhiteSpace(ch)).ToArray());
         texto.Should().Contain("UN1263PINTURA,3,II,(D/E)·400litros").And.Contain("Categoríadetransporte2:400litros·valorcalculado1.200").And.Contain("Superaloslímites").And.Contain("Vol.(m³)")
             .And.Contain($"Albarán:{Texto(albaran, "numeroCompleto")}");
+    }
+
+    private static List<JsonElement> Lista(JsonElement e, string campo) => e.GetProperty(campo).EnumerateArray().ToList();
+
+    private static List<string?> Textos(JsonElement e, string campo) => Lista(e, campo).ConvertAll(x => x.GetString());
+
+    private static async Task<(string? Codigo, string? Mensaje)> ErrorAsync(Task<HttpResponseMessage> peticion, HttpStatusCode estado)
+    {
+        var e = await JsonAsync(await peticion, estado);
+        return (Texto(e, "codigo"), Texto(e, "title"));
+    }
+
+    private static async Task<Guid> BarAsync(HttpClient c) => Id(await CrearAsync(c, "/clientes", new { Nombre = "Bar La Plaza SL", NifFiscal = Ayudas.GenerarNif(), Calle = "Pl. Mayor 1", CodigoPostal = "44001", Poblacion = "Teruel" }));
+
+    private static async Task<JsonElement> FacturarAsync(HttpClient c, Guid cliente, params object[] lineas) => await CrearAsync(c, "/facturas", new { ClienteId = cliente, Lineas = lineas });
+
+    private static object Vendida(Guid articulo, string descripcion, decimal cantidad) => new { ProductoId = articulo, Descripcion = descripcion, Cantidad = cantidad, PrecioUnitario = 10m, CodigoIva = "IVA21" };
+
+    [Fact]
+    public async Task Un_reparto_lleva_un_envio_por_albaran_y_otro_por_la_factura_que_se_entrega_sin_albaran()
+    {
+        var k = await PrepararAsync();
+        var bar = await BarAsync(k.Api);
+        var suTransporte = new { k.Transportista, TransportistaId = k.Transportista, Matricula = "4521KBD", Conductor = "Javier Lahoz Pina", DireccionEnvio = "Obra de Écija", Portes = "Debidos" };
+        var uno = await ServirAsync(k, [(k.Pintura, "Esmalte", 4m)], suTransporte);
+        var dos = await ServirAsync(k with { Cliente = bar }, [(k.Fertilizante, "Sulfato", 10m)], new { TransportistaId = k.Transportista, Matricula = "4521 KBD" });
+        var factura = await FacturarAsync(k.Api, bar, Vendida(k.Fertilizante, "Sulfato potásico", 3m), new { Descripcion = "Portes", Cantidad = 1m, PrecioUnitario = 12m, CodigoIva = "IVA21" });
+
+        (await LeerAsync(k.Api, "/cartas-porte/albaranes")).EnumerateArray().Select(e => (Texto(e, "tipo"), Id(e))).Should()
+            .BeEquivalentTo([("Albaran", Id(uno)), ("Albaran", Id(dos)), ("Factura", Id(factura))]);
+
+        var propuesta = await LeerAsync(k.Api, $"/cartas-porte/propuesta?albaranId={Id(uno)}&albaranId={Id(dos)}&facturaId={Id(factura)}");
+        (Lista(propuesta, "avisos").Count, Lista(propuesta, "yaEmitidas").Count).Should().Be((0, 0));
+        var propuesto = propuesta.GetProperty("carta");
+        (Texto(propuesto, "matricula"), Texto(propuesto, "conductorNombre")).Should().Be(("4521KBD", "Javier Lahoz Pina"));
+        Lista(propuesto, "envios").Select(e => (Texto(e, "destinatarioNombre"), Texto(e, "lugarDestino"), Texto(e, "albaranNumero") ?? Texto(e, "facturaNumero"), Numero(e, "totalPesoKg"))).Should().Equal(
+            ("Pinturas del Sur SL", "Obra de Écija", Texto(uno, "numeroCompleto"), 21.2m), ("Bar La Plaza SL", "Pl. Mayor 1, 44001 Teruel", Texto(dos, "numeroCompleto"), 251m),
+            ("Bar La Plaza SL", "Pl. Mayor 1, 44001 Teruel", Texto(factura, "numeroCompleto"), 75.3m));
+        Lista(Lista(propuesto, "envios")[2], "lineas").Select(l => (Texto(l, "descripcion"), Numero(l, "cantidad"), Texto(l, "lote"))).Should().Equal([("Sulfato potásico", 3m, "S-2")], "los portes no se transportan");
+
+        var carta = await CrearAsync(k.Api, "/cartas-porte", new
+        {
+            LugarOrigen = "Almacén de Alzira", Envios = new object[] { new { AlbaranId = Id(uno) }, new { AlbaranId = Id(dos), Referencia = "PO-88" }, new { FacturaId = Id(factura), LugarDestino = "Terraza del río, Teruel" } },
+        });
+        var envios = Lista(carta, "envios");
+        envios.Select(e => (Texto(e, "lugarDestino"), Texto(e, "referencia"), Texto(e, "portes"))).Should().Equal(("Obra de Écija", null, "Debidos"), ("Pl. Mayor 1, 44001 Teruel", "PO-88", null), ("Terraza del río, Teruel", null, null));
+        (Numero(carta, "totalPesoKg"), Lineas(carta).Count, Texto(carta, "destinatarioNombre")).Should().Be((347.5m, 3, "Pinturas del Sur SL"));
+        var enLista = (await LeerAsync(k.Api, "/cartas-porte")).EnumerateArray().Single();
+        Numero(enLista, "envios").Should().Be(3m);
+        Textos(enLista, "destinatarios").Should().Equal("Pinturas del Sur SL", "Bar La Plaza SL");
+        Textos(enLista, "documentos").Should().Equal(Texto(uno, "numeroCompleto"), Texto(dos, "numeroCompleto"), Texto(factura, "numeroCompleto"));
+        (await LeerAsync(k.Api, "/cartas-porte/albaranes")).GetArrayLength().Should().Be(0);
+
+        using (var pdf = PdfDocument.Open(await k.Api.GetByteArrayAsync($"/cartas-porte/{Id(carta)}/pdf")))
+        {
+            var texto = string.Concat(string.Concat(pdf.GetPages().Select(p => p.Text)).Where(ch => !char.IsWhiteSpace(ch)));
+            texto.Should().Contain("Envío1de3").And.Contain("Envío3de3").And.Contain("ObradeÉcija").And.Contain("Terrazadelrío,Teruel").And.Contain("PO-88").And.Contain(Texto(factura, "numeroCompleto")).And.Contain("347,5");
+        }
+
+        // Todo queda enlazado, y lo que va en la carta no se anula sin sacarlo de ella.
+        (await LeerAsync(k.Api, $"/ventas/traza?tipo=Factura&id={Id(factura)}")).EnumerateArray().Select(d => (Texto(d, "tipo"), Texto(d, "numero"))).Should()
+            .Contain(("CartaPorte", Texto(carta, "numeroCompleto")));
+        (await LeerAsync(k.Api, $"/ventas/traza?tipo=CartaPorte&id={Id(carta)}")).EnumerateArray().Select(d => Id(d)).Should().Contain([Id(uno), Id(dos), Id(factura), Id(carta)]);
+        var numero = Texto(carta, "numeroCompleto");
+        (await ErrorAsync(k.Api.PostAsJsonAsync($"/albaranes-venta/{Id(dos)}/anular", new { Motivo = "Error" }), HttpStatusCode.Conflict)).Should()
+            .Be(("albaranventa.con_carta", $"El albarán va en la carta de porte {numero}: quítalo de la carta antes, o anúlala."));
+        (await ErrorAsync(k.Api.PostAsJsonAsync($"/facturas/{Id(factura)}/anular", new { Motivo = "Error" }), HttpStatusCode.Conflict)).Should()
+            .Be(("factura.con_carta", $"Lo que entrega la factura va en la carta de porte {numero}: quítala de la carta antes, o anula la carta."));
+
+        // Corregir algo de la carta conserva sus envíos; un destino sin decir de cuál no se admite.
+        var ruta = $"/cartas-porte/{Id(carta)}";
+        Lista(await JsonAsync(await k.Api.PutAsJsonAsync(ruta, new { Observaciones = "Por la mañana" })), "envios").Should().HaveCount(3);
+        (await ErrorAsync(k.Api.PutAsJsonAsync(ruta, new { LugarDestino = "Cádiz" }), HttpStatusCode.BadRequest)).Codigo.Should().Be("cartaporte.varios_envios");
+        (await ErrorAsync(k.Api.PutAsJsonAsync(ruta, new { Envios = new[] { envios[0], envios[1], envios[1] } }), HttpStatusCode.BadRequest)).Codigo.Should().Be("cartaporte.documento_repetido");
+        var sinFactura = await JsonAsync(await k.Api.PutAsJsonAsync(ruta, new { Envios = envios.Take(2) }));
+        (Numero(sinFactura, "totalPesoKg"), Lista(sinFactura, "envios").Count).Should().Be((272.2m, 2));
+        Lista(Lista(sinFactura, "envios")[0], "lineas")[0].GetProperty("adr").ValueKind.Should().Be(JsonValueKind.Object);
+        (await LeerAsync(k.Api, "/cartas-porte/albaranes")).EnumerateArray().Select(Id).Should().Equal(Id(factura));
+        await JsonAsync(await k.Api.PostAsJsonAsync($"/facturas/{Id(factura)}/anular", new { Motivo = "Error" }));
+    }
+
+    [Fact]
+    public async Task Lo_que_los_documentos_dicen_distinto_se_avisa_y_se_elige_a_mano()
+    {
+        var k = await PrepararAsync();
+        var otro = Id(await CrearAsync(k.Api, "/transportistas", new { Nombre = "Frío Teruel SL", NifFiscal = Ayudas.GenerarNif(), Tipo = "Carretera" }));
+        var uno = await ServirAsync(k, [(k.Pintura, "Esmalte", 4m)], new { TransportistaId = k.Transportista, Matricula = "4521KBD" });
+        var dos = await ServirAsync(k, [(k.Pintura, "Esmalte", 4m)], new { TransportistaId = k.Transportista, Matricula = "9999ZZZ" });
+        var tres = await ServirAsync(k, [(k.Pintura, "Esmalte", 4m)], new { TransportistaId = otro });
+        var servicios = await ServirAsync(k, [(k.Montaje, "Montaje", 1m)]);
+
+        var vehiculos = await LeerAsync(k.Api, $"/cartas-porte/propuesta?albaranId={Id(uno)}&albaranId={Id(dos)}&albaranId={Id(servicios)}");
+        Textos(vehiculos, "avisos").Should().Equal($"El albarán {Texto(servicios, "numeroCompleto")} solo lleva servicios: no va en la carta.", "Los documentos llevan vehículos distintos (4521KBD, 9999ZZZ): elige el de este transporte.");
+        var carta = vehiculos.GetProperty("carta");
+        (Lista(carta, "envios").Count, Texto(carta, "transportistaNombre"), Texto(carta, "matricula")).Should().Be((2, "Transportes Bajo Aragón SL", null));
+
+        var r = await k.Api.PostAsJsonAsync("/cartas-porte", new { Envios = new[] { new { AlbaranId = Id(uno) }, new { AlbaranId = Id(tres) } } });
+        var guardada = await JsonAsync(r, HttpStatusCode.Created);
+        JsonSerializer.Deserialize<List<string>>(Uri.UnescapeDataString(r.Headers.GetValues("X-Avisos").Single())).Should().Equal("Los documentos llevan transportistas distintos (Transportes Bajo Aragón SL, Frío Teruel SL): elige el que hace este transporte.");
+        (guardada.GetProperty("transportistaId").ValueKind, Texto(guardada, "matricula")).Should().Be((JsonValueKind.Null, null), "no se elige uno por su cuenta");
+
+        // De una factura sin almacén se sabe de cuál salió. Lo que dicen todos igual va en la carta, no en cada envío.
+        await JsonAsync(await k.Api.PutAsJsonAsync($"/inventario/almacenes/{k.Almacen}", new { Codigo = "CEN", Nombre = "Central", Direccion = new { Calle = "Pol. La Red, 14", CodigoPostal = "46470", Poblacion = "Catarroja", Provincia = "Valencia" } }));
+        var factura = await FacturarAsync(k.Api, k.Cliente, Vendida(k.Pintura, "Esmalte", 1m));
+        var deLaNave = (await LeerAsync(k.Api, $"/cartas-porte/propuesta?albaranId={Id(tres)}&facturaId={Id(factura)}")).GetProperty("carta");
+        Texto(deLaNave, "lugarOrigen").Should().Be("Pol. La Red, 14, 46470 Catarroja (Valencia)");
+        Lista(deLaNave, "envios").Select(e => Texto(e, "lugarOrigen")).Should().Equal(null, null);
+        var pagados = new { Portes = "Pagados" };
+        var conPortes = (await LeerAsync(k.Api, $"/cartas-porte/propuesta?albaranId={Id(await ServirAsync(k, [(k.Pintura, "Esmalte", 1m)], pagados))}&albaranId={Id(await ServirAsync(k, [(k.Pintura, "Esmalte", 1m)], pagados))}")).GetProperty("carta");
+        (Texto(conPortes, "portes"), Texto(Lista(conPortes, "envios")[0], "portes"), Texto(Lista(conPortes, "envios")[1], "portes")).Should().Be(("Pagados", null, null));
+
+        // Con el transportista indicado valen los datos de sus albaranes.
+        var elegida = await CrearAsync(k.Api, "/cartas-porte", new { TransportistaId = k.Transportista, Envios = new[] { new { AlbaranId = Id(dos) }, new { AlbaranId = Id(tres) } } });
+        (Texto(elegida, "transportistaNombre"), Texto(elegida, "matricula")).Should().Be(("Transportes Bajo Aragón SL", "9999ZZZ"));
+    }
+
+    [Fact]
+    public async Task Una_factura_da_carta_solo_si_es_ella_la_que_entrega_la_mercancia()
+    {
+        var k = await PrepararAsync();
+        async Task<(string? Codigo, string? Mensaje)> IntentarAsync(Guid factura) => await ErrorAsync(k.Api.GetAsync($"/cartas-porte/propuesta?facturaId={factura}"), HttpStatusCode.BadRequest);
+
+        var albaran = await ServirAsync(k, [(k.Pintura, "Esmalte", 4m)]);
+        var facturado = await JsonDeAsync(k.Api.PostAsJsonAsync("/albaranes-venta/facturar", new { AlbaranIds = new[] { Id(albaran) } }));
+        (await IntentarAsync(Id(facturado))).Should()
+            .Be(("cartaporte.factura_con_albaran", $"Lo de la factura {Texto(facturado, "numeroCompleto")} se entregó con el albarán {Texto(albaran, "numeroCompleto")}: haz la carta con él."));
+
+        var directa = await FacturarAsync(k.Api, k.Cliente, Vendida(k.Pintura, "Esmalte", 2m));
+        var abono = await JsonDeAsync(k.Api.PostAsJsonAsync($"/facturas/{Id(directa)}/rectificar", new { Motivo = "Precio", Lineas = new[] { Vendida(k.Pintura, "Esmalte", 1m) } }));
+        (await IntentarAsync(Id(abono))).Codigo.Should().Be("cartaporte.factura_rectificativa");
+
+        var anulada = await FacturarAsync(k.Api, k.Cliente, Vendida(k.Pintura, "Esmalte", 1m));
+        await JsonAsync(await k.Api.PostAsJsonAsync($"/facturas/{Id(anulada)}/anular", new { Motivo = "Error" }));
+        (await IntentarAsync(Id(anulada))).Codigo.Should().Be("cartaporte.factura_anulada");
+        (await IntentarAsync(Guid.NewGuid())).Codigo.Should().Be("cartaporte.factura_no_existe");
+        (await IntentarAsync(Id(await FacturarAsync(k.Api, k.Cliente, Vendida(k.Montaje, "Montaje", 1m))))).Codigo.Should().Be("cartaporte.sin_mercancia");
+
+        // Otra empresa no ve la factura.
+        var (ajena, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        (await ErrorAsync(ajena.GetAsync($"/cartas-porte/propuesta?facturaId={Id(directa)}"), HttpStatusCode.BadRequest)).Codigo.Should().Be("cartaporte.factura_no_existe");
     }
 }

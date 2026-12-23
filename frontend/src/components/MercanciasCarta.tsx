@@ -14,10 +14,8 @@ interface Props {
   lineas: FilaMercancia[];
   /** Cambia las líneas sobre las que haya en ese momento: el cálculo de un artículo llega después. */
   onCambiar: (cambio: (lineas: FilaMercancia[]) => FilaMercancia[]) => void;
-  /** Lo que puede llevar el vehículo elegido, con su nombre. */
-  cargaUtil: { kilos: number; de: string } | null;
-  /** Para mercancías peligrosas: los avisos del transporte (certificado del conductor, equipo del vehículo). */
-  avisosAdr: (resumen: ResumenAdr) => string[];
+  /** Su número, si la carta lleva varios envíos. */
+  envio?: number;
   soloLectura: boolean;
 }
 
@@ -34,10 +32,13 @@ function faltaDelArticulo(l: FilaMercancia): string {
 }
 
 /**
- * Mercancías de la carta de porte. Un artículo trae de su ficha los bultos, el peso, el volumen y, si es mercancía peligrosa, lo que
+ * Mercancías de un envío de la carta de porte. Un artículo trae de su ficha los bultos, el peso, el volumen y, si es mercancía peligrosa, lo que
  * pide el ADR, y se vuelven a calcular al cambiar la cantidad; lo que no es un artículo se escribe.
  */
-export function MercanciasCarta({ lineas, onCambiar, cargaUtil, avisosAdr, soloLectura }: Props) {
+export function MercanciasCarta({ lineas, onCambiar, envio, soloLectura }: Props) {
+  // Con varios envíos en la pantalla, cada campo dice de cuál es.
+  const suyo = envio ? ` del envío ${envio}` : "";
+  const buscador = `cp_articulo${envio ?? ""}`;
   const [buscando, setBuscando] = useState(false);
   const [error, setError] = useState("");
   const [embalajeAntes, setEmbalajeAntes] = useState("");
@@ -87,12 +88,11 @@ export function MercanciasCarta({ lineas, onCambiar, cargaUtil, avisosAdr, soloL
   const suma = (campo: "bultos" | "pesoKg" | "volumenM3") => lineas.reduce((s, l) => s + (leerNumero(l[campo]) || 0), 0);
   const peso = suma("pesoKg");
   const volumen = suma("volumenM3");
-  const resumen = resumenAdr(lineas);
 
   return (
     <fieldset className="ficha-campos" disabled={soloLectura}>
       <div className="tabla-desplazable">
-        <table className="tabla-ficha tabla-flota tabla-mercancias" aria-label="Mercancías">
+        <table className="tabla-ficha tabla-flota tabla-mercancias" aria-label={`Mercancías${suyo}`}>
           <thead>
             <tr>
               <th>Mercancía</th>
@@ -113,36 +113,36 @@ export function MercanciasCarta({ lineas, onCambiar, cargaUtil, avisosAdr, soloL
                 <Fragment key={l.clave}>
                   <tr className={l.adr || falta ? "sigue" : undefined}>
                     <td className="col-texto" data-titulo="Mercancía">
-                      <textarea aria-label={`Mercancía ${n}`} rows={1} maxLength={300} value={l.descripcion} onChange={(e) => setLinea(l.clave, { descripcion: e.target.value.replace(/\s*\n\s*/g, " ") })} />
+                      <textarea aria-label={`Mercancía ${n}${suyo}`} rows={1} maxLength={300} value={l.descripcion} onChange={(e) => setLinea(l.clave, { descripcion: e.target.value.replace(/\s*\n\s*/g, " ") })} />
                     </td>
                     <td className="col-cantidad" data-titulo="Cantidad">
-                      <input aria-label={`Cantidad de la mercancía ${n}`} inputMode="decimal" className="num" value={l.cantidad}
+                      <input aria-label={`Cantidad de la mercancía ${n}${suyo}`} inputMode="decimal" className="num" value={l.cantidad}
                         onChange={(e) => setLinea(l.clave, { cantidad: e.target.value })} onBlur={() => void cambiaCantidad(l)} />
                       {l.productoId ? <span className="unidad">{l.unidad}</span> : (
-                        <input aria-label={`Unidad de la mercancía ${n}`} className="unidad" maxLength={20} value={l.unidad} onChange={(e) => setLinea(l.clave, { unidad: e.target.value })} />
+                        <input aria-label={`Unidad de la mercancía ${n}${suyo}`} className="unidad" maxLength={20} value={l.unidad} onChange={(e) => setLinea(l.clave, { unidad: e.target.value })} />
                       )}
                     </td>
                     <td className="col-corto" data-titulo="Lote">
-                      <input aria-label={`Lote de la mercancía ${n}`} className="mono" maxLength={500} value={l.lote} title={l.lote.length > 12 ? l.lote : undefined} onChange={(e) => setLinea(l.clave, { lote: e.target.value })} />
+                      <input aria-label={`Lote de la mercancía ${n}${suyo}`} className="mono" maxLength={500} value={l.lote} title={l.lote.length > 12 ? l.lote : undefined} onChange={(e) => setLinea(l.clave, { lote: e.target.value })} />
                     </td>
                     <td className="col-corto" data-titulo="Embalaje">
-                      <input aria-label={`Embalaje de la mercancía ${n}`} maxLength={40} value={l.embalaje} onFocus={() => setEmbalajeAntes(l.embalaje)}
+                      <input aria-label={`Embalaje de la mercancía ${n}${suyo}`} maxLength={40} value={l.embalaje} onFocus={() => setEmbalajeAntes(l.embalaje)}
                         onChange={(e) => setLinea(l.clave, { embalaje: e.target.value })} onBlur={() => void cambiaEmbalaje(l, embalajeAntes)} />
                     </td>
                     <td data-titulo="Bultos">
-                      <input aria-label={`Bultos de la mercancía ${n}`} inputMode="numeric" className="num" value={l.bultos} onChange={(e) => setLinea(l.clave, { bultos: e.target.value })} />
+                      <input aria-label={`Bultos de la mercancía ${n}${suyo}`} inputMode="numeric" className="num" value={l.bultos} onChange={(e) => setLinea(l.clave, { bultos: e.target.value })} />
                     </td>
                     <td data-titulo="Peso (kg)">
-                      <input aria-label={`Peso de la mercancía ${n}`} inputMode="decimal" className="num" value={l.pesoKg} onChange={(e) => setLinea(l.clave, { pesoKg: e.target.value })} />
+                      <input aria-label={`Peso de la mercancía ${n}${suyo}`} inputMode="decimal" className="num" value={l.pesoKg} onChange={(e) => setLinea(l.clave, { pesoKg: e.target.value })} />
                     </td>
                     <td data-titulo="Vol. (m³)">
-                      <input aria-label={`Volumen de la mercancía ${n}`} inputMode="decimal" className="num" value={l.volumenM3} onChange={(e) => setLinea(l.clave, { volumenM3: e.target.value })} />
+                      <input aria-label={`Volumen de la mercancía ${n}${suyo}`} inputMode="decimal" className="num" value={l.volumenM3} onChange={(e) => setLinea(l.clave, { volumenM3: e.target.value })} />
                     </td>
                     <td className="acciones-fila">
                       {!l.adr && (
-                        <button type="button" className="btn small ghost" aria-label={`La mercancía ${n} es peligrosa`} onClick={() => setAdr(l, {})}>ADR</button>
+                        <button type="button" className="btn small ghost" aria-label={`La mercancía ${n}${suyo} es peligrosa`} onClick={() => setAdr(l, {})}>ADR</button>
                       )}
-                      <button type="button" className="btn small ghost" aria-label={`Quitar la mercancía ${n}`} disabled={lineas.length === 1}
+                      <button type="button" className="btn small ghost" aria-label={`Quitar la mercancía ${n}${suyo}`} disabled={lineas.length === 1}
                         onClick={() => onCambiar((todas) => todas.filter((x) => x.clave !== l.clave))}>Quitar</button>
                     </td>
                   </tr>
@@ -150,7 +150,7 @@ export function MercanciasCarta({ lineas, onCambiar, cargaUtil, avisosAdr, soloL
                     <tr className="fila-adr">
                       <td colSpan={8}>
                         {falta && <p className="nota-campo">{falta}</p>}
-                        {l.adr && <LineaAdr n={n} adr={l.adr} onCambiar={(cambio) => setAdr(l, cambio)} onQuitar={() => setLinea(l.clave, { adr: null })} />}
+                        {l.adr && <LineaAdr n={`${n}${suyo}`} adr={l.adr} onCambiar={(cambio) => setAdr(l, cambio)} onQuitar={() => setLinea(l.clave, { adr: null })} />}
                       </td>
                     </tr>
                   )}
@@ -174,8 +174,8 @@ export function MercanciasCarta({ lineas, onCambiar, cargaUtil, avisosAdr, soloL
         <div className="pie-lista pie-mercancias">
           {buscando ? (
             <div className="buscador-en-linea">
-              <label htmlFor="cp_articulo">Artículo</label>
-              <BuscadorArticulo id="cp_articulo" onElegir={(a) => void anadirArticulo(a)} autoFocus />
+              <label htmlFor={buscador}>Artículo</label>
+              <BuscadorArticulo id={buscador} onElegir={(a) => void anadirArticulo(a)} autoFocus />
               <button type="button" className="btn small ghost" onClick={() => setBuscando(false)}>Cancelar</button>
             </div>
           ) : (
@@ -186,15 +186,31 @@ export function MercanciasCarta({ lineas, onCambiar, cargaUtil, avisosAdr, soloL
           )}
         </div>
       )}
-      {cargaUtil && peso > cargaUtil.kilos && (
-        <div className="aviso" role="status">La mercancía pesa {numero(peso)} kg y {cargaUtil.de} puede llevar {numero(cargaUtil.kilos)} kg.</div>
-      )}
-      {resumen && <CuadroAdr resumen={resumen} avisos={avisosAdr(resumen)} />}
     </fieldset>
   );
 }
 
-function LineaAdr({ n, adr, onCambiar, onQuitar }: { n: number; adr: FilaAdr; onCambiar: (cambio: Partial<FilaAdr>) => void; onQuitar: () => void }) {
+/** De todo lo que lleva el vehículo: si se pasa de lo que puede cargar y lo que suma de mercancías peligrosas. */
+export function ResumenCarga({ lineas, cargaUtil, avisosAdr }: {
+  lineas: FilaMercancia[];
+  /** Lo que puede llevar el vehículo elegido, con su nombre. */
+  cargaUtil: { kilos: number; de: string } | null;
+  /** Para mercancías peligrosas: los avisos del transporte (certificado del conductor, equipo del vehículo). */
+  avisosAdr: (resumen: ResumenAdr) => string[];
+}) {
+  const peso = lineas.reduce((s, l) => s + (leerNumero(l.pesoKg) || 0), 0);
+  const resumen = resumenAdr(lineas);
+  return (
+    <>
+      {cargaUtil && peso > cargaUtil.kilos && (
+        <div className="aviso" role="status">La mercancía pesa {numero(peso)} kg y {cargaUtil.de} puede llevar {numero(cargaUtil.kilos)} kg.</div>
+      )}
+      {resumen && <CuadroAdr resumen={resumen} avisos={avisosAdr(resumen)} />}
+    </>
+  );
+}
+
+function LineaAdr({ n, adr, onCambiar, onQuitar }: { n: string; adr: FilaAdr; onCambiar: (cambio: Partial<FilaAdr>) => void; onQuitar: () => void }) {
   return (
     <div className="linea-adr" role="group" aria-label={`Mercancía peligrosa de la línea ${n}`}>
       <label className="adr-texto">

@@ -1830,7 +1830,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   dirección…) viéndolas antes. El pedido lleva el **número de pedido del cliente**, que pasa al albarán, a cada línea de la factura, a los PDF y a la factura
   electrónica, y se busca por él. Presupuesto, pedido, albarán, carta de porte y factura enseñan la **cadena entera de documentos** con sus enlaces, también los
   anulados. Migraciones `AlbaranesPorPedido` y `TrazaPedidoEnFactura`. Ver `docs/modulos/ventas.md`.
-- Siguiente: **V1b4** una carta de porte para varios albaranes, y **V1c** cargos y abonos que
+- **V1b4 Una carta de porte para todo el reparto** ✅ — una carta (y un solo **DeCA**) lleva varios **envíos**, cada uno con su destinatario, su destino, su
+  mercancía y su recibí. Sale de los albaranes que se marquen y de las **facturas que se entregan sin albarán**, desde la lista de cartas, la de albaranes, la
+  entrega en bloque o la factura; los envíos se ordenan, se quitan y se añaden. Si los documentos llevan transportistas, vehículos o conductores distintos,
+  avisa. El lugar de carga es el **almacén** del que salió, y el peso y el ADR se suman de todo el vehículo. Lo que va en una carta no se anula sin sacarlo de
+  ella. Migración `EnviosCartaPorte`. Ver `docs/carta-de-porte.md`.
+- Siguiente: los **impresos** sin color impuesto y con el QR arriba, y **V1c** cargos y abonos que
   afectan al precio de la mercancía. Después, los documentos a página completa (V2) y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

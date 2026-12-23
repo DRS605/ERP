@@ -8,6 +8,7 @@ import { FichaEnPagina } from "../components/Ficha";
 import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
 import { ESTADOS_ALBARAN, facturable, filtrosApi, filtrosDeConsulta, impedimentoFacturar, type FiltrosAlbaranes, type ListaAlbaranes, type ResumenAlbaran } from "../lib/albaranesVenta";
 import { leerAlmacenes } from "../lib/almacenes";
+import { rutaCartaDeAlbaranes } from "../lib/cartasPorte";
 import { api } from "../lib/cliente";
 import { consultaDe } from "../lib/documentosAlmacen";
 import { eur, fecha } from "../lib/format";
@@ -138,6 +139,7 @@ export function AlbaranesVenta() {
               <strong>{marcados.length === 1 ? "1 elegido" : `${marcados.length} elegidos`} · {eur(marcados.reduce((t, a) => t + a.basePendiente, 0))}</strong>
               {puede && porFacturar.length > 0 && <button type="button" className="btn small" disabled={!!impedimento} onClick={() => setFacturando(porFacturar)}>{porFacturar.length === marcados.length ? "Facturar" : `Facturar ${porFacturar.length} de los ${marcados.length}`}</button>}
               <DocumentosJuntos clase="albaran" documentos={marcados} />
+              {puede && ir && marcados.some((a) => a.estado !== "Anulado") && <button type="button" className="btn small secondary" onClick={() => ir(rutaCartaDeAlbaranes(marcados.filter((a) => a.estado !== "Anulado").map((a) => a.id)))}>Carta de porte</button>}
               <button type="button" className="btn small terciario" onClick={() => setElegidos(new Set())}>Quitar la selección</button>
               {puede && porFacturar.length > 0 && impedimento && <span className="mal">{impedimento}</span>}
             </div>

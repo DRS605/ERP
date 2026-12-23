@@ -124,6 +124,16 @@ describe("Albaranes de venta", () => {
     await waitFor(() => expect(screen.queryByRole("toolbar")).toBeNull());
   });
 
+  it("los elegidos van en una misma carta de porte, cada uno en su envío", async () => {
+    const router = montar("/albaranes");
+    await screen.findByText("ALB2026/000001");
+    fireEvent.click(screen.getByLabelText("Elegir ALB2026/000002"));
+    fireEvent.click(screen.getByLabelText("Elegir ALB2026/000001"));
+    fireEvent.click(within(screen.getByRole("toolbar")).getByRole("button", { name: "Carta de porte" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/cartas-porte/nuevo"));
+    expect(new URLSearchParams(router.state.location.search).getAll("albaran").sort()).toEqual(["v1", "v2"]);
+  });
+
   it("al que quiere una factura por pedido se le enseñan las que saldrían y se emiten cada una por su cuenta", async () => {
     const saldria = (n: number, mas = {}) => ({ clave: `k${n}`, clienteId: "c1", clienteNombre: "Frutas Pérez", detalle: `Pedido PV/${n}`, periodoDesde: "2026-12-01", periodoHasta: "2026-12-31", periodoTerminado: true,
       albaranes: [{ id: `v${n}`, numeroCompleto: `ALB2026/00000${n}`, fecha: "2026-12-04", referencia: null, base: 50, parte: false }], factura: { total: 60.5 }, impedimento: null, codigoImpedimento: null, avisos: [], peticion: { n }, ...mas });

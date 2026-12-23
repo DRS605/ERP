@@ -8,8 +8,9 @@ vi.mock("../lib/cliente", () => ({ api: { get, post, put, del, archivo } }));
 
 import { CartasPorte } from "./CartasPorte";
 import {
-  adrVacio, cuerpoCarta, domicilio, ErrorCarta, formularioDe, formularioVacio, leerNumero, mercanciaVacia, pestanaCarta, resumenAdr,
-  type CartaPorte, type CartaPorteResumen, type FormularioCarta,
+  adrVacio, conSusEnvios, consultaDocumentos, cuerpoCarta, documentosDe, documentosDeConsulta, domicilio, enviosParaAnadir, ErrorCarta, formularioDe, formularioVacio, leerNumero,
+  mercanciaVacia, pestanaCarta, resumenAdr, rutaCartaDeAlbaranes,
+  type CartaPorte, type CartaPorteResumen, type EntregaSinCarta, type EnvioCarta, type FormularioCarta, type FormularioEnvio, type PropuestaCarta,
 } from "../lib/cartasPorte";
 import type { Transportista } from "../lib/transportistas";
 import { ApiError } from "../lib/api";
@@ -48,31 +49,40 @@ const EMPRESA = { razonSocial: "Frutas Map SL", nif: "B46000001", calle: "Av. de
 
 const SIN_ARTICULO = { productoId: null, cantidad: null, unidad: null, volumenM3: null, adr: null };
 
-const CARTA: CartaPorte = {
-  id: "cp1", numeroCompleto: "CP2026/00001", serie: null, fechaExpedicion: "2026-12-21", estado: "Emitida", motivoAnulacion: null, anuladaEn: null,
-  remitenteNombre: "Frutas Map SL", remitenteNif: "B46000001", remitenteDomicilio: "Av. del Puerto 10, 46021 Valencia",
+const ENVIO: EnvioCarta = {
+  albaranId: null, albaranNumero: null, facturaId: null, facturaNumero: null, referencia: null,
   destinatarioClienteId: "k1", destinatarioNombre: "Mercados del Sur SL", destinatarioNif: "B12345674", destinatarioDomicilio: "C/ Asunción 20, 41011 Sevilla",
-  modalidad: "Carretera", transportistaId: "t1", transportistaNombre: "Transportes Bajo Aragón SL", transportistaNif: "B44123453",
-  transportistaDomicilio: "Pol. Ind. La Estación, nave 4, 44600 Alcañiz (Teruel)", transportistaAutorizacion: "MDPE-123456",
-  matricula: "4521KBD", vehiculoDescripcion: "Cabeza tractora · Volvo FH 500", requiereRemolque: true, matriculaRemolque: "R1837BCF",
-  remolqueDescripcion: "Semirremolque · Schmitz SKO · frigorífico", conductorNombre: "Javier Lahoz", conductorDocumento: "12345678Z", conductorAdrHasta: null,
-  lugarOrigen: "Av. del Puerto 10, 46021 Valencia", lugarDestino: "Ctra. de la Isla s/n, 41014 Sevilla", fechaCarga: "2026-12-21", fechaEntrega: "2026-12-22",
-  portes: "Debidos", temperatura: "0 a 4 °C", observaciones: null, autorizacionEspecial: null, exencionDeca: "Ninguna", estadoDeca: "NoNecesita", deca: null, albaranId: null, albaranNumero: null, totalBultos: 30, totalPesoKg: 20600.5, totalVolumenM3: null, adr: null, datosPendientes: [],
-  creadoEn: "2026-12-21T08:00:00Z", actualizadoEn: "2026-12-21T08:00:00Z",
+  lugarOrigen: null, lugarDestino: "Ctra. de la Isla s/n, 41014 Sevilla", fechaEntrega: null, portes: null, totalBultos: 30, totalPesoKg: 20600.5, totalVolumenM3: null,
   lineas: [
     { descripcion: "Naranja Navel calibre 3", bultos: 26, pesoKg: 18200, lote: "L-2612", embalaje: "Palé", ...SIN_ARTICULO },
     { descripcion: "Limón Verna", bultos: 4, pesoKg: 2400.5, lote: null, embalaje: "Palé", ...SIN_ARTICULO },
   ],
 };
 
-const resumen = (c: CartaPorte, cambio: Partial<CartaPorteResumen> = {}): CartaPorteResumen => ({ ...c, datosPendientes: c.datosPendientes.length, llevaAdr: c.adr !== null, ...cambio });
+const CARTA: CartaPorte = {
+  id: "cp1", numeroCompleto: "CP2026/00001", serie: null, fechaExpedicion: "2026-12-21", estado: "Emitida", motivoAnulacion: null, anuladaEn: null,
+  remitenteNombre: "Frutas Map SL", remitenteNif: "B46000001", remitenteDomicilio: "Av. del Puerto 10, 46021 Valencia",
+  modalidad: "Carretera", transportistaId: "t1", transportistaNombre: "Transportes Bajo Aragón SL", transportistaNif: "B44123453",
+  transportistaDomicilio: "Pol. Ind. La Estación, nave 4, 44600 Alcañiz (Teruel)", transportistaAutorizacion: "MDPE-123456",
+  matricula: "4521KBD", vehiculoDescripcion: "Cabeza tractora · Volvo FH 500", requiereRemolque: true, matriculaRemolque: "R1837BCF",
+  remolqueDescripcion: "Semirremolque · Schmitz SKO · frigorífico", conductorNombre: "Javier Lahoz", conductorDocumento: "12345678Z", conductorAdrHasta: null,
+  lugarOrigen: "Av. del Puerto 10, 46021 Valencia", fechaCarga: "2026-12-21", fechaEntrega: "2026-12-22",
+  portes: "Debidos", temperatura: "0 a 4 °C", observaciones: null, autorizacionEspecial: null, exencionDeca: "Ninguna", estadoDeca: "NoNecesita", deca: null, totalBultos: 30, totalPesoKg: 20600.5, totalVolumenM3: null, adr: null, datosPendientes: [],
+  creadoEn: "2026-12-21T08:00:00Z", actualizadoEn: "2026-12-21T08:00:00Z",
+  envios: [ENVIO],
+};
+
+const resumen = (c: CartaPorte, cambio: Partial<CartaPorteResumen> = {}): CartaPorteResumen => ({
+  ...c, datosPendientes: c.datosPendientes.length, llevaAdr: c.adr !== null, destinatarios: c.envios.map((e) => e.destinatarioNombre), destinos: c.envios.map((e) => e.lugarDestino),
+  documentos: [], envios: c.envios.length, ...cambio,
+});
 const LISTA: CartaPorteResumen[] = [
   resumen(CARTA),
   resumen(CARTA, {
-    id: "cp2", numeroCompleto: "CP2026/00002", destinatarioNombre: "Frutería Paqui", lugarDestino: "Calle Mayor 3, Teruel", transportistaNombre: "Agencia Exprés",
+    id: "cp2", numeroCompleto: "CP2026/00002", destinatarios: ["Frutería Paqui", "Bar La Plaza"], destinos: ["Calle Mayor 3, Teruel", "Pl. Mayor 1, Teruel"], documentos: ["AV2026/00031", "FV2026/00012"], envios: 2, transportistaNombre: "Agencia Exprés",
     matricula: null, matriculaRemolque: null, datosPendientes: 2,
   }),
-  resumen(CARTA, { id: "cp3", numeroCompleto: "CP2026/00003", estado: "Anulada", destinatarioNombre: "Hiper Levante" }),
+  resumen(CARTA, { id: "cp3", numeroCompleto: "CP2026/00003", estado: "Anulada", destinatarios: ["Hiper Levante"] }),
 ];
 
 function respuesta(ruta: string) {
@@ -100,30 +110,33 @@ async function abrirCarta() {
 }
 
 describe("Carta de porte: lógica de la ficha", () => {
-  const conMercancia = (f: FormularioCarta): FormularioCarta => ({ ...f, lineas: [{ ...mercanciaVacia(), descripcion: "Naranja", bultos: "26", pesoKg: "18.200,5" }] });
+  const NARANJA = { ...mercanciaVacia(), descripcion: "Naranja", bultos: "26", pesoKg: "18.200,5" };
+  /** La carta con su único envío cambiado. */
+  const con = (f: FormularioCarta, cambio: Partial<FormularioEnvio>): FormularioCarta => ({ ...f, envios: [{ ...f.envios[0], ...cambio }] });
 
   it("lo elegido de un maestro va por id y sin sus textos; lo escrito, como texto", () => {
     const deMaestro = cuerpoCarta({ ...formularioDe(CARTA), vehiculoId: "v1", remolqueId: "v2", conductorId: "c1" });
+    expect(deMaestro.envios).toMatchObject([{ destinatarioClienteId: "k1", destinatarioNombre: null, destinatarioNif: null, destinatarioDomicilio: null }]);
     expect(deMaestro).toMatchObject({
-      destinatarioClienteId: "k1", destinatarioNombre: null, destinatarioNif: null, destinatarioDomicilio: null,
       transportistaId: "t1", transportistaNombre: null, transportistaNif: null, transportistaAutorizacion: null,
       vehiculoId: "v1", matricula: null, remolqueId: "v2", matriculaRemolque: null, conductorId: "c1", conductorNombre: null, conductorDocumento: null,
       portes: "Debidos", temperatura: "0 a 4 °C", fechaCarga: "2026-12-21", fechaEntrega: "2026-12-22",
     });
-    expect(deMaestro.lineas).toEqual([
+    expect(deMaestro.envios[0].lineas).toEqual([
       { descripcion: "Naranja Navel calibre 3", lote: "L-2612", embalaje: "Palé", bultos: 26, pesoKg: 18200, ...SIN_ARTICULO },
       { descripcion: "Limón Verna", lote: null, embalaje: "Palé", bultos: 4, pesoKg: 2400.5, ...SIN_ARTICULO },
     ]);
 
-    const escrito = cuerpoCarta(conMercancia({
-      ...formularioVacio("2026-12-21"), destinatarioNombre: " Frutería Paqui ", destinatarioNif: "12345678Z", modalidad: "Agencia",
+    const escrito = cuerpoCarta(con({
+      ...formularioVacio("2026-12-21"), modalidad: "Agencia",
       transportistaNombre: "Agencia Exprés", transportistaNif: "B12345674", matricula: "1234 bcd", conductorNombre: "Ana", conductorDocumento: "X1234567L",
-    }));
+    }, { destinatarioNombre: " Frutería Paqui ", destinatarioNif: "12345678Z", referencia: " PO-88 ", lineas: [NARANJA] }));
+    expect(escrito.envios).toMatchObject([{ destinatarioClienteId: null, destinatarioNombre: "Frutería Paqui", destinatarioNif: "12345678Z", referencia: "PO-88", lugarOrigen: null, portes: null }]);
     expect(escrito).toMatchObject({
-      destinatarioClienteId: null, destinatarioNombre: "Frutería Paqui", destinatarioNif: "12345678Z", modalidad: "Agencia", transportistaId: null,
+      modalidad: "Agencia", transportistaId: null,
       transportistaNombre: "Agencia Exprés", transportistaNif: "B12345674", vehiculoId: null, matricula: "1234 bcd", conductorNombre: "Ana",
     });
-    expect(escrito.lineas).toEqual([{ descripcion: "Naranja", lote: null, embalaje: null, bultos: 26, pesoKg: 18200.5, ...SIN_ARTICULO }]);
+    expect(escrito.envios[0].lineas).toEqual([{ descripcion: "Naranja", lote: null, embalaje: null, bultos: 26, pesoKg: 18200.5, ...SIN_ARTICULO }]);
   });
 
   it("rechaza lo que falta con la pestaña que hay que corregir", () => {
@@ -135,13 +148,41 @@ describe("Carta de porte: lógica de la ficha", () => {
         return e instanceof ErrorCarta ? [e.pestana, e.message] : null;
       }
     };
-    const base = conMercancia({ ...formularioVacio("2026-12-21"), destinatarioNombre: "X" });
-    expect(fallo({ ...base, destinatarioNombre: " " })?.[0]).toBe("datos");
+    const base = con(formularioVacio("2026-12-21"), { destinatarioNombre: "X", lineas: [NARANJA] });
+    expect(fallo(con(base, { destinatarioNombre: " " }))).toEqual(["datos", "Indica el destinatario: elige un cliente o escribe su nombre."]);
     expect(fallo({ ...base, fechaCarga: "2026-12-21", fechaEntrega: "2026-12-20" })).toEqual(["datos", "La entrega no puede ser anterior a la carga."]);
-    expect(fallo({ ...base, lineas: [mercanciaVacia()] })?.[0]).toBe("mercancias");
-    expect(fallo({ ...base, lineas: [{ ...base.lineas[0], bultos: "2,5" }] })?.[1]).toContain("número entero");
-    expect(fallo({ ...base, lineas: [{ ...base.lineas[0], pesoKg: "mucho" }] })?.[1]).toContain("peso no es un número");
-    expect(fallo({ ...base, lineas: [base.lineas[0], { ...mercanciaVacia(), bultos: "3" }] })).toEqual(["mercancias", "Mercancía 2: escribe qué es."]);
+    expect(fallo(con(base, { lineas: [mercanciaVacia()] }))).toEqual(["mercancias", "Añade al menos una mercancía con su descripción."]);
+    expect(fallo(con(base, { lineas: [{ ...NARANJA, bultos: "2,5" }] }))?.[1]).toContain("número entero");
+    expect(fallo(con(base, { lineas: [{ ...NARANJA, pesoKg: "mucho" }] }))?.[1]).toContain("peso no es un número");
+    expect(fallo(con(base, { lineas: [NARANJA, { ...mercanciaVacia(), bultos: "3" }] }))).toEqual(["mercancias", "Mercancía 2: escribe qué es."]);
+
+    // Con varios, cada error dice de cuál es y lleva a los envíos.
+    const dos = (cambio: Partial<FormularioEnvio>): FormularioCarta => ({ ...base, fechaCarga: "2026-12-21", envios: [...base.envios, { ...base.envios[0], clave: "e2", ...cambio }] });
+    expect(fallo(dos({}))).toBeNull();
+    expect(fallo(dos({ destinatarioNombre: "" }))).toEqual(["mercancias", "Envío 2: indica el destinatario: elige un cliente o escribe su nombre."]);
+    expect(fallo(dos({ fechaEntrega: "2026-12-20" }))).toEqual(["mercancias", "Envío 2: la entrega no puede ser anterior a la carga."]);
+    expect(fallo(dos({ lineas: [] }))).toEqual(["mercancias", "Envío 2: añade al menos una mercancía con su descripción."]);
+    expect(fallo(dos({ lineas: [NARANJA, { ...NARANJA, pesoKg: "mucho" }] }))).toEqual(["mercancias", "Envío 2, mercancía 2: el peso no es un número válido."]);
+  });
+
+  it("lo que se añade de otra carta escribe solo lo que no es como en esta, y si se queda un envío es de la carta", () => {
+    const f = formularioDe(CARTA);
+    const otra: CartaPorte = {
+      ...CARTA, lugarOrigen: "Almacén de Alcañiz", fechaEntrega: "2026-12-22", portes: "NoAplica",
+      envios: [{ ...ENVIO, albaranId: "a2" }, { ...ENVIO, facturaId: "f1", lugarOrigen: "Av. del Puerto 10, 46021 Valencia", fechaEntrega: "2026-12-23", portes: "Pagados" }],
+    };
+    const anadidos = enviosParaAnadir(otra, f);
+    expect(anadidos.map((e) => [e.albaranId || e.facturaId, e.lugarOrigen, e.fechaEntrega, e.portes])).toEqual([["a2", "Almacén de Alcañiz", "", "NoAplica"], ["f1", "", "2026-12-23", "Pagados"]]);
+    const solo = conSusEnvios(f, [anadidos[1]]);
+    expect([solo.lugarOrigen, solo.fechaEntrega, solo.portes, solo.envios.length, solo.envios[0].portes]).toEqual(["Av. del Puerto 10, 46021 Valencia", "2026-12-23", "Pagados", 1, ""]);
+    expect(conSusEnvios(f, [...f.envios, ...anadidos]).envios).toHaveLength(3);
+  });
+
+  it("la dirección de una carta nueva lleva sus albaranes y facturas", () => {
+    const d = documentosDe([{ id: "a1", tipo: "Albaran" }, { id: "f1", tipo: "Factura" }, { id: "a2", tipo: "Albaran" }]);
+    expect(consultaDocumentos(d).toString()).toBe("albaran=a1&albaran=a2&factura=f1");
+    expect(documentosDeConsulta(new URLSearchParams("albaran=a1&albaran=a2&factura=f1"))).toEqual(d);
+    expect(rutaCartaDeAlbaranes(["a1", "a2"])).toBe("/cartas-porte/nuevo?albaran=a1&albaran=a2");
   });
 
   it("la mercancía peligrosa va con su descripción, su total y su régimen, y se dice si el vehículo ha de cumplir todo el ADR", () => {
@@ -149,15 +190,16 @@ describe("Carta de porte: lógica de la ficha", () => {
       ...mercanciaVacia(), descripcion: "Esmalte", bultos: "2", pesoKg: "44,8",
       adr: { ...adrVacio(), texto: " UN 1263 PINTURA, 3, II, (D/E) ", categoria: "2", cantidad, medida: "Litros" as const, ...cambio },
     });
-    const f = { ...formularioVacio("2026-12-21"), destinatarioNombre: "X", conductorNombre: "Ana", conductorAdrHasta: "2028-05-31", albaranId: "a1" };
-    const cuerpo = cuerpoCarta({ ...f, lineas: [{ ...pintura("160"), productoId: "p1", cantidad: "40", unidad: "bote", volumenM3: "0,05" }] });
-    expect(cuerpo).toMatchObject({ albaranId: "a1", conductorAdrHasta: "2028-05-31" });
-    expect(cuerpo.lineas).toEqual([{
+    const f = { ...formularioVacio("2026-12-21"), conductorNombre: "Ana", conductorAdrHasta: "2028-05-31" };
+    const conLineas = (...lineas: FormularioEnvio["lineas"]) => con(f, { destinatarioNombre: "X", albaranId: "a1", lineas });
+    const cuerpo = cuerpoCarta(conLineas({ ...pintura("160"), productoId: "p1", cantidad: "40", unidad: "bote", volumenM3: "0,05" }));
+    expect(cuerpo).toMatchObject({ conductorAdrHasta: "2028-05-31", envios: [{ albaranId: "a1" }] });
+    expect(cuerpo.envios[0].lineas).toEqual([{
       descripcion: "Esmalte", lote: null, embalaje: null, bultos: 2, pesoKg: 44.8, productoId: "p1", cantidad: 40, unidad: "bote", volumenM3: 0.05,
       adr: { texto: "UN 1263 PINTURA, 3, II, (D/E)", numeroOnu: "1263", categoria: 2, cantidad: 160, medida: "Litros", regimen: "Completo" },
     }]);
-    expect(() => cuerpoCarta({ ...f, lineas: [pintura("1", { texto: " " })] })).toThrow(/escribe la mercancía peligrosa/);
-    expect(() => cuerpoCarta({ ...f, lineas: [pintura("mucha")] })).toThrow(/Mercancía 1/);
+    expect(() => cuerpoCarta(conLineas(pintura("1", { texto: " " })))).toThrow(/escribe la mercancía peligrosa/);
+    expect(() => cuerpoCarta(conLineas(pintura("mucha")))).toThrow(/Mercancía 1/);
 
     expect(resumenAdr([mercanciaVacia()])).toBeNull();
     expect(resumenAdr([pintura("160"), pintura("20", { texto: "UN 3480 BATERÍAS", medida: "Kilos" }), pintura("900", { regimen: "CantidadLimitada" }), pintura("9", { regimen: "Exento" })])).toEqual({
@@ -184,6 +226,7 @@ describe("Carta de porte: lógica de la ficha", () => {
     expect(pestanaCarta("El vehículo 1111AAA está fuera de uso.")).toBe("transporte");
     expect(pestanaCarta("El DNI o NIE del conductor no es válido.")).toBe("transporte");
     expect(pestanaCarta("Mercancía 1: el peso no puede pasar de 60.000 kg.")).toBe("mercancias");
+    expect(pestanaCarta("Envío 2: falta el destinatario.")).toBe("mercancias");
     expect(pestanaCarta("Las observaciones no pueden pasar de 1000 caracteres.")).toBe("notas");
     expect(pestanaCarta("La fecha de expedición es de un ejercicio cerrado.")).toBe("datos");
   });
@@ -208,7 +251,11 @@ describe("Cartas de porte: lista y ficha", () => {
     expect(fila.textContent).toContain("Transportes Bajo Aragón SL");
     expect(fila.textContent).toContain("4521KBD / R1837BCF");
     expect(fila.textContent).toContain("Completo");
-    expect(screen.getByText("CP2026/00002").closest("tr")!.textContent).toContain("Faltan 2");
+    const reparto = screen.getByText("CP2026/00002").closest("tr")!;
+    expect(reparto.textContent).toContain("Faltan 2");
+    // De un reparto, el primero y cuántos más.
+    expect(within(reparto).getByTitle(/Frutería Paqui\s+Bar La Plaza/).textContent).toBe("Frutería Paquiy 1 más");
+    expect(reparto.textContent).toContain("AV2026/00031y 1 más");
     expect(screen.getByText("CP2026/00003").closest("tr")!.textContent).toContain("Anulada");
 
     fireEvent.click(screen.getByRole("button", { name: /^Con datos pendientes/ }));
@@ -218,7 +265,7 @@ describe("Cartas de porte: lista y ficha", () => {
     expect(screen.queryByText("CP2026/00001")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Todas/ }));
 
-    fireEvent.change(screen.getByLabelText("Buscar cartas de porte"), { target: { value: "paqui" } });
+    fireEvent.change(screen.getByLabelText("Buscar cartas de porte"), { target: { value: "la plaza" } });
     expect(screen.getByText("CP2026/00002")).toBeInTheDocument();
     expect(screen.queryByText("CP2026/00001")).toBeNull();
   });
@@ -268,11 +315,11 @@ describe("Cartas de porte: lista y ficha", () => {
     const [ruta, cuerpo] = post.mock.calls[0];
     expect(ruta).toBe("/cartas-porte");
     expect(cuerpo).toMatchObject({
-      destinatarioClienteId: "k1", destinatarioNombre: null, lugarOrigen: "Av. del Puerto 10, 46021 Valencia", lugarDestino: "Ctra. de la Isla s/n, 41014 Sevilla",
+      envios: [{ destinatarioClienteId: "k1", destinatarioNombre: null, lugarDestino: "Ctra. de la Isla s/n, 41014 Sevilla" }], lugarOrigen: "Av. del Puerto 10, 46021 Valencia",
       portes: "Debidos", modalidad: "Carretera", transportistaId: "t1", transportistaNombre: null, vehiculoId: "v1", matricula: null, remolqueId: "v2",
       conductorId: "c1", temperatura: "0 a 4 °C",
     });
-    expect(cuerpo.lineas).toEqual([{ descripcion: "Naranja Navel calibre 3", lote: "L-2612", embalaje: null, bultos: 26, pesoKg: 18200.5, ...SIN_ARTICULO }]);
+    expect(cuerpo.envios[0].lineas).toEqual([{ descripcion: "Naranja Navel calibre 3", lote: "L-2612", embalaje: null, bultos: 26, pesoKg: 18200.5, ...SIN_ARTICULO }]);
     expect(await screen.findByText("Carta de porte CP2026/00009 creada.")).toBeInTheDocument();
   });
 
@@ -309,7 +356,7 @@ describe("Cartas de porte: lista y ficha", () => {
     expect(cuerpo).toMatchObject({
       transportistaId: "t1", vehiculoId: "v1", remolqueId: "v2", conductorId: null, conductorNombre: "Ion Popescu", conductorDocumento: "X1234567L",
     });
-    expect(cuerpo.lineas).toHaveLength(2);
+    expect(cuerpo.envios[0].lineas).toHaveLength(2);
     expect(await screen.findByText("Carta de porte CP2026/00001 guardada.")).toBeInTheDocument();
   });
 
@@ -353,21 +400,34 @@ describe("Carta de porte desde un albarán, con artículos y mercancías peligro
     adr: { texto: "UN 1263 PINTURA, 3, II, (D/E)", numeroOnu: "1263", categoria: 2, cantidad: 4, medida: "Litros", regimen: "Completo" },
   };
   const DE_ALBARAN: CartaPorte = {
-    ...CARTA, id: "00000000-0000-0000-0000-000000000000", numeroCompleto: "", albaranId: "a1", albaranNumero: "AV2026/00007", matricula: null, vehiculoDescripcion: null, matriculaRemolque: null, remolqueDescripcion: null,
-    conductorNombre: null, conductorDocumento: null, lineas: [{ ...ESMALTE, descripcion: "Esmalte blanco", cantidad: 100, bultos: 25, pesoKg: 530, volumenM3: 0.625, adr: { ...ESMALTE.adr, cantidad: 400 } } as CartaPorte["lineas"][number]],
+    ...CARTA, id: "00000000-0000-0000-0000-000000000000", numeroCompleto: "", matricula: null, vehiculoDescripcion: null, matriculaRemolque: null, remolqueDescripcion: null,
+    conductorNombre: null, conductorDocumento: null, envios: [{
+      ...ENVIO, albaranId: "a1", albaranNumero: "AV2026/00007", totalBultos: 25, totalPesoKg: 530, lineas: [{ ...ESMALTE, descripcion: "Esmalte blanco", cantidad: 100, bultos: 25, pesoKg: 530, volumenM3: 0.625, adr: { ...ESMALTE.adr, cantidad: 400 } } as EnvioCarta["lineas"][number]],
+    }],
   };
-  const ALBARANES = [
-    { id: "a1", numeroCompleto: "AV2026/00007", fecha: "2026-12-21", referencia: null, clienteNombre: "Mercados del Sur SL", direccionEnvio: "Ctra. de la Isla", transportistaNombre: null, lineas: 1 },
-    { id: "a2", numeroCompleto: "AV2026/00008", fecha: "2026-12-22", referencia: "OBRA 5", clienteNombre: "Frutería Paqui", direccionEnvio: null, transportistaNombre: "TBA", lineas: 3 },
+  const ALBARANES: EntregaSinCarta[] = [
+    { id: "a1", tipo: "Albaran", numeroCompleto: "AV2026/00007", fecha: "2026-12-21", referencia: null, clienteNombre: "Mercados del Sur SL", direccionEnvio: "Ctra. de la Isla", transportistaNombre: null, lineas: 1 },
+    { id: "a2", tipo: "Albaran", numeroCompleto: "AV2026/00008", fecha: "2026-12-22", referencia: "OBRA 5", clienteNombre: "Frutería Paqui", direccionEnvio: null, transportistaNombre: "TBA", lineas: 3 },
+    { id: "f1", tipo: "Factura", numeroCompleto: "FV2026/00012", fecha: "2026-12-22", referencia: null, clienteNombre: "Bar La Plaza", direccionEnvio: null, transportistaNombre: null, lineas: 1 },
   ];
-  let yaEmitidas: { id: string; numeroCompleto: string; fechaExpedicion: string }[] = [];
+  let yaEmitidas: PropuestaCarta["yaEmitidas"] = [];
+  let avisos: string[] = [];
+
+  // Los otros dos, como llegan de sus documentos.
+  const [DE_PAQUI, DE_FACTURA]: EnvioCarta[] = [
+    { ...ENVIO, albaranId: "a2", albaranNumero: "AV2026/00008", referencia: "OBRA 5", destinatarioClienteId: null, destinatarioNombre: "Frutería Paqui", lugarDestino: "Calle Mayor 3, Teruel", totalBultos: 2, totalPesoKg: 40, lineas: [{ ...ENVIO.lineas[0], bultos: 2, pesoKg: 40 }] },
+    { ...ENVIO, facturaId: "f1", facturaNumero: "FV2026/00012", destinatarioClienteId: null, destinatarioNombre: "Bar La Plaza", lugarDestino: "Pl. Mayor 1, Teruel", totalBultos: 1, totalPesoKg: 12.5, lineas: [{ ...ENVIO.lineas[1], bultos: 1, pesoKg: 12.5 }] },
+  ];
 
   beforeEach(() => {
     get.mockReset(); post.mockReset(); put.mockReset(); del.mockReset(); archivo.mockReset();
     yaEmitidas = [];
+    avisos = [];
     get.mockImplementation((ruta: string) => {
       if (ruta.startsWith("/cartas-porte/albaranes")) return Promise.resolve(ALBARANES);
-      if (ruta === "/cartas-porte/propuesta?albaranId=a1") return Promise.resolve({ carta: DE_ALBARAN, yaEmitidas });
+      if (ruta === "/cartas-porte/propuesta?albaranId=a1") return Promise.resolve({ carta: DE_ALBARAN, yaEmitidas, avisos });
+      if (ruta === "/cartas-porte/propuesta?albaranId=a2&facturaId=f1") return Promise.resolve({ carta: { ...DE_ALBARAN, envios: [DE_PAQUI, DE_FACTURA] }, yaEmitidas: [], avisos });
+      if (ruta === "/cartas-porte/propuesta?albaranId=a1&albaranId=a2&facturaId=f1") return Promise.resolve({ carta: { ...DE_ALBARAN, envios: [...DE_ALBARAN.envios, DE_PAQUI, DE_FACTURA] }, yaEmitidas, avisos });
       if (ruta.startsWith("/productos")) return Promise.resolve({ elementos: [{ id: "p1", referencia: "ESM", nombre: "Esmalte 4 l", tipo: "Bien", activo: true }], total: 1 });
       return respuesta(ruta);
     });
@@ -381,21 +441,29 @@ describe("Carta de porte desde un albarán, con artículos y mercancías peligro
 
   async function elegirAlbaran() {
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Desde un albarán" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Hacer la carta del albarán AV2026/00007" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Desde albaranes" }));
+    fireEvent.click(await screen.findByLabelText("Elegir albarán AV2026/00007"));
+    fireEvent.click(screen.getByRole("button", { name: "Hacer la carta" }));
     await waitFor(() => expect(campo("cp_destino")).toHaveValue("Ctra. de la Isla s/n, 41014 Sevilla"));
   }
 
   it("se elige entre los albaranes que no tienen carta y llega con su mercancía y la flota que solo puede ser una", async () => {
     post.mockResolvedValue({ ...DE_ALBARAN, id: "cp9", numeroCompleto: "CP2026/00009" });
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Desde un albarán" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Desde albaranes" }));
     const tabla = await screen.findByRole("table", { name: "Albaranes sin carta de porte" });
     expect(get.mock.calls.some(([r]) => /^\/cartas-porte\/albaranes\?desde=\d{4}-\d{2}-\d{2}$/.test(r))).toBe(true);
     fireEvent.change(screen.getByLabelText("Buscar albaranes"), { target: { value: "obra" } });
     expect(within(tabla).getAllByRole("row")).toHaveLength(2);
     fireEvent.change(screen.getByLabelText("Buscar albaranes"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "Hacer la carta del albarán AV2026/00007" }));
+    // Entre los de un transportista.
+    fireEvent.change(screen.getByLabelText("Transportista de los albaranes"), { target: { value: "TBA" } });
+    expect(within(tabla).getAllByRole("row")[1].textContent).toContain("AV2026/00008");
+    fireEvent.change(screen.getByLabelText("Transportista de los albaranes"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hacer la carta" }));
+    expect(await screen.findByText("Marca al menos uno.")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Elegir albarán AV2026/00007"));
+    fireEvent.click(screen.getByRole("button", { name: "Hacer la carta" }));
 
     await waitFor(() => expect(campo("cp_destino")).toHaveValue("Ctra. de la Isla s/n, 41014 Sevilla"));
     fireEvent.click(pestana("Transporte"));
@@ -413,11 +481,75 @@ describe("Carta de porte desde un albarán, con artículos y mercancías peligro
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(post).toHaveBeenCalled());
     expect(post.mock.calls[0][0]).toBe("/cartas-porte");
-    expect(post.mock.calls[0][1]).toMatchObject({ albaranId: "a1", vehiculoId: "v1", remolqueId: "v2", conductorId: "c1", lineas: [{ productoId: "p1", cantidad: 100, unidad: "bote", bultos: 25, pesoKg: 530, volumenM3: 0.625 }] });
+    expect(post.mock.calls[0][1]).toMatchObject({
+      vehiculoId: "v1", remolqueId: "v2", conductorId: "c1", envios: [{ albaranId: "a1", lineas: [{ productoId: "p1", cantidad: 100, unidad: "bote", bultos: 25, pesoKg: 530, volumenM3: 0.625 }] }],
+    });
+  });
+
+  it("un reparto lleva un envío por documento, y cada uno se abre, se ordena, se quita y se corrige", async () => {
+    post.mockResolvedValue({ ...DE_ALBARAN, id: "cp9", numeroCompleto: "CP2026/00009", envios: [...DE_ALBARAN.envios, DE_PAQUI, DE_FACTURA] });
+    avisos = ["Los documentos llevan conductores distintos (Ana, Luis): elige el de este transporte."];
+    yaEmitidas = ["AV2026/00007", "AV2026/00008"].map((documento) => ({ id: "cp1", numeroCompleto: "CP2026/00001", fechaExpedicion: "2026-12-21", documento }));
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Desde albaranes" }));
+    fireEvent.click(await screen.findByLabelText("Elegir todos"));
+    fireEvent.click(screen.getByRole("button", { name: "Hacer la carta (3)" }));
+
+    fireEvent.click(await screen.findByRole("tab", { name: "Envíos (3)" }));
+    expect(screen.getByRole("heading", { name: "Nueva carta de porte con 3 envíos" })).toBeInTheDocument();
+    expect(screen.getByText(/Los documentos llevan conductores distintos/)).toBeInTheDocument();
+    expect(screen.getByText(/Ya tienen carta de porte: /).textContent).toContain("CP2026/00001 (AV2026/00007, AV2026/00008). Al guardar esta tendrán otra más.");
+    const envio = (n: number) => screen.getByRole("region", { name: `Envío ${n}` });
+    expect(envio(2).textContent).toContain("Albarán AV2026/00008Su ref. OBRA 5");
+    expect(envio(3).textContent).toContain("Factura FV2026/00012");
+    expect(screen.getByText("Lleva el vehículo").parentElement!.textContent).toContain("28 bultos · 582,5 kg");
+    // La mercancía peligrosa se suma de todo el vehículo.
+    expect(screen.getByRole("region", { name: "Mercancías peligrosas del vehículo" }).textContent).toContain((1200).toLocaleString("es-ES"));
+
+    expect(within(envio(2)).queryByLabelText("Lugar de destino (entrega)")).toBeNull();
+    fireEvent.click(within(envio(2)).getByRole("button", { expanded: false }));
+    fireEvent.change(within(envio(2)).getByLabelText("Lugar de destino (entrega)"), { target: { value: "Mercado central" } });
+    fireEvent.change(within(envio(2)).getByLabelText("Portes"), { target: { value: "Pagados" } });
+    fireEvent.change(within(envio(2)).getByLabelText("Bultos de la mercancía 1 del envío 2"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Bajar el envío 2" }));
+    expect(envio(3).textContent).toContain("Frutería Paqui");
+    fireEvent.click(screen.getByRole("button", { name: "Quitar el envío 1" }));
+    expect(screen.getByRole("tab", { name: "Envíos (2)" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Mercancías peligrosas del vehículo" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    expect(post.mock.calls[0][1].envios).toMatchObject([
+      { facturaId: "f1", albaranId: null, destinatarioNombre: "Bar La Plaza", portes: null }, { albaranId: "a2", lugarDestino: "Mercado central", portes: "Pagados", referencia: "OBRA 5", lineas: [{ bultos: 3 }] },
+    ]);
+  });
+
+  it("a una carta con un envío se le añaden otros y, si el que falla es uno cerrado, se abre", async () => {
+    await elegirAlbaran();
+    fireEvent.click(pestana("Mercancías"));
+    fireEvent.click(screen.getByRole("button", { name: "Desde albaranes" }));
+    // El suyo ya no se ofrece.
+    await screen.findByLabelText("Elegir albarán AV2026/00008");
+    expect(screen.queryByLabelText("Elegir albarán AV2026/00007")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Elegir todos"));
+    fireEvent.click(screen.getByRole("button", { name: "Añadir a la carta (2)" }));
+    expect(await screen.findByRole("tab", { name: "Envíos (3)" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("region", { name: "Envío 1" }).textContent).toContain("Albarán AV2026/00007");
+
+    // Otro escrito a mano se abre vacío: sin destinatario no se guarda.
+    fireEvent.click(screen.getByRole("button", { name: "Escribirlo" }));
+    const cuarto = () => screen.getByRole("region", { name: "Envío 4" });
+    fireEvent.click(within(cuarto()).getByRole("button", { expanded: true }));
+    fireEvent.click(pestana("Datos"));
+    expect(screen.queryByLabelText("Lugar de destino (entrega)")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("Envío 4: indica el destinatario: elige un cliente o escribe su nombre.")).toBeInTheDocument();
+    expect(within(cuarto()).getByLabelText("Nombre o razón social")).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
   });
 
   it("avisa si el albarán ya tiene carta y dice qué falla si no se puede leer", async () => {
-    yaEmitidas = [{ id: "cp1", numeroCompleto: "CP2026/00001", fechaExpedicion: "2026-12-21" }];
+    yaEmitidas = [{ id: "cp1", numeroCompleto: "CP2026/00001", fechaExpedicion: "2026-12-21", documento: "AV2026/00007" }];
     await elegirAlbaran();
     expect(screen.getByText(/El albarán AV2026\/00007 ya tiene la carta de porte/).textContent).toContain("CP2026/00001. Al guardar esta tendrá otra más.");
   });
@@ -583,7 +715,7 @@ describe("DeCA: documento electrónico de control", () => {
     fireEvent.change(within(dialogo).getByLabelText("Motivo"), { target: { value: "Cambia la entrega" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar" }));
     expect(await screen.findByText("Carta de porte CP2026/00001 guardada. Su DeCA ha cambiado: haz llegar la copia nueva al conductor.")).toBeInTheDocument();
-    expect(put).toHaveBeenLastCalledWith("/cartas-porte/cp1", expect.objectContaining({ lugarDestino: "Mercamadrid, Madrid", motivoCambio: "Cambia la entrega", exencionDeca: "Ninguna" }));
+    expect(put).toHaveBeenLastCalledWith("/cartas-porte/cp1", expect.objectContaining({ envios: [expect.objectContaining({ lugarDestino: "Mercamadrid, Madrid" })], motivoCambio: "Cambia la entrega", exencionDeca: "Ninguna" }));
   });
 
   it("una carta nueva para un cliente extranjero no lo necesita", async () => {

@@ -387,10 +387,6 @@ internal sealed class ConfiguracionCartaPorte : IEntityTypeConfiguration<CartaPo
         builder.Property(c => c.RemitenteNombre).HasColumnName("remitente_nombre").HasMaxLength(CartaPorte.LongitudMaximaTexto).IsRequired();
         builder.Property(c => c.RemitenteNif).HasColumnName("remitente_nif").HasMaxLength(CartaPorte.LongitudMaximaNif);
         builder.Property(c => c.RemitenteDomicilio).HasColumnName("remitente_domicilio").HasMaxLength(CartaPorte.LongitudMaximaTexto);
-        builder.Property(c => c.DestinatarioClienteId).HasColumnName("destinatario_cliente_id");
-        builder.Property(c => c.DestinatarioNombre).HasColumnName("destinatario_nombre").HasMaxLength(CartaPorte.LongitudMaximaTexto).IsRequired();
-        builder.Property(c => c.DestinatarioNif).HasColumnName("destinatario_nif").HasMaxLength(CartaPorte.LongitudMaximaNif);
-        builder.Property(c => c.DestinatarioDomicilio).HasColumnName("destinatario_domicilio").HasMaxLength(CartaPorte.LongitudMaximaTexto);
 
         builder.Property(c => c.Modalidad).HasColumnName("modalidad").HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(c => c.TransportistaId).HasColumnName("transportista_id");
@@ -408,14 +404,11 @@ internal sealed class ConfiguracionCartaPorte : IEntityTypeConfiguration<CartaPo
         builder.Property(c => c.ConductorAdrHasta).HasColumnName("conductor_adr_hasta");
 
         builder.Property(c => c.LugarOrigen).HasColumnName("lugar_origen").HasMaxLength(CartaPorte.LongitudMaximaTexto).IsRequired();
-        builder.Property(c => c.LugarDestino).HasColumnName("lugar_destino").HasMaxLength(CartaPorte.LongitudMaximaTexto).IsRequired();
         builder.Property(c => c.FechaCarga).HasColumnName("fecha_carga");
         builder.Property(c => c.FechaEntrega).HasColumnName("fecha_entrega");
         builder.Property(c => c.Portes).HasColumnName("portes").HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(c => c.Temperatura).HasColumnName("temperatura").HasMaxLength(CartaPorte.LongitudMaximaTemperatura);
         builder.Property(c => c.Observaciones).HasColumnName("observaciones").HasMaxLength(CartaPorte.LongitudMaximaObservaciones);
-        builder.Property(c => c.AlbaranId).HasColumnName("albaran_id");
-        builder.Property(c => c.AlbaranNumero).HasColumnName("albaran_numero").HasMaxLength(CartaPorte.LongitudMaximaAlbaran);
         builder.Property(c => c.AutorizacionEspecial).HasColumnName("autorizacion_especial").HasMaxLength(CartaPorte.LongitudMaximaAutorizacionEspecial);
         builder.Property(c => c.ExencionDeca).HasColumnName("exencion_deca").HasConversion<string>().HasMaxLength(20).HasDefaultValue(ExencionDeca.Ninguna).IsRequired();
         builder.Property(c => c.DecaClave).HasColumnName("deca_clave").HasMaxLength(CartaPorte.LongitudMaximaClaveDeca);
@@ -426,12 +419,40 @@ internal sealed class ConfiguracionCartaPorte : IEntityTypeConfiguration<CartaPo
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(c => c.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
+        builder.OwnsMany(c => c.Envios, envio =>
+        {
+            envio.ToTable("envio_carta_porte");
+            envio.WithOwner().HasForeignKey("carta_porte_id");
+            envio.HasKey(e => e.Id);
+            envio.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+            envio.Property(e => e.Orden).HasColumnName("orden").IsRequired();
+            envio.Property(e => e.DestinatarioClienteId).HasColumnName("destinatario_cliente_id");
+            envio.Property(e => e.DestinatarioNombre).HasColumnName("destinatario_nombre").HasMaxLength(CartaPorte.LongitudMaximaTexto).IsRequired();
+            envio.Property(e => e.DestinatarioNif).HasColumnName("destinatario_nif").HasMaxLength(CartaPorte.LongitudMaximaNif);
+            envio.Property(e => e.DestinatarioDomicilio).HasColumnName("destinatario_domicilio").HasMaxLength(CartaPorte.LongitudMaximaTexto);
+            envio.Property(e => e.LugarOrigen).HasColumnName("lugar_origen").HasMaxLength(CartaPorte.LongitudMaximaTexto);
+            envio.Property(e => e.LugarDestino).HasColumnName("lugar_destino").HasMaxLength(CartaPorte.LongitudMaximaTexto).IsRequired();
+            envio.Property(e => e.FechaEntrega).HasColumnName("fecha_entrega");
+            envio.Property(e => e.Portes).HasColumnName("portes").HasConversion<string>().HasMaxLength(20);
+            envio.Property(e => e.AlbaranId).HasColumnName("albaran_id");
+            envio.Property(e => e.AlbaranNumero).HasColumnName("albaran_numero").HasMaxLength(CartaPorte.LongitudMaximaAlbaran);
+            envio.Property(e => e.FacturaId).HasColumnName("factura_id");
+            envio.Property(e => e.FacturaNumero).HasColumnName("factura_numero").HasMaxLength(CartaPorte.LongitudMaximaAlbaran);
+            envio.Property(e => e.Referencia).HasColumnName("referencia").HasMaxLength(EnvioCarta.LongitudMaximaReferencia);
+            envio.HasIndex("carta_porte_id", nameof(EnvioCarta.Orden)).IsUnique().HasDatabaseName("ux_envio_carta_porte_orden");
+            envio.HasIndex(e => e.AlbaranId).HasDatabaseName("ix_envio_carta_porte_albaran");
+            envio.HasIndex(e => e.FacturaId).HasDatabaseName("ix_envio_carta_porte_factura");
+            envio.HasIndex(e => e.DestinatarioClienteId).HasDatabaseName("ix_envio_carta_porte_cliente");
+        });
+        builder.Navigation(c => c.Envios).HasField("_envios").UsePropertyAccessMode(PropertyAccessMode.Field);
+
         builder.OwnsMany(c => c.Lineas, linea =>
         {
             linea.ToTable("linea_carta_porte");
             linea.WithOwner().HasForeignKey("carta_porte_id");
             linea.HasKey(l => l.Id);
             linea.Property(l => l.Id).HasColumnName("id").ValueGeneratedNever();
+            linea.Property(l => l.Envio).HasColumnName("envio").IsRequired();
             linea.Property(l => l.Orden).HasColumnName("orden").IsRequired();
             linea.Property(l => l.Descripcion).HasColumnName("descripcion").HasMaxLength(LineaCartaPorte.LongitudMaximaDescripcion).IsRequired();
             linea.Property(l => l.Bultos).HasColumnName("bultos").IsRequired();
@@ -473,7 +494,6 @@ internal sealed class ConfiguracionCartaPorte : IEntityTypeConfiguration<CartaPo
         builder.HasIndex(c => new { c.EmpresaId, c.Serie, c.Ejercicio, c.Numero })
             .IsUnique().HasDatabaseName("ux_carta_porte_empresa_serie_ejercicio_numero");
         builder.HasIndex(c => c.TransportistaId).HasDatabaseName("ix_carta_porte_transportista");
-        builder.HasIndex(c => c.AlbaranId).HasDatabaseName("ix_carta_porte_albaran");
         builder.Ignore(c => c.EventosDominio);
         builder.Ignore(c => c.TotalVolumenM3);
         builder.Ignore(c => c.Adr);
@@ -519,10 +539,10 @@ internal sealed class RepositorioCartasPorte : IRepositorioCartasPorte, IConsult
             .OrderByDescending(f => f.Version).Select(f => f.Contenido).FirstOrDefaultAsync(ct);
 
     public async Task<CartaPorteDto?> PorClaveDecaAsync(string clave, CancellationToken ct = default) =>
-        await _contexto.CartasPorte.AsNoTracking().SingleOrDefaultAsync(c => c.DecaClave == clave, ct).ConfigureAwait(false) is { } carta ? CartaPorteDto.Desde(carta) : null;
+        await _contexto.CartasPorte.AsNoTracking().AsSplitQuery().SingleOrDefaultAsync(c => c.DecaClave == clave, ct).ConfigureAwait(false) is { } carta ? CartaPorteDto.Desde(carta) : null;
 
     public Task<CartaPorte?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
-        _contexto.CartasPorte.Include(c => c.Lineas).SingleOrDefaultAsync(c => c.Id == id, ct);
+        _contexto.CartasPorte.AsSplitQuery().SingleOrDefaultAsync(c => c.Id == id, ct);
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, string? serie, int ejercicio, CancellationToken ct = default)
     {
@@ -535,34 +555,47 @@ internal sealed class RepositorioCartasPorte : IRepositorioCartasPorte, IConsult
 
     public async Task<CartaPorteDto?> ObtenerAsync(Guid id, CancellationToken ct = default)
     {
-        var carta = await _contexto.CartasPorte.AsNoTracking()
-            .Include(c => c.Lineas).SingleOrDefaultAsync(c => c.Id == id, ct).ConfigureAwait(false);
+        var carta = await _contexto.CartasPorte.AsNoTracking().AsSplitQuery().SingleOrDefaultAsync(c => c.Id == id, ct).ConfigureAwait(false);
         return carta is null ? null : CartaPorteDto.Desde(carta);
     }
 
     public async Task<IReadOnlyList<CartaPorteResumen>> ListarAsync(Guid empresaId, CancellationToken ct = default)
     {
-        var cartas = await _contexto.CartasPorte.AsNoTracking().Include(c => c.Lineas)
+        var cartas = await _contexto.CartasPorte.AsNoTracking().AsSplitQuery()
             .Where(c => c.EmpresaId == empresaId)
             .OrderByDescending(c => c.FechaExpedicion).ThenByDescending(c => c.Ejercicio).ThenByDescending(c => c.Numero)
             .ToListAsync(ct).ConfigureAwait(false);
         return cartas.Select(CartaPorteResumen.Desde).ToList();
     }
 
-    public async Task<IReadOnlyList<CartaDeAlbaran>> DeAlbaranAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<CartaDeEntrega>> DeEntregasAsync(Guid empresaId, IReadOnlyCollection<Guid> albaranIds, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default)
     {
-        var cartas = await _contexto.CartasPorte.AsNoTracking().IgnoreAutoIncludes()
-            .Where(c => c.EmpresaId == empresaId && c.AlbaranId == albaranId && c.Estado == EstadoCartaPorte.Emitida)
+        ArgumentNullException.ThrowIfNull(albaranIds);
+        ArgumentNullException.ThrowIfNull(facturaIds);
+        var documentos = albaranIds.Concat(facturaIds).ToHashSet();
+        var cartas = await _contexto.CartasPorte.AsNoTracking().AsSplitQuery()
+            .Where(c => c.EmpresaId == empresaId && c.Estado == EstadoCartaPorte.Emitida
+                && c.Envios.Any(e => (e.AlbaranId != null && albaranIds.Contains(e.AlbaranId.Value)) || (e.FacturaId != null && facturaIds.Contains(e.FacturaId.Value))))
             .OrderBy(c => c.FechaExpedicion).ThenBy(c => c.Numero).ToListAsync(ct).ConfigureAwait(false);
-        return cartas.Select(c => new CartaDeAlbaran(c.Id, c.NumeroCompleto, c.FechaExpedicion)).ToList();
+        return cartas.SelectMany(c => c.Envios.Where(e => (e.AlbaranId ?? e.FacturaId) is { } id && documentos.Contains(id))
+            .Select(e => new CartaDeEntrega(c.Id, c.NumeroCompleto, c.FechaExpedicion, e.AlbaranNumero ?? e.FacturaNumero ?? string.Empty, c.Envios.Count))).ToList();
     }
 
-    public async Task<IReadOnlyList<AlbaranSinCarta>> AlbaranesSinCartaAsync(Guid empresaId, DateOnly desde, CancellationToken ct = default)
+    public async Task<IReadOnlyList<EntregaSinCarta>> EntregasSinCartaAsync(Guid empresaId, DateOnly desde, CancellationToken ct = default)
     {
-        var albaranes = await _contexto.AlbaranesVenta.AsNoTracking()
-            .Where(a => a.EmpresaId == empresaId && a.Fecha >= desde && a.Estado != EstadoAlbaranVenta.Anulado && !_contexto.CartasPorte.Any(c => c.AlbaranId == a.Id && c.Estado == EstadoCartaPorte.Emitida))
-            .OrderByDescending(a => a.Fecha).ThenByDescending(a => a.Numero)
+        var emitidas = _contexto.CartasPorte.Where(c => c.EmpresaId == empresaId && c.Estado == EstadoCartaPorte.Emitida);
+        var albaranes = await _contexto.AlbaranesVenta.AsNoTracking().AsSplitQuery()
+            .Where(a => a.EmpresaId == empresaId && a.Fecha >= desde && a.Estado != EstadoAlbaranVenta.Anulado && !emitidas.Any(c => c.Envios.Any(e => e.AlbaranId == a.Id)))
             .ToListAsync(ct).ConfigureAwait(false);
-        return albaranes.Select(a => new AlbaranSinCarta(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, a.ClienteNombre, a.DireccionEnvio, a.TransportistaNombre, a.Lineas.Count)).ToList();
+
+        // De una factura sin albarán, los artículos los ha entregado ella. Lo de un ticket se lo lleva el cliente.
+        var facturas = await _contexto.Facturas.AsNoTracking()
+            .Where(f => f.EmpresaId == empresaId && f.FechaOperacion >= desde && f.TipoFactura == TipoFactura.Ordinaria && f.Estado != EstadoFactura.Anulada
+                && f.Lineas.Any(l => l.ProductoId != null && l.AlbaranId == null && l.Cantidad > 0m) && !emitidas.Any(c => c.Envios.Any(e => e.FacturaId == f.Id)))
+            .Select(f => new { f.Id, f.NumeroCompleto, f.FechaOperacion, f.Referencia, f.ClienteNombre, f.DireccionEnvio, f.TransportistaNombre, Lineas = f.Lineas.Count(l => l.ProductoId != null && l.AlbaranId == null) })
+            .ToListAsync(ct).ConfigureAwait(false);
+        return albaranes.Select(a => new EntregaSinCarta(a.Id, DocumentoVenta.Albaran, a.NumeroCompleto, a.Fecha, a.Referencia, a.ClienteNombre, a.DireccionEnvio, a.TransportistaNombre, a.Lineas.Count))
+            .Concat(facturas.Select(f => new EntregaSinCarta(f.Id, DocumentoVenta.Factura, f.NumeroCompleto, f.FechaOperacion, f.Referencia, f.ClienteNombre, f.DireccionEnvio, f.TransportistaNombre, f.Lineas)))
+            .OrderByDescending(e => e.Fecha).ThenBy(e => e.Tipo).ThenByDescending(e => e.NumeroCompleto, StringComparer.Ordinal).ToList();
     }
 }

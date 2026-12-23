@@ -156,7 +156,8 @@ public sealed partial class CartaPorte
     /// Último día en que se puede descargar: un año desde que acaba el transporte. La resolución deja cerrar la descarga a los siete días, pero el
     /// transportista ha de conservarlo un año y le basta con poder descargarlo.
     /// </summary>
-    public DateOnly? DescargaDecaHasta => DecaEmitidoEn is null ? null : (FechaEntrega ?? FechaCarga ?? FechaExpedicion).AddYears(1);
+    public DateOnly? DescargaDecaHasta => DecaEmitidoEn is null ? null
+        : _envios.Select(e => e.FechaEntrega ?? FechaEntrega ?? FechaCarga ?? FechaExpedicion).DefaultIfEmpty(FechaExpedicion).Max().AddYears(1);
 
     /// <summary>Transporte público dentro de España, desde que es obligatorio. El de una agencia lo hace ella, que es quien contrata al transportista efectivo.</summary>
     private bool NecesitaDeca => Modalidad == ModalidadTransporte.Carretera && ExencionDeca == ExencionDeca.Ninguna && (FechaCarga ?? FechaExpedicion) >= DecaObligatorioDesde;
@@ -280,10 +281,60 @@ public sealed partial class CartaPorte
         var cambios = antes.DatosImpresos().Zip(ahora.DatosImpresos()).Where(x => x.First.Valor != x.Second.Valor)
             .Select(x => (x.First.Dato, x.First.Valor, x.Second.Valor)).ToList();
 
-        // De las mercancías, cada una que ya no está como estaba con la que ocupa su sitio: antes la de su mismo nombre.
-        var quitadas = antes.Lineas.Select(l => (l.Descripcion, Texto: l.Impresa())).ToList();
+        var unoSolo = antes._envios.Count == 1 && ahora._envios.Count == 1;
+        foreach (var (a, b) in Emparejar(antes, ahora, unoSolo))
+        {
+            if (a is null || b is null)
+            {
+                cambios.Add((b is null ? "Envío" : $"Envío {b.Orden}", a is null ? null : antes.Resumen(a), b is null ? null : ahora.Resumen(b)));
+                continue;
+            }
+
+            var cual = unoSolo ? string.Empty : $"Envío {b.Orden} · ";
+            cambios.AddRange(DatosImpresos(a).Zip(DatosImpresos(b)).Where(x => x.First.Valor != x.Second.Valor).Select(x => (cual + x.First.Dato, x.First.Valor, x.Second.Valor)));
+            cambios.AddRange(CambiosDeMercancia(antes.LineasDe(a), ahora.LineasDe(b)).Select(x => ($"{cual}Mercancía", x.Antes, x.Ahora)));
+        }
+
+        return cambios;
+    }
+
+    // Cada envío con el que era antes: el de su mismo albarán o factura, el que iba al mismo sitio o, si no, a la misma persona. El orden no cuenta.
+    private static List<(EnvioCarta? Antes, EnvioCarta? Ahora)> Emparejar(CartaPorte antes, CartaPorte ahora, bool unoSolo)
+    {
+        Func<EnvioCarta, EnvioCarta, bool>[] formas =
+        [
+            (a, b) => (a.AlbaranId is not null && a.AlbaranId == b.AlbaranId) || (a.FacturaId is not null && a.FacturaId == b.FacturaId),
+            (a, b) => a.DestinatarioNombre == b.DestinatarioNombre && a.LugarDestino == b.LugarDestino,
+            (a, b) => a.DestinatarioNombre == b.DestinatarioNombre,
+            (_, _) => unoSolo,
+        ];
+        var quedan = antes.Envios.ToList();
+        var parejas = ahora.Envios.Select(b => (Antes: (EnvioCarta?)null, Ahora: (EnvioCarta?)b)).ToList();
+        foreach (var seCorresponden in formas)
+        {
+            for (var i = 0; i < parejas.Count; i++)
+            {
+                if (parejas[i] is (null, { } b) && quedan.Find(a => seCorresponden(a, b)) is { } a)
+                {
+                    parejas[i] = (a, b);
+                    quedan.Remove(a);
+                }
+            }
+        }
+
+        return [.. parejas, .. quedan.Select(a => ((EnvioCarta?)a, (EnvioCarta?)null))];
+    }
+
+    // Todo lo que se lee de un envío, para que quede escrito lo que decía si se quita.
+    private string? Resumen(EnvioCarta e) => Juntos([.. DatosImpresos(e).Select(d => d.Valor), .. LineasDe(e).Select(l => l.Impresa())]);
+
+    // De las mercancías, cada una que ya no está como estaba con la que ocupa su sitio: antes la de su mismo nombre.
+    private static List<(string? Antes, string? Ahora)> CambiosDeMercancia(IReadOnlyList<LineaCartaPorte> antes, IReadOnlyList<LineaCartaPorte> ahora)
+    {
+        var cambios = new List<(string? Antes, string? Ahora)>();
+        var quitadas = antes.Select(l => (l.Descripcion, Texto: l.Impresa())).ToList();
         var puestas = new List<(string Descripcion, string Texto)>();
-        foreach (var l in ahora.Lineas.Select(l => (l.Descripcion, Texto: l.Impresa())))
+        foreach (var l in ahora.Select(l => (l.Descripcion, Texto: l.Impresa())))
         {
             if (!quitadas.Remove(quitadas.Find(q => q.Texto == l.Texto)))
             {
@@ -294,23 +345,21 @@ public sealed partial class CartaPorte
         foreach (var q in quitadas)
         {
             var i = puestas.FindIndex(p => p.Descripcion == q.Descripcion);
-            cambios.Add(("Mercancía", q.Texto, i < 0 ? null : puestas[i].Texto));
+            cambios.Add((q.Texto, i < 0 ? null : puestas[i].Texto));
             if (i >= 0)
             {
                 puestas.RemoveAt(i);
             }
         }
 
-        cambios.AddRange(puestas.Select(p => ("Mercancía", (string?)null, (string?)p.Texto)));
+        cambios.AddRange(puestas.Select(p => ((string?)null, (string?)p.Texto)));
         return cambios;
     }
 
-    // Lo que se lee en el documento, para saber qué cambia de una versión a otra. Las mercancías se comparan aparte.
+    // Lo que se lee en el documento de todo el transporte, para saber qué cambia de una versión a otra. Los envíos se comparan aparte.
     private IEnumerable<(string Dato, string? Valor)> DatosImpresos()
     {
         yield return ("Fecha de expedición", Dia(FechaExpedicion));
-        yield return ("Albarán", AlbaranNumero);
-        yield return ("Destinatario", Juntos(DestinatarioNombre, DestinatarioNif, DestinatarioDomicilio));
         yield return ("Transportista efectivo", Juntos(TransportistaNombre, TransportistaNif, TransportistaDomicilio));
         yield return ("Autorización de transporte", TransportistaAutorizacion);
         yield return ("Vehículo", Juntos(Matricula, VehiculoDescripcion));
@@ -319,13 +368,27 @@ public sealed partial class CartaPorte
         yield return ("Conductor", Juntos(ConductorNombre, ConductorDocumento));
         yield return ("Certificado ADR del conductor", Adr is null ? null : Dia(ConductorAdrHasta));
         yield return ("Lugar de origen", LugarOrigen);
-        yield return ("Lugar de destino", LugarDestino);
         yield return ("Fecha de carga", Dia(FechaCarga));
         yield return ("Fecha de entrega", Dia(FechaEntrega));
-        yield return ("Portes", Portes == PortesFactura.NoAplica ? null : Portes.ToString().ToLowerInvariant());
+        yield return ("Portes", Escritos(Portes));
         yield return ("Temperatura", Temperatura);
         yield return ("Observaciones", Observaciones);
     }
+
+    // Lo que se lee de un envío, sin sus mercancías.
+    private static IEnumerable<(string Dato, string? Valor)> DatosImpresos(EnvioCarta e)
+    {
+        yield return ("Albarán", e.AlbaranNumero);
+        yield return ("Factura", e.FacturaNumero);
+        yield return ("Su referencia", e.Referencia);
+        yield return ("Destinatario", Juntos(e.DestinatarioNombre, e.DestinatarioNif, e.DestinatarioDomicilio));
+        yield return ("Lugar de origen", e.LugarOrigen);
+        yield return ("Lugar de destino", e.LugarDestino);
+        yield return ("Fecha de entrega", Dia(e.FechaEntrega));
+        yield return ("Portes", Escritos(e.Portes ?? PortesFactura.NoAplica));
+    }
+
+    private static string? Escritos(PortesFactura portes) => portes == PortesFactura.NoAplica ? null : portes.ToString().ToLowerInvariant();
 
     private static string? Dia(DateOnly? dia) => dia?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
 

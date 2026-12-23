@@ -1,6 +1,7 @@
 import { useTituloPestana } from "../components/PestanasTrabajo";
 import { Enlace } from "../components/Enlace";
-import { RutaFicha } from "../lib/ruta";
+import { RutaFicha, useIr } from "../lib/ruta";
+import { consultaDocumentos } from "../lib/cartasPorte";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { DescripcionLinea, type KitDeLinea } from "../components/DescripcionLinea";
 import { api } from "../lib/cliente";
@@ -101,6 +102,7 @@ function estadoPill(estado: string) {
 
 export function Facturas() {
   const toast = useToast();
+  const ir = useIr();
   const riesgo = useControlRiesgo();
   const [facturas, setFacturas] = useState<FacturaResumen[] | null>(null);
   const [error, setError] = useState("");
@@ -497,6 +499,10 @@ export function Facturas() {
             <button type="button" className="btn small secondary" onClick={() => void bajar(detalle, "pdf")}>Imprimir</button>
             {detalle.tipo !== "Simplificada" && detalle.clienteNif && (
               <button type="button" className="btn small ghost" onClick={() => void bajar(detalle, "facturae.xml")}>Factura electrónica</button>
+            )}
+            {/* Lo que se factura sin albarán se entrega con la factura. */}
+            {ir && detalle.tipo === "Ordinaria" && detalle.estado !== "Anulada" && detalle.lineas.some((l) => l.productoId && !l.albaranId) && (
+              <button type="button" className="btn small ghost" onClick={() => ir(`/cartas-porte/nuevo?${consultaDocumentos({ albaranes: [], facturas: [detalle.id] })}`)}>Carta de porte</button>
             )}
             {detalle.estado === "Emitida" && detalle.tipo === "Ordinaria" && (
               <button className="btn small secondary" style={{ marginLeft: "auto" }} onClick={abrirRectificar}>Rectificar…</button>

@@ -19,6 +19,8 @@ namespace AlxorCore.Documentos.Infraestructura;
 /// naturaleza y peso de la mercancía y matrícula del vehículo y del semirremolque; además, el destinatario, el conductor,
 /// las fechas, los portes y la temperatura. Con mercancías peligrosas es también el documento de transporte del ADR (5.4.1): su
 /// descripción, la cantidad total de cada una y lo que suman por categoría de transporte (1.1.3.6).
+/// Con varios envíos lleva aparte, de cada uno, su destinatario, su origen y su destino, y la naturaleza y el peso de su mercancía
+/// (apartado sexto de la Resolución de 5 de junio de 2026).
 /// Con el DeCA emitido lleva lo que pide la Resolución de 5 de junio de 2026: el código QR con su dirección, la fecha y la hora de
 /// creación y de modificación entre los metadatos del PDF y, si cambia algo, el motivo y el dato antiguo tachado.
 /// </summary>
@@ -62,6 +64,7 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
         var color = PlantillaImpreso.ColorMarca(emisor);
         var anulada = carta.Estado == EstadoCartaPorte.Anulada;
         var deControl = carta.Modalidad == ModalidadTransporte.Carretera && carta.ExencionDeca == ExencionDeca.Ninguna;
+        var unico = carta.Envios is [var solo] ? solo : null;
         var documento = Document.Create(contenedor =>
         {
             contenedor.Page(pagina =>
@@ -83,9 +86,16 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
 
                         col.Item().AlignRight().Text($"{(deca is null ? string.Empty : "Carta de porte ")}Nº {carta.NumeroCompleto}").SemiBold();
                         col.Item().AlignRight().Text($"Expedición: {carta.FechaExpedicion:dd/MM/yyyy}");
-                        if (carta.AlbaranNumero is { } albaran)
+                        if (unico is not null)
                         {
-                            col.Item().AlignRight().Text($"Albarán: {albaran}");
+                            foreach (var documento in Documentos(unico))
+                            {
+                                col.Item().AlignRight().Text(documento);
+                            }
+                        }
+                        else
+                        {
+                            col.Item().AlignRight().Text($"{carta.Envios.Count} envíos").SemiBold();
                         }
 
                         if (deca is not null)
@@ -151,13 +161,12 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                             Linea(c, carta.RemitenteDomicilio);
                         });
                         fila.ConstantItem(8);
-                        Caja(fila.RelativeItem(), "Destinatario", color, c =>
+                        if (unico is not null)
                         {
-                            c.Item().Text(carta.DestinatarioNombre).SemiBold();
-                            Dato(c, "NIF", carta.DestinatarioNif);
-                            Linea(c, carta.DestinatarioDomicilio);
-                        });
-                        fila.ConstantItem(8);
+                            Caja(fila.RelativeItem(), "Destinatario", color, c => Destinatario(c, unico));
+                            fila.ConstantItem(8);
+                        }
+
                         Caja(fila.RelativeItem(), carta.Modalidad == ModalidadTransporte.Agencia ? "Agencia de transporte" : deControl ? "Transportista efectivo" : "Transportista", color, c =>
                         {
                             c.Item().Text(Texto(carta.TransportistaNombre)).SemiBold();
@@ -200,75 +209,38 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                     // Ruta y condiciones.
                     col.Item().Row(fila =>
                     {
-                        Caja(fila.RelativeItem(), "Lugar de origen (carga)", color, c => c.Item().Text(Texto(carta.LugarOrigen)));
+                        Caja(fila.RelativeItem(), "Lugar de origen (carga)", color, c =>
+                        {
+                            c.Item().Text(Texto(carta.LugarOrigen));
+                            Linea(c, unico is null && carta.Envios.Any(e => e.LugarOrigen is not null) ? "Salvo los envíos que dicen otro" : null);
+                        });
                         fila.ConstantItem(8);
-                        Caja(fila.RelativeItem(), "Lugar de destino (entrega)", color, c => c.Item().Text(Texto(carta.LugarDestino)));
+                        Caja(fila.RelativeItem(), "Lugar de destino (entrega)", color, c => c.Item().Text(unico is null ? "El de cada envío" : Texto(unico.LugarDestino)));
                         fila.ConstantItem(8);
                         Caja(fila.RelativeItem(), "Fechas y condiciones", color, c =>
                         {
                             Dato(c, "Carga", carta.FechaCarga?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
                             Dato(c, "Entrega", carta.FechaEntrega?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
-                            Dato(c, "Portes", carta.Portes switch
-                            {
-                                PortesFactura.Pagados => "pagados",
-                                PortesFactura.Debidos => "debidos",
-                                _ => null,
-                            });
+                            Dato(c, "Portes", Portes(carta.Portes));
                             Dato(c, "Temperatura", carta.Temperatura);
                         });
                     });
 
                     // Naturaleza y peso de la mercancía.
-                    var conVolumen = carta.TotalVolumenM3 is not null;
-                    col.Item().Table(tabla =>
+                    if (unico is not null)
                     {
-                        tabla.ColumnsDefinition(cols =>
+                        Mercancias(col.Item(), unico.Lineas, carta.TotalBultos, carta.TotalPesoKg, carta.TotalVolumenM3, "Total", color);
+                    }
+                    else
+                    {
+                        foreach (var (envio, i) in carta.Envios.Select((e, i) => (e, i)))
                         {
-                            cols.RelativeColumn();
-                            cols.ConstantColumn(85);
-                            cols.ConstantColumn(60);
-                            cols.ConstantColumn(45);
-                            cols.ConstantColumn(60);
-                            if (conVolumen)
-                            {
-                                cols.ConstantColumn(50);
-                            }
-                        });
-
-                        tabla.Header(h =>
-                        {
-                            Cabecera(h.Cell(), color).Text("Mercancía").Bold();
-                            Cabecera(h.Cell(), color).Text("Lote").Bold();
-                            Cabecera(h.Cell(), color).Text("Embalaje").Bold();
-                            Cabecera(h.Cell(), color).AlignRight().Text("Bultos").Bold();
-                            Cabecera(h.Cell(), color).AlignRight().Text("Peso (kg)").Bold();
-                            if (conVolumen)
-                            {
-                                Cabecera(h.Cell(), color).AlignRight().Text("Vol. (m³)").Bold();
-                            }
-                        });
-
-                        foreach (var l in carta.Lineas)
-                        {
-                            Celda(tabla.Cell()).Column(c => Mercancia(c, l));
-                            Celda(tabla.Cell()).Text(l.Lote ?? string.Empty);
-                            Celda(tabla.Cell()).Text(l.Embalaje ?? string.Empty);
-                            Celda(tabla.Cell()).AlignRight().Text(l.Bultos.ToString("N0", Es));
-                            Celda(tabla.Cell()).AlignRight().Text(Peso(l.PesoKg));
-                            if (conVolumen)
-                            {
-                                Celda(tabla.Cell()).AlignRight().Text(l.VolumenM3 is { } v ? Peso(v) : string.Empty);
-                            }
+                            Envio(col.Item(), envio, $"Envío {i + 1} de {carta.Envios.Count}", color);
                         }
 
-                        tabla.Cell().ColumnSpan(3).Padding(4).Text("Total").Bold();
-                        tabla.Cell().Padding(4).AlignRight().Text(carta.TotalBultos.ToString("N0", Es)).Bold();
-                        tabla.Cell().Padding(4).AlignRight().Text(Peso(carta.TotalPesoKg)).Bold();
-                        if (conVolumen)
-                        {
-                            tabla.Cell().Padding(4).AlignRight().Text(Peso(carta.TotalVolumenM3!.Value)).Bold();
-                        }
-                    });
+                        col.Item().ShowEntire().Background(Colors.Grey.Lighten4).Padding(6).AlignRight()
+                            .Text($"Total del transporte: {Bultos(carta.TotalBultos)} · {Peso(carta.TotalPesoKg)} kg{(carta.TotalVolumenM3 is { } m3 ? $" · {Peso(m3)} m³" : string.Empty)}").Bold();
+                    }
 
                     if (carta.Adr is { } adr && (adr.Categorias.Count > 0 || adr.KilosLimitada > 0))
                     {
@@ -303,8 +275,12 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                             fila.RelativeItem(2);
                         }
 
-                        fila.ConstantItem(20);
-                        Firma(fila.RelativeItem(), "Recibí del destinatario (fecha y hora)");
+                        // Con varios envíos, cada uno lleva el recibí de su destinatario.
+                        if (unico is not null)
+                        {
+                            fila.ConstantItem(20);
+                            Firma(fila.RelativeItem(), "Recibí del destinatario (fecha y hora)");
+                        }
                     });
                 });
 
@@ -390,6 +366,123 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
             }
         }
     }
+
+    /// <summary>Con qué se entrega y cómo lo identifica el cliente.</summary>
+    private static IEnumerable<string> Documentos(EnvioCartaDto envio) =>
+        new[] { envio.AlbaranNumero is { } albaran ? $"Albarán: {albaran}" : null, envio.FacturaNumero is { } factura ? $"Factura: {factura}" : null, envio.Referencia is { } suya ? $"Su ref.: {suya}" : null }
+            .Where(t => t is not null).Select(t => t!);
+
+    private static void Destinatario(ColumnDescriptor c, EnvioCartaDto envio)
+    {
+        c.Item().Text(envio.DestinatarioNombre).SemiBold();
+        Dato(c, "NIF", envio.DestinatarioNif);
+        Linea(c, envio.DestinatarioDomicilio);
+    }
+
+    private static string? Portes(PortesFactura? portes) => portes switch
+    {
+        PortesFactura.Pagados => "pagados",
+        PortesFactura.Debidos => "debidos",
+        _ => null,
+    };
+
+    /// <summary>Un envío de los varios que lleva el vehículo, con el recibí de su destinatario.</summary>
+    // Entero en una página si cabe. El que ocupa más dice en cada una qué envío es.
+    private static void Envio(IContainer contenedor, EnvioCartaDto envio, string titulo, Color color) =>
+        contenedor.EnsureSpace(AltoParaEmpezarEnvio).Border(1).BorderColor(Colors.Grey.Lighten1).Decoration(caja =>
+        {
+            caja.Before().Background(Colors.Grey.Lighten4).PaddingVertical(4).PaddingHorizontal(6).Row(fila =>
+            {
+                fila.ConstantItem(90).Text(titulo).Bold().FontColor(color);
+                fila.RelativeItem().AlignRight().Text(string.Join(" · ", Documentos(envio)));
+            });
+            caja.Content().Column(c =>
+            {
+                c.Item().ShowEntire().PaddingHorizontal(6).PaddingTop(5).Row(fila =>
+                {
+                    fila.RelativeItem().Column(d =>
+                    {
+                        Rotulo(d, "Destinatario", color);
+                        Destinatario(d, envio);
+                    });
+                    fila.ConstantItem(8);
+                    fila.RelativeItem().Column(d =>
+                    {
+                        Rotulo(d, "Lugar de destino (entrega)", color);
+                        d.Item().Text(Texto(envio.LugarDestino));
+                        Dato(d, "Se carga en", envio.LugarOrigen);
+                        Dato(d, "Entrega", envio.FechaEntrega?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
+                        Dato(d, "Portes", envio.Portes is null ? null : Portes(envio.Portes) ?? "sin indicar");
+                    });
+                    fila.ConstantItem(8);
+                    fila.ConstantItem(120).Column(d =>
+                    {
+                        Rotulo(d, "Recibí (fecha y hora)", color);
+                        d.Item().PaddingTop(26).LineHorizontal(1).LineColor(Colors.Grey.Lighten1);
+                    });
+                });
+                Mercancias(c.Item().PaddingHorizontal(6).PaddingTop(4).PaddingBottom(2), envio.Lineas, envio.TotalBultos, envio.TotalPesoKg, envio.TotalVolumenM3, "Suma del envío", color);
+            });
+        });
+
+    private const float AltoParaEmpezarEnvio = 300;
+
+    private static void Rotulo(ColumnDescriptor c, string titulo, Color color) => c.Item().Text(titulo).Bold().FontSize(8.5f).FontColor(color);
+
+    private static string Bultos(int n) => $"{n.ToString("N0", Es)} {(n == 1 ? "bulto" : "bultos")}";
+
+    /// <summary>Naturaleza y peso de la mercancía.</summary>
+    private static void Mercancias(IContainer contenedor, IReadOnlyList<LineaCartaPorteDto> lineas, int bultos, decimal kilos, decimal? volumen, string total, Color color) =>
+        contenedor.Table(tabla =>
+        {
+            var conVolumen = volumen is not null;
+            tabla.ColumnsDefinition(cols =>
+            {
+                cols.RelativeColumn();
+                cols.ConstantColumn(85);
+                cols.ConstantColumn(60);
+                cols.ConstantColumn(45);
+                cols.ConstantColumn(60);
+                if (conVolumen)
+                {
+                    cols.ConstantColumn(50);
+                }
+            });
+
+            tabla.Header(h =>
+            {
+                Cabecera(h.Cell(), color).Text("Mercancía").Bold();
+                Cabecera(h.Cell(), color).Text("Lote").Bold();
+                Cabecera(h.Cell(), color).Text("Embalaje").Bold();
+                Cabecera(h.Cell(), color).AlignRight().Text("Bultos").Bold();
+                Cabecera(h.Cell(), color).AlignRight().Text("Peso (kg)").Bold();
+                if (conVolumen)
+                {
+                    Cabecera(h.Cell(), color).AlignRight().Text("Vol. (m³)").Bold();
+                }
+            });
+
+            foreach (var l in lineas)
+            {
+                Celda(tabla.Cell()).ShowEntire().Column(c => Mercancia(c, l));
+                Celda(tabla.Cell()).Text(l.Lote ?? string.Empty);
+                Celda(tabla.Cell()).Text(l.Embalaje ?? string.Empty);
+                Celda(tabla.Cell()).AlignRight().Text(l.Bultos.ToString("N0", Es));
+                Celda(tabla.Cell()).AlignRight().Text(Peso(l.PesoKg));
+                if (conVolumen)
+                {
+                    Celda(tabla.Cell()).AlignRight().Text(l.VolumenM3 is { } v ? Peso(v) : string.Empty);
+                }
+            }
+
+            tabla.Cell().ColumnSpan(3).Padding(4).Text(total).Bold();
+            tabla.Cell().Padding(4).AlignRight().Text(bultos.ToString("N0", Es)).Bold();
+            tabla.Cell().Padding(4).AlignRight().Text(Peso(kilos)).Bold();
+            if (conVolumen)
+            {
+                tabla.Cell().Padding(4).AlignRight().Text(Peso(volumen!.Value)).Bold();
+            }
+        });
 
     private static void Mercancia(ColumnDescriptor c, LineaCartaPorteDto l)
     {

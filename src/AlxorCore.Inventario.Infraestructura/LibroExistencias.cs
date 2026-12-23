@@ -334,17 +334,33 @@ internal sealed class StockVentasInventario : IStockVentas
 
     public async Task<IReadOnlyList<LoteVendido>> LotesVendidosAsync(Guid empresaId, EntregaAnterior entrega, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
     {
+        var movimientos = await SalidasDeAsync(empresaId, entrega, productoIds, ct).ConfigureAwait(false);
+        return movimientos.Where(m => m.Lote is not null).GroupBy(m => (m.ProductoId, Lote: m.Lote!))
+            .Select(g => new LoteVendido(g.Key.ProductoId, g.Key.Lote, ReglaReparto.Redondear(-g.Sum(m => m.Cantidad)))).Where(l => l.Cantidad > 0m).ToList();
+    }
+
+    public async Task<Guid?> AlmacenDeSalidaAsync(Guid empresaId, EntregaAnterior entrega, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
+    {
+        var movimientos = await SalidasDeAsync(empresaId, entrega, productoIds, ct).ConfigureAwait(false);
+        return movimientos.GroupBy(m => m.AlmacenId).Where(g => g.Sum(m => m.Cantidad) < 0m).Select(g => g.Key).ToList() is [var unico] ? unico : null;
+    }
+
+    // Lo que se movió con el albarán o con la factura, también lo que volvió al corregirlo.
+    private async Task<List<MovimientoDto>> SalidasDeAsync(Guid empresaId, EntregaAnterior entrega, IReadOnlyCollection<Guid> productoIds, CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(entrega);
         ArgumentNullException.ThrowIfNull(productoIds);
         var suya = Como(entrega);
-        var lotes = new List<LoteVendido>();
+        var salidas = new List<MovimientoDto>();
         foreach (var productoId in productoIds.Distinct())
         {
             var movimientos = await _movimientos.ListarVentasPorReferenciaAsync(empresaId, productoId, entrega.Referencia, ct).ConfigureAwait(false);
-            lotes.AddRange(movimientos.Where(m => m.Lote is not null && suya.EsSuyo(m, _reloj)).GroupBy(m => m.Lote!).Select(g => new LoteVendido(productoId, g.Key, ReglaReparto.Redondear(-g.Sum(m => m.Cantidad)))).Where(l => l.Cantidad > 0m));
+            salidas.AddRange(movimientos.Where(m => entrega.ConFactura
+                ? m.OrigenTipo is OrigenesMovimiento.Factura or OrigenesMovimiento.Ticket && m.OrigenId == entrega.DocumentoId
+                : suya.EsSuyo(m, _reloj)));
         }
 
-        return lotes;
+        return salidas;
     }
 
     /// <summary>Cantidades por artículo y lote elegido (sumando líneas repetidas) de los que salen del almacén. Lo que va con lote, antes.</summary>

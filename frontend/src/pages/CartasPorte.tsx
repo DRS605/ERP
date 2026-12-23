@@ -5,9 +5,9 @@ import { cantidad, fecha } from "../lib/format";
 import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { FichaEnPagina } from "../components/Ficha";
 import { RutaFicha, useFichaDeLista } from "../lib/ruta";
-import { descargarCarta, type CartaPorte, type CartaPorteResumen } from "../lib/cartasPorte";
+import { consultaDocumentos, descargarCarta, documentosDe, documentosDeConsulta, type CartaPorte, type CartaPorteResumen } from "../lib/cartasPorte";
 import { FichaCartaPorte } from "./FichaCartaPorte";
-import { AlbaranesSinCarta } from "../components/AlbaranesSinCarta";
+import { EntregasSinCarta } from "../components/EntregasSinCarta";
 
 type Filtro = "todas" | "pendientes" | "deca" | "anuladas";
 
@@ -26,7 +26,17 @@ const FILTROS: { valor: Filtro; nombre: string; cumple: (c: CartaPorteResumen) =
   { valor: "anuladas", nombre: "Anuladas", cumple: (c) => c.estado === "Anulada" },
 ];
 
-const aResumen = (c: CartaPorte): CartaPorteResumen => ({ ...c, datosPendientes: c.datosPendientes.length, llevaAdr: c.lineas.some((l) => l.adr !== null && l.adr.regimen !== "Exento") });
+const distintos = (textos: (string | null)[]) => [...new Set(textos.filter((t): t is string => !!t))];
+const aResumen = (c: CartaPorte): CartaPorteResumen => ({
+  ...c, datosPendientes: c.datosPendientes.length, llevaAdr: c.envios.some((e) => e.lineas.some((l) => l.adr !== null && l.adr.regimen !== "Exento")),
+  destinatarios: distintos(c.envios.map((e) => e.destinatarioNombre)), destinos: distintos(c.envios.map((e) => e.lugarDestino)),
+  documentos: distintos(c.envios.map((e) => e.albaranNumero ?? e.facturaNumero)), envios: c.envios.length,
+});
+
+/** El primero y cuántos hay más; todos, al pasar por encima. */
+const varios = (textos: string[], clase?: string) => (textos.length === 0 ? "—" : (
+  <span className={clase} title={textos.length > 1 || clase ? textos.join("\n") : undefined}>{textos[0]}{textos.length > 1 && <span className="dato-menor">y {textos.length - 1} más</span>}</span>
+));
 
 const matriculas = (c: CartaPorteResumen) => [c.matricula, c.matriculaRemolque].filter(Boolean).join(" / ");
 
@@ -61,7 +71,7 @@ export function CartasPorte() {
     const q = busqueda.trim().toLowerCase();
     if (!q) return visibles;
     return visibles.filter((c) =>
-      [c.numeroCompleto, c.albaranNumero, c.destinatarioNombre, c.lugarDestino, c.transportistaNombre, c.matricula, c.matriculaRemolque, c.conductorNombre]
+      [c.numeroCompleto, ...c.documentos, ...c.destinatarios, ...c.destinos, c.transportistaNombre, c.matricula, c.matriculaRemolque, c.conductorNombre]
         .some((v) => (v ?? "").toLowerCase().includes(q)),
     );
   }, [visibles, busqueda]);
@@ -90,9 +100,10 @@ export function CartasPorte() {
     },
     { clave: "fecha", titulo: "Fecha", valor: (c) => c.fechaExpedicion, render: (c) => fecha(c.fechaExpedicion) },
     { clave: "carga", titulo: "Carga", soloExportar: true, valor: (c) => c.fechaCarga ?? "", render: () => null },
-    { clave: "albaran", titulo: "Albarán", valor: (c) => c.albaranNumero ?? "", render: (c) => (c.albaranNumero ? <span className="mono">{c.albaranNumero}</span> : "—") },
-    { clave: "dest", titulo: "Destinatario", valor: (c) => c.destinatarioNombre, render: (c) => c.destinatarioNombre },
-    { clave: "destino", titulo: "Destino", valor: (c) => c.lugarDestino, render: (c) => (c.lugarDestino ? <span className="dos-lineas" title={c.lugarDestino}>{c.lugarDestino}</span> : "—") },
+    { clave: "documento", titulo: "Albarán o factura", valor: (c) => c.documentos.join(", "), render: (c) => varios(c.documentos, "mono") },
+    { clave: "dest", titulo: "Destinatario", valor: (c) => c.destinatarios.join(", "), render: (c) => varios(c.destinatarios) },
+    { clave: "destino", titulo: "Destino", valor: (c) => c.destinos.join("; "), render: (c) => varios(c.destinos, c.destinos.length > 1 ? undefined : "dos-lineas") },
+    { clave: "envios", titulo: "Envíos", soloExportar: true, numerica: true, valor: (c) => c.envios, render: () => null },
     {
       // La matrícula va debajo del transportista, y se busca y se filtra por los dos.
       clave: "transp",
@@ -144,7 +155,7 @@ export function CartasPorte() {
           <FichaCartaPorte
             key={ficha.apertura}
             cartaId={ficha.registro?.id ?? null}
-            albaranId={ficha.registro ? undefined : (ficha.consulta.get("albaran") ?? undefined)}
+            documentos={ficha.registro ? undefined : documentosDeConsulta(ficha.consulta)}
             pestana={ficha.consulta.get("pestana") ?? undefined}
             onCerrar={cerrar}
             onGuardado={(mensaje) => {
@@ -160,7 +171,7 @@ export function CartasPorte() {
           <div className="cabecera-lista">
             <h1>Cartas de porte</h1>
             <div className="acciones-lista">
-              <button className="btn small secondary" onClick={() => setEligiendo(true)}>Desde un albarán</button>
+              <button className="btn small secondary" onClick={() => setEligiendo(true)}>Desde albaranes</button>
               <button className="btn small" onClick={() => abrir(null)}>+ Nueva carta de porte</button>
             </div>
           </div>
@@ -177,11 +188,13 @@ export function CartasPorte() {
           </div>
 
           {eligiendo && (
-            <AlbaranesSinCarta
+            <EntregasSinCarta
+              titulo="Albaranes sin carta de porte"
+              textoAceptar="Hacer la carta"
               onCerrar={() => setEligiendo(false)}
-              onElegir={(a) => {
+              onElegir={(elegidas) => {
                 setEligiendo(false);
-                abrir(null, new URLSearchParams({ albaran: a.id }));
+                abrir(null, consultaDocumentos(documentosDe(elegidas)));
               }}
             />
           )}

@@ -38,15 +38,9 @@ public sealed record DatosLineaCartaPorte(string? Descripcion, int Bultos, decim
 /// Datos de una carta de porte ya resueltos (el transportista, el vehículo, el remolque y el conductor llegan copiados de
 /// su ficha o escritos a mano): lo que se guarda en la carta tal como se imprime.
 /// </summary>
-public sealed record DatosCartaPorte(
-    DateOnly FechaExpedicion,
-    Guid? DestinatarioClienteId,
-    string? DestinatarioNombre,
-    string? DestinatarioNif,
-    string? DestinatarioDomicilio,
-    string? LugarOrigen,
-    string? LugarDestino,
-    IReadOnlyList<DatosLineaCartaPorte> Lineas)
+/// <param name="LugarOrigen">Dónde se carga, salvo en los envíos que digan otra cosa.</param>
+/// <param name="Envios">A quién se le lleva qué. Con uno solo es la carta de siempre.</param>
+public sealed record DatosCartaPorte(DateOnly FechaExpedicion, string? LugarOrigen, IReadOnlyList<DatosEnvioCarta> Envios)
 {
     public ModalidadTransporte Modalidad { get; init; } = ModalidadTransporte.Carretera;
 
@@ -91,10 +85,6 @@ public sealed record DatosCartaPorte(
 
     public string? Observaciones { get; init; }
 
-    public Guid? AlbaranId { get; init; }
-
-    public string? AlbaranNumero { get; init; }
-
     /// <summary>Autorización especial de circulación (transportes que pasan de las medidas o del peso normales).</summary>
     public string? AutorizacionEspecial { get; init; }
 
@@ -112,9 +102,10 @@ public sealed partial class LineaCartaPorte
 
     private LineaCartaPorte() => Descripcion = null!;
 
-    internal LineaCartaPorte(Guid id, int orden, string descripcion, int bultos, decimal pesoKg, string? lote, string? embalaje, Guid? productoId, decimal? cantidad, string? unidad, decimal? volumenM3)
+    internal LineaCartaPorte(Guid id, int envio, int orden, string descripcion, int bultos, decimal pesoKg, string? lote, string? embalaje, Guid? productoId, decimal? cantidad, string? unidad, decimal? volumenM3)
     {
         Id = id;
+        Envio = envio;
         Orden = orden;
         Descripcion = descripcion;
         Bultos = bultos;
@@ -128,6 +119,9 @@ public sealed partial class LineaCartaPorte
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>De qué envío es (<see cref="EnvioCarta.Orden"/>).</summary>
+    public int Envio { get; private set; }
 
     /// <summary>Posición de la línea en la carta (1, 2, 3…), para listarlas siempre en el orden en que se escribieron.</summary>
     public int Orden { get; private set; }
@@ -161,8 +155,8 @@ public sealed partial class LineaCartaPorte
 
 /// <summary>
 /// <b>Carta de porte</b>: documento de control del transporte de mercancías por carretera (Orden FOM/2861/2012):
-/// cargador contractual (la empresa, con NIF y domicilio), destinatario, transportista efectivo (con NIF), vehículo
-/// (y semirremolque), conductor, origen y destino, fechas, naturaleza y peso de la mercancía. Es por empresa
+/// cargador contractual (la empresa, con NIF y domicilio), transportista efectivo (con NIF), vehículo
+/// (y semirremolque), conductor, fechas y sus envíos: el destinatario de cada uno, su origen y su destino y la naturaleza y el peso de su mercancía. Es por empresa
 /// (documento operativo, no maestro compartido), se numera por serie y ejercicio, se corrige mientras está emitida y
 /// se anula conservando el número.
 /// </summary>
@@ -179,7 +173,7 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
     public const int LongitudMaximaObservaciones = 1000;
     public const int LongitudMaximaMotivo = 300;
     public const int LongitudMaximaAlbaran = 40;
-    public const int MaximoLineas = 200;
+    public const int MaximoLineas = 500;
 
     private readonly List<LineaCartaPorte> _lineas = new();
 
@@ -187,9 +181,7 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
         : base(id, Guid.Empty)
     {
         RemitenteNombre = null!;
-        DestinatarioNombre = null!;
         LugarOrigen = null!;
-        LugarDestino = null!;
     }
 
     private CartaPorte(Guid id, Guid empresaId, string? serie, int ejercicio, int numero,
@@ -202,9 +194,7 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
         RemitenteNombre = remitenteNombre;
         RemitenteNif = remitenteNif;
         RemitenteDomicilio = remitenteDomicilio;
-        DestinatarioNombre = string.Empty;
         LugarOrigen = string.Empty;
-        LugarDestino = string.Empty;
         Estado = EstadoCartaPorte.Emitida;
         CreadoEn = ahora;
         ActualizadoEn = ahora;
@@ -232,15 +222,6 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
     public string? RemitenteNif { get; private set; }
 
     public string? RemitenteDomicilio { get; private set; }
-
-    // --- Destinatario: el cliente que recibe la mercancía ---
-    public Guid? DestinatarioClienteId { get; private set; }
-
-    public string DestinatarioNombre { get; private set; }
-
-    public string? DestinatarioNif { get; private set; }
-
-    public string? DestinatarioDomicilio { get; private set; }
 
     // --- Transportista efectivo, vehículo y conductor ---
     public ModalidadTransporte Modalidad { get; private set; }
@@ -272,13 +253,12 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
     /// <summary>Último día en que vale el certificado ADR del conductor, para llevar mercancías peligrosas.</summary>
     public DateOnly? ConductorAdrHasta { get; private set; }
 
-    // --- Ruta y condiciones ---
+    // --- Ruta y condiciones, salvo lo que diga cada envío ---
     public string LugarOrigen { get; private set; }
-
-    public string LugarDestino { get; private set; }
 
     public DateOnly? FechaCarga { get; private set; }
 
+    /// <summary>La de todos los envíos que no digan otra.</summary>
     public DateOnly? FechaEntrega { get; private set; }
 
     public PortesFactura Portes { get; private set; }
@@ -286,11 +266,6 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
     public string? Temperatura { get; private set; }
 
     public string? Observaciones { get; private set; }
-
-    /// <summary>Albarán de entrega del que procede la carta de porte (opcional).</summary>
-    public Guid? AlbaranId { get; private set; }
-
-    public string? AlbaranNumero { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
 
@@ -348,15 +323,12 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
                 faltan.Add("NIF del transportista");
             }
 
-            if (string.IsNullOrWhiteSpace(LugarOrigen))
+            if (string.IsNullOrWhiteSpace(LugarOrigen) && _envios.Exists(e => e.LugarOrigen is null))
             {
                 faltan.Add("lugar de origen");
             }
 
-            if (string.IsNullOrWhiteSpace(LugarDestino))
-            {
-                faltan.Add("lugar de destino");
-            }
+            faltan.AddRange(Envios.Where(e => e.LugarDestino.Length == 0).Select(e => $"lugar de destino{DelEnvio(e)}"));
 
             if (NecesitaDeca && FechaCarga is null)
             {
@@ -370,7 +342,7 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
             else
             {
                 // Con una línea sin peso, el total no es lo que lleva el vehículo.
-                faltan.AddRange(_lineas.Where(l => l.PesoKg <= 0).OrderBy(l => l.Orden).Select(l => $"peso de {l.Descripcion}"));
+                faltan.AddRange(_lineas.Where(l => l.PesoKg <= 0).OrderBy(l => l.Orden).Select(l => $"peso de {l.Descripcion}{DelEnvio(_envios.First(e => e.Orden == l.Envio))}"));
             }
 
             if (Modalidad != ModalidadTransporte.Agencia && string.IsNullOrWhiteSpace(Matricula))
@@ -499,17 +471,15 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
 
     private Resultado Aplicar(DatosCartaPorte datos, IReloj reloj)
     {
-        if (string.IsNullOrWhiteSpace(datos.DestinatarioNombre))
+        var ordenados = OrdenarEnvios(datos);
+        if (ordenados.EsFallo)
         {
-            return Fallo("destinatario_vacio", "El destinatario es obligatorio.");
+            return Resultado.Fallo(ordenados.Error);
         }
 
-        var lineas = (datos.Lineas ?? Array.Empty<DatosLineaCartaPorte>()).Where(l => !string.IsNullOrWhiteSpace(l.Descripcion)).ToList();
-        if (lineas.Count == 0)
-        {
-            return Fallo("sin_lineas", "La carta de porte necesita al menos una mercancía.");
-        }
-
+        datos = ordenados.Valor;
+        var porEnvio = datos.Envios.SelectMany((e, i) => e.Lineas.Where(l => !string.IsNullOrWhiteSpace(l.Descripcion)).Select(l => (Envio: i + 1, Linea: l))).ToList();
+        var lineas = porEnvio.ConvertAll(x => x.Linea);
         if (lineas.Count > MaximoLineas)
         {
             return Fallo("demasiadas_lineas", $"Una carta de porte lleva como mucho {MaximoLineas} mercancías.");
@@ -595,10 +565,6 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
         }
 
         FechaExpedicion = datos.FechaExpedicion;
-        DestinatarioClienteId = datos.DestinatarioClienteId;
-        DestinatarioNombre = Recortar(datos.DestinatarioNombre, LongitudMaximaTexto)!;
-        DestinatarioNif = Recortar(NifLimpio(datos.DestinatarioNif), LongitudMaximaNif);
-        DestinatarioDomicilio = Recortar(datos.DestinatarioDomicilio, LongitudMaximaTexto);
         Modalidad = datos.Modalidad;
         TransportistaId = datos.TransportistaId;
         TransportistaNombre = Recortar(datos.TransportistaNombre, LongitudMaximaTexto);
@@ -614,7 +580,6 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
         ConductorDocumento = ConductorNombre is null ? null : documento;
         ConductorAdrHasta = ConductorNombre is null ? null : datos.ConductorAdrHasta;
         LugarOrigen = Recortar(datos.LugarOrigen, LongitudMaximaTexto) ?? string.Empty;
-        LugarDestino = Recortar(datos.LugarDestino, LongitudMaximaTexto) ?? string.Empty;
         FechaCarga = datos.FechaCarga;
         FechaEntrega = datos.FechaEntrega;
         Portes = datos.Portes;
@@ -622,13 +587,13 @@ public sealed partial class CartaPorte : RaizAgregadoEmpresa<Guid>
         Observaciones = Recortar(datos.Observaciones, LongitudMaximaObservaciones);
         AutorizacionEspecial = Recortar(datos.AutorizacionEspecial, LongitudMaximaAutorizacionEspecial);
         ExencionDeca = datos.Modalidad == ModalidadTransporte.Carretera ? datos.ExencionDeca : ExencionDeca.Ninguna;
-        AlbaranId = datos.AlbaranId;
-        AlbaranNumero = datos.AlbaranId is null ? null : Recortar(datos.AlbaranNumero, LongitudMaximaAlbaran);
 
+        _envios.Clear();
+        _envios.AddRange(datos.Envios.Select((e, i) => new EnvioCarta(i + 1, e, Recortar, NifLimpio)));
         _lineas.Clear();
-        foreach (var (l, i) in lineas.Select((l, i) => (l, i)))
+        foreach (var ((envio, l), i) in porEnvio.Select((x, i) => (x, i)))
         {
-            var linea = new LineaCartaPorte(Guid.NewGuid(), i + 1, Recortar(l.Descripcion, LineaCartaPorte.LongitudMaximaDescripcion)!, l.Bultos,
+            var linea = new LineaCartaPorte(Guid.NewGuid(), envio, i + 1, Recortar(l.Descripcion, LineaCartaPorte.LongitudMaximaDescripcion)!, l.Bultos,
                 Math.Round(l.PesoKg, 3, MidpointRounding.AwayFromZero), Recortar(l.Lote, LineaCartaPorte.LongitudMaximaLote),
                 Recortar(l.Embalaje, LineaCartaPorte.LongitudMaximaEmbalaje), l.ProductoId is { } p && p != Guid.Empty ? p : null,
                 l.Cantidad is { } cantidad ? Math.Round(cantidad, 4, MidpointRounding.AwayFromZero) : null, l.Cantidad is null ? null : Recortar(l.Unidad, LineaCartaPorte.LongitudMaximaUnidad),

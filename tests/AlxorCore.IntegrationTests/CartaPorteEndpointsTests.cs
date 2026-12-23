@@ -32,7 +32,7 @@ public sealed class CartaPorteEndpointsTests : IClassFixture<FabricaApiPruebas>
         string? RemolqueDescripcion, string? ConductorNombre, string? ConductorDocumento,
         string LugarOrigen, string LugarDestino, DateOnly? FechaCarga, DateOnly? FechaEntrega, string Portes, string? Temperatura,
         string? Observaciones, int TotalBultos, decimal TotalPesoKg, List<string> DatosPendientes, List<LineaResp> Lineas);
-    private sealed record ResumenResp(Guid Id, string NumeroCompleto, string Estado, string DestinatarioNombre, string? TransportistaNombre,
+    private sealed record ResumenResp(Guid Id, string NumeroCompleto, string Estado, List<string> Destinatarios, string? TransportistaNombre,
         string? Matricula, string? MatriculaRemolque, int TotalBultos, decimal TotalPesoKg, int DatosPendientes);
     private sealed record VehiculoResp(Guid Id, string Matricula, string Tipo);
     private sealed record ConductorResp(Guid Id, string Nombre);
@@ -167,7 +167,7 @@ public sealed class CartaPorteEndpointsTests : IClassFixture<FabricaApiPruebas>
 
         // Aparece en el listado.
         var lista = await cli.GetFromJsonAsync<List<ResumenResp>>("/cartas-porte");
-        lista!.Should().ContainSingle(c => c.Id == carta.Id && c.Matricula == "1234ABC" && c.DatosPendientes == 1);
+        lista!.Should().ContainSingle(c => c.Id == carta.Id && c.Matricula == "1234ABC" && c.DatosPendientes == 1 && c.Destinatarios.Single() == "Distribuciones Norte SL");
 
         // El PDF se genera y avisa de lo que falta.
         (await TextoPdfAsync(cli, carta.Id)).Should().Contain("CARTADEPORTE").And.Contain("domiciliodelcargador");

@@ -1175,6 +1175,96 @@ html.embebida body {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* Los envíos de un reparto: cada uno en una línea, que se abre para corregirlo. */
+.envios-carta {
+  display: grid;
+  gap: 8px;
+}
+.envio-carta {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.envio-carta > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+}
+.envio-titulo {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1.8em minmax(0, 1fr) minmax(9em, auto) 7.5em;
+  gap: 2px 14px;
+  align-items: center;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.envio-titulo[aria-expanded="true"] {
+  background: var(--band);
+}
+.envio-numero {
+  color: var(--muted);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.envio-carga {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.envio-acciones {
+  display: flex;
+  gap: 2px;
+}
+.envio-cuerpo {
+  display: grid;
+  gap: 14px;
+  padding: 4px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+.total-envios {
+  margin: 2px 0 0;
+  text-align: right;
+}
+.otro-envio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.otro-envio > span {
+  margin-right: 4px;
+}
+@media (max-width: 860px) {
+  .envio-carta > header {
+    display: block;
+    padding-right: 0;
+  }
+  .envio-titulo {
+    width: 100%;
+    grid-template-columns: 1.4em minmax(0, 1fr) auto;
+  }
+  .envio-documento {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .envio-carga {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .envio-acciones {
+    justify-content: flex-end;
+    padding: 0 6px 6px;
+  }
+}
 .cuadro-adr p {
   margin: 0 0 4px;
 }

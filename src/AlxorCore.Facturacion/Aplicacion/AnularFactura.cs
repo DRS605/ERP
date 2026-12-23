@@ -19,7 +19,8 @@ public sealed record AnularFacturaComando(string Motivo);
 /// no se cobra ni se remesa). Además libera su <b>origen</b>: los albaranes y el pedido de venta vuelven a tener
 /// pendiente de facturar lo que ella facturó (y de servir lo que salió con ella, que se vuelve a reservar), el
 /// presupuesto aceptado vuelve a borrador y el proyecto queda sin facturar. No se anula una factura con
-/// cobros (hay que deshacerlos antes) ni una rectificativa (se corrige con otra rectificativa).
+/// cobros (hay que deshacerlos antes), ni la que va en una carta de porte, ni una rectificativa (se corrige con otra
+/// rectificativa).
 /// </summary>
 public sealed class AnularFactura
 {
@@ -36,6 +37,7 @@ public sealed class AnularFactura
     private readonly IRepositorioPresupuestos _presupuestos;
     private readonly IReservasStock _reservas;
     private readonly IProyectosFacturacion _proyectos;
+    private readonly IConsultaCartasPorte _cartas;
     private readonly IReloj _reloj;
 
     public AnularFactura(
@@ -52,6 +54,7 @@ public sealed class AnularFactura
         IRepositorioPresupuestos presupuestos,
         IReservasStock reservas,
         IProyectosFacturacion proyectos,
+        IConsultaCartasPorte cartas,
         IReloj reloj)
     {
         _facturas = facturas;
@@ -67,6 +70,7 @@ public sealed class AnularFactura
         _presupuestos = presupuestos;
         _reservas = reservas;
         _proyectos = proyectos;
+        _cartas = cartas;
         _reloj = reloj;
     }
 
@@ -107,6 +111,12 @@ public sealed class AnularFactura
             {
                 return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.en_remesa",
                     $"La factura va en la remesa de adeudos nº {remesa}, que el banco aún puede cargar. Anula la remesa o devuelve sus adeudos antes de anular la factura."));
+            }
+
+            if (await _cartas.DeEntregasAsync(empresaId, [], [facturaId], ct).ConfigureAwait(false) is [var carta, ..])
+            {
+                return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.con_carta",
+                    $"Lo que entrega la factura va en la carta de porte {carta.NumeroCompleto}: {(carta.Envios > 1 ? "quítala de la carta antes, o anula la carta" : "anula la carta antes")}."));
             }
         }
 

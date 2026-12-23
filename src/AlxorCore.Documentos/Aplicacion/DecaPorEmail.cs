@@ -59,15 +59,15 @@ public sealed class EnviarDecaPorEmail
     }
 
     private static string Asunto(CartaPorteDto carta) =>
-        $"DeCA {carta.NumeroCompleto}{(carta.Estado == EstadoCartaPorte.Anulada ? " ANULADO" : carta.Deca!.Version > 1 ? " modificado" : string.Empty)}: {carta.LugarDestino}";
+        $"DeCA {carta.NumeroCompleto}{(carta.Estado == EstadoCartaPorte.Anulada ? " ANULADO" : carta.Deca!.Version > 1 ? " modificado" : string.Empty)}: {(carta.Envios is [var unico] ? unico.LugarDestino : $"{carta.Envios.Count} envíos")}";
 
     private static string Cuerpo(CartaPorteDto carta, DecaDto deca) => carta.Estado == EstadoCartaPorte.Anulada
         ? $"El documento de control del transporte {carta.NumeroCompleto} está anulado: no salgas con él.\n\nMotivo: {carta.MotivoAnulacion}"
         : $"""
            Adjuntamos el documento electrónico de control administrativo (DeCA) del transporte {carta.NumeroCompleto}{(deca.Version > 1 ? ", con los últimos cambios" : string.Empty)}.
 
-           Carga: {carta.FechaCarga:dd/MM/yyyy}, {carta.LugarOrigen}
-           Entrega: {carta.LugarDestino}
+           Carga: {carta.FechaCarga:dd/MM/yyyy}, {string.Join("; ", carta.Envios.Select(e => e.LugarOrigen ?? carta.LugarOrigen).Distinct())}
+           {(carta.Envios is [var unico] ? $"Entrega: {unico.LugarDestino}" : $"Entregas:\n{string.Join('\n', carta.Envios.Select((e, i) => $"{i + 1}. {e.DestinatarioNombre}: {e.LugarDestino}"))}")}
            Vehículo: {string.Join(" y ", new[] { carta.Matricula, carta.MatriculaRemolque }.Where(m => m is not null))}
 
            El conductor tiene que llevarlo antes de salir, en el móvil o impreso, con su código QR. También se descarga aquí:

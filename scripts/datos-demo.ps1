@@ -781,9 +781,9 @@ $pedidoVenta = Call POST "/pedidos-venta" @{ clienteId = $clientes[2]; lineas = 
 $null = Call POST "/pedidos-venta/$($pedidoVenta.id)/confirmar"
 Paso "pedido $($pedidoVenta.numeroCompleto) confirmado: falta papel para servirlo"
 # Dos entregas con mercancia peligrosa: de la primera sale su carta de porte (960 puntos: no llega a pedir todo el ADR) y la segunda
-# esta sin ella, en "Desde un albaran".
-function Servir($lineasPedido, $transporte) {
-    $p = Call POST "/pedidos-venta" @{ clienteId = $clientes[2]; lineas = $lineasPedido }
+# esta sin ella, en "Desde albaranes".
+function Servir($lineasPedido, $transporte, $cliente = 2) {
+    $p = Call POST "/pedidos-venta" @{ clienteId = $clientes[$cliente]; lineas = $lineasPedido }
     $null = Call POST "/pedidos-venta/$($p.id)/confirmar"
     $entrega = @{ lineas = @($p.lineas | ForEach-Object { @{ lineaPedidoId = $_.id; cantidad = $_.cantidad } }); transportistaId = $tba; transportistaNombre = "Transportes Bajo Aragon SL"; portes = "Pagados" }
     foreach ($k in $transporte.Keys) { $entrega[$k] = $transporte[$k] }
@@ -793,6 +793,14 @@ $conCarta = Servir @(@{ productoId = $fungicida; cantidad = 48 }, @{ productoId 
 $carta = Call POST "/cartas-porte" @{ albaranId = $conCarta.id; observaciones = "Descargar en la zona de fitosanitarios." }
 $sinCarta = Servir @(@{ productoId = $esmalte; cantidad = 6 }, @{ productoId = $fungicida; cantidad = 8 }) @{}
 Paso "albaran $($conCarta.numeroCompleto) con su carta de porte $($carta.numeroCompleto), y el $($sinCarta.numeroCompleto), que esta sin ella"
+# Un reparto: en el mismo camion van dos albaranes de clientes distintos y lo de una factura que se entrega sin albaran.
+$camion = @{ matricula = "7310 JHL"; conductor = "Javier Lahoz Pina" }
+$parada1 = Servir @(@{ productoId = $productos["LIBRO"]; cantidad = 3 }, @{ productoId = $esmalte; cantidad = 2 }) $camion
+$parada2 = Servir @(@{ productoId = $productos["TARRINA"]; cantidad = 500 }) $camion 3
+$parada3 = Call POST "/facturas" @{ clienteId = $clientes[4]; lineas = @(@{ productoId = $productos["LIBRO"]; cantidad = 2 }) }
+$reparto = Call POST "/cartas-porte" @{ observaciones = "Llamar al llegar a cada parada."
+    envios = @(@{ albaranId = $parada1.id }, @{ albaranId = $parada2.id }, @{ facturaId = $parada3.id }) }
+Paso "carta de porte $($reparto.numeroCompleto) de un reparto con $(@($reparto.envios).Count) envios: dos albaranes y una factura sin albaran"
 # La trazabilidad de un lote de principio a fin: del zumo se hacen packs con su propio lote y al bar le llega de los dos. Otro
 # lote, que ha entrado a prueba, espera su analisis y mientras no se sirve.
 $pack = (Call POST "/productos" @{ nombre = "Pack de 6 zumos de naranja"; referencia = "ZUMO-PACK6"; clase = "ProductoTerminado"; unidad = "pack"; precioUnitario = 13.2

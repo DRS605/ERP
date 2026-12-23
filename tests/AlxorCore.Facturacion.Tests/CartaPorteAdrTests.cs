@@ -18,12 +18,12 @@ public class CartaPorteAdrTests
         new($"UN 1263 PINTURA, 3, {(categoria == 3 ? "III" : "II")}, (D/E)", null, categoria, litros, MedidaAdr.Litros, regimen);
 
     private static CartaPorte Carta(IEnumerable<DatosLineaCartaPorte> lineas, ModalidadTransporte modalidad = ModalidadTransporte.Carretera, string? conductor = "Javier Lahoz", DateOnly? adrHasta = null) =>
-        CartaPorte.Crear(Guid.NewGuid(), null, 1, "Map Technology SL", "B98765432", "Valencia", new(Dia, null, "Frutas del Sur SL", null, null, "Alzira", "Teruel", lineas.ToList())
+        CartaPorte.Crear(Guid.NewGuid(), null, 1, "Map Technology SL", "B98765432", "Valencia", DatosCarta.DeUnEnvio(Dia, "Frutas del Sur SL", null, null, "Alzira", "Teruel", lineas.ToList()) with
         {
             Modalidad = modalidad, TransportistaNombre = "Transportes Bajo Aragón SL", TransportistaNif = "B44000001", Matricula = "4521KBD", ConductorNombre = conductor, ConductorAdrHasta = adrHasta, FechaCarga = Dia,
         }, Reloj).Valor;
 
-    private static string? Error(AdrLineaCarta adr) => CartaPorte.Crear(Guid.NewGuid(), null, 1, "Map", null, null, new(Dia, null, "X", null, null, "A", "B", [Linea(null), Linea(adr)]), Reloj) is { EsFallo: true } r ? r.Error.Codigo : null;
+    private static string? Error(AdrLineaCarta adr) => CartaPorte.Crear(Guid.NewGuid(), null, 1, "Map", null, null, DatosCarta.DeUnEnvio(Dia, "X", null, null, "A", "B", [Linea(null), Linea(adr)]), Reloj) is { EsFallo: true } r ? r.Error.Codigo : null;
 
     [Fact]
     public void Suma_por_categoria_de_transporte_lo_que_cumple_el_ADR()

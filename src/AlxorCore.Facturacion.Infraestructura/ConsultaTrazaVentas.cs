@@ -20,7 +20,7 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         {
             DocumentoVenta.Presupuesto => await DePresupuestoAsync(empresaId, id, ct).ConfigureAwait(false),
             DocumentoVenta.Pedido => await DePedidosAsync(empresaId, [id], null, ct).ConfigureAwait(false),
-            DocumentoVenta.Albaran => await DeAlbaranAsync(empresaId, id, ct).ConfigureAwait(false),
+            DocumentoVenta.Albaran => await DeAlbaranesAsync(empresaId, [id], [], ct).ConfigureAwait(false),
             DocumentoVenta.Factura or DocumentoVenta.Rectificativa => await DeFacturaAsync(empresaId, id, ct).ConfigureAwait(false),
             DocumentoVenta.CartaPorte => await DeCartaAsync(empresaId, id, ct).ConfigureAwait(false),
             _ => null,
@@ -38,6 +38,8 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
     private IQueryable<PedidoVenta> Pedidos(Guid empresaId) => _contexto.PedidosVenta.AsNoTracking().AsSplitQuery().Where(p => p.EmpresaId == empresaId);
 
     private IQueryable<AlbaranVenta> Albaranes(Guid empresaId) => _contexto.AlbaranesVenta.AsNoTracking().AsSplitQuery().Where(a => a.EmpresaId == empresaId);
+
+    private IQueryable<CartaPorte> Cartas(Guid empresaId) => _contexto.CartasPorte.AsNoTracking().AsSplitQuery().Where(c => c.EmpresaId == empresaId);
 
     private IQueryable<Factura> Facturas(Guid empresaId) => _contexto.Facturas.AsNoTracking().AsSplitQuery().Where(f => f.EmpresaId == empresaId);
 
@@ -75,28 +77,32 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
             await Facturas(empresaId).Where(f => facturas.Contains(f.Id) || f.Lineas.Any(l => l.PedidoId != null && ids.Contains(l.PedidoId.Value))).ToListAsync(ct).ConfigureAwait(false), Suya);
     }
 
-    private async Task<Historia?> DeAlbaranAsync(Guid empresaId, Guid id, CancellationToken ct)
+    /// <param name="directas">Las facturas que han entregado mercancía sin albarán.</param>
+    private async Task<Historia?> DeAlbaranesAsync(Guid empresaId, List<Guid> ids, List<Guid> directas, CancellationToken ct)
     {
-        if (await Albaranes(empresaId).SingleOrDefaultAsync(a => a.Id == id, ct).ConfigureAwait(false) is not { } albaran)
+        var albaranes = await Albaranes(empresaId).Where(a => ids.Contains(a.Id)).ToListAsync(ct).ConfigureAwait(false);
+        if (albaranes.Count == 0 && directas.Count == 0)
         {
             return null;
         }
 
-        var facturas = albaran.FacturaIds;
-        var (presupuestos, pedidos) = await OrigenesAsync(empresaId, albaran.PedidoIds, albaran.PresupuestoIds, [], ct).ConfigureAwait(false);
-        return new Historia(presupuestos, pedidos, [albaran],
-            await Facturas(empresaId).Where(f => facturas.Contains(f.Id) || f.Lineas.Any(l => l.AlbaranId == id)).ToListAsync(ct).ConfigureAwait(false), (_, _) => true);
+        var suyas = albaranes.SelectMany(a => a.FacturaIds).Concat(directas).Distinct().ToList();
+        var facturas = await Facturas(empresaId).Where(f => suyas.Contains(f.Id) || f.Lineas.Any(l => l.AlbaranId != null && ids.Contains(l.AlbaranId.Value))).ToListAsync(ct).ConfigureAwait(false);
+        var (presupuestos, pedidos) = await OrigenesAsync(empresaId,
+            albaranes.SelectMany(a => a.PedidoIds).Concat(facturas.Where(f => directas.Contains(f.Id)).SelectMany(f => f.Lineas).Select(l => l.PedidoId).OfType<Guid>()).Distinct().ToList(),
+            albaranes.SelectMany(a => a.PresupuestoIds).Distinct().ToList(), directas, ct).ConfigureAwait(false);
+        return new Historia(presupuestos, pedidos, albaranes, facturas, (_, _) => true);
     }
 
-    /// <summary>La de su albarán.</summary>
+    /// <summary>La de lo que se entrega con ella.</summary>
     private async Task<Historia?> DeCartaAsync(Guid empresaId, Guid id, CancellationToken ct)
     {
-        if (await _contexto.CartasPorte.AsNoTracking().IgnoreAutoIncludes().SingleOrDefaultAsync(c => c.EmpresaId == empresaId && c.Id == id, ct).ConfigureAwait(false) is not { } carta)
+        if (await Cartas(empresaId).SingleOrDefaultAsync(c => c.Id == id, ct).ConfigureAwait(false) is not { } carta)
         {
             return null;
         }
 
-        var historia = carta.AlbaranId is { } albaran ? await DeAlbaranAsync(empresaId, albaran, ct).ConfigureAwait(false) : null;
+        var historia = await DeAlbaranesAsync(empresaId, carta.Envios.Select(e => e.AlbaranId).OfType<Guid>().ToList(), carta.Envios.Select(e => e.FacturaId).OfType<Guid>().ToList(), ct).ConfigureAwait(false);
         return (historia ?? new Historia([], [], [], [], (_, _) => false)) with { Carta = id };
     }
 
@@ -170,9 +176,9 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
                 .Where(f => facturas.TryAdd(f.Id, f)).Select(f => f.Id).ToList();
         }
 
-        var albaranIds = h.Albaranes.ConvertAll(a => (Guid?)a.Id);
-        var cartas = albaranIds.Count == 0 && h.Carta is null ? [] : await _contexto.CartasPorte.AsNoTracking().IgnoreAutoIncludes()
-            .Where(c => c.EmpresaId == empresaId && (c.Id == h.Carta || (c.AlbaranId != null && albaranIds.Contains(c.AlbaranId))))
+        var entregas = h.Albaranes.Select(a => (Guid?)a.Id).ToList();
+        var directas = facturas.Keys.Select(f => (Guid?)f).ToList();
+        var cartas = await Cartas(empresaId).Where(c => c.Id == h.Carta || c.Envios.Any(e => (e.AlbaranId != null && entregas.Contains(e.AlbaranId)) || (e.FacturaId != null && directas.Contains(e.FacturaId))))
             .ToListAsync(ct).ConfigureAwait(false);
 
         var enlaces = new HashSet<(Guid De, Guid A)>();
@@ -211,7 +217,10 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
             Enlazar(f.RectificaFacturaId, f.Id);
         }
 
-        cartas.ForEach(c => Enlazar(c.AlbaranId, c.Id));
+        foreach (var (c, e) in cartas.SelectMany(c => c.Envios.Select(e => (c, e))))
+        {
+            Enlazar(e.AlbaranId ?? e.FacturaId, c.Id);
+        }
 
         var documentos = h.Presupuestos.Select(p => new DocumentoDeTraza(DocumentoVenta.Presupuesto, p.Id, p.NumeroCompleto, p.Fecha, EstadoDe(p), p.BaseImponible, null, []))
             .Concat(h.Pedidos.Select(p => new DocumentoDeTraza(DocumentoVenta.Pedido, p.Id, p.NumeroCompleto, p.Fecha, EstadoDe(p), p.Total, p.Referencia, [])))

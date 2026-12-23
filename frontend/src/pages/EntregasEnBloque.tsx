@@ -6,6 +6,7 @@ import { DocumentosJuntos } from "../components/DocumentosJuntos";
 import { Enlace } from "../components/Enlace";
 import { SelectorMaestro } from "../components/Ficha";
 import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
+import { rutaCartaDeAlbaranes } from "../lib/cartasPorte";
 import { api } from "../lib/cliente";
 import {
   cuerpoEntregas, DE_CADA_VEZ, filtrosEntregas, primeraEntrega, QUE_SE_ENTREGA, vaEnParte,
@@ -14,6 +15,7 @@ import {
 import { cantidad, eur, fecha } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
 import { leerLista, leerMaestrosFiltro, SIN_MAESTROS_FILTRO, type MaestrosFiltro, type Opcion } from "../lib/maestrosFiltro";
+import { useIr } from "../lib/ruta";
 import { useTandas, type Proceso } from "../lib/tandas";
 
 const albaranes = (n: number) => (n === 1 ? "1 albarán" : `${n} albaranes`);
@@ -287,6 +289,9 @@ function Resultado({ proceso, dia, onParar, onOtraVez }: { proceso: Proceso<Entr
   const bien = proceso.hechos.filter((h) => h.r.albaranId);
   const mal = proceso.hechos.filter((h) => !h.r.albaranId);
   const total = bien.reduce((t, h) => t + (h.r.base ?? 0), 0);
+  const ir = useIr();
+  // Un vehículo es de un transportista: con varios, sale una carta de porte de cada uno.
+  const porTransportista = [...new Set(bien.map((h) => h.propuesta.transportista))].map((t) => ({ nombre: t, ids: bien.filter((h) => h.propuesta.transportista === t).map((h) => h.r.albaranId!) }));
   const pedidos = (e: EntregaPropuesta) => e.pedidos.map((p, i) => <Fragment key={p.id}>{i > 0 && ", "}<Enlace a={`/pedidos-venta/${p.id}`} className="mono entero">{p.numeroCompleto}</Enlace></Fragment>);
   return (
     <AvanceBloque proceso={proceso} onParar={onParar} onOtraVez={onOtraVez} textos={{
@@ -312,6 +317,11 @@ function Resultado({ proceso, dia, onParar, onOtraVez }: { proceso: Proceso<Entr
             <div className="barra-elegidos" role="toolbar" aria-label="Con los albaranes hechos">
               <strong>{eur(total)} · {fecha(dia)}</strong>
               <DocumentosJuntos clase="albaran" documentos={bien.map((h) => ({ id: h.r.albaranId!, numeroCompleto: h.r.numeroCompleto ?? "", clienteNombre: h.propuesta.clienteNombre }))} />
+              {ir && porTransportista.map((t) => (
+                <button key={t.nombre ?? ""} type="button" className="btn small secondary" onClick={() => ir(rutaCartaDeAlbaranes(t.ids))}>
+                  Carta de porte{porTransportista.length > 1 && ` de ${t.nombre ?? "lo que va sin transportista"} (${t.ids.length})`}
+                </button>
+              ))}
             </div>
           )}
           <div className="tarjeta-lista tabla-desplazable">

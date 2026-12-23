@@ -88,7 +88,7 @@ public sealed record AlbaranVentaDto(Guid Id, Guid? PedidoId, Guid ClienteId, st
     public string? AvisoRiesgo { get; init; }
 
     /// <summary>Las cartas de porte emitidas con él, sin las anuladas. Solo en la ficha.</summary>
-    public IReadOnlyList<CartaDeAlbaran> Cartas { get; init; } = [];
+    public IReadOnlyList<CartaDeEntrega> Cartas { get; init; } = [];
 
     /// <summary>Con su IVA y su recargo. Solo en la ficha y en el impreso.</summary>
     public TotalesVenta? Totales { get; init; }
@@ -385,7 +385,7 @@ public sealed class ObtenerAlbaranVenta
             : Resultado.Ok(await ConLotesAsync(empresaId, albaran with
             {
                 Totales = await _totales.CalcularAsync(empresaId, albaran, ct).ConfigureAwait(false),
-                Cartas = await _cartas.DeAlbaranAsync(empresaId, albaranId, ct).ConfigureAwait(false),
+                Cartas = await _cartas.DeEntregasAsync(empresaId, [albaranId], [], ct).ConfigureAwait(false),
             }, ct).ConfigureAwait(false));
 
     /// <summary>
@@ -538,9 +538,9 @@ public sealed class GestionAlbaranesVenta
         var ahora = preparadas.Valor.Lineas;
         var llevara = PreparacionAlbaranes.Mercancia(ahora.Select(l => l.Datos));
         var cambiaMercancia = otroAlmacen is not null || !Igual(llevaba, llevara);
-        if (cambiaMercancia && await _cartas.DeAlbaranAsync(empresaId, albaranId, ct).ConfigureAwait(false) is [var carta, ..])
+        if (cambiaMercancia && await _cartas.DeEntregasAsync(empresaId, [albaranId], [], ct).ConfigureAwait(false) is [var carta, ..])
         {
-            return No(Error.Conflicto("albaranventa.con_carta", $"El albarán va en la carta de porte {carta.NumeroCompleto}, que dice qué mercancía lleva: anúlala antes."));
+            return No(Error.Conflicto("albaranventa.con_carta", $"El albarán va en la carta de porte {carta.NumeroCompleto}, que dice qué mercancía lleva: {carta.ComoSeQuita}."));
         }
 
         // Entregarle algo más es como hacerle otro albarán.
@@ -697,9 +697,9 @@ public sealed class GestionAlbaranesVenta
             return Resultado.Fallo<AlbaranVentaDto>(ObtenerAlbaranVenta.NoExiste());
         }
 
-        if (await _cartas.DeAlbaranAsync(empresaId, albaranId, ct).ConfigureAwait(false) is [var carta, ..])
+        if (await _cartas.DeEntregasAsync(empresaId, [albaranId], [], ct).ConfigureAwait(false) is [var carta, ..])
         {
-            return Resultado.Fallo<AlbaranVentaDto>(Error.Conflicto("albaranventa.con_carta", $"El albarán va en la carta de porte {carta.NumeroCompleto}: anúlala antes."));
+            return Resultado.Fallo<AlbaranVentaDto>(Error.Conflicto("albaranventa.con_carta", $"El albarán va en la carta de porte {carta.NumeroCompleto}: {carta.ComoSeQuita}."));
         }
 
         var estabaCerrado = albaran.Estado is EstadoAlbaranVenta.SinFactura;

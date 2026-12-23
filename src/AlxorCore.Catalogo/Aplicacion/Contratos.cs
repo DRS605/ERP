@@ -404,7 +404,8 @@ public sealed record LoteVendido(Guid ProductoId, string Lote, decimal Cantidad)
 /// <summary>Una entrega con albarán, para encontrar lo que salió con él.</summary>
 /// <param name="Hecha">El día que se apuntó: un albarán sin serie repite número cada año.</param>
 /// <param name="DocumentoId">El albarán: lo que se movió por él se encuentra aunque se apuntara otro día, al corregirlo.</param>
-public sealed record EntregaAnterior(string Referencia, DateOnly Hecha, Guid? DocumentoId = null);
+/// <param name="ConFactura">Salió con una factura o un ticket, sin albarán.</param>
+public sealed record EntregaAnterior(string Referencia, DateOnly Hecha, Guid? DocumentoId = null, bool ConFactura = false);
 
 /// <summary>Cómo ha de quedar lo que salió con un albarán que se corrige.</summary>
 /// <param name="Entrega">Con lo que salió.</param>
@@ -463,8 +464,11 @@ public interface IStockVentas
     Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
         IReadOnlyList<EntregaAnterior>? entregas = null, DocumentoOrigen? documento = null, CancellationToken ct = default);
 
-    /// <summary>De qué lotes salió lo entregado con un albarán, sin lo que se devolvió al corregirlo.</summary>
+    /// <summary>De qué lotes salió lo entregado con un albarán, sin lo que se devolvió al corregirlo, o con una factura.</summary>
     Task<IReadOnlyList<LoteVendido>> LotesVendidosAsync(Guid empresaId, EntregaAnterior entrega, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
+
+    /// <summary>El almacén del que salió lo entregado con un albarán o con una factura. Null si salió de varios o no se movió nada.</summary>
+    Task<Guid?> AlmacenDeSalidaAsync(Guid empresaId, EntregaAnterior entrega, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
 }
 
 /// <summary>Unidad de trabajo del módulo Catálogo.</summary>

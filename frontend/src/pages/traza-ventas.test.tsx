@@ -124,6 +124,20 @@ describe("La factura dice qué se pidió y con qué se entregó", () => {
     expect(fila).toHaveTextContent("ALB/1");
   });
 
+  it("la que entrega sin albarán tiene su carta de porte; la que lo factura, no", async () => {
+    const linea = { descripcion: "Naranja", cantidad: 1, precioUnitario: 1, porcentajeDescuento: 0, codigoIva: "IVA21", porcentajeIva: 21, base: 1 };
+    const factura = (lineas: object[]) => ({ id: "f7", numeroCompleto: "FV2026/00012", clienteNombre: "Bar Sol", clienteNif: null, fechaEmision: "2026-12-21", fechaOperacion: "2026-12-21", estado: "Emitida", tipo: "Ordinaria", total: 1.21, baseImponible: 1, cuotaIva: 0.21, retencionIrpf: 0, porcentajeIrpf: 0, recargoTotal: 0, lineas });
+    respuestas["/facturas/f7"] = factura([{ ...linea, productoId: "p1" }]);
+    const router = montar(<p />, "/facturas/f7");
+    fireEvent.click(await screen.findByRole("button", { name: "Carta de porte" }));
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/cartas-porte/nuevo?factura=f7"));
+
+    respuestas["/facturas/f7"] = factura([{ ...linea, productoId: "p1", albaranId: "a1", albaranNumero: "A1" }, { ...linea, productoId: null, descripcion: "Portes" }]);
+    montar(<p />, "/facturas/f7");
+    await screen.findByRole("dialog", { name: "Factura FV2026/00012" });
+    expect(screen.queryByRole("button", { name: "Carta de porte" })).toBeNull();
+  });
+
   it("en el detalle, cada grupo de líneas con su albarán, su pedido y la referencia; se imprime y se baja la electrónica con la sesión", async () => {
     Object.assign(respuestas, { "/facturas": [{ ...base, id: "f1", numeroCompleto: "FA2026/000001" }], "/facturas/f1": FACTURA, "/ventas/traza": [] });
     archivo.mockRejectedValue(new Error("FA2026/000001 se hizo sin el NIF."));

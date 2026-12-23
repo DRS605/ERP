@@ -1,6 +1,7 @@
 using AlxorCore.Inventario.Aplicacion;
 using AlxorCore.Inventario.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 
 namespace AlxorCore.Inventario.Infraestructura;
@@ -13,6 +14,9 @@ internal sealed class ConsultaAlmacenes : IConsultaAlmacenes
     public ConsultaAlmacenes(IRepositorioAlmacenes almacenes) => _almacenes = almacenes;
 
     public async Task<string?> NombreAsync(Guid almacenId, CancellationToken ct = default) => (await _almacenes.ObtenerAsync(almacenId, ct).ConfigureAwait(false))?.Nombre;
+
+    public async Task<Direccion?> DireccionAsync(Guid almacenId, CancellationToken ct = default) =>
+        (await _almacenes.ObtenerAsync(almacenId, ct).ConfigureAwait(false))?.Direccion is { } d && (d.Calle.Length > 0 || d.Poblacion.Length > 0) ? d : null;
 
     public async Task<Resultado<string>> ParaServirAsync(Guid almacenId, CancellationToken ct = default)
     {

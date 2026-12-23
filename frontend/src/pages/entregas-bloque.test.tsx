@@ -173,6 +173,15 @@ describe("Entregar pedidos en bloque", () => {
     expect(await screen.findByRole("table", { name: "Albaranes que saldrán" })).toBeInTheDocument();
   });
 
+  it("de lo entregado sale una carta de porte por transportista", async () => {
+    const router = montar();
+    await hacerMarcados("3 albaranes");
+    await screen.findByRole("heading", { name: "3 albaranes hechos" });
+    expect(boton("Carta de porte de Transportes Sur (1)")).toBeInTheDocument();
+    fireEvent.click(boton("Carta de porte de lo que va sin transportista (2)"));
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/cartas-porte/nuevo?albaran=a2&albaran=a3"));
+  });
+
   it("si se para o se corta, dice lo que queda sin hacer", async () => {
     propuesta = { ...PROPUESTA, entregas: Array.from({ length: 7 }, (_, i) => entrega(i + 1)) };
     let seguir: (v: unknown) => void = () => undefined;

@@ -882,9 +882,9 @@ def main():
     llamar("POST", f"/pedidos-venta/{pedido['id']}/confirmar")
     paso(f"pedido {pedido['numeroCompleto']} confirmado: falta papel para servirlo")
     # Dos entregas con mercancía peligrosa: de la primera sale su carta de porte (960 puntos: no llega a pedir todo el ADR) y la segunda
-    # está sin ella, en «Desde un albarán».
-    def servir(lineas, **transporte):
-        p = llamar("POST", "/pedidos-venta", {"clienteId": clientes[2], "lineas": [{"productoId": a, "cantidad": n} for a, n in lineas]})
+    # está sin ella, en «Desde albaranes».
+    def servir(lineas, cliente=2, **transporte):
+        p = llamar("POST", "/pedidos-venta", {"clienteId": clientes[cliente], "lineas": [{"productoId": a, "cantidad": n} for a, n in lineas]})
         llamar("POST", f"/pedidos-venta/{p['id']}/confirmar")
         return llamar("POST", f"/pedidos-venta/{p['id']}/entregar", {"lineas": [{"lineaPedidoId": l["id"], "cantidad": l["cantidad"]} for l in p["lineas"]],
                                                                      "transportistaId": tba, "transportistaNombre": "Transportes Bajo Aragón SL", "portes": "Pagados", **transporte})
@@ -892,6 +892,14 @@ def main():
     carta = llamar("POST", "/cartas-porte", {"albaranId": con_carta["id"], "observaciones": "Descargar en la zona de fitosanitarios."})
     sin_carta = servir([(esmalte, 6), (fungicida, 8)])
     paso(f"albarán {con_carta['numeroCompleto']} con su carta de porte {carta['numeroCompleto']}, y el {sin_carta['numeroCompleto']}, que está sin ella")
+    # Un reparto: en el mismo camión van dos albaranes de clientes distintos y lo de una factura que se entrega sin albarán.
+    camion = {"matricula": "7310 JHL", "conductor": "Javier Lahoz Pina"}
+    parada1 = servir([(productos["LIBRO"], 3), (esmalte, 2)], **camion)
+    parada2 = servir([(productos["TARRINA"], 500)], cliente=3, **camion)
+    parada3 = llamar("POST", "/facturas", {"clienteId": clientes[4], "lineas": [{"productoId": productos["LIBRO"], "cantidad": 2}]})
+    reparto = llamar("POST", "/cartas-porte", {"observaciones": "Llamar al llegar a cada parada.",
+                                               "envios": [{"albaranId": parada1["id"]}, {"albaranId": parada2["id"]}, {"facturaId": parada3["id"]}]})
+    paso(f"carta de porte {reparto['numeroCompleto']} de un reparto con {len(reparto['envios'])} envíos: dos albaranes y una factura sin albarán")
     # La trazabilidad de un lote de principio a fin: del zumo se hacen packs con su propio lote y al bar le llega de los dos. Otro
     # lote, que ha entrado a prueba, espera su análisis y mientras no se sirve.
     pack = llamar("POST", "/productos", {"nombre": "Pack de 6 zumos de naranja", "referencia": "ZUMO-PACK6", "clase": "ProductoTerminado", "unidad": "pack", "precioUnitario": 13.2,

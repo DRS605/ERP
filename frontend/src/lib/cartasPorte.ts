@@ -65,6 +65,32 @@ export interface ResumenAdr {
   kilosLimitada: number;
 }
 
+/** Lo que recibe un destinatario, con su documento. */
+export interface EnvioCarta {
+  albaranId: string | null;
+  albaranNumero: string | null;
+  /** La factura con la que se entrega, si se ha facturado sin albarán. */
+  facturaId: string | null;
+  facturaNumero: string | null;
+  /** Su número de pedido o de expediente. */
+  referencia: string | null;
+  destinatarioClienteId: string | null;
+  destinatarioNombre: string;
+  destinatarioNif: string | null;
+  destinatarioDomicilio: string | null;
+  /** Null = donde se carga lo demás. */
+  lugarOrigen: string | null;
+  lugarDestino: string;
+  /** Null = la de la carta. */
+  fechaEntrega: string | null;
+  /** Null = los de la carta. */
+  portes: CondicionPortes | null;
+  totalBultos: number;
+  totalPesoKg: number;
+  totalVolumenM3: number | null;
+  lineas: LineaCartaPorte[];
+}
+
 export interface CartaPorte {
   id: string;
   numeroCompleto: string;
@@ -76,10 +102,6 @@ export interface CartaPorte {
   remitenteNombre: string;
   remitenteNif: string | null;
   remitenteDomicilio: string | null;
-  destinatarioClienteId: string | null;
-  destinatarioNombre: string;
-  destinatarioNif: string | null;
-  destinatarioDomicilio: string | null;
   modalidad: ModalidadTransporte;
   transportistaId: string | null;
   transportistaNombre: string | null;
@@ -95,7 +117,6 @@ export interface CartaPorte {
   conductorDocumento: string | null;
   conductorAdrHasta: string | null;
   lugarOrigen: string;
-  lugarDestino: string;
   fechaCarga: string | null;
   fechaEntrega: string | null;
   portes: CondicionPortes;
@@ -106,8 +127,6 @@ export interface CartaPorte {
   estadoDeca: EstadoDeca;
   /** El documento electrónico de control, si se ha emitido. */
   deca: Deca | null;
-  albaranId: string | null;
-  albaranNumero: string | null;
   totalBultos: number;
   totalPesoKg: number;
   totalVolumenM3: number | null;
@@ -115,7 +134,8 @@ export interface CartaPorte {
   datosPendientes: string[];
   creadoEn: string;
   actualizadoEn: string;
-  lineas: LineaCartaPorte[];
+  /** Uno o más. */
+  envios: EnvioCarta[];
 }
 
 export interface CartaPorteResumen {
@@ -123,8 +143,9 @@ export interface CartaPorteResumen {
   numeroCompleto: string;
   fechaExpedicion: string;
   estado: EstadoCartaPorte;
-  destinatarioNombre: string;
-  lugarDestino: string;
+  /** Los de sus envíos, sin repetir. */
+  destinatarios: string[];
+  destinos: string[];
   modalidad: ModalidadTransporte;
   transportistaNombre: string | null;
   matricula: string | null;
@@ -134,15 +155,19 @@ export interface CartaPorteResumen {
   totalBultos: number;
   totalPesoKg: number;
   datosPendientes: number;
-  albaranNumero: string | null;
+  /** Los números de sus albaranes y facturas. */
+  documentos: string[];
+  /** Cuántos lleva. */
+  envios: number;
   /** Lleva mercancía peligrosa que no está exenta. */
   llevaAdr: boolean;
   estadoDeca: EstadoDeca;
 }
 
-/** Un albarán de venta sin carta de porte (GET /cartas-porte/albaranes). */
-export interface AlbaranSinCarta {
+/** Un albarán de venta sin carta de porte, o una factura que ha entregado mercancía sin albarán (GET /cartas-porte/albaranes). */
+export interface EntregaSinCarta {
   id: string;
+  tipo: "Albaran" | "Factura";
   numeroCompleto: string;
   fecha: string;
   referencia: string | null;
@@ -152,11 +177,30 @@ export interface AlbaranSinCarta {
   lineas: number;
 }
 
-/** La carta que sale de un albarán, sin guardar (GET /cartas-porte/propuesta). */
+/** Los albaranes y las facturas de los que sale una carta. */
+export interface DocumentosCarta {
+  albaranes: string[];
+  facturas: string[];
+}
+export const documentosDe = (elegidas: Pick<EntregaSinCarta, "id" | "tipo">[]): DocumentosCarta => ({
+  albaranes: elegidas.filter((e) => e.tipo === "Albaran").map((e) => e.id), facturas: elegidas.filter((e) => e.tipo === "Factura").map((e) => e.id),
+});
+/** Los que van en la dirección de una carta nueva: ?albaran=a&albaran=b&factura=c. */
+export const documentosDeConsulta = (c: URLSearchParams): DocumentosCarta => ({ albaranes: c.getAll("albaran"), facturas: c.getAll("factura") });
+export const consultaDocumentos = (d: DocumentosCarta) => new URLSearchParams([...d.albaranes.map((id) => ["albaran", id]), ...d.facturas.map((id) => ["factura", id])]);
+/** Una carta de porte nueva con unos albaranes. */
+export const rutaCartaDeAlbaranes = (ids: string[]) => `/cartas-porte/nuevo?${consultaDocumentos({ albaranes: ids, facturas: [] })}`;
+
+/** La carta que sale de unos documentos, sin guardar (GET /cartas-porte/propuesta). */
 export interface PropuestaCarta {
   carta: CartaPorte;
-  yaEmitidas: { id: string; numeroCompleto: string; fechaExpedicion: string }[];
+  /** Las que ya se habían hecho con ellos. */
+  yaEmitidas: { id: string; numeroCompleto: string; fechaExpedicion: string; documento: string }[];
+  /** Lo que hay que elegir a mano. */
+  avisos: string[];
 }
+export const pedirPropuesta = (d: DocumentosCarta) =>
+  api.get<PropuestaCarta>(`/cartas-porte/propuesta?${new URLSearchParams([...d.albaranes.map((id) => ["albaranId", id]), ...d.facturas.map((id) => ["facturaId", id])])}`);
 
 /** La mercancía peligrosa mientras se edita. */
 export interface FilaAdr {
@@ -183,15 +227,31 @@ export interface FilaMercancia {
   adr: FilaAdr | null;
 }
 
-/** Lo que se edita en la ficha. Un id vacío (cliente, transportista, vehículo…) significa «escrito a mano». */
-export interface FormularioCarta {
-  fechaExpedicion: string;
+/** Un envío mientras se edita. */
+export interface FormularioEnvio {
+  clave: string;
   destinatarioClienteId: string;
   destinatarioNombre: string;
   destinatarioNif: string;
   destinatarioDomicilio: string;
-  lugarOrigen: string;
   lugarDestino: string;
+  /** El origen, la entrega y los portes, solo si no son los de la carta. */
+  lugarOrigen: string;
+  fechaEntrega: string;
+  portes: CondicionPortes | "";
+  referencia: string;
+  /** El documento del que sale; vacío si no sale de ninguno. */
+  albaranId: string;
+  albaranNumero: string;
+  facturaId: string;
+  facturaNumero: string;
+  lineas: FilaMercancia[];
+}
+
+/** Lo que se edita en la ficha. Un id vacío (cliente, transportista, vehículo…) significa «escrito a mano». */
+export interface FormularioCarta {
+  fechaExpedicion: string;
+  lugarOrigen: string;
   fechaCarga: string;
   fechaEntrega: string;
   portes: CondicionPortes;
@@ -213,9 +273,7 @@ export interface FormularioCarta {
   observaciones: string;
   autorizacionEspecial: string;
   exencionDeca: ExencionDeca;
-  /** El albarán del que sale; vacío si no sale de ninguno. */
-  albaranId: string;
-  lineas: FilaMercancia[];
+  envios: FormularioEnvio[];
 }
 
 let contador = 0;
@@ -229,13 +287,24 @@ export const adrVacio = (): FilaAdr => ({ texto: "", numeroOnu: "", categoria: "
 /** Sin nada escrito: no se guarda. */
 export const mercanciaSinDatos = (l: FilaMercancia) => ![l.descripcion, l.cantidad, l.lote, l.embalaje, l.bultos, l.pesoKg, l.volumenM3, l.adr?.texto ?? ""].some((v) => v.trim());
 
+export const envioVacio = (): FormularioEnvio => ({
+  clave: nuevaClave(), destinatarioClienteId: "", destinatarioNombre: "", destinatarioNif: "", destinatarioDomicilio: "", lugarDestino: "", lugarOrigen: "", fechaEntrega: "", portes: "",
+  referencia: "", albaranId: "", albaranNumero: "", facturaId: "", facturaNumero: "", lineas: [mercanciaVacia()],
+});
+
+/** El que lleva una carta nueva hasta que se escribe algo en él. */
+export const envioSinDatos = (e: FormularioEnvio) =>
+  ![e.destinatarioClienteId, e.destinatarioNombre, e.lugarDestino, e.referencia, e.albaranId, e.facturaId].some((v) => v.trim()) && e.lineas.every(mercanciaSinDatos);
+
+/** «Albarán ALB2026/00012», «Factura FV2026/00031» o vacío. */
+export const documentoDe = (e: Pick<FormularioEnvio, "albaranNumero" | "facturaNumero">) =>
+  e.albaranNumero ? `Albarán ${e.albaranNumero}` : e.facturaNumero ? `Factura ${e.facturaNumero}` : "";
+
 export const formularioVacio = (hoy = hoyIso()): FormularioCarta => ({
-  fechaExpedicion: hoy, destinatarioClienteId: "", destinatarioNombre: "", destinatarioNif: "", destinatarioDomicilio: "", lugarOrigen: "",
-  lugarDestino: "", fechaCarga: hoy, fechaEntrega: "", portes: "NoAplica", modalidad: "Carretera", transportistaId: "", transportistaNombre: "",
+  fechaExpedicion: hoy, lugarOrigen: "", fechaCarga: hoy, fechaEntrega: "", portes: "NoAplica", modalidad: "Carretera", transportistaId: "", transportistaNombre: "",
   transportistaNif: "", transportistaDomicilio: "", transportistaAutorizacion: "", vehiculoId: "", matricula: "", remolqueId: "",
   matriculaRemolque: "", conductorId: "", conductorNombre: "", conductorDocumento: "", conductorAdrHasta: "", temperatura: "", observaciones: "",
-  autorizacionEspecial: "", exencionDeca: "Ninguna", albaranId: "",
-  lineas: [mercanciaVacia()],
+  autorizacionEspecial: "", exencionDeca: "Ninguna", envios: [envioVacio()],
 });
 
 export const numeroTexto = (n: number | null) => (n ? String(n).replace(".", ",") : "");
@@ -279,24 +348,53 @@ export function resumenAdr(lineas: FilaMercancia[]): ResumenAdr | null {
   };
 }
 
+export const formularioEnvio = (e: EnvioCarta): FormularioEnvio => ({
+  clave: nuevaClave(), destinatarioClienteId: e.destinatarioClienteId ?? "", destinatarioNombre: e.destinatarioNombre, destinatarioNif: e.destinatarioNif ?? "",
+  destinatarioDomicilio: e.destinatarioDomicilio ?? "", lugarDestino: e.lugarDestino, lugarOrigen: e.lugarOrigen ?? "", fechaEntrega: e.fechaEntrega ?? "", portes: e.portes ?? "",
+  referencia: e.referencia ?? "", albaranId: e.albaranId ?? "", albaranNumero: e.albaranNumero ?? "", facturaId: e.facturaId ?? "", facturaNumero: e.facturaNumero ?? "",
+  lineas: e.lineas.length ? e.lineas.map(filaMercancia) : [mercanciaVacia()],
+});
+
+/**
+ * Los envíos de otra carta (la que sale de unos albaranes) para añadirlos a esta. El origen, la entrega y los portes que no son los de esta se escriben en
+ * cada uno.
+ */
+export const enviosParaAnadir = (de: CartaPorte, f: FormularioCarta): FormularioEnvio[] => {
+  const distinto = <T extends string>(suyo: T | null, el: T | null, la: string) => ((suyo ?? el ?? "") === la ? "" : (suyo ?? el ?? "")) as T | "";
+  return de.envios.map((e) => ({
+    ...formularioEnvio(e), lugarOrigen: distinto(e.lugarOrigen, de.lugarOrigen, f.lugarOrigen), fechaEntrega: distinto(e.fechaEntrega, de.fechaEntrega, f.fechaEntrega),
+    portes: distinto(e.portes, de.portes, f.portes),
+  }));
+};
+
+/** Con un solo envío, su origen, su entrega y sus portes son los de la carta. */
+export function conSusEnvios(f: FormularioCarta, envios: FormularioEnvio[]): FormularioCarta {
+  if (envios.length !== 1) return { ...f, envios };
+  const [e] = envios;
+  return {
+    ...f, lugarOrigen: e.lugarOrigen || f.lugarOrigen, fechaEntrega: e.fechaEntrega || f.fechaEntrega, portes: e.portes || f.portes,
+    envios: [{ ...e, lugarOrigen: "", fechaEntrega: "", portes: "" }],
+  };
+}
+
 export function formularioDe(c: CartaPorte): FormularioCarta {
   return {
-    fechaExpedicion: c.fechaExpedicion, destinatarioClienteId: c.destinatarioClienteId ?? "", destinatarioNombre: c.destinatarioNombre,
-    destinatarioNif: c.destinatarioNif ?? "", destinatarioDomicilio: c.destinatarioDomicilio ?? "", lugarOrigen: c.lugarOrigen,
-    lugarDestino: c.lugarDestino, fechaCarga: c.fechaCarga ?? "", fechaEntrega: c.fechaEntrega ?? "", portes: c.portes, modalidad: c.modalidad,
+    fechaExpedicion: c.fechaExpedicion, lugarOrigen: c.lugarOrigen, fechaCarga: c.fechaCarga ?? "", fechaEntrega: c.fechaEntrega ?? "", portes: c.portes, modalidad: c.modalidad,
     transportistaId: c.transportistaId ?? "", transportistaNombre: c.transportistaNombre ?? "", transportistaNif: c.transportistaNif ?? "",
     transportistaDomicilio: c.transportistaDomicilio ?? "", transportistaAutorizacion: c.transportistaAutorizacion ?? "", vehiculoId: "",
     matricula: c.matricula ?? "", remolqueId: "", matriculaRemolque: c.matriculaRemolque ?? "", conductorId: "", conductorNombre: c.conductorNombre ?? "",
     conductorDocumento: c.conductorDocumento ?? "", conductorAdrHasta: c.conductorAdrHasta ?? "", temperatura: c.temperatura ?? "", observaciones: c.observaciones ?? "",
-    autorizacionEspecial: c.autorizacionEspecial ?? "", exencionDeca: c.exencionDeca, albaranId: c.albaranId ?? "",
-    lineas: c.lineas.length ? c.lineas.map(filaMercancia) : [mercanciaVacia()],
+    autorizacionEspecial: c.autorizacionEspecial ?? "", exencionDeca: c.exencionDeca, envios: c.envios.map(formularioEnvio),
   };
 }
 
 /** Si la ficha dice algo distinto de lo guardado. Un vehículo o un conductor de la flota cuenta por su matrícula o su nombre. */
 export function haCambiado(f: FormularioCarta, c: CartaPorte): boolean {
   const comparable = (x: FormularioCarta) =>
-    JSON.stringify({ ...x, vehiculoId: "", remolqueId: "", conductorId: "", lineas: x.lineas.filter((l) => !mercanciaSinDatos(l)).map((l) => ({ ...l, clave: "" })) });
+    JSON.stringify({
+      ...x, vehiculoId: "", remolqueId: "", conductorId: "",
+      envios: x.envios.map((e) => ({ ...e, clave: "", lineas: e.lineas.filter((l) => !mercanciaSinDatos(l)).map((l) => ({ ...l, clave: "" })) })),
+    });
   return comparable(f) !== comparable(formularioDe(c));
 }
 
@@ -322,28 +420,24 @@ export class ErrorCarta extends Error {
 
 const texto = (v: string) => (v.trim() ? v.trim() : null);
 
-/** Cuerpo para crear o corregir la carta. Lo elegido de un maestro va por id; lo escrito, como texto. */
-export function cuerpoCarta(f: FormularioCarta) {
-  if (!f.destinatarioClienteId && !f.destinatarioNombre.trim()) throw new ErrorCarta("Indica el destinatario: elige un cliente o escribe su nombre.", "datos");
-  if (f.fechaCarga && f.fechaEntrega && f.fechaEntrega < f.fechaCarga) throw new ErrorCarta("La entrega no puede ser anterior a la carga.", "datos");
-  const lineas = f.lineas.filter((l) => !mercanciaSinDatos(l));
-  if (!lineas.some((l) => l.descripcion.trim())) throw new ErrorCarta("Añade al menos una mercancía con su descripción.", "mercancias");
-  const mercancias = lineas.map((l, i) => {
-    if (!l.descripcion.trim()) throw new ErrorCarta(`Mercancía ${i + 1}: escribe qué es.`, "mercancias");
+/** Las mercancías de un envío. `cual` es «Envío 2, mercancía» o «Mercancía», según cuántos lleve la carta. */
+function cuerpoMercancias(filas: FilaMercancia[], cual: string) {
+  return filas.filter((l) => !mercanciaSinDatos(l)).map((l, i) => {
+    if (!l.descripcion.trim()) throw new ErrorCarta(`${cual} ${i + 1}: escribe qué es.`, "mercancias");
     const bultos = leerNumero(l.bultos);
     const peso = leerNumero(l.pesoKg);
-    if (Number.isNaN(bultos) || !Number.isInteger(bultos) || bultos < 0) throw new ErrorCarta(`Mercancía ${i + 1}: los bultos han de ser un número entero.`, "mercancias");
-    if (Number.isNaN(peso) || peso < 0) throw new ErrorCarta(`Mercancía ${i + 1}: el peso no es un número válido.`, "mercancias");
+    if (Number.isNaN(bultos) || !Number.isInteger(bultos) || bultos < 0) throw new ErrorCarta(`${cual} ${i + 1}: los bultos han de ser un número entero.`, "mercancias");
+    if (Number.isNaN(peso) || peso < 0) throw new ErrorCarta(`${cual} ${i + 1}: el peso no es un número válido.`, "mercancias");
     const positivo = (v: string, que: string) => {
       if (!v.trim()) return null;
       const n = leerNumero(v);
-      if (Number.isNaN(n) || n < 0) throw new ErrorCarta(`Mercancía ${i + 1}: ${que} no es un número válido.`, "mercancias");
+      if (Number.isNaN(n) || n < 0) throw new ErrorCarta(`${cual} ${i + 1}: ${que} no es un número válido.`, "mercancias");
       return n;
     };
     const cantidad = positivo(l.cantidad, "la cantidad");
     const volumenM3 = positivo(l.volumenM3, "el volumen");
     if (l.adr && !l.adr.texto.trim())
-      throw new ErrorCarta(`Mercancía ${i + 1}: escribe la mercancía peligrosa como va en la carta de porte: «UN 1263 PINTURA, 3, II, (D/E)».`, "mercancias");
+      throw new ErrorCarta(`${cual} ${i + 1}: escribe la mercancía peligrosa como va en la carta de porte: «UN 1263 PINTURA, 3, II, (D/E)».`, "mercancias");
     const adr = l.adr && {
       texto: l.adr.texto.trim(), numeroOnu: onuDe(l.adr), categoria: l.adr.categoria === "" ? null : Number(l.adr.categoria),
       cantidad: positivo(l.adr.cantidad, "la cantidad de mercancía peligrosa"), medida: l.adr.medida, regimen: l.adr.regimen,
@@ -353,15 +447,40 @@ export function cuerpoCarta(f: FormularioCarta) {
       unidad: cantidad === null ? null : texto(l.unidad), volumenM3, adr,
     };
   });
+}
+
+/** Cuerpo para crear o corregir la carta. Lo elegido de un maestro va por id; lo escrito, como texto. */
+export function cuerpoCarta(f: FormularioCarta) {
+  const varios = f.envios.length > 1;
+  // El destinatario de una carta con un solo envío está en los datos de la carta.
+  const donde = varios ? "mercancias" : "datos";
+  if (f.fechaCarga && f.fechaEntrega && f.fechaEntrega < f.fechaCarga) throw new ErrorCarta("La entrega no puede ser anterior a la carga.", "datos");
+  const envios = f.envios.map((e, i) => {
+    const envio = varios ? `Envío ${i + 1}: ` : "";
+    const mayuscula = (t: string) => (varios ? t : t[0].toUpperCase() + t.slice(1));
+    if (!e.destinatarioClienteId && !e.destinatarioNombre.trim()) throw new ErrorCarta(envio + mayuscula("indica el destinatario: elige un cliente o escribe su nombre."), donde);
+    if (f.fechaCarga && e.fechaEntrega && e.fechaEntrega < f.fechaCarga) throw new ErrorCarta(envio + mayuscula("la entrega no puede ser anterior a la carga."), donde);
+    if (!e.lineas.some((l) => l.descripcion.trim() || !mercanciaSinDatos(l))) throw new ErrorCarta(envio + mayuscula("añade al menos una mercancía con su descripción."), "mercancias");
+    const maestro = !!e.destinatarioClienteId;
+    return {
+      albaranId: e.albaranId || null,
+      facturaId: e.facturaId || null,
+      destinatarioClienteId: e.destinatarioClienteId || null,
+      destinatarioNombre: maestro ? null : texto(e.destinatarioNombre),
+      destinatarioNif: maestro ? null : texto(e.destinatarioNif),
+      destinatarioDomicilio: maestro ? null : texto(e.destinatarioDomicilio),
+      lugarOrigen: texto(e.lugarOrigen),
+      lugarDestino: texto(e.lugarDestino),
+      fechaEntrega: e.fechaEntrega || null,
+      portes: e.portes || null,
+      referencia: texto(e.referencia),
+      lineas: cuerpoMercancias(e.lineas, varios ? `Envío ${i + 1}, mercancía` : "Mercancía"),
+    };
+  });
   const maestro = !!f.transportistaId;
   return {
     fechaExpedicion: f.fechaExpedicion || null,
-    destinatarioClienteId: f.destinatarioClienteId || null,
-    destinatarioNombre: f.destinatarioClienteId ? null : texto(f.destinatarioNombre),
-    destinatarioNif: f.destinatarioClienteId ? null : texto(f.destinatarioNif),
-    destinatarioDomicilio: f.destinatarioClienteId ? null : texto(f.destinatarioDomicilio),
     lugarOrigen: texto(f.lugarOrigen),
-    lugarDestino: texto(f.lugarDestino),
     fechaCarga: f.fechaCarga || null,
     fechaEntrega: f.fechaEntrega || null,
     portes: f.portes,
@@ -383,15 +502,14 @@ export function cuerpoCarta(f: FormularioCarta) {
     observaciones: texto(f.observaciones),
     autorizacionEspecial: texto(f.autorizacionEspecial),
     exencionDeca: f.exencionDeca,
-    albaranId: f.albaranId || null,
-    lineas: mercancias,
+    envios,
   };
 }
 
 /** Pestaña del campo al que se refiere un error del servidor. */
 export function pestanaCarta(mensaje: string): string {
   const m = mensaje.toLowerCase();
-  if (/mercanc|bultos|peso|volumen/.test(m)) return "mercancias";
+  if (/^envío|mercanc|bultos|peso|volumen/.test(m)) return "mercancias";
   if (/transportista|autorización especial|agencia|vehículo|remolque|matrícula|conductor|dni|nie|temperatura/.test(m)) return "transporte";
   if (/observaciones/.test(m)) return "notas";
   return "datos";

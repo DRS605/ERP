@@ -21,6 +21,7 @@ import { etiquetaCorta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
 import { conRecuperadas, faltaEnLineas, ivaDeLinea, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
 import { descargarListado } from "../lib/listadoTerceros";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
+import { rutaCartaDeAlbaranes } from "../lib/cartasPorte";
 import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import type { Cliente } from "../lib/tipos";
@@ -202,7 +203,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
                 {lista([...suyos, ...(edita ? [] : [["Referencia", a.referencia], ["Comercial", a.comercialNombre], ["Centro de coste", centro && textoCentro(centro)]] as [string, ReactNode][])])}
                 {edita && <CamposAlbaran form={form} set={set} maestros={maestros} suAlmacen={a.almacenId ?? ""} almacenFijo={conCarta} />}
                 <h3 className="seccion-ficha">Lo que se entregó</h3>
-                {edita && conCarta && <p className="aviso" role="note">Va en la carta de porte {a.cartas[0].numeroCompleto}, que dice qué mercancía lleva: para cambiar lo que se entrega, anúlala antes.</p>}
+                {edita && conCarta && <p className="aviso" role="note">Va en la carta de porte {a.cartas[0].numeroCompleto}, que dice qué mercancía lleva: para cambiar lo que se entrega, {a.cartas[0].envios > 1 ? "quítalo de la carta antes, o anúlala" : "anúlala antes"}.</p>}
                 {edita ? (
                   <LineasAlbaran lineas={form.lineas} onCambio={setLineas} clienteId={a.clienteId} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
                     conRecargo={!!cliente?.recargoEquivalencia} guardadas={a.lineas} mismoAlmacen={form.almacenId === (a.almacenId ?? "")} soloPrecios={conCarta} onRecuperar={() => void recuperar()} />
@@ -217,7 +218,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
               <>
                 {envio}
                 {a.cartas.length > 0 ? lista([[a.cartas.length === 1 ? "Carta de porte" : "Cartas de porte", <DocumentosEnlazados documentos={a.cartas.map((c) => ({ id: c.id, numero: c.numeroCompleto }))} base="/cartas-porte" />]])
-                  : a.estado !== "Anulado" && puede && ir && <p><button type="button" className="btn small secondary" onClick={() => ir(`/cartas-porte/nuevo?albaran=${a.id}`)}>Hacer su carta de porte</button></p>}
+                  : a.estado !== "Anulado" && puede && ir && <p><button type="button" className="btn small secondary" onClick={() => ir(rutaCartaDeAlbaranes([a.id]))}>Hacer su carta de porte</button></p>}
               </>
             ),
           },

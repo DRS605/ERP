@@ -130,7 +130,7 @@ export function DecaCarta({ carta, sinGuardar, email, telefono, onCambio }: Prop
     );
   }
 
-  const viaje = `${carta.lugarOrigen} → ${carta.lugarDestino}`;
+  const viaje = `${carta.lugarOrigen} → ${carta.envios.length === 1 ? carta.envios[0].lugarDestino : `${carta.envios.length} entregas`}`;
   const texto = anulada
     ? `El DeCA ${carta.numeroCompleto} (${viaje}) está ANULADO: no salgas con él. ${deca.url}`
     : `DeCA ${carta.numeroCompleto}: ${viaje}${carta.fechaCarga ? `, ${fecha(carta.fechaCarga)}` : ""}. Llévalo en el viaje: si te lo piden, enseña este documento o su código QR. ${deca.url}`;

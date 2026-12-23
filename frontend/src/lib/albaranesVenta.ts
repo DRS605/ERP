@@ -83,7 +83,7 @@ export interface AlbaranVenta {
   presupuestos?: DocumentoVinculado[];
   facturas: DocumentoVinculado[];
   /** Sus cartas de porte, sin las anuladas. */
-  cartas: { id: string; numeroCompleto: string; fechaExpedicion: string }[];
+  cartas: { id: string; numeroCompleto: string; fechaExpedicion: string; envios: number }[];
   totales: { base: number; iva: number; recargo: number; total: number; desglose: { codigoIva: string; porcentaje: number; base: number; cuota: number; porcentajeRecargo: number; recargo: number }[] } | null;
   mencionPlastico: string | null;
   lineas: LineaAlbaran[];

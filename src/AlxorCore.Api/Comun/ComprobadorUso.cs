@@ -23,7 +23,7 @@ public static class ReferenciasRegistros
                 ("facturacion.pedido_venta.cliente_id", "pedidos de venta"),
                 ("facturacion.presupuesto.cliente_id", "presupuestos"),
                 ("facturacion.factura_recurrente.cliente_id", "facturas periódicas"),
-                ("facturacion.carta_porte.destinatario_cliente_id", "cartas de porte"),
+                ("facturacion.envio_carta_porte.destinatario_cliente_id", "cartas de porte"),
                 ("facturacion.cargo_abono_defecto.cliente_destino_id", "cargos y abonos que se le ponen solos"),
                 ("proyectos.proyecto.cliente_id", "proyectos"),
                 ("inventario.almacen.cliente_id", "un almacén de mercancía en depósito"),

@@ -1,7 +1,7 @@
 // Ficha de cliente, de proveedor, de comercial, de forma de pago, de zona de reparto, de transportista, de tipo de cliente/proveedor,
 // de carta de porte, de agricultor, de artículo, de familia de artículos, de unidad de medida o de tarifa de venta sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo}, /ficha/proveedor/{id|nuevo}[?acreedor=1],
 // /ficha/comercial/{id|nuevo}, /ficha/forma-pago/{id|nuevo}, /ficha/zona-reparto/{id|nuevo}, /ficha/transportista/{id|nuevo},
-// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo}, /ficha/unidad-medida/{id|nuevo}, /ficha/mercancia/{id|nuevo}, /ficha/tarifa/{id|nuevo}, /ficha/familia/{id|nuevo}[?padre={id}], /ficha/carta-porte/{id|nuevo}[?albaran={id}] y /ficha/articulo/{id|nuevo}[?copia={id}],
+// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo}, /ficha/unidad-medida/{id|nuevo}, /ficha/mercancia/{id|nuevo}, /ficha/tarifa/{id|nuevo}, /ficha/familia/{id|nuevo}[?padre={id}], /ficha/carta-porte/{id|nuevo}[?albaran={id}&factura={id}, las veces que haga falta] y /ficha/articulo/{id|nuevo}[?copia={id}],
 // con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
 // (sus fichas antiguas se han retirado) y se le avisa al cerrar o guardar. Abierta directamente en el
 // navegador, al terminar vuelve a la lista.
@@ -23,6 +23,7 @@ import type { Zona } from "../lib/zonas";
 import { FichaTransportista } from "./FichaTransportista";
 import type { Transportista } from "../lib/transportistas";
 import { FichaCartaPorte } from "./FichaCartaPorte";
+import { documentosDeConsulta } from "../lib/cartasPorte";
 import { FichaTipoTercero } from "./FichaTipoTercero";
 import type { TipoTercero } from "../lib/tiposTercero";
 import { FichaEntidadBancaria } from "./FichaEntidadBancaria";
@@ -221,7 +222,7 @@ export function FichaEmbebida() {
   }
   if (entidad === "carta-porte") {
     return (
-      <FichaCartaPorte {...comun} cartaId={alta ? null : id} albaranId={alta ? (consulta.get("albaran") ?? undefined) : undefined}
+      <FichaCartaPorte {...comun} cartaId={alta ? null : id} documentos={alta ? documentosDeConsulta(consulta) : undefined}
         onGuardado={(mensaje) => terminar("guardada", mensaje)} />
     );
   }

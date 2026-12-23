@@ -35,11 +35,11 @@ public static class EndpointsCartasPorte
             .RequierePermiso(Permisos.FacturaLeer);
 
         g.MapGet("/albaranes", AlbaranesAsync)
-            .WithSummary("Albaranes de venta desde una fecha (por defecto, los del último mes) con los que no se ha hecho carta de porte.")
+            .WithSummary("Albaranes de venta desde una fecha (por defecto, los del último mes) con los que no se ha hecho carta de porte, y facturas que han entregado mercancía sin albarán.")
             .RequierePermiso(Permisos.FacturaLeer);
 
         g.MapGet("/propuesta", PropuestaAsync)
-            .WithSummary("La carta de porte que sale de un albarán, sin guardarla: destinatario, transporte y mercancía con bultos, peso, volumen, lotes y ADR.")
+            .WithSummary("La carta de porte que sale de uno o varios albaranes (albaranId) y facturas sin albarán (facturaId), sin guardarla: un envío por documento, con su destinatario y su mercancía con bultos, peso, volumen, lotes y ADR.")
             .RequierePermiso(Permisos.FacturaLeer);
 
         g.MapPost("/calcular", CalcularAsync)
@@ -47,7 +47,7 @@ public static class EndpointsCartasPorte
             .RequierePermiso(Permisos.FacturaLeer);
 
         g.MapPost("", CrearAsync)
-            .WithSummary("Crea una carta de porte: cargador = empresa; destinatario = cliente o datos escritos; transportista, vehículo, remolque y conductor de su ficha o escritos. Con albaranId, lo que no se indica sale del albarán.")
+            .WithSummary("Crea una carta de porte: cargador = empresa; destinatario = cliente o datos escritos; transportista, vehículo, remolque y conductor de su ficha o escritos. Con albaranId o facturaId, lo que no se indica sale de ellos. Para un reparto con varios destinatarios, uno en cada envío (envios).")
             .RequierePermiso(Permisos.FacturaCrear);
 
         g.MapPut("/{id:guid}", ActualizarAsync)
@@ -140,12 +140,12 @@ public static class EndpointsCartasPorte
 
     private static async Task<IResult> AlbaranesAsync([FromQuery] DateOnly? desde, IContextoEmpresa contexto, IConsultaCartasPorte consulta, IReloj reloj, CancellationToken ct) =>
         contexto.EmpresaId is { } empresaId
-            ? Results.Ok(await consulta.AlbaranesSinCartaAsync(empresaId, desde ?? reloj.Hoy.AddMonths(-1), ct).ConfigureAwait(false))
+            ? Results.Ok(await consulta.EntregasSinCartaAsync(empresaId, desde ?? reloj.Hoy.AddMonths(-1), ct).ConfigureAwait(false))
             : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 
-    private static async Task<IResult> PropuestaAsync([FromQuery] Guid albaranId, IContextoEmpresa contexto, ProponerCartaPorte caso, CancellationToken ct) =>
+    private static async Task<IResult> PropuestaAsync([FromQuery] Guid[]? albaranId, [FromQuery] Guid[]? facturaId, IContextoEmpresa contexto, ProponerCartaPorte caso, CancellationToken ct) =>
         contexto.EmpresaId is { } empresaId
-            ? (await caso.EjecutarAsync(empresaId, albaranId, ct).ConfigureAwait(false)).AOk()
+            ? (await caso.EjecutarAsync(empresaId, albaranId ?? [], facturaId ?? [], ct).ConfigureAwait(false)).AOk()
             : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 
     /// <summary>Lo que se va a transportar de cada artículo, en su unidad base.</summary>
@@ -179,15 +179,40 @@ public static class EndpointsCartasPorte
         }
 
         // Actualización parcial: lo que la pantalla no envía (p. ej. las mercancías) no se borra.
-        var fusion = await ActualizacionParcial.FusionarAsync<CartaPorteDto, CrearCartaPorteComando>(obtener.EjecutarAsync(id, ct), cuerpo, json.Value.SerializerOptions)
-            .ConfigureAwait(false);
+        var actual = await obtener.EjecutarAsync(id, ct).ConfigureAwait(false);
+        if (actual.EsFallo)
+        {
+            return ResultadosHttp.AProblema(actual.Error);
+        }
+
+        var fusion = ActualizacionParcial.Fusionar<CartaPorteDto, CrearCartaPorteComando>(actual.Valor, cuerpo, json.Value.SerializerOptions);
         if (fusion.EsFallo)
         {
             return ResultadosHttp.AProblema(fusion.Error);
         }
 
-        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, fusion.Valor, ct).ConfigureAwait(false)).AOk();
+        // Sin decir los envíos, con uno solo valen sus datos en la propia carta; con varios no se sabría de cuál son.
+        var comando = fusion.Valor;
+        if (!cuerpo.EnumerateObject().Any(p => p.Name.Equals("envios", StringComparison.OrdinalIgnoreCase)))
+        {
+            if (actual.Valor.Envios.Count == 1)
+            {
+                comando = comando with { Envios = null };
+            }
+            else if (cuerpo.EnumerateObject().Any(p => DeUnEnvio.Contains(p.Name)))
+            {
+                return ResultadosHttp.AProblema(Error.Validacion("cartaporte.varios_envios", $"La carta lleva {actual.Valor.Envios.Count} envíos: di en cada uno (envios) su destinatario, su destino y sus mercancías."));
+            }
+        }
+
+        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, id, comando, ct).ConfigureAwait(false)).AOk();
     }
+
+    /// <summary>Lo que es de cada envío.</summary>
+    private static readonly HashSet<string> DeUnEnvio = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "lineas", "destinatarioClienteId", "destinatarioNombre", "destinatarioNif", "destinatarioDomicilio", "lugarDestino", "albaranId", "facturaId", "referencia",
+    };
 
     private static async Task<IResult> AnularAsync(Guid id, AnularCartaPorteComando comando, IContextoEmpresa contexto, AnularCartaPorte caso, CancellationToken ct)
     {
