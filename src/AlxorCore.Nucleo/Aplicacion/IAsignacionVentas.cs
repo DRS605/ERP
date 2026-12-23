@@ -11,5 +11,6 @@ public interface IAsignacionVentas
     /// Reserva (best-effort) el stock disponible de los artículos indicados a los pedidos de venta vivos
     /// con demanda pendiente sin reservar, por orden de antigüedad. Se llama tras una entrada de mercancía.
     /// </summary>
-    Task AsignarEntradaAsync(Guid empresaId, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
+    /// <returns>Los pedidos a los que se les ha reservado algo.</returns>
+    Task<int> AsignarEntradaAsync(Guid empresaId, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
 }

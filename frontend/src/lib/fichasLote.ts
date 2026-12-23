@@ -1,5 +1,6 @@
 // El maestro de lotes: lo que hay de cada uno, si se puede servir, sus bloqueos y su trazabilidad.
 import { hoyIso, masDias } from "./hoy";
+import type { Reserva } from "./reservas";
 import { cantidadCon } from "./unidades";
 
 export type SituacionLote = "Servible" | "PocaVida" | "Caducado" | "Cuarentena" | "Bloqueado" | "Retirada";
@@ -48,10 +49,9 @@ export interface Lote {
 export interface ListaLotes { lotes: Lote[]; hayMas: boolean }
 
 export interface SitioLote { almacenId: string; almacen: string; ubicacionId: string | null; ubicacion: string | null; cantidad: number; retenido: string | null }
-export interface ReservaLote { id: string; almacenNombre: string; cantidad: number; origenTipo: string; referencia: string | null; creadoEn: string }
 export interface MovimientoLote { id: string; fecha: string; tipo: string; cantidad: number; queda: number; almacen: string | null; ubicacion: string | null; motivo: string | null; referencia: string | null }
 /** Respuesta de GET /inventario/lotes/{id}. */
-export interface FichaDeLote { lote: Lote; existencias: SitioLote[]; reservas: ReservaLote[]; movimientos: MovimientoLote[]; bloqueos: BloqueoLote[] }
+export interface FichaDeLote { lote: Lote; existencias: SitioLote[]; reservas: Reserva[]; movimientos: MovimientoLote[]; bloqueos: BloqueoLote[] }
 
 export interface PasoLote {
   nivel: number;

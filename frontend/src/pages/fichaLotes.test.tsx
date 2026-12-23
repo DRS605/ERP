@@ -8,6 +8,7 @@ const { get, post, put, archivo, permisos } = vi.hoisted(() => ({ get: vi.fn(), 
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, archivo } }));
 vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: (p: string) => p !== permisos.sin, token: "t", usuario: null, empresa: null } }));
 
+import { reservaDePrueba } from "../lib/reservas.fixture";
 import { rutaLotes, SIN_FILTROS, vidaQueQueda, type BloqueoLote, type FichaDeLote, type Lote, type TrazabilidadDeLote } from "../lib/fichasLote";
 import { Lotes } from "./Lotes";
 
@@ -143,7 +144,7 @@ describe("La ficha de un lote", () => {
       "/inventario/lotes": { lotes: [lote({ reservado: 4 })], hayMas: false },
       "/inventario/lotes/l1": ficha(lote({ reservado: 4 }), {
         existencias: [{ almacenId: "a1", almacen: "Central", ubicacionId: "u1", ubicacion: "A-01", cantidad: 40, retenido: "la ubicación A-01 está bloqueada" }],
-        reservas: [{ id: "r1", almacenNombre: "Central", cantidad: 4, origenTipo: "PedidoVenta", referencia: "P2026/000003", creadoEn: "2026-12-15T10:00:00Z" }],
+        reservas: [reservaDePrueba({ cantidad: 4, origenTipo: "PedidoVenta", referencia: "P2026/000003", cliente: "Bar Paco", lote: "N-1" })],
         movimientos: [
           { id: "m2", fecha: "2026-12-13", tipo: "Venta", cantidad: -60, queda: 40, almacen: "Central", ubicacion: "A-01", motivo: "Entrega (albarán)", referencia: "A2026/000004" },
           { id: "m1", fecha: "2026-12-10", tipo: "Entrada", cantidad: 100, queda: 100, almacen: "Central", ubicacion: "A-01", motivo: "Recepción de compra", referencia: "Albarán 1" },
@@ -152,7 +153,7 @@ describe("La ficha de un lote", () => {
     });
     abrir("/lotes/l1?pestana=existencias");
     expect(await screen.findByRole("table", { name: "Dónde está" })).toHaveTextContent("CentralA-0140 kgLa ubicación A-01 está bloqueada");
-    expect(screen.getByRole("table", { name: "Reservas del lote" })).toHaveTextContent("P2026/000003");
+    expect(screen.getByRole("table", { name: "Reservas del lote" })).toHaveTextContent("20/12/2026CentralP2026/000003Bar Paco4 kgVigenteCambiarLiberar");
     fireEvent.click(screen.getByRole("tab", { name: "Movimientos" }));
     expect((await screen.findByText("A2026/000004")).closest("tr")).toHaveTextContent("-6040");
   });

@@ -21,12 +21,12 @@ internal sealed class AsignacionVentas : IAsignacionVentas
         _reservas = reservas;
     }
 
-    public async Task AsignarEntradaAsync(Guid empresaId, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
+    public async Task<int> AsignarEntradaAsync(Guid empresaId, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(productoIds);
         if (productoIds.Count == 0)
         {
-            return;
+            return 0;
         }
 
         var ids = productoIds.ToHashSet();
@@ -40,8 +40,10 @@ internal sealed class AsignacionVentas : IAsignacionVentas
             .ToListAsync(ct).ConfigureAwait(false);
         if (pedidos.Count == 0)
         {
-            return;
+            return 0;
         }
+
+        var servidos = 0;
 
         foreach (var pedido in pedidos)
         {
@@ -67,7 +69,12 @@ internal sealed class AsignacionVentas : IAsignacionVentas
 
             // ReservarParaOrigen reserva como mucho el disponible: si el stock recibido no llega para todos,
             // los pedidos más antiguos (que van primero) se sirven antes.
-            await _reservas.ReservarParaOrigenAsync(empresaId, "PedidoVenta", pedido.Id, pedido.NumeroCompleto, porCubrir, ct).ConfigureAwait(false);
+            if (await _reservas.ReservarParaOrigenAsync(empresaId, "PedidoVenta", pedido.Id, pedido.NumeroCompleto, porCubrir, pedido.ClienteId, pedido.AlmacenId, ct).ConfigureAwait(false) > 0m)
+            {
+                servidos++;
+            }
         }
+
+        return servidos;
     }
 }

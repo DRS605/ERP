@@ -1,5 +1,6 @@
 using AlxorCore.Inventario.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Inventario.Aplicacion;
@@ -16,11 +17,15 @@ public sealed class ServicioReservasStock : IReservasStock
     private readonly StockPorLotes _stock;
     private readonly SalidasStock _salidas;
     private readonly IUnidadDeTrabajoInventario _unidad;
+    private const string PorAlbaran = "Entrega (albarán)";
+
+    private readonly IContextoEmpresa _contexto;
     private readonly IReloj _reloj;
 
     public ServicioReservasStock(IRepositorioReservas reservas, StockPorLotes stock,
-        SalidasStock salidas, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+        SalidasStock salidas, IUnidadDeTrabajoInventario unidad, IContextoEmpresa contexto, IReloj reloj)
     {
+        _contexto = contexto;
         _reservas = reservas;
         _stock = stock;
         _salidas = salidas;
@@ -28,28 +33,36 @@ public sealed class ServicioReservasStock : IReservasStock
         _reloj = reloj;
     }
 
-    public async Task ReservarParaOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, string? referencia,
-        IReadOnlyList<LineaAReservar> lineas, CancellationToken ct = default)
+    public async Task<decimal> ReservarParaOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, string? referencia,
+        IReadOnlyList<LineaAReservar> lineas, Guid? clienteId = null, Guid? almacenId = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lineas);
         if (string.IsNullOrWhiteSpace(origenTipo) || lineas.Count == 0)
         {
-            return;
+            return 0m;
+        }
+
+        // Las que se le habían vencido ya no apartan nada: las sustituyen las nuevas.
+        var reservado = 0m;
+        foreach (var vencida in (await _reservas.ListarActivasPorOrigenAsync(empresaId, origenTipo, origenId, ct).ConfigureAwait(false)).Where(r => !r.Viva(_reloj.Hoy)))
+        {
+            vencida.Resolver(EstadoReserva.Liberada, _reloj, _contexto.UsuarioId);
         }
 
         // Agrupa por artículo (un pedido puede repetir producto en varias líneas).
         var porProducto = lineas
             .Where(l => l.Cantidad > 0m)
             .GroupBy(l => l.ProductoId)
-            .Select(g => (ProductoId: g.Key, Cantidad: g.Sum(x => x.Cantidad)));
+            .Select(g => (ProductoId: g.Key, Cantidad: g.Sum(x => x.Cantidad)))
+            .OrderBy(x => x.ProductoId);
 
-        var creadas = 0;
         foreach (var (productoId, cantidadTotal) in porProducto)
         {
+            await _reservas.BloquearAsync(empresaId, productoId, ct).ConfigureAwait(false);
             var disponiblePorAlmacen = await CalcularDisponiblePorAlmacenAsync(empresaId, productoId, ct).ConfigureAwait(false);
 
             var pendiente = ConsultarDisponibilidad.Round(cantidadTotal);
-            foreach (var (almacenId, disponible) in disponiblePorAlmacen)
+            foreach (var (sitio, disponible) in disponiblePorAlmacen.Where(d => almacenId is null || d.AlmacenId == almacenId))
             {
                 if (pendiente <= 0m)
                 {
@@ -62,8 +75,8 @@ public sealed class ServicioReservasStock : IReservasStock
                 }
 
                 var aReservar = Math.Min(pendiente, disponible);
-                var reserva = Dominio.ReservaStock.Crear(empresaId, productoId, almacenId, null, null,
-                    aReservar, origenTipo, origenId, referencia, _reloj);
+                var reserva = ReservaStock.Crear(empresaId, productoId, sitio, null, null,
+                    aReservar, origenTipo, origenId, referencia, _reloj, clienteId: clienteId, usuarioId: _contexto.UsuarioId);
                 if (reserva.EsFallo)
                 {
                     continue;
@@ -71,20 +84,19 @@ public sealed class ServicioReservasStock : IReservasStock
 
                 _reservas.Agregar(reserva.Valor);
                 pendiente = ConsultarDisponibilidad.Round(pendiente - aReservar);
-                creadas++;
+                reservado += aReservar;
             }
             // Si no hay disponible suficiente, se reserva lo que haya (best-effort); el resto queda sin reservar.
         }
 
-        if (creadas > 0)
-        {
-            await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        }
+        // Aunque no se haya reservado nada: así se suelta el turno de los artículos que se han mirado.
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return reservado;
     }
 
     public async Task ServirDeOrigenAsync(Guid empresaId, string origenTipo, Guid origenId,
         IReadOnlyList<LineaAReservar> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
-        DocumentoOrigen? documento = null, CancellationToken ct = default)
+        DocumentoOrigen? documento = null, string? motivo = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lineas);
         if (string.IsNullOrWhiteSpace(origenTipo) || lineas.Count == 0)
@@ -106,7 +118,8 @@ public sealed class ServicioReservasStock : IReservasStock
 
             // 1) Consume primero las reservas vivas del documento: la mercancía sale del almacén reservado
             //    (y de su ubicación o lote, si la reserva los fija), repartida entre lo que haya.
-            foreach (var reserva in activas.Where(r => r.ProductoId == productoId && r.Estado == EstadoReserva.Activa).OrderBy(r => r.CreadoEn))
+            //    Primero las que dicen de qué lote o de qué sitio: por algo se le dio ese.
+            foreach (var reserva in activas.Where(r => r.ProductoId == productoId && r.Estado == EstadoReserva.Activa).OrderBy(r => r.Concreta ? 0 : 1).ThenBy(r => r.CreadoEn))
             {
                 if (pendiente <= 0m)
                 {
@@ -114,21 +127,26 @@ public sealed class ServicioReservasStock : IReservasStock
                 }
 
                 var t = Math.Min(pendiente, reserva.Cantidad);
-                var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(productoId, t, TipoMovimientoInventario.Venta,
-                    "Entrega (albarán)", referencia ?? reserva.Referencia, reserva.AlmacenId, reserva.UbicacionId, reserva.Lote,
-                    SiFaltaStock.SacarLoQueHaya, Fecha: _reloj.NoFutura(fecha), Documento: documento), ct).ConfigureAwait(false);
-                var sinSacar = salida.EsCorrecto ? salida.Valor : t;
+                var sinSacar = t;
+                if (almacenId is null || almacenId == reserva.AlmacenId)
+                {
+                    var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(productoId, t, TipoMovimientoInventario.Venta,
+                        motivo ?? PorAlbaran, referencia ?? reserva.Referencia, reserva.AlmacenId, reserva.UbicacionId, reserva.Lote,
+                        SiFaltaStock.SacarLoQueHaya, Fecha: _reloj.NoFutura(fecha), Documento: documento), ct).ConfigureAwait(false);
+                    sinSacar = salida.EsCorrecto ? salida.Valor : t;
+                }
+
                 if (sinSacar < t)
                 {
                     afectado = true;
                 }
 
-                if (reserva.Consumir(t, _reloj).EsCorrecto)
+                if (reserva.Consumir(t, _reloj, _contexto.UsuarioId).EsCorrecto)
                 {
                     afectado = true;
                 }
 
-                // Lo que el almacén reservado ya no tenía sale en el paso 2.
+                // Lo que el almacén reservado ya no tenía, o lo que el documento saca de otro, sale en el paso 2.
                 pendiente = ConsultarDisponibilidad.Round(pendiente - t + sinSacar);
             }
 
@@ -138,7 +156,7 @@ public sealed class ServicioReservasStock : IReservasStock
             if (pendiente > 0m)
             {
                 var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(productoId, pendiente, TipoMovimientoInventario.Venta,
-                    "Entrega (albarán)", referencia, almacenId, SiFalta: SiFaltaStock.DejarEnNegativo, Fecha: _reloj.NoFutura(fecha), Documento: documento), ct).ConfigureAwait(false);
+                    motivo ?? PorAlbaran, referencia, almacenId, SiFalta: SiFaltaStock.DejarEnNegativo, Fecha: _reloj.NoFutura(fecha), Documento: documento), ct).ConfigureAwait(false);
                 afectado |= salida.EsCorrecto;
             }
         }
@@ -152,7 +170,7 @@ public sealed class ServicioReservasStock : IReservasStock
     public async Task<IReadOnlyDictionary<Guid, decimal>> ReservadoActivoPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default)
     {
         var activas = await _reservas.ListarActivasPorOrigenAsync(empresaId, origenTipo, origenId, ct).ConfigureAwait(false);
-        return activas
+        return activas.Where(r => r.Viva(_reloj.Hoy))
             .GroupBy(r => r.ProductoId)
             .ToDictionary(g => g.Key, g => ConsultarDisponibilidad.Round(g.Sum(x => x.Cantidad)));
     }
@@ -172,7 +190,7 @@ public sealed class ServicioReservasStock : IReservasStock
 
         foreach (var reserva in activas)
         {
-            reserva.Resolver(Dominio.EstadoReserva.Liberada, _reloj);
+            reserva.Resolver(EstadoReserva.Liberada, _reloj, _contexto.UsuarioId);
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -183,10 +201,8 @@ public sealed class ServicioReservasStock : IReservasStock
         Guid empresaId, Guid productoId, CancellationToken ct)
     {
         var stock = await _stock.ObtenerAsync(empresaId, productoId, ct).ConfigureAwait(false);
-        var reservado = await _reservas.ReservadoActivoPorAlmacenAsync(empresaId, productoId, ct).ConfigureAwait(false);
         return stock.Almacenes.Keys
-            .Select(almacenId => (AlmacenId: almacenId, Disponible: ConsultarDisponibilidad.Round(
-                stock.FisicoEn(almacenId) - stock.NoServibleEn(almacenId) - reservado.GetValueOrDefault(almacenId, 0m))))
+            .Select(almacenId => (AlmacenId: almacenId, Disponible: stock.DisponibleEn(almacenId)))
             .Where(x => x.Disponible > 0m)
             .OrderByDescending(x => x.Disponible)
             .ToList();

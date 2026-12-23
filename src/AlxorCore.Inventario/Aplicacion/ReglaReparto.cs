@@ -1,3 +1,4 @@
+using AlxorCore.Inventario.Dominio;
 using AlxorCore.Nucleo.Comun;
 
 namespace AlxorCore.Inventario.Aplicacion;
@@ -27,6 +28,9 @@ public sealed record HuecoStock(Guid AlmacenId, Guid? UbicacionId, string? Ubica
 
     /// <summary>La ficha del lote. Null si no va por lote.</summary>
     public Guid? LoteId { get; init; }
+
+    /// <summary>Lo que hay aquí reservado con su lote o su ubicación: es lo último que se coge para otro.</summary>
+    public decimal Apartado { get; init; }
 
     /// <summary>En qué lugar del recorrido se coge.</summary>
     public int Orden { get; init; } = Dominio.Ubicacion.SinOrden;
@@ -122,26 +126,84 @@ public static class ReglaReparto
     {
         ArgumentNullException.ThrowIfNull(huecos);
         ArgumentNullException.ThrowIfNull(criterio);
-        var tramos = new List<TramoSalida>();
         var restante = Redondear(cantidad);
         if (restante <= 0m)
         {
-            return tramos;
+            return [];
         }
 
-        foreach (var hueco in Ordenar(huecos.Where(h => h.Cantidad > 0m && criterio.Sale(h)), criterio.SalePrimero, almacenPreferente))
+        // Primero lo que nadie ha apartado; si no llega, también lo apartado, porque quien reparte ya sabe que tiene que salir.
+        var ordenados = Ordenar(huecos.Where(h => h.Cantidad > 0m && criterio.Sale(h)), criterio.SalePrimero, almacenPreferente).ToList();
+        var cogido = new decimal[ordenados.Count];
+        foreach (var conApartado in (bool[])[false, true])
         {
-            if (restante <= 0m)
+            for (var i = 0; i < ordenados.Count && restante > 0m; i++)
             {
-                break;
+                var hay = ordenados[i].Cantidad - cogido[i] - (conApartado ? 0m : ordenados[i].Apartado);
+                if (hay > 0m)
+                {
+                    var coger = Redondear(Math.Min(restante, hay));
+                    cogido[i] += coger;
+                    restante = Redondear(restante - coger);
+                }
+            }
+        }
+
+        return ordenados.Select((h, i) => new TramoSalida(h, cogido[i])).Where(t => t.Cantidad > 0m).ToList();
+    }
+
+    /// <summary>
+    /// Reparte las reservas vivas de un artículo entre lo que hay: primero las que son de un lote o una ubicación, que se quedan apartadas en su hueco, y después las
+    /// demás. Dentro de cada grupo, la más antigua primero.
+    /// </summary>
+    /// <returns>Los huecos, en el mismo orden, con lo apartado en cada uno, y lo que no se puede cubrir de cada reserva.</returns>
+    public static (IReadOnlyList<HuecoStock> Huecos, IReadOnlyDictionary<Guid, decimal> Falta) Apartar(IReadOnlyList<HuecoStock> huecos, IReadOnlyCollection<ReservaStock> reservas, CriterioSalida paraServir)
+    {
+        ArgumentNullException.ThrowIfNull(huecos);
+        ArgumentNullException.ThrowIfNull(reservas);
+        ArgumentNullException.ThrowIfNull(paraServir);
+        var falta = new Dictionary<Guid, decimal>();
+        if (reservas.Count == 0)
+        {
+            return (huecos, falta);
+        }
+
+        var libre = huecos.Select(h => Math.Max(0m, h.Cantidad)).ToArray();
+        var apartado = new decimal[huecos.Count];
+        var posicion = new Dictionary<HuecoStock, int>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < huecos.Count; i++)
+        {
+            posicion[huecos[i]] = i;
+        }
+
+        var orden = Ordenar(huecos, paraServir.SalePrimero).Select(h => posicion[h]).ToList();
+        foreach (var r in reservas.OrderBy(r => r.Concreta ? 0 : 1).ThenBy(r => r.CreadoEn))
+        {
+            var criterio = r.Lote is null ? paraServir : paraServir.ParaLotePedido();
+            var pendiente = r.Cantidad;
+            foreach (var i in orden.Where(i => libre[i] > 0m && r.EsDe(huecos[i].AlmacenId, huecos[i].UbicacionId, huecos[i].Lote) && criterio.Sale(huecos[i])))
+            {
+                var coger = Math.Min(pendiente, libre[i]);
+                libre[i] -= coger;
+                pendiente -= coger;
+                if (r.Concreta)
+                {
+                    apartado[i] += coger;
+                }
+
+                if (pendiente <= 0m)
+                {
+                    break;
+                }
             }
 
-            var coger = Redondear(Math.Min(restante, hueco.Cantidad));
-            tramos.Add(new TramoSalida(hueco, coger));
-            restante = Redondear(restante - coger);
+            if (pendiente > 0m)
+            {
+                falta[r.Id] = Redondear(pendiente);
+            }
         }
 
-        return tramos;
+        return (huecos.Select((h, i) => apartado[i] > 0m ? h with { Apartado = Redondear(apartado[i]) } : h).ToList(), falta);
     }
 
     /// <summary>Los huecos en el orden en que salen.</summary>

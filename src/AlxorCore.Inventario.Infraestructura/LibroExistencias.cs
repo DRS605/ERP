@@ -176,10 +176,12 @@ internal sealed class StockVentasInventario : IStockVentas
     private readonly SalidasStock _salidas;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IRepositorioMovimientos _movimientos;
+    private readonly IReservasStock _reservas;
     private readonly IReloj _reloj;
 
-    public StockVentasInventario(IRepositorioProductos productos, SalidasStock salidas, IRepositorioMovimientos movimientos, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+    public StockVentasInventario(IRepositorioProductos productos, SalidasStock salidas, IRepositorioMovimientos movimientos, IReservasStock reservas, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
+        _reservas = reservas;
         _reloj = reloj;
         _productos = productos;
         _salidas = salidas;
@@ -188,10 +190,18 @@ internal sealed class StockVentasInventario : IStockVentas
     }
 
     public async Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
-        DocumentoOrigen? documento = null, CancellationToken ct = default)
+        DocumentoOrigen? documento = null, Guid? pedidoId = null, CancellationToken ct = default)
     {
         var movido = false;
-        foreach (var (productoId, cantidad) in await ConStockAsync(lineas, ct).ConfigureAwait(false))
+        var llevan = await ConStockAsync(lineas, ct).ConfigureAwait(false);
+        if (pedidoId is { } pedido)
+        {
+            await _reservas.ServirDeOrigenAsync(empresaId, ReservaStock.DePedidoVenta, pedido, llevan.Select(l => new LineaAReservar(l.ProductoId, l.Cantidad)).ToList(), almacenId, referencia, fecha, documento, "Venta", ct)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        foreach (var (productoId, cantidad) in llevan)
         {
             var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(productoId, cantidad, TipoMovimientoInventario.Venta,
                 "Venta", referencia, almacenId, SiFalta: SiFaltaStock.DejarEnNegativo, Fecha: _reloj.NoFutura(fecha), Documento: documento), ct).ConfigureAwait(false);

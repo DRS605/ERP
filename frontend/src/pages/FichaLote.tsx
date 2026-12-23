@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
+import { ReservasDe } from "../components/AccionesReserva";
 import { BloquearLotes, DesbloquearLotes } from "../components/BloquearLotes";
 import { DarDeBaja } from "../components/DarDeBaja";
 import { DataTable, type Columna } from "../components/DataTable";
 import { EtiquetasArticulos } from "../components/EtiquetasArticulos";
 import { Campo, Ficha } from "../components/Ficha";
 import { TrazabilidadLote } from "../components/TrazabilidadLote";
+import { leerAlmacenes } from "../lib/almacenes";
 import { api } from "../lib/cliente";
 import { nombreBloqueo, SITUACIONES, vidaQueQueda, type FichaDeLote, type Lote, type MovimientoLote } from "../lib/fichasLote";
 import { cantidad, eur, eurPrecio, fecha, fechaHora } from "../lib/format";
-import { nombreMovimiento } from "../lib/movimientosStock";
+import { nombreMovimiento, type Almacen } from "../lib/movimientosStock";
 import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
@@ -42,6 +44,7 @@ export function FichaLote({ lote, onCerrar, onGuardado, onCambio, pestana }: Pro
   const toast = useToast();
   const [form, setForm] = useState(() => formularioDe(lote));
   const [ficha, setFicha] = useState<FichaDeLote | null>(null);
+  const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
   const [error, setError] = useState("");
   const [dialogo, setDialogo] = useState<"bloquear" | "desbloquear" | "etiquetas" | "baja" | null>(null);
   const puede = sesion.tienePermiso("inventario.gestionar");
@@ -51,6 +54,10 @@ export function FichaLote({ lote, onCerrar, onGuardado, onCambio, pestana }: Pro
     api.get<FichaDeLote>(`/inventario/lotes/${lote.id}`).then((f) => { setFicha(f ?? null); setError(""); }).catch((e: Error) => setError(e.message));
   }, [lote.id]);
   useEffect(cargar, [cargar]);
+  const conReservas = (ficha?.reservas.length ?? 0) > 0;
+  useEffect(() => {
+    if (conReservas) void leerAlmacenes().then(setAlmacenes);
+  }, [conReservas]);
 
   const escribir = (campo: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [campo]: e.target.value }));
   async function guardar() {
@@ -140,19 +147,7 @@ export function FichaLote({ lote, onCerrar, onGuardado, onCambio, pestana }: Pro
           {ficha.reservas.length > 0 && (
             <>
               <h3 className="seccion-ficha">En reservas</h3>
-              <table className="tabla-ficha" aria-label="Reservas del lote">
-                <thead><tr><th>Desde</th><th>Almacén</th><th>Para</th><th className="num">Cantidad</th></tr></thead>
-                <tbody>
-                  {ficha.reservas.map((r) => (
-                    <tr key={r.id}>
-                      <td data-titulo="Desde">{fecha(r.creadoEn)}</td>
-                      <td data-titulo="Almacén">{r.almacenNombre}</td>
-                      <td data-titulo="Para">{r.referencia ?? (r.origenTipo === "PedidoVenta" ? "Un pedido de venta" : r.origenTipo)}</td>
-                      <td className="num" data-titulo="Cantidad">{cantidad(r.cantidad)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <ReservasDe reservas={ficha.reservas} almacenes={almacenes} etiqueta="Reservas del lote" conLote={false} onCambio={(m) => { toast(m, "ok"); cargar(); onCambio(); }} />
             </>
           )}
         </>

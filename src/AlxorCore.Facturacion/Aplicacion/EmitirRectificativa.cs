@@ -256,7 +256,7 @@ public sealed class EmitirRectificativa
         var documento = new DocumentoOrigen(OrigenesMovimiento.Factura, r.Id);
         if (salida.Count > 0)
         {
-            await _stock.DescontarVentaAsync(empresaId, salida, original.AlmacenId, original.NumeroCompleto, r.FechaEmision, documento, ct).ConfigureAwait(false);
+            await _stock.DescontarVentaAsync(empresaId, salida, original.AlmacenId, original.NumeroCompleto, r.FechaEmision, documento, ct: ct).ConfigureAwait(false);
         }
 
         if (devolucion.Count > 0)

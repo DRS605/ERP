@@ -152,7 +152,7 @@ public sealed class AnularFactura
                 .ToList();
             if (reservas.Count > 0)
             {
-                await _reservas.ReservarParaOrigenAsync(empresaId, DecidirPedidoVenta.OrigenReserva, pedido.Id, pedido.NumeroCompleto, reservas, ct).ConfigureAwait(false);
+                await _reservas.ReservarParaOrigenAsync(empresaId, DecidirPedidoVenta.OrigenReserva, pedido.Id, pedido.NumeroCompleto, reservas, pedido.ClienteId, pedido.AlmacenId, ct).ConfigureAwait(false);
             }
         }
 

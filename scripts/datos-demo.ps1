@@ -836,6 +836,19 @@ $null = Call POST "/inventario/documentos/$($viaje.id)/recibir" @{ persona = "So
 $null = Documento "Traspaso" "REPONER" @(@{ productoId = $zumo; cantidad = 12 }) @{ almacenDestinoId = $tienda; recepcionAparte = $true; bultos = 2; persona = "Rosa, del almacen" }
 $null = Documento "Traspaso" "REPONER" @(@{ productoId = $papel; cantidad = 2 }) @{ almacenDestinoId = $tienda; recepcionAparte = $true } $false
 Paso "3 traspasos a la tienda: uno recibido con dos libros mojados, uno en camino y otro sin enviar"
+# Lo apartado: a un pedido del bar se le da el lote del que probo, y a mano se guardan unos zumos para la feria y dos libros para un cliente.
+$zumosBar = Call POST "/pedidos-venta" @{ clienteId = $clientes[3]; almacenId = $general; lineas = @(@{ productoId = $zumo; cantidad = 10 }) }
+$null = Call POST "/pedidos-venta/$($zumosBar.id)/confirmar"
+$delBar = @((Call GET "/inventario/reservas?productoId=$zumo").reservas | Where-Object { $_.origenId -eq $zumosBar.id })[0]
+$enGeneral = @((Call GET "/inventario/disponibilidad/$zumo").porAlmacen | Where-Object { $_.almacenId -eq $general })[0]
+$hueco = @($enGeneral.huecos | Where-Object { $_.estado -eq "Servible" -and $_.lote } | Sort-Object -Property cantidad -Descending)[0]
+$null = Call PUT "/inventario/reservas/$($delBar.id)" @{ almacenId = $general; ubicacionId = $hueco.ubicacionId; lote = $hueco.lote; cantidad = [Math]::Min(6, $hueco.cantidad)
+    referencia = $delBar.referencia; clienteId = $clientes[3]; dejarResto = $true }
+$null = Call POST "/inventario/reservas" @{ productoId = $zumo; almacenId = $general; cantidad = 6; referencia = "Feria de enero"; venceEl = (Get-Date).AddDays(20).ToString("yyyy-MM-dd")
+    observaciones = "Para dar a probar en el puesto" }
+$null = Call POST "/inventario/reservas" @{ productoId = $productos["LIBRO"]; almacenId = $tienda; cantidad = 2; referencia = "Los recoge el viernes"; clienteId = $clientes[2]
+    venceEl = (Get-Date).AddDays(4).ToString("yyyy-MM-dd") }
+Paso "reservas: el lote $($hueco.lote) de zumo para el pedido $($zumosBar.numeroCompleto), y dos hechas a mano con su fecha"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

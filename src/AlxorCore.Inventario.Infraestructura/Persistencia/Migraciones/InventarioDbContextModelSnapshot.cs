@@ -958,9 +958,17 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,3)")
                         .HasColumnName("cantidad");
 
+                    b.Property<Guid?>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
+
+                    b.Property<Guid?>("DocumentoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("documento_id");
 
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
@@ -976,6 +984,11 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("lote");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("observaciones");
 
                     b.Property<Guid?>("OrigenId")
                         .HasColumnType("uuid")
@@ -996,15 +1009,40 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(120)")
                         .HasColumnName("referencia");
 
+                    b.Property<Guid?>("ResueltaPor")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resuelta_por");
+
                     b.Property<DateTimeOffset?>("ResueltoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("resuelto_en");
+
+                    b.Property<decimal>("Servido")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(14,3)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("servido");
 
                     b.Property<Guid?>("UbicacionId")
                         .HasColumnType("uuid")
                         .HasColumnName("ubicacion_id");
 
+                    b.Property<Guid?>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
+                    b.Property<DateOnly?>("VenceEl")
+                        .HasColumnType("date")
+                        .HasColumnName("vence_el");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("OrigenId")
+                        .HasDatabaseName("ix_reserva_origen")
+                        .HasFilter("origen_id IS NOT NULL");
+
+                    b.HasIndex("EmpresaId", "CreadoEn")
+                        .HasDatabaseName("ix_reserva_empresa_creada");
 
                     b.HasIndex("EmpresaId", "ProductoId", "AlmacenId", "Estado")
                         .HasDatabaseName("ix_reserva_producto_almacen_estado");

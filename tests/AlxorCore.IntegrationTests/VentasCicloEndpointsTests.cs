@@ -126,6 +126,7 @@ public sealed class VentasCicloEndpointsTests : IClassFixture<FabricaApiPruebas>
     private sealed record DispAlmResp(Guid AlmacenId, decimal Fisico, decimal Reservado, decimal Disponible);
     private sealed record DisponibilidadResp(Guid ProductoId, decimal FisicoTotal, decimal ReservadoTotal, decimal DisponibleTotal, List<DispAlmResp> PorAlmacen);
     private sealed record ReservaResp(Guid Id, Guid AlmacenId, decimal Cantidad, string OrigenTipo, Guid? OrigenId, string? Referencia, string Estado);
+    private sealed record ReservasResp(List<ReservaResp> Reservas);
 
     private static async Task<(Guid ProductoId, Guid AlmacenId, PedidoResp Pedido)> CrearPedidoConStockAsync(HttpClient c, decimal stock, decimal pedido)
     {
@@ -159,7 +160,7 @@ public sealed class VentasCicloEndpointsTests : IClassFixture<FabricaApiPruebas>
         disp!.ReservadoTotal.Should().Be(4m);
         disp.DisponibleTotal.Should().Be(6m);
 
-        var reservas = await cliente.GetFromJsonAsync<List<ReservaResp>>($"/inventario/reservas?estado=Activa&productoId={prodId}");
+        var reservas = (await cliente.GetFromJsonAsync<ReservasResp>($"/inventario/reservas?estado=Activa&productoId={prodId}"))!.Reservas;
         var reserva = reservas!.Single();
         reserva.OrigenTipo.Should().Be("PedidoVenta");
         reserva.OrigenId.Should().Be(pedido.Id);
@@ -181,7 +182,7 @@ public sealed class VentasCicloEndpointsTests : IClassFixture<FabricaApiPruebas>
         var disp = await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prodId}");
         disp!.ReservadoTotal.Should().Be(0m);
         disp.DisponibleTotal.Should().Be(10m);
-        (await cliente.GetFromJsonAsync<List<ReservaResp>>($"/inventario/reservas?estado=Activa&productoId={prodId}"))!.Should().BeEmpty();
+        (await cliente.GetFromJsonAsync<ReservasResp>($"/inventario/reservas?estado=Activa&productoId={prodId}"))!.Reservas.Should().BeEmpty();
     }
 
     [Fact]
@@ -198,7 +199,7 @@ public sealed class VentasCicloEndpointsTests : IClassFixture<FabricaApiPruebas>
         var disp = await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prodId}");
         disp!.ReservadoTotal.Should().Be(0m);
         disp.DisponibleTotal.Should().Be(disp.FisicoTotal);
-        (await cliente.GetFromJsonAsync<List<ReservaResp>>($"/inventario/reservas?estado=Activa&productoId={prodId}"))!.Should().BeEmpty();
+        (await cliente.GetFromJsonAsync<ReservasResp>($"/inventario/reservas?estado=Activa&productoId={prodId}"))!.Reservas.Should().BeEmpty();
     }
 
     [Fact]
@@ -235,7 +236,7 @@ public sealed class VentasCicloEndpointsTests : IClassFixture<FabricaApiPruebas>
 
         var recargado = await cliente.GetFromJsonAsync<PedidoResp>($"/pedidos-venta/{pedido.Id}");
         recargado!.ServidoCompleto.Should().BeTrue();
-        (await cliente.GetFromJsonAsync<List<ReservaResp>>($"/inventario/reservas?estado=Activa&productoId={prodId}"))!.Should().BeEmpty();
+        (await cliente.GetFromJsonAsync<ReservasResp>($"/inventario/reservas?estado=Activa&productoId={prodId}"))!.Reservas.Should().BeEmpty();
     }
 
     [Fact]

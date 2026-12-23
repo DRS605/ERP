@@ -10,21 +10,24 @@ public sealed record LineaAReservar(Guid ProductoId, decimal Cantidad);
 /// </summary>
 public interface IReservasStock
 {
-    /// <summary>Reserva (best-effort) las líneas indicadas para un documento de origen (tipo + id).</summary>
-    Task ReservarParaOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, string? referencia,
-        IReadOnlyList<LineaAReservar> lineas, CancellationToken ct = default);
+    /// <summary>Reserva (best-effort) las líneas indicadas para un documento de origen (tipo + id) y su cliente.</summary>
+    /// <param name="almacenId">El almacén del que sale el documento: solo se reserva de él. Null = de donde haya.</param>
+    /// <returns>Cuánto se ha podido reservar.</returns>
+    Task<decimal> ReservarParaOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, string? referencia,
+        IReadOnlyList<LineaAReservar> lineas, Guid? clienteId = null, Guid? almacenId = null, CancellationToken ct = default);
 
     /// <summary>
     /// Da salida real de stock por las cantidades entregadas de un documento (al emitir el albarán):
     /// consume las reservas activas de ese origen (desde los almacenes reservados) y el resto sale del
-    /// <paramref name="almacenId"/> del documento (o de cualquiera si no lo indica), repartido por FEFO
+    /// <paramref name="almacenId"/> del documento (o de cualquiera si no lo indica; si es otro que el reservado, manda el del documento), repartido por FEFO
     /// entre ubicaciones y lotes. No falla la entrega: si falta stock, la existencia queda en negativo.
     /// Los movimientos llevan la <paramref name="referencia"/> del documento (p. ej. el nº de albarán) y su <paramref name="fecha"/>.
     /// </summary>
-    /// <param name="documento">El albarán con el que sale, para llegar a él desde el movimiento.</param>
+    /// <param name="documento">El albarán o la factura con los que sale, para llegar a ellos desde el movimiento.</param>
+    /// <param name="motivo">Lo que dice el movimiento. Null = que es una entrega con albarán.</param>
     Task ServirDeOrigenAsync(Guid empresaId, string origenTipo, Guid origenId,
         IReadOnlyList<LineaAReservar> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
-        DocumentoOrigen? documento = null, CancellationToken ct = default);
+        DocumentoOrigen? documento = null, string? motivo = null, CancellationToken ct = default);
 
     /// <summary>Reservado activo (por artículo) de un documento de origen, para saber cuánto le queda por reservar.</summary>
     Task<IReadOnlyDictionary<Guid, decimal>> ReservadoActivoPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);

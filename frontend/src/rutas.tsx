@@ -45,6 +45,7 @@ import { Financiacion } from "./pages/Financiacion";
 import { Contabilidad } from "./pages/Contabilidad";
 import { Almacenes } from "./pages/Almacenes";
 import { Stock } from "./pages/Stock";
+import { Reservas } from "./pages/Reservas";
 import { Recuentos } from "./pages/Recuentos";
 import { Caducidades } from "./pages/Caducidades";
 import { Lotes } from "./pages/Lotes";
@@ -129,6 +130,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/contabilidad", element: <Contabilidad /> },
   { path: "/almacenes/:id?", element: <Almacenes /> },
   { path: "/stock", element: <Stock /> },
+  { path: "/reservas", element: <Reservas /> },
   { path: "/documentos-almacen/:id?", element: <DocumentosAlmacen key="documentos" /> },
   { path: "/traspasos/:id?", element: <DocumentosAlmacen key="traspasos" traspasos /> },
   { path: "/movimientos-almacen", element: <MovimientosAlmacen /> },

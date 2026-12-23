@@ -33,6 +33,7 @@ public static class RegistroServicios
         servicios.AddScoped<IConsultaSugerenciasVenta>(sp => sp.GetRequiredService<RepositorioFacturas>());
         servicios.AddScoped<SugerirArticulosDeCliente>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IDemandaVentas, ConsultaDemandaVentas>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IMovimientosPrevistos, ConsultaDemandaVentas>();
         servicios.AddScoped<IConsultaEmbudoVentas, ConsultaEmbudoVentas>();
         servicios.AddScoped<IConsultaDocumentosCliente, ConsultaDocumentosCliente>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IAsignacionVentas, AsignacionVentas>();

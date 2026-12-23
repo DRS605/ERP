@@ -84,7 +84,7 @@ public static class EndpointsLotes
     /// <summary>Cuántos lotes se han cambiado.</summary>
     public sealed record LotesCambiadosDto(int Lotes);
 
-    private static async Task<IResult> ObtenerAsync(Guid id, IContextoEmpresa c, GestionLotes caso, IConsultaUsuarios usuarios, CancellationToken ct)
+    private static async Task<IResult> ObtenerAsync(Guid id, IContextoEmpresa c, GestionLotes caso, IConsultaUsuarios usuarios, EndpointsReservas.Lector lector, CancellationToken ct)
     {
         if (c.EmpresaId is not { } empresaId)
         {
@@ -102,7 +102,7 @@ public static class EndpointsLotes
             ? []
             : (await usuarios.ListarResumenesAsync(quienes, ct).ConfigureAwait(false)).ToDictionary(u => u.Id, u => string.IsNullOrWhiteSpace(u.Nombre) ? u.Email : u.Nombre);
         string? Nombre(Guid? quien) => quien is { } q ? nombres.GetValueOrDefault(q) : null;
-        return Results.Ok(ficha.Valor with { Bloqueos = ficha.Valor.Bloqueos.Select(b => b with { Usuario = Nombre(b.UsuarioId), LevantadoPorNombre = Nombre(b.LevantadoPor) }).ToList() });
+        return Results.Ok(ficha.Valor with { Reservas = await lector.ConNombresAsync(ficha.Valor.Reservas, ct).ConfigureAwait(false), Bloqueos = ficha.Valor.Bloqueos.Select(b => b with { Usuario = Nombre(b.UsuarioId), LevantadoPorNombre = Nombre(b.LevantadoPor) }).ToList() });
     }
 
     private static IResult Contar(Resultado<int> r) => r.EsCorrecto ? Results.Ok(new LotesCambiadosDto(r.Valor)) : ResultadosHttp.AProblema(r.Error);

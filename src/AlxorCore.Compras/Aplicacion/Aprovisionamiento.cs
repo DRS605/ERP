@@ -125,10 +125,7 @@ public sealed class CalcularReposicion
     /// <summary>Días sobre los que se mide el consumo medio.</summary>
     public const int VentanaConsumoDias = 90;
 
-    private readonly IDemandaVentas _ventas;
-    private readonly IDemandaProduccion _produccion;
-    private readonly IStockParaReponer _stock;
-    private readonly IRepositorioPedidos _pedidos;
+    private readonly SituacionArticulos _situacion;
     private readonly IConsultaProductos _productos;
     private readonly ProveedoresParaPedir _proveedores;
     private readonly CondicionesCompra _condiciones;
@@ -136,13 +133,9 @@ public sealed class CalcularReposicion
     private readonly IContextoEmpresa _contexto;
     private readonly IReloj _reloj;
 
-    public CalcularReposicion(IDemandaVentas ventas, IDemandaProduccion produccion, IStockParaReponer stock, IRepositorioPedidos pedidos, IConsultaProductos productos,
-        ProveedoresParaPedir proveedores, CondicionesCompra condiciones, MaestroUnidades unidades, IContextoEmpresa contexto, IReloj reloj)
+    public CalcularReposicion(SituacionArticulos situacion, IConsultaProductos productos, ProveedoresParaPedir proveedores, CondicionesCompra condiciones, MaestroUnidades unidades, IContextoEmpresa contexto, IReloj reloj)
     {
-        _ventas = ventas;
-        _produccion = produccion;
-        _stock = stock;
-        _pedidos = pedidos;
+        _situacion = situacion;
         _productos = productos;
         _proveedores = proveedores;
         _condiciones = condiciones;
@@ -164,56 +157,9 @@ public sealed class CalcularReposicion
             return null;
         }
 
-        var stock = await _stock.LeerAsync(empresaId, _reloj.Hoy, VentanaConsumoDias, ct).ConfigureAwait(false);
+        var (stock, situaciones) = await _situacion.LeerAsync(empresaId, ct).ConfigureAwait(false);
         var proveedores = await _proveedores.ListarAsync(grupoId, ct).ConfigureAwait(false);
         var plazos = proveedores.Plazos;
-
-        // Un documento sin almacén se entiende que es del almacén por defecto; si no hay ninguno, todo va junto.
-        var sinAlmacen = stock.AlmacenPorDefecto ?? Guid.Empty;
-        var situaciones = stock.Stock.ToDictionary(s => (s.ProductoId, s.AlmacenId), s => new SituacionStock
-        {
-            Fisico = s.Fisico, NoServible = s.NoServible, Reservado = s.Reservado, ConsumoDiario = AlDia(s.Consumo + s.Traspasado),
-        });
-        void Sumar(Guid productoId, Guid? almacenId, Func<SituacionStock, SituacionStock> cambio)
-        {
-            var clave = (productoId, almacenId ?? sinAlmacen);
-            situaciones[clave] = cambio(situaciones.GetValueOrDefault(clave) ?? SituacionStock.Vacia);
-        }
-
-        foreach (var d in await _ventas.PendientePorProductoAsync(empresaId, ct).ConfigureAwait(false))
-        {
-            Sumar(d.ProductoId, d.AlmacenId, s => s with { Ventas = s.Ventas + d.Cantidad });
-        }
-
-        foreach (var d in await _produccion.ComponentesPendientesAsync(empresaId, ct).ConfigureAwait(false))
-        {
-            Sumar(d.ProductoId, d.AlmacenId, s => s with { Produccion = s.Produccion + d.Cantidad });
-        }
-
-        foreach (var d in await _produccion.EnFabricacionAsync(empresaId, ct).ConfigureAwait(false))
-        {
-            Sumar(d.ProductoId, d.AlmacenId, s => s with { EnFabricacion = s.EnFabricacion + d.Cantidad });
-        }
-
-        foreach (var c in await _pedidos.PendienteRecibirAsync(empresaId, ct).ConfigureAwait(false))
-        {
-            Sumar(c.ProductoId, c.AlmacenId, s => s with { PorRecibir = s.PorRecibir + c.PorRecibir, EnBorrador = s.EnBorrador + c.EnBorrador });
-        }
-
-        foreach (var t in stock.Traspasos)
-        {
-            // Lo que viaja se cuenta donde va a llegar, y no en el almacén de tránsito, para no contarlo dos veces.
-            if (t.AlmacenTransitoId is { } transito)
-            {
-                Sumar(t.ProductoId, transito, s => s with { Fisico = s.Fisico - t.Cantidad });
-                Sumar(t.ProductoId, t.AlmacenDestinoId, s => s with { EnTraspaso = s.EnTraspaso + t.Cantidad });
-            }
-            else
-            {
-                Sumar(t.ProductoId, t.AlmacenDestinoId, s => s with { TraspasoEnBorrador = s.TraspasoEnBorrador + t.Cantidad });
-            }
-        }
-
         var porArticulo = situaciones.ToLookup(s => s.Key.ProductoId);
         var consumo = stock.Stock.GroupBy(s => s.ProductoId).ToDictionary(g => g.Key, g => AlDia(g.Sum(s => s.Consumo)));
         var niveles = stock.Niveles.ToLookup(n => n.ProductoId);
@@ -355,7 +301,7 @@ public sealed class CalcularReposicion
 
     private static int PlazoDe(Guid? proveedorId, IReadOnlyDictionary<Guid, int?> plazos) => proveedorId is { } id ? plazos.GetValueOrDefault(id) ?? 0 : 0;
 
-    private static decimal AlDia(decimal consumo) => Math.Round(consumo / VentanaConsumoDias, 6, MidpointRounding.AwayFromZero);
+    internal static decimal AlDia(decimal consumo) => Math.Round(consumo / VentanaConsumoDias, 6, MidpointRounding.AwayFromZero);
 
     private static decimal Precio(decimal v) => Math.Round(v, PedidoCompra.DecimalesPrecio, MidpointRounding.AwayFromZero);
 }

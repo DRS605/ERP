@@ -50,6 +50,7 @@ public static class RegistroServicios
         servicios.AddScoped<ConsultarCodigosBarras>();
         servicios.AddScoped<PrepararCatalogo>();
         servicios.AddScoped<GenerarTrazabilidadLote>();
+        servicios.AddScoped<ConsultarExistencias>();
 
         return servicios;
     }

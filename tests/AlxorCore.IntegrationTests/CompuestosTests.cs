@@ -61,7 +61,7 @@ public sealed class CompuestosTests : IClassFixture<FabricaApiPruebas>
     private static async Task<decimal?> StockAsync(HttpClient c, Guid id) => Numero(await LeerAsync(c, $"/productos/{id}"), "stock");
 
     private static async Task<decimal> ReservadoAsync(HttpClient c, Guid id) =>
-        (await LeerAsync(c, $"/inventario/reservas?productoId={id}&estado=Activa")).EnumerateArray().Sum(r => Numero(r, "cantidad") ?? 0m);
+        (await LeerAsync(c, $"/inventario/reservas?productoId={id}&estado=Activa")).GetProperty("reservas").EnumerateArray().Sum(r => Numero(r, "cantidad") ?? 0m);
 
     private static async Task<string> PdfAsync(HttpClient c, string ruta)
     {

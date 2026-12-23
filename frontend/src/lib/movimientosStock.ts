@@ -2,7 +2,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { OrdenSalidaLote, SeguimientoArticulo } from "./articulos";
 import type { ArticuloLeido } from "./codigosBarras";
-import { fecha } from "./format";
+import { cantidad, fecha } from "./format";
 import { cantidadCon } from "./unidades";
 
 export interface Almacen {
@@ -48,6 +48,8 @@ export interface Hueco {
   retenido?: string | null;
   /** La ficha del lote. */
   loteId?: string | null;
+  /** Lo reservado justo de aquí: con su lote o su ubicación. */
+  apartado?: number;
 }
 export interface DisponibilidadAlmacen {
   almacenId: string;
@@ -66,7 +68,7 @@ export const ESTADO_HUECO: Record<Hueco["estado"], string> = { Servible: "", Poc
 export const claveHueco = (h: Pick<Hueco, "ubicacionId" | "lote">) => `${h.ubicacionId ?? ""}|${h.lote ?? ""}`;
 /** Un hueco para elegirlo: «A-01 · lote L-22, caduca 03/01/2027: 40 kg». */
 export const describirHueco = (h: Hueco, unidad?: string | null) =>
-  `${[h.ubicacion ?? (h.lote ? "" : "Sin ubicación"), h.lote && `lote ${h.lote}`].filter(Boolean).join(" · ")}${h.caducidad ? `, ${h.estado === "Caducado" ? "caducó" : "caduca"} ${fecha(h.caducidad)}` : ""}${h.retenido ? `, ${h.retenido}` : ""}: ${cantidadCon(h.cantidad, unidad)}`;
+  `${[h.ubicacion ?? (h.lote ? "" : "Sin ubicación"), h.lote && `lote ${h.lote}`].filter(Boolean).join(" · ")}${h.caducidad ? `, ${h.estado === "Caducado" ? "caducó" : "caduca"} ${fecha(h.caducidad)}` : ""}${h.retenido ? `, ${h.retenido}` : ""}: ${cantidadCon(h.cantidad, unidad)}${h.apartado ? `, ${cantidad(h.apartado)} en reservas` : ""}`;
 
 /** Nombre legible de cada tipo de movimiento del libro de existencias. */
 export const TIPO_MOVIMIENTO: Record<string, string> = {

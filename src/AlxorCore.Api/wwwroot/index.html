@@ -3127,13 +3127,13 @@
       window._resvProd=productoId;
       box.innerHTML='<p class="muted">Cargando…</p>';
       try{
-        const [disp,resv]=await Promise.all([api("/inventario/disponibilidad/"+productoId),api("/inventario/reservas?estado=Activa&productoId="+productoId).catch(()=>[])]);
+        const [disp,resv]=await Promise.all([api("/inventario/disponibilidad/"+productoId),api("/inventario/reservas?estado=Pendiente&productoId="+productoId).then(l=>l.reservas).catch(()=>[])]);
         const filasDisp=(disp.porAlmacen||[]).map(a=>`<tr><td>${cpEscapar(a.almacenNombre)}</td><td class="num">${numCant(a.fisico)}</td><td class="num" style="color:#b7791f">${numCant(a.reservado)}</td><td class="num"><strong class="${a.disponible<=0?'neg':''}">${numCant(a.disponible)}</strong></td></tr>`).join("");
         const tablaDisp=`<table><thead><tr><th>Almacén</th><th class="num">Físico</th><th class="num">Reservado</th><th class="num">Disponible</th></tr></thead><tbody>${filasDisp||'<tr><td colspan="4" class="muted">Sin stock.</td></tr>'}
           <tr style="border-top:2px solid var(--line)"><td><strong>Total</strong></td><td class="num"><strong>${numCant(disp.fisicoTotal)}</strong></td><td class="num"><strong>${numCant(disp.reservadoTotal)}</strong></td><td class="num"><strong>${numCant(disp.disponibleTotal)}</strong></td></tr></tbody></table>`;
-        const filasResv=(resv||[]).map(r=>`<tr><td class="muted">${cpEscapar(r.almacenNombre)}</td><td class="num">${numCant(r.cantidad)}</td><td>${cpEscapar(r.origenTipo)}${r.referencia?' · '+cpEscapar(r.referencia):''}</td><td class="muted" style="white-space:nowrap">${fdate(r.creadoEn)}</td><td class="right" style="white-space:nowrap"><button class="btn small ghost" onclick="invServirReserva('${r.id}')">Servir</button> <button class="btn small ghost" onclick="invLiberarReserva('${r.id}')" title="Liberar">✕</button></td></tr>`).join("");
-        const tablaResv=(resv&&resv.length)?`<label style="font-weight:650;display:block;margin:14px 0 6px">Reservas activas</label>
-          <table><thead><tr><th>Almacén</th><th class="num">Cantidad</th><th>Origen</th><th>Fecha</th><th></th></tr></thead><tbody>${filasResv}</tbody></table>`:'';
+        const filasResv=(resv||[]).map(r=>`<tr><td class="muted">${cpEscapar(r.almacenNombre)}${r.lote?' · lote '+cpEscapar(r.lote):''}</td><td class="num">${numCant(r.cantidad)}</td><td>${cpEscapar([r.referencia||(r.origenTipo==="PedidoVenta"?"Pedido de venta":"A mano"),r.cliente].filter(Boolean).join(" · "))}</td><td class="muted" style="white-space:nowrap">${fdate(r.creadoEn)}</td><td style="white-space:nowrap">${r.estado==="Vencida"?'<span class="neg">Vencida</span>':r.venceEl?'Hasta el '+fdate(r.venceEl):''}${r.sinCubrir>0?' <span class="neg">Faltan '+numCant(r.sinCubrir)+'</span>':''}</td><td class="right" style="white-space:nowrap">${r.origenTipo!=="PedidoVenta"&&r.estado==="Activa"?`<button class="btn small ghost" onclick="invServirReserva('${r.id}')">Entregar</button> `:''}<button class="btn small ghost" onclick="invLiberarReserva('${r.id}')" title="Liberar">✕</button></td></tr>`).join("");
+        const tablaResv=(resv&&resv.length)?`<label style="font-weight:650;display:block;margin:14px 0 6px">Reservas</label>
+          <table><thead><tr><th>Almacén</th><th class="num">Cantidad</th><th>Para</th><th>Desde</th><th></th><th></th></tr></thead><tbody>${filasResv}</tbody></table>`:'';
         box.innerHTML=tablaDisp+tablaResv+`<div style="margin-top:12px"><button class="btn small" onclick="modalReservar('${productoId}')">+ Reservar stock</button></div>`;
       }catch(e){ box.innerHTML='<p style="color:#c0392b">'+cpEscapar(e.message)+'</p>'; }
     }
@@ -3141,12 +3141,12 @@
       const almOpts=almEnUso(_cacheAlm).map(a=>`<option value="${a.id}">${almTexto(a)}</option>`).join("");
       abrir("Reservar stock",
         `<div class="grid2"><div><label>Almacén</label><select id="rv_alm">${almOpts}</select></div><div><label>Cantidad</label><input id="rv_cant" type="number" step="0.001" min="0" value="0"/></div></div>
-         <label>Referencia</label><input id="rv_ref"/>`,
-        async()=>{ await api("/inventario/reservas",{method:"POST",body:JSON.stringify({productoId,almacenId:val("rv_alm"),cantidad:parseFloat(val("rv_cant")||"0")||0,origenTipo:"Manual",referencia:val("rv_ref")||null})});
+         <div class="grid2"><div><label>Para qué es</label><input id="rv_ref" maxlength="120"/></div><div><label>Hasta el día</label><input id="rv_vence" type="date"/></div></div>`,
+        async()=>{ await api("/inventario/reservas",{method:"POST",body:JSON.stringify({productoId,almacenId:val("rv_alm"),cantidad:parseFloat(val("rv_cant")||"0")||0,referencia:val("rv_ref")||null,venceEl:val("rv_vence")||null})});
           toast("Stock reservado.","ok"); invDisponibilidad(productoId); });
     }
     async function invLiberarReserva(id){ if(!confirm("¿Liberar esta reserva? El stock vuelve a estar disponible."))return; try{ await api("/inventario/reservas/"+id+"/liberar",{method:"POST"}); toast("Reserva liberada.","ok"); invDisponibilidad(window._resvProd); }catch(e){ toast(e.message,"err"); } }
-    async function invServirReserva(id){ if(!confirm("¿Servir esta reserva? Se generará la salida de stock."))return; try{ await api("/inventario/reservas/"+id+"/servir",{method:"POST"}); toast("Reserva servida (salida registrada).","ok"); invDisponibilidad(window._resvProd); }catch(e){ toast(e.message,"err"); } }
+    async function invServirReserva(id){ if(!confirm("¿Entregar esta reserva? Sale con su salida de almacén."))return; try{ const d=await api("/inventario/reservas/"+id+"/servir",{method:"POST"}); toast("Entregado con la salida "+(d&&d.numero||"")+".","ok"); invDisponibilidad(window._resvProd); }catch(e){ toast(e.message,"err"); } }
     // Lo que hay que reponer (el mismo cálculo que en Pedidos de compra): aquí se ve y se pide lo que se compra.
     async function invReposicion(){
       const cont=document.getElementById("inv_repos"); if(!cont) return;

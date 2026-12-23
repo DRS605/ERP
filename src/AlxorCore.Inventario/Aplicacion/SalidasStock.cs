@@ -133,11 +133,13 @@ public sealed class SalidasStock
     private readonly IConsultaArticulosInventario _articulos;
     private readonly UbicacionHabitual _ubicaciones;
     private readonly LugaresStock _lugares;
+    private readonly IRepositorioReservas _reservas;
     private readonly IReloj _reloj;
 
     public SalidasStock(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioLotes lotes,
-        AlmacenPorDefecto porDefecto, IConsultaArticulosInventario articulos, UbicacionHabitual ubicaciones, LugaresStock lugares, IReloj reloj)
+        AlmacenPorDefecto porDefecto, IConsultaArticulosInventario articulos, UbicacionHabitual ubicaciones, LugaresStock lugares, IRepositorioReservas reservas, IReloj reloj)
     {
+        _reservas = reservas;
         _lugares = lugares;
         _ubicaciones = ubicaciones;
         _existencias = existencias;
@@ -342,9 +344,19 @@ public sealed class SalidasStock
         }
 
         var lugar = await _lugares.DeAsync(existencias.Select(e => (e.AlmacenId, e.UbicacionId)), ct).ConfigureAwait(false);
-        foreach (var e in existencias)
+        IReadOnlyList<HuecoStock> leidos = existencias.Select(e =>
+            HuecoStock.En(lugar(e.AlmacenId, e.UbicacionId), e.AlmacenId, e.UbicacionId, e.Lote, e.Lote is { } l ? fechas.GetValueOrDefault(l) : null, e.Cantidad)).ToList();
+
+        // Solo se aparta en un hueco lo reservado con su lote o su ubicación.
+        if (existencias.Any(e => e.Lote is not null || e.UbicacionId is not null)
+            && (await _reservas.VivasAsync(empresaId, productoId, ct).ConfigureAwait(false)).Where(r => r.Concreta).ToList() is { Count: > 0 } concretas)
         {
-            huecos[HuecoStock.En(lugar(e.AlmacenId, e.UbicacionId), e.AlmacenId, e.UbicacionId, e.Lote, e.Lote is { } l ? fechas.GetValueOrDefault(l) : null, e.Cantidad)] = e;
+            leidos = ReglaReparto.Apartar(leidos, concretas, new CriterioSalida(Hoy())).Huecos;
+        }
+
+        for (var i = 0; i < existencias.Count; i++)
+        {
+            huecos[leidos[i]] = existencias[i];
         }
 
         return huecos;

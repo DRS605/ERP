@@ -36,6 +36,7 @@ public static class RegistroServicios
         servicios.AddScoped<ObtenerOrden>();
         servicios.AddScoped<ComprobarDisponibilidadOrden>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IDemandaProduccion, ConsultaDemandaProduccion>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IMovimientosPrevistos, ConsultaDemandaProduccion>();
 
         return servicios;
     }

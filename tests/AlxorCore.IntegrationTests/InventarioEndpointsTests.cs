@@ -163,6 +163,7 @@ public sealed class InventarioEndpointsTests : IClassFixture<FabricaApiPruebas>
     private sealed record DispAlmResp(Guid AlmacenId, decimal Fisico, decimal Reservado, decimal Disponible);
     private sealed record DisponibilidadResp(Guid ProductoId, decimal FisicoTotal, decimal ReservadoTotal, decimal DisponibleTotal, List<DispAlmResp> PorAlmacen);
     private sealed record ReservaResp(Guid Id, Guid AlmacenId, decimal Cantidad, string Estado);
+    private sealed record ReservasResp(List<ReservaResp> Reservas);
 
     [Fact]
     public async Task Reservar_stock_descuenta_del_disponible_y_respeta_el_limite()
@@ -191,7 +192,7 @@ public sealed class InventarioEndpointsTests : IClassFixture<FabricaApiPruebas>
         (await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prod.Id}"))!.DisponibleTotal.Should().Be(0m);
 
         // Liberar la reserva de 4 devuelve disponible.
-        var reservas = await cliente.GetFromJsonAsync<List<ReservaResp>>($"/inventario/reservas?estado=Activa&productoId={prod.Id}");
+        var reservas = (await cliente.GetFromJsonAsync<ReservasResp>($"/inventario/reservas?estado=Activa&productoId={prod.Id}"))!.Reservas;
         var reserva4 = reservas!.Single(r => r.Cantidad == 4m);
         (await cliente.PostAsync($"/inventario/reservas/{reserva4.Id}/liberar", null)).StatusCode.Should().Be(HttpStatusCode.OK);
         (await cliente.GetFromJsonAsync<DisponibilidadResp>($"/inventario/disponibilidad/{prod.Id}"))!.DisponibleTotal.Should().Be(4m);
@@ -206,7 +207,7 @@ public sealed class InventarioEndpointsTests : IClassFixture<FabricaApiPruebas>
         await cliente.PostAsJsonAsync("/inventario/entrada", new { ProductoId = prod.Id, AlmacenId = alm.Id, Cantidad = 10m });
 
         await cliente.PostAsJsonAsync("/inventario/reservas", new { ProductoId = prod.Id, AlmacenId = alm.Id, Cantidad = 3m });
-        var reserva = (await cliente.GetFromJsonAsync<List<ReservaResp>>($"/inventario/reservas?productoId={prod.Id}"))!.Single();
+        var reserva = (await cliente.GetFromJsonAsync<ReservasResp>($"/inventario/reservas?productoId={prod.Id}"))!.Reservas.Single();
 
         (await cliente.PostAsync($"/inventario/reservas/{reserva.Id}/servir", null)).StatusCode.Should().Be(HttpStatusCode.OK);
 

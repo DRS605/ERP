@@ -34,6 +34,8 @@ export interface Columna<T> {
   exporta?: (fila: T) => Valor;
   /** Total de la columna sobre las filas que se ven, en el pie de la tabla. */
   suma?: (total: number) => ReactNode;
+  /** Lo menos que mide de ancho, en píxeles: un nombre no se parte en cinco líneas aunque la tabla se tenga que desplazar. */
+  minimo?: number;
   /** Se quita mientras la vista rápida está abierta, para dejarle sitio (lo que muestra ya sale en el panel). */
   ocultaConVista?: boolean;
 }
@@ -314,7 +316,7 @@ export function DataTable<T>(props: Props<T>) {
                 {columnas.map((c) => {
                   const dir = t.orden?.clave === c.clave ? t.orden.dir : null;
                   return (
-                    <th key={c.clave} className={c.numerica ? "num" : undefined} aria-sort={dir ? ARIA_ORDEN[dir] : undefined}>
+                    <th key={c.clave} className={c.numerica ? "num" : undefined} style={c.minimo ? { minWidth: c.minimo } : undefined} aria-sort={dir ? ARIA_ORDEN[dir] : undefined}>
                       {ordenable(c) ? (
                         <button type="button" className={dir ? "orden-columna activa" : "orden-columna"} onClick={() => t.ordenarPor(c.clave)}>
                           {c.titulo}

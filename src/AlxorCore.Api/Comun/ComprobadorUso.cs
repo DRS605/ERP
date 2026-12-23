@@ -27,6 +27,7 @@ public static class ReferenciasRegistros
                 ("facturacion.cargo_abono_defecto.cliente_destino_id", "cargos y abonos que se le ponen solos"),
                 ("proyectos.proyecto.cliente_id", "proyectos"),
                 ("inventario.almacen.cliente_id", "un almacén de mercancía en depósito"),
+                ("inventario.reserva_stock.cliente_id", "reservas de existencias"),
                 ("tesoreria.linea_remesa_adeudos.cliente_id", "remesas de adeudos"),
                 ("tesoreria.cartera_inicial.tercero_id", "cartera inicial pendiente"),
                 ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),

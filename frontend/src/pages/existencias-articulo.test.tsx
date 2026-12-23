@@ -10,6 +10,7 @@ vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: (p: string) => !sin.pe
 
 import { ARTICULO } from "../lib/articulos.fixture";
 import { familiaDePrueba } from "../lib/familias.fixture";
+import { reservaDePrueba } from "../lib/reservas.fixture";
 import { FichaArticulo } from "./FichaArticulo";
 import { FichaFamilia } from "./FichaFamilia";
 
@@ -20,10 +21,11 @@ const hueco = (ubicacionId: string | null, ubicacion: string | null, lote: strin
 const DISPONIBILIDAD = {
   productoId: "y", fisicoTotal: 27, reservadoTotal: 3, disponibleTotal: 19,
   porAlmacen: [
-    { almacenId: "a1", almacenNombre: "Central", fisico: 20, reservado: 3, disponible: 12, noServible: 5, huecos: [hueco("u1", "A-01", "L1", 4), hueco("u2", "A-02", "L1", 2), hueco("u1", "A-01", "L2", 9), hueco("u1", "A-01", "L0", 5, "Caducado", "2026-11-30")] },
+    { almacenId: "a1", almacenNombre: "Central", fisico: 20, reservado: 3, disponible: 12, noServible: 5, huecos: [hueco("u1", "A-01", "L1", 4), hueco("u2", "A-02", "L1", 2), { ...hueco("u1", "A-01", "L2", 9), apartado: 3 }, hueco("u1", "A-01", "L0", 5, "Caducado", "2026-11-30")] },
     { almacenId: "a2", almacenNombre: "Tienda", fisico: 7, reservado: 0, disponible: 7, noServible: 0, huecos: [hueco(null, null, null, 7, "Servible", null)] },
   ],
 };
+const RESERVA = reservaDePrueba({ id: "x", productoId: "y", articulo: "Yogur", codigo: "YOG", unidad: "ud", cantidad: 3, origenTipo: "PedidoVenta", referencia: "PV2026/7", cliente: "Bar Paco", lote: "L2" });
 const regla = (cambio: object) => ({ id: "r", almacenId: "a1", almacenNombre: "Central", ubicacionId: "u1", ubicacionCodigo: "A-01", ubicacionNombre: null, proveedorId: null, familiaId: null, ...cambio });
 const RUTAS: Record<string, unknown> = {
   "/familias": FAMILIAS,
@@ -31,7 +33,11 @@ const RUTAS: Record<string, unknown> = {
   "/inventario/almacenes": [{ id: "a1", codigo: "CEN", nombre: "Central", activo: true }, { id: "a2", codigo: "TIE", nombre: "Tienda", activo: true }],
   "/inventario/ubicaciones": [{ id: "u1", almacenId: "a1", codigo: "A-01", nombre: "Pasillo A" }, { id: "u2", almacenId: "a1", codigo: "A-02", nombre: null }, { id: "u3", almacenId: "a2", codigo: "LINEAL", nombre: null }],
   "/inventario/disponibilidad/y": DISPONIBILIDAD,
-  "/inventario/reservas": [{ id: "x", almacenNombre: "Central", lote: null, cantidad: 3, origenTipo: "PedidoVenta", referencia: "PV2026/7", creadoEn: "2026-12-20T09:00:00Z" }],
+  "/inventario/reservas": { reservas: [RESERVA], hayMas: false },
+  "/inventario/prevision/y": { servible: 22, reservadoAMano: 0, porServir: 30, paraFabricar: 0, porRecibir: 5, enFabricacion: 0, enTraspaso: 0, previsto: -3, documentos: [
+    { clase: "PedidoCompra", documentoId: "c1", numero: "PC2026/1", fecha: "2026-12-18", tercero: "Lácteos del Norte", almacen: "Central", cantidad: 5, reservado: 0, queda: 27 },
+    { clase: "PedidoVenta", documentoId: "v7", numero: "PV2026/7", fecha: "2026-12-20", tercero: "Bar Paco", almacen: null, cantidad: -30, reservado: 3, queda: -3 },
+  ] },
   "/inventario/ubicaciones-defecto/productos/y": { propias: [regla({})], heredadas: [regla({ id: "h", almacenId: "a2", almacenNombre: "Tienda", ubicacionId: "u3", ubicacionCodigo: "LINEAL", familiaId: "f1" })] },
   "/inventario/ubicaciones-defecto/familias/f1": { propias: [regla({ id: "g", familiaId: "f1", ubicacionId: "u2", ubicacionCodigo: "A-02" })], heredadas: [] },
   "/productos/y": { ...YOGUR, stock: 25 },
@@ -62,14 +68,18 @@ describe("Existencias del artículo", () => {
     const tabla = await screen.findByRole("table", { name: "Existencias por almacén" });
     expect(filas(tabla)).toEqual([
       "Central | 20 | 3 | 5 | 12",
-      "A-01 | L1 | 10/02/2027 | 01/12/2026 | 4 | Etiquetas",
-      "A-02 | L1 | 10/02/2027 | 01/12/2026 | 2 | Etiquetas",
-      "A-01 | L2 | 10/02/2027 | 01/12/2026 | 9 | Etiquetas",
+      "A-01 | L1 | 10/02/2027 | 01/12/2026 | 4 | ReservarEtiquetas",
+      "A-02 | L1 | 10/02/2027 | 01/12/2026 | 2 | ReservarEtiquetas",
+      "A-01 | L2 | 10/02/2027 | 01/12/2026 | 9 | 3 | ReservarEtiquetas",
       "A-01 | L0 | 30/11/2026Caducado | 01/12/2026 | 5 | Etiquetas",
       "Tienda | 7 | 0 | 0 | 7",
     ]);
-    expect(texto(screen.getByLabelText("Existencias en esta empresa"))).toBe("27 ud en existencias3 ud en reservas5 ud sin poder servirse19 ud para servir");
-    expect(filas(await screen.findByRole("table", { name: "Reservas del artículo" }))).toEqual(["20/12/2026 | Central | PV2026/7 | 3"]);
+    expect(texto(screen.getByLabelText("Existencias en esta empresa"))).toBe("27 ud en existencias3 ud en reservas5 ud sin poder servirse19 ud para servir-3 ud cuando se cierre lo pendiente");
+    expect(filas(await screen.findByRole("table", { name: "Reservas del artículo" }))).toEqual(["20/12/2026 | Central | L2 | PV2026/7Bar Paco | 3 ud | Vigente | CambiarLiberar"]);
+    expect(filas(screen.getByRole("table", { name: "Documentos pendientes del artículo" }))).toEqual([
+      "18/12/2026 | PC2026/1Pedido de compra | Lácteos del Norte | Central | +5 | 27", "20/12/2026 | PV2026/7Pedido de venta | Bar Paco | -30 | 3 | -3",
+    ]);
+    expect(texto(screen.getByText(/faltarán/))).toBe("22 ud para servir + 5 por recibir − 30 pedidos por clientes: faltarán 3 ud.");
     expect(await screen.findByText("Factura · F2026/9")).toBeInTheDocument();
     expect(screen.getByText("Traspaso (entrada)")).toBeInTheDocument();
     expect(screen.getByText("Central · A-01")).toBeInTheDocument();
@@ -82,7 +92,7 @@ describe("Existencias del artículo", () => {
     const d = within(await screen.findByRole("dialog", { name: "Salida · Yogur" }));
     const origen = await d.findByLabelText("Sale de");
     await waitFor(() => expect(within(origen).getAllByRole("option").map(texto)).toEqual([
-      "De donde haya, primero lo que antes caduca", "A-01 · lote L1, caduca 10/02/2027: 4 ud", "A-02 · lote L1, caduca 10/02/2027: 2 ud", "A-01 · lote L2, caduca 10/02/2027: 9 ud", "A-01 · lote L0, caducó 30/11/2026: 5 ud",
+      "De donde haya, primero lo que antes caduca", "A-01 · lote L1, caduca 10/02/2027: 4 ud", "A-02 · lote L1, caduca 10/02/2027: 2 ud", "A-01 · lote L2, caduca 10/02/2027: 9 ud, 3 en reservas", "A-01 · lote L0, caducó 30/11/2026: 5 ud",
     ]));
     // Lo caducado no sale solo: hay que elegirlo.
     expect(texto(d.getByText(/^Hay/))).toBe("Hay 15 ud; en reservas, 3 ud.");

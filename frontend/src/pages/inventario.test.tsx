@@ -6,6 +6,7 @@ const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(),
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
 vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
 
+import { existenciasDePrueba, renglonDePrueba } from "../lib/reservas.fixture";
 import { Stock } from "./Stock";
 import { Recuentos } from "./Recuentos";
 import { Caducidades } from "./Caducidades";
@@ -23,7 +24,7 @@ describe("Inventario: stock, recuentos, caducidades", () => {
     get.mockImplementation((r: string) => {
       if (r === "/inventario/almacenes") return Promise.resolve(ALM);
       if (r === "/productos") return Promise.resolve(PROD);
-      if (r.startsWith("/inventario/stock/almacen/")) return Promise.resolve([{ productoId: "p1", almacenId: "a1", almacenNombre: "Central", ubicacionId: null, ubicacionCodigo: null, cantidad: 50, lote: null }]);
+      if (r.startsWith("/inventario/existencias")) return Promise.resolve(existenciasDePrueba([renglonDePrueba({ articulo: "Tornillo", codigo: "REF1" })]));
       return Promise.resolve([]);
     });
     post.mockResolvedValue({});
@@ -33,24 +34,6 @@ describe("Inventario: stock, recuentos, caducidades", () => {
     fireEvent.change(await screen.findByLabelText("Cantidad"), { target: { value: "10" } });
     fireEvent.click(screen.getByText("Registrar"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/entrada", expect.objectContaining({ productoId: "p1", cantidad: 10, almacenId: "a1" })));
-  });
-
-  it("Stock: el kardex nombra los tipos de movimiento del libro de existencias", async () => {
-    get.mockImplementation((r: string) => {
-      if (r === "/inventario/almacenes") return Promise.resolve(ALM);
-      if (r === "/productos") return Promise.resolve(PROD);
-      if (r.startsWith("/inventario/stock/almacen/")) return Promise.resolve([{ productoId: "p1", almacenId: "a1", almacenNombre: "Central", ubicacionId: null, ubicacionCodigo: null, cantidad: 5, lote: null }]);
-      if (r.startsWith("/inventario/kardex/p1")) return Promise.resolve({ productoId: "p1", saldoInicial: 0, saldoFinal: 5, lineas: [
-        { fecha: "2026-12-01", tipo: "Venta", cantidad: -3, saldo: 7, almacenId: "a1", lote: null, motivo: null, referencia: "F-1" },
-        { fecha: "2026-12-02", tipo: "DevolucionVenta", cantidad: 1, saldo: 8, almacenId: "a1", lote: null, motivo: null, referencia: "F-1" },
-      ] });
-      return Promise.resolve([]);
-    });
-    montar(Stock);
-    expect(await screen.findByText("Tornillo")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Tornillo"));
-    expect(await screen.findByText("Devolución de venta")).toBeInTheDocument();
-    expect(screen.getByText("Venta")).toBeInTheDocument();
   });
 
   it("Recuentos abre un recuento nuevo", async () => {

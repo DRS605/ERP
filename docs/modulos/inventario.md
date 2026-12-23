@@ -106,19 +106,33 @@ además lo que hereda y de qué familia. Se guarda la lista entera: `GET` y `PUT
 (`ubicacion_defecto.otro_almacen`) y no puede haber dos para el mismo almacén y proveedor (`ubicacion_defecto.repetida`; también
 lo impide la base de datos). No impiden eliminar un artículo o una familia sin usar: se van con él.
 
-## Existencias del artículo
+## Existencias de la empresa y del artículo
 
-La ficha del artículo que lleva stock tiene la pestaña **Existencias**: cuánto hay en la empresa, cuánto está en reservas, cuánto no
-se puede servir y cuánto queda; el desglose por **almacén, ubicación y lote** con su caducidad y el día que entró, en el orden en que sale;
-las reservas vivas con su pedido; y los movimientos con su almacén, su lote y su documento, traspasos incluidos.
+La pantalla **Stock** enseña las existencias de tres maneras: **por artículo** (un renglón por cada uno, en todos los almacenes o en el que se elija),
+**por almacén** o **por ubicación y lote**. De cada una: lo que hay, lo que está en reservas, lo que no se puede servir (caducado, bloqueado, con poca vida
+o donde no se vende), lo **disponible**, lo que va a entrar (pedido a proveedores, en fabricación, de camino desde otro almacén) y a salir (pedido por
+clientes, para fabricar), lo que **quedará**, el mínimo de sus niveles, el coste y el valor. Las columnas sin nada no se ven.
+
+Se puede ver lo que hay, todos los artículos, los agotados, los que no tienen nada disponible, los que están bajo mínimo, los que **faltarán** para lo pedido
+o los negativos; por almacén, familia (con sus subfamilias) y texto. Lo elegido queda en la dirección, y es lo que se imprime en **PDF** o se lleva a una
+**hoja de cálculo** (hasta 5.000 renglones). Al pulsar un renglón se abre la ficha del artículo; desde él también se reserva o se consume.
+
+- `GET /inventario/existencias?detalle=Articulo|Almacen|Sitio&cuales=&almacenId=&familiaId=&texto=`, con `/lista.pdf` y `/lista.csv`. `cuales`:
+  `ConExistencias`, `Todas`, `SinExistencias`, `SinDisponible`, `Negativas`, `BajoMinimo` o `Faltara`.
+- `GET /inventario/disponibilidad/{productoId}`: el desglose de un artículo por almacén y, en `huecos`, por ubicación y lote (`estado`: `Servible`,
+  `PocaVida`, `Caducado`, `Retenido` —con el motivo en `retenido`— o `FueraDeVentas`; `apartado`, lo reservado justo de ahí).
+- `GET /inventario/prevision/{productoId}`: los documentos abiertos que lo moverán, por fecha, y cuánto irá quedando.
+
+La ficha del artículo que lleva stock tiene la pestaña **Existencias**: sus cifras, el desglose por **almacén, ubicación y lote** con su caducidad y el día
+que entró, en el orden en que sale; sus reservas, que se cambian, se entregan o se liberan ahí mismo; **lo que va a entrar y a salir**, documento a documento;
+y los movimientos con su almacén, su lote y su documento, traspasos incluidos.
 
 Desde ahí mismo se dan entradas, salidas, ajustes y traspasos (con `inventario.gestionar`). El diálogo es el mismo que el de Stock y enseña lo
 que hay de verdad en cada sitio: una salida sale «de donde haya» o del lote y la ubicación que se elija; un ajuste cuenta un sitio
 concreto y dice cuánto sobra o falta; un traspaso propone la ubicación habitual del destino y también mueve dentro del almacén.
 Lo caducado o con poca vida no sale solo: para darlo de baja se elige su lote.
 
-`GET /inventario/disponibilidad/{productoId}` da ese desglose en `huecos` (`estado`: `Servible`, `PocaVida`, `Caducado`, `Retenido`
-—con el motivo en `retenido`— o `FueraDeVentas`).
+Lo previsto se ordena por la fecha de cada documento: los pedidos de venta aún no llevan fecha de entrega.
 
 ## Niveles de stock por almacén y temporada
 
@@ -138,62 +152,53 @@ un proveedor que esté en alguno no se puede eliminar.
 
 Los usan la pantalla **Reposición**, que propone la compra o el traspaso, y el informe **Niveles de stock** (ver [compras](compras.md)).
 
-## Reservas de stock (disponible vs físico)
+## Reservas
 
-Las reservas evitan comprometer dos veces el mismo stock. Se modelan como un **libro mayor**
-independiente (`ReservaStock`): cada reserva (normalmente por un pedido de venta) resta del
-**disponible** mientras está `Activa`. El **disponible** de un artículo en un almacén es el stock
-**físico menos las reservas activas**; nunca es negativo.
+Lo reservado sigue en el almacén, pero ya no se puede prometer a otro: el **disponible** es lo que se puede servir menos lo reservado, y nunca es negativo.
+Una reserva es **de un pedido de venta** (se hace sola al confirmarlo) o **hecha a mano**, para lo que se diga: una feria, una muestra, un cliente que
+vendrá a por ello. Tiene su almacén y, si se quiere, su **ubicación o su lote**, el cliente, unas observaciones, quién la hizo y **hasta qué día** vale.
 
-- `GET /inventario/disponibilidad/{productoId}` → físico, reservado y disponible, total y por almacén.
-- `POST /inventario/reservas` `{ productoId, almacenId, cantidad, origenTipo?, origenId?, referencia? }`
-  reserva si hay disponible suficiente (`reserva.sin_disponible` si no).
-- `GET /inventario/reservas?estado=&productoId=` lista las reservas.
-- `POST /inventario/reservas/{id}/liberar` cancela la reserva (el stock vuelve a estar disponible).
-- `POST /inventario/reservas/{id}/servir` marca la reserva **servida** y genera la **salida** de stock
-  (picking).
+- **Sin lote ni ubicación** aparta cantidad: sale de lo que toque según el artículo. **Con ellos** aparta justo eso: una salida corriente, otra venta, un
+  traspaso o la fabricación gastan antes todo lo demás, y ese lote no se puede reservar dos veces.
+- **Vencida** (pasó su día): deja de apartar, pero sigue en la lista hasta que se alarga —si todavía hay mercancía— o se libera. No hace falta ningún proceso
+  nocturno: el día se mira al calcular.
+- **Sin mercancía** o «faltan N»: el lote se ha roto, se ha bloqueado o ha salido por otro lado. La reserva sigue, y se ve para darle otro.
+- **A la de un pedido** se le puede dar un lote o cambiarla de almacén; si solo es una parte, el resto sigue reservado aparte. No puede tener más de lo que
+  el pedido reservó. Sale con su **albarán** (o con la factura, si se factura sin él): nunca a mano, que sería sacarla dos veces.
+- **La hecha a mano se entrega** entera o en parte, con su documento de **salida de almacén** (motivo «Otro motivo» si no se elige). Anular después ese
+  documento devuelve la mercancía, no la reserva.
+- **Liberar** la deja disponible para cualquiera. Se pueden liberar varias a la vez (hasta 500): todas o ninguna.
+- **Reservar a los pedidos que esperan** reparte lo disponible entre los pedidos de clientes sin mercancía, los más antiguos primero, como al recibir una compra.
 
-El reservado por almacén se calcula con `GROUP BY` sobre las reservas activas. Tabla `reserva_stock`
-con RLS (migración `ReservaStock`). En la interfaz, el panel «Disponibilidad y reservas».
+Se ven en la página **Reservas** (con PDF y hoja de cálculo), en la pestaña Existencias del artículo y en la ficha del lote.
+
+- `GET /inventario/reservas?estado=&productoId=&almacenId=&clienteId=&dePedido=&texto=` → `{ reservas, hayMas }`, hasta 2.000. `estado`: `Pendiente` (las abiertas),
+  `Activa`, `Vencida`, `Servida` o `Liberada`. Con `/lista.pdf` y `/lista.csv`.
+- `POST /inventario/reservas` `{ productoId, almacenId, cantidad, ubicacionId?, lote?, venceEl?, referencia?, clienteId?, observaciones? }`; sin disponible, `reserva.sin_disponible`.
+- `PUT /inventario/reservas/{id}` con lo mismo y `dejarResto`.
+- `POST /inventario/reservas/{id}/servir` `{ cantidad?, motivoId?, fecha?, persona?, observaciones? }` → el documento de salida. De un pedido, `reserva.de_pedido`.
+- `POST /inventario/reservas/{id}/liberar`, `POST /inventario/reservas/liberar` `{ ids }` y `POST /inventario/reservas/pedidos` → `{ pedidos }`.
+
+Tabla `inventario.reserva_stock` con RLS (migraciones `ReservaStock` y `ReservasCompletas`, que también pone a las de los pedidos su cliente).
 
 ### Enganche con el ciclo de venta
 
-Para no acoplar Facturación con Inventario, el enganche usa un **puerto** en el núcleo,
-`AlxorCore.Nucleo.Aplicacion.IReservasStock`, que Inventario implementa (`ServicioReservasStock`)
-y se inyecta por DI:
+Facturación no conoce Inventario: usa el puerto `AlxorCore.Nucleo.Aplicacion.IReservasStock`, que implementa `ServicioReservasStock`, con
+`origenTipo = "PedidoVenta"` y `origenId = pedido.Id`.
 
-- `ReservarParaOrigenAsync(empresaId, origenTipo, origenId, referencia, lineas)` — reserva
-  (best-effort) las líneas de un documento. Reparte cada artículo entre almacenes por **disponible**
-  (de mayor a menor); si no hay disponible suficiente, reserva lo que haya y no falla.
-- `LiberarPorOrigenAsync(empresaId, origenTipo, origenId)` — libera todas las reservas activas del
-  documento.
+- **Confirmar** un pedido reserva lo pendiente de servir de sus líneas con artículo (`ReservarParaOrigenAsync`): del almacén del pedido o, si no dice
+  ninguno, repartido entre los que más tienen. Si no hay bastante, reserva lo que haya y no falla.
+- **Entregar** (albarán) da la salida real (`ServirDeOrigenAsync`): movimiento `Venta`, motivo «Entrega (albarán)» y el número del albarán. Gasta primero las
+  reservas con lote o ubicación, luego las demás; lo que falte sale del almacén del albarán aunque deje la existencia en negativo. Si el albarán dice otro
+  almacén que la reserva, manda el del albarán.
+- **Facturar** un pedido sin albarán hace lo mismo con el número de la factura, así que también sale el lote que tuviera reservado. Lo ya entregado no se
+  descuenta otra vez, y lo que quede reservado se libera.
+- **Cancelar** un pedido libera sus reservas.
 
-Además, `ServirDeOrigenAsync(empresaId, origenTipo, origenId, lineas)` da la **salida real** de stock
-de lo entregado: consume las reservas vivas del documento (desde los almacenes reservados, FIFO por
-antigüedad) con `ReservaStock.Consumir` —que admite entregas **parciales**— y, si se entrega más de lo
-reservado, descuenta el resto del disponible del artículo. Registra los movimientos de salida.
-
-El ciclo de venta lo usa con `origenTipo = "PedidoVenta"` y `origenId = pedido.Id`:
-
-- **Confirmar** un pedido → reserva el pendiente de servir de las líneas **con artículo**
-  (las líneas de servicio sin `productoId` se ignoran). La referencia de la reserva es el número
-  completo del pedido.
-- **Entregar** (albarán) → **salida real** de lo entregado (movimiento `Venta`, motivo «Entrega
-  (albarán)», referencia el número del albarán) y consumo de la reserva. Primero sale de lo reservado
-  (su almacén, ubicación y lote si la reserva los fija; si no, el que toque entre todos los huecos del almacén);
-  lo que falte sale del almacén del albarán aunque deje la existencia en negativo. Entregar reservado no
-  cambia el disponible (baja físico y reservado a la vez).
-- **Cancelar** un pedido → libera sus reservas.
-- **Facturar** un pedido → libera cualquier reserva viva restante (p. ej. si se factura sin haber
-  entregado todo). La salida de existencias ya la dio el albarán, así que no se descuenta dos veces.
+Al **recibir una compra**, lo que entra se reserva a los pedidos de venta que lo esperan, del más antiguo al más reciente: Compras llama al puerto
+`IAsignacionVentas`, que implementa Facturación.
 
 Cada módulo guarda en su propia unidad de trabajo (consistencia eventual entre módulos).
-
-Al **recibir un encargo de compra** (módulo Compras), el stock recién entrado se reserva a los pedidos de
-venta que lo originaron: Compras llama al puerto `IAsignacionVentas` (que implementa Facturación), el cual
-reserva el nuevo disponible a la demanda pendiente sin cubrir, de pedido más antiguo a más reciente. Para
-saber cuánto le falta a cada pedido usa `IReservasStock.ReservadoActivoPorOrigenAsync` (reservado activo
-por documento) frente a su pendiente de servir.
 
 ## Un solo libro de existencias
 

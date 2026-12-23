@@ -1785,7 +1785,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   reciben aparte, en una o varias veces: mientras tanto la mercancía está en el almacén de tránsito, que se crea solo. Al recibir se dice qué
   pasa con lo que no llega (sigue en camino, se da de baja o vuelve). También en el momento, y entre ubicaciones de un almacén. La Reposición
   prepara los traspasos en borrador y cuenta lo que está en camino. Migración `TraspasosConDocumento`. Ver `docs/modulos/inventario.md`.
-- Siguiente en **Almacén**: reservas y disponibilidad, recuentos y valoración.
+- **AL5 Reservas y existencias** ✅ — página **Reservas**: a la de un pedido se le da un lote o un sitio concreto, que ya no se lleva nadie más; a mano se
+  reserva para un cliente y hasta un día, y se entrega con su salida de almacén. Dice cuáles han vencido y cuáles se han quedado sin mercancía.
+  **Stock** se ve por artículo, por almacén o por ubicación y lote, con lo reservado, lo disponible, lo que va a entrar y a salir, lo que quedará y su
+  valor, en PDF y hoja de cálculo. La ficha del artículo dice qué documentos lo moverán y cómo irá quedando. Corregido: servir a mano la reserva de un
+  pedido sacaba la mercancía dos veces, y facturar un pedido sin albarán no sacaba el lote reservado; un pedido con almacén reservaba de otros. Migración
+  `ReservasCompletas`. Ver `docs/modulos/inventario.md`.
+- Siguiente en **Almacén**: recuentos completos, valoración e informes.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

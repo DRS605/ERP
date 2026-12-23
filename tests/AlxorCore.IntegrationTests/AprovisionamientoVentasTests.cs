@@ -74,6 +74,7 @@ public sealed class AprovisionamientoVentasTests : IClassFixture<FabricaApiPrueb
     private sealed record DispAlmResp(Guid AlmacenId, decimal Fisico, decimal Reservado, decimal Disponible);
     private sealed record DisponibilidadResp(Guid ProductoId, decimal FisicoTotal, decimal ReservadoTotal, decimal DisponibleTotal, List<DispAlmResp> PorAlmacen);
     private sealed record ReservaResp(Guid Id, decimal Cantidad, string OrigenTipo, Guid? OrigenId, string Estado);
+    private sealed record ReservasResp(List<ReservaResp> Reservas);
 
     [Fact]
     public async Task Recibir_el_encargo_reserva_el_stock_al_pedido_de_venta_que_lo_origino()
@@ -117,7 +118,7 @@ public sealed class AprovisionamientoVentasTests : IClassFixture<FabricaApiPrueb
         d1.ReservadoTotal.Should().Be(12m);
         d1.DisponibleTotal.Should().Be(0m);
 
-        var reservas = await cliente.GetFromJsonAsync<List<ReservaResp>>($"/inventario/reservas?estado=Activa&productoId={prod.Id}");
+        var reservas = (await cliente.GetFromJsonAsync<ReservasResp>($"/inventario/reservas?estado=Activa&productoId={prod.Id}"))!.Reservas;
         reservas!.Where(r => r.OrigenTipo == "PedidoVenta" && r.OrigenId == pv.Id).Sum(r => r.Cantidad).Should().Be(12m);
     }
 

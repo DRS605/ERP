@@ -399,8 +399,9 @@ public interface IStockVentas
     /// salió, que es la del documento aunque se haga después: las existencias a fin de mes no cuentan lo ya vendido. Sin ella, o si es futura, hoy.
     /// </summary>
     /// <param name="documento">La factura o el ticket, para llegar a él desde el movimiento.</param>
+    /// <param name="pedidoId">El pedido que se factura sin albarán: sale lo que tenía reservado, con su lote si se le dio uno.</param>
     Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
-        DocumentoOrigen? documento = null, CancellationToken ct = default);
+        DocumentoOrigen? documento = null, Guid? pedidoId = null, CancellationToken ct = default);
 
     /// <summary>
     /// Devuelve a existencias lo que una venta descontó (anulación de la factura o rectificativa que

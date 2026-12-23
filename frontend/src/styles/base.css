@@ -3817,3 +3817,32 @@ td .contacto-lote {
 .recepcion-traspaso > p {
   margin: 0 0 6px;
 }
+
+/* ------------------------------------------------------------------ Reservas y existencias (AL5) */
+.botones-fila {
+  display: inline-flex;
+  justify-content: flex-end;
+  gap: 4px;
+  white-space: nowrap;
+}
+.botones-fila .enlace + .enlace {
+  margin-left: 6px;
+}
+/* Una marca en la línea de debajo del dato. */
+.pill.bajo-dato {
+  display: block;
+  width: max-content;
+  margin: 2px 0 0;
+}
+.tabla-ficha td > .pill:first-child {
+  margin-left: 0;
+}
+.tabla-existencias .acciones-fila .enlace + .enlace {
+  margin-left: 12px;
+}
+@media (max-width: 720px) {
+  .botones-fila {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}

@@ -9,6 +9,7 @@ vi.mock("../lib/cliente", () => ({ api: { get, post } }));
 const permiso = vi.hoisted(() => ({ gestionar: true }));
 vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: (p: string) => permiso.gestionar || p === "inventario.leer", token: "t", usuario: null, empresa: null } }));
 
+import { existenciasDePrueba, renglonDePrueba } from "../lib/reservas.fixture";
 import { Stock } from "./Stock";
 
 const ALMACENES = [{ id: "a1", codigo: "GEN", nombre: "General", activo: true }, { id: "a2", codigo: "OBR", nombre: "Obra", activo: true }];
@@ -26,7 +27,7 @@ const consumo = (id: string, importe: number, anuladoEl: string | null) => ({
 function responder(ruta: string): Promise<unknown> {
   if (ruta === "/inventario/almacenes") return Promise.resolve(ALMACENES);
   if (ruta === "/productos") return Promise.resolve(ARTICULOS);
-  if (ruta === "/inventario/stock/almacen/a1") return Promise.resolve([existencia("a1", "L2", 5)]);
+  if (ruta.startsWith("/inventario/existencias")) return Promise.resolve(existenciasDePrueba([renglonDePrueba({ articulo: "Guantes", codigo: "ART-1", unidad: "par", almacenId: "a1", almacen: "General", lote: "L2", fisico: 5, disponible: 5, estado: "Servible" })], "Sitio"));
   if (ruta === "/inventario/stock/producto/p1") return Promise.resolve([existencia("a2", "L1", 7), existencia("a1", "L1", 3), existencia("a1", "L2", 5), existencia("a1", "L3", 0)]);
   if (ruta === "/inventario/ubicaciones") return Promise.resolve([{ id: "u1", almacenId: "a1", codigo: "A-01", nombre: "Pasillo A" }, { id: "u2", almacenId: "a2", codigo: "B-01", nombre: null }]);
   if (ruta === "/inventario/consumos/destinos") return Promise.resolve({ centros: [{ id: "c1", nombre: "CC01 · Taller" }], proyectos: [{ id: "o1", nombre: "2026/1 · Nave 2" }] });
@@ -38,7 +39,10 @@ function responder(ruta: string): Promise<unknown> {
   return Promise.resolve([]);
 }
 let centroDelArticulo: string | null = null;
-const montar = () => render(<ProveedorToast><Stock /></ProveedorToast>);
+const montar = () => {
+  render(<ProveedorToast><Stock /></ProveedorToast>);
+  fireEvent.click(screen.getByRole("button", { name: "Por ubicación y lote" }));
+};
 const limpio = (e: HTMLElement) => (e.textContent ?? "").replace(/\u00a0/g, " ");
 
 describe("Stock: consumos internos", () => {

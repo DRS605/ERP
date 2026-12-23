@@ -8,6 +8,20 @@ namespace AlxorCore.Inventario.Aplicacion;
 /// <summary>Las existencias de un artículo, hueco a hueco, con lo que se puede servir de ellas a un cliente hoy.</summary>
 public sealed record StockArticulo(ArticuloInventario Articulo, IReadOnlyList<HuecoStock> Huecos, IReadOnlyDictionary<Guid, string> Almacenes, CriterioSalida ParaServir)
 {
+    /// <summary>Las reservas que hoy apartan mercancía.</summary>
+    public IReadOnlyList<ReservaStock> Reservas { get; init; } = [];
+
+    /// <summary>Lo que no hay para cada reserva.</summary>
+    public IReadOnlyDictionary<Guid, decimal> SinCubrir { get; init; } = new Dictionary<Guid, decimal>();
+
+    /// <param name="menos">Una reserva que no se cuenta: la que se está cambiando.</param>
+    public decimal ReservadoEn(Guid almacenId, Guid? menos = null) =>
+        ReglaReparto.Redondear(Reservas.Where(r => r.AlmacenId == almacenId && r.Id != menos).Sum(r => r.Cantidad));
+
+    /// <summary>Lo que se puede prometer de un almacén: lo que se sirve menos lo reservado.</summary>
+    public decimal DisponibleEn(Guid almacenId, Guid? menos = null) =>
+        ReglaReparto.Redondear(Math.Max(0m, FisicoEn(almacenId) - NoServibleEn(almacenId) - ReservadoEn(almacenId, menos)));
+
     public decimal FisicoEn(Guid almacenId) => ReglaReparto.Redondear(Huecos.Where(h => h.AlmacenId == almacenId).Sum(h => h.Cantidad));
 
     /// <summary>Lo del almacén que no se sirve a un cliente: caducado, con poca vida, en un sitio bloqueado o en un almacén que no sirve ventas.</summary>
@@ -36,10 +50,12 @@ public sealed class StockPorLotes
     private readonly IRepositorioLotes _lotes;
     private readonly IConsultaArticulosInventario _articulos;
     private readonly LugaresStock _lugares;
+    private readonly IRepositorioReservas _reservas;
     private readonly IReloj _reloj;
 
-    public StockPorLotes(IRepositorioExistencias existencias, IRepositorioLotes lotes, IConsultaArticulosInventario articulos, LugaresStock lugares, IReloj reloj)
+    public StockPorLotes(IRepositorioExistencias existencias, IRepositorioLotes lotes, IConsultaArticulosInventario articulos, LugaresStock lugares, IRepositorioReservas reservas, IReloj reloj)
     {
+        _reservas = reservas;
         _lugares = lugares;
         _existencias = existencias;
         _lotes = lotes;
@@ -63,7 +79,10 @@ public sealed class StockPorLotes
             almacenes[e.AlmacenId] = e.AlmacenNombre;
         }
 
-        return new StockArticulo(articulo, huecos, almacenes, CriterioSalida.De(articulo.Lotes, QueLotes.ParaServir, _reloj.Hoy));
+        var paraServir = CriterioSalida.De(articulo.Lotes, QueLotes.ParaServir, _reloj.Hoy);
+        var reservas = await _reservas.VivasAsync(empresaId, productoId, ct).ConfigureAwait(false);
+        var (conApartado, falta) = ReglaReparto.Apartar(huecos, reservas, paraServir);
+        return new StockArticulo(articulo, conApartado, almacenes, paraServir) { Reservas = reservas, SinCubrir = falta };
     }
 
     /// <summary>

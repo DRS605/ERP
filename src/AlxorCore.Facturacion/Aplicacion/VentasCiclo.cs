@@ -491,7 +491,7 @@ public sealed class DecidirPedidoVenta
             .ToList();
         if (lineas.Count > 0)
         {
-            await _reservas.ReservarParaOrigenAsync(pedido.EmpresaId, OrigenReserva, pedido.Id, pedido.NumeroCompleto, lineas, ct).ConfigureAwait(false);
+            await _reservas.ReservarParaOrigenAsync(pedido.EmpresaId, OrigenReserva, pedido.Id, pedido.NumeroCompleto, lineas, pedido.ClienteId, pedido.AlmacenId, ct).ConfigureAwait(false);
         }
 
         return Resultado.Ok(PedidoVentaDto.Desde(pedido) with { AvisoRiesgo = aviso });
@@ -705,7 +705,7 @@ public sealed class EntregarPedido
         {
             await _reservas.ServirDeOrigenAsync(empresaId, DecidirPedidoVenta.OrigenReserva, pedidoId, entregadas,
                 albaran.Valor.AlmacenId, albaran.Valor.NumeroCompleto, albaran.Valor.Fecha,
-                new DocumentoOrigen(OrigenesMovimiento.AlbaranVenta, albaran.Valor.Id), ct).ConfigureAwait(false);
+                new DocumentoOrigen(OrigenesMovimiento.AlbaranVenta, albaran.Valor.Id), ct: ct).ConfigureAwait(false);
         }
 
         return Resultado.Ok(AlbaranVentaDto.Desde(albaran.Valor));

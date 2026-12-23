@@ -153,7 +153,7 @@ public sealed class GestionLotes
     private readonly IRepositorioLotes _lotes;
     private readonly IRepositorioExistencias _existencias;
     private readonly IRepositorioMovimientos _movimientos;
-    private readonly IRepositorioReservas _reservas;
+    private readonly ListarReservas _reservas;
     private readonly IRepositorioAlmacenes _almacenes;
     private readonly IConsultaArticulosInventario _articulos;
     private readonly IInformeValoracion _valoracion;
@@ -161,7 +161,7 @@ public sealed class GestionLotes
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
-    public GestionLotes(IRepositorioLotes lotes, IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, IRepositorioReservas reservas, IRepositorioAlmacenes almacenes,
+    public GestionLotes(IRepositorioLotes lotes, IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, ListarReservas reservas, IRepositorioAlmacenes almacenes,
         IConsultaArticulosInventario articulos, IInformeValoracion valoracion, LugaresStock lugares, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
         _lotes = lotes;
@@ -201,7 +201,7 @@ public sealed class GestionLotes
         var movimientos = await _movimientos.ListarPorLoteAsync(empresaId, lote.ProductoId, lote.Codigo, ct).ConfigureAwait(false);
         var lugar = await _lugares.DeAsync(existencias.Select(e => (e.AlmacenId, e.UbicacionId)).Concat(movimientos.Select(m => (m.AlmacenId, m.UbicacionId))), ct).ConfigureAwait(false);
         var almacenes = (await _almacenes.ListarAsync(ct).ConfigureAwait(false)).ToDictionary(a => a.Id, a => a.Nombre);
-        var reservas = (await _reservas.ListarAsync(empresaId, nameof(EstadoReserva.Activa), lote.ProductoId, ct).ConfigureAwait(false))
+        var reservas = (await _reservas.EjecutarAsync(empresaId, new FiltroReservas(FiltroReservas.Pendiente, lote.ProductoId), ct).ConfigureAwait(false)).Reservas
             .Where(r => string.Equals(r.Lote, lote.Codigo, StringComparison.Ordinal)).ToList();
 
         // Van del último al primero: lo que queda hoy, y hacia atrás.

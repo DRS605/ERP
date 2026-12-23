@@ -217,7 +217,7 @@ public sealed class EmitirTicket
             .ToList();
         if (lineasVenta.Count > 0)
         {
-            await _stock.DescontarVentaAsync(empresaId, lineasVenta, t.AlmacenId, t.NumeroCompleto, t.FechaOperacion, new DocumentoOrigen(OrigenesMovimiento.Ticket, t.Id), ct).ConfigureAwait(false);
+            await _stock.DescontarVentaAsync(empresaId, lineasVenta, t.AlmacenId, t.NumeroCompleto, t.FechaOperacion, new DocumentoOrigen(OrigenesMovimiento.Ticket, t.Id), ct: ct).ConfigureAwait(false);
         }
 
         if (formaPago?.RegistrarPagoAutomatico == true)

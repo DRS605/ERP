@@ -20,6 +20,19 @@ export function useIr(): ((ruta: string) => void) | undefined {
   return (ruta) => contexto.navigator.push(base + ruta);
 }
 
+/** Deja lo elegido en la dirección, sin añadir un paso al historial: al volver atrás la lista sigue como estaba. Fuera de un router no hace nada. */
+export function useAnotarConsulta(consulta: string) {
+  const navegacion = useContext(UNSAFE_NavigationContext) as { basename: string; navigator: { replace: (ruta: string) => void } } | null;
+  const lugar = useContext(UNSAFE_LocationContext) as { location?: { pathname: string; search: string } } | null;
+  const actual = useRef(lugar?.location);
+  actual.current = lugar?.location;
+  useEffect(() => {
+    if (!navegacion || !actual.current || actual.current.search === consulta) return;
+    navegacion.navigator.replace(navegacion.basename.replace(/\/$/, "") + actual.current.pathname + consulta);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [consulta]);
+}
+
 interface Props {
   /** Ruta de la lista («/clientes»). */
   base: string;

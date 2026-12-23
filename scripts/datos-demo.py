@@ -933,6 +933,17 @@ def main():
     traspaso([{"productoId": zumo, "cantidad": 12}], bultos=2, persona="Rosa, del almacén")
     traspaso([{"productoId": papel, "cantidad": 2}], registrar=False)
     paso("3 traspasos a la tienda: uno recibido con dos libros mojados, uno en camino y otro sin enviar")
+    # Lo apartado: a un pedido del bar se le da el lote del que probó, y a mano se guardan unos zumos para la feria y dos libros para un cliente.
+    zumos_bar = llamar("POST", "/pedidos-venta", {"clienteId": clientes[3], "almacenId": general, "lineas": [{"productoId": zumo, "cantidad": 10}]})
+    llamar("POST", f"/pedidos-venta/{zumos_bar['id']}/confirmar")
+    del_bar = next(r for r in llamar("GET", f"/inventario/reservas?productoId={zumo}")["reservas"] if r["origenId"] == zumos_bar["id"])
+    en_general = next(a for a in llamar("GET", f"/inventario/disponibilidad/{zumo}")["porAlmacen"] if a["almacenId"] == general)
+    hueco = max((h for h in en_general["huecos"] if h["estado"] == "Servible" and h["lote"]), key=lambda h: h["cantidad"])
+    llamar("PUT", f"/inventario/reservas/{del_bar['id']}", {"almacenId": general, "ubicacionId": hueco["ubicacionId"], "lote": hueco["lote"], "cantidad": min(6, hueco["cantidad"]), "referencia": del_bar["referencia"],
+                                                              "clienteId": clientes[3], "dejarResto": True})
+    llamar("POST", "/inventario/reservas", {"productoId": zumo, "almacenId": general, "cantidad": 6, "referencia": "Feria de enero", "venceEl": (HOY + timedelta(days=20)).isoformat(), "observaciones": "Para dar a probar en el puesto"})
+    llamar("POST", "/inventario/reservas", {"productoId": productos["LIBRO"], "almacenId": tienda, "cantidad": 2, "referencia": "Los recoge el viernes", "clienteId": clientes[2], "venceEl": (HOY + timedelta(days=4)).isoformat()})
+    paso(f"reservas: el lote {hueco['lote']} de zumo para el pedido {zumos_bar['numeroCompleto']}, y dos hechas a mano con su fecha")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima
