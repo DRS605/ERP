@@ -475,6 +475,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(200)")
                         .HasColumnName("motivo");
 
+                    b.Property<Guid?>("OperacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operacion_id");
+
                     b.Property<Guid>("ProductoId")
                         .HasColumnType("uuid")
                         .HasColumnName("producto_id");
@@ -504,6 +508,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .IsUnique()
                         .HasDatabaseName("ux_movimiento_anula")
                         .HasFilter("anula_movimiento_id IS NOT NULL");
+
+                    b.HasIndex("OperacionId")
+                        .HasDatabaseName("ix_movimiento_operacion")
+                        .HasFilter("operacion_id IS NOT NULL");
 
                     b.HasIndex("EmpresaId", "ProductoId")
                         .HasDatabaseName("ix_movimiento_empresa_producto");
@@ -1034,6 +1042,73 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         });
 
                     b.Navigation("Lineas");
+                });
+
+            modelBuilder.Entity("AlxorCore.Inventario.Dominio.Lote", b =>
+                {
+                    b.OwnsMany("AlxorCore.Inventario.Dominio.BloqueoLote", "Bloqueos", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<DateTimeOffset>("CreadoEn")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("creado_en");
+
+                            b1.Property<DateOnly>("Desde")
+                                .HasColumnType("date")
+                                .HasColumnName("desde");
+
+                            b1.Property<DateOnly?>("Hasta")
+                                .HasColumnType("date")
+                                .HasColumnName("hasta");
+
+                            b1.Property<DateTimeOffset?>("LevantadoEn")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("levantado_en");
+
+                            b1.Property<Guid?>("LevantadoPor")
+                                .HasColumnType("uuid")
+                                .HasColumnName("levantado_por");
+
+                            b1.Property<Guid>("LoteId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("lote_id");
+
+                            b1.Property<string>("Motivo")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("motivo");
+
+                            b1.Property<string>("Resultado")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("resultado");
+
+                            b1.Property<string>("Tipo")
+                                .IsRequired()
+                                .HasMaxLength(12)
+                                .HasColumnType("character varying(12)")
+                                .HasColumnName("tipo");
+
+                            b1.Property<Guid?>("UsuarioId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("usuario_id");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("LoteId")
+                                .HasDatabaseName("ix_lote_bloqueo_lote");
+
+                            b1.ToTable("lote_bloqueo", "inventario");
+
+                            b1.WithOwner()
+                                .HasForeignKey("LoteId");
+                        });
+
+                    b.Navigation("Bloqueos");
                 });
 
             modelBuilder.Entity("AlxorCore.Inventario.Dominio.Recuento", b =>

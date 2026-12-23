@@ -314,6 +314,7 @@ app.MapearInmovilizado();
 app.MapearCompras();
 app.MapearInventario();
 app.MapearAlmacenes();
+app.MapearLotes();
 app.MapearProduccion();
 app.MapearPersonal();
 app.MapearProyectos();

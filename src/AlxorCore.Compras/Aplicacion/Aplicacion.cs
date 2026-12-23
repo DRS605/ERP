@@ -765,7 +765,7 @@ public sealed class RecibirMercancia
         var avisos = new List<string>();
         if (_inventario is not null)
         {
-            var referencia = $"Albarán {numero}";
+            var referencia = IConsultaRecepciones.Referencia(numero);
             var origen = string.Join(" · ", new[] { pedido.ProveedorTexto, $"albarán {albaran.Valor.NumeroCompleto}", albaran.Valor.Referencia is { Length: > 0 } suyo ? $"su albarán {suyo}" : null }.Where(t => !string.IsNullOrWhiteSpace(t)));
             var recibidos = new HashSet<Guid>();
             foreach (var ((lp, recibida), suyos) in lineas.Zip(lotes.Valor))

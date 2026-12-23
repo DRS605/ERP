@@ -1,4 +1,4 @@
-// A7a en React: lotes y números de serie al recibir un pedido, en una entrada a mano y al terminar una orden, y la corrección de un lote.
+// A7a en React: lotes y números de serie al recibir un pedido, en una entrada a mano y al terminar una orden, y las caducidades.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ProveedorToast } from "../lib/toast";
@@ -146,24 +146,17 @@ describe("Lotes y caducidad en las pantallas", () => {
     expect(await screen.findByText("Orden terminada. Lote OF2026/0007.")).toBeInTheDocument();
   });
 
-  it("Caducidades distingue lo que ya no se puede servir y corrige un lote", async () => {
+  it("Caducidades distingue lo que ya no se puede servir, dice por qué y lo que vale", async () => {
+    const lote = { productoId: "z", caducidad: "2027-01-05", diasParaCaducar: 20, caducado: false, stock: 10, diasMinimosVida: 30, servible: false, origen: "Cooperativa · albarán AC2026/000003" };
     responder({
-      "/inventario/caducidades": [{
-        productoId: "z", lote: "Z-1", caducidad: "2027-01-05", diasParaCaducar: 20, caducado: false, stock: 10, loteId: "l1", diasMinimosVida: 30, servible: false,
-        origen: "Cooperativa · albarán AC2026/000003", loteProveedor: "COOP-9", observaciones: null, fechaFabricacion: null,
-      }],
+      "/inventario/caducidades": [{ ...lote, lote: "Z-1", loteId: "l1", loteProveedor: "COOP-9", valor: 25 }, { ...lote, lote: "Z-2", loteId: "l2", diasParaCaducar: 200, retenido: "el lote Z-2 está en cuarentena (análisis)", valor: 5 }],
       "/productos": [{ id: "z", referencia: "ZUMO", nombre: "Zumo" }],
       "/inventario/valoracion": { metodo: "Pmp", fecha: "2026-12-16", valorTotal: 0, lineas: [] },
     });
-    put.mockResolvedValue({});
     montar(Caducidades);
-    expect(await screen.findByText("No se sirve")).toBeInTheDocument();
+    expect(await screen.findAllByText("No se sirve")).toHaveLength(2);
     expect(screen.getByText("COOP-9")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Z-1"));
-    escribir("Caducidad", "2027-06-05");
-    escribir("Observaciones", "Errata del albarán");
-    fireEvent.click(screen.getByText("Guardar"));
-    await waitFor(() => expect(put).toHaveBeenCalledWith("/inventario/lotes/l1", { caducidad: "2027-06-05", fechaFabricacion: null, loteProveedor: "COOP-9", observaciones: "Errata del albarán" }));
-    expect(await screen.findByText("Lote corregido.")).toBeInTheDocument();
+    expect(screen.getByText("El lote Z-2 está en cuarentena (análisis)")).toBeInTheDocument();
+    expect(screen.getByText("Valor de esos lotes").parentElement).toHaveTextContent("30,00");
   });
 });

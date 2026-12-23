@@ -20,7 +20,7 @@ public sealed record DisponibilidadAlmacenDto(Guid AlmacenId, string AlmacenNomb
 /// <param name="Entrada">Cuándo entró el lote por primera vez.</param>
 /// <param name="Estado">«Servible», «PocaVida», «Caducado», «Retenido» o «FueraDeVentas».</param>
 /// <param name="Retenido">Si está retenido, por qué.</param>
-public sealed record HuecoDto(Guid? UbicacionId, string? Ubicacion, string? Lote, DateOnly? Caducidad, DateOnly? Entrada, decimal Cantidad, string Estado, string? Retenido = null);
+public sealed record HuecoDto(Guid? UbicacionId, string? Ubicacion, string? Lote, DateOnly? Caducidad, DateOnly? Entrada, decimal Cantidad, string Estado, string? Retenido = null, Guid? LoteId = null);
 
 /// <summary>Disponibilidad de un artículo (total y por almacén).</summary>
 public sealed record DisponibilidadDto(
@@ -84,7 +84,7 @@ public sealed class ConsultarDisponibilidad
     private static List<HuecoDto> Huecos(StockArticulo stock, Guid almacenId) =>
         ReglaReparto.Ordenar(stock.Huecos.Where(h => h.AlmacenId == almacenId && h.Cantidad != 0m), stock.ParaServir.SalePrimero)
             .Select(h => new HuecoDto(h.UbicacionId, h.UbicacionCodigo, h.Lote, h.Caducidad, h.Entrada, h.Cantidad,
-                stock.ParaServir.PorQueNo(h)?.ToString() ?? "Servible", h.Retenido))
+                stock.ParaServir.PorQueNo(h)?.ToString() ?? "Servible", h.Retenido, h.LoteId))
             .OrderBy(h => h.Estado == "Servible" ? 0 : 1)
             .ToList();
 

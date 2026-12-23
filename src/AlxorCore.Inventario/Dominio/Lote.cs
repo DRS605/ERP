@@ -19,6 +19,8 @@ public sealed record FichaLote(DateOnly? Caducidad = null, DateOnly? FechaFabric
 /// </summary>
 public sealed class Lote : RaizAgregadoEmpresa<Guid>
 {
+    private readonly List<BloqueoLote> _bloqueos = [];
+
     public const int LongitudMaximaCodigo = 80;
     public const int LongitudMaximaOrigen = 200;
     public const int LongitudMaximaObservaciones = 500;
@@ -63,6 +65,9 @@ public sealed class Lote : RaizAgregadoEmpresa<Guid>
     public DateOnly FechaAlta { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
+
+    /// <summary>Las veces que ha estado bloqueado, incluida la actual.</summary>
+    public IReadOnlyList<BloqueoLote> Bloqueos => _bloqueos;
 
     public static Lote Nuevo(Guid empresaId, Guid productoId, string codigo, FichaLote datos, DateOnly fechaAlta, IReloj reloj)
     {
@@ -113,6 +118,48 @@ public sealed class Lote : RaizAgregadoEmpresa<Guid>
         FechaFabricacion = fechaFabricacion;
         LoteProveedor = Recortado(loteProveedor, LongitudMaximaCodigo);
         Observaciones = Recortado(observaciones, LongitudMaximaObservaciones);
+        return Resultado.Ok();
+    }
+
+    /// <summary>El bloqueo que tiene ese día. Null si se puede servir.</summary>
+    public BloqueoLote? BloqueoVigente(DateOnly dia) => _bloqueos.Where(b => b.Vigente(dia)).OrderByDescending(b => b.CreadoEn).FirstOrDefault();
+
+    /// <summary>Por qué está retenido ese día: «el lote L-0412 está en cuarentena (pendiente de análisis)». Null si no lo está.</summary>
+    public string? Retenido(DateOnly dia) => BloqueoVigente(dia) is { } b ? $"el lote {Codigo} {b.Describir()}" : null;
+
+    /// <summary>
+    /// Lo pone en cuarentena, lo bloquea o lo retira desde hoy. Si ya lo estaba por otra cosa, aquello se cierra y vale esto:
+    /// una cuarentena que acaba en retirada.
+    /// </summary>
+    public Resultado Bloquear(TipoBloqueoLote tipo, string? motivo, DateOnly? hasta, Guid? usuarioId, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        var hoy = reloj.Hoy;
+        if (BloqueoLote.Revisar(tipo, motivo, hoy, hasta) is { } error)
+        {
+            return Resultado.Fallo(error);
+        }
+
+        BloqueoVigente(hoy)?.Levantar("Sustituido por otro bloqueo", usuarioId, reloj);
+        _bloqueos.Add(new BloqueoLote(Id, tipo, motivo!.Trim(), hoy, hasta, usuarioId, reloj.AhoraUtc));
+        return Resultado.Ok();
+    }
+
+    /// <summary>Vuelve a poderse servir.</summary>
+    public Resultado Desbloquear(string? resultado, Guid? usuarioId, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (BloqueoVigente(reloj.Hoy) is not { } bloqueo)
+        {
+            return Resultado.Fallo(Error.Conflicto("lote.no_bloqueado", $"El lote «{Codigo}» no está bloqueado."));
+        }
+
+        if (resultado?.Trim().Length > BloqueoLote.LongitudMaximaMotivo)
+        {
+            return Resultado.Fallo(Error.Validacion("lote.bloqueo_motivo", $"El resultado no puede pasar de {BloqueoLote.LongitudMaximaMotivo} caracteres."));
+        }
+
+        bloqueo.Levantar(resultado, usuarioId, reloj);
         return Resultado.Ok();
     }
 

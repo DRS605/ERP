@@ -269,6 +269,9 @@ public interface IConsultaArticulosValorables
     /// <summary>Los artículos pedidos, también los dados de baja (pueden tener existencias); los que no existen no salen.</summary>
     Task<IReadOnlyDictionary<Guid, ArticuloValorable>> PorIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
 
+    /// <summary>Los artículos en cuyo nombre, código o alias está ese texto, también los de baja.</summary>
+    Task<IReadOnlyList<Guid>> QueCoincidenAsync(string texto, CancellationToken ct = default);
+
     /// <summary>La familia de un artículo y las de encima, de la más cercana a la principal. Vacía si no tiene.</summary>
     Task<IReadOnlyList<Guid>> FamiliasDeArticuloAsync(Guid productoId, CancellationToken ct = default);
 
@@ -378,6 +381,10 @@ public sealed record LineaVenta(Guid ProductoId, decimal Cantidad);
 /// <summary>Lo que salió de un lote en una venta.</summary>
 public sealed record LoteVendido(Guid ProductoId, string Lote, decimal Cantidad);
 
+/// <summary>Una entrega con albarán, para encontrar lo que salió con él.</summary>
+/// <param name="Hecha">El día que se apuntó: un albarán sin serie repite número cada año.</param>
+public sealed record EntregaAnterior(string Referencia, DateOnly Hecha);
+
 /// <summary>
 /// Puerto que mueve existencias al vender. Lo usa Facturación al emitir, anular o rectificar facturas y
 /// tickets, sin conocer el módulo Inventario, que lo implementa sobre el libro único de existencias. Es
@@ -398,7 +405,9 @@ public interface IStockVentas
     /// reduce cantidades): a la ubicación y el lote de donde salió con la <paramref name="referencia"/>
     /// de la venta original y, lo que no se encuentre, al <paramref name="almacenId"/> o al por defecto. Entra con la <paramref name="fecha"/> del documento.
     /// </summary>
-    Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null, CancellationToken ct = default);
+    /// <param name="entregas">Los albaranes con los que salió, si la factura se hizo de lo ya entregado.</param>
+    Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
+        IReadOnlyList<EntregaAnterior>? entregas = null, CancellationToken ct = default);
 
     /// <summary>
     /// De qué lotes salió lo vendido con esa <paramref name="referencia"/>, apuntado ese <paramref name="dia"/>. Hace falta el día porque un documento sin

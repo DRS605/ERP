@@ -159,6 +159,12 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
     /// <summary>La imputación que hizo en el proyecto, para quitarla si se anula.</summary>
     public Guid? ImputacionId { get; private set; }
 
+    /// <summary>
+    /// Lo que se movió junto: los componentes que se gastaron con lo que se fabricó, la partida con lo que salió de clasificarla.
+    /// Une unos lotes con otros en la trazabilidad. Null si el movimiento va solo.
+    /// </summary>
+    public Guid? OperacionId { get; private set; }
+
     /// <summary>El consumo que anula este movimiento (devuelve al almacén lo que salió). Null en los demás.</summary>
     public Guid? AnulaMovimientoId { get; private set; }
 
@@ -170,7 +176,7 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
     public static MovimientoInventario Registrar(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId,
         TipoMovimientoInventario tipo, decimal cantidadConSigno, DateOnly fecha, string? motivo, string? referencia, IReloj reloj,
         string? lote = null, decimal? costeUnitario = null, Guid? centroCosteId = null, Guid? proyectoId = null, Guid? imputacionId = null,
-        Guid? centroOrigenId = null)
+        Guid? centroOrigenId = null, Guid? operacionId = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         return new MovimientoInventario(Guid.NewGuid(), empresaId, productoId, almacenId, ubicacionId, tipo,
@@ -183,6 +189,7 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
             reloj.AhoraUtc)
         {
             CentroOrigenId = centroOrigenId,
+            OperacionId = operacionId,
         };
     }
 

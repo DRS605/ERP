@@ -46,6 +46,8 @@ export interface Hueco {
   estado: "Servible" | "PocaVida" | "Caducado" | "Retenido" | "FueraDeVentas";
   /** Por qué no se sirve: su almacén o su ubicación están bloqueados, o es de cuarentena. */
   retenido?: string | null;
+  /** La ficha del lote. */
+  loteId?: string | null;
 }
 export interface DisponibilidadAlmacen {
   almacenId: string;

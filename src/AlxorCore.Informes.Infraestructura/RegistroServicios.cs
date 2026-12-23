@@ -49,6 +49,7 @@ public static class RegistroServicios
         servicios.AddScoped<PrepararEtiquetasArticulos>();
         servicios.AddScoped<ConsultarCodigosBarras>();
         servicios.AddScoped<PrepararCatalogo>();
+        servicios.AddScoped<GenerarTrazabilidadLote>();
 
         return servicios;
     }

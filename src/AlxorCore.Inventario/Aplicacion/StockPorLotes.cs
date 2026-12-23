@@ -48,7 +48,7 @@ public sealed class StockPorLotes
     {
         var existencias = await _existencias.ListarPorProductoAsync(empresaId, productoId, ct).ConfigureAwait(false);
         var fechas = existencias.Any(e => e.Lote is not null)
-            ? await _lotes.FechasAsync(empresaId, productoId, ct).ConfigureAwait(false)
+            ? await _lotes.FechasAsync(empresaId, productoId, _reloj.Hoy, ct).ConfigureAwait(false)
             : SinFechas;
         var articulo = await _articulos.ObtenerAsync(productoId, ct).ConfigureAwait(false);
         var lugar = await _lugares.DeAsync(existencias.Select(e => (e.AlmacenId, e.UbicacionId)), ct).ConfigureAwait(false);

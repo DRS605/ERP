@@ -9,6 +9,7 @@ import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { cantidadCon } from "../lib/unidades";
 import { DataTable, type Columna } from "./DataTable";
+import { EnlaceLote } from "./EnlaceLote";
 import { EtiquetasArticulos } from "./EtiquetasArticulos";
 import { MovimientoAlmacen, MOVIMIENTOS, type TipoMovimiento } from "./MovimientoAlmacen";
 
@@ -122,7 +123,7 @@ export function ExistenciasArticulo({ articulo, onStock }: { articulo: Articulo;
                         {h.ubicacion ?? "Sin ubicación"}
                         {h.retenido && <span className="pill warn marca-baja" title={h.retenido}>{ESTADO_HUECO.Retenido}</span>}
                       </td>
-                      {conLote && <td className="mono" data-titulo="Lote">{h.lote}</td>}
+                      {conLote && <td data-titulo="Lote"><EnlaceLote codigo={h.lote} loteId={h.loteId} /></td>}
                       {conCaducidad && (
                         <td data-titulo="Caducidad">
                           {h.caducidad && fecha(h.caducidad)}

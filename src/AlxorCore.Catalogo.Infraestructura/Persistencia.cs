@@ -696,6 +696,15 @@ internal sealed class ConsultaArticulosValorables : IConsultaArticulosValorables
             .ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<Guid>> QueCoincidenAsync(string texto, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(texto);
+        var patron = $"%{RepositorioProductos.EscaparLike(texto.Trim())}%";
+        return await _contexto.Productos.AsNoTracking()
+            .Where(p => EF.Functions.ILike(p.Nombre, patron, "\\") || (p.Referencia != null && EF.Functions.ILike(p.Referencia, patron, "\\")) || (p.Alias != null && EF.Functions.ILike(p.Alias, patron, "\\")))
+            .Select(p => p.Id).ToListAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<Guid>> FamiliasDeArticuloAsync(Guid productoId, CancellationToken ct = default) =>
         await _contexto.Productos.AsNoTracking().Where(p => p.Id == productoId).Select(p => p.FamiliaId).FirstOrDefaultAsync(ct).ConfigureAwait(false) is { } familia
             ? await FamiliasDesdeAsync(familia, ct).ConfigureAwait(false)
@@ -907,7 +916,7 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
         }
     }
 
-    private static string EscaparLike(string texto) =>
+    internal static string EscaparLike(string texto) =>
         texto.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 
     public Task<ProductoDto?> ObtenerAsync(Guid productoId, CancellationToken ct = default) =>

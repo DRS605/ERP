@@ -109,9 +109,11 @@ internal sealed class ConfiguracionMovimiento : IEntityTypeConfiguration<Movimie
         b.Property(x => x.ProyectoId).HasColumnName("proyecto_id");
         b.Property(x => x.ImputacionId).HasColumnName("imputacion_id");
         b.Property(x => x.AnulaMovimientoId).HasColumnName("anula_movimiento_id");
+        b.Property(x => x.OperacionId).HasColumnName("operacion_id");
         b.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
         b.HasIndex(x => new { x.EmpresaId, x.ProductoId }).HasDatabaseName("ix_movimiento_empresa_producto");
         b.HasIndex(x => new { x.EmpresaId, x.Tipo, x.Fecha }).HasDatabaseName("ix_movimiento_empresa_tipo_fecha");
+        b.HasIndex(x => x.OperacionId).HasFilter("operacion_id IS NOT NULL").HasDatabaseName("ix_movimiento_operacion");
         // Un consumo se anula una sola vez, aunque se pida dos a la vez.
         b.HasIndex(x => x.AnulaMovimientoId).IsUnique().HasFilter("anula_movimiento_id IS NOT NULL").HasDatabaseName("ux_movimiento_anula");
         b.Ignore(x => x.Importe);
@@ -141,6 +143,26 @@ internal sealed class ConfiguracionLote : IEntityTypeConfiguration<Lote>
         b.HasIndex(x => new { x.EmpresaId, x.ProductoId, x.Codigo }).IsUnique().HasDatabaseName("ux_lote_clave");
         b.HasIndex(x => new { x.EmpresaId, x.Caducidad }).HasDatabaseName("ix_lote_caducidad");
         b.Ignore(x => x.EventosDominio);
+
+        b.OwnsMany(x => x.Bloqueos, l =>
+        {
+            l.ToTable("lote_bloqueo");
+            l.WithOwner().HasForeignKey(x => x.LoteId);
+            l.HasKey(x => x.Id);
+            l.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            l.Property(x => x.LoteId).HasColumnName("lote_id").IsRequired();
+            l.Property(x => x.Tipo).HasColumnName("tipo").HasMaxLength(12).HasConversion<string>().IsRequired();
+            l.Property(x => x.Motivo).HasColumnName("motivo").HasMaxLength(BloqueoLote.LongitudMaximaMotivo).IsRequired();
+            l.Property(x => x.Desde).HasColumnName("desde").IsRequired();
+            l.Property(x => x.Hasta).HasColumnName("hasta");
+            l.Property(x => x.UsuarioId).HasColumnName("usuario_id");
+            l.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
+            l.Property(x => x.LevantadoEn).HasColumnName("levantado_en");
+            l.Property(x => x.LevantadoPor).HasColumnName("levantado_por");
+            l.Property(x => x.Resultado).HasColumnName("resultado").HasMaxLength(BloqueoLote.LongitudMaximaMotivo);
+            l.HasIndex(x => x.LoteId).HasDatabaseName("ix_lote_bloqueo_lote");
+        });
+        b.Navigation(x => x.Bloqueos).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }
 
@@ -451,6 +473,14 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos
         return lista.Select(Proyectar).ToList();
     }
 
+    public async Task<IReadOnlyList<MovimientoDto>> ListarPorOperacionesAsync(Guid empresaId, IReadOnlyCollection<Guid> operaciones, CancellationToken ct = default)
+    {
+        var lista = await _ctx.Movimientos.AsNoTracking()
+            .Where(m => m.EmpresaId == empresaId && m.OperacionId != null && operaciones.Contains(m.OperacionId.Value))
+            .OrderBy(m => m.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+        return lista.Select(Proyectar).ToList();
+    }
+
     public async Task<IReadOnlyList<MovimientoDto>> ListarParaKardexAsync(Guid empresaId, Guid productoId, Guid? almacenId, string? lote, CancellationToken ct = default)
     {
         var q = _ctx.Movimientos.AsNoTracking().Where(m => m.EmpresaId == empresaId && m.ProductoId == productoId);
@@ -478,7 +508,7 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos
     }
 
     private static MovimientoDto Proyectar(MovimientoInventario m) =>
-        new(m.Id, m.ProductoId, m.AlmacenId, m.UbicacionId, m.Tipo.ToString(), m.Cantidad, m.Fecha, m.Motivo, m.Referencia, m.Lote, m.CreadoEn);
+        new(m.Id, m.ProductoId, m.AlmacenId, m.UbicacionId, m.Tipo.ToString(), m.Cantidad, m.Fecha, m.Motivo, m.Referencia, m.Lote, m.CreadoEn, m.OperacionId);
 }
 
 /// <summary>Consumos internos: los movimientos de tipo Consumo y sus anulaciones.</summary>
@@ -595,24 +625,25 @@ internal sealed class RepositorioLotes : IRepositorioLotes
     public Task<Lote?> ObtenerPorIdAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
         _ctx.Lotes.FirstOrDefaultAsync(l => l.EmpresaId == empresaId && l.Id == id, ct);
 
-    public async Task<IReadOnlyDictionary<string, FechasLote>> FechasAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<string, FechasLote>> FechasAsync(Guid empresaId, Guid productoId, DateOnly hoy, CancellationToken ct = default)
     {
         var fichas = await _ctx.Lotes.AsNoTracking()
             .Where(l => l.EmpresaId == empresaId && l.ProductoId == productoId)
-            .Select(l => new { l.Codigo, l.Caducidad, l.FechaAlta })
             .ToListAsync(ct).ConfigureAwait(false);
-        var resultado = fichas.ToDictionary(f => f.Codigo, f => new FechasLote(f.Caducidad, f.FechaAlta), StringComparer.Ordinal);
+        var resultado = fichas.ToDictionary(f => f.Codigo, f => FechasDe(f, hoy), StringComparer.Ordinal);
 
         // Los que ha dado de alta o corregido esta unidad de trabajo, que aún no están guardados.
         foreach (var l in _ctx.Lotes.Local.Where(l => l.EmpresaId == empresaId && l.ProductoId == productoId))
         {
-            resultado[l.Codigo] = new FechasLote(l.Caducidad, l.FechaAlta);
+            resultado[l.Codigo] = FechasDe(l, hoy);
         }
 
         return resultado;
     }
 
-    public async Task<IReadOnlyList<LoteStockDto>> ListarConStockAsync(Guid empresaId, Guid? productoId, Guid? almacenId, DateOnly? caducaHasta, CancellationToken ct = default)
+    private static FechasLote FechasDe(Lote l, DateOnly hoy) => new(l.Caducidad, l.FechaAlta, l.Retenido(hoy)) { LoteId = l.Id };
+
+    public async Task<IReadOnlyList<LoteStockDto>> ListarConStockAsync(Guid empresaId, Guid? productoId, Guid? almacenId, DateOnly? caducaHasta, DateOnly hoy, CancellationToken ct = default)
     {
         // Stock por (artículo, lote): suma de existencias con lote y cantidad > 0.
         var consulta = _ctx.Existencias.AsNoTracking()
@@ -645,7 +676,7 @@ internal sealed class RepositorioLotes : IRepositorioLotes
         IEnumerable<LoteStockDto> filas = stock.Select(s =>
         {
             var f = porClave.GetValueOrDefault((s.ProductoId, s.Lote));
-            return new LoteStockDto(s.ProductoId, s.Lote, f?.Caducidad, s.Stock, f?.Id, f?.FechaAlta, f?.FechaFabricacion, f?.Origen, f?.LoteProveedor, f?.Observaciones);
+            return new LoteStockDto(s.ProductoId, s.Lote, f?.Caducidad, s.Stock, f?.Id, f?.FechaAlta, f?.FechaFabricacion, f?.Origen, f?.LoteProveedor, f?.Observaciones, f?.Retenido(hoy));
         });
 
         if (caducaHasta is { } hasta)
@@ -659,6 +690,68 @@ internal sealed class RepositorioLotes : IRepositorioLotes
             .ThenBy(f => f.Caducidad)
             .ThenBy(f => f.Lote, StringComparer.Ordinal)
             .ToList();
+    }
+
+    public async Task<(IReadOnlyList<FilaLote> Lotes, bool HayMas)> BuscarAsync(Guid empresaId, FiltroLotes filtro, DateOnly hoy, int maximo, CancellationToken ct = default)
+    {
+        var lotes = _ctx.Lotes.AsNoTracking().Where(l => l.EmpresaId == empresaId
+            && (filtro.ProductoId == null || l.ProductoId == filtro.ProductoId)
+            && (filtro.ProveedorId == null || l.ProveedorId == filtro.ProveedorId)
+            && (filtro.CaducaDesde == null || l.Caducidad >= filtro.CaducaDesde)
+            && (filtro.CaducaHasta == null || l.Caducidad <= filtro.CaducaHasta));
+        if (!string.IsNullOrWhiteSpace(filtro.Texto))
+        {
+            var texto = filtro.Texto.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+            var patron = $"%{texto}%";
+            var articulos = filtro.ArticulosDelTexto.ToList();
+            lotes = lotes.Where(l => articulos.Contains(l.ProductoId) || EF.Functions.ILike(l.Codigo, patron, "\\")
+                || (l.LoteProveedor != null && EF.Functions.ILike(l.LoteProveedor, patron, "\\")) || (l.Origen != null && EF.Functions.ILike(l.Origen, patron, "\\"))
+                || (l.Observaciones != null && EF.Functions.ILike(l.Observaciones, patron, "\\")));
+        }
+
+        if (filtro.Bloqueados)
+        {
+            lotes = lotes.Where(l => l.Bloqueos.Any(b => b.LevantadoEn == null && b.Desde <= hoy && (b.Hasta == null || b.Hasta >= hoy)));
+        }
+
+        if (!filtro.Agotados || filtro.AlmacenId is not null)
+        {
+            lotes = lotes.Where(l => _ctx.Existencias.Any(e => e.EmpresaId == empresaId && e.ProductoId == l.ProductoId && e.Lote == l.Codigo && e.Cantidad != 0m
+                && (filtro.AlmacenId == null || e.AlmacenId == filtro.AlmacenId)));
+        }
+
+        var elegidos = await lotes.OrderByDescending(l => l.FechaAlta).ThenByDescending(l => l.CreadoEn).ThenBy(l => l.Codigo).Take(maximo + 1).ToListAsync(ct).ConfigureAwait(false);
+        var hayMas = elegidos.Count > maximo;
+        return (await ConStockAsync(empresaId, hayMas ? elegidos[..maximo] : elegidos, filtro.AlmacenId, ct).ConfigureAwait(false), hayMas);
+    }
+
+    public async Task<IReadOnlyList<FilaLote>> ConStockAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        await ConStockAsync(empresaId, await _ctx.Lotes.AsNoTracking().Where(l => l.EmpresaId == empresaId && ids.Contains(l.Id)).ToListAsync(ct).ConfigureAwait(false), null, ct).ConfigureAwait(false);
+
+    private async Task<List<FilaLote>> ConStockAsync(Guid empresaId, List<Lote> lotes, Guid? almacenId, CancellationToken ct)
+    {
+        var productos = lotes.Select(l => l.ProductoId).Distinct().ToList();
+        var stock = await _ctx.Existencias.AsNoTracking()
+            .Where(e => e.EmpresaId == empresaId && e.Lote != null && productos.Contains(e.ProductoId) && (almacenId == null || e.AlmacenId == almacenId))
+            .GroupBy(e => new { e.ProductoId, e.Lote }).Select(g => new { g.Key.ProductoId, Lote = g.Key.Lote!, Cantidad = g.Sum(x => x.Cantidad) })
+            .ToDictionaryAsync(x => (x.ProductoId, x.Lote), x => x.Cantidad, ct).ConfigureAwait(false);
+        var reservado = await _ctx.Reservas.AsNoTracking()
+            .Where(r => r.EmpresaId == empresaId && r.Lote != null && r.Estado == EstadoReserva.Activa && productos.Contains(r.ProductoId) && (almacenId == null || r.AlmacenId == almacenId))
+            .GroupBy(r => new { r.ProductoId, r.Lote }).Select(g => new { g.Key.ProductoId, Lote = g.Key.Lote!, Cantidad = g.Sum(x => x.Cantidad) })
+            .ToDictionaryAsync(x => (x.ProductoId, x.Lote), x => x.Cantidad, ct).ConfigureAwait(false);
+        return lotes.ConvertAll(l => new FilaLote(l, stock.GetValueOrDefault((l.ProductoId, l.Codigo)), reservado.GetValueOrDefault((l.ProductoId, l.Codigo))));
+    }
+
+    public async Task<IReadOnlyList<Lote>> PorIdsAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        await _ctx.Lotes.Where(l => l.EmpresaId == empresaId && ids.Contains(l.Id)).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyDictionary<(Guid ProductoId, string Codigo), Lote>> PorCodigosAsync(Guid empresaId, IReadOnlyCollection<(Guid ProductoId, string Codigo)> lotes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(lotes);
+        var productos = lotes.Select(l => l.ProductoId).Distinct().ToList();
+        var codigos = lotes.Select(l => l.Codigo).Distinct().ToList();
+        return (await _ctx.Lotes.AsNoTracking().Where(l => l.EmpresaId == empresaId && productos.Contains(l.ProductoId) && codigos.Contains(l.Codigo)).ToListAsync(ct).ConfigureAwait(false))
+            .ToDictionary(l => (l.ProductoId, l.Codigo));
     }
 }
 

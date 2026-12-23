@@ -30,6 +30,7 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioPedidos, RepositorioPedidos>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IOrigenGasto, OrigenGastoCompras>();
         servicios.AddScoped<IRepositorioAlbaranes, RepositorioAlbaranes>();
+        servicios.AddScoped<IConsultaRecepciones, ConsultaRecepciones>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IComprasPlastico, ComprasPlastico>();
         servicios.AddScoped<IRepositorioSalidaCompras, RepositorioSalidaCompras>();
         servicios.AddScoped<EncolarSalidaCompras>();

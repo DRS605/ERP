@@ -88,6 +88,7 @@ public static class RegistroServicios
         servicios.AddScoped<RepositorioAlbaranesVenta>();
         servicios.AddScoped<IRepositorioAlbaranesVenta>(sp => sp.GetRequiredService<RepositorioAlbaranesVenta>());
         servicios.AddScoped<IConsultaAlbaranesVenta>(sp => sp.GetRequiredService<RepositorioAlbaranesVenta>());
+        servicios.AddScoped<IConsultaDestinosVenta, ConsultaDestinosVenta>();
         servicios.AddScoped<CrearPedidoVenta>();
         servicios.AddScoped<DecidirPedidoVenta>();
         servicios.AddScoped<ListarPedidosVenta>();

@@ -122,7 +122,7 @@ public sealed record UbicacionOcupadaDto(UbicacionDto Ubicacion, int Articulos, 
 /// <summary>Lo que hay de un artículo en un sitio.</summary>
 /// <param name="Retenido">Por qué no se sirve ni se reserva. Null si se sirve.</param>
 public sealed record ContenidoAlmacenDto(Guid ProductoId, string? Referencia, string Articulo, string? Unidad, Guid? UbicacionId, string? Ubicacion, string? Lote, DateOnly? Caducidad,
-    decimal Cantidad, string? Retenido);
+    decimal Cantidad, string? Retenido, Guid? LoteId = null);
 
 /// <summary>Las existencias que tiene en un sitio cada empresa del grupo.</summary>
 public sealed record StockDeEmpresa(Guid EmpresaId, string Empresa, int Articulos);
@@ -656,13 +656,14 @@ public sealed class GestionUbicaciones
             .Where(e => e.Cantidad != 0m && (ubicacionId is null || e.UbicacionId == ubicacionId)).ToList();
         var articulos = await _articulos.PorIdsAsync(existencias.Select(e => e.ProductoId).Distinct().ToList(), ct).ConfigureAwait(false);
         var lugar = await _lugares.DeAsync(existencias.Select(e => (e.AlmacenId, e.UbicacionId)), ct).ConfigureAwait(false);
-        var caducidades = (await _lotes.ListarConStockAsync(empresaId, null, almacenId, null, ct).ConfigureAwait(false))
-            .GroupBy(l => (l.ProductoId, l.Lote)).ToDictionary(g => g.Key, g => g.First().Caducidad);
+        var lotes = (await _lotes.ListarConStockAsync(empresaId, null, almacenId, null, _reloj.Hoy, ct).ConfigureAwait(false))
+            .GroupBy(l => (l.ProductoId, l.Lote)).ToDictionary(g => g.Key, g => g.First());
         return Resultado.Ok<IReadOnlyList<ContenidoAlmacenDto>>(existencias.Select(e =>
             {
                 var articulo = articulos.GetValueOrDefault(e.ProductoId);
+                var lote = e.Lote is { } l ? lotes.GetValueOrDefault((e.ProductoId, l)) : null;
                 return new ContenidoAlmacenDto(e.ProductoId, articulo?.Referencia, articulo?.Nombre ?? "(artículo)", articulo?.Unidad, e.UbicacionId, e.UbicacionCodigo, e.Lote,
-                    e.Lote is { } l ? caducidades.GetValueOrDefault((e.ProductoId, l)) : null, e.Cantidad, lugar(e.AlmacenId, e.UbicacionId).Retenido);
+                    lote?.Caducidad, e.Cantidad, lugar(e.AlmacenId, e.UbicacionId).Retenido ?? lote?.Retenido, lote?.LoteId);
             })
             .OrderBy(c => c.Ubicacion ?? string.Empty, StringComparer.OrdinalIgnoreCase).ThenBy(c => c.Articulo, StringComparer.OrdinalIgnoreCase).ThenBy(c => c.Caducidad ?? DateOnly.MaxValue)
             .ToList());

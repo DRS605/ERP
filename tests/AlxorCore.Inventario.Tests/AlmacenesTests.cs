@@ -120,7 +120,7 @@ public class AlmacenesTests
         De(QueLotes.Todos).Should().HaveCount(6);
         var fuera = ReglaReparto.Fuera(huecos, new CriterioSalida(Hoy, QueLotes.ParaServir));
         (fuera.Retenido, fuera.FueraDeVentas).Should().Be((30m, 10m));
-        fuera.Nota.Should().Be("; hay 30 en sitios bloqueados o en cuarentena y 10 en almacenes que no sirven ventas, que no se sirven");
+        fuera.Nota.Should().Be("; hay 30 bloqueados o en cuarentena y 10 en almacenes que no sirven ventas, que no se sirven");
         lugar(central.Id, cuarentena.Id).Retenido.Should().Be("la ubicación C-01 es de cuarentena");
         new CriterioSalida(Hoy, QueLotes.ParaServir).ParaLotePedido().Sale(huecos[2]).Should().BeFalse("pedir el lote no lo saca de la cuarentena");
     }

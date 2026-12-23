@@ -3682,3 +3682,34 @@ input.casilla-fila {
   min-height: 24px;
   cursor: pointer;
 }
+
+/* ------------------------------------------------------------------ Lotes (AL2) */
+.datos-lote {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px 24px;
+  margin: 8px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.datos-lote dt {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.datos-lote dd {
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+/* Un código o una cantidad con su unidad no se parten. */
+.entero {
+  white-space: nowrap;
+}
+.contacto-lote {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 6px 0 4px;
+}
+td .contacto-lote {
+  margin: 0;
+}

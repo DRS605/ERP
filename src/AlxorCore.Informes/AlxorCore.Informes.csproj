@@ -5,7 +5,7 @@
     <AssemblyName>AlxorCore.Informes</AssemblyName>
   </PropertyGroup>
 
-  <!-- Informes compone lecturas de Organización, Facturación, Gastos, Tesorería, Terceros y Compras, y compone impresos con Documentos. Solo lectura, sin persistencia. -->
+  <!-- Informes compone lecturas de Organización, Facturación, Gastos, Tesorería, Terceros, Compras e Inventario, y compone impresos con Documentos. Solo lectura, sin persistencia. -->
   <ItemGroup>
     <ProjectReference Include="..\AlxorCore.Nucleo\AlxorCore.Nucleo.csproj" />
     <ProjectReference Include="..\AlxorCore.Organizacion\AlxorCore.Organizacion.csproj" />
@@ -15,6 +15,7 @@
     <ProjectReference Include="..\AlxorCore.Terceros\AlxorCore.Terceros.csproj" />
     <ProjectReference Include="..\AlxorCore.Catalogo\AlxorCore.Catalogo.csproj" />
     <ProjectReference Include="..\AlxorCore.Compras\AlxorCore.Compras.csproj" />
+    <ProjectReference Include="..\AlxorCore.Inventario\AlxorCore.Inventario.csproj" />
     <ProjectReference Include="..\AlxorCore.Documentos\AlxorCore.Documentos.csproj" />
   </ItemGroup>
 

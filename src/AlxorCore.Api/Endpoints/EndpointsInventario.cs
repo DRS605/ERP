@@ -20,7 +20,6 @@ public static class EndpointsInventario
         g.MapGet("/stock/almacen/{almacenId:guid}", StockAlmacenAsync).WithSummary("Existencias de un almacén.").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/movimientos/producto/{productoId:guid}", MovimientosAsync).WithSummary("Movimientos (trazabilidad) de un artículo.").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/trazabilidad/{productoId:guid}", TrazabilidadAsync).WithSummary("Trazabilidad de un lote o nº de serie: ficha (caducidad/origen), existencias e historial.").RequierePermiso(Permisos.InventarioLeer);
-        g.MapPut("/lotes/{id:guid}", CorregirLoteAsync).WithSummary("Corrige la caducidad y los demás datos de un lote.").RequierePermiso(Permisos.InventarioGestionar);
         g.MapGet("/caducidades", CaducidadesAsync).WithSummary("Lotes con stock que caducan en los próximos N días (incluye los ya caducados). Parámetro: dias (por defecto 30).").RequierePermiso(Permisos.InventarioLeer);
         g.MapGet("/fefo/{productoId:guid}", FefoAsync).WithSummary("Lotes con stock de un artículo ordenados por caducidad (FEFO): el primero es el que debe salir. Los caducados van marcados y al final, porque no se sirven.").RequierePermiso(Permisos.InventarioLeer);
 
@@ -111,9 +110,6 @@ public static class EndpointsInventario
         if (string.IsNullOrWhiteSpace(lote)) return ResultadosHttp.AProblema(Error.Validacion("trazabilidad.lote_vacio", "Indica el lote o número de serie."));
         return Results.Ok(await caso.ConsultarAsync(c.EmpresaId.Value, productoId, lote.Trim(), ct).ConfigureAwait(false));
     }
-
-    private static async Task<IResult> CorregirLoteAsync(Guid id, CorregirLoteComando comando, IContextoEmpresa c, GestionLotes caso, CancellationToken ct)
-        => c.EmpresaId is null ? SinEmpresa() : (await caso.CorregirAsync(c.EmpresaId.Value, id, comando, ct).ConfigureAwait(false)).AOk();
 
     private static async Task<IResult> CaducidadesAsync(int? dias, IContextoEmpresa c, GestionLotes caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.CaducidadesAsync(c.EmpresaId.Value, dias ?? 30, ct).ConfigureAwait(false));

@@ -68,6 +68,9 @@ public interface IConsultaArticulosInventario
     async Task<ArticuloInventario> ObtenerAsync(Guid id, CancellationToken ct = default) =>
         (await PorIdsAsync([id], ct).ConfigureAwait(false)).GetValueOrDefault(id) ?? new ArticuloInventario(id, null, "Artículo", null);
 
+    /// <summary>Los artículos en cuyo nombre, código o alias está ese texto, también los de baja.</summary>
+    Task<IReadOnlyList<Guid>> QueCoincidenAsync(string texto, CancellationToken ct = default);
+
     /// <summary>La familia de un artículo y las de encima, de la más cercana a la principal. Vacía si no tiene.</summary>
     Task<IReadOnlyList<Guid>> FamiliasDeArticuloAsync(Guid productoId, CancellationToken ct = default);
 

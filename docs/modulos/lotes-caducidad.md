@@ -1,7 +1,7 @@
 # Módulo Lotes y caducidades (trazabilidad alimentaria)
 
 Extensión del módulo **Inventario** que convierte el **lote** en una entidad propia con sus fechas y su procedencia, y añade lo que
-un ERP agroalimentario necesita para cumplir la trazabilidad (Reg. UE 178/2002, «paso atrás / paso adelante»), avisar de
+un ERP agroalimentario necesita para cumplir la trazabilidad (Reg. CE 178/2002, «paso atrás / paso adelante»), avisar de
 caducidades y decidir qué lote sale primero. Multiempresa.
 
 ## Reglas en la ficha del artículo (A7a)
@@ -22,8 +22,48 @@ artículo va por **lote** o por **número de serie**; al quitarle la trazabilida
 le da el proveedor** si aquí se usa otro, las **observaciones** y la **fecha de la primera entrada**.
 
 Se da de alta con la primera entrada y se completa con las siguientes; una entrada **sin** un dato no borra el que ya se conocía, y una
-con una caducidad **distinta** a la del lote se rechaza. Un error en sus fechas se corrige en Caducidades (`PUT /inventario/lotes/{id}`),
+con una caducidad **distinta** a la del lote se rechaza. Un error en sus fechas se corrige en su ficha (`PUT /inventario/lotes/{id}`),
 que recoloca el lote en el orden de salida.
+
+### Pantalla Lotes (AL2)
+
+**Almacén → Lotes** (`/lotes`) lista los que tienen existencias, y si se quiere también los agotados: su procedencia, cuándo entraron y
+caducan, si se pueden servir y por qué no, lo que hay, lo reservado y lo que valen. Se busca por el lote, el del proveedor, el artículo, la
+procedencia o las observaciones, y se filtra por almacén, por caducidad y por los bloqueados. Enseña hasta 2.000 y avisa si hay más. Se
+eligen varios para bloquearlos, desbloquearlos o sacar sus etiquetas.
+
+La **ficha** (`/lotes/{id}`) se abre también desde las existencias del artículo, las del almacén y Caducidades: Datos, Trazabilidad,
+Existencias (con las reservas a su nombre), Movimientos (con lo que quedaba tras cada uno) y Bloqueos.
+
+## Bloqueos y cuarentenas (AL2)
+
+| Tipo | Cuándo |
+|---|---|
+| **Cuarentena** | A la espera de un análisis o de un visto bueno. Puede llevar su último día y entonces acaba sola. |
+| **Bloqueo** | No está en condiciones de salir. Hasta que se levanta. |
+| **Retirada del mercado** | Además hay que recuperar lo vendido: en la trazabilidad está a quién avisar. |
+
+- Un lote bloqueado **no se sirve, ni se reserva, ni se gasta en una fabricación**, ni aunque el documento pida justo ese lote. A mano se
+  puede traspasar, contar y sacar eligiéndolo. Lo que se devuelve vuelve al lote, que sigue bloqueado.
+- El **motivo** es obligatorio, y al levantarlo el **resultado** o quién lo autoriza. Todo queda en el historial con quién y cuándo; un
+  bloqueo nuevo sustituye al que hubiera.
+- Varios a la vez: todos o ninguno, 500 como mucho. Se avisa de los que tienen reservas.
+- La cuarentena de entrada de todo lo que llega se consigue con un almacén cuya ubicación de entrada sea de tipo **Cuarentena** (AL1).
+
+## Trazabilidad de principio a fin (AL2)
+
+`GenerarTrazabilidadLote` (Informes) junta lo que sabe el almacén con las compras y las ventas:
+
+- **De dónde viene**: proveedor con su teléfono y correo, su lote, cada entrada con nuestro albarán y el suyo.
+- **Hecho con** y **usado para hacer**: a través de todas las fabricaciones y clasificaciones, con el lote de cada paso (hasta 12 niveles y
+  1.000 pasos; si no caben, lo dice). Lo que une una fabricación es `operacion_id`, que llevan todos sus movimientos.
+- **A quién ha llegado**: los clientes, con su contacto, lo que se llevó cada uno (descontado lo que devolvió) y en qué documentos, del
+  propio lote y de todo lo que lo lleva dentro.
+- **Lo que queda**, del lote y de lo hecho con él, que se puede **bloquear de una vez** como retirada.
+- **Balance**: lo que entró = vendido + fabricación + consumos y ajustes + lo que queda. Si no cuadra dice cuánto está **sin justificar**
+  (existencias antiguas cargadas sin movimiento).
+
+Se imprime en PDF, y en CSV con `datos.exportar`. Es lo que pide una inspección (Reg. CE 178/2002, art. 18) y con lo que se avisa en una retirada (art. 19).
 
 ## Entradas: `EntradasStock`
 
@@ -57,7 +97,7 @@ fecha de entrada, la ubicación por código y el lote. Lo que se queda fuera dep
 | Componentes de una fabricación | Los caducados. |
 | Merma, ajuste o salida a mano | Ninguno: suele ser justo lo que se tira. |
 
-Quien pide un lote concreto lo saca aunque esté caducado. Un lote caduca el día **siguiente** a su fecha: el que caduca hoy aún sale. Si
+Lo **bloqueado** no sale en ninguna de las dos primeras, y a mano solo si se elige. Quien pide un lote concreto lo saca aunque esté caducado. Un lote caduca el día **siguiente** a su fecha: el que caduca hoy aún sale. Si
 con lo que se puede servir no basta, una venta o una entrega no se bloquea, porque ya es un hecho: sale lo que tiene poca vida y, si aún falta, el
 almacén queda en negativo; de lo caducado no sale nunca. El picking a mano sí se niega. Las reservas, la
 disponibilidad de una orden de fabricación y el plan de picking tampoco cuentan con él, y el plan dice cuánto deja fuera y por qué.
@@ -65,22 +105,29 @@ disponibilidad de una orden de fabricación y el plan de picking tampoco cuentan
 ## Consultas
 
 - `GET /inventario/caducidades?dias=30`: lotes con stock que caducan en esos días, los ya caducados y los que **ya no se pueden servir**
-  por los días mínimos, con su procedencia. Pantalla Almacén → Caducidades y valoración.
+  por los días mínimos o porque están bloqueados, con su procedencia y lo que valen. Pantalla Almacén → Caducidades y valoración.
+- `GET /inventario/lotes?texto=&productoId=&almacenId=&proveedorId=&caducaDesde=&caducaHasta=&agotados=&bloqueados=`: la lista de lotes.
+- `GET /inventario/lotes/{id}`: la ficha con existencias, reservas, movimientos y bloqueos.
+- `POST /inventario/lotes/bloquear` y `/desbloquear`: varios a la vez.
+- `GET /inventario/lotes/{id}/trazabilidad`, `.pdf` y `.csv`.
 - `GET /inventario/fefo/{productoId}?almacenId=`: los lotes de un artículo en el orden en que saldrían; los que no se sirven, marcados y al final.
 - `GET /inventario/trazabilidad/{productoId}?lote=`: existencias, movimientos (entradas = paso atrás, salidas = paso adelante) y ficha del lote.
-- Permisos: `inventario.leer`; corregir un lote, `inventario.gestionar`.
+- Permisos: `inventario.leer`; corregir y bloquear lotes, `inventario.gestionar`; el CSV, además `datos.exportar`.
 
 ## Persistencia
 
 - Tabla `inventario.lote` (migraciones `LotesConCaducidad` y `FichaLoteCompleta`). Índices: único por empresa · artículo · código, y por
   empresa · caducidad.
+- Tabla `inventario.lote_bloqueo` y columna `operacion_id` en `movimiento_inventario` (migración `BloqueoDeLotes`). La migración crea la
+  ficha de los lotes antiguos que no la tenían y une los movimientos de las fabricaciones y clasificaciones ya hechas por su documento y su día.
 - `ReglasLote` en Catálogo (artículo y familia), `LotesAlbaranCompra` en Compras y `LotesOrdenFabricacion` en Producción.
 
 ## Tests
 
-- **Unitarios**: `ReglaRepartoTests`, `EntradasStockTests`, `LoteTests`, `FamiliaValoresDefectoTests`.
+- **Unitarios**: `ReglaRepartoTests`, `EntradasStockTests`, `LoteTests`, `BloqueoLoteTests`, `FamiliaValoresDefectoTests`.
 - **Integración**: `LotesArticuloTests` (ficha y familia, stock inicial, recepción en dos lotes y con series, venta con días mínimos,
-  corrección, fabricación e importaciones), `LotesCaducidadEndpointsTests`, `FefoCaducadosYRecuentoTests`.
-- **Interfaz**: `lib/lotes.test.ts`, `pages/lotes.test.tsx`, `clasica/lotesArticulo.test.ts`.
+  corrección, fabricación e importaciones), `LotesCaducidadEndpointsTests`, `FefoCaducadosYRecuentoTests`, `LotesYTrazabilidadTests` (lista,
+  cuarentena, trazabilidad del proveedor al cliente pasando por una fabricación, devoluciones y permisos).
+- **Interfaz**: `lib/lotes.test.ts`, `pages/lotes.test.tsx`, `pages/fichaLotes.test.tsx`, `clasica/lotesArticulo.test.ts`.
 
-Quedan para el módulo de Almacén el bloqueo o cuarentena de un lote, la baja por caducidad y el listado general de lotes.
+Queda para los documentos de almacén (AL3) la baja de lo caducado con su justificante.

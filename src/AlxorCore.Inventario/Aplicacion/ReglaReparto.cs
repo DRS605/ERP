@@ -19,11 +19,14 @@ public enum QueLotes
 /// <param name="Entrada">Cuándo entró el lote por primera vez. Null si no va por lote.</param>
 public sealed record HuecoStock(Guid AlmacenId, Guid? UbicacionId, string? UbicacionCodigo, string? Lote, DateOnly? Caducidad, decimal Cantidad, DateOnly? Entrada = null)
 {
-    /// <summary>Por qué no sale solo: está en un sitio bloqueado, en cuarentena… Null si sale.</summary>
+    /// <summary>Por qué no sale solo: el lote o el sitio están bloqueados, en cuarentena… Null si sale.</summary>
     public string? Retenido { get; init; }
 
     /// <summary>Está en un almacén que no sirve ventas: se gasta en una fabricación, pero no se sirve a un cliente.</summary>
     public bool FueraDeVentas { get; init; }
+
+    /// <summary>La ficha del lote. Null si no va por lote.</summary>
+    public Guid? LoteId { get; init; }
 
     /// <summary>En qué lugar del recorrido se coge.</summary>
     public int Orden { get; init; } = Dominio.Ubicacion.SinOrden;
@@ -34,7 +37,8 @@ public sealed record HuecoStock(Guid AlmacenId, Guid? UbicacionId, string? Ubica
         ArgumentNullException.ThrowIfNull(lugar);
         return new HuecoStock(almacenId, ubicacionId, lugar.UbicacionCodigo, lote, fechas?.Caducidad, cantidad, fechas?.Entrada)
         {
-            Retenido = lugar.Retenido, FueraDeVentas = lugar.FueraDeVentas, Orden = lugar.Orden,
+            Retenido = lugar.Retenido is { } sitio && fechas?.Retenido is { } delLote ? $"{sitio} y {delLote}" : lugar.Retenido ?? fechas?.Retenido, FueraDeVentas = lugar.FueraDeVentas, Orden = lugar.Orden,
+            LoteId = fechas?.LoteId,
         };
     }
 }
@@ -46,7 +50,7 @@ public sealed record TramoSalida(HuecoStock Hueco, decimal Cantidad);
 /// <param name="DiasMinimosVida">Días que le tienen que quedar a un lote para servirlo (solo con <see cref="QueLotes.ParaServir"/>).</param>
 public sealed record CriterioSalida(DateOnly Fecha, QueLotes Lotes = QueLotes.Todos, SalePrimero SalePrimero = SalePrimero.ElQueAntesCaduca, int? DiasMinimosVida = null)
 {
-    /// <summary>Sale también lo que está en un sitio bloqueado o en cuarentena: solo lo que se saca a mano.</summary>
+    /// <summary>Sale también lo que está en un lote o un sitio bloqueados o en cuarentena: solo lo que se saca a mano.</summary>
     public bool ConRetenido { get; init; } = Lotes == QueLotes.Todos;
 
     /// <summary>Sale también lo que está en un almacén que no sirve ventas.</summary>
@@ -97,7 +101,7 @@ public enum MotivoFuera
     /// <summary>Le queda menos vida de la que hay que servir.</summary>
     PocaVida = 2,
 
-    /// <summary>Está en un sitio bloqueado, en cuarentena o de devoluciones.</summary>
+    /// <summary>El lote está bloqueado, o el sitio lo está o es de cuarentena o de devoluciones.</summary>
     Retenido = 3,
 
     /// <summary>Está en un almacén que no sirve ventas.</summary>
@@ -169,7 +173,7 @@ public static class ReglaReparto
 
 /// <summary>Stock que hay y no sale solo.</summary>
 /// <param name="ConPocaVida">En lotes a los que les quedan menos de <paramref name="DiasMinimosVida"/> días.</param>
-/// <param name="Retenido">En sitios bloqueados, en cuarentena o de devoluciones.</param>
+/// <param name="Retenido">En lotes o sitios bloqueados, en cuarentena o de devoluciones.</param>
 /// <param name="FueraDeVentas">En almacenes que no sirven ventas.</param>
 public sealed record StockFuera(decimal Caducado, decimal ConPocaVida, int? DiasMinimosVida, decimal Retenido = 0m, decimal FueraDeVentas = 0m)
 {
@@ -198,7 +202,7 @@ public sealed record StockFuera(decimal Caducado, decimal ConPocaVida, int? Dias
 
             if (Retenido > 0m)
             {
-                partes.Add($"{Retenido.EnEspanol()} en sitios bloqueados o en cuarentena");
+                partes.Add($"{Retenido.EnEspanol()} bloqueados o en cuarentena");
             }
 
             if (FueraDeVentas > 0m)

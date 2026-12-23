@@ -218,6 +218,7 @@ public class EntradasStockTests
         public Task<IReadOnlyDictionary<Guid, ArticuloInventario>> PorIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyDictionary<Guid, ArticuloInventario>>(Articulos.Where(a => ids.Contains(a.Key)).ToDictionary(a => a.Key, a => a.Value));
 
+        public Task<IReadOnlyList<Guid>> QueCoincidenAsync(string texto, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Guid>>([]);
         public Task<IReadOnlyList<Guid>> FamiliasDeArticuloAsync(Guid productoId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Guid>>([]);
         public Task<IReadOnlyList<Guid>> FamiliasDesdeAsync(Guid familiaId, CancellationToken ct = default) => throw new NotSupportedException();
 
@@ -245,13 +246,18 @@ public class EntradasStockTests
         public void Agregar(MovimientoInventario movimiento) => Movimientos.Add(movimiento);
         Task<IReadOnlyList<MovimientoDto>> IRepositorioMovimientos.ListarPorProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct) => throw new NotSupportedException();
         Task<IReadOnlyList<MovimientoDto>> IRepositorioMovimientos.ListarPorLoteAsync(Guid empresaId, Guid productoId, string lote, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<MovimientoDto>> ListarPorOperacionesAsync(Guid empresaId, IReadOnlyCollection<Guid> operaciones, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<MovimientoDto>> ListarParaKardexAsync(Guid empresaId, Guid productoId, Guid? almacenId, string? lote, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<MovimientoDto>> ListarVentasPorReferenciaAsync(Guid empresaId, Guid productoId, string referencia, CancellationToken ct = default) => throw new NotSupportedException();
 
         public void Agregar(Lote lote) => Lotes.Add(lote);
         public Task<Lote?> ObtenerAsync(Guid empresaId, Guid productoId, string codigo, CancellationToken ct = default) => Task.FromResult(Lotes.Find(l => l.ProductoId == productoId && l.Codigo == codigo));
         public Task<Lote?> ObtenerPorIdAsync(Guid empresaId, Guid id, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<IReadOnlyList<LoteStockDto>> ListarConStockAsync(Guid empresaId, Guid? productoId, Guid? almacenId, DateOnly? caducaHasta, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<IReadOnlyDictionary<string, FechasLote>> FechasAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<LoteStockDto>> ListarConStockAsync(Guid empresaId, Guid? productoId, Guid? almacenId, DateOnly? caducaHasta, DateOnly hoy, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<string, FechasLote>> FechasAsync(Guid empresaId, Guid productoId, DateOnly hoy, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<(IReadOnlyList<FilaLote> Lotes, bool HayMas)> BuscarAsync(Guid empresaId, FiltroLotes filtro, DateOnly hoy, int maximo, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<FilaLote>> ConStockAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Lote>> PorIdsAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<(Guid ProductoId, string Codigo), Lote>> PorCodigosAsync(Guid empresaId, IReadOnlyCollection<(Guid ProductoId, string Codigo)> lotes, CancellationToken ct = default) => throw new NotSupportedException();
     }
 }

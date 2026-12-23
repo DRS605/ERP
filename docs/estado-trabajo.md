@@ -1771,7 +1771,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   Ubicaciones con pasillo, estantería, altura y hueco, tipo, lo que aguantan y su puesto en el recorrido, creadas de muchas en muchas, con
   etiquetas de código de barras y lo que hay en cada una. Lo bloqueado y lo que está en cuarentena ya no se sirve, y las ventas no admiten un
   almacén que no existe, bloqueado o que no sirve (antes se ignoraba). Migración `AlmacenesCompletos`. Ver `docs/modulos/inventario.md`.
-- Siguiente en **Almacén**: lotes con bloqueo y cuarentena, documentos de almacén, traspasos con documento, reservas y recuentos.
+- **AL2 Lotes** ✅ — página **Lotes** con lo que hay de cada uno, lo que vale y si se puede servir; ficha con sus existencias, movimientos y
+  bloqueos. **Cuarentena, bloqueo y retirada** de uno o varios, con motivo, fecha y resultado: lo bloqueado ni se sirve, ni se reserva, ni se
+  fabrica con ello. **Trazabilidad** del proveedor al cliente pasando por lo fabricado, con el contacto de cada cliente, el balance del lote y
+  «Bloquear lo que queda», en PDF y CSV. Corregido: el abono de una factura hecha desde un pedido ya entregado devolvía la mercancía sin su
+  lote. Migración `BloqueoDeLotes`. Ver `docs/modulos/lotes-caducidad.md`.
+- Siguiente en **Almacén**: documentos de almacén (con la baja de lo caducado), traspasos con documento, reservas y recuentos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

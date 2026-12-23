@@ -57,7 +57,8 @@ public sealed record OrdenEntrada(
     decimal? CosteUnitario = null,
     string? Origen = null,
     Guid? PartidaId = null,
-    Guid? ProveedorId = null);
+    Guid? ProveedorId = null,
+    Guid? OperacionId = null);
 
 /// <summary>
 /// Entradas del libro de existencias: recepción de compras, producción, clasificación y movimientos a mano. No entra nada en un
@@ -178,7 +179,7 @@ public sealed class EntradasStock
             existencia.Aumentar(l.Cantidad);
             tocadas.Add(existencia);
             _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, orden.ProductoId, orden.AlmacenId, ubicacionId, orden.Tipo, l.Cantidad, orden.Fecha,
-                orden.Motivo, orden.Referencia, _reloj, l.Codigo, orden.CosteUnitario));
+                orden.Motivo, orden.Referencia, _reloj, l.Codigo, orden.CosteUnitario, operacionId: orden.OperacionId));
             await RegistrarLoteAsync(empresaId, orden, l, ct).ConfigureAwait(false);
         }
 

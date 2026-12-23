@@ -788,6 +788,21 @@ $conCarta = Servir @(@{ productoId = $fungicida; cantidad = 48 }, @{ productoId 
 $carta = Call POST "/cartas-porte" @{ albaranId = $conCarta.id; observaciones = "Descargar en la zona de fitosanitarios." }
 $sinCarta = Servir @(@{ productoId = $esmalte; cantidad = 6 }, @{ productoId = $fungicida; cantidad = 8 }) @{}
 Paso "albaran $($conCarta.numeroCompleto) con su carta de porte $($carta.numeroCompleto), y el $($sinCarta.numeroCompleto), que esta sin ella"
+# La trazabilidad de un lote de principio a fin: del zumo se hacen packs con su propio lote y al bar le llega de los dos. Otro
+# lote, que ha entrado a prueba, espera su analisis y mientras no se sirve.
+$pack = (Call POST "/productos" @{ nombre = "Pack de 6 zumos de naranja"; referencia = "ZUMO-PACK6"; clase = "ProductoTerminado"; unidad = "pack"; precioUnitario = 13.2
+    codigoIva = "IVA10"; controlarStock = $true; seguimiento = "Lote"; diasMinimosVida = 30; pesoNeto = 6.24 }).id
+$null = Call PUT "/productos/$pack/composicion" @{ tipo = "Fabricacion"; costeSegunComponentes = $true; componentes = @(@{ componenteId = $zumo; cantidad = 6 }) }
+$null = Call POST "/inventario/montaje" @{ productoId = $pack; cantidad = 3; almacenId = $general; ubicacionId = $sitios["B-01"].ubicacionId; lote = "PK-001"
+    caducidad = (Get-Date).AddDays(170).ToString("yyyy-MM-dd") }
+$pedidoBar = Call POST "/pedidos-venta" @{ clienteId = $clientes[3]; lineas = @(@{ productoId = $zumo; cantidad = 12 }, @{ productoId = $pack; cantidad = 2 }) }
+$null = Call POST "/pedidos-venta/$($pedidoBar.id)/confirmar"
+$alBar = Call POST "/pedidos-venta/$($pedidoBar.id)/entregar" @{ lineas = @($pedidoBar.lineas | ForEach-Object { @{ lineaPedidoId = $_.id; cantidad = $_.cantidad } }) }
+$null = Call POST "/inventario/entrada" @{ productoId = $zumo; almacenId = $general; ubicacionId = $sitios["B-01"].ubicacionId; cantidad = 48; costeUnitario = 1.3; lote = "ZN-0601"
+    motivo = "Partida a prueba" }
+$aPrueba = (Call GET "/inventario/lotes?texto=ZN-0601").lotes[0].id
+$null = Call POST "/inventario/lotes/bloquear" @{ lotes = @($aPrueba); tipo = "Cuarentena"; motivo = "A la espera del analisis de residuos"; hasta = (Get-Date).AddDays(10).ToString("yyyy-MM-dd") }
+Paso "packs hechos con uno de los lotes de zumo, servidos al bar en el $($alBar.numeroCompleto), y un lote en cuarentena"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

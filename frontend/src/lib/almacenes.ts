@@ -152,6 +152,8 @@ export interface UbicacionOcupada { ubicacion: UbicacionCompleta; articulos: num
 export interface ContenidoAlmacen {
   productoId: string; referencia: string | null; articulo: string; unidad: string | null; ubicacionId: string | null; ubicacion: string | null;
   lote: string | null; caducidad: string | null; cantidad: number; retenido: string | null;
+  /** La ficha del lote. */
+  loteId?: string | null;
 }
 
 /** Lo que tienen en común varias ubicaciones de una serie, y una sola. */

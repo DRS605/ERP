@@ -45,6 +45,8 @@ public sealed class EmitirRectificativa
     private readonly DespacharSalida _despacharSalida;
     private readonly IStockVentas _stock;
     private readonly IReasignacionCobros _cobros;
+    private readonly IRepositorioPedidosVenta _pedidos;
+    private readonly IRepositorioAlbaranesVenta _albaranes;
     private readonly IReloj _reloj;
     private readonly IRepositorioComerciales? _comerciales;
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? _familias;
@@ -66,6 +68,8 @@ public sealed class EmitirRectificativa
         DespacharSalida despacharSalida,
         IStockVentas stock,
         IReasignacionCobros cobros,
+        IRepositorioPedidosVenta pedidos,
+        IRepositorioAlbaranesVenta albaranes,
         IReloj reloj,
         IRepositorioComerciales? comerciales = null,
         AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? familias = null,
@@ -88,6 +92,8 @@ public sealed class EmitirRectificativa
         _despacharSalida = despacharSalida;
         _stock = stock;
         _cobros = cobros;
+        _pedidos = pedidos;
+        _albaranes = albaranes;
         _reloj = reloj;
     }
 
@@ -255,7 +261,29 @@ public sealed class EmitirRectificativa
         if (devolucion.Count > 0)
         {
             await _stock.ReponerVentaAsync(empresaId, devolucion, $"Rectificativa {r.NumeroCompleto} de {original.NumeroCompleto}",
-                original.AlmacenId, original.NumeroCompleto, r.FechaEmision, ct).ConfigureAwait(false);
+                original.AlmacenId, original.NumeroCompleto, r.FechaEmision, await EntregasAsync(empresaId, original, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Los albaranes de lo que se facturó, los últimos primero: si la mercancía salió con ellos, vuelve a los lotes de donde salió. Si lo que
+    /// se rectifica ya es una rectificativa, los de la factura con la que empezó.
+    /// </summary>
+    private async Task<IReadOnlyList<EntregaAnterior>> EntregasAsync(Guid empresaId, Factura original, CancellationToken ct)
+    {
+        var entregas = new List<(DateTimeOffset Hecho, EntregaAnterior Entrega)>();
+        var vistas = new HashSet<Guid>();
+        for (var factura = original; factura is not null && vistas.Add(factura.Id);)
+        {
+            foreach (var pedido in await _pedidos.ListarPorFacturaAsync(factura.Id, ct).ConfigureAwait(false))
+            {
+                entregas.AddRange((await _albaranes.ListarPorPedidoAsync(empresaId, pedido.Id, ct).ConfigureAwait(false))
+                    .Select(a => (a.CreadoEn, new EntregaAnterior(a.NumeroCompleto, _reloj.Zona.Dia(a.CreadoEn)))));
+            }
+
+            factura = factura.RectificaFacturaId is { } anterior ? await _facturas.ObtenerPorIdAsync(anterior, ct).ConfigureAwait(false) : null;
+        }
+
+        return entregas.OrderByDescending(e => e.Hecho).Select(e => e.Entrega).Distinct().ToList();
     }
 }

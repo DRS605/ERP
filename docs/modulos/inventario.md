@@ -204,7 +204,7 @@ Inventario es el **único** libro de stock de la empresa. Todo lo que mueve merc
 | Ficha del artículo (`/productos/{id}/stock`, stock inicial) | `Entrada` / `Salida` / `Ajuste` | Almacén por defecto. |
 | Albarán de venta (entregar pedido) | `Venta` | Reserva y luego FEFO; puede dejar negativo. |
 | Factura o ticket | `Venta` | Solo la parte **no entregada** con albarán (`CantidadEntregada` de la línea), FEFO, puede dejar negativo. |
-| Anulación de factura / rectificativa a la baja | `DevolucionVenta` | Vuelve a la ubicación y el lote de donde salió (por la referencia del documento). |
+| Anulación de factura / rectificativa a la baja | `DevolucionVenta` | Vuelve a la ubicación y el lote de donde salió: por la referencia de la factura o, si la mercancía salió con albaranes, por la de ellos. |
 | Recepción de compra | `Entrada` | Almacén de la recepción o del pedido; si no hay, el almacén por defecto (solo artículos con control de stock). |
 | Movimientos de almacén (`/inventario/...`) | los suyos | Sin negativos: fallan si no hay existencias. |
 
@@ -336,7 +336,10 @@ con su coste y su destino. En la clásica es un tipo más de «Registrar movimie
 | `GET` | `/inventario/movimientos/producto/{id}` | `inventario.leer` | Movimientos de un artículo. |
 | `GET` | `/inventario/trazabilidad/{id}?lote=` | `inventario.leer` | Trazabilidad de un lote/serie: dónde está e historial. |
 | `POST` | `/inventario/entrada` | `inventario.gestionar` | Entrada de stock, en uno o varios `lotes` o con sus números de serie. |
+| `GET` | `/inventario/lotes`, `/inventario/lotes/{id}` | `inventario.leer` | Lista y ficha de los lotes. Ver [Lotes](lotes-caducidad.md). |
 | `PUT` | `/inventario/lotes/{id}` | `inventario.gestionar` | Corrige las fechas, el código del proveedor y las observaciones de un lote. |
+| `POST` | `/inventario/lotes/bloquear`, `/desbloquear` | `inventario.gestionar` | Cuarentena, bloqueo o retirada de varios lotes. |
+| `GET` | `/inventario/lotes/{id}/trazabilidad`, `.pdf`, `.csv` | `inventario.leer` | Del proveedor al cliente, a través de lo fabricado. |
 | `POST` | `/inventario/salida` | `inventario.gestionar` | Salida de stock. |
 | `POST` | `/inventario/ajuste` | `inventario.gestionar` | Ajuste por recuento. |
 | `POST` | `/inventario/traspaso` | `inventario.gestionar` | Traspaso entre almacenes/ubicaciones. |

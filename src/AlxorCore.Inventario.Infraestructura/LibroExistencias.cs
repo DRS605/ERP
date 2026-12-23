@@ -202,13 +202,15 @@ internal sealed class StockVentasInventario : IStockVentas
         }
     }
 
-    public async Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null, CancellationToken ct = default)
+    public async Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
+        IReadOnlyList<EntregaAnterior>? entregas = null, CancellationToken ct = default)
     {
         var texto = string.IsNullOrWhiteSpace(motivo) ? "Devolución de venta" : motivo.Trim();
         var movido = false;
+        var albaranes = entregas?.Select(e => new AlxorCore.Inventario.Aplicacion.EntregaConAlbaran(e.Referencia, e.Hecha)).ToList();
         foreach (var (productoId, cantidad) in await ConStockAsync(lineas, ct).ConfigureAwait(false))
         {
-            await _salidas.DevolverVentaAsync(empresaId, productoId, cantidad, texto, referencia, almacenId, fecha, ct).ConfigureAwait(false);
+            await _salidas.DevolverVentaAsync(empresaId, productoId, cantidad, texto, referencia, almacenId, fecha, albaranes, ct).ConfigureAwait(false);
             movido = true;
         }
 

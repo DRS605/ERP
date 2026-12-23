@@ -887,6 +887,21 @@ def main():
     carta = llamar("POST", "/cartas-porte", {"albaranId": con_carta["id"], "observaciones": "Descargar en la zona de fitosanitarios."})
     sin_carta = servir([(esmalte, 6), (fungicida, 8)])
     paso(f"albarán {con_carta['numeroCompleto']} con su carta de porte {carta['numeroCompleto']}, y el {sin_carta['numeroCompleto']}, que está sin ella")
+    # La trazabilidad de un lote de principio a fin: del zumo se hacen packs con su propio lote y al bar le llega de los dos. Otro
+    # lote, que ha entrado a prueba, espera su análisis y mientras no se sirve.
+    pack = llamar("POST", "/productos", {"nombre": "Pack de 6 zumos de naranja", "referencia": "ZUMO-PACK6", "clase": "ProductoTerminado", "unidad": "pack", "precioUnitario": 13.2,
+                                         "codigoIva": "IVA10", "controlarStock": True, "seguimiento": "Lote", "diasMinimosVida": 30, "pesoNeto": 6.24})["id"]
+    llamar("PUT", f"/productos/{pack}/composicion", {"tipo": "Fabricacion", "costeSegunComponentes": True, "componentes": [{"componenteId": zumo, "cantidad": 6}]})
+    llamar("POST", "/inventario/montaje", {"productoId": pack, "cantidad": 3, "almacenId": general, "ubicacionId": sitios["B-01"]["ubicacionId"], "lote": "PK-001",
+                                           "caducidad": (HOY + timedelta(days=170)).isoformat()})
+    p = llamar("POST", "/pedidos-venta", {"clienteId": clientes[3], "lineas": [{"productoId": zumo, "cantidad": 12}, {"productoId": pack, "cantidad": 2}]})
+    llamar("POST", f"/pedidos-venta/{p['id']}/confirmar")
+    al_bar = llamar("POST", f"/pedidos-venta/{p['id']}/entregar", {"lineas": [{"lineaPedidoId": l["id"], "cantidad": l["cantidad"]} for l in p["lineas"]]})
+    llamar("POST", "/inventario/entrada", {"productoId": zumo, "almacenId": general, "ubicacionId": sitios["B-01"]["ubicacionId"], "cantidad": 48, "costeUnitario": 1.3, "lote": "ZN-0601",
+                                           "motivo": "Partida a prueba"})
+    aprueba = next(l["id"] for l in llamar("GET", "/inventario/lotes?texto=ZN-0601")["lotes"])
+    llamar("POST", "/inventario/lotes/bloquear", {"lotes": [aprueba], "tipo": "Cuarentena", "motivo": "A la espera del análisis de residuos", "hasta": (HOY + timedelta(days=10)).isoformat()})
+    paso(f"packs hechos con uno de los lotes de zumo, servidos al bar en el {al_bar['numeroCompleto']}, y un lote en cuarentena")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

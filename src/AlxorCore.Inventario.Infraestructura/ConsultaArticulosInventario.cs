@@ -18,6 +18,8 @@ internal sealed class ConsultaArticulosInventario : IConsultaArticulosInventario
                 Lotes = Reglas(a.Value), Kilos = a.Value.Kilos, Metros = a.Value.Metros,
             });
 
+    public Task<IReadOnlyList<Guid>> QueCoincidenAsync(string texto, CancellationToken ct = default) => _articulos.QueCoincidenAsync(texto, ct);
+
     public Task<IReadOnlyList<Guid>> FamiliasDeArticuloAsync(Guid productoId, CancellationToken ct = default) => _articulos.FamiliasDeArticuloAsync(productoId, ct);
 
     public Task<IReadOnlyList<Guid>> FamiliasDesdeAsync(Guid familiaId, CancellationToken ct = default) => _articulos.FamiliasDesdeAsync(familiaId, ct);
