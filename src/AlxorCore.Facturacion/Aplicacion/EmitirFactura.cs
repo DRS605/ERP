@@ -51,7 +51,12 @@ public sealed record LineaComando(
 /// <param name="PedidoId">El pedido que se factura sin albarán: no cuenta en el riesgo, y sale lo que tenía reservado.</param>
 /// <param name="TotalPrevisto">El total con el que se dio por buena. Si ahora saldría otro, no se emite.</param>
 /// <param name="Cargos">Los cargos y abonos de ese documento que van aparte, ya calculados.</param>
-internal sealed record OrigenFactura(decimal YaContado, Func<Factura, Resultado> AlGuardar, Guid? PedidoId = null, decimal? TotalPrevisto = null, IReadOnlyList<CargoAparte>? Cargos = null);
+/// <param name="EsUnaOferta">Es un presupuesto: todavía no se ha vendido nada, así que el cliente y los artículos han de seguir de alta y el almacén, sirviendo.</param>
+internal sealed record OrigenFactura(decimal YaContado, Func<Factura, Resultado> AlGuardar, Guid? PedidoId = null, decimal? TotalPrevisto = null, IReadOnlyList<CargoAparte>? Cargos = null, bool EsUnaOferta = false)
+{
+    /// <summary>Lo que lleva ya se comprobó al venderlo.</summary>
+    public bool YaVendido => !EsUnaOferta;
+}
 
 /// <summary>Cómo saldría una factura si se emitiera ahora. No tiene número ni se guarda.</summary>
 /// <param name="Serie">Null = la de facturas de la empresa.</param>
@@ -242,6 +247,14 @@ public sealed class EmitirFactura
     internal Task<Resultado<FacturaDto>> DeAlbaranesAsync(Guid empresaId, EmitirFacturaComando comando, OrigenFactura origen, CancellationToken ct = default)
         => EmitirAsync(empresaId, comando, Guid.Empty, origen, ct);
 
+    /// <summary>Factura un presupuesto que se acepta: la mercancía sale con la factura.</summary>
+    internal Task<Resultado<FacturaDto>> DePresupuestoAsync(Guid empresaId, EmitirFacturaComando comando, Presupuesto presupuesto, CancellationToken ct = default)
+        => EmitirAsync(empresaId, comando, Guid.Empty, new OrigenFactura(0m, f =>
+        {
+            f.VieneDePresupuesto(presupuesto.Id);
+            return presupuesto.MarcarAceptado(f.Id);
+        }, EsUnaOferta: true), ct);
+
     /// <summary>Calcula la factura de unos albaranes con las mismas comprobaciones que al emitirla, sin numerarla ni guardar nada.</summary>
     internal async Task<Resultado<FacturaPrevista>> PreverAsync(Guid empresaId, EmitirFacturaComando comando, OrigenFactura origen, CancellationToken ct = default)
     {
@@ -339,13 +352,13 @@ public sealed class EmitirFactura
         }
 
         // Dado de baja: no se le hacen facturas nuevas, pero lo ya servido de un pedido se le puede facturar.
-        if (!cliente.Activo && origen is null)
+        if (!cliente.Activo && origen is not { YaVendido: true })
         {
             return Resultado.Fallo<FacturaPreparada>(TerceroDeBaja.Cliente(cliente.Nombre));
         }
 
         // Igual con los artículos: en una factura nueva solo los que se venden y no están de baja.
-        if (origen is null
+        if (origen is not { YaVendido: true }
             && await AlxorCore.Catalogo.Aplicacion.ArticuloEnDocumento.ComprobarVentaAsync(_productos, comando.Lineas.Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
         {
             return Resultado.Fallo<FacturaPreparada>(articulo);
@@ -598,7 +611,7 @@ public sealed class EmitirFactura
         await ComisionesFactura.FijarAsync(factura.Valor, comercial, _productos, _familias, ct).ConfigureAwait(false);
 
         // Almacén de salida, con su nombre congelado, y dirección de envío.
-        if (comando.AlmacenId is { } almId && origen is null
+        if (comando.AlmacenId is { } almId && origen is not { YaVendido: true }
             && await _almacenes.ParaServirAsync(almId, ct).ConfigureAwait(false) is { EsFallo: true } noSirve)
         {
             return Resultado.Fallo<FacturaDto>(noSirve.Error);

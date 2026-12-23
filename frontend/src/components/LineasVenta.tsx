@@ -21,10 +21,11 @@ import { Campo } from "./Ficha";
 import { LectorCodigos } from "./LectorCodigos";
 import { SelectorIva } from "./SelectorIva";
 
-/** Un albarán dice de qué lote sale y si lo hay en el almacén; un pedido, cuánto ha salido ya y si queda libre. */
+/** Un albarán dice de qué lote sale y si lo hay en el almacén; un pedido, cuánto ha salido ya y si queda libre. En un presupuesto las existencias aún no cuentan. */
 const TEXTOS = {
   albaran: { vacio: "Todavía no hay nada que entregar.", tabla: "Lo que se entrega" },
   pedido: { vacio: "Todavía no se ha pedido nada.", tabla: "Lo que se pide" },
+  presupuesto: { vacio: "Todavía no se ofrece nada.", tabla: "Lo que se ofrece" },
 };
 
 interface Props {
@@ -59,14 +60,14 @@ interface Props {
 /** Las líneas de un documento de venta que se está haciendo o cambiando: qué artículos, cuántos, a qué precio y si los hay en el almacén. */
 export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId, fecha, almacenId, impuestos, ivaRegimen, conRecargo, guardadas, mismoAlmacen = true, pedidas, soloPrecios, cargos, cargosCerrados, onRecuperar, textoRecuperar = "Recuperar de pedidos y presupuestos" }: Props) {
   usePreciosVenta(lineas, onCambio, clienteId, fecha);
-  const esPedido = documento === "pedido";
+  const [esPedido, esAlbaran] = [documento === "pedido", documento === "albaran"];
   const textos = TEXTOS[documento];
   const [busquedas, setBusquedas] = useState(0);
   const [ultima, setUltima] = useState("");
   const ids = lineas.map((l) => l.productoId);
   const articulos = usePorId<Articulo>(ids, (id) => `/productos/${id}`);
   const conStock = (id: string) => articulos.get(id)?.controlarStock === true && !articulos.get(id)?.esCompuesto;
-  const hay = usePorId<DisponibilidadArticulo>(soloPrecios ? [] : ids.filter(conStock), (id) => `/inventario/disponibilidad/${id}`);
+  const hay = usePorId<DisponibilidadArticulo>(soloPrecios || documento === "presupuesto" ? [] : ids.filter(conStock), (id) => `/inventario/disponibilidad/${id}`);
   const salido = useMemo(() => (mismoAlmacen ? yaSalido(guardadas ?? []) : []), [guardadas, mismoAlmacen]);
   const deVenta = useMemo(() => impuestosDeVenta(impuestos), [impuestos]);
   const totales = totalesLineas(lineas.map((l) => ({ ...l, cantidad: seCobran(l), precioUnitario: precioConLosSuyos(l) ?? 0 })), impuestos, ivaRegimen, conRecargo ? ([...articulos.values()].filter(Boolean) as ProductoOpcion[]) : undefined, true);
@@ -78,7 +79,7 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
     setUltima(nueva.clave);
     setBusquedas((n) => n + 1);
   }
-  const conLotes = (l: LineaEnAlbaran) => !esPedido && !l.esKit && !!l.productoId && (!!l.lote || (conStock(l.productoId) && articulos.get(l.productoId)?.seguimiento !== "Ninguno"));
+  const conLotes = (l: LineaEnAlbaran) => esAlbaran && !l.esKit && !!l.productoId && (!!l.lote || (conStock(l.productoId) && articulos.get(l.productoId)?.seguimiento !== "Ninguno"));
   const hayLotes = lineas.some(conLotes);
   const algoServido = !!pedidas?.some((l) => l.cantidadServida > 0);
   const columnas = 7 + Number(hayLotes) + Number(algoServido);
@@ -124,7 +125,7 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
               const lotes = llevaLotes ? lotesParaServir(l.productoId, hay.get(l.productoId), almacenId, salido) : [];
               const elegido = lotes.find((x) => x.lote === l.lote);
               const seMira = !soloPrecios && !cerrada && conStock(l.productoId) && !!hay.get(l.productoId);
-              const stock = seMira && !esPedido ? existenciasPara(l, lineas, hay.get(l.productoId), almacenId, salido) : null;
+              const stock = seMira && esAlbaran ? existenciasPara(l, lineas, hay.get(l.productoId), almacenId, salido) : null;
               const falta = stock !== null && stock.piden > stock.hay;
               const libres = seMira && esPedido ? libresPara(l.productoId, lineas, hay.get(l.productoId), almacenId, pedidas) : null;
               const menosDeLoServido = Number(l.cantidad) < (l.minima ?? 0);
@@ -155,7 +156,7 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
                       <div className="articulo-linea">
                         {cerrada ? <span>{l.descripcion}</span>
                           : <input aria-label={`Descripción de la línea ${n}`} maxLength={300} autoFocus={!l.productoId && l.clave === ultima} value={l.descripcion} onChange={(e) => cambiar(l.clave, { descripcion: e.target.value })} />}
-                        {articulo && <span className="dato-menor"><Enlace a={`/productos/${l.productoId}`} className="mono">{articulo.referencia}</Enlace>{l.referenciaCliente && ` · Su ref. ${l.referenciaCliente}`}</span>}
+                        {articulo && <span className="dato-menor"><Enlace a={`/productos/${l.productoId}`} className="mono">{articulo.referencia}</Enlace>{l.referenciaCliente && !l.tarifa?.delCliente && ` · Su ref. ${l.referenciaCliente}`}</span>}
                         {l.kit?.componentes.map((c) => <span key={c.productoId} className="dato-menor">{cantidadCon(Math.round(c.cantidad * (Number(l.cantidad) || 0) * 1000) / 1000, c.unidad)} · {c.descripcion}</span>)}
                         {!l.lote && !!guardada?.lotes.length && <span className="dato-menor">Salió del lote <span className="mono">{guardada.lotes.map((x) => (guardada.lotes.length > 1 ? `${x.lote} (${cantidad(x.cantidad)})` : x.lote)).join(", ")}</span></span>}
                       </div>

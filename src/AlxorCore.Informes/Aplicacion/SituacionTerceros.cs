@@ -124,7 +124,7 @@ public sealed class ConsultarSituacionTerceros
 
         var albaranes = await _pendienteVentas.AlbaranesAsync(empresaId, clienteId, ct).ConfigureAwait(false);
         var presupuestos = (await _presupuestos.ListarAsync(empresaId, ct).ConfigureAwait(false))
-            .Where(p => p.ClienteId == clienteId && p.Estado == nameof(Facturacion.Dominio.EstadoPresupuesto.Borrador))
+            .Where(p => p.ClienteId == clienteId && p.Abierto)
             .OrderBy(p => p.Fecha).ThenBy(p => p.NumeroCompleto, StringComparer.Ordinal)
             .Select(p => new PresupuestoAbiertoDto(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.Total, p.Validez < hoy))
             .ToList();

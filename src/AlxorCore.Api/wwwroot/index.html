@@ -1897,26 +1897,30 @@
     async function procesarRecurrentes(){ try{ const r=await api("/facturas-recurrentes/procesar",{method:"POST"});
       alert(r.emitidas?`Se ${r.emitidas===1?"ha emitido 1 factura":"han emitido "+r.emitidas+" facturas"} automáticamente.`:"No había facturas periódicas vencidas."); vRecurrentes(); }catch(e){ alert(e.message);} }
     /* ---------- Presupuestos ---------- */
+    const SITUACION_PRESUPUESTO={Borrador:["Borrador","part"],Enviado:["Enviado","part"],Caducado:["Caducado","wait"],Rechazado:["Rechazado","neg"],Sustituido:["Sustituido","wait"],
+      EnPedido:["En pedido","ok"],Facturado:["Facturado","ok"],EntregadoParcial:["Entregado en parte","wait"],Entregado:["Entregado","ok"]};
     async function vPresupuestos() {
       view('<div class="muted">Cargando…</div>');
       const ps=await api("/presupuestos");
-      const badge=p=>p.estado==="Aceptado"?(p.pedidoVentaId?'<span class="pill ok">En pedido</span>':'<span class="pill ok">Facturado</span>'):(p.estado==="Rechazado"?'<span class="pill wait">Rechazado</span>':'<span class="pill part">Borrador</span>');
+      const badge=p=>{ const [n,c]=SITUACION_PRESUPUESTO[p.situacion]||[p.situacion||p.estado,"part"]; return `<span class="pill ${c}">${cpEscapar(n)}</span>`; };
+      const abierto=p=>p.estado==="Borrador"||p.estado==="Enviado";
       const acts=p=>`<div class="acts">`
-        +(p.estado==="Borrador"?`<button class="actbtn" title="Convertir en factura" onclick="aceptarPresupuesto('${p.id}')">${_actIcon.check}</button>`:``)
-        +(p.estado==="Borrador"?`<button class="actbtn" title="Convertir en pedido de venta" onclick="pedidoDesdePresupuesto('${p.id}')">${_actIcon.link}</button>`:``)
+        +(abierto(p)?`<button class="actbtn" title="Convertir en factura" onclick="aceptarPresupuesto('${p.id}')">${_actIcon.check}</button>`:``)
+        +(abierto(p)?`<button class="actbtn" title="Convertir en pedido de venta" onclick="pedidoDesdePresupuesto('${p.id}')">${_actIcon.link}</button>`:``)
         +(p.estado==="Borrador"?`<button class="actbtn" title="Editar" onclick="editarPresupuesto('${p.id}')">${_actIcon.edit}</button>`:``)
+        +(p.estado==="Enviado"?`<button class="actbtn" title="Hacer otra versión" onclick="versionPresupuesto('${p.id}')">${_actIcon.edit}</button>`:``)
         +`<button class="actbtn" title="Descargar PDF" onclick="pdfPresupuesto('${p.id}')">${_actIcon.pdf}</button>`
-        +`<button class="actbtn" title="Enviar por email" onclick="enviarPresupuesto('${p.id}')">${_actIcon.mail}</button>`
-        +(p.estado==="Borrador"?`<button class="actbtn danger" title="Rechazar" onclick="rechazarPresupuesto('${p.id}')">${_actIcon.x}</button>`:``)
+        +(p.estado!=="Sustituido"?`<button class="actbtn" title="Enviar por email" onclick="enviarPresupuesto('${p.id}')">${_actIcon.mail}</button>`:``)
+        +(abierto(p)?`<button class="actbtn danger" title="Rechazar" onclick="rechazarPresupuesto('${p.id}')">${_actIcon.x}</button>`:``)
         +`</div>`;
       // KPIs
-      const borr=ps.filter(p=>p.estado==="Borrador"), acep=ps.filter(p=>p.estado==="Aceptado");
-      const importeBorr=borr.reduce((a,p)=>a+(Number(p.total)||0),0);
+      const vigentes=ps.filter(p=>p.estado!=="Sustituido"), enOferta=ps.filter(abierto), acep=ps.filter(p=>p.estado==="Aceptado");
+      const importeOferta=enOferta.reduce((a,p)=>a+(Number(p.total)||0),0);
       const kpis=ps.length?`<div class="kpis">
-        <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Presupuestos</div><div class="val">${ent(ps.length)}</div></div>
-        <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div><span class="pill part">${borr.length}</span></div><div class="lbl">En oferta (borrador)</div><div class="val">${eur(importeBorr)}</div></div>
-        <div class="kpi pos"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Aceptados (factura o pedido)</div><div class="val">${ent(acep.length)}</div></div>
-        <div class="kpi"><div class="top"><div class="chipico">${kIcon.cobro}</div></div><div class="lbl">Tasa de conversión</div><div class="val">${ps.length?Math.round(acep.length/ps.length*100):0}%</div></div>
+        <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Presupuestos</div><div class="val">${ent(vigentes.length)}</div></div>
+        <div class="kpi"><div class="top"><div class="chipico">${kIcon.fact}</div><span class="pill part">${enOferta.length}</span></div><div class="lbl">Sin contestar</div><div class="val">${eur(importeOferta)}</div></div>
+        <div class="kpi pos"><div class="top"><div class="chipico">${kIcon.fact}</div></div><div class="lbl">Aceptados</div><div class="val">${ent(acep.length)}</div></div>
+        <div class="kpi"><div class="top"><div class="chipico">${kIcon.cobro}</div></div><div class="lbl">Tasa de conversión</div><div class="val">${vigentes.length?Math.round(acep.length/vigentes.length*100):0}%</div></div>
       </div>`:"";
       const filas=ps.map(p=>`<tr>`
         +`<td><a onclick="pdfPresupuesto('${p.id}')" style="cursor:pointer;font-weight:700;color:var(--accent-ink)" title="Ver PDF">${p.numeroCompleto}</a></td>`
@@ -1947,8 +1951,9 @@
         ? src.lineas.map(l=>({...facLineaDe(l),acordado:{precio:l.precioUnitario,dto:l.porcentajeDescuento||0}}))
         : [{descripcion:"",cantidad:1,precio:0,iva:ivaGeneral(),dto:0}];
       _facFecha=editando?src.fecha:null;
-      const dias=editando?Math.max(0,Math.round((Date.parse(src.validez)-Date.parse(src.fecha))/86400000)):30;
-      const validez=[...new Set([15,30,60,90,dias])].sort((a,b)=>a-b).map(d=>`<option value="${d}"${d===dias?" selected":""}>${d===1?"1 día":d+" días"}</option>`).join("");
+      const dias=editando?Math.max(0,Math.round((Date.parse(src.validez)-Date.parse(src.fecha))/86400000)):null;
+      // Uno nuevo vale los días que tenga puestos la empresa, si no se dice otra cosa.
+      const validez=(editando?"":`<option value="">Los días de siempre</option>`)+[...new Set([15,30,60,90,...(editando?[dias]:[])])].sort((a,b)=>a-b).map(d=>`<option value="${d}"${d===dias?" selected":""}>${d===1?"1 día":d+" días"}</option>`).join("");
       abrir(editando?"Editar presupuesto":"Nuevo presupuesto",`<div style="display:flex;justify-content:flex-end;align-items:center;padding:0 2px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)"><div id="f_total" style="font-weight:650;text-align:right"></div></div>`+tabs([
         {id:'gen',label:'General',html:`<div class="grid2"><div><label>Cliente</label>${comboHtml('f_cli','cli','','Buscar','facPrecios')}</div><div><label>Validez</label><select id="f_validez">${validez}</select></div></div>`},
         {id:'lin',label:'Líneas',html:`<div id="f_lineas">${facLineasHtml()}</div>
@@ -1957,7 +1962,7 @@
       ]),
         async()=>{ const lineas=_facLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(facLineaCuerpo);
           if(!lineas.length) throw new Error("Añade al menos una línea con descripción y cantidad.");
-          const b=JSON.stringify({clienteId:val("f_cli"),diasValidez:Number(val("f_validez")),lineas});
+          const b=JSON.stringify({clienteId:val("f_cli"),diasValidez:val("f_validez")===""?null:Number(val("f_validez")),lineas});
           await api("/presupuestos"+(editando?"/"+src.id:""),{method:editando?"PUT":"POST",body:b}); vPresupuestos(); },true);
       if(src&&src.clienteId){ comboSet("f_cli", src.clienteId); }
       facTotal(); facPrecios(); }
@@ -1966,8 +1971,11 @@
       try{ const f=await api("/presupuestos/"+id+"/aceptar",{method:"POST",body:JSON.stringify({})}); toast("Factura "+f.numeroCompleto+" emitida","ok"); vPresupuestos(); }catch(e){ toast(e.message,"err"); } }
     async function pedidoDesdePresupuesto(id){ if(!confirm("Se creará un pedido de venta con las líneas del presupuesto. Un presupuesto solo se convierte una vez. ¿Continuar?"))return;
       try{ const pv=await api("/pedidos-venta/desde-presupuesto",{method:"POST",body:JSON.stringify({presupuestoId:id})}); toast("Pedido "+pv.numeroCompleto+" creado.","ok"); vPresupuestos(); }catch(e){ toast(e.message,"err"); } }
-    async function rechazarPresupuesto(id){ if(!confirm("¿Marcar este presupuesto como rechazado?"))return;
-      try{ await api("/presupuestos/"+id+"/rechazar",{method:"POST"}); vPresupuestos(); }catch(e){ toast(e.message,"err"); } }
+    async function rechazarPresupuesto(id){ const motivo=prompt("¿Por qué no lo quiere el cliente? (se puede dejar en blanco)",""); if(motivo===null)return;
+      try{ await api("/presupuestos/"+id+"/rechazar",{method:"POST",body:JSON.stringify({motivo:motivo.trim()||null})}); vPresupuestos(); }catch(e){ toast(e.message,"err"); } }
+    // Lo que ya tiene el cliente no se cambia: se hace otra versión, en borrador, y la anterior queda sustituida.
+    async function versionPresupuesto(id){ if(!confirm("El cliente ya tiene este presupuesto. Se hará otra versión en borrador, que lo sustituye. ¿Continuar?"))return;
+      try{ const v=await api("/presupuestos/"+id+"/version",{method:"POST"}); await vPresupuestos(); await editarPresupuesto(v.id); }catch(e){ toast(e.message,"err"); } }
     async function pdfPresupuesto(id){ try{
         const r=await fetch(`/presupuestos/${id}/pdf`,{headers:{Authorization:"Bearer "+token}});
         if(!r.ok) throw new Error("No se pudo generar el PDF");
@@ -1980,8 +1988,8 @@
     async function enviarDocumentoVenta(ruta, id, nombre){
       let propuesto=""; try{ propuesto=((await api(`/${ruta}/${id}/destinatarios`))||[]).filter(d=>d.recomendado).map(d=>d.email).join(", "); }catch{}
       const email=prompt(`Email del cliente para enviarle el ${nombre} (varios, separados por comas):`, propuesto); if(email===null||!email.trim())return;
-      try{ await api(`/${ruta}/${id}/enviar`,{method:"POST",body:JSON.stringify({email:email.trim()})}); toast(`${nombre.charAt(0).toUpperCase()+nombre.slice(1)} enviado a ${email.trim()}`,"ok"); }catch(e){ toast(e.message,"err"); } }
-    async function enviarPresupuesto(id){ await enviarDocumentoVenta("presupuestos", id, "presupuesto"); }
+      try{ await api(`/${ruta}/${id}/enviar`,{method:"POST",body:JSON.stringify({email:email.trim()})}); toast(`${nombre.charAt(0).toUpperCase()+nombre.slice(1)} enviado a ${email.trim()}`,"ok"); return true; }catch(e){ toast(e.message,"err"); } }
+    async function enviarPresupuesto(id){ if(await enviarDocumentoVenta("presupuestos", id, "presupuesto")) vPresupuestos(); }
     // Abre en una pestaña nueva el PDF de cualquier documento (ruta de la API). Con «imprimir» lanza
     // además el diálogo de impresión. Lanza el error del servidor para que lo muestre quien llama.
     async function abrirPdfRuta(ruta, imprimir){ const r=await fetch(ruta,{headers:{Authorization:"Bearer "+token}});

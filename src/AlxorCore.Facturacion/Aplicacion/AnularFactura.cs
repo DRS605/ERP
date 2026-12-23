@@ -130,7 +130,7 @@ public sealed class AnularFactura
         }
 
         // Origen: el pedido vuelve a tener pendiente lo que esta factura facturó, y el presupuesto aceptado
-        // con ella vuelve a borrador. Se guarda junto con la anulación (misma unidad de trabajo).
+        // con ella vuelve a estar pendiente. Se guarda junto con la anulación (misma unidad de trabajo).
         var pedidos = await _pedidos.ListarPorFacturaAsync(factura.Id, ct).ConfigureAwait(false);
         var recontabilizados = new List<Guid>();
         foreach (var albaran in await _albaranes.ListarPorFacturaAsync(empresaId, factura.Id, ct).ConfigureAwait(false))

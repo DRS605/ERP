@@ -18,7 +18,7 @@ internal sealed class ConsultaEmbudoVentas : IConsultaEmbudoVentas
     public async Task<EmbudoPreviasDto> ObtenerAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {
         var presupuestos = await _contexto.Presupuestos.AsNoTracking()
-            .Where(p => p.EmpresaId == empresaId && p.Fecha >= desde && p.Fecha <= hasta)
+            .Where(p => p.EmpresaId == empresaId && p.Fecha >= desde && p.Fecha <= hasta && p.Estado != EstadoPresupuesto.Sustituido)
             .Select(p => p.BaseImponible)
             .ToListAsync(ct).ConfigureAwait(false);
 

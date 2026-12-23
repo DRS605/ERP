@@ -220,8 +220,9 @@ export const propuestaDePedido = ({ propuesta: p }: ParaPedido, direccionHabitua
 });
 export const conPropuestaDePedido = (f: FormularioPedido, antes: Propuesta, ahora: Propuesta) => conPropuesta<FormularioPedido, Propuesta>(f, antes, ahora);
 
-/** El mismo pedido otra vez: lo mismo, en las mismas cantidades, con los precios que tenga hoy el cliente. Lo que se describe a mano conserva el suyo. */
-export const copiaDeLineas = (p: Pick<PedidoVenta, "lineas" | "numeroCompleto">): LineaEnAlbaran[] => p.lineas.map((l, i) => ({
+type LineaCopiable = Pick<LineaPedido, "id" | "productoId" | "descripcion" | "cantidad" | "precioUnitario" | "precioSinCargos" | "porcentajeDescuento" | "codigoIva" | "kit" | "referenciaCliente">;
+/** El mismo pedido o presupuesto otra vez: lo mismo, en las mismas cantidades, con los precios que tenga hoy el cliente. Lo que se describe a mano conserva el suyo. */
+export const copiaDeLineas = (p: { lineas: LineaCopiable[] }): LineaEnAlbaran[] => p.lineas.map((l, i) => ({
   clave: `copia-${l.id}-${i}`, productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad: l.cantidad, precioUnitario: l.precioSinCargos ?? l.precioUnitario, descuento: l.productoId ? 0 : l.porcentajeDescuento ?? 0,
   codigoIva: l.codigoIva, lote: "", esKit: !!l.kit, referenciaCliente: l.referenciaCliente, facturada: 0, aMano: !l.productoId,
 }));

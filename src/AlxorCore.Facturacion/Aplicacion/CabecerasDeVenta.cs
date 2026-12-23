@@ -31,9 +31,11 @@ internal sealed record DocumentoConCabecera(string Codigo, string Nombre)
     public static readonly DocumentoConCabecera Albaran = new("albaranventa", "albarán");
 
     public static readonly DocumentoConCabecera Pedido = new("pedido_venta", "pedido");
+
+    public static readonly DocumentoConCabecera Presupuesto = new("presupuesto", "presupuesto");
 }
 
-/// <summary>La cabecera de un pedido o de un albarán: lo habitual en el cliente y si vale lo que se elige.</summary>
+/// <summary>La cabecera de un presupuesto, de un pedido o de un albarán: lo habitual en el cliente y si vale lo que se elige.</summary>
 public sealed class CabecerasDeVenta
 {
     private readonly IRepositorioComerciales _comerciales;
@@ -70,6 +72,18 @@ public sealed class CabecerasDeVenta
             FormaPago = await HabitualAsync(empresaId, cliente, ct).ConfigureAwait(false),
             ProximoReparto = zona is { Activa: true } ? zona.ProximoReparto(_reloj.Hoy) : null,
         };
+    }
+
+    /// <summary>Un presupuesto anterior a que llevaran cabecera se queda con la habitual del cliente, que es la que ha enseñado hasta ahora.</summary>
+    internal async Task<CabeceraPresupuesto> CompletarAsync(Presupuesto presupuesto, CancellationToken ct)
+    {
+        if (presupuesto.Cabecera is null)
+        {
+            presupuesto.EstablecerCabecera(await _clientes.ObtenerAsync(presupuesto.ClienteId, ct).ConfigureAwait(false) is { } cliente
+                ? EdicionPresupuestos.DeSuFicha(await DelClienteAsync(presupuesto.EmpresaId, cliente, ct).ConfigureAwait(false)) : new CabeceraPresupuesto());
+        }
+
+        return presupuesto.Cabecera!;
     }
 
     /// <summary>Cómo paga un cliente si no se dice otra cosa: lo que tenga puesto en esta empresa o, si no, su ficha. Igual que al facturarle.</summary>

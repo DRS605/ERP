@@ -94,6 +94,11 @@ export function CampoIncoterm({ form, poner, ancho }: Omit<PropsCabecera, "maest
   );
 }
 
+/** Adónde va, quién lo lleva y en qué condiciones. */
+export const CamposEnvio = ({ direcciones, ...suyos }: PropsCabecera & { direcciones: string[] }) => (
+  <div className="rejilla"><CamposDestino {...suyos} direcciones={direcciones} /><CampoIncoterm {...suyos} ancho={3} /></div>
+);
+
 /** @param salen Dónde se leen las observaciones: «en el albarán y en su factura». */
 export function CamposNotas({ form, poner, salen }: Omit<PropsCabecera, "maestros"> & { salen: string }) {
   return (

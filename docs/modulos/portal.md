@@ -41,7 +41,7 @@ Devuelve `{ token, expiraEn, enlace }`. El enlace (`/portal.html#token=…`) se 
 | `GET` | `/portal/facturas/{id}/pdf` | PDF de una factura del cliente. |
 | `GET` | `/portal/pedidos/{id}/pdf` | PDF de un pedido del cliente. |
 | `GET` | `/portal/albaranes/{id}/pdf` | PDF de un albarán del cliente. |
-| `GET` | `/portal/presupuestos/{id}/pdf` | PDF de un presupuesto del cliente. |
+| `GET` | `/portal/presupuestos/{id}/pdf` | PDF de un presupuesto que ya se le ha enviado. |
 
 ## Self-service: catálogo y pedidos
 

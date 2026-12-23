@@ -1,5 +1,6 @@
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Tiempo;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlxorCore.Facturacion.Infraestructura;
@@ -11,8 +12,13 @@ namespace AlxorCore.Facturacion.Infraestructura;
 internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
 {
     private readonly FacturacionDbContext _contexto;
+    private readonly IReloj _reloj;
 
-    public ConsultaTrazaVentas(FacturacionDbContext contexto) => _contexto = contexto;
+    public ConsultaTrazaVentas(FacturacionDbContext contexto, IReloj reloj)
+    {
+        _contexto = contexto;
+        _reloj = reloj;
+    }
 
     public async Task<IReadOnlyList<DocumentoDeTraza>> DeAsync(Guid empresaId, DocumentoVenta tipo, Guid id, CancellationToken ct = default)
     {
@@ -74,7 +80,8 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         return new Historia(
             [.. presupuesto is null ? [] : new[] { presupuesto }, .. origenes.Count == 0 ? [] : await Presupuestos(empresaId).Where(p => origenes.Contains(p.Id)).ToListAsync(ct).ConfigureAwait(false)],
             pedidos, albaranes,
-            await Facturas(empresaId).Where(f => facturas.Contains(f.Id) || f.Lineas.Any(l => l.PedidoId != null && ids.Contains(l.PedidoId.Value))).ToListAsync(ct).ConfigureAwait(false), Suya);
+            await Facturas(empresaId).Where(f => facturas.Contains(f.Id) || (delPresupuesto != null && f.PresupuestoId == delPresupuesto) || f.Lineas.Any(l => l.PedidoId != null && ids.Contains(l.PedidoId.Value)))
+                .ToListAsync(ct).ConfigureAwait(false), Suya);
     }
 
     /// <param name="directas">Las facturas que han entregado mercancía sin albarán.</param>
@@ -90,7 +97,7 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         var facturas = await Facturas(empresaId).Where(f => suyas.Contains(f.Id) || f.Lineas.Any(l => l.AlbaranId != null && ids.Contains(l.AlbaranId.Value))).ToListAsync(ct).ConfigureAwait(false);
         var (presupuestos, pedidos) = await OrigenesAsync(empresaId,
             albaranes.SelectMany(a => a.PedidoIds).Concat(facturas.Where(f => directas.Contains(f.Id)).SelectMany(f => f.Lineas).Select(l => l.PedidoId).OfType<Guid>()).Distinct().ToList(),
-            albaranes.SelectMany(a => a.PresupuestoIds).Distinct().ToList(), directas, ct).ConfigureAwait(false);
+            albaranes.SelectMany(a => a.PresupuestoIds).Concat(facturas.Where(f => directas.Contains(f.Id)).Select(f => f.PresupuestoId).OfType<Guid>()).Distinct().ToList(), directas, ct).ConfigureAwait(false);
         return new Historia(presupuestos, pedidos, albaranes, facturas, (_, _) => true);
     }
 
@@ -135,7 +142,7 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         var suyas = albaranes.SelectMany(a => a.Lineas.Where(l => Suya(a, l))).ToList();
         var (presupuestos, pedidos) = await OrigenesAsync(empresaId,
             suyas.Select(l => l.PedidoId).Concat(facturas.SelectMany(f => f.Lineas).Select(l => l.PedidoId)).OfType<Guid>().Distinct().ToList(),
-            suyas.Select(l => l.PresupuestoId).OfType<Guid>().Distinct().ToList(), ids, ct).ConfigureAwait(false);
+            suyas.Select(l => l.PresupuestoId).Concat(facturas.Select(f => f.PresupuestoId)).OfType<Guid>().Distinct().ToList(), ids, ct).ConfigureAwait(false);
         return new Historia(presupuestos, pedidos, albaranes, facturas, Suya);
     }
 
@@ -155,11 +162,6 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         var lineas = a.Lineas.Where(l => suya(a, l)).Select(l => l.Id).ToHashSet();
         return a.Facturaciones.Where(f => lineas.Contains(f.LineaAlbaranId)).Select(f => f.FacturaId);
     }
-
-    /// <summary>En qué está: aceptado no dice si acabó en un pedido, en una factura o entregado directamente, y cuánto.</summary>
-    private static string EstadoDe(Presupuesto p) =>
-        p.ConEntregas ? p.Lineas.All(l => l.CantidadServida >= l.Cantidad) ? "Entregado" : "EntregadoParcial"
-        : p.Estado is not EstadoPresupuesto.Aceptado ? p.Estado.ToString() : p.PedidoVentaId is null ? "Facturado" : "EnPedido";
 
     /// <summary>Con las rectificativas y las cartas de porte, y de dónde sale cada documento.</summary>
     private async Task<IReadOnlyList<DocumentoDeTraza>> ContarAsync(Guid empresaId, Historia h, CancellationToken ct)
@@ -211,6 +213,7 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         foreach (var f in facturas.Values)
         {
             Enlazar(f.RectificaFacturaId, f.Id);
+            Enlazar(f.PresupuestoId, f.Id);
         }
 
         foreach (var (c, e) in cartas.SelectMany(c => c.Envios.Select(e => (c, e))))
@@ -218,7 +221,8 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
             Enlazar(e.AlbaranId ?? e.FacturaId, c.Id);
         }
 
-        var documentos = h.Presupuestos.Select(p => new DocumentoDeTraza(DocumentoVenta.Presupuesto, p.Id, p.NumeroCompleto, p.Fecha, EstadoDe(p), p.BaseImponible, null, []))
+        var hoy = _reloj.Hoy;
+        var documentos = h.Presupuestos.Select(p => new DocumentoDeTraza(DocumentoVenta.Presupuesto, p.Id, p.NumeroCompleto, p.Fecha, p.Situacion(hoy), p.BaseImponible, p.Cabecera?.Referencia, []))
             .Concat(h.Pedidos.Select(p => new DocumentoDeTraza(DocumentoVenta.Pedido, p.Id, p.NumeroCompleto, p.Fecha, p.Situacion, p.Total, p.Referencia, [])))
             .Concat(h.Albaranes.Select(a => new DocumentoDeTraza(DocumentoVenta.Albaran, a.Id, a.NumeroCompleto, a.Fecha, a.Estado.ToString(), a.Base, a.Referencia, [])))
             .Concat(cartas.Select(c => new DocumentoDeTraza(DocumentoVenta.CartaPorte, c.Id, c.NumeroCompleto, c.FechaExpedicion, c.Estado.ToString(), null, null, [])))

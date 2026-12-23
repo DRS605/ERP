@@ -191,7 +191,7 @@ de anulación VeriFactu encadenado. Además **deshace lo que hizo su emisión**:
   primero se anula la remesa o se devuelven sus adeudos.
 - **Pedido de venta**: lo que facturó vuelve a estar pendiente de facturar (ver `ventas.md`). Si era una
   venta directa, la mercancía que volvió al almacén se vuelve a reservar para el pedido.
-- **Presupuesto**: si la factura salió de un presupuesto, este vuelve a `Borrador`.
+- **Presupuesto**: si la factura salió de un presupuesto, este vuelve a estar pendiente, como antes de aceptarlo.
 - **Proyecto**: si la factura salió de un proyecto, se desenlaza (`FacturaId` e `ImporteFacturado` a
   cero) y se puede volver a facturar (`IProyectosFacturacion.LiberarFacturaAsync`).
 
@@ -253,39 +253,13 @@ invariantes F1–F5) reutilizando el caso de uso de emisión.
 
 ## Presupuestos (oferta → factura)
 
-Un **presupuesto** (`presupuesto`) es una **oferta al cliente**: cliente, líneas, fecha y **fecha de
-validez**. **No es un documento fiscal**: es editable mientras está en borrador, **no** lleva
-numeración correlativa legal ni VeriFactu. Su numeración es meramente informativa (`P{año}/NNNNNN`).
+El presupuesto, sus estados, sus versiones y su API están en `ventas.md`. Aquí, lo que toca a la factura:
 
-Estados: `Borrador → Aceptado | Rechazado`. Solo un presupuesto en **borrador** se puede editar,
-aceptar, convertir en pedido o rechazar. `Aceptado` significa **convertido**, en factura o en pedido, y
-**solo una vez**.
-
-- **Aceptar = convertir en factura**: `AceptarPresupuesto` construye un `EmitirFacturaComando` con
-  las líneas del presupuesto y **reutiliza el caso de uso de emisión** (`EmitirFactura`), de modo que
-  la factura resultante aplica todos los invariantes fiscales (numeración correlativa, congelado de
-  datos, VeriFactu, F1–F5). El presupuesto queda `Aceptado` con `factura_id` apuntando a la factura
-  emitida. Puede indicarse la **serie** y el **vencimiento** de la factura al aceptar.
-- **Convertir en pedido** (`POST /pedidos-venta/desde-presupuesto`): crea un pedido de venta con sus
-  líneas y deja el presupuesto `Aceptado` con `pedido_venta_id`. La UI lo muestra como «En pedido».
-- **Reabrir**: vuelve a `Borrador` si se anula la factura que salió de él, o si se cancela su pedido sin
-  haber facturado nada.
-- **Rechazar**: marca el presupuesto como `Rechazado` (no se puede aceptar después).
-
-| Método | Ruta | Auth | Descripción |
-|---|---|---|---|
-| `GET` | `/presupuestos` | permiso `factura.leer` | Lista los presupuestos de la empresa. |
-| `GET` | `/presupuestos/{id}` | permiso `factura.leer` | Presupuesto con sus líneas. |
-| `POST` | `/presupuestos` | permiso `factura.emitir` | Crea un presupuesto. **201** |
-| `PUT` | `/presupuestos/{id}` | permiso `factura.emitir` | Edita un presupuesto en borrador. |
-| `POST` | `/presupuestos/{id}/aceptar` | permiso `factura.emitir` | Lo convierte en factura. **201** |
-| `POST` | `/presupuestos/{id}/rechazar` | permiso `factura.emitir` | Lo marca como rechazado. |
-| `GET` | `/presupuestos/{id}/pdf` | permiso `factura.leer` | Descarga el PDF del presupuesto. |
-| `POST` | `/presupuestos/{id}/enviar` | permiso `factura.leer` | Envía el presupuesto por email con el PDF. |
-
-El **PDF** del presupuesto (módulo Documentos, QuestPDF) deja claro que **no es una factura**: sin
-numeración fiscal ni VeriFactu, muestra la **fecha de validez** de la oferta. El envío por email
-reutiliza el mismo puerto de correo que las facturas.
+- **Aceptar facturando** (`POST /presupuestos/{id}/aceptar`): `AceptarPresupuesto` construye un `EmitirFacturaComando` con sus líneas, sus cargos y su cabecera y **reutiliza el caso de
+  uso de emisión** (`EmitirFactura`), de modo que la factura aplica todos los invariantes fiscales (numeración correlativa, congelado de datos, VeriFactu, F1–F5). El presupuesto
+  queda `Aceptado` con su `factura_id`. Se pueden indicar la **serie**, el **vencimiento** y la fecha.
+- **Reabrir**: vuelve a estar pendiente, como antes de aceptarlo, si se anula esa factura.
+- Su **PDF** deja claro que no es una factura: sin numeración fiscal ni VeriFactu, y con el día hasta el que vale.
 
 ## Referencia externa y observaciones
 
@@ -415,7 +389,7 @@ numeración 100 % sin huecos ante fallos (misma transacción factura + serie) es
 ## Vencimiento desde las condiciones del cliente
 
 Al emitir una factura, el vencimiento se resuelve en este orden: la forma de pago indicada en el
-comando → las **condiciones del cliente en la empresa** (overlay de Terceros: forma de cobro, días y
+comando (la que lleve el presupuesto, el pedido o el albarán, si sale de uno) → las **condiciones del cliente en la empresa** (overlay de Terceros: forma de cobro, días y
 **día fijo de mes**) → la forma de pago habitual del cliente. Si las condiciones fijan un **día fijo**
 (p. ej. «a 30 días, vencimiento el día 5»), la fecha se traslada a ese día del mes (el de ese mes si
 aún no ha pasado, o el del siguiente), ajustando los meses cortos. Así el vencimiento que alimenta la

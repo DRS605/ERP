@@ -1,5 +1,6 @@
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Terceros.Aplicacion;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,9 +12,14 @@ internal sealed class ConsultaDocumentosCliente : IConsultaDocumentosCliente
     private readonly FacturacionDbContext _contexto;
     private readonly IConsultaClientes _clientes;
     private readonly TotalesDeVenta _totales;
+    private readonly IReloj _reloj;
 
-    public ConsultaDocumentosCliente(FacturacionDbContext contexto, IConsultaClientes clientes, TotalesDeVenta totales)
+    /// <summary>El cliente no ve los borradores ni las versiones que se cambiaron por otra.</summary>
+    private static readonly EstadoPresupuesto[] LosQueVe = [EstadoPresupuesto.Enviado, EstadoPresupuesto.Aceptado, EstadoPresupuesto.Rechazado];
+
+    public ConsultaDocumentosCliente(FacturacionDbContext contexto, IConsultaClientes clientes, TotalesDeVenta totales, IReloj reloj)
     {
+        _reloj = reloj;
         _contexto = contexto;
         _clientes = clientes;
         _totales = totales;
@@ -40,10 +46,12 @@ internal sealed class ConsultaDocumentosCliente : IConsultaDocumentosCliente
     public async Task<IReadOnlyList<DocumentoClienteDto>> PresupuestosAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
     {
         var presupuestos = await _contexto.Presupuestos.AsNoTracking()
-            .Where(p => p.EmpresaId == empresaId && p.ClienteId == clienteId)
+            .Where(p => p.EmpresaId == empresaId && p.ClienteId == clienteId && LosQueVe.Contains(p.Estado))
             .OrderByDescending(p => p.Fecha).ThenByDescending(p => p.NumeroCompleto)
-            .ToListAsync(ct).ConfigureAwait(false);
-        return presupuestos.Select(p => new DocumentoClienteDto(p.Id, "Presupuesto", p.NumeroCompleto, p.Fecha, p.Total, p.Estado.ToString())).ToList();
+            .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+        var hoy = _reloj.Hoy;
+        return presupuestos.Select(p => new DocumentoClienteDto(p.Id, "Presupuesto", p.NumeroCompleto, p.Fecha, p.Total,
+            p.Estado == EstadoPresupuesto.Enviado ? p.Caducado(hoy) ? "Caducado" : "Pendiente" : p.Estado.ToString())).ToList();
     }
 
     public async Task<IReadOnlyList<DocumentoClienteDto>> AlbaranesAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
@@ -72,7 +80,7 @@ internal sealed class ConsultaDocumentosCliente : IConsultaDocumentosCliente
         _contexto.PedidosVenta.AsNoTracking().AnyAsync(p => p.EmpresaId == empresaId && p.Id == pedidoId && p.ClienteId == clienteId, ct);
 
     public Task<bool> PresupuestoEsDelClienteAsync(Guid empresaId, Guid presupuestoId, Guid clienteId, CancellationToken ct = default) =>
-        _contexto.Presupuestos.AsNoTracking().AnyAsync(p => p.EmpresaId == empresaId && p.Id == presupuestoId && p.ClienteId == clienteId, ct);
+        _contexto.Presupuestos.AsNoTracking().AnyAsync(p => p.EmpresaId == empresaId && p.Id == presupuestoId && p.ClienteId == clienteId && LosQueVe.Contains(p.Estado), ct);
 
     public Task<bool> AlbaranEsDelClienteAsync(Guid empresaId, Guid albaranId, Guid clienteId, CancellationToken ct = default) =>
         _contexto.AlbaranesVenta.AsNoTracking().AnyAsync(a => a.EmpresaId == empresaId && a.Id == albaranId && a.ClienteId == clienteId, ct);

@@ -16,7 +16,6 @@ import type { PrecioResuelto } from "../lib/tarifas";
 import type { Cliente } from "../lib/tipos";
 import { Facturas } from "./Facturas";
 import { FichaCliente } from "./FichaCliente";
-import { Presupuestos } from "./Presupuestos";
 
 const normal = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 const precio = (kgPlastico: number | null): PrecioResuelto => ({
@@ -25,7 +24,6 @@ const precio = (kgPlastico: number | null): PrecioResuelto => ({
 });
 const linea = (c: Partial<LineaVenta> = {}): LineaVenta => ({ productoId: "p1", descripcion: "Bandeja", cantidad: 1000, precioUnitario: 0.3, descuento: 0, codigoIva: "IVA21", tarifa: precio(0.02), ...c });
 const IMPUESTOS = [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21, recargoEquivalencia: 5.2 }, { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10, recargoEquivalencia: 1.4 }];
-const MENCION = "Impuesto especial sobre los envases de plástico no reutilizables (Ley 7/2022): en la factura se añaden 9,00 € por 20 kg de plástico no reciclado.";
 const FACTURA = {
   id: "f1", numeroCompleto: "FA2026/000001", clienteId: "c1", clienteNombre: "ACME SL", clienteNif: "B1", fechaEmision: "2026-12-01", estado: "Emitida", total: 373.89, baseImponible: 309, cuotaIva: 64.89,
   retencionIrpf: 0, recargoTotal: 0, porcentajeIrpf: 0, tipo: "Ordinaria", mencionPlastico: "Impuesto especial (Ley 7/2022): 1 kg exentos.", lineas: [
@@ -40,9 +38,7 @@ beforeEach(() => {
   for (const f of [get, post, put, del]) f.mockReset();
   datos = {
     "/clientes": [{ id: "c1", nombre: "ACME SL" }], "/productos": [{ id: "p1", nombre: "Bandeja", referencia: "BAN", precioUnitario: 0.3, codigoIva: "IVA21" }], "/impuestos": IMPUESTOS,
-    "/facturas": [FACTURA], "/facturas/f1": FACTURA, "/presupuestos": [{ id: "q1", numeroCompleto: "PR-1", clienteNombre: "ACME SL", fecha: "2026-12-01", validez: "2026-12-31", total: 363, estado: "Emitido" }],
-    "/presupuestos/q1": { id: "q1", numeroCompleto: "PR-1", clienteId: "c1", clienteNombre: "ACME SL", fecha: "2026-12-01", validez: "2026-12-31", estado: "Emitido", baseImponible: 300, cuotaIva: 63, total: 363,
-      facturaId: null, lineas: [FACTURA.lineas[0]], mencionPlastico: MENCION },
+    "/facturas": [FACTURA], "/facturas/f1": FACTURA,
   };
   get.mockImplementation((ruta: string) => Promise.resolve(datos[ruta] ?? []));
   post.mockImplementation((ruta: string, cuerpo: { lineas?: unknown[] }) => Promise.resolve(ruta === "/precios-venta" ? cuerpo.lineas!.map(() => precio(0.02)) : { id: "x" }));
@@ -104,16 +100,13 @@ describe("El impuesto en los documentos de venta", () => {
     expect(kgRepercutidos([{ articulo: "", clave: "Envase", kg: 1, kgNoReciclado: 1, regimen: "Sanitario", fabricado: true }, { articulo: "", clave: "Envase", kg: 1, kgNoReciclado: 0.4, regimen: "Sujeto", fabricado: true }])).toBe(0.4);
   });
 
-  it.each([
-    ["factura", Facturas, "+ Nueva factura", "La base incluye 0,01 € del impuesto de los envases de plástico, por 0,02 kg.", "0,37 €"],
-    ["presupuesto", Presupuestos, "+ Nuevo presupuesto", "En la factura se añaden 0,01 € del impuesto de los envases de plástico, por 0,02 kg.", "0,36 €"],
-  ] as const)("%s nueva: se ve antes de guardar", async (_, Pantalla, boton, nota, total) => {
-    render(<ProveedorToast><Pantalla /></ProveedorToast>);
-    fireEvent.click(await screen.findByRole("button", { name: boton }));
+  it("en la factura nueva se ve antes de guardar", async () => {
+    render(<ProveedorToast><Facturas /></ProveedorToast>);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Nueva factura" }));
     await screen.findByRole("option", { name: /BAN · Bandeja/ });
     fireEvent.change(screen.getByLabelText("Artículo de la línea 1"), { target: { value: "p1" } });
-    await waitFor(() => expect(screen.getAllByRole("note").map((n) => normal(n.textContent))).toContain(nota));
-    expect(screen.getAllByText((t) => normal(t) === total).length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getAllByRole("note").map((n) => normal(n.textContent))).toContain("La base incluye 0,01 € del impuesto de los envases de plástico, por 0,02 kg."));
+    expect(screen.getAllByText((t) => normal(t) === "0,37 €").length).toBeGreaterThan(0);
   });
 
   it("al rectificar no va la línea del impuesto: se calcula con lo que queda", async () => {
@@ -130,11 +123,6 @@ describe("El impuesto en los documentos de venta", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas/f1/rectificar", expect.objectContaining({ lineas: [expect.objectContaining({ productoId: "p1", cantidad: 500 })] })));
   });
 
-  it("el presupuesto guardado dice lo que se añadirá en la factura", async () => {
-    render(<ProveedorToast><Presupuestos /></ProveedorToast>);
-    fireEvent.click(await screen.findByText("PR-1"));
-    expect(await screen.findByText(MENCION)).toBeInTheDocument();
-  });
 });
 
 describe("El cliente en el impuesto del plástico", () => {

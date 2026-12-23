@@ -224,7 +224,9 @@ public sealed record CrearPedidoVentaComando(Guid ClienteId, IReadOnlyList<Linea
     Guid? CentroCosteId = null, string? Observaciones = null, IReadOnlyList<CargoComando>? Cargos = null, DateOnly? FechaEntrega = null, string? Referencia = null,
     bool OmitirCargosDefecto = false, Guid? FormaPagoId = null, string? SolicitadoPor = null, ViaPedido? Via = null, bool Urgente = false, string? NotasInternas = null, bool Confirmar = false);
 
-public sealed record CrearPedidoDesdePresupuestoComando(Guid PresupuestoId, DateOnly? Fecha = null, DateOnly? FechaEntrega = null, string? Referencia = null);
+/// <param name="Referencia">El número que le da el cliente al pedido. Null = la referencia del presupuesto.</param>
+/// <param name="Confirmar">Queda ya confirmado y con la mercancía reservada. Si no se puede confirmar, no se crea.</param>
+public sealed record CrearPedidoDesdePresupuestoComando(Guid PresupuestoId, DateOnly? Fecha = null, DateOnly? FechaEntrega = null, string? Referencia = null, bool Confirmar = false);
 
 // ----------------------------------------------------------------------------- Pedidos
 public sealed class CrearPedidoVenta
@@ -473,12 +475,9 @@ public sealed class CrearPedidoVenta
 
         // Un presupuesto se acepta una sola vez: o se factura o se convierte en un pedido, no las dos cosas
         // ni dos pedidos.
-        if (presupuesto.Estado != EstadoPresupuesto.Borrador)
+        if (presupuesto.PuedeAceptarse() is { EsFallo: true } cerrado)
         {
-            return Resultado.Fallo<PedidoVentaDto>(Error.Conflicto("presupuesto.no_borrador",
-                presupuesto.ConEntregas ? "El presupuesto ya se está entregando con albaranes: lo que falta se recupera en otro albarán."
-                : presupuesto.Estado == EstadoPresupuesto.Aceptado ? "El presupuesto ya se convirtió en un pedido o en una factura."
-                : "Solo se puede convertir un presupuesto en borrador."));
+            return Resultado.Fallo<PedidoVentaDto>(cerrado.Error);
         }
 
         var cliente = await _clientes.ObtenerAsync(presupuesto.ClienteId, ct).ConfigureAwait(false);
@@ -514,25 +513,30 @@ public sealed class CrearPedidoVenta
             return Resultado.Fallo<PedidoVentaDto>(cargos.Error);
         }
 
-        // El presupuesto no lleva cabecera comercial: el pedido toma la de la ficha del cliente.
-        var cabecera = cliente is null
-            ? default
-            : await ResolverCabeceraAsync(cliente, null, null, null, null, ct).ConfigureAwait(false);
-        return await CrearInternoAsync(empresaId, presupuesto.ClienteId, presupuesto.ClienteNombre, comando.Fecha, presupuesto.Id, lineas, confirmar: false, ct,
+        var c = await _cabeceras.CompletarAsync(presupuesto, ct).ConfigureAwait(false);
+        var caducado = presupuesto.Caducado(_reloj.Hoy);
+        var pedido = await CrearInternoAsync(empresaId, presupuesto.ClienteId, presupuesto.ClienteNombre, comando.Fecha, presupuesto.Id, lineas, comando.Confirmar, ct,
             p =>
             {
                 p.EstablecerInstantaneas(presupuesto.Lineas.Select(l => l.Instantanea()).ToList());
-                if (cliente is not null)
-                {
-                    p.EstablecerComercial(cabecera.ComercialId, cabecera.ComercialNombre);
-                    p.EstablecerExpedicion(cliente.Incoterm, cabecera.TransportistaId, cabecera.TransportistaNombre, CondicionesVentaCliente.Portes(cliente));
-                    p.EstablecerObservaciones(cliente.ObservacionesDocumentos);
-                }
-
-                return Acordado(p, comando.FechaEntrega, comando.Referencia) is { EsFallo: true } noVale ? noVale
-                    : p.EstablecerCargos(cargos.Valor.Select(c => c.Datos).ToList()) is { EsFallo: true } sinCargos ? sinCargos
+                p.EstablecerComercial(c.ComercialId, c.ComercialNombre);
+                p.EstablecerEnvio(c.AlmacenId, c.AlmacenNombre, c.DireccionEnvio);
+                p.EstablecerExpedicion(c.Incoterm, c.TransportistaId, c.TransportistaNombre, c.Portes);
+                p.EstablecerCentroCoste(c.CentroCosteId);
+                p.EstablecerFormaPago(c.FormaPagoId, c.FormaPagoNombre);
+                p.EstablecerSolicitud(c.AtencionDe, null, false);
+                p.EstablecerObservaciones(c.Observaciones);
+                p.EstablecerNotasInternas(c.NotasInternas);
+                return Acordado(p, comando.FechaEntrega, comando.Referencia ?? c.Referencia) is { EsFallo: true } noVale ? noVale
+                    : p.EstablecerCargos(cargos.Valor.Select(x => x.Datos).ToList()) is { EsFallo: true } sinCargos ? sinCargos
                     : presupuesto.MarcarConvertidoEnPedido(p.Id);
             }).ConfigureAwait(false);
+        if (pedido.EsCorrecto && caducado)
+        {
+            _avisos.Avisar(DecidirPresupuesto.Caduco(presupuesto));
+        }
+
+        return pedido;
     }
 
     /// <summary>Lo que ha dicho el cliente: para cuándo lo quiere y qué número le da él.</summary>

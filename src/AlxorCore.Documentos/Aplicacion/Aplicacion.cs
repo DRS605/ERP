@@ -254,15 +254,19 @@ public sealed class GenerarPdfPresupuesto
 /// <summary>Datos para enviar un presupuesto por correo.</summary>
 public sealed record EnviarPresupuestoComando(Guid PresupuestoId, string? Email);
 
-/// <summary>Caso de uso: enviar un presupuesto por correo con su PDF adjunto.</summary>
+/// <summary>Caso de uso: enviar un presupuesto por correo con su PDF adjunto. Desde ese momento el cliente lo tiene, y queda anotado.</summary>
 public sealed class EnviarPresupuestoPorEmail
 {
     private readonly GenerarPdfPresupuesto _generarPdf;
     private readonly CompositorCorreo _compositor;
     private readonly DestinatariosDocumento _destinatarios;
+    private readonly ObtenerPresupuesto _presupuestos;
+    private readonly DecidirPresupuesto _decidir;
 
-    public EnviarPresupuestoPorEmail(GenerarPdfPresupuesto generarPdf, CompositorCorreo compositor, DestinatariosDocumento destinatarios)
+    public EnviarPresupuestoPorEmail(GenerarPdfPresupuesto generarPdf, CompositorCorreo compositor, DestinatariosDocumento destinatarios, ObtenerPresupuesto presupuestos, DecidirPresupuesto decidir)
     {
+        _presupuestos = presupuestos;
+        _decidir = decidir;
         _generarPdf = generarPdf;
         _compositor = compositor;
         _destinatarios = destinatarios;
@@ -284,11 +288,17 @@ public sealed class EnviarPresupuestoPorEmail
             return Resultado.Fallo(pdf.Error);
         }
 
+        var presupuesto = await _presupuestos.EjecutarAsync(empresaId, comando.PresupuestoId, ct).ConfigureAwait(false);
+        if (presupuesto.EsFallo)
+        {
+            return Resultado.Fallo(presupuesto.Error);
+        }
+
         await _compositor.EnviarAsync(empresaId, para.Valor,
             pdf.Valor.Titulo!,
-            "Adjuntamos nuestro presupuesto. Quedamos a su disposición para cualquier duda.",
+            $"Adjuntamos nuestro presupuesto {presupuesto.Valor.NumeroCompleto}, válido hasta el {presupuesto.Valor.Validez:dd/MM/yyyy}. Quedamos a su disposición para cualquier duda.",
             pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
-        return Resultado.Ok();
+        return await _decidir.AnotarEnvioAsync(empresaId, comando.PresupuestoId, para.Valor, ct).ConfigureAwait(false);
     }
 }
 

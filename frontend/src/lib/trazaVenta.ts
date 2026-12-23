@@ -1,5 +1,6 @@
 // La historia de una venta: el presupuesto, el pedido, los albaranes, las cartas de porte, las facturas y las rectificativas, con lo que salió de qué.
 import { ESTADOS_ALBARAN, type EstadoAlbaranVenta } from "./albaranesVenta";
+import { situacionPresupuesto } from "./presupuestos";
 
 export type TipoDocumentoVenta = "Presupuesto" | "Pedido" | "Albaran" | "CartaPorte" | "Factura" | "Rectificativa";
 
@@ -28,13 +29,14 @@ export const DOCUMENTOS_VENTA: Record<TipoDocumentoVenta, { uno: string; varios:
 };
 const EN_ORDEN = Object.keys(DOCUMENTOS_VENTA) as TipoDocumentoVenta[];
 
-const A_MEDIAS: Record<string, string> = { ServidoParcial: "Servido en parte", FacturadoParcial: "Facturado en parte", EntregadoParcial: "Entregado en parte", EnPedido: "En pedido" };
+const A_MEDIAS: Record<string, string> = { ServidoParcial: "Servido en parte", FacturadoParcial: "Facturado en parte" };
 
 export const estadoDeTraza = (d: Pick<DocumentoDeTraza, "tipo" | "estado">): { nombre: string; clase: string } => {
   if (d.tipo === "Albaran" && d.estado in ESTADOS_ALBARAN) return ESTADOS_ALBARAN[d.estado as EstadoAlbaranVenta];
+  if (d.tipo === "Presupuesto") return situacionPresupuesto({ situacion: d.estado });
   const nombre = A_MEDIAS[d.estado] ?? d.estado;
-  const fallido = ["Anulada", "Anulado", "Cancelado", "Rechazado"].includes(d.estado);
-  return { nombre, clase: fallido ? "err" : d.estado.endsWith("Parcial") || ["Borrador", "Enviado", "Confirmado", "Rectificada"].includes(d.estado) ? "warn" : "ok" };
+  const fallido = ["Anulada", "Anulado", "Cancelado"].includes(d.estado);
+  return { nombre, clase: fallido ? "err" : d.estado.endsWith("Parcial") || ["Borrador", "Confirmado", "Rectificada"].includes(d.estado) ? "warn" : "ok" };
 };
 /** Los que ya no cuentan se tachan. */
 export const sinEfecto = (d: Pick<DocumentoDeTraza, "estado">) => ["Anulada", "Anulado", "Cancelado"].includes(d.estado);

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { BuscadorCliente } from "../components/BuscadorCliente";
-import { CamposNotas, useMaestrosVenta } from "../components/CabeceraVenta";
+import { CamposEnvio, CamposNotas, useMaestrosVenta } from "../components/CabeceraVenta";
 import { useControlRiesgo } from "../components/ControlRiesgo";
-import { CamposEnvioPedido, CamposPedido, usePersonas } from "../components/DatosPedido";
+import { CamposPedido, usePersonas } from "../components/DatosPedido";
 import { useDireccionesEnvio } from "../components/DireccionEnvio";
+import { EnCurso } from "../components/DocumentoLeido";
 import { Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { LineasVenta } from "../components/LineasVenta";
@@ -17,9 +18,6 @@ import {
 } from "../lib/pedidosVenta";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
-
-/** Cuántos de sus pedidos en curso se enumeran. */
-const A_LA_VISTA = 5;
 
 interface Props {
   /** Con qué se abre: ?cliente= o ?copia= con el pedido que se repite. */
@@ -68,6 +66,7 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
       await empezar(await api.get<Cliente>(`/clientes/${p?.clienteId ?? suCliente}`));
       if (!p) return;
       setCopiado(p);
+      cargos.empezar(p.clienteId, p.cargos);
       poner({ solicitadoPor: p.solicitadoPor ?? "", via: p.via ?? "", almacenId: p.almacenId ?? "", centroCosteId: p.centroCosteId ?? "", formaPagoId: p.formaPagoId ?? "", lineas: copiaDeLineas(p) });
     }).catch((e: Error) => setError(e.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,7 +115,8 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
                 )}
                 {cliente && (
                   <>
-                    {abiertos.length > 0 && <Abiertos pedidos={abiertos} />}
+                    <EnCurso uno="Ya tiene un pedido por entregar" varios="pedidos por entregar" ruta="/pedidos-venta" documentos={abiertos}
+                      detalle={(p) => `${p.fechaEntrega ? `, para el ${fecha(p.fechaEntrega)}` : ""}: ${eur(p.base)}, ${situacionDe(p).nombre.toLowerCase()}`} />
                     <CamposPedido form={form} poner={poner} maestros={maestros} formaPagoCliente={para?.propuesta.formaPago?.nombre} personas={personas} />
                     {repetido && <p className="aviso error" role="alert">Su número {repetido.referencia} ya está en el pedido <Enlace a={`/pedidos-venta/${repetido.id}`} className="mono">{repetido.numeroCompleto}</Enlace>: comprueba que no esté repetido.</p>}
                     <h3 className="seccion-ficha">Lo que se pide</h3>
@@ -128,27 +128,10 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
               </>
             ),
           },
-          { id: "envio", titulo: "Envío", contenido: <CamposEnvioPedido form={form} poner={poner} maestros={maestros} direcciones={direcciones ?? []} /> },
+          { id: "envio", titulo: "Envío", contenido: <CamposEnvio form={form} poner={poner} maestros={maestros} direcciones={direcciones ?? []} /> },
           { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} poner={poner} salen="en el pedido, en su albarán y en su factura" /> },
         ]} />
       {riesgo.dialogo}
     </>
-  );
-}
-
-/** Lo que el cliente ya tiene pedido y no se le ha entregado, para no apuntarlo dos veces. */
-function Abiertos({ pedidos }: { pedidos: ParaPedido["abiertos"] }) {
-  return (
-    <div className="aviso aviso-lista" role="note">
-      {pedidos.length === 1 ? "Ya tiene un pedido por entregar:" : `Ya tiene ${pedidos.length} pedidos por entregar:`}
-      <ul>
-        {pedidos.slice(0, A_LA_VISTA).map((p) => (
-          <li key={p.id}>
-            <Enlace a={`/pedidos-venta/${p.id}`} className="mono">{p.numeroCompleto}</Enlace>{p.referencia && ` (${p.referencia})`} del {fecha(p.fecha)}{p.fechaEntrega && `, para el ${fecha(p.fechaEntrega)}`}: {eur(p.base)}, {situacionDe(p).nombre.toLowerCase()}
-          </li>
-        ))}
-        {pedidos.length > A_LA_VISTA && <li>y {pedidos.length - A_LA_VISTA} más</li>}
-      </ul>
-    </div>
   );
 }

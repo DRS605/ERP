@@ -1,9 +1,47 @@
-# Ciclo de venta (pedido y albarán)
+# Ciclo de venta (presupuesto, pedido y albarán)
 
 Completa el lado de ventas al nivel del de compras: **presupuesto → pedido de venta → albarán de
 entrega → factura**. Vive en el módulo **Facturación** y reutiliza toda la maquinaria de emisión de
 facturas (numeración correlativa, VeriFactu, salida de existencias, vencimientos y contabilización).
-Multiempresa (RLS sobre `pedido_venta` y `albaran_venta`).
+Multiempresa (RLS sobre `presupuesto`, `pedido_venta` y `albaran_venta`).
+
+## Presupuesto (V2b1)
+
+Primer eslabón: lo que se le ofrece a un cliente y hasta cuándo vale. **No es un documento fiscal**: ni numeración correlativa legal ni VeriFactu. También se le hace a un
+cliente **potencial**, que no admite pedidos, albaranes ni facturas.
+
+**Ventas › Presupuestos** (`/presupuestos`) los lista con lo que ha contestado cada cliente, en qué ha acabado cada uno («Pedido PV…», «Factura…») y cuáles caducan en los
+próximos 7 días. Se busca por estado, fechas, hasta cuándo valen y texto. Cada uno se abre a página completa.
+
+- **Cabecera.** Fecha, **vale hasta**, su referencia, **a la atención de** (una persona de contacto del cliente), **plazo de entrega** con palabras, almacén, comercial, forma de
+  pago, centro de coste, dirección de envío, transportista, portes, Incoterm, observaciones (se imprimen) y notas internas (no). Todo pasa al pedido, al albarán o a la factura
+  que salga de él.
+- **Al empezarlo** (`GET /presupuestos/nuevo?clienteId=`) trae lo habitual del cliente, los días que valen los presupuestos de la empresa (ajuste
+  `ventas.dias_validez_presupuesto`, 30) y los que el cliente tiene **sin contestar**. **Copiar** abre uno nuevo con lo mismo y los precios de hoy.
+- **Precios.** Los del cliente el día del presupuesto; en un borrador guardado se queda el que se ofreció, y la línea dice cuál le toca ahora por si se quiere poner. Al cambiar de
+  cliente pasan a ser los del otro. Si la tarifa no deja cambiar el precio, solo vale el suyo o el que ya tenía.
+- **Totales** con sus impuestos y el recargo de equivalencia, y lo que pesa y abulta. El impuesto del plástico se avisa: lo añade la factura.
+
+| Estado | Qué significa | Qué se puede hacer |
+|---|---|---|
+| **Borrador** | El cliente aún no lo tiene | Cambiarlo entero, borrarlo, enviarlo, aceptarlo, rechazarlo |
+| **Enviado** | Lo tiene y se espera su respuesta | Darle más días, versión nueva, volver a borrador, aceptarlo, rechazarlo |
+| **Caducado** | Enviado (o en borrador) y pasado su día | Lo mismo; avisa antes de aceptarlo |
+| **En pedido · Facturado · Entregado (en parte)** | Aceptado: en qué acabó | Copiarlo; entregar lo que falte |
+| **Rechazado** | Dijo que no, con el motivo | Volver a abrirlo, versión nueva |
+| **Sustituido** | Hay una versión más nueva | Consultarlo |
+
+- **Enviar.** Al mandarlo por correo queda `Enviado`, con el día y a quién. Si se le dio en mano, **«Ya lo tiene: marcarlo como enviado»** lo anota sin mandar nada. El portal del cliente enseña los
+  enviados, los aceptados y los rechazados, nunca los borradores.
+- **Versiones.** Lo que ya tiene el cliente no se cambia: se hace **otra versión** con el mismo número («P2026/000012 v2»), en borrador y con los mismos precios. La anterior queda
+  `Sustituido`, su PDF lo dice con un sello, y no se puede aceptar. Si se borra la nueva, la anterior vuelve a valer.
+- **Aceptar** es un solo botón que pregunta qué se hace: un **pedido** (con su fecha de entrega y el número de pedido del cliente, confirmado o en borrador), un **albarán**, o la
+  **factura** ya. Se acepta una sola vez. Si después se cancela ese pedido sin haber facturado nada, se anula esa factura o se anulan todos sus albaranes, vuelve a estar pendiente,
+  como estaba antes.
+- **Notas internas**: se pueden escribir siempre, también en los cerrados.
+
+Migración `PresupuestoCompleto`. Los presupuestos de antes conservan su número y su estado: los que estaban en borrador siguen en borrador, así que **dejan de verse en el portal hasta
+que se envíen o se marquen como enviados**. Sin cabecera propia, vale la habitual del cliente.
 
 ## Pedido de venta
 
@@ -14,8 +52,8 @@ avanzada, `TipoDocumento.PedidoVenta`).
 Un presupuesto **se convierte una sola vez**: al crear el pedido queda `Aceptado` con su
 `PedidoVentaId`, y ni se puede convertir en otro pedido ni facturar aparte (409
 `presupuesto.no_borrador`). Si el pedido se **cancela sin haber facturado nada**, el presupuesto vuelve
-a `Borrador` y se puede volver a convertir. Lo mismo al **anular la factura** que salió directamente de
-un presupuesto.
+a estar pendiente, como antes de aceptarlo, y se puede volver a convertir. Lo mismo al **anular la
+factura** que salió directamente de un presupuesto.
 
 Estados: `Borrador → Confirmado → Servido → Facturado`, más `Cancelado`.
 
@@ -65,7 +103,7 @@ Hay tres caminos y llevan al mismo albarán (`CrearAlbaranVenta`):
 - **Albarán nuevo** (`POST /albaranes-venta`), para un cliente. Cada línea es un artículo, un texto sin artículo, o
   una línea recuperada de un pedido o de un presupuesto suyo. Se pueden mezclar, y de varios documentos a la vez.
 - **Entregar un pedido** (`POST /pedidos-venta/{id}/entregar`, o el botón «Entregar» del pedido).
-- **Entregar un presupuesto** sin pasar por un pedido (el botón «Entregar» del presupuesto). Desde la primera entrega
+- **Entregar un presupuesto** sin pasar por un pedido (al aceptarlo, «Entregarlo ya con un albarán»). Desde la primera entrega
   ya no se puede cambiar, rechazar, convertir en pedido ni facturar entero: lo que falta se recupera en otro albarán.
 
 `GET /albaranes-venta/nuevo?clienteId=` da con qué se empieza: la cabecera habitual del cliente y sus documentos con
@@ -282,6 +320,19 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
+| `GET` | `/presupuestos` | `factura.leer` | Todos los presupuestos. |
+| `GET` | `/presupuestos/lista` | `factura.leer` | La lista, hasta 1.000. Filtros: `desde`, `hasta`, `caducaHasta`, `clienteId`, `situacion` (`Abiertos`, `Borradores`, `Enviados`, `Caducados`, `Aceptados`, `Rechazados`, `Sustituidos`), `comercialId`, `texto`. |
+| `GET` | `/presupuestos/nuevo?clienteId=` | `factura.leer` | Lo habitual del cliente, cuántos días vale y los que tiene sin contestar. |
+| `GET` | `/presupuestos/{id}` | `factura.leer` | Con su cabecera, sus líneas, sus totales, lo que pesa y sus versiones. |
+| `POST` | `/presupuestos` | `factura.emitir` | Lo crea en borrador. **201** |
+| `PUT` | `/presupuestos/{id}` | `factura.emitir` | Lo cambia entero, mientras es un borrador. Sin `cabecera`, sigue la que tiene. |
+| `DELETE` | `/presupuestos/{id}` | `factura.emitir` | Borra un borrador; si era otra versión, la anterior vuelve a valer. |
+| `PUT` | `/presupuestos/{id}/seguimiento` | `factura.emitir` | Hasta cuándo vale (mientras no conteste) y las notas internas. |
+| `POST` | `/presupuestos/{id}/enviado` · `/borrador` · `/reabrir` | `factura.emitir` | Ya lo tiene el cliente; vuelve a ser un borrador; un rechazado vuelve a estar pendiente. |
+| `POST` | `/presupuestos/{id}/version` | `factura.emitir` | Otra versión, en borrador. **201** |
+| `POST` | `/presupuestos/{id}/aceptar` | `factura.emitir` | Lo convierte en factura. **201** |
+| `POST` | `/presupuestos/{id}/rechazar` | `factura.emitir` | El cliente no lo quiere, con su `motivo`. |
+| `GET` | `/presupuestos/{id}/pdf` · `POST /…/enviar` · `GET /…/destinatarios` | `factura.leer` | El impreso, mandarlo por correo y a quién. |
 | `GET` | `/pedidos-venta` | `factura.leer` | Todos los pedidos de venta, con sus líneas. |
 | `GET` | `/pedidos-venta/lista` | `factura.leer` | La lista, hasta 1.000. Filtros: `desde`, `hasta`, `entregaHasta`, `clienteId`, `estado`, `pendientes` (`DeServir`, `DeFacturar`), `urgentes`, `almacenId`, `comercialId`, `transportistaId`, `via`, `texto`. |
 | `GET` | `/pedidos-venta/nuevo?clienteId=` | `factura.leer` | Lo habitual del cliente y sus pedidos por entregar. |
@@ -290,7 +341,7 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
 | `PUT` | `/pedidos-venta/{id}` | `factura.emitir` | Cambia el pedido entero; con `confirmar`, también lo confirma. |
 | `POST` | `/pedidos-venta/{id}/dar-por-servido` | `factura.emitir` | Lo que falta de esas líneas, o de todas, ya no se entrega. |
 | `POST` | `/pedidos-venta/{id}/reabrir` | `factura.emitir` | Vuelve a estar por entregar. |
-| `POST` | `/pedidos-venta/desde-presupuesto` | `factura.emitir` | Crea un pedido copiando un presupuesto. **201** |
+| `POST` | `/pedidos-venta/desde-presupuesto` | `factura.emitir` | Crea un pedido con un presupuesto entero (`fechaEntrega`, `referencia`, `confirmar`). **201** |
 | `POST` | `/pedidos-venta/{id}/confirmar` | `factura.emitir` | Confirma el pedido. |
 | `POST` | `/pedidos-venta/{id}/cancelar` | `factura.emitir` | Cancela el pedido. |
 | `POST` | `/pedidos-venta/{id}/entregar` | `factura.emitir` | Registra un albarán de entrega. |
@@ -318,6 +369,7 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
   `factura_id`, `linea_pedido_id`, `cantidad` y `cantidad_servida_con_factura`. Lleva el índice
   `ix_facturacion_pedido_venta_factura` para encontrar el pedido de una factura al anularla.
 - `pedido_venta.factura_cargos_id` y `presupuesto.pedido_venta_id`.
+- `presupuesto` lleva su cabecera, sus `impuestos` (jsonb), cuándo y a quién se envió, el motivo del rechazo y su `version` con la primera de ellas (`original_id`).
 - `linea_albaran_venta` lleva precio (nulo = por fijar), descuento, IVA, coste y lo facturado; `facturacion_albaran_venta`
   dice cuánto se llevó cada factura de cada línea; `linea_factura` guarda su albarán.
 - Migración `AlbaranesConPrecioYEstado`: a los albaranes de antes les pone el precio de su pedido, reparte entre ellos lo
@@ -331,6 +383,8 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
 ## Tests
 
 - **Integración**
+  - `PresupuestoCompletoEndpointsTests`: cabecera habitual y heredada por el pedido, el albarán y la factura; validez por ajuste; enviado, caducado, versiones, borrado, rechazo y
+    reapertura; lista y filtros; portal; PDF, totales con recargo y permisos.
   - `VentasCicloEndpointsTests`:
     - el pedido calcula el total y arranca en borrador;
     - no se factura sin confirmar;
@@ -354,9 +408,9 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
     pide en su ficha.
   - `TrazaVentasEndpointsTests`: la cadena entera desde cualquiera de sus documentos, con una factura anulada, una rectificativa y una carta de porte; un albarán de
     dos pedidos facturado por pedido (PDF, factura electrónica y búsqueda); factura directa de un pedido o de un presupuesto; el número del cliente y hasta cuándo se cambia.
-- **Unitarios** (`FacturacionPedidoVentaTests`, `AlbaranVentaTests`, `PeriodosFacturaTests`, `RepartoDeStockTests`): las mismas reglas sobre el dominio.
-- **React** (`traza-ventas.test.tsx`; `entregas-bloque.test.tsx`; `facturacion-bloque.test.tsx`; `albaranes-venta.test.tsx`): lista, filtros, factura de varios y de una parte, ficha, motivos, impresión y envío.
+- **Unitarios** (`PresupuestoTests`, `FacturacionPedidoVentaTests`, `AlbaranVentaTests`, `PeriodosFacturaTests`, `RepartoDeStockTests`): las mismas reglas sobre el dominio.
+- **React** (`presupuestos.test.tsx`; `pedidos-venta.test.tsx`; `traza-ventas.test.tsx`; `entregas-bloque.test.tsx`; `facturacion-bloque.test.tsx`; `albaranes-venta.test.tsx`): lista, filtros, factura de varios y de una parte, ficha, motivos, impresión y envío.
 
 ## Futuro (documentado)
 
-- Totales de presupuesto y pedido con el recargo de equivalencia del cliente (el albarán y la factura ya lo llevan).
+- Recuperar líneas de uno o varios presupuestos en un pedido, y dar por cerrado lo que falta de un presupuesto (V2b2).

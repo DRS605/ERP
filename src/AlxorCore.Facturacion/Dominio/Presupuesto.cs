@@ -8,7 +8,7 @@ namespace AlxorCore.Facturacion.Dominio;
 /// <summary>Estado de un presupuesto.</summary>
 public enum EstadoPresupuesto
 {
-    /// <summary>Editable; aún no aceptado ni rechazado.</summary>
+    /// <summary>Se está preparando: aún no lo tiene el cliente y se puede cambiar entero.</summary>
     Borrador = 1,
 
     /// <summary>Aceptado: se ha convertido en una factura o en un pedido de venta (solo una vez), o se ha empezado a entregar con albaranes.</summary>
@@ -16,6 +16,91 @@ public enum EstadoPresupuesto
 
     /// <summary>Rechazado por el cliente.</summary>
     Rechazado = 3,
+
+    /// <summary>El cliente ya lo tiene y se espera su respuesta. Lo que dice no cambia: para ofrecerle otra cosa se hace una versión nueva.</summary>
+    Enviado = 4,
+
+    /// <summary>Hay una versión más nueva: queda para consultarlo.</summary>
+    Sustituido = 5,
+}
+
+/// <summary>Lo que dice la cabecera de un presupuesto, además de para quién es, de qué día y hasta cuándo vale. Pasa al pedido, al albarán o a la factura que salga de él.</summary>
+public sealed record CabeceraPresupuesto
+{
+    public const int LongitudMaximaPlazoEntrega = 200;
+
+    /// <summary>Con lo que identifica el cliente lo que ha pedido.</summary>
+    public string? Referencia { get; init; }
+
+    /// <summary>A quién se dirige en casa del cliente.</summary>
+    public string? AtencionDe { get; init; }
+
+    /// <summary>Cuándo se le entregaría, con palabras: «10 días desde que lo confirme».</summary>
+    public string? PlazoEntrega { get; init; }
+
+    public Guid? ComercialId { get; init; }
+
+    public string? ComercialNombre { get; init; }
+
+    /// <summary>De dónde saldría la mercancía.</summary>
+    public Guid? AlmacenId { get; init; }
+
+    public string? AlmacenNombre { get; init; }
+
+    /// <summary>Dónde se entregaría. Null = en el domicilio fiscal del cliente.</summary>
+    public string? DireccionEnvio { get; init; }
+
+    public string? Incoterm { get; init; }
+
+    public Guid? TransportistaId { get; init; }
+
+    public string? TransportistaNombre { get; init; }
+
+    public PortesFactura Portes { get; init; }
+
+    public Guid? CentroCosteId { get; init; }
+
+    /// <summary>Cómo se pagaría. Null = como diga la ficha del cliente.</summary>
+    public Guid? FormaPagoId { get; init; }
+
+    public string? FormaPagoNombre { get; init; }
+
+    /// <summary>Se imprimen.</summary>
+    public string? Observaciones { get; init; }
+
+    /// <summary>Solo se leen dentro.</summary>
+    public string? NotasInternas { get; init; }
+
+    /// <summary>Sin espacios sobrantes, sin pasarse de lo que cabe y sin nombres de lo que no se ha elegido.</summary>
+    internal CabeceraPresupuesto Limpia()
+    {
+        var (comercial, almacen, transportista, formaPago) = (Elegido(ComercialId), Elegido(AlmacenId), Elegido(TransportistaId), Elegido(FormaPagoId));
+        var incoterm = Incoterm?.Trim().ToUpperInvariant();
+        return new CabeceraPresupuesto
+        {
+            Referencia = Recortar(Referencia, PedidoVenta.LongitudMaximaReferencia),
+            AtencionDe = Recortar(AtencionDe, PedidoVenta.LongitudMaximaSolicitante),
+            PlazoEntrega = Recortar(PlazoEntrega, LongitudMaximaPlazoEntrega),
+            ComercialId = comercial,
+            ComercialNombre = comercial is null ? null : Recortar(ComercialNombre, PedidoVenta.LongitudMaximaTexto),
+            AlmacenId = almacen,
+            AlmacenNombre = almacen is null ? null : Recortar(AlmacenNombre, PedidoVenta.LongitudMaximaTexto),
+            DireccionEnvio = Recortar(DireccionEnvio, PedidoVenta.LongitudMaximaDireccionEnvio),
+            Incoterm = incoterm is not null && Factura.IncotermsValidos.Contains(incoterm) ? incoterm : null,
+            TransportistaId = transportista,
+            TransportistaNombre = transportista is null ? null : Recortar(TransportistaNombre, PedidoVenta.LongitudMaximaTexto),
+            Portes = Portes,
+            CentroCosteId = Elegido(CentroCosteId),
+            FormaPagoId = formaPago,
+            FormaPagoNombre = formaPago is null ? null : Recortar(FormaPagoNombre, PedidoVenta.LongitudMaximaTexto),
+            Observaciones = Recortar(Observaciones, PedidoVenta.LongitudMaximaObservaciones),
+            NotasInternas = Recortar(NotasInternas, PedidoVenta.LongitudMaximaObservaciones),
+        };
+    }
+
+    private static Guid? Elegido(Guid? id) => id is { } suyo && suyo != Guid.Empty ? suyo : null;
+
+    internal static string? Recortar(string? texto, int maximo) => texto?.Trim() is { Length: > 0 } suyo ? suyo.Length > maximo ? suyo[..maximo] : suyo : null;
 }
 
 /// <summary>Línea de un presupuesto (no fiscal; se recalcula al editar).</summary>
@@ -100,9 +185,9 @@ public sealed class LineaPresupuesto : EntidadBase<Guid>
 }
 
 /// <summary>
-/// Presupuesto (oferta) a un cliente. <b>No es un documento fiscal</b>: es editable, no lleva
-/// numeración correlativa legal ni VeriFactu. Cuando el cliente lo acepta, se <b>convierte en una
-/// factura</b> real (que sí aplica todos los invariantes fiscales).
+/// Presupuesto (oferta) a un cliente. <b>No es un documento fiscal</b>: no lleva numeración correlativa legal ni VeriFactu. Se cambia mientras es un borrador;
+/// cuando el cliente ya lo tiene, lo que se le ofrece de más o de menos va en una versión nueva con el mismo número. Al aceptarlo pasa a ser un pedido o una
+/// factura, o se entrega directamente con albaranes.
 /// </summary>
 public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 {
@@ -126,12 +211,58 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         Validez = validez;
         Estado = EstadoPresupuesto.Borrador;
         CreadoEn = ahora;
+        Version = 1;
+        Cabecera = new CabeceraPresupuesto();
     }
 
+    public const string SeriePorDefecto = "P";
+    public const int LongitudMaximaMotivo = 300;
+    public const int LongitudMaximaDestinatarios = 500;
+
+    /// <summary>El número con el que lo conoce el cliente: «P2026/000012», o «P2026/000012 v2» en su segunda versión.</summary>
     public string NumeroCompleto { get; private set; }
 
     /// <summary>Lo que va delante del número: «P2026/».</summary>
-    public static string PrefijoNumero(int ejercicio) => $"P{ejercicio}/";
+    /// <param name="serie">La que la empresa pone a sus presupuestos, o a los de un cliente. Null = «P».</param>
+    public static string PrefijoNumero(string? serie, int ejercicio) => $"{(string.IsNullOrWhiteSpace(serie) ? SeriePorDefecto : serie.Trim())}{ejercicio}/";
+
+    /// <summary>1 el primero que se hizo; las siguientes son otras ofertas de lo mismo.</summary>
+    public int Version { get; private set; }
+
+    /// <summary>La primera versión, en las que vienen después. Null en la primera.</summary>
+    public Guid? OriginalId { get; private set; }
+
+    /// <summary>El número sin la versión.</summary>
+    private string NumeroSinVersion => Version == 1 ? NumeroCompleto : NumeroCompleto[..^Sufijo(Version).Length];
+
+    private static string Sufijo(int version) => $" v{version}";
+
+    /// <summary>Quién lo lleva, dónde se entregaría, cómo se pagaría y lo que se le dice al cliente. Null en los anteriores a que la llevaran: vale la habitual del cliente.</summary>
+    public CabeceraPresupuesto? Cabecera { get; private set; }
+
+    /// <summary>Cuándo se le mandó al cliente por última vez. Null = aún no.</summary>
+    public DateTimeOffset? EnviadoEn { get; private set; }
+
+    /// <summary>A qué correo se le mandó. Null si se le dio de otra manera.</summary>
+    public string? EnviadoA { get; private set; }
+
+    public DateTimeOffset? RechazadoEn { get; private set; }
+
+    /// <summary>Por qué dijo que no.</summary>
+    public string? MotivoRechazo { get; private set; }
+
+    /// <summary>Se espera la respuesta del cliente, o que se le mande.</summary>
+    public bool Abierto => Estado is EstadoPresupuesto.Borrador or EstadoPresupuesto.Enviado;
+
+    /// <summary>Se ha pasado el día hasta el que valía sin que el cliente diga nada.</summary>
+    public bool Caducado(DateOnly hoy) => Abierto && Validez < hoy;
+
+    /// <summary>En qué está: como el estado, pero dice si ha caducado y, una vez aceptado, en qué acabó y si se ha entregado entero.</summary>
+    public string Situacion(DateOnly hoy) =>
+        Caducado(hoy) ? "Caducado"
+        : Estado != EstadoPresupuesto.Aceptado ? Estado.ToString()
+        : ConEntregas ? _lineas.TrueForAll(l => l.PendienteServir <= 0m) ? "Entregado" : "EntregadoParcial"
+        : PedidoVentaId is null ? "Facturado" : "EnPedido";
 
     public Guid ClienteId { get; private set; }
 
@@ -148,7 +279,13 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
     public decimal CuotaIva { get; private set; }
 
+    /// <summary>El recargo de equivalencia, si el cliente está en ese régimen.</summary>
+    public decimal CuotaRecargo { get; private set; }
+
     public decimal Total { get; private set; }
+
+    /// <summary>Lo que suma por cada tipo de IVA, como se le ofreció. Vacío en los anteriores a que se guardara.</summary>
+    public IReadOnlyList<IvaDeTotal> Impuestos { get; private set; } = [];
 
     /// <summary>Factura resultante si se aceptó facturándolo, o null.</summary>
     public Guid? FacturaId { get; private set; }
@@ -162,7 +299,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     public bool ConEntregas => _lineas.Any(l => l.CantidadServida > 0m);
 
     /// <summary>Se puede entregar directamente: sigue abierto, o ya se ha empezado a entregar y no se convirtió en otro documento.</summary>
-    public bool AdmiteEntregas => Estado == EstadoPresupuesto.Borrador || (Estado == EstadoPresupuesto.Aceptado && ConEntregas && FacturaId is null && PedidoVentaId is null);
+    public bool AdmiteEntregas => Abierto || (Estado == EstadoPresupuesto.Aceptado && ConEntregas && FacturaId is null && PedidoVentaId is null);
 
     public IReadOnlyList<LineaPresupuesto> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
@@ -196,17 +333,44 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
             return Resultado.Fallo<Presupuesto>(Error.Validacion("presupuesto.sin_lineas", "El presupuesto debe tener al menos una línea."));
         }
 
+        if (validez < fecha)
+        {
+            return Resultado.Fallo<Presupuesto>(CaducaAntes());
+        }
+
         var presupuesto = new Presupuesto(Guid.NewGuid(), empresaId, numeroCompleto, clienteId, clienteNombre, fecha, validez, reloj.AhoraUtc);
         return presupuesto.EstablecerLineas(lineas, cargos ?? []) is { EsFallo: true } no ? Resultado.Fallo<Presupuesto>(no.Error) : Resultado.Ok(presupuesto);
     }
 
-    public Resultado Actualizar(Guid clienteId, string clienteNombre, DateOnly validez, IReadOnlyList<NuevaLinea> lineas, IReadOnlyList<CargoConIva>? cargos = null)
+    private static Error CaducaAntes() => Error.Validacion("presupuesto.validez", "El presupuesto no puede dejar de valer antes de su fecha.");
+
+    /// <summary>Se puede cambiar entero: el cliente aún no lo tiene.</summary>
+    public Resultado PuedeCambiarse() => Estado switch
+    {
+        EstadoPresupuesto.Borrador => Resultado.Ok(),
+        EstadoPresupuesto.Enviado => Resultado.Fallo(Error.Conflicto("presupuesto.no_editable", $"El cliente ya tiene el presupuesto {NumeroCompleto}: para ofrecerle otra cosa, haz una versión nueva.")),
+        EstadoPresupuesto.Rechazado => Resultado.Fallo(Error.Conflicto("presupuesto.no_editable", $"El presupuesto {NumeroCompleto} está rechazado: haz una versión nueva o vuelve a abrirlo.")),
+        EstadoPresupuesto.Sustituido => Resultado.Fallo(Error.Conflicto("presupuesto.no_editable", $"Del presupuesto {NumeroCompleto} ya hay una versión más nueva.")),
+        _ => Resultado.Fallo(Error.Conflicto("presupuesto.no_editable", $"El presupuesto {NumeroCompleto} ya está aceptado y no se puede cambiar.")),
+    };
+
+    public Resultado Actualizar(Guid clienteId, string clienteNombre, DateOnly fecha, DateOnly validez, IReadOnlyList<NuevaLinea> lineas, IReadOnlyList<CargoConIva>? cargos = null)
     {
         ArgumentNullException.ThrowIfNull(lineas);
 
-        if (Estado != EstadoPresupuesto.Borrador)
+        if (PuedeCambiarse() is { EsFallo: true } cerrado)
         {
-            return Resultado.Fallo(Error.Conflicto("presupuesto.no_editable", "Solo se puede editar un presupuesto en borrador."));
+            return cerrado;
+        }
+
+        if (fecha.Year != Fecha.Year)
+        {
+            return Resultado.Fallo(Error.Validacion("presupuesto.otro_anio", $"El número {NumeroCompleto} es de {Fecha.Year}: para otro año, haz uno nuevo."));
+        }
+
+        if (validez < fecha)
+        {
+            return Resultado.Fallo(CaducaAntes());
         }
 
         if (lineas.Count == 0)
@@ -221,15 +385,141 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
         ClienteId = clienteId;
         ClienteNombre = clienteNombre;
+        Fecha = fecha;
         Validez = validez;
         return Resultado.Ok();
     }
 
+    public void EstablecerCabecera(CabeceraPresupuesto cabecera)
+    {
+        ArgumentNullException.ThrowIfNull(cabecera);
+        Cabecera = cabecera.Limpia();
+    }
+
+    /// <summary>Pone lo que suma por cada tipo de IVA, con su recargo de equivalencia: lo mismo que sumará la factura.</summary>
+    public void EstablecerImpuestos(IReadOnlyList<IvaDeTotal> impuestos)
+    {
+        ArgumentNullException.ThrowIfNull(impuestos);
+        Impuestos = impuestos.ToList();
+        (BaseImponible, CuotaIva, CuotaRecargo) = (impuestos.Sum(i => i.Base), impuestos.Sum(i => i.Cuota), impuestos.Sum(i => i.Recargo));
+        Total = BaseImponible + CuotaIva + CuotaRecargo;
+    }
+
+    /// <summary>
+    /// Lo que se puede cambiar aunque el cliente ya lo tenga: darle más días mientras no conteste, y apuntar lo que se habla con él, que solo se lee dentro.
+    /// </summary>
+    public Resultado Seguir(DateOnly validez, string? notasInternas)
+    {
+        if (validez != Validez)
+        {
+            if (!Abierto)
+            {
+                return Resultado.Fallo(Error.Conflicto("presupuesto.no_abierto", $"El presupuesto {NumeroCompleto} ya no está pendiente: hasta cuándo valía no cambia."));
+            }
+
+            if (validez < Fecha)
+            {
+                return Resultado.Fallo(CaducaAntes());
+            }
+
+            Validez = validez;
+        }
+
+        EstablecerCabecera((Cabecera ?? new CabeceraPresupuesto()) with { NotasInternas = notasInternas });
+        return Resultado.Ok();
+    }
+
+    // ------------------------------------------------------------------------- El cliente ya lo tiene
+
+    /// <summary>Se le ha mandado al cliente. Los que ya no están pendientes se le pueden volver a mandar sin que cambien.</summary>
+    /// <param name="destinatarios">A qué correo. Null si se le ha dado de otra manera.</param>
+    public void AnotarEnvio(DateTimeOffset cuando, string? destinatarios)
+    {
+        if (Abierto)
+        {
+            (Estado, EnviadoEn, EnviadoA) = (EstadoPresupuesto.Enviado, cuando, CabeceraPresupuesto.Recortar(destinatarios, LongitudMaximaDestinatarios));
+        }
+    }
+
+    /// <summary>El cliente no lo tenía: se puede volver a cambiar.</summary>
+    public Resultado VolverABorrador()
+    {
+        if (Estado != EstadoPresupuesto.Enviado)
+        {
+            return Resultado.Fallo(Error.Conflicto("presupuesto.no_enviado", $"El presupuesto {NumeroCompleto} no está pendiente de que conteste el cliente."));
+        }
+
+        (Estado, EnviadoEn, EnviadoA) = (EstadoPresupuesto.Borrador, null, null);
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Otra oferta de lo mismo, con el mismo número y la versión siguiente. Empieza como un borrador igual que este, con los precios que se ofrecieron, y este
+    /// queda sustituido.
+    /// </summary>
+    /// <param name="version">La que le toca: una más que la última.</param>
+    public Resultado<Presupuesto> NuevaVersion(int version, DateOnly fecha, DateOnly validez, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (Estado is not (EstadoPresupuesto.Enviado or EstadoPresupuesto.Rechazado))
+        {
+            return Resultado.Fallo<Presupuesto>(Error.Conflicto("presupuesto.sin_version", Estado switch
+            {
+                EstadoPresupuesto.Borrador => $"El presupuesto {NumeroCompleto} aún es un borrador: cámbialo directamente.",
+                EstadoPresupuesto.Sustituido => $"Del presupuesto {NumeroCompleto} ya hay una versión más nueva: hazla de la última.",
+                _ => $"El presupuesto {NumeroCompleto} ya está aceptado: para ofrecerle algo más, haz uno nuevo.",
+            }));
+        }
+
+        var lineas = Lineas.Select(l => new NuevaLinea(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.CodigoIva, l.PorcentajeIva, l.PorcentajeDescuento, l.ProductoId,
+            Instantanea: new InstantaneaDeLinea(l.Kit, l.ReferenciaCliente, l.Medidas, l.Cargos))).ToList();
+        var nueva = Crear(EmpresaId, NumeroSinVersion + Sufijo(version), ClienteId, ClienteNombre, fecha, validez, lineas, reloj, Cargos.Select(c => new CargoConIva(c.Datos(), c.PorcentajeIva ?? 0m)).ToList());
+        if (nueva.EsFallo)
+        {
+            return nueva;
+        }
+
+        (nueva.Valor.Version, nueva.Valor.OriginalId) = (version, OriginalId ?? Id);
+        nueva.Valor.EstablecerCabecera(Cabecera ?? new CabeceraPresupuesto());
+        if (Impuestos.Count > 0)
+        {
+            nueva.Valor.EstablecerImpuestos(Impuestos);
+        }
+
+        Estado = EstadoPresupuesto.Sustituido;
+        return nueva;
+    }
+
+    /// <summary>Se ha borrado la versión que lo sustituía: vuelve a estar como estaba.</summary>
+    public void Restaurar()
+    {
+        if (Estado == EstadoPresupuesto.Sustituido)
+        {
+            Estado = RechazadoEn is null ? Pendiente() : EstadoPresupuesto.Rechazado;
+        }
+    }
+
+    /// <summary>Se puede borrar: es un borrador que el cliente no ha visto.</summary>
+    public Resultado PuedeBorrarse() => Estado == EstadoPresupuesto.Borrador ? Resultado.Ok()
+        : Resultado.Fallo(Error.Conflicto("presupuesto.no_borrable", $"El presupuesto {NumeroCompleto} no es un borrador: si ya no interesa, recházalo."));
+
+    /// <summary>Como estaba antes de aceptarlo o rechazarlo.</summary>
+    private EstadoPresupuesto Pendiente() => EnviadoEn is null ? EstadoPresupuesto.Borrador : EstadoPresupuesto.Enviado;
+
+    // ------------------------------------------------------------------------- Lo que contesta
+
+    /// <summary>Se puede pasar entero a un pedido o a una factura. Una sola vez: o a uno, o a la otra.</summary>
+    public Resultado PuedeAceptarse() => Abierto ? Resultado.Ok() : Resultado.Fallo(Error.Conflicto("presupuesto.no_borrador",
+        FacturaId is not null || PedidoVentaId is not null ? $"El presupuesto {NumeroCompleto} ya se convirtió en un pedido o en una factura."
+        : ConEntregas ? $"El presupuesto {NumeroCompleto} ya se está entregando con albaranes: lo que falta se recupera en otro albarán, y se facturan ellos."
+        : Estado == EstadoPresupuesto.Sustituido ? $"Del presupuesto {NumeroCompleto} hay una versión más nueva: acepta esa."
+        : $"El presupuesto {NumeroCompleto} está rechazado: si el cliente ha cambiado de idea, vuelve a abrirlo."));
+
     public Resultado MarcarAceptado(Guid facturaId)
     {
-        if (Estado != EstadoPresupuesto.Borrador)
+        if (PuedeAceptarse() is { EsFallo: true } no)
         {
-            return Resultado.Fallo(Error.Conflicto("presupuesto.no_borrador", "Solo se puede aceptar un presupuesto en borrador."));
+            return no;
         }
 
         Estado = EstadoPresupuesto.Aceptado;
@@ -237,15 +527,12 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         return Resultado.Ok();
     }
 
-    /// <summary>Acepta el presupuesto convirtiéndolo en un pedido de venta. Solo desde borrador: no se convierte dos veces.</summary>
+    /// <summary>Acepta el presupuesto convirtiéndolo en un pedido de venta. No se convierte dos veces.</summary>
     public Resultado MarcarConvertidoEnPedido(Guid pedidoId)
     {
-        if (Estado != EstadoPresupuesto.Borrador)
+        if (PuedeAceptarse() is { EsFallo: true } no)
         {
-            return Resultado.Fallo(Error.Conflicto("presupuesto.no_borrador",
-                FacturaId is not null || PedidoVentaId is not null ? "El presupuesto ya se convirtió en un pedido o en una factura."
-                : ConEntregas ? "El presupuesto ya se está entregando con albaranes: lo que falta se recupera en otro albarán."
-                : "Solo se puede convertir un presupuesto en borrador."));
+            return no;
         }
 
         Estado = EstadoPresupuesto.Aceptado;
@@ -254,7 +541,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     }
 
     /// <summary>
-    /// Vuelve a dejar el presupuesto en borrador porque el documento en que se convirtió se deshizo
+    /// Vuelve a dejar el presupuesto pendiente, como estaba, porque el documento en que se convirtió se deshizo
     /// (factura anulada o pedido cancelado sin facturar). Solo si ese documento es el suyo.
     /// </summary>
     public bool Reabrir(Guid documentoId)
@@ -264,7 +551,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
             return false;
         }
 
-        Estado = EstadoPresupuesto.Borrador;
+        Estado = Pendiente();
         FacturaId = null;
         PedidoVentaId = null;
         return true;
@@ -278,6 +565,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         {
             return Resultado.Fallo(Error.Conflicto("presupuesto.no_entregable", Estado == EstadoPresupuesto.Rechazado
                 ? $"El presupuesto {NumeroCompleto} está rechazado."
+                : Estado == EstadoPresupuesto.Sustituido ? $"Del presupuesto {NumeroCompleto} hay una versión más nueva: entrega esa."
                 : $"El presupuesto {NumeroCompleto} ya se convirtió en un pedido o en una factura."));
         }
 
@@ -310,7 +598,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         return Resultado.Ok();
     }
 
-    /// <summary>Deshace lo entregado con un albarán que se anula o se cambia. Si ya no queda nada entregado, vuelve a estar en borrador.</summary>
+    /// <summary>Deshace lo entregado con un albarán que se anula o se cambia. Si ya no queda nada entregado, vuelve a estar pendiente, como antes.</summary>
     public void DeshacerEntrega(IReadOnlyList<(Guid LineaId, decimal Cantidad)> entregas)
     {
         ArgumentNullException.ThrowIfNull(entregas);
@@ -322,18 +610,31 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
         if (seEntregaba && !ConEntregas)
         {
-            Estado = EstadoPresupuesto.Borrador;
+            Estado = Pendiente();
         }
     }
 
-    public Resultado MarcarRechazado()
+    /// <summary>El cliente ha dicho que no.</summary>
+    public Resultado Rechazar(string? motivo, DateTimeOffset cuando)
     {
-        if (Estado != EstadoPresupuesto.Borrador)
+        if (!Abierto)
         {
-            return Resultado.Fallo(Error.Conflicto("presupuesto.no_borrador", "Solo se puede rechazar un presupuesto en borrador."));
+            return Resultado.Fallo(Error.Conflicto("presupuesto.no_borrador", $"El presupuesto {NumeroCompleto} no está pendiente: no se puede rechazar."));
         }
 
-        Estado = EstadoPresupuesto.Rechazado;
+        (Estado, RechazadoEn, MotivoRechazo) = (EstadoPresupuesto.Rechazado, cuando, CabeceraPresupuesto.Recortar(motivo, LongitudMaximaMotivo));
+        return Resultado.Ok();
+    }
+
+    /// <summary>El cliente ha cambiado de idea: vuelve a estar pendiente, como antes de rechazarlo.</summary>
+    public Resultado VolverAAbrir()
+    {
+        if (Estado != EstadoPresupuesto.Rechazado)
+        {
+            return Resultado.Fallo(Error.Conflicto("presupuesto.no_rechazado", $"El presupuesto {NumeroCompleto} no está rechazado."));
+        }
+
+        (Estado, RechazadoEn, MotivoRechazo) = (Pendiente(), null, null);
         return Resultado.Ok();
     }
 
@@ -357,6 +658,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         var aparte = CargosAparte.Zip(iva, (c, p) => (c.Importe, Cuota: Redondeo.Dos(c.Importe * p / 100m))).ToList();
         BaseImponible = Redondeo.Dos(NetoLineas + aparte.Sum(c => c.Importe));
         CuotaIva = Redondeo.Dos(_lineas.Sum(l => l.CuotaIva) + aparte.Sum(c => c.Cuota));
+        (CuotaRecargo, Impuestos) = (0m, []);
         Total = Redondeo.Dos(BaseImponible + CuotaIva);
         return Resultado.Ok();
     }

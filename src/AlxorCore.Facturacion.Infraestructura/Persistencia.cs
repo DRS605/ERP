@@ -5,6 +5,7 @@ using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Consultas;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Multiempresa;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Persistencia;
 using AlxorCore.Terceros.Aplicacion;
 using Microsoft.EntityFrameworkCore;
@@ -104,6 +105,8 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.MencionFiscal).HasColumnName("mencion_fiscal").HasMaxLength(500);
         builder.Property(f => f.MencionPlastico).HasColumnName("mencion_plastico").HasMaxLength(Factura.LongitudMaximaMencionPlastico);
         builder.Ignore(f => f.ImpuestoPlasticoAparte);
+        builder.Property(f => f.PresupuestoId).HasColumnName("presupuesto_id");
+        builder.HasIndex(f => f.PresupuestoId).HasDatabaseName("ix_factura_presupuesto").HasFilter("presupuesto_id IS NOT NULL");
         builder.Property(f => f.Referencia).HasColumnName("referencia").HasMaxLength(Factura.LongitudMaximaReferencia);
         builder.Property(f => f.Observaciones).HasColumnName("observaciones").HasMaxLength(Factura.LongitudMaximaObservaciones);
         builder.Property(f => f.ComercialId).HasColumnName("comercial_id");
@@ -575,10 +578,42 @@ internal sealed class ConfiguracionPresupuesto : IEntityTypeConfiguration<Presup
         builder.Property(p => p.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(p => p.BaseImponible).HasColumnName("base_imponible").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(p => p.CuotaIva).HasColumnName("cuota_iva").HasColumnType("numeric(14,2)").IsRequired();
+        builder.Property(p => p.CuotaRecargo).HasColumnName("cuota_recargo").HasColumnType("numeric(14,2)").HasDefaultValue(0m).IsRequired();
         builder.Property(p => p.Total).HasColumnName("total").HasColumnType("numeric(14,2)").IsRequired();
+        builder.Property(p => p.Impuestos).HasColumnName("impuestos").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<IvaDeTotal>(), AlxorCore.Persistencia.ConversionJson.ComparadorLista<IvaDeTotal>());
         builder.Property(p => p.FacturaId).HasColumnName("factura_id");
         builder.Property(p => p.PedidoVentaId).HasColumnName("pedido_venta_id");
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(p => p.Version).HasColumnName("version").HasDefaultValue(1).IsRequired();
+        builder.Property(p => p.OriginalId).HasColumnName("original_id");
+        builder.Property(p => p.EnviadoEn).HasColumnName("enviado_en");
+        builder.Property(p => p.EnviadoA).HasColumnName("enviado_a").HasMaxLength(Presupuesto.LongitudMaximaDestinatarios);
+        builder.Property(p => p.RechazadoEn).HasColumnName("rechazado_en");
+        builder.Property(p => p.MotivoRechazo).HasColumnName("motivo_rechazo").HasMaxLength(Presupuesto.LongitudMaximaMotivo);
+        builder.Ignore(p => p.Abierto);
+
+        // Los anteriores a que la llevara no tienen: sin condición de portes no hay cabecera.
+        builder.OwnsOne(p => p.Cabecera, c =>
+        {
+            c.Property(x => x.Referencia).HasColumnName("referencia").HasMaxLength(PedidoVenta.LongitudMaximaReferencia);
+            c.Property(x => x.AtencionDe).HasColumnName("atencion_de").HasMaxLength(PedidoVenta.LongitudMaximaSolicitante);
+            c.Property(x => x.PlazoEntrega).HasColumnName("plazo_entrega").HasMaxLength(CabeceraPresupuesto.LongitudMaximaPlazoEntrega);
+            c.Property(x => x.ComercialId).HasColumnName("comercial_id");
+            c.Property(x => x.ComercialNombre).HasColumnName("comercial_nombre").HasMaxLength(PedidoVenta.LongitudMaximaTexto);
+            c.Property(x => x.AlmacenId).HasColumnName("almacen_id");
+            c.Property(x => x.AlmacenNombre).HasColumnName("almacen_nombre").HasMaxLength(PedidoVenta.LongitudMaximaTexto);
+            c.Property(x => x.DireccionEnvio).HasColumnName("direccion_envio").HasMaxLength(PedidoVenta.LongitudMaximaDireccionEnvio);
+            c.Property(x => x.Incoterm).HasColumnName("incoterm").HasMaxLength(3);
+            c.Property(x => x.TransportistaId).HasColumnName("transportista_id");
+            c.Property(x => x.TransportistaNombre).HasColumnName("transportista_nombre").HasMaxLength(PedidoVenta.LongitudMaximaTexto);
+            c.Property(x => x.Portes).HasColumnName("portes").HasConversion<string>().HasMaxLength(20).IsRequired();
+            c.Property(x => x.CentroCosteId).HasColumnName("centro_coste_id");
+            c.Property(x => x.FormaPagoId).HasColumnName("forma_pago_id");
+            c.Property(x => x.FormaPagoNombre).HasColumnName("forma_pago_nombre").HasMaxLength(PedidoVenta.LongitudMaximaTexto);
+            c.Property(x => x.Observaciones).HasColumnName("observaciones").HasMaxLength(PedidoVenta.LongitudMaximaObservaciones);
+            c.Property(x => x.NotasInternas).HasColumnName("notas_internas").HasMaxLength(PedidoVenta.LongitudMaximaObservaciones);
+        });
 
         builder.OwnsMany(p => p.Lineas, linea =>
         {
@@ -608,6 +643,7 @@ internal sealed class ConfiguracionPresupuesto : IEntityTypeConfiguration<Presup
         builder.Ignore(p => p.CargosAparte);
 
         builder.HasIndex(p => new { p.EmpresaId, p.Fecha }).HasDatabaseName("ix_presupuesto_empresa_fecha");
+        builder.HasIndex(p => p.OriginalId).HasDatabaseName("ix_presupuesto_original").HasFilter("original_id IS NOT NULL");
         builder.Ignore(p => p.EventosDominio);
     }
 }
@@ -615,8 +651,13 @@ internal sealed class ConfiguracionPresupuesto : IEntityTypeConfiguration<Presup
 internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsultaPresupuestos
 {
     private readonly FacturacionDbContext _contexto;
+    private readonly IReloj _reloj;
 
-    public RepositorioPresupuestos(FacturacionDbContext contexto) => _contexto = contexto;
+    public RepositorioPresupuestos(FacturacionDbContext contexto, IReloj reloj)
+    {
+        _contexto = contexto;
+        _reloj = reloj;
+    }
 
     public Task<Presupuesto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Presupuestos.SingleOrDefaultAsync(p => p.Id == id, ct);
@@ -632,16 +673,26 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
 
     public async Task<IReadOnlyList<Presupuesto>> ListarPorEntregarAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default) =>
         (await _contexto.Presupuestos.AsNoTracking().Where(p => p.EmpresaId == empresaId && p.ClienteId == clienteId
-                && (p.Estado == EstadoPresupuesto.Borrador || (p.Estado == EstadoPresupuesto.Aceptado && p.FacturaId == null && p.PedidoVentaId == null)))
+                && (p.Estado == EstadoPresupuesto.Borrador || p.Estado == EstadoPresupuesto.Enviado || (p.Estado == EstadoPresupuesto.Aceptado && p.FacturaId == null && p.PedidoVentaId == null)))
             .OrderBy(p => p.Fecha).ThenBy(p => p.NumeroCompleto).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false)).Where(p => p.AdmiteEntregas).ToList();
 
     public void Agregar(Presupuesto presupuesto) => _contexto.Presupuestos.Add(presupuesto);
 
-    public async Task<long> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
+    public void Eliminar(Presupuesto presupuesto) => _contexto.Presupuestos.Remove(presupuesto);
+
+    public async Task<IReadOnlyList<Presupuesto>> ListarVersionesAsync(Guid empresaId, Guid originalId, CancellationToken ct = default) =>
+        await _contexto.Presupuestos.Where(p => p.EmpresaId == empresaId && (p.Id == originalId || p.OriginalId == originalId)).OrderBy(p => p.Version).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<bool> TieneDocumentosAsync(Guid id, CancellationToken ct = default) =>
+        await _contexto.PedidosVenta.AnyAsync(p => p.PresupuestoOrigenId == id, ct).ConfigureAwait(false)
+        || await _contexto.AlbaranesVenta.AnyAsync(a => a.Lineas.Any(l => l.PresupuestoId == id), ct).ConfigureAwait(false)
+        || await _contexto.Facturas.AnyAsync(f => f.PresupuestoId == id, ct).ConfigureAwait(false);
+
+    public async Task<long> SiguienteNumeroAsync(Guid empresaId, string prefijo, CancellationToken ct = default)
     {
+        // Las versiones siguientes repiten el número de la primera.
         await _contexto.BloquearAsync(Turnos.De("presupuesto", empresaId), ct).ConfigureAwait(false);
-        var prefijo = Presupuesto.PrefijoNumero(ejercicio);
-        var ultimo = await _contexto.Presupuestos.Where(p => p.EmpresaId == empresaId && EF.Functions.Like(p.NumeroCompleto, prefijo + "%"))
+        var ultimo = await _contexto.Presupuestos.Where(p => p.EmpresaId == empresaId && p.Version == 1 && p.NumeroCompleto.StartsWith(prefijo))
             .MaxAsync(p => (string?)p.NumeroCompleto, ct).ConfigureAwait(false);
         return ultimo is null ? 1 : long.Parse(ultimo.AsSpan(prefijo.Length), CultureInfo.InvariantCulture) + 1;
     }
@@ -649,7 +700,82 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
     public async Task<PresupuestoDto?> ObtenerAsync(Guid id, CancellationToken ct = default)
     {
         var p = await _contexto.Presupuestos.SingleOrDefaultAsync(x => x.Id == id, ct).ConfigureAwait(false);
-        return p is null ? null : PresupuestoDto.Desde(p);
+        return p is null ? null : PresupuestoDto.Desde(p, _reloj.Hoy);
+    }
+
+    public async Task<IReadOnlyList<VersionPresupuesto>> VersionesAsync(Guid id, CancellationToken ct = default)
+    {
+        var este = await _contexto.Presupuestos.AsNoTracking().Where(p => p.Id == id).Select(p => new { p.EmpresaId, Original = p.OriginalId ?? p.Id }).SingleOrDefaultAsync(ct).ConfigureAwait(false);
+        if (este is null)
+        {
+            return [];
+        }
+
+        var hoy = _reloj.Hoy;
+        var todas = await _contexto.Presupuestos.AsNoTracking().Where(p => p.EmpresaId == este.EmpresaId && (p.Id == este.Original || p.OriginalId == este.Original))
+            .OrderByDescending(p => p.Version).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+        return todas.Count < 2 ? [] : todas.ConvertAll(p => new VersionPresupuesto(p.Id, p.NumeroCompleto, p.Version, p.Fecha, p.Situacion(hoy), p.Total));
+    }
+
+    public async Task<ListaPresupuestos> BuscarAsync(Guid empresaId, FiltroPresupuestos filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var hoy = _reloj.Hoy;
+        var consulta = _contexto.Presupuestos.AsNoTracking().Where(p => p.EmpresaId == empresaId
+            && (filtro.Desde == null || p.Fecha >= filtro.Desde)
+            && (filtro.Hasta == null || p.Fecha <= filtro.Hasta)
+            && (filtro.ClienteId == null || p.ClienteId == filtro.ClienteId)
+            && (filtro.ComercialId == null || p.Cabecera!.ComercialId == filtro.ComercialId));
+        consulta = filtro.Situacion switch
+        {
+            PresupuestosBuscados.Abiertos => Abiertos(consulta),
+            PresupuestosBuscados.Borradores => consulta.Where(p => p.Estado == EstadoPresupuesto.Borrador && p.Validez >= hoy),
+            PresupuestosBuscados.Enviados => consulta.Where(p => p.Estado == EstadoPresupuesto.Enviado && p.Validez >= hoy),
+            PresupuestosBuscados.Caducados => Abiertos(consulta).Where(p => p.Validez < hoy),
+            PresupuestosBuscados.Aceptados => consulta.Where(p => p.Estado == EstadoPresupuesto.Aceptado),
+            PresupuestosBuscados.Rechazados => consulta.Where(p => p.Estado == EstadoPresupuesto.Rechazado),
+            PresupuestosBuscados.Sustituidos => consulta.Where(p => p.Estado == EstadoPresupuesto.Sustituido),
+            _ => consulta.Where(p => p.Estado != EstadoPresupuesto.Sustituido),
+        };
+        if (filtro.CaducaHasta is { } caduca)
+        {
+            consulta = Abiertos(consulta).Where(p => p.Validez <= caduca);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtro.Texto))
+        {
+            var patron = $"%{RepositorioPedidosVenta.Literal(filtro.Texto.Trim())}%";
+            consulta = consulta.Where(p => EF.Functions.ILike(p.ClienteNombre, patron, "\\")
+                || EF.Functions.ILike(p.NumeroCompleto, patron, "\\")
+                || (p.Cabecera!.Referencia != null && EF.Functions.ILike(p.Cabecera.Referencia, patron, "\\"))
+                || (p.Cabecera!.AtencionDe != null && EF.Functions.ILike(p.Cabecera.AtencionDe, patron, "\\"))
+                || p.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\")));
+        }
+
+        var hallados = await consulta.OrderByDescending(p => p.Fecha).ThenByDescending(p => p.NumeroCompleto).Take(FiltroPresupuestos.Maximo + 1).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+        var lista = hallados.Take(FiltroPresupuestos.Maximo).ToList();
+        var acabaron = await AcabaronEnAsync(lista, ct).ConfigureAwait(false);
+        return new ListaPresupuestos(lista.ConvertAll(p => PresupuestoResumen.De(p, hoy) with { AcaboEn = (p.PedidoVentaId ?? p.FacturaId) is { } id ? acabaron.GetValueOrDefault(id) : null }),
+            hallados.Count > FiltroPresupuestos.Maximo);
+    }
+
+    private static IQueryable<Presupuesto> Abiertos(IQueryable<Presupuesto> consulta) => consulta.Where(p => p.Estado == EstadoPresupuesto.Borrador || p.Estado == EstadoPresupuesto.Enviado);
+
+    /// <summary>Los números de los pedidos y las facturas en que acabaron.</summary>
+    private async Task<Dictionary<Guid, string>> AcabaronEnAsync(List<Presupuesto> presupuestos, CancellationToken ct)
+    {
+        var (pedidos, facturas) = (presupuestos.Select(p => p.PedidoVentaId).OfType<Guid>().ToList(), presupuestos.Select(p => p.FacturaId).OfType<Guid>().ToList());
+        var numeros = pedidos.Count == 0 ? [] : (await _contexto.PedidosVenta.AsNoTracking().Where(p => pedidos.Contains(p.Id)).Select(p => new { p.Id, p.Serie, p.Ejercicio, p.Numero }).ToListAsync(ct).ConfigureAwait(false))
+            .ToDictionary(p => p.Id, p => $"Pedido {PedidoVenta.NumeroDe(p.Serie, p.Ejercicio, p.Numero)}");
+        if (facturas.Count > 0)
+        {
+            foreach (var f in await _contexto.Facturas.AsNoTracking().Where(f => facturas.Contains(f.Id)).Select(f => new { f.Id, f.NumeroCompleto }).ToListAsync(ct).ConfigureAwait(false))
+            {
+                numeros[f.Id] = $"Factura {f.NumeroCompleto}";
+            }
+        }
+
+        return numeros;
     }
 
     public async Task<IReadOnlyList<PresupuestoResumen>> ListarAsync(Guid empresaId, CancellationToken ct = default)
@@ -658,13 +784,8 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
             .Where(p => p.EmpresaId == empresaId)
             .OrderByDescending(p => p.Fecha).ThenByDescending(p => p.NumeroCompleto)
             .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
-        return presupuestos
-            .Select(p => new PresupuestoResumen(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.ClienteNombre, p.Total, p.Estado.ToString(), p.FacturaId, p.PedidoVentaId, p.ClienteId)
-            {
-                ConEntregas = p.ConEntregas,
-                EntregadoDelTodo = p.ConEntregas && p.Lineas.All(l => l.PendienteServir <= 0m),
-            })
-            .ToList();
+        var hoy = _reloj.Hoy;
+        return presupuestos.ConvertAll(p => PresupuestoResumen.De(p, hoy));
     }
 }
 

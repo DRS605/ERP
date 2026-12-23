@@ -59,6 +59,9 @@ public sealed record ClienteFacturado(
         new(null, "Cliente de contado", null, string.Empty, string.Empty, string.Empty, string.Empty, "ES");
 }
 
+/// <summary>Una base imponible con sus cuotas.</summary>
+public sealed record IvaDeTotal(string CodigoIva, decimal Porcentaje, decimal Base, decimal Cuota, decimal PorcentajeRecargo, decimal Recargo);
+
 /// <summary>Datos de una línea nueva al emitir (entrada del caso de uso).</summary>
 public sealed record NuevaLinea(
     string Descripcion,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { VIAS_PEDIDO, type FormularioPedido, type ViaPedido } from "../lib/pedidosVenta";
-import { CampoAlmacen, CampoCentro, CampoComercial, CampoFormaPago, CampoIncoterm, CamposDestino, type MaestrosVenta } from "./CabeceraVenta";
+import { CampoAlmacen, CampoCentro, CampoComercial, CampoFormaPago, type MaestrosVenta } from "./CabeceraVenta";
 import { Campo } from "./Ficha";
 
 interface Props {
@@ -57,9 +57,4 @@ export function CamposPedido({ formaPagoCliente, personas, suAlmacen, fechaFija,
       <div className="campo ancho-2 casilla-campo"><label className="casilla"><input type="checkbox" checked={form.urgente} onChange={(e) => poner({ urgente: e.target.checked })} />Urgente</label></div>
     </div>
   );
-}
-
-/** Adónde va, quién lo lleva y en qué condiciones. */
-export function CamposEnvioPedido({ direcciones, ...suyos }: Props & { direcciones: string[] }) {
-  return <div className="rejilla"><CamposDestino {...suyos} direcciones={direcciones} /><CampoIncoterm {...suyos} ancho={3} /></div>;
 }

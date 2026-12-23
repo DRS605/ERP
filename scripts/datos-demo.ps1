@@ -957,13 +957,40 @@ Paso "un pedido en borrador que se cobrara al contado y el $($corto.numeroComple
 # Cargos y abonos: los que se aplican siempre (la ecotasa, dentro del precio; la gestion, a la hosteleria y aparte) y un presupuesto con los suyos.
 $null = Call POST "/parametros/cargos-defecto" @{ concepto = "Ecotasa"; valor = 0.05; calculo = "PorKilo"; destino = "EnElPrecio"; orden = 10 }
 $null = Call POST "/parametros/cargos-defecto" @{ concepto = "Gastos de gestion"; valor = 2; codigoIva = "IVA21"; destino = "Aparte"; orden = 20; ambito = "TipoCliente"; tipoClienteDestino = "Hosteleria" }
-$conPortes = Call POST "/presupuestos" @{ clienteId = $clientes[2]; diasValidez = 15; observaciones = "Precios con el transporte incluido."; omitirCargosDefecto = $true
+$conPortes = Call POST "/presupuestos" @{ clienteId = $clientes[2]; diasValidez = 15; omitirCargosDefecto = $true; cabecera = @{ portes = "Pagados"; observaciones = "Precios con el transporte incluido." }
     lineas = @(@{ productoId = $esmalte; cantidad = 40 }, @{ productoId = $papel; cantidad = 20 }); cargos = @(
         @{ concepto = "Ecotasa"; valor = 0.05; calculo = "PorKilo"; destino = "EnElPrecio"; porDefecto = $true },
         @{ concepto = "Transporte"; valor = 90; calculo = "Importe"; destino = "EnElPrecio"; reparto = "PorKilos" },
         @{ concepto = "Seguro de la mercancia"; valor = 1; calculo = "Porcentaje"; destino = "SoloCoste" },
         @{ concepto = "Envases"; valor = 0.5; codigoIva = "IVA21"; calculo = "PorBulto"; destino = "Aparte" }) }
 Paso "2 cargos que se aplican siempre y el presupuesto $($conPortes.numeroCompleto) con el transporte en el precio, los envases aparte y el seguro como coste"
+
+# Presupuestos en cada estado: uno que va por la segunda version, otro que caduca pasado manana, uno caducado, uno rechazado, y uno aceptado del que ha salido
+# su pedido.
+function Ofrecer([int]$cliente, [int]$hace, [int]$dias, $lineasOferta, $cabecera = @{}) {
+    $dia = (Get-Date).AddDays(-$hace)
+    if (-not $cabecera.ContainsKey("portes")) { $cabecera["portes"] = "Pagados" }
+    Call POST "/presupuestos" @{ clienteId = $clientes[$cliente]; fecha = $dia.ToString("yyyy-MM-dd"); validez = $dia.AddDays($dias).ToString("yyyy-MM-dd"); lineas = @($lineasOferta); cabecera = $cabecera }
+}
+$reforma = Ofrecer 2 9 30 @(@{ productoId = $esmalte; cantidad = 60 }, @{ productoId = $papel; cantidad = 30 }) @{ referencia = "Reforma nave 2"; atencionDe = "Jorge Ebro"
+    plazoEntrega = "10 dias desde que lo confirmen"; formaPagoId = $formas.efectivo }
+$null = Call POST "/presupuestos/$($reforma.id)/enviado"
+$segunda = Call POST "/presupuestos/$($reforma.id)/version"
+$null = Call PUT "/presupuestos/$($segunda.id)" @{ clienteId = $clientes[2]; lineas = @(@{ productoId = $esmalte; cantidad = 80 }, @{ productoId = $papel; cantidad = 30 })
+    cargos = @(@{ concepto = "Descuento por toda la obra"; valor = 4; calculo = "Porcentaje"; esAbono = $true; codigoIva = "IVA21"; destino = "Aparte" }) }
+$null = Call POST "/presupuestos/$($segunda.id)/enviado"
+$pronto = Ofrecer 4 13 15 @(@{ productoId = $productos["MENU"]; cantidad = 400 }) @{ atencionDe = "Intervencion"; plazoEntrega = "Cada lunes del trimestre"; referencia = "Expte. 131/COM" }
+$null = Call POST "/presupuestos/$($pronto.id)/enviado"
+$null = Call PUT "/presupuestos/$($pronto.id)/seguimiento" @{ notasInternas = "Lo ven en la mesa del jueves; llamar el viernes." }
+$caducado = Ofrecer 0 40 15 @(@{ productoId = $productos["CURSO"]; cantidad = 2 })
+$null = Call POST "/presupuestos/$($caducado.id)/enviado"
+$caro = Ofrecer 3 20 30 @(@{ productoId = $papel; cantidad = 48 })
+$null = Call POST "/presupuestos/$($caro.id)/enviado"
+$null = Call POST "/presupuestos/$($caro.id)/rechazar" @{ motivo = "Lo compran mas barato en el cash" }
+$aceptado = Ofrecer 2 6 30 @(@{ productoId = $productos["LIBRO"]; cantidad = 4 }) @{ referencia = "Biblioteca del taller" }
+$null = Call POST "/presupuestos/$($aceptado.id)/enviado"
+$salido = Call POST "/pedidos-venta/desde-presupuesto" @{ presupuestoId = $aceptado.id; fechaEntrega = (Get-Date).AddDays(4).ToString("yyyy-MM-dd"); referencia = "PC-2310"; confirmar = $true }
+Paso "5 presupuestos mas: el $($segunda.numeroCompleto), uno que caduca pasado manana, uno caducado, uno rechazado y el $($aceptado.numeroCompleto), del que ha salido el pedido $($salido.numeroCompleto)"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

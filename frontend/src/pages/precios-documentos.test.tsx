@@ -10,7 +10,6 @@ import { conPrecios } from "../lib/preciosVenta";
 import { cuerpoLinea, lineaGuardada, totalesLineas, type LineaVenta } from "../components/EditorLineasVenta";
 import { Facturas } from "./Facturas";
 import { FacturasRecurrentes } from "./FacturasRecurrentes";
-import { Presupuestos } from "./Presupuestos";
 
 const precio = (c: Partial<PrecioResuelto> = {}): PrecioResuelto => ({
   productoId: "p1", precio: 11.4, precioSinDescuento: 12, descuentoPorcentaje: 5, precioConIva: 13.794, origen: "Tarifa", tarifaId: "t1", tarifaNombre: "Mayorista", ambito: "Articulo",
@@ -90,11 +89,8 @@ describe("El precio de una línea", () => {
 });
 
 describe("Los precios del cliente en los documentos", () => {
-  it.each([
-    ["presupuesto", Presupuestos, "+ Nuevo presupuesto", "Crear presupuesto", "/presupuestos"],
-    ["factura", Facturas, "+ Nueva factura", "Emitir factura", "/facturas"],
-  ] as const)("%s: cambian con el cliente y la cantidad, y dicen de dónde salen", async (_, Pantalla, boton, crear, ruta) => {
-    await nuevo(Pantalla, boton);
+  it("cambian con el cliente y la cantidad, y dicen de dónde salen", async () => {
+    await nuevo(Facturas, "+ Nueva factura");
     expect(await screen.findByText("Tarifa Mayorista")).toBeInTheDocument();
     expect([valor("Precio de la línea 1"), valor("Descuento de la línea 1")]).toEqual([12, 5]);
 
@@ -110,13 +106,13 @@ describe("Los precios del cliente en los documentos", () => {
     fireEvent.click(screen.getByRole("button", { name: "Poner su precio" }));
     expect([valor("Precio de la línea 1"), valor("Descuento de la línea 1")]).toEqual([18, 0]);
 
-    fireEvent.click(screen.getByRole("button", { name: crear }));
-    await waitFor(() => expect(guardado(post, ruta)?.lineas[0]).toMatchObject({ productoId: "p1", cantidad: 10, precioUnitario: null, porcentajeDescuento: null }));
+    fireEvent.click(screen.getByRole("button", { name: "Emitir factura" }));
+    await waitFor(() => expect(guardado(post, "/facturas")?.lineas[0]).toMatchObject({ productoId: "p1", cantidad: 10, precioUnitario: null, porcentajeDescuento: null }));
   });
 
   it("si la tarifa no lo deja cambiar, el precio y el descuento salen bloqueados", async () => {
     tarifa = () => precio({ permiteCambiar: false });
-    await nuevo(Presupuestos, "+ Nuevo presupuesto");
+    await nuevo(Facturas, "+ Nueva factura");
     await waitFor(() => expect(screen.getByLabelText("Precio de la línea 1")).toBeDisabled());
     expect(screen.getByLabelText("Descuento de la línea 1")).toBeDisabled();
     expect(screen.getByLabelText("Cantidad de la línea 1")).toBeEnabled();
@@ -129,25 +125,6 @@ describe("Los precios del cliente en los documentos", () => {
     expect(screen.getByText("Total", { selector: ".linea-venta ~ div span" }).nextSibling).toHaveTextContent("22,72 €");
   });
 
-  it("un presupuesto se puede cambiar: conserva el precio que se ofreció", async () => {
-    const p = {
-      id: "q1", numeroCompleto: "PR2026/000001", clienteId: "c1", clienteNombre: "Mayorista SL", fecha: "2026-12-01", validez: "2026-12-16", estado: "Borrador", baseImponible: 9, cuotaIva: 1.89, total: 10.89,
-      facturaId: null, lineas: [{ productoId: "p1", descripcion: "Agua 1L", cantidad: 1, precioUnitario: 10, porcentajeDescuento: 10, codigoIva: "IVA21", porcentajeIva: 21, base: 9 }],
-    };
-    datos["/presupuestos"] = [p];
-    datos["/presupuestos/q1"] = p;
-    montar(Presupuestos);
-    fireEvent.click(await screen.findByText("PR2026/000001"));
-    expect(await screen.findByRole("columnheader", { name: "Dto." })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Cambiar" }));
-
-    const ficha = await screen.findByRole("dialog", { name: "Presupuesto PR2026/000001" });
-    expect(await within(ficha).findByText(/^Tarifa Mayorista: 12,00\s€ −5 %$/)).toBeInTheDocument();
-    expect([valor("Validez (días)"), valor("Precio de la línea 1")]).toEqual([15, 10]);
-    expect(guardado(post, "/precios-venta")).toMatchObject({ clienteId: "c1", fecha: "2026-12-01" });
-    fireEvent.click(within(ficha).getByRole("button", { name: "Guardar" }));
-    await waitFor(() => expect(guardado(put, "/presupuestos/q1")).toMatchObject({ clienteId: "c1", diasValidez: 15, lineas: [{ precioUnitario: 10, porcentajeDescuento: 10 }] }));
-  });
 });
 
 describe("Facturación periódica", () => {

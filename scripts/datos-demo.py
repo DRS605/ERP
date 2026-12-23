@@ -1041,13 +1041,38 @@ def main():
     # Cargos y abonos: los que se aplican siempre (la ecotasa, dentro del precio; la gestión, a la hostelería y aparte) y un presupuesto con los suyos.
     llamar("POST", "/parametros/cargos-defecto", {"concepto": "Ecotasa", "valor": 0.05, "calculo": "PorKilo", "destino": "EnElPrecio", "orden": 10})
     llamar("POST", "/parametros/cargos-defecto", {"concepto": "Gastos de gestión", "valor": 2, "codigoIva": "IVA21", "destino": "Aparte", "orden": 20, "ambito": "TipoCliente", "tipoClienteDestino": "Hostelería"})
-    con_portes = llamar("POST", "/presupuestos", {"clienteId": clientes[2], "diasValidez": 15, "observaciones": "Precios con el transporte incluido.", "omitirCargosDefecto": True,
+    con_portes = llamar("POST", "/presupuestos", {"clienteId": clientes[2], "diasValidez": 15, "omitirCargosDefecto": True, "cabecera": {"portes": "Pagados", "observaciones": "Precios con el transporte incluido."},
                                                   "lineas": [{"productoId": esmalte, "cantidad": 40}, {"productoId": papel, "cantidad": 20}], "cargos": [
         {"concepto": "Ecotasa", "valor": 0.05, "calculo": "PorKilo", "destino": "EnElPrecio", "porDefecto": True},
         {"concepto": "Transporte", "valor": 90, "calculo": "Importe", "destino": "EnElPrecio", "reparto": "PorKilos"},
         {"concepto": "Seguro de la mercancía", "valor": 1, "calculo": "Porcentaje", "destino": "SoloCoste"},
         {"concepto": "Envases", "valor": 0.5, "codigoIva": "IVA21", "calculo": "PorBulto", "destino": "Aparte"}]})
     paso(f"2 cargos que se aplican siempre y el presupuesto {con_portes['numeroCompleto']} con el transporte en el precio, los envases aparte y el seguro como coste")
+
+    # Presupuestos en cada estado: uno que va por la segunda versión, otro que caduca pasado mañana, uno caducado, uno rechazado, y uno aceptado del que ha salido
+    # su pedido.
+    def ofrecer(cliente, hace, dias, lineas, **cabecera):
+        dia = HOY - timedelta(days=hace)
+        return llamar("POST", "/presupuestos", {"clienteId": clientes[cliente], "fecha": dia.isoformat(), "validez": (dia + timedelta(days=dias)).isoformat(), "lineas": [{"productoId": a, "cantidad": n} for a, n in lineas],
+                                                "cabecera": {"portes": "Pagados", **cabecera}})
+
+    reforma = ofrecer(2, 9, 30, [(esmalte, 60), (papel, 30)], referencia="Reforma nave 2", atencionDe="Jorge Ebro", plazoEntrega="10 días desde que lo confirmen", formaPagoId=formas["efectivo"])
+    llamar("POST", f"/presupuestos/{reforma['id']}/enviado")
+    segunda = llamar("POST", f"/presupuestos/{reforma['id']}/version")
+    llamar("PUT", f"/presupuestos/{segunda['id']}", {"clienteId": clientes[2], "lineas": [{"productoId": esmalte, "cantidad": 80}, {"productoId": papel, "cantidad": 30}],
+                                                        "cargos": [{"concepto": "Descuento por toda la obra", "valor": 4, "calculo": "Porcentaje", "esAbono": True, "codigoIva": "IVA21", "destino": "Aparte"}]})
+    llamar("POST", f"/presupuestos/{segunda['id']}/enviado")
+    pronto = ofrecer(4, 13, 15, [(productos["MENU"], 400)], atencionDe="Intervención", plazoEntrega="Cada lunes del trimestre", referencia="Expte. 131/COM")
+    llamar("POST", f"/presupuestos/{pronto['id']}/enviado")
+    llamar("PUT", f"/presupuestos/{pronto['id']}/seguimiento", {"notasInternas": "Lo ven en la mesa del jueves; llamar el viernes."})
+    llamar("POST", f"/presupuestos/{ofrecer(0, 40, 15, [(productos['CURSO'], 2)])['id']}/enviado")
+    caro = ofrecer(3, 20, 30, [(papel, 48)])
+    llamar("POST", f"/presupuestos/{caro['id']}/enviado")
+    llamar("POST", f"/presupuestos/{caro['id']}/rechazar", {"motivo": "Lo compran más barato en el cash"})
+    aceptado = ofrecer(2, 6, 30, [(productos["LIBRO"], 4)], referencia="Biblioteca del taller")
+    llamar("POST", f"/presupuestos/{aceptado['id']}/enviado")
+    salido = llamar("POST", "/pedidos-venta/desde-presupuesto", {"presupuestoId": aceptado["id"], "fechaEntrega": (HOY + timedelta(days=4)).isoformat(), "referencia": "PC-2310", "confirmar": True})
+    paso(f"5 presupuestos más: el {segunda['numeroCompleto']}, uno que caduca pasado mañana, uno caducado, uno rechazado y el {aceptado['numeroCompleto']}, del que ha salido el pedido {salido['numeroCompleto']}")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

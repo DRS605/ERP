@@ -1854,7 +1854,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   facturar y lo reservado le sigue, se confirma al guardarlo, se da por servido lo que ya no se entrega y se puede volver a abrir. Impreso y pantalla con impuestos. La forma de pago del
   pedido llega al albarán y a la factura. Lista nueva con lo que falta por servir y por facturar. El asunto de los correos dice el número del documento, no el nombre del fichero. Migración
   `PedidoVentaCompleto`. Ver `docs/modulos/ventas.md`. Además, 8 pruebas con fechas escritas a mano que habrían dejado de pasar el 1 de enero de 2027.
-- Siguiente: el presupuesto (V2b) y la factura (V2c) a página completa, y el diseñador de impresos.
+- **V2b1 Presupuesto a página completa** ✅ — toda su cabecera (a la atención de quién, plazo de entrega, forma de pago, envío, notas internas), y dice en qué está: borrador,
+  **enviado**, **caducado**, rechazado con su motivo, o en qué acabó. Lo que ya tiene el cliente no se cambia: se hace **otra versión** con el mismo número. Un solo botón **Aceptar**
+  pregunta si se hace un pedido, un albarán o la factura. Avisa de los que van a caducar y de los que el cliente tiene sin contestar, se copia con los precios de hoy, y sus totales
+  llevan los impuestos y el recargo. Los días que vale son un ajuste de la empresa. El portal ya no enseña los borradores. Repetir un pedido vuelve a llevar sus cargos y abonos, que se
+  perdían. Migración `PresupuestoCompleto`. Ver `docs/modulos/ventas.md`.
+- Siguiente: pasar a un pedido solo parte de un presupuesto o de varios (V2b2), la factura a página completa (V2c) y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

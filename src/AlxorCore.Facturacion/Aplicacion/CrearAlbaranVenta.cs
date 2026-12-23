@@ -149,7 +149,7 @@ public sealed class CrearAlbaranVenta
         var numero = await _albaranes.SiguienteNumeroAsync(empresaId, fecha.Year, ct).ConfigureAwait(false);
         var serie = await _series.ResolverPrefijoAsync(empresaId, TipoDocumento.AlbaranVenta, d.ClienteId, ct).ConfigureAwait(false);
         var hecho = AlbaranVenta.Crear(empresaId, d.ClienteId, cliente?.Nombre ?? preparadas.Valor.PedidosQueQuedan[0].ClienteNombre, numero, fecha,
-            d.Referencia ?? ReferenciasDe(preparadas.Valor.PedidosQueQuedan), lineas, _reloj, serie);
+            d.Referencia ?? ReferenciasDe(preparadas.Valor), lineas, _reloj, serie);
         if (hecho.EsFallo)
         {
             return No(hecho.Error);
@@ -204,8 +204,8 @@ public sealed class CrearAlbaranVenta
     /// <summary>Lo que se indica y, en lo demás, lo de sus pedidos —el primero que lo diga— o, si no sale de ninguno, lo de la ficha del cliente.</summary>
     private async Task<Resultado<Cabecera>> CabeceraAsync(Guid empresaId, CrearAlbaranVentaComando d, ClienteDto? cliente, LineasPreparadas preparadas, CancellationToken ct)
     {
-        var pedidos = preparadas.PedidosQueQuedan;
-        var propone = pedidos.Count > 0 ? DeSusPedidos(pedidos) : DeSuFicha(await _cabeceras.DelClienteAsync(empresaId, cliente!, ct).ConfigureAwait(false));
+        var suyos = DeSusDocumentos(preparadas);
+        var propone = suyos.Count > 0 ? Juntas(suyos) : DeSuFicha(await _cabeceras.DelClienteAsync(empresaId, cliente!, ct).ConfigureAwait(false));
 
         var comercial = await _cabeceras.ComercialAsync(DocumentoConCabecera.Albaran, d.ComercialId ?? propone.Comercial.Id, propone.Comercial.Id, propone.Comercial.Nombre, ct).ConfigureAwait(false);
         if (comercial.EsFallo)
@@ -235,7 +235,7 @@ public sealed class CrearAlbaranVenta
         {
             almacen = null;
         }
-        else if ((d.AlmacenId ?? pedidos.Select(p => p.AlmacenId).FirstOrDefault(x => x is not null)) is { } elegido)
+        else if ((d.AlmacenId ?? propone.Almacen?.Id) is { } elegido)
         {
             var nombre = await _almacenes.ParaServirAsync(elegido, ct).ConfigureAwait(false);
             if (nombre.EsFallo)
@@ -255,20 +255,33 @@ public sealed class CrearAlbaranVenta
             d.CentroCosteId ?? propone.CentroCosteId, d.Observaciones ?? propone.Observaciones, formaPago.Valor));
     }
 
-    /// <summary>Los números que les da el cliente a esos pedidos. Null si no ha dado ninguno.</summary>
-    private static string? ReferenciasDe(IEnumerable<PedidoVenta> pedidos) =>
-        pedidos.Select(p => p.Referencia).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } suyas ? string.Join(", ", suyas) : null;
+    /// <summary>Los números que les da el cliente a sus pedidos y presupuestos. Null si no ha dado ninguno.</summary>
+    private static string? ReferenciasDe(LineasPreparadas preparadas) =>
+        preparadas.PedidosQueQuedan.Select(p => p.Referencia).Concat(preparadas.Presupuestos.Select(p => p.Cabecera?.Referencia)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            is { Count: > 0 } suyas ? string.Join(", ", suyas) : null;
 
-    private static Cabecera DeSusPedidos(IReadOnlyList<PedidoVenta> pedidos) => new(
-        pedidos.Where(p => p.ComercialId is not null).Select(p => (p.ComercialId, p.ComercialNombre)).FirstOrDefault(),
-        pedidos.Where(p => p.TransportistaId is not null).Select(p => (p.TransportistaId, p.TransportistaNombre)).FirstOrDefault(),
-        null,
-        pedidos.Select(p => p.DireccionEnvio).FirstOrDefault(x => x is not null),
-        pedidos.Select(p => p.Incoterm).FirstOrDefault(x => x is not null),
-        pedidos.Select(p => p.Portes).FirstOrDefault(x => x != PortesFactura.NoAplica, PortesFactura.NoAplica),
-        pedidos.Select(p => p.CentroCosteId).FirstOrDefault(x => x is not null),
-        pedidos.Select(p => p.Observaciones).FirstOrDefault(x => x is not null),
-        pedidos.Where(p => p.FormaPagoId is not null).Select(p => (p.FormaPagoId, p.FormaPagoNombre)).FirstOrDefault());
+    /// <summary>Las cabeceras de los pedidos y presupuestos que se entregan. Un presupuesto anterior a que la llevara no propone nada.</summary>
+    private static List<Cabecera> DeSusDocumentos(LineasPreparadas preparadas) => preparadas.PedidosQueQuedan
+        .Select(p => new Cabecera((p.ComercialId, p.ComercialNombre), (p.TransportistaId, p.TransportistaNombre), Almacen(p.AlmacenId, p.AlmacenNombre), p.DireccionEnvio, p.Incoterm, p.Portes, p.CentroCosteId,
+            p.Observaciones, (p.FormaPagoId, p.FormaPagoNombre)))
+        .Concat(preparadas.Presupuestos.Select(p => p.Cabecera).OfType<CabeceraPresupuesto>()
+            .Select(c => new Cabecera((c.ComercialId, c.ComercialNombre), (c.TransportistaId, c.TransportistaNombre), Almacen(c.AlmacenId, c.AlmacenNombre), c.DireccionEnvio, c.Incoterm, c.Portes, c.CentroCosteId,
+                c.Observaciones, (c.FormaPagoId, c.FormaPagoNombre))))
+        .ToList();
+
+    private static (Guid Id, string Nombre)? Almacen(Guid? id, string? nombre) => id is { } suyo ? (suyo, nombre ?? string.Empty) : null;
+
+    /// <summary>De cada cosa, lo del primero que la diga.</summary>
+    private static Cabecera Juntas(IReadOnlyList<Cabecera> suyas) => new(
+        suyas.Select(c => c.Comercial).FirstOrDefault(x => x.Id is not null),
+        suyas.Select(c => c.Transportista).FirstOrDefault(x => x.Id is not null),
+        suyas.Select(c => c.Almacen).FirstOrDefault(x => x is not null),
+        suyas.Select(c => c.DireccionEnvio).FirstOrDefault(x => x is not null),
+        suyas.Select(c => c.Incoterm).FirstOrDefault(x => x is not null),
+        suyas.Select(c => c.Portes).FirstOrDefault(x => x != PortesFactura.NoAplica, PortesFactura.NoAplica),
+        suyas.Select(c => c.CentroCosteId).FirstOrDefault(x => x is not null),
+        suyas.Select(c => c.Observaciones).FirstOrDefault(x => x is not null),
+        suyas.Select(c => c.FormaPago).FirstOrDefault(x => x.Id is not null));
 
     private static Cabecera DeSuFicha(PropuestaCabecera p) => new((p.ComercialId, p.ComercialNombre), (p.TransportistaId, p.TransportistaNombre), null, null, p.Incoterm, p.Portes, null, p.Observaciones, default);
 }
@@ -283,14 +296,14 @@ public sealed record LineaRecuperable(Guid Id, Guid? ProductoId, string Descripc
 /// <param name="Tipo">«Pedido» o «Presupuesto».</param>
 /// <param name="Validez">Hasta cuándo vale el presupuesto. Null en un pedido.</param>
 /// <param name="FechaEntrega">Cuándo quiere el cliente el pedido, si se ha acordado.</param>
-/// <param name="Referencia">El número que le da el cliente al pedido.</param>
-/// <param name="FormaPagoId">Cómo se paga ese pedido. Null = como diga la ficha del cliente.</param>
+/// <param name="Referencia">El número que le da el cliente.</param>
+/// <param name="FormaPagoId">Cómo se paga. Null = como diga la ficha del cliente.</param>
 public sealed record DocumentoRecuperable(Guid Id, string Tipo, string NumeroCompleto, DateOnly Fecha, DateOnly? Validez, decimal Total, Guid? ComercialId, Guid? AlmacenId, string? DireccionEnvio,
     string? Incoterm, Guid? TransportistaId, PortesFactura Portes, Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaRecuperable> Lineas, DateOnly? FechaEntrega = null,
     string? Referencia = null, Guid? FormaPagoId = null);
 
 /// <summary>Con qué se empieza un albarán de un cliente.</summary>
-/// <param name="Propuesta">La cabecera que se le pone si no sale de ningún pedido.</param>
+/// <param name="Propuesta">La cabecera que se le pone si no sale de ningún documento.</param>
 /// <param name="Documentos">Sus pedidos confirmados con algo por servir y sus presupuestos abiertos, los más antiguos primero.</param>
 /// <param name="Albaranes">Cómo quiere los albaranes de sus pedidos.</param>
 public sealed record ParaAlbaranDto(PropuestaCabecera Propuesta, IReadOnlyList<DocumentoRecuperable> Documentos, AgrupacionAlbaran Albaranes = AgrupacionAlbaran.Indiferente);
@@ -336,9 +349,20 @@ public sealed class EmpezarAlbaran
                 p.CentroCosteId, p.Observaciones, lineas, p.FechaEntrega, p.Referencia, p.FormaPagoId));
         }
 
-        documentos.AddRange((await _presupuestos.ListarPorEntregarAsync(empresaId, clienteId, ct).ConfigureAwait(false)).Select(p => new DocumentoRecuperable(p.Id, "Presupuesto", p.NumeroCompleto, p.Fecha,
-            p.Validez, p.Total, null, null, null, null, null, PortesFactura.NoAplica, null, null, p.Lineas.Where(l => l.PendienteServir > 0m).Select(l => new LineaRecuperable(l.Id, l.ProductoId, l.Descripcion,
-                l.Cantidad, l.CantidadServida, l.PendienteServir, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.ReferenciaCliente, l.Kit is not null)).ToList())).Where(p => p.Lineas.Count > 0));
-        return Resultado.Ok(new ParaAlbaranDto(await _cabeceras.DelClienteAsync(empresaId, cliente, ct).ConfigureAwait(false), documentos, cliente.AgrupacionAlbaran));
+        // Un presupuesto anterior a que llevara cabecera propone la habitual del cliente.
+        var habitual = await _cabeceras.DelClienteAsync(empresaId, cliente, ct).ConfigureAwait(false);
+        foreach (var p in await _presupuestos.ListarPorEntregarAsync(empresaId, clienteId, ct).ConfigureAwait(false))
+        {
+            var lineas = p.Lineas.Where(l => l.PendienteServir > 0m).Select(l => new LineaRecuperable(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, l.CantidadServida, l.PendienteServir, l.PrecioUnitario,
+                l.PorcentajeDescuento, l.CodigoIva, l.ReferenciaCliente, l.Kit is not null)).ToList();
+            if (lineas.Count > 0)
+            {
+                var c = p.Cabecera ?? EdicionPresupuestos.DeSuFicha(habitual);
+                documentos.Add(new DocumentoRecuperable(p.Id, "Presupuesto", p.NumeroCompleto, p.Fecha, p.Validez, p.Total, c.ComercialId, c.AlmacenId, c.DireccionEnvio, c.Incoterm, c.TransportistaId, c.Portes,
+                    c.CentroCosteId, c.Observaciones, lineas, null, c.Referencia, c.FormaPagoId));
+            }
+        }
+
+        return Resultado.Ok(new ParaAlbaranDto(habitual, documentos, cliente.AgrupacionAlbaran));
     }
 }

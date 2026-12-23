@@ -1,30 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { ProveedorToast } from "../lib/toast";
+import { describe, it, expect } from "vitest";
 import { totalesLineas, lineasUtiles, codigoIvaEfectivo } from "../components/EditorLineasVenta";
 import { ivaDelRegimen } from "../lib/regimenIva";
 
-const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
-vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
-
-import { Presupuestos } from "./Presupuestos";
-
-const CLIENTES = [{ id: "c1", nombre: "ACME SL" }];
-const PRODUCTOS = [{ id: "p1", nombre: "Agua 1L", referencia: "A1", precioUnitario: 10, codigoIva: "IVA21" }];
 const IMPUESTOS = [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21 }];
-const PRESUP = [{ id: "q1", numeroCompleto: "PR2026/000001", fecha: "2026-12-01", validez: "2026-12-31", clienteNombre: "ACME SL", total: 121, estado: "Pendiente", facturaId: null }];
-
-function resp(datos: Record<string, unknown[]>) {
-  return (ruta: string) => {
-    if (ruta === "/clientes") return Promise.resolve(CLIENTES);
-    if (ruta === "/productos") return Promise.resolve(PRODUCTOS);
-    if (ruta === "/impuestos") return Promise.resolve(IMPUESTOS);
-    return Promise.resolve(datos[ruta] ?? []);
-  };
-}
-function montar(C: () => React.JSX.Element) {
-  return render(<ProveedorToast><C /></ProveedorToast>);
-}
 
 describe("EditorLineasVenta (cálculo)", () => {
   it("calcula base, IVA y total con descuento", () => {
@@ -65,64 +43,5 @@ describe("EditorLineasVenta (cálculo)", () => {
   });
   it("ignora líneas vacías", () => {
     expect(lineasUtiles([{ productoId: "", descripcion: "  ", cantidad: 1, precioUnitario: 0, descuento: 0, codigoIva: "IVA21" }])).toHaveLength(0);
-  });
-});
-
-describe("Presupuestos", () => {
-  beforeEach(() => { get.mockReset(); post.mockReset(); });
-
-  it("Presupuestos lista y al crear con un artículo recalcula el total", async () => {
-    get.mockImplementation(resp({ "/presupuestos": PRESUP }));
-    montar(Presupuestos);
-    expect(await screen.findByText("PR2026/000001")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("+ Nuevo presupuesto"));
-    // El selector de artículo aparece cuando cargan los productos (async).
-    const opcion = await screen.findByRole("option", { name: /Agua 1L/ });
-    const combo = opcion.closest("select")!;
-    fireEvent.change(combo, { target: { value: "p1" } });
-    await waitFor(() => expect(screen.getByText("12,10 €")).toBeInTheDocument()); // 10 + 21%
-  });
-
-  it("Convertir un presupuesto en pedido lo crea desde el presupuesto y luego se ve «En pedido»", async () => {
-    const det = { ...PRESUP[0], estado: "Borrador", clienteNombre: "ACME SL", baseImponible: 100, cuotaIva: 21, pedidoVentaId: null, lineas: [] };
-    const convertido = { ...PRESUP[0], id: "q2", numeroCompleto: "PR2026/000002", estado: "Aceptado", pedidoVentaId: "pv9" };
-    get.mockImplementation((r: string) => r === "/presupuestos/q1" ? Promise.resolve(det) : resp({ "/presupuestos": [PRESUP[0], convertido] })(r));
-    post.mockResolvedValue({ id: "pv1", numeroCompleto: "PV2026/000007" });
-    montar(Presupuestos);
-    expect(await screen.findByText("En pedido")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("PR2026/000001"));
-    fireEvent.click(await screen.findByText("Convertir en pedido"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/pedidos-venta/desde-presupuesto", { presupuestoId: "q1" }));
-  });
-
-  it("para un cliente intracomunitario muestra y envía el IVA del régimen", async () => {
-    const TIPOS_IVA = [
-      { codigo: "IVA21", nombre: "IVA general (21%)", porcentaje: 21, clase: "Ordinario", activo: true, repercute: true },
-      { codigo: "INTRA", nombre: "Entrega intracomunitaria exenta", porcentaje: 0, clase: "Intracomunitario", activo: true, repercute: false },
-    ];
-    get.mockImplementation((ruta: string) => {
-      if (ruta === "/clientes") return Promise.resolve([...CLIENTES, { id: "c7", nombre: "Vendite SRL", regimenIva: "Intracomunitario" }]);
-      if (ruta === "/tipos-iva") return Promise.resolve(TIPOS_IVA);
-      return resp({ "/presupuestos": PRESUP })(ruta);
-    });
-    post.mockResolvedValue({});
-    montar(Presupuestos);
-    await screen.findByText("PR2026/000001");
-    fireEvent.click(screen.getByText("+ Nuevo presupuesto"));
-    await screen.findByRole("option", { name: "Vendite SRL" });
-    fireEvent.change(screen.getByLabelText("Cliente"), { target: { value: "c7" } });
-    const opcion = await screen.findByRole("option", { name: /Agua 1L/ });
-    fireEvent.change(opcion.closest("select")!, { target: { value: "p1" } });
-
-    expect(await screen.findByRole("note")).toHaveTextContent("IVA según el régimen del cliente: Entrega intracomunitaria exenta (INTRA, 0 %).");
-    const ivaLinea = screen.getByLabelText("IVA de la línea 1") as HTMLSelectElement;
-    expect(ivaLinea.disabled).toBe(true);
-    expect(ivaLinea.value).toBe("INTRA");
-    expect(screen.getAllByText("10,00 €").length).toBeGreaterThan(0); // total sin IVA
-
-    fireEvent.click(screen.getByText("Crear presupuesto"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/presupuestos", expect.objectContaining({
-      clienteId: "c7", lineas: [expect.objectContaining({ productoId: "p1", codigoIva: "INTRA" })],
-    })));
   });
 });

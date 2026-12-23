@@ -129,6 +129,12 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     /// <summary>Observaciones o notas de la factura, que se imprimen en el documento. Opcional.</summary>
     public string? Observaciones { get; private set; }
 
+    /// <summary>El presupuesto que el cliente aceptó con esta factura, sin pasar por un pedido. Queda aunque después se anule.</summary>
+    public Guid? PresupuestoId { get; private set; }
+
+    /// <summary>Anota el presupuesto del que sale.</summary>
+    public void VieneDePresupuesto(Guid presupuestoId) => PresupuestoId = presupuestoId;
+
     /// <summary>Fija la referencia y las observaciones de la factura (se recortan a su longitud máxima).</summary>
     public void EstablecerReferenciaObservaciones(string? referencia, string? observaciones)
     {

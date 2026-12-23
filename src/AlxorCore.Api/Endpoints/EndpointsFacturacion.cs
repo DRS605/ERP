@@ -85,6 +85,18 @@ public static class EndpointsFacturacion
             .WithSummary("Lista los presupuestos de la empresa activa.")
             .RequierePermiso(Permisos.FacturaLeer);
 
+        presupuestos.MapGet("/lista", async (IContextoEmpresa c, ListarPresupuestos caso, DateOnly? desde, DateOnly? hasta, DateOnly? caducaHasta, Guid? clienteId, PresupuestosBuscados? situacion,
+                Guid? comercialId, string? texto, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa()
+                    : Results.Ok(await caso.BuscarAsync(e, new FiltroPresupuestos(desde, hasta, caducaHasta, clienteId, situacion, comercialId, texto), ct).ConfigureAwait(false)))
+            .WithSummary("Busca presupuestos por fecha, hasta cuándo valen, cliente, en qué están, comercial o texto. Las versiones ya sustituidas solo salen si se piden.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        presupuestos.MapGet("/nuevo", async (Guid clienteId, IContextoEmpresa c, EdicionPresupuestos caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.EmpezarAsync(e, clienteId, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Con qué se empieza un presupuesto de un cliente: su comercial, su transportista, sus portes, cómo paga, cuántos días vale y los que tiene sin contestar.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
         presupuestos.MapGet("/{id:guid}", ObtenerPresupuestoAsync)
             .WithSummary("Obtiene un presupuesto con sus líneas.")
             .RequierePermiso(Permisos.FacturaLeer);
@@ -94,7 +106,45 @@ public static class EndpointsFacturacion
             .RequierePermiso(Permisos.FacturaEmitir);
 
         presupuestos.MapPut("/{id:guid}", ActualizarPresupuestoAsync)
-            .WithSummary("Actualiza un presupuesto en borrador.")
+            .WithSummary("Cambia un presupuesto en borrador, su cabecera y sus líneas.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
+        presupuestos.MapDelete("/{id:guid}", async (Guid id, IContextoEmpresa c, DecidirPresupuesto caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.EliminarAsync(e, id, ct).ConfigureAwait(false)).ASinContenido())
+            .WithSummary("Borra un presupuesto en borrador del que no ha salido nada. Si era una versión nueva, la anterior vuelve a valer.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
+        presupuestos.MapPut("/{id:guid}/seguimiento", (Guid id, SeguirPresupuestoCuerpo d, IContextoEmpresa c, DecidirPresupuesto caso, ObtenerPresupuesto obtener, CancellationToken ct) =>
+                CambiarPresupuestoAsync(c, obtener, id, e => caso.SeguirAsync(e, id, d.Validez, d.NotasInternas, ct), ct))
+            .WithSummary("Cambia hasta cuándo vale un presupuesto y sus notas internas, aunque el cliente ya lo tenga.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
+        presupuestos.MapPost("/{id:guid}/enviado", (Guid id, IContextoEmpresa c, DecidirPresupuesto caso, ObtenerPresupuesto obtener, CancellationToken ct) =>
+                CambiarPresupuestoAsync(c, obtener, id, e => caso.MarcarEnviadoAsync(e, id, ct), ct))
+            .WithSummary("Anota que el cliente ya tiene el presupuesto, sin mandárselo desde aquí.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
+        presupuestos.MapPost("/{id:guid}/borrador", (Guid id, IContextoEmpresa c, DecidirPresupuesto caso, ObtenerPresupuesto obtener, CancellationToken ct) =>
+                CambiarPresupuestoAsync(c, obtener, id, e => caso.VolverABorradorAsync(e, id, ct), ct))
+            .WithSummary("Un presupuesto enviado vuelve a ser un borrador que se puede cambiar.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
+        presupuestos.MapPost("/{id:guid}/reabrir", (Guid id, IContextoEmpresa c, DecidirPresupuesto caso, ObtenerPresupuesto obtener, CancellationToken ct) =>
+                CambiarPresupuestoAsync(c, obtener, id, e => caso.VolverAAbrirAsync(e, id, ct), ct))
+            .WithSummary("Un presupuesto rechazado vuelve a estar pendiente de que conteste el cliente.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
+        presupuestos.MapPost("/{id:guid}/version", async (Guid id, IContextoEmpresa c, EdicionPresupuestos caso, CancellationToken ct) =>
+            {
+                if (c.EmpresaId is not { } e)
+                {
+                    return SinEmpresa();
+                }
+
+                var r = await caso.NuevaVersionAsync(e, id, ct).ConfigureAwait(false);
+                return r.EsCorrecto ? r.ACreado($"/presupuestos/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
+            })
+            .WithSummary("Hace otra versión del presupuesto, en borrador y con el mismo número. La anterior queda sustituida.")
             .RequierePermiso(Permisos.FacturaEmitir);
 
         presupuestos.MapPost("/{id:guid}/aceptar", AceptarPresupuestoAsync)
@@ -102,7 +152,7 @@ public static class EndpointsFacturacion
             .RequierePermiso(Permisos.FacturaEmitir);
 
         presupuestos.MapPost("/{id:guid}/rechazar", RechazarPresupuestoAsync)
-            .WithSummary("Marca el presupuesto como rechazado.")
+            .WithSummary("Anota que el cliente no quiere el presupuesto y, si se sabe, por qué.")
             .RequierePermiso(Permisos.FacturaEmitir);
 
         facturas.MapGet("/sugerencias/cliente/{clienteId:guid}", SugerenciasClienteAsync)
@@ -155,36 +205,47 @@ public static class EndpointsFacturacion
             ? (await caso.EjecutarAsync(empresaId, id, ct).ConfigureAwait(false)).AOk()
             : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 
-    private static async Task<IResult> CrearPresupuestoAsync(DatosPresupuesto datos, IContextoEmpresa contexto, CrearPresupuesto caso, CancellationToken ct)
+    private static IResult SinEmpresa() => ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+
+    /// <summary>Hace el cambio y devuelve el presupuesto como se lee al abrirlo.</summary>
+    private static async Task<IResult> CambiarPresupuestoAsync(IContextoEmpresa contexto, ObtenerPresupuesto obtener, Guid id, Func<Guid, Task<Resultado>> hacer, CancellationToken ct)
+    {
+        if (contexto.EmpresaId is not { } empresaId)
+        {
+            return SinEmpresa();
+        }
+
+        var r = await hacer(empresaId).ConfigureAwait(false);
+        return r.EsFallo ? ResultadosHttp.AProblema(r.Error) : (await obtener.EjecutarAsync(empresaId, id, ct).ConfigureAwait(false)).AOk();
+    }
+
+    private static async Task<IResult> CrearPresupuestoAsync(DatosPresupuesto datos, IContextoEmpresa contexto, EdicionPresupuestos caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, datos, ct).ConfigureAwait(false);
+        var resultado = await caso.CrearAsync(contexto.EmpresaId.Value, datos, ct).ConfigureAwait(false);
         return resultado.EsCorrecto ? resultado.ACreado($"/presupuestos/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
     }
 
-    private static async Task<IResult> ActualizarPresupuestoAsync(Guid id, DatosPresupuesto datos, ActualizarPresupuesto caso, CancellationToken ct) =>
-        (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk();
+    private static async Task<IResult> ActualizarPresupuestoAsync(Guid id, DatosPresupuesto datos, IContextoEmpresa contexto, EdicionPresupuestos caso, CancellationToken ct) =>
+        contexto.EmpresaId is not { } empresaId ? SinEmpresa() : (await caso.ModificarAsync(empresaId, id, datos, ct).ConfigureAwait(false)).AOk();
 
-    private static async Task<IResult> AceptarPresupuestoAsync(Guid id, AceptarPresupuestoCuerpo? cuerpo, IContextoEmpresa contexto, AceptarPresupuesto caso, CancellationToken ct)
+    private static async Task<IResult> AceptarPresupuestoAsync(Guid id, AceptarPresupuestoComando? cuerpo, IContextoEmpresa contexto, AceptarPresupuesto caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, cuerpo?.Serie, cuerpo?.DiasVencimiento ?? 0, ct).ConfigureAwait(false);
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, cuerpo ?? new AceptarPresupuestoComando(), ct).ConfigureAwait(false);
         return resultado.EsCorrecto ? resultado.ACreado($"/facturas/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
     }
 
-    private static async Task<IResult> RechazarPresupuestoAsync(Guid id, RechazarPresupuesto caso, CancellationToken ct)
-    {
-        var r = await caso.EjecutarAsync(id, ct).ConfigureAwait(false);
-        return r.EsCorrecto ? Results.Ok() : ResultadosHttp.AProblema(r.Error);
-    }
+    private static Task<IResult> RechazarPresupuestoAsync(Guid id, RechazarPresupuestoCuerpo? cuerpo, IContextoEmpresa contexto, DecidirPresupuesto caso, ObtenerPresupuesto obtener, CancellationToken ct) =>
+        CambiarPresupuestoAsync(contexto, obtener, id, e => caso.RechazarAsync(e, id, cuerpo?.Motivo, ct), ct);
 
     private static async Task<IResult> EmitirTicketAsync(EmitirTicketComando comando, IContextoEmpresa contexto, EmitirTicket caso, CancellationToken ct)
     {
@@ -355,4 +416,9 @@ public static class EndpointsFacturacion
 public sealed record CambioEstadoRecurrente(bool Activa);
 
 /// <summary>Opciones al aceptar un presupuesto (serie y vencimiento de la factura resultante).</summary>
-public sealed record AceptarPresupuestoCuerpo(string? Serie = null, int DiasVencimiento = 0);
+/// <param name="Motivo">Por qué no lo quiere.</param>
+public sealed record RechazarPresupuestoCuerpo(string? Motivo = null);
+
+/// <param name="Validez">Null = hasta el día que valía.</param>
+/// <param name="NotasInternas">Como han de quedar.</param>
+public sealed record SeguirPresupuestoCuerpo(DateOnly? Validez = null, string? NotasInternas = null);

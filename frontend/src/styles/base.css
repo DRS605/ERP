@@ -4111,6 +4111,22 @@ td .contacto-lote {
   margin: 14px 0 0 auto;
 }
 
+/* En qué se convierte lo que se acepta. */
+.elegir-destino {
+  display: grid;
+  gap: 10px;
+}
+.elegir-destino .casilla {
+  align-items: flex-start;
+  margin: 0;
+}
+.elegir-destino + .rejilla {
+  margin-top: 14px;
+}
+.en-su-lugar {
+  margin: 14px 0 0;
+}
+
 /* Los cargos y abonos de un documento (V1c): cuánto son en una fila y a dónde van en la siguiente. */
 .cargos-documento {
   margin-top: 14px;

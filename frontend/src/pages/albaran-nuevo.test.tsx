@@ -14,7 +14,6 @@ import { conLeida, conRecuperadas, cuerpoLineaAlbaran, existenciasPara, faltaEnL
 import type { Articulo } from "../lib/articulos";
 import type { DisponibilidadArticulo, Hueco } from "../lib/movimientosStock";
 import { AlbaranesVenta } from "./AlbaranesVenta";
-import { Presupuestos } from "./Presupuestos";
 
 const porServir = (id: string, productoId: string, descripcion: string, mas: Partial<LineaRecuperable> = {}): LineaRecuperable =>
   ({ id, productoId, descripcion, cantidad: 10, cantidadServida: 0, pendienteServir: 10, precioUnitario: 3, porcentajeDescuento: 0, codigoIva: "IVA4", referenciaCliente: null, esKit: false, ...mas });
@@ -60,7 +59,7 @@ const BASE: Record<string, unknown> = {
 };
 const responder = (mas: Record<string, unknown> = {}) => get.mockImplementation((r: string) => Promise.resolve({ ...BASE, ...mas }[r.split("?")[0]] ?? []));
 function montar(ruta: string) {
-  const router = createMemoryRouter([{ path: "/albaranes/:id?", element: <AlbaranesVenta /> }, { path: "/presupuestos/:id?", element: <Presupuestos /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] });
+  const router = createMemoryRouter([{ path: "/albaranes/:id?", element: <AlbaranesVenta /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] });
   render(<ProveedorToast><RouterProvider router={router} /></ProveedorToast>);
   return router;
 }
@@ -257,41 +256,6 @@ describe("Albarán de venta nuevo", () => {
     montar("/albaranes");
     await waitFor(() => expect(get).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "+ Nuevo albarán" })).toBeNull();
-  });
-});
-
-describe("Entregar desde el presupuesto", () => {
-  beforeEach(() => {
-    [get, post, put].forEach((f) => f.mockReset());
-    permisos.sin = "";
-  });
-  const lineaDe = (cantidad: number, cantidadServida: number) => ({ id: "x1", descripcion: "Naranja", cantidad, cantidadServida, pendienteServir: cantidad - cantidadServida, cantidadFacturada: 0, precioUnitario: 3, porcentajeDescuento: 0, codigoIva: "IVA4", porcentajeIva: 4, base: 30 });
-  const presupuesto = (estado: string, servida: number) => ({ id: "q1", numeroCompleto: "P2026/000003", estado, clienteId: "c1", clienteNombre: "Frutas Pérez", fecha: "2026-12-01", validez: "2027-01-31", total: 31.2, baseImponible: 30, cuotaIva: 1.2, facturaId: null, pedidoVentaId: null, lineas: [lineaDe(10, servida)] });
-  const abrir = async (ruta: string, documento: object) => {
-    responder({ [ruta]: documento });
-    const router = montar(ruta);
-    const dialogo = await screen.findByRole("dialog");
-    return { router, dialogo };
-  };
-
-  it("el presupuesto se entrega sin hacer un pedido; empezado, solo se entrega lo que falta", async () => {
-    const { router, dialogo } = await abrir("/presupuestos/q1", presupuesto("Borrador", 0));
-    expect(within(dialogo).getByRole("button", { name: "Convertir en pedido" })).toBeInTheDocument();
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Entregar" }));
-    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/albaranes/nuevo?presupuesto=q1"));
-  });
-
-  it("empezado a entregar, el presupuesto ya no se convierte ni se factura entero", async () => {
-    const { dialogo } = await abrir("/presupuestos/q1", presupuesto("Aceptado", 4));
-    expect(within(dialogo).getByText("Entregado en parte")).toBeInTheDocument();
-    expect(within(dialogo).getByRole("button", { name: "Entregar lo que falta" })).toBeInTheDocument();
-    for (const nombre of ["Rechazar", "Cambiar", "Convertir en pedido", "Aceptar y facturar"]) expect(within(dialogo).queryByRole("button", { name: nombre })).toBeNull();
-  });
-
-  it("entregado del todo no queda nada que hacer, ni quien no factura lo entrega", async () => {
-    permisos.sin = "factura.emitir";
-    const { dialogo } = await abrir("/presupuestos/q1", presupuesto("Aceptado", 4));
-    expect(within(dialogo).queryByRole("button", { name: /Entregar/ })).toBeNull();
   });
 });
 

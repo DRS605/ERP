@@ -1,10 +1,9 @@
-using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Terceros.Aplicacion;
-using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
@@ -25,6 +24,9 @@ public sealed record LineaPresupuestoDto(
     public IReadOnlyList<CargoDeLinea> Cargos { get; init; } = [];
 }
 
+/// <summary>Otra versión del mismo presupuesto.</summary>
+public sealed record VersionPresupuesto(Guid Id, string NumeroCompleto, int Version, DateOnly Fecha, string Situacion, decimal Total);
+
 /// <summary>Vista de un presupuesto.</summary>
 public sealed record PresupuestoDto(
     Guid Id, string NumeroCompleto, Guid ClienteId, string ClienteNombre, DateOnly Fecha, DateOnly Validez,
@@ -40,15 +42,74 @@ public sealed record PresupuestoDto(
     /// <summary>Lo que suman las líneas, sin los cargos y abonos que van aparte.</summary>
     public decimal NetoLineas { get; init; }
 
-    public static PresupuestoDto Desde(Presupuesto p) => new(
-        p.Id, p.NumeroCompleto, p.ClienteId, p.ClienteNombre, p.Fecha, p.Validez, p.Estado.ToString(),
-        p.BaseImponible, p.CuotaIva, p.Total, p.FacturaId,
-        p.Lineas.Select(l => new LineaPresupuestoDto(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva, l.ProductoId, l.Kit, l.ReferenciaCliente) { Id = l.Id, CantidadServida = l.CantidadServida, PrecioSinCargos = l.PrecioSinCargos, Cargos = l.Cargos }).ToList(),
-        p.PedidoVentaId)
+    /// <summary>En qué está: como el estado, pero dice si ha caducado y, una vez aceptado, en qué acabó.</summary>
+    public string Situacion { get; init; } = nameof(EstadoPresupuesto.Borrador);
+
+    /// <summary>Se puede aceptar o rechazar: el cliente no ha contestado.</summary>
+    public bool Abierto { get; init; }
+
+    public int Version { get; init; } = 1;
+
+    /// <summary>Todas sus versiones, la última primero. Vacío si solo hay esta. Solo al consultar uno.</summary>
+    public IReadOnlyList<VersionPresupuesto> Versiones { get; init; } = [];
+
+    /// <summary>Quién lo lleva, dónde se entregaría, cómo se pagaría y lo que se le dice al cliente.</summary>
+    public CabeceraPresupuesto? Cabecera { get; init; }
+
+    /// <summary>Cómo paga el cliente si el presupuesto no lo dice. Solo al consultar uno.</summary>
+    public string? FormaPagoCliente { get; init; }
+
+    public DateTimeOffset? EnviadoEn { get; init; }
+
+    public string? EnviadoA { get; init; }
+
+    public DateTimeOffset? RechazadoEn { get; init; }
+
+    public string? MotivoRechazo { get; init; }
+
+    /// <summary>Lo que suma por cada tipo de IVA, como se le ofreció.</summary>
+    public required TotalesVenta Totales { get; init; }
+
+    /// <summary>Lo que pesa y abulta.</summary>
+    public CargaDeVenta? Carga { get; init; }
+
+    /// <param name="hoy">Para saber si ha caducado.</param>
+    public static PresupuestoDto Desde(Presupuesto p, DateOnly hoy)
     {
-        NetoLineas = p.NetoLineas,
-        Cargos = CargoVentaDto.De(p, p.CargosAparte, p.Lineas.Select(l => (l.Cantidad, l.PorcentajeDescuento, l.Cargos))),
-    };
+        ArgumentNullException.ThrowIfNull(p);
+        var cargos = CargoVentaDto.De(p, p.CargosAparte, p.Lineas.Select(l => (l.Cantidad, l.PorcentajeDescuento, l.Cargos)));
+        return new PresupuestoDto(p.Id, p.NumeroCompleto, p.ClienteId, p.ClienteNombre, p.Fecha, p.Validez, p.Estado.ToString(), p.BaseImponible, p.CuotaIva, p.Total, p.FacturaId,
+            p.Lineas.Select(l => new LineaPresupuestoDto(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva, l.ProductoId, l.Kit, l.ReferenciaCliente)
+            {
+                Id = l.Id,
+                CantidadServida = l.CantidadServida,
+                PrecioSinCargos = l.PrecioSinCargos,
+                Cargos = l.Cargos,
+            }).ToList(),
+            p.PedidoVentaId)
+        {
+            NetoLineas = p.NetoLineas,
+            Cargos = cargos,
+            Situacion = p.Situacion(hoy),
+            Abierto = p.Abierto,
+            Version = p.Version,
+            Cabecera = p.Cabecera,
+            EnviadoEn = p.EnviadoEn,
+            EnviadoA = p.EnviadoA,
+            RechazadoEn = p.RechazadoEn,
+            MotivoRechazo = p.MotivoRechazo,
+            Totales = new TotalesVenta(p.BaseImponible, p.CuotaIva, p.CuotaRecargo, p.Total, p.Impuestos.Count > 0 ? p.Impuestos : SegunSusLineas(p, cargos)),
+            Carga = CargaDeVenta.De(p.Lineas.Select(l => (l.ProductoId, l.Medidas, l.Cantidad))),
+        };
+    }
+
+    /// <summary>Lo que suman por cada tipo de IVA los presupuestos anteriores a que se guardara: no llevaban recargo de equivalencia.</summary>
+    private static List<IvaDeTotal> SegunSusLineas(Presupuesto p, IReadOnlyList<CargoVentaDto> cargos) =>
+        p.Lineas.Select(l => (l.CodigoIva, l.PorcentajeIva, l.Base, Cuota: l.CuotaIva))
+            .Concat(cargos.Where(c => c.Destino == DestinoCargo.Aparte).Select(c => (c.CodigoIva, PorcentajeIva: c.PorcentajeIva ?? 0m, Base: c.Importe, Cuota: Redondeo.Dos(c.Importe * (c.PorcentajeIva ?? 0m) / 100m))))
+            .GroupBy(l => (l.CodigoIva, l.PorcentajeIva))
+            .Select(g => new IvaDeTotal(g.Key.CodigoIva, g.Key.PorcentajeIva, g.Sum(l => l.Base), g.Sum(l => l.Cuota), 0m, 0m))
+            .OrderByDescending(i => i.Porcentaje).ThenBy(i => i.CodigoIva, StringComparer.Ordinal).ToList();
 }
 
 /// <summary>Resumen de presupuesto para listados.</summary>
@@ -61,6 +122,85 @@ public sealed record PresupuestoResumen(
 
     /// <summary>Con esos albaranes ya se ha entregado entero.</summary>
     public bool EntregadoDelTodo { get; init; }
+
+    /// <summary>En qué está: como el estado, pero dice si ha caducado y, una vez aceptado, en qué acabó.</summary>
+    public string Situacion { get; init; } = nameof(EstadoPresupuesto.Borrador);
+
+    /// <summary>Se espera la respuesta del cliente, o que se le mande.</summary>
+    public bool Abierto { get; init; }
+
+    public int Version { get; init; } = 1;
+
+    public string? Referencia { get; init; }
+
+    public string? AtencionDe { get; init; }
+
+    public string? ComercialNombre { get; init; }
+
+    public string? FormaPagoNombre { get; init; }
+
+    public int Lineas { get; init; }
+
+    /// <summary>Lo que suma, sin impuestos.</summary>
+    public decimal Base { get; init; }
+
+    public DateTimeOffset? EnviadoEn { get; init; }
+
+    public string? MotivoRechazo { get; init; }
+
+    /// <summary>El número del pedido o de la factura en que acabó.</summary>
+    public string? AcaboEn { get; init; }
+
+    public static PresupuestoResumen De(Presupuesto p, DateOnly hoy)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return new PresupuestoResumen(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.ClienteNombre, p.Total, p.Estado.ToString(), p.FacturaId, p.PedidoVentaId, p.ClienteId)
+        {
+            ConEntregas = p.ConEntregas,
+            EntregadoDelTodo = p.ConEntregas && p.Lineas.All(l => l.PendienteServir <= 0m),
+            Situacion = p.Situacion(hoy),
+            Abierto = p.Abierto,
+            Version = p.Version,
+            Referencia = p.Cabecera?.Referencia,
+            AtencionDe = p.Cabecera?.AtencionDe,
+            ComercialNombre = p.Cabecera?.ComercialNombre,
+            FormaPagoNombre = p.Cabecera?.FormaPagoNombre,
+            Lineas = p.Lineas.Count,
+            Base = p.BaseImponible,
+            EnviadoEn = p.EnviadoEn,
+            MotivoRechazo = p.MotivoRechazo,
+        };
+    }
+}
+
+/// <param name="HayMas">Hay más de los que se devuelven: conviene acotar la búsqueda.</param>
+public sealed record ListaPresupuestos(IReadOnlyList<PresupuestoResumen> Presupuestos, bool HayMas);
+
+/// <summary>En qué están los presupuestos que se buscan.</summary>
+public enum PresupuestosBuscados
+{
+    /// <summary>Los que el cliente aún no ha contestado, hayan caducado o no.</summary>
+    Abiertos = 1,
+    Borradores = 2,
+
+    /// <summary>Los tiene el cliente y siguen valiendo.</summary>
+    Enviados = 3,
+    Caducados = 4,
+    Aceptados = 5,
+    Rechazados = 6,
+
+    /// <summary>De los que hay una versión más nueva.</summary>
+    Sustituidos = 7,
+}
+
+/// <summary>Qué presupuestos se buscan.</summary>
+/// <param name="CaducaHasta">Los que siguen abiertos y dejan de valer ese día o antes.</param>
+/// <param name="Situacion">Null = todos menos las versiones que ya se sustituyeron por otra.</param>
+/// <param name="Texto">En el número, la referencia, el cliente, a quién se dirige y los artículos.</param>
+public sealed record FiltroPresupuestos(DateOnly? Desde = null, DateOnly? Hasta = null, DateOnly? CaducaHasta = null, Guid? ClienteId = null, PresupuestosBuscados? Situacion = null,
+    Guid? ComercialId = null, string? Texto = null)
+{
+    public const int Maximo = 1000;
 }
 
 /// <summary>Repositorio de presupuestos (escritura).</summary>
@@ -82,8 +222,17 @@ public interface IRepositorioPresupuestos
 
     void Agregar(Presupuesto presupuesto);
 
-    /// <summary>Siguiente número correlativo de presupuesto de la empresa para un ejercicio.</summary>
-    Task<long> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);
+    void Eliminar(Presupuesto presupuesto);
+
+    /// <summary>Todas las versiones de un presupuesto, para cambiarlas, de la primera a la última.</summary>
+    /// <param name="originalId">La primera.</param>
+    Task<IReadOnlyList<Presupuesto>> ListarVersionesAsync(Guid empresaId, Guid originalId, CancellationToken ct = default);
+
+    /// <summary>Ha salido de él algún pedido, albarán o factura, aunque ya no valgan.</summary>
+    Task<bool> TieneDocumentosAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Siguiente número correlativo de los que empiezan por ese prefijo.</summary>
+    Task<long> SiguienteNumeroAsync(Guid empresaId, string prefijo, CancellationToken ct = default);
 }
 
 /// <summary>Consultas de lectura de presupuestos.</summary>
@@ -92,190 +241,11 @@ public interface IConsultaPresupuestos
     Task<PresupuestoDto?> ObtenerAsync(Guid id, CancellationToken ct = default);
 
     Task<IReadOnlyList<PresupuestoResumen>> ListarAsync(Guid empresaId, CancellationToken ct = default);
-}
 
-/// <summary>Datos para crear o actualizar un presupuesto.</summary>
-/// <param name="Lineas">Su precio, sin los cargos y abonos del presupuesto que van dentro de él.</param>
-/// <param name="Cargos">Null al actualizarlo = los que tiene.</param>
-/// <param name="OmitirCargosDefecto">Al crearlo: sin los que la empresa mete siempre en el precio o en el coste.</param>
-public sealed record DatosPresupuesto(Guid ClienteId, IReadOnlyList<LineaComando> Lineas, int DiasValidez = 30, IReadOnlyList<CargoComando>? Cargos = null, bool OmitirCargosDefecto = false);
+    Task<ListaPresupuestos> BuscarAsync(Guid empresaId, FiltroPresupuestos filtro, CancellationToken ct = default);
 
-/// <summary>Caso de uso: crear un presupuesto.</summary>
-public sealed class CrearPresupuesto
-{
-    private readonly IConsultaClientes _clientes;
-    private readonly IConsultaProductos _productos;
-    private readonly IRepositorioPresupuestos _presupuestos;
-    private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
-    private readonly LineasDeVenta _lineasDeVenta;
-    private readonly IIvaPorClase _ivaPorClase;
-    private readonly ControlBloqueosTercero _bloqueos;
-    private readonly CargosDeVenta _cargos;
-    private readonly IReloj _reloj;
-
-    public CrearPresupuesto(IConsultaClientes clientes, IConsultaProductos productos, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidadDeTrabajo,
-        LineasDeVenta lineasDeVenta, IIvaPorClase ivaPorClase, ControlBloqueosTercero bloqueos, CargosDeVenta cargos, IReloj reloj)
-    {
-        _cargos = cargos;
-        _bloqueos = bloqueos;
-        _lineasDeVenta = lineasDeVenta;
-        _ivaPorClase = ivaPorClase;
-        _clientes = clientes;
-        _productos = productos;
-        _presupuestos = presupuestos;
-        _unidadDeTrabajo = unidadDeTrabajo;
-        _reloj = reloj;
-    }
-
-    public async Task<Resultado<PresupuestoDto>> EjecutarAsync(Guid empresaId, DatosPresupuesto datos, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(datos);
-
-        var cliente = await _clientes.ObtenerAsync(datos.ClienteId, ct).ConfigureAwait(false);
-        if (cliente is null)
-        {
-            return Resultado.Fallo<PresupuestoDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
-        }
-
-        if (!cliente.Activo)
-        {
-            return Resultado.Fallo<PresupuestoDto>(TerceroDeBaja.Cliente(cliente.Nombre));
-        }
-
-        if (await _bloqueos.ClienteAsync(cliente, ProcesoBloqueado.Presupuestos, null, ct).ConfigureAwait(false) is { } bloqueo)
-        {
-            return Resultado.Fallo<PresupuestoDto>(bloqueo);
-        }
-
-        // Mismo IVA que tendrá la factura: catálogo de la empresa y régimen de IVA de la ficha del cliente.
-        var regimen = await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
-        if (regimen.EsFallo)
-        {
-            return Resultado.Fallo<PresupuestoDto>(regimen.Error);
-        }
-
-        if (await AlxorCore.Catalogo.Aplicacion.ArticuloEnDocumento.ComprobarVentaAsync(_productos, (datos.Lineas ?? []).Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
-        {
-            return Resultado.Fallo<PresupuestoDto>(articulo);
-        }
-
-        var hoy = _reloj.Hoy;
-        var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, datos.Lineas ?? [], _lineasDeVenta.Venta(cliente.Id, hoy, aMano: true), regimen.Valor, ct: ct).ConfigureAwait(false);
-        if (resolucion.EsFallo)
-        {
-            return Resultado.Fallo<PresupuestoDto>(resolucion.Error);
-        }
-
-        var conCargos = await _cargos.PonerAsync(empresaId, cliente, resolucion.Valor, resolucion.Valor.ConvertAll(_ => true), datos.Cargos, !datos.OmitirCargosDefecto, esFactura: false, regimen.Valor, ct)
-            .ConfigureAwait(false);
-        if (conCargos.EsFallo)
-        {
-            return Resultado.Fallo<PresupuestoDto>(conCargos.Error);
-        }
-
-        var validez = hoy.AddDays(Math.Max(0, datos.DiasValidez));
-        var numero = await _presupuestos.SiguienteNumeroAsync(empresaId, hoy.Year, ct).ConfigureAwait(false);
-        var numeroCompleto = $"{Presupuesto.PrefijoNumero(hoy.Year)}{numero:000000}";
-
-        var presupuesto = Presupuesto.Crear(empresaId, numeroCompleto, cliente.Id, cliente.Nombre, hoy, validez, conCargos.Valor.Lineas, _reloj, conCargos.Valor.Cargos);
-        if (presupuesto.EsFallo)
-        {
-            return Resultado.Fallo<PresupuestoDto>(presupuesto.Error);
-        }
-
-        _presupuestos.Agregar(presupuesto.Valor);
-        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(PresupuestoDto.Desde(presupuesto.Valor));
-    }
-}
-
-/// <summary>Caso de uso: actualizar un presupuesto en borrador.</summary>
-public sealed class ActualizarPresupuesto
-{
-    private readonly IConsultaClientes _clientes;
-    private readonly IConsultaProductos _productos;
-    private readonly IRepositorioPresupuestos _presupuestos;
-    private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
-    private readonly LineasDeVenta _lineasDeVenta;
-    private readonly IIvaPorClase _ivaPorClase;
-    private readonly ControlBloqueosTercero _bloqueos;
-    private readonly CargosDeVenta _cargos;
-
-    public ActualizarPresupuesto(IConsultaClientes clientes, IConsultaProductos productos, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidadDeTrabajo,
-        LineasDeVenta lineasDeVenta, IIvaPorClase ivaPorClase, ControlBloqueosTercero bloqueos, CargosDeVenta cargos)
-    {
-        _cargos = cargos;
-        _bloqueos = bloqueos;
-        _lineasDeVenta = lineasDeVenta;
-        _ivaPorClase = ivaPorClase;
-        _clientes = clientes;
-        _productos = productos;
-        _presupuestos = presupuestos;
-        _unidadDeTrabajo = unidadDeTrabajo;
-    }
-
-    public async Task<Resultado<PresupuestoDto>> EjecutarAsync(Guid id, DatosPresupuesto datos, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(datos);
-
-        var presupuesto = await _presupuestos.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
-        if (presupuesto is null)
-        {
-            return Resultado.Fallo<PresupuestoDto>(Error.NoEncontrado("presupuesto.no_encontrado", "El presupuesto no existe."));
-        }
-
-        var cliente = await _clientes.ObtenerAsync(datos.ClienteId, ct).ConfigureAwait(false);
-        if (cliente is null)
-        {
-            return Resultado.Fallo<PresupuestoDto>(Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe."));
-        }
-
-        if (await _bloqueos.ClienteAsync(cliente, ProcesoBloqueado.Presupuestos, null, ct).ConfigureAwait(false) is { } bloqueo)
-        {
-            return Resultado.Fallo<PresupuestoDto>(bloqueo);
-        }
-
-        var regimen = await RegimenIvaVenta.ResolverAsync(presupuesto.EmpresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
-        if (regimen.EsFallo)
-        {
-            return Resultado.Fallo<PresupuestoDto>(regimen.Error);
-        }
-
-        // Un borrador se sigue construyendo: lo que se le pone ha de poder venderse.
-        if (await AlxorCore.Catalogo.Aplicacion.ArticuloEnDocumento.ComprobarVentaAsync(_productos, (datos.Lineas ?? []).Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
-        {
-            return Resultado.Fallo<PresupuestoDto>(articulo);
-        }
-
-        // Lo que ya se le ofreció a ese cliente se mantiene, aunque su tarifa haya cambiado y no deje tocar los precios.
-        var ofrecidos = presupuesto.ClienteId == cliente.Id
-            ? presupuesto.Lineas.Where(l => l.ProductoId is not null).Select(l => new PrecioAcordado(l.ProductoId!.Value, l.PrecioSinCargos, l.PorcentajeDescuento)).ToList()
-            : null;
-        var resolucion = await _lineasDeVenta.ResolverAsync(presupuesto.EmpresaId, datos.Lineas ?? [], _lineasDeVenta.Venta(cliente.Id, presupuesto.Fecha, aMano: true, ofrecidos),
-            regimen.Valor, ct: ct).ConfigureAwait(false);
-        if (resolucion.EsFallo)
-        {
-            return Resultado.Fallo<PresupuestoDto>(resolucion.Error);
-        }
-
-        var cargos = datos.Cargos ?? presupuesto.Cargos.Select(c => CargoComando.De(c.Datos())).ToList();
-        var conCargos = await _cargos.PonerAsync(presupuesto.EmpresaId, cliente, resolucion.Valor, resolucion.Valor.ConvertAll(_ => true), cargos, deSiempre: false, esFactura: false, regimen.Valor, ct)
-            .ConfigureAwait(false);
-        if (conCargos.EsFallo)
-        {
-            return Resultado.Fallo<PresupuestoDto>(conCargos.Error);
-        }
-
-        var validez = presupuesto.Fecha.AddDays(Math.Max(0, datos.DiasValidez));
-        var r = presupuesto.Actualizar(cliente.Id, cliente.Nombre, validez, conCargos.Valor.Lineas, conCargos.Valor.Cargos);
-        if (r.EsFallo)
-        {
-            return Resultado.Fallo<PresupuestoDto>(r.Error);
-        }
-
-        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return Resultado.Ok(PresupuestoDto.Desde(presupuesto));
-    }
+    /// <summary>Todas las versiones del presupuesto, la última primero. Vacío si solo hay una.</summary>
+    Task<IReadOnlyList<VersionPresupuesto>> VersionesAsync(Guid id, CancellationToken ct = default);
 }
 
 /// <summary>Caso de uso: listar presupuestos.</summary>
@@ -287,6 +257,9 @@ public sealed class ListarPresupuestos
 
     public Task<IReadOnlyList<PresupuestoResumen>> EjecutarAsync(Guid empresaId, CancellationToken ct = default) =>
         _consulta.ListarAsync(empresaId, ct);
+
+    public Task<ListaPresupuestos> BuscarAsync(Guid empresaId, FiltroPresupuestos filtro, CancellationToken ct = default) =>
+        _consulta.BuscarAsync(empresaId, filtro, ct);
 }
 
 /// <summary>Caso de uso: obtener un presupuesto.</summary>
@@ -294,107 +267,209 @@ public sealed class ObtenerPresupuesto
 {
     private readonly IConsultaPresupuestos _consulta;
     private readonly PlasticoEnVentas _plastico;
+    private readonly CabecerasDeVenta _cabeceras;
+    private readonly IConsultaClientes _clientes;
 
-    public ObtenerPresupuesto(IConsultaPresupuestos consulta, PlasticoEnVentas plastico)
+    public ObtenerPresupuesto(IConsultaPresupuestos consulta, PlasticoEnVentas plastico, CabecerasDeVenta cabeceras, IConsultaClientes clientes)
     {
         _consulta = consulta;
         _plastico = plastico;
+        _cabeceras = cabeceras;
+        _clientes = clientes;
     }
 
     public async Task<Resultado<PresupuestoDto>> EjecutarAsync(Guid empresaId, Guid id, CancellationToken ct = default)
     {
         if (await _consulta.ObtenerAsync(id, ct).ConfigureAwait(false) is not { } p)
         {
-            return Resultado.Fallo<PresupuestoDto>(Error.NoEncontrado("presupuesto.no_encontrado", "El presupuesto no existe."));
+            return Resultado.Fallo<PresupuestoDto>(DecidirPresupuesto.NoExiste());
         }
 
+        // Los anteriores a que llevara cabecera enseñan la que tendrá lo que salga de ellos: la de la ficha del cliente.
+        var cabecera = p.Cabecera ?? (await _clientes.ObtenerAsync(p.ClienteId, ct).ConfigureAwait(false) is { } cliente
+            ? EdicionPresupuestos.DeSuFicha(await _cabeceras.DelClienteAsync(empresaId, cliente, ct).ConfigureAwait(false)) : new CabeceraPresupuesto());
         return Resultado.Ok(p with
         {
+            Cabecera = cabecera,
             MencionPlastico = await _plastico.EnOfertaAsync(empresaId, p.ClienteId, p.Fecha, p.Lineas.Select(l => (l.ProductoId, l.Cantidad, l.Kit)), ct).ConfigureAwait(false),
+            FormaPagoCliente = cabecera.FormaPagoId is null ? await _cabeceras.NombreHabitualAsync(empresaId, p.ClienteId, ct).ConfigureAwait(false) : null,
+            Versiones = await _consulta.VersionesAsync(id, ct).ConfigureAwait(false),
         });
     }
 }
 
-/// <summary>Caso de uso: rechazar un presupuesto.</summary>
-public sealed class RechazarPresupuesto
+/// <summary>Lo que pasa con un presupuesto ya hecho: se le manda al cliente, dice que no, cambia de idea, o no llega a salir.</summary>
+public sealed class DecidirPresupuesto
 {
     private readonly IRepositorioPresupuestos _presupuestos;
-    private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
+    private readonly IRepositorioAlbaranesVenta _albaranes;
+    private readonly CabecerasDeVenta _cabeceras;
+    private readonly IUnidadDeTrabajoFacturacion _unidad;
+    private readonly IReloj _reloj;
 
-    public RechazarPresupuesto(IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidadDeTrabajo)
+    public DecidirPresupuesto(IRepositorioPresupuestos presupuestos, IRepositorioAlbaranesVenta albaranes, CabecerasDeVenta cabeceras, IUnidadDeTrabajoFacturacion unidad, IReloj reloj)
     {
+        _cabeceras = cabeceras;
         _presupuestos = presupuestos;
-        _unidadDeTrabajo = unidadDeTrabajo;
+        _albaranes = albaranes;
+        _unidad = unidad;
+        _reloj = reloj;
     }
 
-    public async Task<Resultado> EjecutarAsync(Guid id, CancellationToken ct = default)
+    internal static Error NoExiste() => Error.NoEncontrado("presupuesto.no_encontrado", "El presupuesto no existe.");
+
+    /// <summary>Lo que se dice al aceptar uno que ya no valía: no se impide, porque lo decide quien vende.</summary>
+    internal static string Caduco(Presupuesto presupuesto) => $"El presupuesto {presupuesto.NumeroCompleto} valía hasta el {presupuesto.Validez:dd/MM/yyyy} y se ha aceptado con sus precios.";
+
+    /// <summary>Se le ha mandado por correo. Si ya no está pendiente, no cambia.</summary>
+    public Task<Resultado> AnotarEnvioAsync(Guid empresaId, Guid id, string? destinatarios, CancellationToken ct = default) =>
+        CambiarAsync(empresaId, id, p =>
+        {
+            p.AnotarEnvio(_reloj.AhoraUtc, destinatarios);
+            return Resultado.Ok();
+        }, ct);
+
+    /// <summary>Se le ha dado de otra manera: en mano, por teléfono, por otro correo.</summary>
+    public Task<Resultado> MarcarEnviadoAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        CambiarAsync(empresaId, id, p =>
+        {
+            if (p.Estado != EstadoPresupuesto.Borrador)
+            {
+                return Resultado.Fallo(Error.Conflicto("presupuesto.no_borrador", $"El presupuesto {p.NumeroCompleto} no es un borrador."));
+            }
+
+            p.AnotarEnvio(_reloj.AhoraUtc, null);
+            return Resultado.Ok();
+        }, ct);
+
+    public Task<Resultado> VolverABorradorAsync(Guid empresaId, Guid id, CancellationToken ct = default) => CambiarAsync(empresaId, id, p => p.VolverABorrador(), ct);
+
+    public Task<Resultado> RechazarAsync(Guid empresaId, Guid id, string? motivo, CancellationToken ct = default) => CambiarAsync(empresaId, id, p => p.Rechazar(motivo, _reloj.AhoraUtc), ct);
+
+    public Task<Resultado> VolverAAbrirAsync(Guid empresaId, Guid id, CancellationToken ct = default) => CambiarAsync(empresaId, id, p => p.VolverAAbrir(), ct);
+
+    /// <summary>Le da más días o apunta lo que se habla con el cliente, aunque ya lo tenga.</summary>
+    public Task<Resultado> SeguirAsync(Guid empresaId, Guid id, DateOnly? validez, string? notasInternas, CancellationToken ct = default) =>
+        CambiarAsync(empresaId, id, p => p.Seguir(validez ?? p.Validez, notasInternas), ct);
+
+    /// <summary>Borra un borrador que el cliente no ha visto. Si era una versión nueva, la anterior vuelve a estar como estaba.</summary>
+    public async Task<Resultado> EliminarAsync(Guid empresaId, Guid id, CancellationToken ct = default)
     {
-        var presupuesto = await _presupuestos.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
-        if (presupuesto is null)
+        await _albaranes.BloquearAsync(empresaId, ct).ConfigureAwait(false);
+        if (await _presupuestos.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { } presupuesto)
         {
-            return Resultado.Fallo(Error.NoEncontrado("presupuesto.no_encontrado", "El presupuesto no existe."));
+            return Resultado.Fallo(NoExiste());
         }
 
-        var r = presupuesto.MarcarRechazado();
-        if (r.EsFallo)
+        if (presupuesto.PuedeBorrarse() is { EsFallo: true } no)
         {
-            return r;
+            return no;
         }
 
-        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        if (await _presupuestos.TieneDocumentosAsync(id, ct).ConfigureAwait(false))
+        {
+            return Resultado.Fallo(Error.Conflicto("presupuesto.no_borrable", $"Del presupuesto {presupuesto.NumeroCompleto} ya salió otro documento, y ha de seguir en su traza: si ya no interesa, recházalo."));
+        }
+
+        if (presupuesto.OriginalId is { } original)
+        {
+            (await _presupuestos.ListarVersionesAsync(empresaId, original, ct).ConfigureAwait(false)).LastOrDefault(v => v.Version < presupuesto.Version)?.Restaurar();
+        }
+
+        _presupuestos.Eliminar(presupuesto);
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok();
+    }
+
+    /// <summary>De uno en uno con lo que lo entrega o lo convierte en otro documento.</summary>
+    private async Task<Resultado> CambiarAsync(Guid empresaId, Guid id, Func<Presupuesto, Resultado> cambio, CancellationToken ct)
+    {
+        await _albaranes.BloquearAsync(empresaId, ct).ConfigureAwait(false);
+        if (await _presupuestos.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { } presupuesto)
+        {
+            return Resultado.Fallo(NoExiste());
+        }
+
+        await _cabeceras.CompletarAsync(presupuesto, ct).ConfigureAwait(false);
+        if (cambio(presupuesto) is { EsFallo: true } no)
+        {
+            return no;
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok();
     }
 }
 
-/// <summary>Caso de uso: aceptar un presupuesto convirtiéndolo en factura.</summary>
+/// <summary>Cómo se factura un presupuesto que se acepta.</summary>
+/// <param name="DiasVencimiento">Solo cuenta si no hay forma de pago ni plazo del cliente. Null = al contado.</param>
+public sealed record AceptarPresupuestoComando(string? Serie = null, int? DiasVencimiento = null, DateOnly? FechaEmision = null);
+
+/// <summary>Caso de uso: aceptar un presupuesto convirtiéndolo en factura. La mercancía sale con ella.</summary>
 public sealed class AceptarPresupuesto
 {
     private readonly IRepositorioPresupuestos _presupuestos;
+    private readonly IRepositorioAlbaranesVenta _albaranes;
     private readonly EmitirFactura _emitirFactura;
-    private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
+    private readonly CabecerasDeVenta _cabeceras;
+    private readonly IAvisosPeticion _avisos;
+    private readonly IReloj _reloj;
 
-    public AceptarPresupuesto(IRepositorioPresupuestos presupuestos, EmitirFactura emitirFactura, IUnidadDeTrabajoFacturacion unidadDeTrabajo)
+    public AceptarPresupuesto(IRepositorioPresupuestos presupuestos, IRepositorioAlbaranesVenta albaranes, CabecerasDeVenta cabeceras, EmitirFactura emitirFactura, IAvisosPeticion avisos, IReloj reloj)
     {
         _presupuestos = presupuestos;
+        _albaranes = albaranes;
         _emitirFactura = emitirFactura;
-        _unidadDeTrabajo = unidadDeTrabajo;
+        _cabeceras = cabeceras;
+        _avisos = avisos;
+        _reloj = reloj;
     }
 
-    public async Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, Guid id, string? serie, int diasVencimiento, CancellationToken ct = default)
+    public async Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, Guid id, AceptarPresupuestoComando comando, CancellationToken ct = default)
     {
-        var presupuesto = await _presupuestos.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
-        if (presupuesto is null)
+        ArgumentNullException.ThrowIfNull(comando);
+
+        // Que nadie lo esté entregando ni pasando a un pedido a la vez.
+        await _albaranes.BloquearAsync(empresaId, ct).ConfigureAwait(false);
+        if (await _presupuestos.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { } presupuesto)
         {
-            return Resultado.Fallo<FacturaDto>(Error.NoEncontrado("presupuesto.no_encontrado", "El presupuesto no existe."));
+            return Resultado.Fallo<FacturaDto>(DecidirPresupuesto.NoExiste());
         }
 
-        if (presupuesto.Estado != EstadoPresupuesto.Borrador)
+        if (presupuesto.PuedeAceptarse() is { EsFallo: true } no)
         {
-            return Resultado.Fallo<FacturaDto>(Error.Conflicto("presupuesto.no_borrador", presupuesto.ConEntregas
-                ? "El presupuesto ya se está entregando con albaranes: se facturan ellos."
-                : "Solo se puede aceptar un presupuesto en borrador."));
+            return Resultado.Fallo<FacturaDto>(no.Error);
         }
 
+        var caducado = presupuesto.Caducado(_reloj.Hoy);
         var lineas = presupuesto.Lineas
             .Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.PrecioUnitario, l.CodigoIva, l.PorcentajeDescuento, l.ProductoId) { Instantanea = l.Instantanea() })
             .ToList();
 
         // Los que entran en el precio ya están en el de cada línea.
-        var cargos = presupuesto.Cargos.Where(c => c.Destino == DestinoCargo.Aparte).Select(c => CargoComando.De(c.Datos())).ToList();
-        var comando = new EmitirFacturaComando(presupuesto.ClienteId, lineas, Serie: serie, DiasVencimiento: diasVencimiento, Cargos: cargos);
-        var factura = await _emitirFactura.EjecutarAsync(empresaId, comando, ct).ConfigureAwait(false);
-        if (factura.EsFallo)
+        var cargos = presupuesto.Cargos.Where(x => x.Destino == DestinoCargo.Aparte).Select(x => CargoComando.De(x.Datos())).ToList();
+        var factura = new EmitirFacturaComando(presupuesto.ClienteId, lineas, comando.FechaEmision, Serie: comando.Serie, DiasVencimiento: comando.DiasVencimiento, Cargos: cargos);
+        var c = await _cabeceras.CompletarAsync(presupuesto, ct).ConfigureAwait(false);
+        factura = factura with
         {
-            return factura;
+            FormaPagoId = c.FormaPagoId,
+            CentroCosteId = c.CentroCosteId,
+            Referencia = c.Referencia,
+            Observaciones = c.Observaciones ?? string.Empty,
+            ComercialId = c.ComercialId ?? Guid.Empty,
+            AlmacenId = c.AlmacenId,
+            DireccionEnvio = c.DireccionEnvio,
+            Incoterm = c.Incoterm ?? string.Empty,
+            TransportistaId = c.TransportistaId ?? Guid.Empty,
+            Portes = c.Portes,
+        };
+
+        var emitida = await _emitirFactura.DePresupuestoAsync(empresaId, factura, presupuesto, ct).ConfigureAwait(false);
+        if (emitida.EsCorrecto && caducado)
+        {
+            _avisos.Avisar(DecidirPresupuesto.Caduco(presupuesto));
         }
 
-        var r = presupuesto.MarcarAceptado(factura.Valor.Id);
-        if (r.EsFallo)
-        {
-            return Resultado.Fallo<FacturaDto>(r.Error);
-        }
-
-        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        return factura;
+        return emitida;
     }
 }

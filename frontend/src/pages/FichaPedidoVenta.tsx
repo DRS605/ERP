@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode, type SetStateAction } from "react";
 import { Confirmacion } from "../components/BajaTercero";
-import { CamposNotas, nombreIncoterm, useMaestrosVenta } from "../components/CabeceraVenta";
-import { EnLaFactura, FilasAparte, ResumenCargos } from "../components/CargosDocumento";
+import { CamposEnvio, CamposNotas, nombreIncoterm, useMaestrosVenta } from "../components/CabeceraVenta";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { DarPorServido } from "../components/DarPorServido";
-import { CamposEnvioPedido, CamposPedido, usePersonas } from "../components/DatosPedido";
-import { DescripcionLinea } from "../components/DescripcionLinea";
+import { CamposPedido, usePersonas } from "../components/DatosPedido";
 import { useDireccionesEnvio } from "../components/DireccionEnvio";
-import { TotalDocumento } from "../components/EditorLineasVenta";
+import { DatosDocumento, LineasLeidas, TotalesLeidos } from "../components/DocumentoLeido";
 import { Enlace } from "../components/Enlace";
 import { EnviarDocumento } from "../components/EnviarDocumento";
 import { facturasEmitidas, type FacturaHecha } from "../components/FacturarAlbaranes";
@@ -18,11 +16,11 @@ import { cargoEscrito, cuerpoCargo, useCargosDocumento } from "../lib/cargosVent
 import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { PORTES } from "../lib/comercioExterior";
-import { cantidad, eur, eurPrecio, fecha } from "../lib/format";
-import { etiquetaCorta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
+import { cantidad, fecha } from "../lib/format";
+import { useImpuestos } from "../lib/impuestos";
 import { ivaDeLinea, lineasPorCalcular, type LineaEnAlbaran } from "../lib/lineasAlbaran";
 import { descargarListado } from "../lib/listadoTerceros";
-import { conEntregas, cuerpoPedido, faltaEnPedido, formularioDePedido, nombreVia, porServir, situacionDe, textoCarga, type FormularioPedido, type PedidoVenta } from "../lib/pedidosVenta";
+import { conEntregas, cuerpoPedido, faltaEnPedido, formularioDePedido, nombreVia, porServir, situacionDe, textoCarga, type FormularioPedido, type LineaPedido, type PedidoVenta } from "../lib/pedidosVenta";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
@@ -123,7 +121,6 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
   const entregado = conEntregas(p);
   const situacion = situacionDe(p);
   const centro = maestros.centros.find((c) => c.id === p.centroCosteId);
-  const lista = (datos: [string, ReactNode][]) => <dl className="datos-lote sin-raya">{datos.filter(([, v]) => v).map(([t, v]) => <div key={t}><dt>{t}</dt><dd>{v}</dd></div>)}</dl>;
   const carga = cambiado ? "" : textoCarga(p.carga, cantidad);
   const reservado = p.lineas.reduce((t, l) => t + (l.reservado ?? 0), 0);
   const suyos: [string, ReactNode][] = [
@@ -136,53 +133,11 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
     ["Lleva", carga],
   ];
 
-  const tipoDe = (codigo: string) => {
-    const d = p.totales?.desglose.find((x) => x.codigoIva === codigo);
-    return d ? etiquetaCorta({ codigo, porcentaje: d.porcentaje }) : codigo;
-  };
   const leidas = (
-    <div className="tabla-desplazable">
-      <table className="tabla-ficha tabla-lineas" aria-label="Lo que se pidió">
-        <thead>
-          <tr><th>Artículo</th><th className="num">Cantidad</th>{entregado && <th className="num">Servido</th>}<th className="num">Facturado</th><th className="num">Precio</th><th className="num">Dto. %</th><th>{nombreImpuesto(p.lineas.map((l) => l.codigoIva))}</th><th className="num">Base</th></tr>
-        </thead>
-        <tbody>
-          {p.lineas.map((l) => (
-            <tr key={l.id}>
-              <td data-titulo="Artículo">
-                <div>
-                  <DescripcionLinea linea={l} a={l.productoId ? `/productos/${l.productoId}` : null} />
-                  {!!l.cantidadAnulada && <span className="dato-menor">Ya no se {l.cantidadAnulada === 1 ? "entrega" : "entregan"} {cantidad(l.cantidadAnulada)}{l.motivoAnulada && `: ${l.motivoAnulada}`}</span>}
-                </div>
-              </td>
-              <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
-              {entregado && <td data-titulo="Servido" className="num">{l.cantidadServida ? cantidad(l.cantidadServida) : ""}</td>}
-              <td data-titulo="Facturado" className="num">{l.cantidadFacturada ? cantidad(l.cantidadFacturada) : ""}</td>
-              <td data-titulo="Precio" className="num">{eurPrecio(l.precioUnitario, 6)}</td>
-              <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>
-              <td data-titulo="Impuesto">{tipoDe(l.codigoIva)}</td>
-              <td data-titulo="Base" className="num">{eur(l.base)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <LineasLeidas titulo="Lo que se pidió" lineas={p.lineas} totales={p.totales}
+      avance={[...(entregado ? [{ titulo: "Servido", valor: (l: LineaPedido) => l.cantidadServida }] : []), { titulo: "Facturado", valor: (l) => l.cantidadFacturada }]}
+      nota={(l) => !!l.cantidadAnulada && <span className="dato-menor">Ya no se {l.cantidadAnulada === 1 ? "entrega" : "entregan"} {cantidad(l.cantidadAnulada)}{l.motivoAnulada && `: ${l.motivoAnulada}`}</span>} />
   );
-  const t = p.totales;
-  const totales = t && (
-    <>
-      <div className="totales-documento">
-        <FilasAparte cargos={p.cargos} neto={p.lineas.reduce((suma, l) => suma + l.base, 0)} />
-        <TotalDocumento etiqueta="Base imponible" valor={eur(t.base)} />
-        {t.desglose.filter((d) => d.base !== 0 || t.desglose.length === 1).map((d) => <TotalDocumento key={d.codigoIva} etiqueta={`${nombreImpuesto([d.codigoIva])} ${cantidad(d.porcentaje)} %${t.desglose.length > 1 ? ` de ${eur(d.base)}` : ""}`} valor={eur(d.cuota)} />)}
-        {t.recargo !== 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={eur(t.recargo)} />}
-        <TotalDocumento etiqueta="Total" valor={eur(t.total)} fuerte />
-      </div>
-      <ResumenCargos cargos={p.cargos} />
-      <EnLaFactura cargos={cargos.enLaFactura} />
-    </>
-  );
-
   const principal = !edita ? undefined
     : p.estado === "Borrador" ? { texto: "Confirmar pedido", onHacer: async () => { await guardar(true); } }
     : falta && ir ? { texto: entregado ? "Entregar lo que falta" : "Entregar", onHacer: entregar }
@@ -208,13 +163,13 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
             contenido: (
               <>
                 {p.estado === "Cancelado" && <p className="aviso error" role="note">Este pedido está cancelado.</p>}
-                {lista(suyos)}
+                <DatosDocumento datos={suyos} />
                 {edita && <CamposPedido form={form} poner={poner} maestros={maestros} formaPagoCliente={p.formaPagoCliente} personas={personas} suAlmacen={p.almacenId ?? ""} fechaFija={cerrados} />}
                 <h3 className="seccion-ficha">Lo que se {p.estado === "Cancelado" ? "pidió" : "pide"}</h3>
                 {edita ? (
                   <LineasVenta documento="pedido" lineas={form.lineas} onCambio={setLineas} clienteId={p.clienteId} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
                     conRecargo={!!cliente?.recargoEquivalencia} pedidas={p.lineas} cargos={cargos} cargosCerrados={cerrados ? p.cargos ?? [] : undefined} />
-                ) : <>{leidas}{totales}</>}
+                ) : <>{leidas}<TotalesLeidos totales={p.totales} lineas={p.lineas} cargos={p.cargos} enLaFactura={cargos.enLaFactura} /></>}
                 {falta && !cambiado && reservado > 0 && ir && <p className="nota-totales">Tiene mercancía reservada en el almacén. <Enlace a={`/reservas?texto=${encodeURIComponent(p.numeroCompleto)}`}>Ver sus reservas</Enlace></p>}
                 {p.mencionPlastico && <p className="mencion-documento">{p.mencionPlastico}</p>}
               </>
@@ -222,10 +177,10 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
           },
           {
             id: "envio", titulo: "Envío",
-            contenido: edita ? <CamposEnvioPedido form={form} poner={poner} maestros={maestros} direcciones={direcciones ?? []} /> : lista([
+            contenido: edita ? <CamposEnvio form={form} poner={poner} maestros={maestros} direcciones={direcciones ?? []} /> : <DatosDocumento datos={[
               ["Dirección de envío", p.direccionEnvio], ["Transportista", p.transportistaNombre && (p.transportistaId ? <Enlace a={`/transportistas/${p.transportistaId}`}>{p.transportistaNombre}</Enlace> : p.transportistaNombre)],
               ["Portes", p.portes !== "NoAplica" && PORTES.find((x) => x.valor === p.portes)?.nombre], ["Incoterm", nombreIncoterm(p.incoterm ?? null)],
-            ]),
+            ]} />,
           },
           { id: "documentos", titulo: "Documentos relacionados", contenido: <TrazaDocumento tipo="Pedido" id={p.id} version={`${p.situacion}${p.facturaIds?.length ?? 0}`} /> },
           {

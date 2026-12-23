@@ -78,12 +78,11 @@ public static class RegistroServicios
         servicios.AddScoped<RepositorioPresupuestos>();
         servicios.AddScoped<IRepositorioPresupuestos>(sp => sp.GetRequiredService<RepositorioPresupuestos>());
         servicios.AddScoped<IConsultaPresupuestos>(sp => sp.GetRequiredService<RepositorioPresupuestos>());
-        servicios.AddScoped<CrearPresupuesto>();
-        servicios.AddScoped<ActualizarPresupuesto>();
+        servicios.AddScoped<EdicionPresupuestos>();
         servicios.AddScoped<ListarPresupuestos>();
         servicios.AddScoped<ObtenerPresupuesto>();
         servicios.AddScoped<AceptarPresupuesto>();
-        servicios.AddScoped<RechazarPresupuesto>();
+        servicios.AddScoped<DecidirPresupuesto>();
 
         // Ciclo de venta: pedido de venta y albarán de entrega.
         servicios.AddScoped<RepositorioPedidosVenta>();

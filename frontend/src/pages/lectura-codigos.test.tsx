@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router-dom";
 import { ProveedorToast } from "../lib/toast";
 import { ARTICULO } from "../lib/articulos.fixture";
 import { UNIDADES } from "../lib/unidades.fixture";
@@ -75,12 +75,12 @@ describe("Artículo leído en una línea de venta", () => {
 
 describe("Lectura en los documentos", () => {
   it("un presupuesto añade las unidades de la caja leída y avisa del código que no existe", async () => {
-    montar(Presupuestos);
-    fireEvent.click(await screen.findByText(/Nuevo presupuesto/));
+    Object.assign(datos, { "/clientes/c1": { id: "c1", codigo: "C-1", nombre: "ACME SL" }, "/presupuestos/nuevo?clienteId=c1": { propuesta: { portes: "NoAplica" }, diasValidez: 30, abiertos: [] } });
+    render(<ProveedorToast><RouterProvider router={createMemoryRouter([{ path: "/presupuestos/:id?", element: <Presupuestos /> }], { initialEntries: ["/presupuestos/nuevo?cliente=c1"] })} /></ProveedorToast>);
     await screen.findByLabelText("Código de barras o de artículo");
     leer("18412345678902");
     expect(await screen.findByText("Agua 1,5 l · 1 caja (6 botellas)")).toBeInTheDocument();
-    expect(get).toHaveBeenCalledWith("/productos/por-codigo?codigo=18412345678902&uso=Venta");
+    expect(get).toHaveBeenCalledWith("/productos/por-codigo?codigo=18412345678902&uso=Venta&clienteId=c1");
     expect(screen.getByDisplayValue("6")).toBeInTheDocument();
     leer("999");
     expect(await screen.findByRole("alert")).toHaveTextContent("Ningún artículo tiene el código 999.");

@@ -55,9 +55,6 @@ public sealed record LineaAlbaranVentaDto(Guid? LineaPedidoId, Guid? ProductoId,
 /// <param name="Referencia">El número que le da el cliente a ese pedido.</param>
 public sealed record DocumentoVinculado(Guid Id, string Numero, string Estado, string? Referencia = null);
 
-/// <summary>Una base imponible con sus cuotas.</summary>
-public sealed record IvaDeTotal(string CodigoIva, decimal Porcentaje, decimal Base, decimal Cuota, decimal PorcentajeRecargo, decimal Recargo);
-
 /// <summary>Lo que suma un documento de venta que aún no es una factura.</summary>
 public sealed record TotalesVenta(decimal Base, decimal Iva, decimal Recargo, decimal Total, IReadOnlyList<IvaDeTotal> Desglose);
 
@@ -299,7 +296,7 @@ public sealed class ContabilidadAlbaranes
 }
 
 /// <summary>
-/// Lo que suma un albarán o un pedido con el IVA de cada línea y de cada cargo o abono y, si el cliente está en el régimen, con su recargo de equivalencia, redondeado como en la factura.
+/// Lo que suma un presupuesto, un pedido o un albarán con el IVA de cada línea y de cada cargo o abono y, si el cliente está en el régimen, con su recargo de equivalencia, redondeado como en la factura.
 /// Recuerda los tipos y los artículos que ya ha mirado.
 /// </summary>
 public sealed class TotalesDeVenta
@@ -327,6 +324,12 @@ public sealed class TotalesDeVenta
     {
         ArgumentNullException.ThrowIfNull(pedido);
         return CalcularAsync(empresaId, pedido.ClienteId, pedido.Lineas.Select(l => (l.ProductoId, l.CodigoIva, l.Base)), pedido.Cargos, ct);
+    }
+
+    public Task<TotalesVenta> CalcularAsync(Guid empresaId, PresupuestoDto presupuesto, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(presupuesto);
+        return CalcularAsync(empresaId, presupuesto.ClienteId, presupuesto.Lineas.Select(l => (l.ProductoId, l.CodigoIva, l.Base)), presupuesto.Cargos, ct);
     }
 
     private async Task<TotalesVenta> CalcularAsync(Guid empresaId, Guid clienteId, IEnumerable<(Guid? ProductoId, string CodigoIva, decimal Base)> lineas, IReadOnlyList<CargoVentaDto> cargos, CancellationToken ct)

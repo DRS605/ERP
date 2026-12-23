@@ -1,5 +1,6 @@
 using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using QuestPDF.Fluent;
@@ -7,8 +8,8 @@ using QuestPDF.Fluent;
 namespace AlxorCore.Documentos.Infraestructura;
 
 /// <summary>
-/// Genera el PDF de un presupuesto con QuestPDF. No es un documento fiscal y lo dice: muestra la fecha de validez de la oferta y los
-/// importes con su IVA.
+/// Genera el PDF de un presupuesto con QuestPDF. No es un documento fiscal y lo dice: lleva hasta cuándo vale la oferta, sus condiciones, lo que se
+/// pagará con impuestos y dónde firmar si se acepta.
 /// </summary>
 internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
 {
@@ -20,20 +21,35 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
 
         var color = PlantillaImpreso.ColorMarca(emisor);
         var aparte = PlantillaImpreso.Aparte(presupuesto.Cargos);
+        var cabecera = presupuesto.Cabecera;
+        var totales = presupuesto.Totales;
         var impuesto = Impuesto.NombreDe(presupuesto.Lineas.Select(l => l.CodigoIva).Concat(aparte.Select(c => c.CodigoIva)));
+        var sustituido = presupuesto.Estado == nameof(EstadoPresupuesto.Sustituido);
         var hayDescuentos = presupuesto.Lineas.Any(l => l.PorcentajeDescuento != 0m);
         return Document.Create(contenedor => contenedor.Page(pagina =>
         {
             PlantillaImpreso.Hoja(pagina);
             pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, color, new TituloImpreso("Presupuesto", presupuesto.NumeroCompleto, $"{presupuesto.Fecha:dd/MM/yyyy}")
             {
-                Notas = [$"Válido hasta el {presupuesto.Validez:dd/MM/yyyy}"],
+                Anulado = sustituido ? "Sustituido" : null,
+                Notas = sustituido ? [] : [$"Válido hasta el {presupuesto.Validez:dd/MM/yyyy}"],
             }));
 
             pagina.Content().PaddingTop(16).Column(col =>
             {
                 col.Spacing(14);
-                PlantillaImpreso.EscribirCliente(col, cliente, null);
+                PlantillaImpreso.EscribirCliente(col, cliente, cabecera?.DireccionEnvio);
+                PlantillaImpreso.EscribirDatos(col, color,
+                [
+                    ("A la atención de", cabecera?.AtencionDe),
+                    ("Su referencia", cabecera?.Referencia),
+                    ("Plazo de entrega", cabecera?.PlazoEntrega),
+                    ("Forma de pago", cabecera?.FormaPagoNombre ?? presupuesto.FormaPagoCliente),
+                    ("Comercial", cabecera?.ComercialNombre),
+                    ("Transportista", cabecera?.TransportistaNombre),
+                    ("Incoterm", cabecera?.Incoterm),
+                    ("Portes", PlantillaImpreso.EscribirPortes(cabecera?.Portes ?? PortesFactura.NoAplica)),
+                ]);
 
                 LineasImpreso.Escribir(col.Item(),
                     [
@@ -47,16 +63,33 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                             ContenidoLegalFactura.Porcentaje(l.PorcentajeIva), Redondeo.Formatear(l.Base),
                         ])));
 
-                var cuadro = presupuesto.Lineas.Select(l => (l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva))
-                    .Concat(aparte.Select(c => (c.CodigoIva, PorcentajeIva: c.PorcentajeIva ?? 0m, Base: c.Importe, CuotaIva: Redondeo.Dos(c.Importe * (c.PorcentajeIva ?? 0m) / 100m))))
-                    .GroupBy(l => (Igic: Impuesto.EsIgic(l.CodigoIva), l.PorcentajeIva))
-                    .Select(g => new LineaCuadroImpuestos(g.Key.PorcentajeIva, g.Sum(l => l.Base), g.Sum(l => l.CuotaIva), 0m, 0m, g.Key.Igic))
+                var cuadro = totales.Desglose
+                    .GroupBy(d => (Igic: Impuesto.EsIgic(d.CodigoIva), d.Porcentaje, d.PorcentajeRecargo))
+                    .Select(g => new LineaCuadroImpuestos(g.Key.Porcentaje, g.Sum(d => d.Base), g.Sum(d => d.Cuota), g.Key.PorcentajeRecargo, g.Sum(d => d.Recargo), g.Key.Igic))
                     .OrderBy(c => c.EsIgic).ThenByDescending(c => c.PorcentajeIva).ToList();
                 PlantillaImpreso.EscribirCierre(col, color, cuadro,
-                    [.. PlantillaImpreso.SumaConCargos(presupuesto.NetoLineas, presupuesto.Cargos), ("Base imponible", presupuesto.BaseImponible), (impuesto, presupuesto.CuotaIva)], "Total", presupuesto.Total);
+                    [
+                        .. PlantillaImpreso.SumaConCargos(presupuesto.NetoLineas, presupuesto.Cargos),
+                        ("Base imponible", totales.Base),
+                        (impuesto, totales.Iva),
+                        .. totales.Recargo != 0m ? [("Recargo de equivalencia", totales.Recargo)] : Array.Empty<(string, decimal)>(),
+                    ],
+                    "Total", totales.Total);
 
+                PlantillaImpreso.EscribirNota(col, "Observaciones", cabecera?.Observaciones);
                 PlantillaImpreso.EscribirMencion(col, presupuesto.MencionPlastico);
-                PlantillaImpreso.EscribirMencion(col, "Este documento es un presupuesto (oferta) y no tiene carácter de factura. Los importes son válidos hasta la fecha indicada.");
+                PlantillaImpreso.EscribirMencion(col, sustituido
+                    ? "Este presupuesto ya no vale: hay una versión más nueva."
+                    : "Este documento es un presupuesto (oferta) y no tiene carácter de factura. Los importes son válidos hasta la fecha indicada.");
+                if (presupuesto.Abierto)
+                {
+                    col.Item().ShowEntire().Row(fila =>
+                    {
+                        fila.RelativeItem();
+                        fila.ConstantItem(24);
+                        fila.RelativeItem().Element(c => PlantillaImpreso.EscribirFirma(c, "Conforme del cliente (nombre, fecha y firma)"));
+                    });
+                }
             });
 
             pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor));
