@@ -615,6 +615,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(15)")
                         .HasColumnName("codigo_iva_defecto");
 
+                    b.Property<decimal?>("ComisionVenta")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("comision_venta");
+
                     b.Property<bool?>("ControlarStock")
                         .HasColumnType("boolean")
                         .HasColumnName("controlar_stock");
@@ -706,6 +710,11 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Detalle")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("detalle");
+
                     b.Property<Guid>("GrupoId")
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
@@ -717,6 +726,14 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                     b.Property<decimal>("PrecioVenta")
                         .HasColumnType("numeric(14,4)")
                         .HasColumnName("precio_venta");
+
+                    b.Property<string>("Proceso")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Manual")
+                        .HasColumnName("proceso");
 
                     b.Property<Guid>("ProductoId")
                         .HasColumnType("uuid")
@@ -1106,6 +1123,10 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(15)
                         .HasColumnType("character varying(15)")
                         .HasColumnName("codigo_iva_compra");
+
+                    b.Property<decimal?>("ComisionVenta")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("comision_venta");
 
                     b.Property<string>("Composicion")
                         .IsRequired()

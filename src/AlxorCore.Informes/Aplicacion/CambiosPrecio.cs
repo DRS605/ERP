@@ -201,7 +201,7 @@ public sealed class ConsultarCambiosPrecio
         return filas.Where(x => f.FamiliaId is null || (subfamilias is null ? x is { FamiliaId: null, Articulo: not null } : x.FamiliaId is { } id && subfamilias.Contains(id)))
             .Where(x => texto is null || new[] { x.Fila.Cambio.Nombre, x.Fila.Cambio.Codigo, x.Articulo?.CodigoBarras, x.Fila.Cambio.Detalle }.Any(t => t is not null && Plano(t).Contains(texto, StringComparison.Ordinal)))
             .Where(x => string.IsNullOrWhiteSpace(f.Usuario) || string.Equals(x.Fila.Cambio.Usuario, f.Usuario.Trim(), StringComparison.OrdinalIgnoreCase))
-            .Where(x => f.Proceso is null || (x.Fila.De != OrigenCambioPrecio.Ficha && x.Fila.Cambio.Proceso == f.Proceso) || (f.Proceso == ProcesoPrecio.Manual && x.Fila.De == OrigenCambioPrecio.Ficha))
+            .Where(x => f.Proceso is null || x.Fila.Cambio.Proceso == f.Proceso)
             .Select(x => x.Fila);
     }
 

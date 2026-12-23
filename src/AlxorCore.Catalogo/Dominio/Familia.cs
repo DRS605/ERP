@@ -98,9 +98,12 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
 
     public OrdenSalidaLote? SalidaLotes { get; private set; }
 
+    /// <summary>Comisión de venta de sus artículos (%). Null = la de la familia de la que cuelga y, sin ninguna, la general del comercial.</summary>
+    public decimal? ComisionVenta { get; private set; }
+
     /// <summary>Lo que fija la propia familia (sin lo heredado).</summary>
     public ValoresFamilia Valores => new(CodigoIvaDefecto, CodigoIvaCompraDefecto, ProveedorHabitualId, MargenObjetivo, PrefijoArticulos, Clase, Unidad,
-        ControlarStock, Seguimiento, SeVende, SeCompra, CodigoIntrastat, PaisOrigen, VidaUtilDias, DiasMinimosVida, SalidaLotes);
+        ControlarStock, Seguimiento, SeVende, SeCompra, CodigoIntrastat, PaisOrigen, VidaUtilDias, DiasMinimosVida, SalidaLotes, ComisionVenta);
 
     /// <summary>
     /// Características que añade la familia a las de las familias de las que cuelga, en su orden. Las llevan sus artículos y los
@@ -159,6 +162,7 @@ public sealed class Familia : RaizAgregadoGrupo<Guid>
         VidaUtilDias = v.VidaUtilDias;
         DiasMinimosVida = v.DiasMinimosVida;
         SalidaLotes = v.SalidaLotes;
+        ComisionVenta = v.ComisionVenta;
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
     }

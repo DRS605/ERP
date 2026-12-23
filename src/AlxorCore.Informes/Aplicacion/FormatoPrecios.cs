@@ -46,7 +46,9 @@ internal static class FormatoPrecios
 
     /// <summary>El nombre de un artículo con lo que lo distingue de las demás variantes, si no lo lleva ya.</summary>
     public static string ConVariante(ProductoDto a) =>
-        a.ProductoPadreId is null || a.Variante.Length == 0 || a.Nombre.Contains(a.Variante, StringComparison.OrdinalIgnoreCase) ? a.Nombre : $"{a.Nombre} · {a.Variante}";
+        // El nombre que se pone solo a una variante ya lleva sus valores, separados con barras.
+        a.ProductoPadreId is null || a.Variante.Length == 0 || a.Nombre.Contains(a.Variante.Replace(" · ", " / ", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase)
+            || a.Nombre.Contains(a.Variante, StringComparison.OrdinalIgnoreCase) ? a.Nombre : $"{a.Nombre} · {a.Variante}";
 
     /// <summary>Para comparar y ordenar sin mayúsculas ni tildes.</summary>
     public static string Plano(string texto) => TextoPlano.SinAcentos(texto.Trim().ToLowerInvariant());

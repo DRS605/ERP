@@ -13,7 +13,8 @@ modo que la comisión es de quien hizo la venta aunque después cambie el comerc
 
 - **Facturas emitidas desde T7b1** (`ComisionCongelada`): cada línea guarda el **% que le tocó al emitirla**
   según las reglas del comercial en ese momento (cliente + familia → cliente → familia más cercana →
-  general). La comisión de la factura es la suma de `base de la línea × % de la línea`. Cambiar una regla
+  la del artículo → la de su familia → general; A8a). La del artículo y la de la familia están en sus fichas: sirven
+  para pagar menos lo que deja poco o más lo que interesa vender. La comisión de la factura es la suma de `base de la línea × % de la línea`. Cambiar una regla
   no altera lo ya facturado; la rectificativa conserva el % de la original en lo que corrige.
 - **Facturas anteriores y tickets** (sin % por línea): `base imponible × comisión general del comercial`.
   Si la factura no guardaba comercial, cuenta el **comercial actual del cliente**.

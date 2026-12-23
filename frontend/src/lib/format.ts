@@ -28,6 +28,9 @@ export function eurPrecio(n: number | null | undefined, decimales = 4): string {
   return `${negativo ? "−" : ""}${entera},${decimal} €`;
 }
 
+/** Un tanto por ciento, con los decimales que tenga: −16.67 → "−16,67 %". */
+export const tantoPorCiento = (n: number): string => `${n.toLocaleString("es-ES").replace("-", "−")} %`;
+
 /** Un instante lleva su zona («…T10:00:00Z», «…+02:00»); un día suelto, no. */
 const conZona = (iso: string) => /T.*(Z|[+-]\d\d:?\d\d)$/.test(iso) && !Number.isNaN(Date.parse(iso));
 

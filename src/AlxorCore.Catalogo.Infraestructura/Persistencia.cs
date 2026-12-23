@@ -132,6 +132,7 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.PlazoEntregaDias).HasColumnName("plazo_entrega_dias").IsRequired().HasDefaultValue(0);
         builder.Property(p => p.StockSeguridad).HasColumnName("stock_seguridad").HasColumnType("numeric(14,3)").IsRequired().HasDefaultValue(0m);
         builder.Property(p => p.ActividadNegocioId).HasColumnName("actividad_negocio_id");
+        builder.Property(p => p.ComisionVenta).HasColumnName("comision_venta").HasColumnType("numeric(5,2)");
         builder.Property(p => p.PesoNeto).HasColumnName("peso_neto").HasColumnType("numeric(12,3)");
         builder.Property(p => p.PesoBruto).HasColumnName("peso_bruto").HasColumnType("numeric(12,3)");
         builder.Property(p => p.Alto).HasColumnName("alto").HasColumnType("numeric(10,2)");
@@ -311,6 +312,7 @@ internal sealed class ConfiguracionFamilia : IEntityTypeConfiguration<Familia>
         builder.Property(f => f.CodigoIvaCompraDefecto).HasColumnName("codigo_iva_compra_defecto").HasMaxLength(TipoIva.LongitudMaximaCodigo);
         builder.Property(f => f.ProveedorHabitualId).HasColumnName("proveedor_habitual_id");
         builder.Property(f => f.MargenObjetivo).HasColumnName("margen_objetivo").HasColumnType("numeric(5,2)");
+        builder.Property(f => f.ComisionVenta).HasColumnName("comision_venta").HasColumnType("numeric(5,2)");
         builder.Property(f => f.PrefijoArticulos).HasColumnName("prefijo_articulos").HasMaxLength(ValoresFamilia.LongitudMaximaPrefijo);
         builder.Property(f => f.Clase).HasColumnName("clase").HasConversion<string>().HasMaxLength(20);
         builder.Property(f => f.Unidad).HasColumnName("unidad").HasMaxLength(UnidadMedida.LongitudMaximaCodigo);
@@ -349,6 +351,8 @@ internal sealed class ConfiguracionHistoricoPrecio : IEntityTypeConfiguration<Hi
         builder.Property(h => h.RegistradoEn).HasColumnName("registrado_en").IsRequired();
         builder.Property(h => h.UsuarioId).HasColumnName("usuario_id");
         builder.Property(h => h.Usuario).HasColumnName("usuario").HasMaxLength(CambioPrecioVenta.LongitudMaximaUsuario);
+        builder.Property(h => h.Proceso).HasColumnName("proceso").HasMaxLength(20).HasConversion<string>().IsRequired().HasDefaultValue(ProcesoPrecio.Manual).HasSentinel((ProcesoPrecio)0);
+        builder.Property(h => h.Detalle).HasColumnName("detalle").HasMaxLength(CambioPrecioVenta.LongitudMaximaDetalle);
 
         builder.HasIndex(h => new { h.GrupoId, h.RegistradoEn }).HasDatabaseName("ix_historico_precio_fecha");
         builder.HasIndex(h => new { h.GrupoId, h.ProductoId, h.RegistradoEn }).HasDatabaseName("ix_historico_precio_producto");
@@ -656,12 +660,14 @@ internal sealed class RepositorioHistoricoPrecios : IRepositorioHistoricoPrecios
                 h.PrecioVenta,
                 h.RegistradoEn,
                 h.Usuario,
+                h.Proceso,
+                h.Detalle,
                 Anterior = _contexto.HistoricoPrecios.Where(a => a.GrupoId == grupoId && a.ProductoId == h.ProductoId && a.RegistradoEn < h.RegistradoEn)
                     .OrderByDescending(a => a.RegistradoEn).Select(a => (decimal?)a.PrecioVenta).FirstOrDefault(),
             })
             .Where(x => x.Anterior != null && x.Anterior != x.PrecioVenta)
             .OrderByDescending(x => x.RegistradoEn).Take(maximo)
-            .Select(x => new CambioDeFicha(x.ProductoId, x.Anterior!.Value, x.PrecioVenta, x.RegistradoEn, x.Usuario))
+            .Select(x => new CambioDeFicha(x.ProductoId, x.Anterior!.Value, x.PrecioVenta, x.RegistradoEn, x.Usuario, x.Proceso, x.Detalle))
             .ToListAsync(ct).ConfigureAwait(false);
     }
 }

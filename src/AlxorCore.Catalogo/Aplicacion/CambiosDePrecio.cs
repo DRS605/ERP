@@ -102,7 +102,7 @@ public sealed class CambiosDePrecio
     {
         PrecioRegistradoDto Precio(decimal precio) => new(precio, 0m, 0m, a.Unidad, 1m);
         var (antes, ahora) = (Precio(c.Anterior), Precio(c.Nuevo));
-        return new CambioDePrecioDto(OrigenCambioPrecio.Ficha, null, null, "EUR", false, new CambioPrecioDto(c.RegistradoEn, c.Usuario, ProcesoPrecio.Manual, null, AmbitoPrecio.Articulo, a.Id, null, a.Nombre,
+        return new CambioDePrecioDto(OrigenCambioPrecio.Ficha, null, null, "EUR", false, new CambioPrecioDto(c.RegistradoEn, c.Usuario, c.Proceso, c.Detalle, AmbitoPrecio.Articulo, a.Id, null, a.Nombre,
             a.Referencia, null, null, 0m, antes, ahora, PrecioRegistradoDto.Cambio(antes, ahora, _ => 1m), false));
     }
 }

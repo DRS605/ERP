@@ -78,7 +78,8 @@ public sealed record DatosProducto(
     RegimenAdr? AdrRegimen = null,
     decimal? AdrCantidad = null,
     bool AdrContaminante = false,
-    DatosPlastico? Plastico = null)
+    DatosPlastico? Plastico = null,
+    decimal? ComisionVenta = null)
 {
     /// <summary>Cómo se llevan sus lotes, con el valor de siempre en lo que falte.</summary>
     internal ReglasLote ReglasLote => new(VidaUtilDias, DiasMinimosVida, SalidaLotes ?? OrdenSalidaLote.Caducidad);
@@ -101,7 +102,7 @@ public sealed record DatosProducto(
             p.CodigoIvaCompra, p.SinRecargo, VidaUtilDias: p.VidaUtilDias, DiasMinimosVida: p.DiasMinimosVida, SalidaLotes: p.SalidaLotes,
             MarcaId: p.MarcaId, FabricanteId: p.FabricanteId, FactorSuplementario: p.FactorSuplementario, Volumen: p.Volumen, UnidadBulto: p.UnidadBulto,
             MercanciaPeligrosaId: p.MercanciaPeligrosaId, AdrNombreTecnico: p.AdrNombreTecnico, AdrRegimen: p.AdrRegimen, AdrCantidad: p.AdrCantidad, AdrContaminante: p.AdrContaminante,
-            Plastico: p.Plastico);
+            Plastico: p.Plastico, ComisionVenta: p.ComisionVenta);
     }
 }
 
@@ -216,6 +217,12 @@ public sealed class CrearProducto
         ResolverFamilia.Aplicar(producto.Valor, familia.Valor, datos.Familia);
         producto.Valor.EstablecerFiscalidadAdicional(datos.CodigoIvaCompra, datos.SinRecargo);
         producto.Valor.EstablecerActividad(datos.ActividadNegocioId);
+        var comision = producto.Valor.EstablecerComision(datos.ComisionVenta);
+        if (comision.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(comision.Error);
+        }
+
         producto.Valor.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.FactorSuplementario, datos.Volumen);
         var marca = await _marcas.AplicarAsync(producto.Valor, datos, ct).ConfigureAwait(false);
         if (marca.EsFallo)
@@ -256,7 +263,7 @@ public sealed class CrearProducto
         await _marcas.GuardarNuevasAsync([producto.Valor], ct).ConfigureAwait(false);
         await _mercancias.GuardarNuevosAsync([producto.Valor.CodigoIntrastat], ct).ConfigureAwait(false);
         _productos.Agregar(producto.Valor);
-        _historico.Agregar(HistoricoPrecio.Registrar(grupoId, producto.Valor.Id, producto.Valor.PrecioUnitario, producto.Valor.PrecioCompra, _reloj.AhoraUtc));
+        _historico.Agregar(HistoricoPrecio.De(producto.Valor, _reloj.AhoraUtc));
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
 
@@ -373,7 +380,7 @@ public sealed class ActualizarProducto
         var tipoAnterior = producto.Tipo;
         var (familiaAnterior, marcaAnterior, fabricanteAnterior) = (producto.FamiliaId, producto.MarcaId, producto.FabricanteId);
         var exteriorAnterior = (producto.CodigoIntrastat, producto.FactorSuplementario, producto.PaisOrigen);
-        var (adrAnterior, plasticoAnterior) = (producto.Adr, producto.Plastico);
+        var (adrAnterior, plasticoAnterior, comisionAnterior) = (producto.Adr, producto.Plastico, producto.ComisionVenta);
         var unidadesAnteriores = producto.Unidades.ToDictionary(u => u.Unidad, u => u.Factor, StringComparer.OrdinalIgnoreCase);
         var tipo = datos.Tipo!.Value;
 
@@ -409,6 +416,12 @@ public sealed class ActualizarProducto
 
         producto.EstablecerFiscalidadAdicional(datos.CodigoIvaCompra, datos.SinRecargo);
         producto.EstablecerActividad(datos.ActividadNegocioId);
+        var comision = producto.EstablecerComision(datos.ComisionVenta);
+        if (comision.EsFallo)
+        {
+            return Resultado.Fallo<ProductoDto>(comision.Error);
+        }
+
         producto.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.FactorSuplementario, datos.Volumen);
         var marca = await _marcas.AplicarAsync(producto, datos, ct).ConfigureAwait(false);
         if (marca.EsFallo)
@@ -448,14 +461,14 @@ public sealed class ActualizarProducto
         // Solo dejamos rastro en el histórico si algún precio cambió.
         if (producto.PrecioUnitario != precioVentaAnterior || producto.PrecioCompra != precioCompraAnterior)
         {
-            _historico.Agregar(HistoricoPrecio.Registrar(producto.GrupoId, producto.Id, producto.PrecioUnitario, producto.PrecioCompra, _reloj.AhoraUtc));
+            _historico.Agregar(HistoricoPrecio.De(producto, _reloj.AhoraUtc));
         }
 
         // Las variantes van con su plantilla: las que tenían su misma familia, marca, fabricante, datos de comercio exterior, de mercancía
-        // peligrosa o de plástico cambian con ella.
+        // peligrosa, de plástico o su comisión cambian con ella.
         if (producto.EsPlantilla && ((producto.FamiliaId, producto.MarcaId, producto.FabricanteId) != (familiaAnterior, marcaAnterior, fabricanteAnterior)
             || (producto.CodigoIntrastat, producto.FactorSuplementario, producto.PaisOrigen) != exteriorAnterior
-                || producto.Adr != adrAnterior || producto.Plastico != plasticoAnterior))
+                || producto.Adr != adrAnterior || producto.Plastico != plasticoAnterior || producto.ComisionVenta != comisionAnterior))
         {
             foreach (var variante in await _productos.VariantesDeAsync(producto.Id, ct).ConfigureAwait(false))
             {
@@ -487,6 +500,11 @@ public sealed class ActualizarProducto
                 if (variante.Plastico == plasticoAnterior)
                 {
                     _ = variante.EstablecerPlastico(producto.Plastico);
+                }
+
+                if (variante.ComisionVenta == comisionAnterior)
+                {
+                    _ = variante.EstablecerComision(producto.ComisionVenta);
                 }
             }
         }

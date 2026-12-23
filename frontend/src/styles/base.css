@@ -2467,6 +2467,9 @@ button.enlace {
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 10px 16px;
 }
+.rejilla-filtros.de-seis {
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+}
 .rejilla-filtros .campo {
   min-width: 0;
 }

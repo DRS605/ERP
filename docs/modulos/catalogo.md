@@ -60,7 +60,7 @@ comparten sus empresas (RLS por grupo); las existencias son de cada empresa.
 ### Ficha y lista
 
 La ficha React (`FichaArticulo`) es la única, también en la interfaz clásica, que la abre en su marco
-(`/app/ficha/articulo/{id|nuevo}[?copia={id}]`). Pestañas: Datos (con imagen), Precios (margen, PVP con IVA, histórico), Fiscal,
+(`/app/ficha/articulo/{id|nuevo}[?copia={id}]`). Pestañas: Datos (con imagen), Precios ([costes, margen](#lo-que-cuesta-y-lo-que-deja-a8a), PVP con IVA, comisión, histórico), Fiscal,
 Unidades y logística, Almacén (no en los servicios), Proveedores, Composición, Variantes, Datos adicionales y Notas.
 **Duplicar** abre un alta con todo lo del original menos su código, su código de barras, su imagen y sus datos adicionales.
 La lista busca por código, nombre, alias, descripción corta y código de barras, y filtra por uso, familia, clase y bajas.
@@ -105,6 +105,7 @@ cuelga que lo tenga (`Efectivos`):
 | Proveedor habitual | Ha de ser un proveedor del grupo |
 | Margen objetivo (0 a menos de 100 %) | La ficha del artículo propone el precio de venta que lo da y avisa si no se llega |
 | Código Intrastat y país de origen | No se aplican a un servicio |
+| Comisión del comercial (0 a 100 %) | No se copia: se mira al vender, así que cambiarla vale para todos sus artículos (ver [comisiones](comisiones.md)) |
 
 Se aplican a lo que el alta **no trae**, venga de la ficha, de la API o de un fichero CSV (columna `familia`, por código, nombre
 o ruta). `heredarDeFamilia: false` en `POST /productos` guarda el artículo tal cual: la ficha React lo usa porque ya ha puesto
@@ -288,8 +289,9 @@ valores.
 ## Histórico de precios
 
 Cada alta de producto y cada **cambio de precio** (de venta o de compra) añade una fila a
-`historico_precio` { ProductoId, PrecioVenta, PrecioCompra, RegistradoEn, Usuario } (RLS por empresa,
-solo-inserción). Permite ver la **evolución de precios** de un artículo en el tiempo.
+`historico_precio` { ProductoId, PrecioVenta, PrecioCompra, RegistradoEn, Usuario, Proceso, Detalle } (RLS por grupo,
+solo-inserción). `Proceso` dice cómo se cambió: a mano, modificación en bloque, fichero, al recibir la compra (con su documento en
+`Detalle`) o por sus componentes. Permite ver la **evolución de precios** de un artículo en el tiempo.
 `GET /productos/{id}/precios` la expone (más reciente primero). Los cambios del de venta salen también en
 [Cambios de precio](tarifas.md#los-cambios-de-precio), junto a los de las tarifas y los clientes.
 
@@ -362,6 +364,34 @@ las tienen, el más barato o el más rápido se deciden con lo que hay que pedir
 cantidad en euros; a igualdad gana el habitual, y el que no tiene precio o plazo no puede ser el mejor. Sin proveedores con condiciones se propone el
 habitual al precio de compra de la ficha.
 
+### Lo que cuesta y lo que deja (A8a)
+
+La pestaña Precios de la ficha enseña lo que cuesta el artículo se mire como se mire (`GET /productos/{id}/costes`), por unidad base:
+el precio de compra de la ficha o la suma de sus componentes, el coste medio, el de la entrada más antigua que queda (FIFO) y el de la
+última, con su fecha y su documento, en el almacén de la empresa, y el precio de hoy de cada proveedor pidiéndole lo mínimo (con
+`compra.leer`). Marca el que valora las existencias. De cada uno, lo que deja con el precio de venta, el margen y a cuánto habría que
+venderlo para llegar al margen de su familia; un botón pone ese precio. También se puede escribir el **margen**: calcula el precio de
+venta que lo deja, a céntimos hacia arriba (con cuatro decimales por debajo de 1 €). El margen es siempre **sobre el precio de venta sin IVA**.
+
+El informe de [márgenes](informes.md#márgenes-a8a) hace lo mismo con todos los artículos.
+
+### Cambiar los precios de muchas fichas a la vez (A8a)
+
+`PreciosDeFicha` (`POST /productos/precios`) cambia el precio de venta o el de compra de la ficha de los artículos elegidos o de todos los
+que se venden (o se compran) de una familia y una marca. Se usa desde Márgenes y desde la pestaña Artículos de una familia:
+
+- **De dónde se parte**: del precio que tienen o de un coste (el de la ficha, el medio del almacén o el de la última entrada). El precio
+  de compra puede partir del que tiene o de lo que ha costado de verdad.
+- **Cómo**: un porcentaje, un importe, un margen sobre la venta o el margen objetivo de la familia de cada uno.
+- **Redondeo**: a múltiplos o terminado en ,90, ,95 o ,99, también sobre el precio con el IVA de cada artículo (`conIva`), que es el que
+  ve el público.
+- **No bajar ninguno** (`soloSubir`): los que saldrían más baratos se quedan como están.
+
+Con `previsualizar` (lo normal) solo dice cómo quedan, el margen que dejan y los avisos: queda por debajo del coste, cambia mucho o no ha
+entrado en el almacén y se parte del coste de la ficha. El que no se puede calcular se queda como está y dice por qué: su precio sale de sus
+componentes, no tiene coste o su familia no dice qué margen se quiere. Una plantilla lleva el precio a sus variantes, y los compuestos que
+la llevan se recalculan. Los de una tarifa se [calculan en ella](tarifas.md).
+
 ### Cambiar muchos precios de compra a la vez (A5c)
 
 `TarifasDeCompra` pone precios nuevos en varios artículos. Las dos formas de hacerlo enseñan antes qué cambia
@@ -395,7 +425,9 @@ los artículos que se le compran y no vienen en su tarifa. Admite hasta 50.000 f
 | `GET` | `/productos` | JWT + empresa | Lista de productos activos. |
 | `GET` | `/productos/buscar` | JWT + empresa | Búsqueda paginada: `texto` (nombre, código, alias, descripción corta, marca o código de barras), `familiaId`, `marcaId`, `fabricanteId`, `clase`, `uso` (`Venta`\|`Compra`), `clienteId` (busca también por cómo los llama él y lo devuelve en `delCliente`), `incluirInactivos`, `pagina`, `tamanoPagina`. |
 | `GET` | `/productos/{id}` | JWT + empresa | Obtiene un producto. |
-| `GET` | `/productos/{id}/precios` | JWT + empresa | Histórico de precios del producto. |
+| `GET` | `/productos/{id}/precios` | JWT + empresa | Histórico de precios del producto, con quién y cómo los cambió. |
+| `GET` | `/productos/{id}/costes` | JWT + empresa | Lo que cuesta: ficha o componentes, medio, FIFO, última entrada y cada proveedor (A8a). |
+| `POST` | `/productos/precios` | permiso `producto.gestionar` | Cambia en bloque el precio de venta o de compra de las fichas (A8a): `precio`, `partida`, `modo`, `valor`, `productoIds` o `familiaId` y `marcaId`, `multiplo`, `menos`, `haciaArriba`, `conIva`, `soloSubir` y `previsualizar`. |
 | `POST` | `/productos` | permiso `producto.gestionar` | Crea un producto. **201** |
 | `PUT` | `/productos/{id}` | permiso `producto.gestionar` | Actualiza un producto. |
 | `GET` | `/productos/por-codigo` | JWT + empresa | Artículo de un código leído (`codigo`, `uso=Venta\|Compra`, `clienteId`): de barras de cualquier unidad, etiqueta GS1 o código del artículo, con la unidad y las unidades base. |

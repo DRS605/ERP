@@ -3,6 +3,7 @@ import type { CaracteristicaEfectiva } from "./caracteristicas";
 import type { ValoresFamilia } from "./familias";
 import type { RegimenAdr } from "./peligrosas";
 import type { ClavePlastico, DatosPlastico, RegimenPlastico } from "./plastico";
+import type { ProcesoPrecio } from "./tarifas";
 import { numeroDeTexto } from "./tabla";
 import { mismaUnidad } from "./unidades";
 import { limpiarCodigo, type TipoCodigoBarras } from "./codigosBarras";
@@ -129,6 +130,8 @@ export interface Articulo {
   /** Litros o kilos de mercancía peligrosa por unidad base. Null = los que se calculen. */
   adrCantidad?: number | null;
   adrContaminante?: boolean;
+  /** % que cobra el comercial al venderlo. Null = el de su familia o el general del comercial. */
+  comisionVenta?: number | null;
   /** El plástico de una unidad base, para el impuesto de los envases. Null = no lleva. */
   plastico?: DatosPlastico | null;
   codigoBarras: string | null;
@@ -172,6 +175,8 @@ export interface HistoricoPrecio {
   precioVenta: number;
   precioCompra: number;
   usuario?: string | null;
+  proceso?: ProcesoPrecio;
+  detalle?: string | null;
 }
 
 export interface MovimientoStock {
@@ -222,6 +227,8 @@ export interface FormularioArticulo {
   seCompra: boolean;
   precioUnitario: string;
   precioCompra: string;
+  /** Vacío: la de su familia o la general del comercial. */
+  comisionVenta: string;
   /** Vacío en un artículo nuevo: el de su familia o el general de la empresa. */
   codigoIva: string;
   /** Vacío: el mismo que el de venta. */
@@ -289,7 +296,7 @@ const SIN_REGLAS: ReglasComposicion = { tipo: "Fabricacion", precioSegun: false,
 export function formularioVacio(): FormularioArticulo {
   return {
     referencia: "", nombre: "", clase: "Mercaderia", familiaId: "", descripcionCorta: "", descripcion: "", alias: "", observaciones: "",
-    seVende: true, seCompra: true, precioUnitario: "", precioCompra: "", codigoIva: "", codigoIvaCompra: "", sinRecargo: false, unidad: "", unidadCompra: "", unidadVenta: "", unidades: [], pesoNeto: "", pesoBruto: "", alto: "", ancho: "", fondo: "", paisOrigen: "", codigoIntrastat: "", factorSuplementario: "",
+    seVende: true, seCompra: true, precioUnitario: "", precioCompra: "", comisionVenta: "", codigoIva: "", codigoIvaCompra: "", sinRecargo: false, unidad: "", unidadCompra: "", unidadVenta: "", unidades: [], pesoNeto: "", pesoBruto: "", alto: "", ancho: "", fondo: "", paisOrigen: "", codigoIntrastat: "", factorSuplementario: "",
     volumen: "", unidadBulto: "", mercanciaPeligrosaId: "", adrNombreTecnico: "", adrRegimen: "Completo", adrCantidad: "", adrContaminante: false,
     plasticoClave: "", plasticoKg: "", plasticoReciclado: "", plasticoCertificado: "", plasticoRegimen: "Sujeto", plasticoFabricado: false,
     codigosBarras: [], marca: "", fabricante: "", controlarStock: false, seguimiento: "Ninguno", vidaUtilDias: "", diasMinimosVida: "", salidaLotes: "Caducidad",
@@ -302,7 +309,7 @@ export function formularioDe(a: Articulo): FormularioArticulo {
   return {
     referencia: a.referencia ?? "", nombre: a.nombre, clase: a.clase, familiaId: a.familiaId ?? "", descripcionCorta: a.descripcionCorta ?? "",
     descripcion: a.descripcion ?? "", alias: a.alias ?? "", observaciones: a.observaciones ?? "", seVende: a.seVende, seCompra: a.seCompra,
-    precioUnitario: txt(a.precioUnitario), precioCompra: txtSinCero(a.precioCompra), codigoIva: a.codigoIva ?? "", codigoIvaCompra: a.codigoIvaCompra ?? "",
+    precioUnitario: txt(a.precioUnitario), precioCompra: txtSinCero(a.precioCompra), comisionVenta: txt(a.comisionVenta), codigoIva: a.codigoIva ?? "", codigoIvaCompra: a.codigoIvaCompra ?? "",
     sinRecargo: !!a.sinRecargo, unidad: a.unidad ?? "ud",
     unidadCompra: a.unidadCompra ?? "", unidadVenta: a.unidadVenta ?? "",
     unidades: (a.unidades ?? []).map((u) => ({ clave: nuevaClave(), unidad: u.unidad, cantidad: txt(u.cantidad), en: u.enUnidad ?? "", tara: txt(u.tara), volumen: txt(u.volumen) })),
@@ -502,6 +509,13 @@ function cuerpoPlastico(f: FormularioArticulo): DatosPlastico | null {
   };
 }
 
+/** La comisión escrita, en %: vacía, la que le toque. */
+function comision(texto: string): number | null {
+  const n = numero(texto, "Comisión del comercial", "precios", { negativo: false });
+  if (n !== null && n > 100) throw new ErrorArticulo("La comisión del comercial va de 0 a 100 %.", "precios");
+  return n;
+}
+
 /** Cuerpo de alta o modificación de la ficha (lo que va a POST/PUT /productos). */
 export function cuerpoArticulo(f: FormularioArticulo) {
   if (!f.nombre.trim()) throw new ErrorArticulo("El nombre del artículo es obligatorio.", "datos");
@@ -522,6 +536,7 @@ export function cuerpoArticulo(f: FormularioArticulo) {
     seCompra: f.seCompra,
     precioUnitario: precio ?? 0,
     precioCompra: numero(f.precioCompra, "Precio de compra", "precios") ?? 0,
+    comisionVenta: comision(f.comisionVenta),
     codigoIva: f.codigoIva || null,
     codigoIvaCompra: f.codigoIvaCompra || null,
     sinRecargo: f.clase !== "Servicio" && f.sinRecargo,
@@ -604,7 +619,7 @@ export function pestanaArticulo(mensaje: string): string {
   if (/tipo de iva|recargo/.test(m)) return "fiscal";
   if (/código de barras|dígito de control|unidad/.test(m)) return "unidades";
   if (/código|nombre|descripción|alias|clase|familia/.test(m)) return "datos";
-  if (/precio/.test(m)) return "precios";
+  if (/precio|comisión/.test(m)) return "precios";
   if (/\biva\b/.test(m)) return "fiscal";
   if (/unidad|factor|peso|país|intrastat|mercancía|código \d|barras/.test(m)) return "unidades";
   if (/stock|lote|serie/.test(m)) return "almacen";

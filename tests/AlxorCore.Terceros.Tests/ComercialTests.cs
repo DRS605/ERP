@@ -226,6 +226,19 @@ public class ComercialTests
     }
 
     [Fact]
+    public void La_comision_del_articulo_sustituye_a_la_general_pero_no_a_lo_pactado_con_el_comercial()
+    {
+        var c = Nuevo(4m);
+        var (cliente, familia) = (Guid.NewGuid(), Guid.NewGuid());
+        c.EstablecerComisiones([new DatosComisionComercial(null, familia, 6m), new DatosComisionComercial(cliente, null, 2m)], Reloj).EsCorrecto.Should().BeTrue();
+
+        c.ComisionPara(null, [], 1.5m).Should().Be(new ComisionAplicable(1.5m, OrigenComision.Articulo));
+        c.ComisionPara(null, [Guid.NewGuid()], 0m).Should().Be(new ComisionAplicable(0m, OrigenComision.Articulo));
+        c.ComisionPara(null, [familia], 1.5m).Origen.Should().Be(OrigenComision.Familia);
+        c.ComisionPara(cliente, [], 1.5m).Origen.Should().Be(OrigenComision.Cliente);
+    }
+
+    [Fact]
     public void La_regla_de_una_familia_vale_para_sus_subfamilias_y_gana_la_mas_cercana()
     {
         var c = Nuevo(4m);

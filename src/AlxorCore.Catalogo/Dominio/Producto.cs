@@ -736,6 +736,12 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
     /// </summary>
     public Guid? ActividadNegocioId { get; private set; }
 
+    /// <summary>
+    /// Comisión que gana un comercial al venderlo (%), en lugar de su comisión general. Las que tenga pactadas con él para el cliente o
+    /// la familia van por delante. Null = la de su familia y, sin ella, la general del comercial.
+    /// </summary>
+    public decimal? ComisionVenta { get; private set; }
+
     public bool Activo { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
@@ -859,6 +865,18 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
         SinRecargo = sinRecargo;
     }
 
+    /// <summary>Fija la comisión que gana un comercial al venderlo (%). Null = la de su familia y, sin ella, la general del comercial.</summary>
+    public Resultado EstablecerComision(decimal? comision)
+    {
+        if (comision is < 0m or > 100m)
+        {
+            return Resultado.Fallo(Error.Validacion("producto.comision_no_valida", "La comisión es un porcentaje de la venta: de 0 a 100."));
+        }
+
+        ComisionVenta = comision is { } c ? Math.Round(c, 2, MidpointRounding.AwayFromZero) : null;
+        return Resultado.Ok();
+    }
+
     /// <summary>Clasifica el artículo en una actividad de negocio (null o vacío = sin actividad).</summary>
     public void EstablecerActividad(Guid? actividadNegocioId) =>
         ActividadNegocioId = actividadNegocioId is { } a && a != Guid.Empty ? a : null;
@@ -901,6 +919,22 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
         SinExistenciasSiEsKit();
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
+    }
+
+    /// <summary>Cambia solo el precio de venta de la ficha, sin IVA y por unidad base. Devuelve si era otro; el que sale de sus componentes no se cambia.</summary>
+    public bool CambiarPrecioVenta(decimal precioVenta, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentOutOfRangeException.ThrowIfNegative(precioVenta);
+        var nuevo = Redondeo.Precio(precioVenta);
+        if (nuevo == PrecioUnitario || PrecioSegunComponentes)
+        {
+            return false;
+        }
+
+        PrecioUnitario = nuevo;
+        ActualizadoEn = reloj.AhoraUtc;
+        return true;
     }
 
     /// <summary>Cambia solo el precio de compra de la ficha, por unidad base. Devuelve si era otro; el que sale de sus componentes no se cambia.</summary>

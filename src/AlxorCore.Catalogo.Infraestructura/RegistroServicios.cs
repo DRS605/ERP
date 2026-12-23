@@ -87,6 +87,7 @@ public static class RegistroServicios
         servicios.AddScoped<PreciosDeCompra>();
         servicios.AddScoped<TarifasDeCompra>();
         servicios.AddScoped<CalculoDeTarifa>();
+        servicios.AddScoped<PreciosDeFicha>();
         servicios.AddScoped<ImportacionDeTarifa>();
         servicios.AddScoped<ListarProductos>();
         servicios.AddScoped<BuscarProductos>();

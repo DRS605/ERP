@@ -4,6 +4,7 @@ import { eurPrecio } from "../lib/format";
 import { margen, type Articulo, type PaginaArticulos } from "../lib/articulos";
 import { conSubfamilias, textoValor, VALORES_DE_FAMILIA, type AplicacionFamilia, type Familia, type ValorDeFamilia } from "../lib/familias";
 import type { Opcion } from "../lib/tipos";
+import { CambiarPreciosFicha } from "./CambiarPreciosFicha";
 import { Modal } from "./Modal";
 import { SelectorMaestro } from "./Ficha";
 
@@ -29,7 +30,7 @@ export function ArticulosFamilia({ familia, familias, proveedores, puedeEditar, 
   const [pagina, setPagina] = useState<PaginaArticulos | null>(null);
   const [error, setError] = useState("");
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
-  const [dialogo, setDialogo] = useState<"aplicar" | "pasar" | null>(null);
+  const [dialogo, setDialogo] = useState<"aplicar" | "pasar" | "precios" | null>(null);
   const [aviso, setAviso] = useState("");
 
   const leer = useCallback(
@@ -80,6 +81,7 @@ export function ArticulosFamilia({ familia, familias, proveedores, puedeEditar, 
           <>
             <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setDialogo("aplicar"); }}>Poner los valores de la familia</button>
             <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setDialogo("pasar"); }}>Pasar a otra familia</button>
+            <button type="button" className="btn small secondary" onClick={() => { setAviso(""); setDialogo("precios"); }}>Cambiar precios</button>
             <span className="nota-campo" style={{ margin: 0 }}>{elegidos.size > 0 ? `${elegidos.size} elegidos` : "A todos, si no eliges ninguno"}</span>
           </>
         )}
@@ -132,6 +134,9 @@ export function ArticulosFamilia({ familia, familias, proveedores, puedeEditar, 
       {dialogo === "aplicar" && (
         <AplicarFamilia familia={familia} familias={familias} proveedores={proveedores} incluirSubfamilias={conHijas} productoIds={elegidos.size > 0 ? [...elegidos] : null}
           onCerrar={() => setDialogo(null)} onAplicado={terminar} />
+      )}
+      {dialogo === "precios" && (
+        <CambiarPreciosFicha elegidos={[...elegidos]} visibles={articulos.filter((a) => a.activo).map((a) => a.id)} familias={familias} familiaId={familia.id} onCerrar={() => setDialogo(null)} onAplicados={terminar} />
       )}
       {dialogo === "pasar" && (
         <PasarArticulos familia={familia} familias={familias} incluirSubfamilias={conHijas} productoIds={elegidos.size > 0 ? [...elegidos] : null} cuantos={cuantos}

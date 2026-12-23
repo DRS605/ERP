@@ -163,7 +163,7 @@ def main():
         ("diseno", {"nombre": "Diseño", "codigo": "DIS", "padre": "servicios", "prefijoArticulos": "DIS-"}),
         ("formacion", {"nombre": "Formación", "codigo": "FORM", "clase": "Servicio", "controlarStock": False, "margenObjetivo": 40}),
         ("libros", {"nombre": "Libros y publicaciones", "codigo": "LIB", "codigoIvaDefecto": "IVA4", "prefijoArticulos": "LIB-", "clase": "Mercaderia",
-                    "controlarStock": True, "margenObjetivo": 40, "codigoIntrastat": "49019900", "paisOrigen": "ES",
+                    "controlarStock": True, "margenObjetivo": 40, "comisionVenta": 2, "codigoIntrastat": "49019900", "paisOrigen": "ES",
                     "observaciones": "Los precios los fija la editorial: el margen se negocia en la compra."}),
         ("merchandising", {"nombre": "Merchandising", "codigo": "MERCH", "clase": "Mercaderia", "observaciones": "Se dejó de vender."}),
     ]:

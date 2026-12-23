@@ -289,6 +289,7 @@ public sealed class CrearVariante
         variante.Valor.EstablecerMarca(padre.MarcaId, padre.Marca);
         variante.Valor.EstablecerFabricante(padre.FabricanteId, padre.Fabricante);
         variante.Valor.EstablecerFiscalidadAdicional(padre.CodigoIvaCompra, padre.SinRecargo);
+        _ = variante.Valor.EstablecerComision(padre.ComisionVenta);
         var identificacion = variante.Valor.EstablecerClase(padre.Clase, _reloj);
         if (identificacion.EsCorrecto)
         {
@@ -309,7 +310,7 @@ public sealed class CrearVariante
         padre.MarcarPlantilla(true, _reloj);
 
         _productos.Agregar(variante.Valor);
-        _historico.Agregar(HistoricoPrecio.Registrar(padre.GrupoId, variante.Valor.Id, precio, precioCompra, _reloj.AhoraUtc));
+        _historico.Agregar(HistoricoPrecio.De(variante.Valor, _reloj.AhoraUtc));
         foreach (var v in valores.Where(v => atributos.All(a => a.CaracteristicaId != v.CaracteristicaId)))
         {
             _caracteristicas.AgregarValor(new CaracteristicaArticulo(padre.GrupoId, variante.Valor.Id, v.CaracteristicaId, v.Desde, new ValorCaracteristica(v.Valor!, v.Numero), _reloj.AhoraUtc));

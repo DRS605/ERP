@@ -466,7 +466,7 @@ public sealed class RecalculoDeCompuestos
             var cambiados = aRecalcular.Values.Where(p => p.RecalcularSegunComponentes(valores, _reloj)).ToList();
             foreach (var p in cambiados)
             {
-                _historico.Agregar(HistoricoPrecio.Registrar(p.GrupoId, p.Id, p.PrecioUnitario, p.PrecioCompra, _reloj.AhoraUtc));
+                _historico.Agregar(HistoricoPrecio.De(p, _reloj.AhoraUtc, ProcesoPrecio.Componentes));
             }
 
             (conOtroPrecio, compuestos) = (cambiados.ConvertAll(p => p.Id), []);

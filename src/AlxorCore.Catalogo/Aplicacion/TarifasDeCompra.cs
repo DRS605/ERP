@@ -171,7 +171,7 @@ public sealed class TarifasDeCompra
                 puesta.EsFallo ? puesta.Error.Mensaje : null));
         }
 
-        var costes = c.CosteFicha ? await PonerCostesAsync(empresaId, cambiadas, ct).ConfigureAwait(false) : 0;
+        var costes = c.CosteFicha ? await PonerCostesAsync(empresaId, cambiadas, ProcesoPrecio.Modificacion, null, ct).ConfigureAwait(false) : 0;
         if (!c.Previsualizar)
         {
             await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -239,7 +239,7 @@ public sealed class TarifasDeCompra
             }
         }
 
-        var costes = o.CosteFicha ? await PonerCostesAsync(empresaId, cambiadas, ct).ConfigureAwait(false) : 0;
+        var costes = o.CosteFicha ? await PonerCostesAsync(empresaId, cambiadas, ProcesoPrecio.Importacion, o.Documento, ct).ConfigureAwait(false) : 0;
         if (!o.Previsualizar)
         {
             await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -296,7 +296,7 @@ public sealed class TarifasDeCompra
     }
 
     // El coste de la ficha es el del proveedor habitual pidiéndole lo mínimo, y el que vale hoy: un precio futuro no lo cambia.
-    private async Task<int> PonerCostesAsync(Guid empresaId, List<(Producto Articulo, ProveedorArticulo Suyas)> cambiadas, CancellationToken ct)
+    private async Task<int> PonerCostesAsync(Guid empresaId, List<(Producto Articulo, ProveedorArticulo Suyas)> cambiadas, ProcesoPrecio proceso, string? documento, CancellationToken ct)
     {
         var cambian = 0;
         foreach (var (articulo, suyas) in cambiadas.Where(x => x.Articulo.ProveedorHabitualId is null || x.Articulo.ProveedorHabitualId == x.Suyas.ProveedorId))
@@ -305,7 +305,7 @@ public sealed class TarifasDeCompra
                 && await _divisas.AEurosAsync(empresaId, suyas.Divisa, suyas.NetoPorBase(hoy, articulo.FactorDe(suyas.UnidadPrecio) ?? 1m), Hoy, ct).ConfigureAwait(false) is { } euros
                 && articulo.CambiarPrecioCompra(euros, _reloj))
             {
-                _historico.Agregar(HistoricoPrecio.Registrar(articulo.GrupoId, articulo.Id, articulo.PrecioUnitario, articulo.PrecioCompra, _reloj.AhoraUtc));
+                _historico.Agregar(HistoricoPrecio.De(articulo, _reloj.AhoraUtc, proceso, documento));
                 cambian++;
             }
         }

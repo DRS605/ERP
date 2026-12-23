@@ -380,6 +380,20 @@ que cumplen los filtros aunque se devuelva solo una parte. Hasta 10.000 cambios:
 `ImpresoCambiosPrecio` lo imprime en apaisado y lo exporta a CSV con lo de antes y lo de ahora en columnas separadas. Lo que se ve en pantalla
 está en [tarifas](tarifas.md#los-cambios-de-precio). En todos los informes impresos, una fila de varias líneas ya no se parte entre dos páginas.
 
+## Márgenes (A8a)
+
+`ConsultarMargenes` mide lo que deja cada artículo que se vende, por unidad base y en euros: su precio sin IVA (el de la ficha o el de una
+tarifa hoy, con sus descuentos y pasado a euros) menos su coste (el precio de compra de la ficha, el coste medio del almacén o el de la última
+entrada). Si se pide uno del almacén y no ha entrado nunca, usa el de la ficha y lo dice. Las plantillas no salen: salen sus variantes.
+
+Cada artículo está en una sola situación: sin precio, sin coste, por debajo del coste, por debajo del margen que se quiere en su familia, en
+su objetivo o sin objetivo. El resumen cuenta cada una entre los que cumplen los demás filtros. Se agrupa por familia o marca y se ordena por
+nombre, por código o por los que menos dejan; se imprime en apaisado y se exporta a CSV. Con los precios de la ficha, los que no llegan se
+marcan y se [cambian en bloque](catalogo.md#cambiar-los-precios-de-muchas-fichas-a-la-vez-a8a).
+
+Para que una empresa del grupo venda a otro precio no hace falta otra ficha: su [tarifa](tarifas.md) con ámbito de empresa, elegida en
+«Precio de venta».
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -424,6 +438,8 @@ está en [tarifas](tarifas.md#los-cambios-de-precio). En todos los informes impr
 | `GET` `POST` | `/informes/precios-venta/csv` · `/precios-venta/correo` | `datos.exportar` y lo anterior | La misma lista en CSV, un tramo por fila, y su envío en PDF por correo (A6c2). |
 | `GET` | `/informes/cambios-precio` · `/cambios-precio/pdf` | `informe.leer` y `producto.leer`; los de clientes, también `cliente.leer` | Cambios de precio de venta y su impreso (A6c2). Parámetros: `desde`, `hasta` (sin ellos, los últimos 30 días), `de` (`Ficha`, `Tarifa`, `Cliente`, `TipoCliente`), `id`, `articulo`, `familia` (id o `sin`), `texto`, `usuario`, `proceso` (`Manual`, `Copia`, `Modificacion`, `Importacion`), `situacion` (`Todas`, `Suben`, `Bajan`, `Nuevos`, `Quitados`, `Otros`), `agrupar` (`Dia`, `Origen`, `Articulo`, `Familia`, `Usuario`, `Ninguna`) y `limite` (500; el impreso los lleva todos). |
 | `GET` | `/informes/cambios-precio/csv` | `datos.exportar` y lo anterior | Los mismos cambios en CSV con BOM, uno por fila (A6c2). |
+| `GET` | `/informes/margenes` · `/margenes/pdf` | `informe.leer` y `producto.leer` | Márgenes y su impreso (A8a). Parámetros: `coste` (`Ficha`, `Medio`, `UltimaCompra`), `tarifa`, `familia` (id o `sin`), `marca`, `texto`, `situacion`, `agrupar` (`Familia`, `Marca`, `Ninguna`) y `orden` (`Articulo`, `Codigo`, `Margen`). |
+| `GET` | `/informes/margenes/csv` | `datos.exportar` y lo anterior | Los mismos márgenes en CSV con BOM, un artículo por fila (A8a). |
 | `GET` | `/informes/terceros` · `/terceros/pdf` | `informe.leer` y `cliente.leer` (clientes) o `compra.leer` (proveedores y acreedores) | Listado de terceros y su impreso (T7e3a). Parámetros: `clase` (`Clientes`, `Proveedores`, `Acreedores`, `ProveedoresYAcreedores`), `texto`, `comercial` y `zona` (id o `sin`), `tipo` (nombre o `sin`), `provincia`, `pais`, `cpDesde`, `cpHasta`, `altaDesde`, `altaHasta`, `estado` (`Alta`, `Baja`, `Todos`), `potenciales` (`Incluir`, `Solo`, `Excluir`), `tipoAcreedor`, `soloBloqueados`, `conEmail`, `agrupar` (`Ninguna`, `Comercial`, `Zona`, `Tipo`, `Provincia`, `Pais`) y `orden` (`Nombre`, `Codigo`, `CodigoPostal`, `Poblacion`). |
 | `GET` | `/informes/terceros/detalle/pdf` | los mismos | Detalle de datos: la ficha completa de cada tercero del listado (`unaPorPagina=true` para una por hoja; hasta 2.000). |
 | `GET` | `/informes/terceros/csv` | `datos.exportar` y el de ver esos terceros | El listado en CSV con BOM. Filtro `comunicaciones` (`Acepta`, `SinIndicar`, `Rechaza`, `NoRechaza`) en todas las rutas del listado (T7e3b). |

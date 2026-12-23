@@ -146,7 +146,7 @@ public sealed class PreciosDeCompra
             suyas?.AnotarCompra(fechaRecepcion, l.CantidadRecibida * l.Factor, costeBase, documento);
             if (cambiar.Ficha && (articulo.ProveedorHabitualId is null || articulo.ProveedorHabitualId == proveedorId) && articulo.CambiarPrecioCompra(costeBase, _reloj))
             {
-                _historico.Agregar(HistoricoPrecio.Registrar(articulo.GrupoId, articulo.Id, articulo.PrecioUnitario, articulo.PrecioCompra, _reloj.AhoraUtc));
+                _historico.Agregar(HistoricoPrecio.De(articulo, _reloj.AhoraUtc, ProcesoPrecio.Compra, documento));
             }
         }
 

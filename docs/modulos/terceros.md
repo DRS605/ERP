@@ -1789,7 +1789,7 @@ artículo/familia y por cliente.
   | cliente + familia | lo de esa familia (y sus subfamilias) vendido a ese cliente |
   | cliente | todo lo vendido a ese cliente |
   | familia | lo de esa familia y sus subfamilias, a cualquier cliente |
-  | (ninguna) | la comisión general |
+  | (ninguna) | la del artículo o, si no tiene, la de su familia; sin ninguna, la comisión general (A8a) |
 
   Gana la más concreta, en ese orden; entre reglas de familia, la de la familia más cercana al artículo.
   Sin regla repetida (`comercial.comision_repetida`), con ámbito (`comercial.comision_sin_ambito`) y con un

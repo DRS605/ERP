@@ -82,7 +82,8 @@ public sealed record ProductoDto(
     bool PrecioSegunComponentes = false,
     bool CosteSegunComponentes = false,
     ReferenciaVendida? DelCliente = null,
-    DatosPlastico? Plastico = null)
+    DatosPlastico? Plastico = null,
+    decimal? ComisionVenta = null)
 {
     /// <summary>Cuántas unidades base contiene una de las unidades del artículo: 1 la base y la que no sea suya.</summary>
     public decimal FactorDe(string unidad) =>
@@ -113,7 +114,8 @@ public sealed record ProductoDto(
             p.AtributosEnOrden.Select(a => new AtributoVarianteDto(a.CaracteristicaId, a.Nombre, a.Valor)).ToList(),
             p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes, p.MarcaId, p.FabricanteId, p.FactorSuplementario,
             p.Volumen, p.UnidadBulto, p.MercanciaPeligrosaId, p.AdrNombreTecnico, p.AdrRegimen, p.AdrCantidad, p.AdrContaminante,
-            p.EsCompuesto ? p.Composicion : null, p.PrecioSegunComponentes, p.CosteSegunComponentes, Plastico: p.Plastico);
+            p.EsCompuesto ? p.Composicion : null, p.PrecioSegunComponentes, p.CosteSegunComponentes, Plastico: p.Plastico,
+            ComisionVenta: p.ComisionVenta);
     }
 }
 
@@ -137,13 +139,13 @@ public sealed record MovimientoStockDto(DateTimeOffset Fecha, string Tipo, decim
 }
 
 /// <summary>Fila del histórico de precios de un producto.</summary>
-public sealed record HistoricoPrecioDto(DateTimeOffset RegistradoEn, decimal PrecioVenta, decimal PrecioCompra, string? Usuario = null)
+public sealed record HistoricoPrecioDto(DateTimeOffset RegistradoEn, decimal PrecioVenta, decimal PrecioCompra, string? Usuario = null, ProcesoPrecio Proceso = ProcesoPrecio.Manual, string? Detalle = null)
 {
-    public static HistoricoPrecioDto Desde(HistoricoPrecio h) => new(h.RegistradoEn, h.PrecioVenta, h.PrecioCompra, h.Usuario);
+    public static HistoricoPrecioDto Desde(HistoricoPrecio h) => new(h.RegistradoEn, h.PrecioVenta, h.PrecioCompra, h.Usuario, h.Proceso, h.Detalle);
 }
 
 /// <summary>Un cambio del precio de venta de la ficha de un artículo.</summary>
-public sealed record CambioDeFicha(Guid ProductoId, decimal Anterior, decimal Nuevo, DateTimeOffset RegistradoEn, string? Usuario);
+public sealed record CambioDeFicha(Guid ProductoId, decimal Anterior, decimal Nuevo, DateTimeOffset RegistradoEn, string? Usuario, ProcesoPrecio Proceso = ProcesoPrecio.Manual, string? Detalle = null);
 
 /// <summary>
 /// Un tipo de IVA (o IGIC) que se puede elegir en la empresa. <paramref name="Porcentaje"/> es el que se repercute: 0 en los

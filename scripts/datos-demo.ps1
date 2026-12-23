@@ -139,7 +139,7 @@ $familias["consultoria"] = (Call POST "/familias" @{ nombre = "Consultoria"; cod
 $familias["diseno"] = (Call POST "/familias" @{ nombre = "Diseno"; codigo = "DIS"; padreId = $familias["servicios"]; prefijoArticulos = "DIS-" }).id
 $familias["formacion"] = (Call POST "/familias" @{ nombre = "Formacion"; codigo = "FORM"; clase = "Servicio"; controlarStock = $false; margenObjetivo = 40 }).id
 $familias["libros"] = (Call POST "/familias" @{ nombre = "Libros y publicaciones"; codigo = "LIB"; codigoIvaDefecto = "IVA4"; prefijoArticulos = "LIB-"; clase = "Mercaderia"
-    controlarStock = $true; margenObjetivo = 40; codigoIntrastat = "49019900"; paisOrigen = "ES"; observaciones = "Los precios los fija la editorial: el margen se negocia en la compra." }).id
+    controlarStock = $true; margenObjetivo = 40; comisionVenta = 2; codigoIntrastat = "49019900"; paisOrigen = "ES"; observaciones = "Los precios los fija la editorial: el margen se negocia en la compra." }).id
 $familias["merchandising"] = (Call POST "/familias" @{ nombre = "Merchandising"; codigo = "MERCH"; clase = "Mercaderia"; observaciones = "Se dejo de vender." }).id
 $null = Call POST "/familias/$($familias['merchandising'])/baja"
 # Caracteristicas: las que llevan los libros, en su orden (el idioma no puede faltar), y las que distinguen a una camiseta.

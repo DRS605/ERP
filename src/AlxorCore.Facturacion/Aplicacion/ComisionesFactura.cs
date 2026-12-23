@@ -6,8 +6,8 @@ namespace AlxorCore.Facturacion.Aplicacion;
 
 /// <summary>
 /// Congela al emitir la comisión de cada línea de una factura: la regla del comercial que toca a su cliente y a la
-/// familia del artículo (o a una familia superior). Así, cambiar después las comisiones del comercial no cambia lo
-/// que ya se vendió.
+/// familia del artículo (o a una familia superior), la que tenga puesta el artículo o la general. Así, cambiar después las
+/// comisiones no cambia lo que ya se vendió.
 /// </summary>
 internal static class ComisionesFactura
 {
@@ -22,14 +22,19 @@ internal static class ComisionesFactura
             return;
         }
 
-        var cadenas = new Dictionary<Guid, IReadOnlyList<Guid>>();
+        var articulos = new Dictionary<Guid, DatosComision>();
         foreach (var productoId in factura.Lineas.Where(l => l.ProductoId is not null).Select(l => l.ProductoId!.Value).Distinct())
         {
-            cadenas[productoId] = await FamiliasDeAsync(productoId, productos, familias, ct).ConfigureAwait(false);
+            articulos[productoId] = await DatosDeAsync(productoId, productos, familias, ct).ConfigureAwait(false);
         }
 
-        factura.FijarComisiones(l =>
-            comercial.ComisionPara(factura.ClienteId, l.ProductoId is { } p && cadenas.TryGetValue(p, out var cadena) ? cadena : []).Porcentaje);
+        factura.FijarComisiones(l => Comision(comercial, factura.ClienteId, l.ProductoId, articulos));
+    }
+
+    private static decimal Comision(Comercial comercial, Guid? clienteId, Guid? productoId, Dictionary<Guid, DatosComision> articulos)
+    {
+        var articulo = productoId is { } p ? articulos.GetValueOrDefault(p) : null;
+        return comercial.ComisionPara(clienteId, articulo?.Familias ?? [], articulo?.Propia).Porcentaje;
     }
 
     /// <summary>
@@ -51,12 +56,12 @@ internal static class ComisionesFactura
             .ToDictionary(g => g.Key, g => g.First().PorcentajeComision!.Value);
         var general = original.Lineas.FirstOrDefault(l => l.ProductoId is null && l.PorcentajeComision is not null)?.PorcentajeComision;
 
-        var cadenas = new Dictionary<Guid, IReadOnlyList<Guid>>();
+        var articulos = new Dictionary<Guid, DatosComision>();
         if (comercial is not null)
         {
             foreach (var productoId in rectificativa.Lineas.Where(l => l.ProductoId is { } p && !deOriginal.ContainsKey(p)).Select(l => l.ProductoId!.Value).Distinct())
             {
-                cadenas[productoId] = await FamiliasDeAsync(productoId, productos, familias, ct).ConfigureAwait(false);
+                articulos[productoId] = await DatosDeAsync(productoId, productos, familias, ct).ConfigureAwait(false);
             }
         }
 
@@ -72,38 +77,38 @@ internal static class ComisionesFactura
                 return general;
             }
 
-            return comercial?.ComisionPara(original.ClienteId, l.ProductoId is { } q && cadenas.TryGetValue(q, out var cadena) ? cadena : []).Porcentaje;
+            return comercial is null ? null : Comision(comercial, original.ClienteId, l.ProductoId, articulos);
         });
     }
 
-    /// <summary>Familia del artículo seguida de sus familias superiores (vacía si no tiene familia).</summary>
-    internal static async Task<IReadOnlyList<Guid>> FamiliasDeAsync(Guid productoId, IConsultaProductos productos, IConsultaFamilias? familias, CancellationToken ct)
+    /// <summary>Lo que cuenta de un artículo para su comisión.</summary>
+    /// <param name="Familias">Su familia seguida de sus familias superiores (vacía si no tiene).</param>
+    /// <param name="Propia">La comisión que tiene puesta él o su familia. Null = ninguna.</param>
+    internal sealed record DatosComision(IReadOnlyList<Guid> Familias, decimal? Propia);
+
+    internal static async Task<DatosComision> DatosDeAsync(Guid productoId, IConsultaProductos productos, IConsultaFamilias? familias, CancellationToken ct)
     {
         var producto = await productos.ObtenerAsync(productoId, ct).ConfigureAwait(false);
+        var propia = producto?.ComisionVenta;
         if (producto?.FamiliaId is not { } familiaId)
         {
-            return [];
+            return new DatosComision([], propia);
         }
 
         var cadena = new List<Guid> { familiaId };
         if (familias is null)
         {
-            return cadena;
+            return new DatosComision(cadena, propia);
         }
 
-        var actual = familiaId;
-        for (var i = 0; i < ProfundidadMaxima; i++)
+        var actual = await familias.ObtenerAsync(familiaId, ct).ConfigureAwait(false);
+        propia ??= actual?.Efectivos.ComisionVenta;
+        for (var i = 0; i < ProfundidadMaxima && actual?.PadreId is { } padre && !cadena.Contains(padre); i++)
         {
-            var padre = (await familias.ObtenerAsync(actual, ct).ConfigureAwait(false))?.PadreId;
-            if (padre is not { } p || cadena.Contains(p))
-            {
-                break;
-            }
-
-            cadena.Add(p);
-            actual = p;
+            cadena.Add(padre);
+            actual = await familias.ObtenerAsync(padre, ct).ConfigureAwait(false);
         }
 
-        return cadena;
+        return new DatosComision(cadena, propia);
     }
 }

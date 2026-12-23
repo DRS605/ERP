@@ -213,6 +213,41 @@ public sealed class ComercialesCompletosTests : IClassFixture<FabricaApiPruebas>
     }
 
     [Fact]
+    public async Task La_comision_del_articulo_o_de_su_familia_sustituye_a_la_general()
+    {
+        var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var oferta = await IdAsync(await c.PostAsJsonAsync("/familias", new { Nombre = "Ofertas", ComisionVenta = 1m }));
+        var sub = await IdAsync(await c.PostAsJsonAsync("/familias", new { Nombre = "Verano", PadreId = oferta }));
+        async Task<Guid> ArticuloAsync(string nombre, Guid? familia, decimal? comision) =>
+            await IdAsync(await c.PostAsJsonAsync("/productos", new { Nombre = nombre, PrecioUnitario = 1m, FamiliaId = familia, CodigoIva = "IVA21", ComisionVenta = comision }));
+        var deFamilia = await ArticuloAsync("Sandía", sub, null);
+        var suya = await ArticuloAsync("Melón", sub, 12.5m);
+        var ninguna = await ArticuloAsync("Caja", null, null);
+
+        var comercial = await CrearAsync(c, new { Nombre = "Marta Gil", ComisionPorcentaje = 5m });
+        var uno = await IdAsync(await c.PostAsJsonAsync("/clientes", new { Nombre = "Cliente Uno", NifFiscal = Ayudas.GenerarNif(), ComercialId = comercial.Id }));
+        var dos = await IdAsync(await c.PostAsJsonAsync("/clientes", new { Nombre = "Cliente Dos", NifFiscal = Ayudas.GenerarNif(), ComercialId = comercial.Id }));
+        (await c.PutAsJsonAsync($"/comerciales/{comercial.Id}", new { Comisiones = new[] { new { ClienteId = dos, Porcentaje = 3m } } })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        object[] Lineas() => [Linea(100m, deFamilia, descripcion: "Sandía"), Linea(100m, suya, descripcion: "Melón"), Linea(100m, ninguna, descripcion: "Caja")];
+        (await EmitirAsync(c, uno, Lineas())).Lineas.Select(l => l.PorcentajeComision).Should().Equal(1m, 12.5m, 5m);
+        // Lo pactado con el comercial para un cliente va por delante.
+        (await EmitirAsync(c, dos, Lineas())).Lineas.Select(l => l.PorcentajeComision).Should().Equal(3m, 3m, 3m);
+
+        // La de la familia se mira al vender: cambiarla vale desde la siguiente factura, y sin ella vuelve la general.
+        (await c.PutAsJsonAsync($"/familias/{oferta}", new { ComisionVenta = (decimal?)null })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await EmitirAsync(c, uno, Lineas())).Lineas.Select(l => l.PorcentajeComision).Should().Equal(5m, 12.5m, 5m);
+
+        // Una variante lleva la de su plantilla, y cambia con ella.
+        var variante = await IdAsync(await c.PostAsJsonAsync($"/productos/{suya}/variantes", new { Atributos = new[] { new { Nombre = "Calibre", Valor = "1" } } }));
+        async Task<decimal?> ComisionAsync(Guid id) => (await c.GetFromJsonAsync<System.Text.Json.JsonElement>($"/productos/{id}")).GetProperty("comisionVenta") is { ValueKind: not System.Text.Json.JsonValueKind.Null } v ? v.GetDecimal() : null;
+        (await ComisionAsync(variante)).Should().Be(12.5m);
+        (await c.PutAsJsonAsync($"/productos/{suya}", new { ComisionVenta = 2m })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ComisionAsync(variante)).Should().Be(2m);
+        (await CodigoErrorAsync(await c.PutAsJsonAsync($"/productos/{suya}", new { ComisionVenta = 101m }))).Should().Be("producto.comision_no_valida");
+    }
+
+    [Fact]
     public async Task Las_reglas_validan_que_existan_el_cliente_y_la_familia()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);

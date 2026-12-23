@@ -182,6 +182,58 @@ describe("Ficha del artículo", () => {
     expect(screen.getByText("47,2 %")).toBeInTheDocument();
   });
 
+  it("escribir el margen calcula el precio, y la comisión que no se pone es la de la familia o la de cada comercial", async () => {
+    await abrirFicha("Libro técnico");
+    pestana("Precios");
+    const campo = screen.getByLabelText("Margen sobre la venta (%)");
+    fireEvent.change(campo, { target: { value: "40" } });
+    fireEvent.blur(campo);
+    expect(document.getElementById("ar_venta")).toHaveValue("22");
+    expect(screen.getByText("Vacía, la de cada comercial.")).toBeInTheDocument();
+    escribir("Comisión del comercial (%)", "101");
+    guardar();
+    expect(await screen.findByText("La comisión del comercial va de 0 a 100 %.")).toBeInTheDocument();
+    escribir("Comisión del comercial (%)", "2,5");
+    guardar();
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/productos/p1", expect.objectContaining({ precioUnitario: 22, comisionVenta: 2.5 })));
+  });
+
+  it("la ficha enseña lo que cuesta de cada forma y vende al margen que se quiere", async () => {
+    get.mockImplementation((ruta: string) => ruta === "/productos/p1/costes" ? Promise.resolve({
+      metodo: "Pmp", existencias: 40, valor: 560,
+      costes: [
+        { clase: "Ficha", importe: 13.2, fecha: null, detalle: null, proveedorId: null, habitual: false, deValoracion: false },
+        { clase: "Medio", importe: 14, fecha: null, detalle: null, proveedorId: null, habitual: false, deValoracion: true },
+        { clase: "UltimaCompra", importe: 30, fecha: "2026-12-01", detalle: "AC-7", proveedorId: null, habitual: false, deValoracion: false },
+        { clase: "Proveedor", importe: 12.54, fecha: null, detalle: "Imprenta Sur", proveedorId: "v1", habitual: true, deValoracion: false },
+      ],
+    }) : ruta === "/productos/p1/precios" ? Promise.resolve([
+      { registradoEn: "2026-12-02T10:00:00Z", precioVenta: 25, precioCompra: 13.2, usuario: "Ana", proceso: "Modificacion", detalle: "+8 %" },
+      { registradoEn: "2026-12-01T10:00:00Z", precioVenta: 23, precioCompra: 13.2, usuario: null, proceso: "Manual", detalle: null },
+    ]) : ruta.startsWith("/familias") ? Promise.resolve([...FAMILIAS, familiaDePrueba({ id: "f9", nombre: "Libros", margenObjetivo: 50, comisionVenta: 3 })]) : respuesta(ruta));
+    await abrirFicha("Libro técnico");
+    await screen.findByRole("option", { name: "Libros" });
+    fireEvent.change(document.getElementById("ar_familia")!, { target: { value: "f9" } });
+    pestana("Precios");
+    const tabla = await screen.findByRole("table", { name: "Lo que cuesta" });
+    const filas = within(tabla).getAllByRole("row").slice(1).map((f) => (f.textContent ?? "").replace(/\s/g, " "));
+    expect(filas).toHaveLength(4);
+    expect(filas[0]).toContain("Precio de compra de la ficha13,20 €");
+    expect(filas[1]).toContain("Valora las existencias");
+    expect(filas[2]).toContain("01/12/2026 · AC-7");
+    expect(filas[3]).toContain("Imprenta SurProveedor habitual12,54 €");
+    expect(screen.getByText(/La de Libros: 3 %/)).toBeInTheDocument();
+    expect(screen.getByText(/Hay 40 .*560,00/)).toBeInTheDocument();
+    // Lo que se escribe en la ficha se ve al momento en su fila.
+    escribir("Precio de compra", "10");
+    expect(within(tabla).getAllByRole("row")[1]).toHaveTextContent("10,00");
+    fireEvent.click(within(within(tabla).getAllByRole("row")[2]).getByRole("button", { name: /^Vender a 28,00/ }));
+    expect(document.getElementById("ar_venta")).toHaveValue("28");
+    const historico = within(screen.getByRole("table", { name: "Histórico de precios" })).getAllByRole("row");
+    expect(historico[1]).toHaveTextContent("Modificación de precios+8 %Ana");
+    expect(historico[2]).toHaveTextContent("En su ficha");
+  });
+
   it("la pestaña Fiscal fija el IVA de venta y el de compra y quita el recargo", async () => {
     await abrirFicha("Libro técnico");
     pestana("Fiscal");

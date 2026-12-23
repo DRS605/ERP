@@ -176,7 +176,7 @@ public sealed class ImportarProductos
             foreach (var producto in validos)
             {
                 _productos.Agregar(producto);
-                _historico.Agregar(HistoricoPrecio.Registrar(grupoId, producto.Id, producto.PrecioUnitario, producto.PrecioCompra, _reloj.AhoraUtc));
+                _historico.Agregar(HistoricoPrecio.De(producto, _reloj.AhoraUtc, ProcesoPrecio.Importacion));
             }
 
             await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);

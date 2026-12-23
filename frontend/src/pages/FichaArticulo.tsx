@@ -33,6 +33,8 @@ import { useProveedoresArticulo } from "../lib/proveedoresArticulo";
 import { EspecialesArticulo } from "../components/EspecialesArticulo";
 import { ReferenciasDelArticulo } from "../components/ReferenciasCliente";
 import { TarifasArticulo } from "../components/TarifasArticulo";
+import { CostesArticulo } from "../components/CostesArticulo";
+import { PROCESOS } from "../lib/tarifas";
 import { ExistenciasArticulo } from "../components/ExistenciasArticulo";
 import { UbicacionesDefecto } from "../components/UbicacionesDefecto";
 import { useUbicacionesDefecto } from "../lib/ubicacionesDefecto";
@@ -190,6 +192,12 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   function setPvp(texto: string) {
     const n = numeroDeTexto(texto);
     if (n !== null) set("precioUnitario", String(sinIva(n, porcentajeIva)).replace(".", ","));
+  }
+
+  /** Escribir el margen calcula el precio que lo deja. */
+  function setMargen(texto: string) {
+    const n = numeroDeTexto(texto);
+    if (n !== null && n < 100 && coste > 0 && n !== margenVenta) set("precioUnitario", String(precioConMargen(coste, n)).replace(".", ","));
   }
 
   async function guardar() {
@@ -396,6 +404,14 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
               <input id="ar_coste" className="num" inputMode="decimal" readOnly={costeDeComponentes} value={form.precioCompra} onChange={(e) => set("precioCompra", e.target.value)} />
               {costeDeComponentes && <p className="nota-campo">Lo que cuestan sus componentes.</p>}
             </Campo>
+            <Campo etiqueta="Margen sobre la venta (%)" id="ar_margen">
+              <input id="ar_margen" key={`${form.precioUnitario}|${form.precioCompra}`} className="num" inputMode="decimal" readOnly={precioDeComponentes || coste <= 0}
+                defaultValue={coste > 0 && margenVenta !== null ? String(margenVenta).replace(".", ",") : ""} onBlur={(e) => setMargen(e.target.value)} />
+            </Campo>
+            <Campo etiqueta="Comisión del comercial (%)" id="ar_comision">
+              <input id="ar_comision" className="num" inputMode="decimal" value={form.comisionVenta} onChange={(e) => set("comisionVenta", e.target.value)} />
+              {!form.comisionVenta.trim() && <p className="nota-campo">{typeof deFamilia?.comisionVenta === "number" ? `La de ${familia?.nombre}: ${deFamilia.comisionVenta.toLocaleString("es-ES")} %` : "Vacía, la de cada comercial."}</p>}
+            </Campo>
           </div>
           <div className="cifras-riesgo" aria-label="Resumen de precios">
             <div className="cifra-riesgo">
@@ -428,6 +444,9 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
           </div>
           {editando && (
             <>
+              <h3 className="seccion-ficha">Lo que cuesta</h3>
+              <CostesArticulo productoId={editando.id} unidad={editando.unidad} venta={venta} coste={coste} costeDeComponentes={costeDeComponentes} objetivo={deFamilia?.margenObjetivo ?? null}
+                onVender={puedeEditar && !precioDeComponentes ? (precio) => set("precioUnitario", String(precio).replace(".", ",")) : undefined} />
               <h3 className="seccion-ficha">En las tarifas de venta</h3>
               <TarifasArticulo productoId={editando.id} nombre={editando.nombre} coste={coste} unidad={editando.unidad} soloLectura={!puedeEditar} />
               <h3 className="seccion-ficha">Precios especiales de clientes</h3>
@@ -444,16 +463,17 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
           ) : (
             <table className="tabla-ficha" aria-label="Histórico de precios">
               <thead>
-                <tr><th>Fecha</th><th className="num">Venta</th><th className="num">Compra</th><th className="num">Margen</th><th>Quién</th></tr>
+                <tr><th>Fecha</th><th className="num">Venta</th><th className="num">Compra</th><th className="num">Margen</th><th>Cómo</th><th>Quién</th></tr>
               </thead>
               <tbody>
                 {historico.map((h) => (
                   <tr key={h.registradoEn}>
                     <td>{fecha(h.registradoEn)}</td>
-                    <td className="num">{eurPrecio(h.precioVenta)}</td>
-                    <td className="num">{eurPrecio(h.precioCompra)}</td>
-                    <td className="num">{(() => { const m = margen(h.precioVenta, h.precioCompra); return m === null ? "—" : `${m.toLocaleString("es-ES")} %`; })()}</td>
-                    <td>{h.usuario ?? ""}</td>
+                    <td className="num" data-titulo="Venta">{eurPrecio(h.precioVenta)}</td>
+                    <td className="num" data-titulo="Compra">{eurPrecio(h.precioCompra)}</td>
+                    <td className="num" data-titulo="Margen">{(() => { const m = margen(h.precioVenta, h.precioCompra); return m === null ? "—" : `${m.toLocaleString("es-ES")} %`; })()}</td>
+                    <td data-titulo="Cómo"><span>{!h.proceso || h.proceso === "Manual" ? "En su ficha" : PROCESOS[h.proceso]}{h.detalle && <span className="dato-menor">{h.detalle}</span>}</span></td>
+                    <td data-titulo="Quién">{h.usuario ?? ""}</td>
                   </tr>
                 ))}
               </tbody>

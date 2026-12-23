@@ -85,6 +85,26 @@ internal sealed class ValoracionArticulos : IValoracionArticulos, IInformeValora
         return comprados.ToDictionary(s => s.Key, s => ValoradorExistencias.Valorar(metodo, articulos.GetValueOrDefault(s.Key)?.PrecioCompra ?? 0m, s.Value).CosteSalida);
     }
 
+    public async Task<CostesDeAlmacen> DeArticuloAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
+    {
+        var metodo = await _configuracion.MetodoValoracionAsync(empresaId, ct).ConfigureAwait(false);
+        var (ficha, pasos) = await FichaYPasosAsync(empresaId, productoId, MetodoValoracion.Fifo, ct).ConfigureAwait(false);
+        pasos ??= [];
+        var ultima = await _ctx.Movimientos.AsNoTracking()
+            .Where(m => m.EmpresaId == empresaId && m.ProductoId == productoId && m.Cantidad > 0m && m.CosteUnitario != null && m.AnulaMovimientoId == null
+                && m.Tipo != TipoMovimientoInventario.TraspasoEntrada)
+            .OrderByDescending(m => m.Fecha).ThenByDescending(m => m.CreadoEn)
+            .Select(m => new EntradaConCoste(m.Fecha, m.Cantidad, m.CosteUnitario!.Value, m.Motivo, m.Referencia))
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        var conCoste = pasos.Exists(p => p is { Cantidad: > 0m, Coste: not null });
+        // Las existencias valen según el método de la empresa; con el de última compra manda la última entrada de verdad.
+        var actual = metodo == MetodoValoracion.UltimaCompra && ultima is not null
+            ? ValoradorExistencias.Valorar(MetodoValoracion.Estandar, ultima.Coste, pasos)
+            : ValoradorExistencias.Valorar(metodo, ficha, pasos);
+        return new CostesDeAlmacen(metodo, actual.Cantidad, actual.Valor, conCoste ? ValoradorExistencias.Valorar(MetodoValoracion.Pmp, ficha, pasos).CosteSalida : null,
+            conCoste ? ValoradorExistencias.Valorar(MetodoValoracion.Fifo, ficha, pasos).CosteSalida : null, ultima);
+    }
+
     /// <summary>
     /// Los movimientos de cada artículo hasta la fecha, por orden. La cantidad manda del libro de existencias: es lo que hay
     /// ahora menos lo que se movió después de la fecha. Si los movimientos no suman eso (existencias cargadas sin movimiento),

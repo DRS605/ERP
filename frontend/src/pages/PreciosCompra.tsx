@@ -15,6 +15,7 @@ import { cantidadCon } from "../lib/unidades";
 import { hoyIso } from "../lib/hoy";
 import { ImportarTarifaProveedor } from "../components/ImportarTarifaProveedor";
 import { ModificarPreciosCompra } from "../components/ModificarPreciosCompra";
+import { MarcaFilas } from "../components/MarcaFilas";
 
 type ProveedorLista = { id: string; nombre: string; activo?: boolean };
 
@@ -119,7 +120,7 @@ export function PreciosCompra() {
           <button type="button" className="btn secondary" onClick={() => void descargar("pdf")} disabled={!datos || descargando !== null}>{descargando === "pdf" ? "Generando…" : "Imprimir"}</button>
           {gestiona && todos.length > 0 && (
             <label className="casilla solo-movil">
-              <Marca claves={todos.map(claveCondicion)} elegidos={elegidos} onMarcar={marcar} etiqueta="Elegir todos los precios" />
+              <MarcaFilas claves={todos.map(claveCondicion)} elegidos={elegidos} onMarcar={marcar} etiqueta="Elegir todos los precios" />
               Elegir todos
             </label>
           )}
@@ -228,7 +229,7 @@ function TablaPrecios({ datos, elegidos, onMarcar, onAbrir }: {
       <table className="tabla-ficha tabla-clic tabla-riesgo tabla-precios" aria-label="Precios de compra">
         <thead>
           <tr>
-            {elegidos && <th className="marca-precio"><Marca claves={claves} elegidos={elegidos} onMarcar={onMarcar} etiqueta="Elegir todos" /></th>}
+            {elegidos && <th className="marca-precio"><MarcaFilas claves={claves} elegidos={elegidos} onMarcar={onMarcar} etiqueta="Elegir todos" /></th>}
             {verArticulo && <th>Artículo</th>}
             {verProveedor && <th>Proveedor</th>}
             <th>Su referencia</th>
@@ -244,7 +245,7 @@ function TablaPrecios({ datos, elegidos, onMarcar, onAbrir }: {
           <tbody key={g.clave} aria-label={datos.agrupacion === "Ninguna" ? undefined : g.nombre}>
             {datos.agrupacion !== "Ninguna" && (
               <tr className="fila-grupo">
-                {elegidos && <th className="marca-precio"><Marca claves={g.precios.map(claveCondicion)} elegidos={elegidos} onMarcar={onMarcar} etiqueta={`Elegir los de ${g.nombre}`} /></th>}
+                {elegidos && <th className="marca-precio"><MarcaFilas claves={g.precios.map(claveCondicion)} elegidos={elegidos} onMarcar={onMarcar} etiqueta={`Elegir los de ${g.nombre}`} /></th>}
                 <th colSpan={columnas - (elegidos ? 1 : 0)} scope="rowgroup">{g.nombre} <span className="cuenta-grupo">{cuantosPrecios(g.precios.length)}</span></th>
               </tr>
             )}
@@ -255,14 +256,6 @@ function TablaPrecios({ datos, elegidos, onMarcar, onAbrir }: {
         ))}
       </table>
     </div>
-  );
-}
-
-function Marca({ claves, elegidos, onMarcar, etiqueta }: { claves: string[]; elegidos: Set<string>; onMarcar: (claves: string[], marcado: boolean) => void; etiqueta: string }) {
-  const marcadas = claves.filter((c) => elegidos.has(c)).length;
-  return (
-    <input type="checkbox" aria-label={etiqueta} checked={claves.length > 0 && marcadas === claves.length} ref={(x) => { if (x) x.indeterminate = marcadas > 0 && marcadas < claves.length; }}
-      onChange={(e) => onMarcar(claves, e.target.checked)} />
   );
 }
 
@@ -278,7 +271,7 @@ function FilaPrecioCompra({ p, verArticulo, verProveedor, elegidos, onMarcar, on
     <tr onClick={() => onAbrir(p)}>
       {elegidos && (
         <td className="marca-precio" onClick={(e) => e.stopPropagation()}>
-          <Marca claves={[claveCondicion(p)]} elegidos={elegidos} onMarcar={onMarcar} etiqueta={`Elegir ${p.articulo} de ${p.proveedor}`} />
+          <MarcaFilas claves={[claveCondicion(p)]} elegidos={elegidos} onMarcar={onMarcar} etiqueta={`Elegir ${p.articulo} de ${p.proveedor}`} />
         </td>
       )}
       {verArticulo && (

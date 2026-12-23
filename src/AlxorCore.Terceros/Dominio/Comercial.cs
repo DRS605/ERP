@@ -82,6 +82,9 @@ public enum OrigenComision
 
     /// <summary>Una particular para el cliente en la familia del artículo.</summary>
     ClienteYFamilia = 3,
+
+    /// <summary>La que tiene puesta el artículo (o su familia) para cualquier comercial.</summary>
+    Articulo = 4,
 }
 
 /// <summary>Porcentaje de comisión que corresponde a una venta y la regla de la que sale.</summary>
@@ -314,10 +317,11 @@ public sealed class Comercial : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     /// <summary>
     /// Comisión de una venta a un cliente de un artículo de una familia. <paramref name="familias"/> es la familia del
     /// artículo seguida de sus familias superiores (la más cercana primero; vacía si el artículo no tiene familia).
-    /// Gana la regla más concreta: cliente y familia, cliente, familia y, si no hay ninguna, la general. Entre dos
-    /// reglas de familia gana la de la familia más cercana al artículo.
+    /// Gana la regla más concreta: cliente y familia, cliente, familia y, si no hay ninguna pactada con él, la que tenga el
+    /// artículo (<paramref name="delArticulo"/>, suya o de su familia) y al final la general. Entre dos reglas de familia gana la
+    /// de la familia más cercana al artículo.
     /// </summary>
-    public ComisionAplicable ComisionPara(Guid? clienteId, IReadOnlyList<Guid> familias)
+    public ComisionAplicable ComisionPara(Guid? clienteId, IReadOnlyList<Guid> familias, decimal? delArticulo = null)
     {
         ArgumentNullException.ThrowIfNull(familias);
         ComisionComercial? mejor = null;
@@ -350,7 +354,7 @@ public sealed class Comercial : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         }
 
         return mejor is null
-            ? new ComisionAplicable(ComisionPorcentaje, OrigenComision.General)
+            ? delArticulo is { } suya ? new ComisionAplicable(suya, OrigenComision.Articulo) : new ComisionAplicable(ComisionPorcentaje, OrigenComision.General)
             : new ComisionAplicable(mejor.Porcentaje, (OrigenComision)mejorRango);
     }
 

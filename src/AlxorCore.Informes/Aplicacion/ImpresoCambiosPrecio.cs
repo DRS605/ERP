@@ -42,7 +42,7 @@ public static class ImpresoCambiosPrecio
             (new("Antes", true, 1.5f), c => EnPalabras(c, c.Cambio.Anterior) ?? "No lo había"),
             (new("Ahora", true, 1.5f), c => EnPalabras(c, c.Cambio.Nuevo) ?? "Quitado"),
             (new("Variación", true, 0.9f), c => c.Cambio.Variacion is { } v and not 0m ? Porcentaje(v) : ""),
-            (new("Cómo", false, 1.8f), c => string.Join('\n', new[] { c.De == OrigenCambioPrecio.Ficha ? "En su ficha" : Proceso(c.Cambio.Proceso), c.Cambio.Detalle }.OfType<string>())),
+            (new("Cómo", false, 1.8f), c => string.Join('\n', new[] { c is { De: OrigenCambioPrecio.Ficha, Cambio.Proceso: ProcesoPrecio.Manual } ? "En su ficha" : Proceso(c.Cambio.Proceso), c.Cambio.Detalle }.OfType<string>())),
         ]);
 
         var filas = new List<IReadOnlyList<string>>();
@@ -97,6 +97,8 @@ public static class ImpresoCambiosPrecio
         ProcesoPrecio.Copia => "Copia",
         ProcesoPrecio.Modificacion => "Modificación de precios",
         ProcesoPrecio.Importacion => "Fichero",
+        ProcesoPrecio.Compra => "Al recibir la compra",
+        ProcesoPrecio.Componentes => "Por sus componentes",
         _ => "A mano",
     };
 

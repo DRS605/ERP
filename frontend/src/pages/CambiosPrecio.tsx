@@ -268,7 +268,7 @@ function Fila({ c, agrupacion, conArticulo, conDe, onAbrir }: { c: CambioLista; 
       <td className="num" data-titulo="Ahora"><strong>{precioEnPalabras(cambio.nuevo, c.divisa, partida) || "Quitado"}</strong></td>
       <td className="num" data-titulo="Variación">{cambio.variacion === null ? "" : cambio.variacion === 0 ? "Igual" : porcentaje(cambio.variacion)}</td>
       <td className="origen-precio" data-titulo="Cómo">
-        {c.de === "Ficha" ? "En su ficha" : PROCESOS[cambio.proceso]}
+        {c.de === "Ficha" && cambio.proceso === "Manual" ? "En su ficha" : PROCESOS[cambio.proceso]}
         {cambio.detalle && <span className="detalle-cliente">{cambio.detalle}</span>}
       </td>
     </tr>

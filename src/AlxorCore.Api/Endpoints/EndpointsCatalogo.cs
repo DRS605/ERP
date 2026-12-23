@@ -262,11 +262,12 @@ public static class EndpointsCatalogo
         string? CodigoIvaDefecto = null, string? CodigoIvaCompraDefecto = null, Guid? ProveedorHabitualId = null, decimal? MargenObjetivo = null,
         string? PrefijoArticulos = null, ClaseArticulo? Clase = null, string? Unidad = null, bool? ControlarStock = null, SeguimientoArticulo? Seguimiento = null,
         bool? SeVende = null, bool? SeCompra = null, string? CodigoIntrastat = null, string? PaisOrigen = null,
-        IReadOnlyList<CaracteristicaDeFamilia>? Caracteristicas = null, int? VidaUtilDias = null, int? DiasMinimosVida = null, OrdenSalidaLote? SalidaLotes = null);
+        IReadOnlyList<CaracteristicaDeFamilia>? Caracteristicas = null, int? VidaUtilDias = null, int? DiasMinimosVida = null, OrdenSalidaLote? SalidaLotes = null,
+        decimal? ComisionVenta = null);
 
     private static DatosFamilia ADatos(PeticionFamilia p) => new(p.Nombre, p.Codigo, p.PadreId, p.Observaciones,
         new ValoresFamilia(p.CodigoIvaDefecto, p.CodigoIvaCompraDefecto, p.ProveedorHabitualId, p.MargenObjetivo, p.PrefijoArticulos, p.Clase, p.Unidad,
-            p.ControlarStock, p.Seguimiento, p.SeVende, p.SeCompra, p.CodigoIntrastat, p.PaisOrigen, p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes), p.Caracteristicas);
+            p.ControlarStock, p.Seguimiento, p.SeVende, p.SeCompra, p.CodigoIntrastat, p.PaisOrigen, p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes, p.ComisionVenta), p.Caracteristicas);
 
     // El proveedor de la familia tiene que existir y estar activo, salvo que sea el que ya tenía.
     private static async Task<Error?> ProveedorDeFamiliaAsync(AlxorCore.Terceros.Aplicacion.IConsultaProveedores proveedores, Guid? nuevo, Guid? actual, CancellationToken ct)

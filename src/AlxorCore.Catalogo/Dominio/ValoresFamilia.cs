@@ -22,6 +22,7 @@ namespace AlxorCore.Catalogo.Dominio;
 /// <param name="VidaUtilDias">Días que duran desde que se fabrican (véase <see cref="ReglasLote"/>).</param>
 /// <param name="DiasMinimosVida">Días de vida que les tienen que quedar para servirlos.</param>
 /// <param name="SalidaLotes">Qué lote sale antes: el que antes caduca o el que antes entró.</param>
+/// <param name="ComisionVenta">Comisión (%) que gana un comercial al vender sus artículos (véase <see cref="Producto.ComisionVenta"/>). No se copia en ellos: manda la que tenga la familia el día de la venta.</param>
 public sealed record ValoresFamilia(
     string? CodigoIva = null,
     string? CodigoIvaCompra = null,
@@ -38,7 +39,8 @@ public sealed record ValoresFamilia(
     string? PaisOrigen = null,
     int? VidaUtilDias = null,
     int? DiasMinimosVida = null,
-    OrdenSalidaLote? SalidaLotes = null)
+    OrdenSalidaLote? SalidaLotes = null,
+    decimal? ComisionVenta = null)
 {
     public const int LongitudMaximaPrefijo = 20;
     public const int LongitudMaximaUnidad = 20;
@@ -56,6 +58,7 @@ public sealed record ValoresFamilia(
             Unidad = Limpio(Unidad),
             CodigoIntrastat = CodigoMercancia.Limpiar(CodigoIntrastat),
             PaisOrigen = Limpio(PaisOrigen)?.ToUpperInvariant(),
+            ComisionVenta = ComisionVenta is { } comision ? Math.Round(comision, 2, MidpointRounding.AwayFromZero) : null,
         };
         return v.Fallo() is { } error ? Resultado.Fallo<ValoresFamilia>(error) : Resultado.Ok(v);
     }
@@ -65,6 +68,11 @@ public sealed record ValoresFamilia(
         if (MargenObjetivo is < 0m or >= 100m)
         {
             return Error.Validacion("familia.margen_no_valido", "El margen objetivo es un porcentaje sobre el precio de venta: de 0 a menos de 100.");
+        }
+
+        if (ComisionVenta is < 0m or > 100m)
+        {
+            return Error.Validacion("familia.comision_no_valida", "La comisión es un porcentaje de la venta: de 0 a 100.");
         }
 
         if (PrefijoArticulos is { } prefijo)
@@ -156,7 +164,8 @@ public sealed record ValoresFamilia(
             a.PaisOrigen ?? b.PaisOrigen,
             a.VidaUtilDias ?? b.VidaUtilDias,
             a.DiasMinimosVida ?? b.DiasMinimosVida,
-            a.SalidaLotes ?? b.SalidaLotes));
+            a.SalidaLotes ?? b.SalidaLotes,
+            a.ComisionVenta ?? b.ComisionVenta));
         if (v.Clase == ClaseArticulo.Servicio)
         {
             v = v with { ControlarStock = false };

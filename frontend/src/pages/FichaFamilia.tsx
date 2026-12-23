@@ -303,6 +303,11 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
             <input id="fa_margen" className="num" inputMode="decimal" value={form.margenObjetivo} onChange={(e) => set("margenObjetivo", e.target.value)} />
             {notaHeredado("margenObjetivo", form.margenObjetivo, (f) => `${f.margenObjetivo?.toLocaleString("es-ES")} %`)}
           </Campo>
+          <Campo etiqueta="Comisión del comercial (%)" id="fa_comision">
+            <input id="fa_comision" className="num" inputMode="decimal" value={form.comisionVenta} onChange={(e) => set("comisionVenta", e.target.value)} />
+            {notaHeredado("comisionVenta", form.comisionVenta, (f) => `${f.comisionVenta?.toLocaleString("es-ES")} %`)}
+            {!form.comisionVenta.trim() && !quienFija(form.padreId, familias, "comisionVenta") && <p className="nota-campo">Vacía, la de cada comercial.</p>}
+          </Campo>
           {selectorSiNo("seVende", "Se venden")}
           {selectorSiNo("seCompra", "Se compran")}
           {!servicio && (
@@ -346,7 +351,7 @@ export function FichaFamilia({ familia, padreId, onCerrar, onGuardado, onCambio,
             </>
           )}
           {!!editando?.articulos && (
-            <p className="nota-campo nota-fila" style={{ marginTop: 10 }}>Los artículos que ya tiene no cambian al guardar: para cambiarlos, usa «Poner los valores de la familia» en la pestaña Artículos.</p>
+            <p className="nota-campo nota-fila" style={{ marginTop: 10 }}>El margen objetivo y la comisión valen para todos sus artículos. Lo demás no cambia en los que ya tiene: para eso está «Poner los valores de la familia», en la pestaña Artículos.</p>
           )}
         </div>
       ),

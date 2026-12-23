@@ -73,6 +73,7 @@ import { Informes } from "./pages/Informes";
 import { PreciosCompra } from "./pages/PreciosCompra";
 import { PreciosVenta } from "./pages/PreciosVenta";
 import { CambiosPrecio } from "./pages/CambiosPrecio";
+import { Margenes } from "./pages/Margenes";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 
@@ -127,6 +128,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/precios-compra", element: <PreciosCompra /> },
   { path: "/precios-venta", element: <PreciosVenta /> },
   { path: "/cambios-precio", element: <CambiosPrecio /> },
+  { path: "/margenes", element: <Margenes /> },
   { path: "/impuesto-plastico", element: <ImpuestoPlastico /> },
   { path: "/solicitudes-compra", element: <SolicitudesCompra /> },
   { path: "/reposicion", element: <Reposicion /> },

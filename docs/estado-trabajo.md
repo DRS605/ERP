@@ -1750,7 +1750,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   entra. De paso, la salida del almacén de una venta lleva la **fecha del documento** (antes, la del día en que se hacía), así que las
   existencias a una fecha ya no cuentan lo vendido. Migraciones `PlasticoRecibido` e `ImpuestoPlastico`. Falta contrastar el CSV del libro con
   el diseño de la sede. Ver `docs/modulos/modelo-592.md`.
-- Siguiente: A8 informes y procesos masivos.
+- **A8a Costes, márgenes y comisión por artículo** ✅ — la ficha enseña lo que cuesta el artículo de cada forma (ficha o componentes, medio, FIFO,
+  última entrada y cada proveedor), lo que deja y a cuánto venderlo para llegar al margen de su familia; el margen se puede escribir. Informe
+  **Márgenes** con los que no llegan, con los precios de la ficha o de una tarifa, en PDF y CSV, y cambio en bloque de los precios de venta o de
+  compra de las fichas viendo antes cómo quedan. Artículo y familia pueden fijar la **comisión** del comercial, que sustituye a su general (no a
+  lo pactado por cliente o familia). El histórico dice cómo se cambió cada precio. Migración `ComisionArticuloYProcesoPrecio`. Los tickets
+  siguen con la comisión general. Ver `docs/modulos/catalogo.md` e `informes.md`.
+- Siguiente: A8b importación completa y modificación en bloque de artículos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

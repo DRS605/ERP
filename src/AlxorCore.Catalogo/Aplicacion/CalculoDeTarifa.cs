@@ -420,17 +420,24 @@ public sealed class CalculoDeTarifa
             PartidaPrecio.UltimaCompra => "Última compra",
             _ => "",
         };
-        var signo = c.Valor < 0m ? "−" : "+";
-        var valor = Numero(Math.Abs(c.Valor));
-        var cambio = c.Modo switch
+        return Explicar(de, c.Modo, c.Valor, Comercial(c));
+    }
+
+    /// <summary>«Coste medio con un margen del 30 %, terminado en ,99».</summary>
+    /// <param name="de">De qué se parte. Vacío = del precio que había.</param>
+    internal static string Explicar(string de, ModoCalculoPrecio modo, decimal cuanto, RedondeoComercial comercial)
+    {
+        var signo = cuanto < 0m ? "−" : "+";
+        var valor = Numero(Math.Abs(cuanto));
+        var cambio = modo switch
         {
-            ModoCalculoPrecio.Porcentaje => c.Valor == 0m ? "" : $"{signo}{valor} %",
-            ModoCalculoPrecio.Importe => c.Valor == 0m ? "" : $"{signo}{valor}",
+            ModoCalculoPrecio.Porcentaje => cuanto == 0m ? "" : $"{signo}{valor} %",
+            ModoCalculoPrecio.Importe => cuanto == 0m ? "" : $"{signo}{valor}",
             ModoCalculoPrecio.Descuento => $"Descuento del {valor} %",
-            ModoCalculoPrecio.Margen => $"con un margen del {Numero(c.Valor)} %",
+            ModoCalculoPrecio.Margen => $"con un margen del {Numero(cuanto)} %",
             _ => "con el margen de su familia",
         };
-        var redondeo = c.Multiplo == 0m ? "" : c.Menos == 0m ? $", a múltiplos de {Numero(c.Multiplo)}" : $", terminado en {Numero(c.Multiplo - c.Menos).TrimStart('0')}";
+        var redondeo = comercial.Multiplo == 0m ? "" : comercial.Menos == 0m ? $", a múltiplos de {Numero(comercial.Multiplo)}" : $", terminado en {Numero(comercial.Multiplo - comercial.Menos).TrimStart('0')}";
         return $"{$"{de} {cambio}".Trim()}{redondeo}".TrimStart(',', ' ') is { Length: > 0 } texto ? char.ToUpperInvariant(texto[0]) + texto[1..] : "Sin cambios";
     }
 

@@ -22,6 +22,7 @@ export interface ValoresFamilia {
   seCompra: boolean | null;
   codigoIntrastat: string | null;
   paisOrigen: string | null;
+  comisionVenta: number | null;
 }
 
 /** Respuesta de GET /familias y /familias/{id}: los valores sueltos son los suyos; `efectivos`, con lo que hereda. */
@@ -51,6 +52,8 @@ export interface Familia {
   seCompra: boolean | null;
   codigoIntrastat: string | null;
   paisOrigen: string | null;
+  /** % que cobra el comercial al vender sus artículos. */
+  comisionVenta: number | null;
   /** Las que añade ella, en su orden; una heredada solo está si cambia si es obligatoria. */
   caracteristicas?: CaracteristicaDeFamilia[];
   /** Las que llevan sus artículos, con las que hereda. */
@@ -83,6 +86,7 @@ export interface FormularioFamilia {
   seCompra: SiNo;
   codigoIntrastat: string;
   paisOrigen: string;
+  comisionVenta: string;
   caracteristicas: CaracteristicaDeFamilia[];
 }
 export type SiNo = "" | "si" | "no";
@@ -94,7 +98,7 @@ const porcentaje = (n: number | null | undefined) => (n === null || n === undefi
 export const formularioFamiliaVacio = (padreId = ""): FormularioFamilia => ({
   nombre: "", codigo: "", padreId, observaciones: "", codigoIvaDefecto: "", codigoIvaCompraDefecto: "", proveedorHabitualId: "", margenObjetivo: "",
   prefijoArticulos: "", clase: "", unidad: "", controlarStock: "", seguimiento: "", vidaUtilDias: "", diasMinimosVida: "", salidaLotes: "",
-  seVende: "", seCompra: "", codigoIntrastat: "", paisOrigen: "", caracteristicas: [],
+  seVende: "", seCompra: "", codigoIntrastat: "", paisOrigen: "", comisionVenta: "", caracteristicas: [],
 });
 
 export const formularioFamiliaDe = (f: Familia): FormularioFamilia => ({
@@ -102,7 +106,7 @@ export const formularioFamiliaDe = (f: Familia): FormularioFamilia => ({
   codigoIvaCompraDefecto: f.codigoIvaCompraDefecto ?? "", proveedorHabitualId: f.proveedorHabitualId ?? "", margenObjetivo: porcentaje(f.margenObjetivo),
   prefijoArticulos: f.prefijoArticulos ?? "", clase: f.clase ?? "", unidad: f.unidad ?? "", controlarStock: siNo(f.controlarStock), seguimiento: f.seguimiento ?? "",
   vidaUtilDias: porcentaje(f.vidaUtilDias), diasMinimosVida: porcentaje(f.diasMinimosVida), salidaLotes: f.salidaLotes ?? "",
-  seVende: siNo(f.seVende), seCompra: siNo(f.seCompra), codigoIntrastat: f.codigoIntrastat ?? "", paisOrigen: f.paisOrigen ?? "", caracteristicas: f.caracteristicas ?? [],
+  seVende: siNo(f.seVende), seCompra: siNo(f.seCompra), codigoIntrastat: f.codigoIntrastat ?? "", paisOrigen: f.paisOrigen ?? "", comisionVenta: porcentaje(f.comisionVenta), caracteristicas: f.caracteristicas ?? [],
 });
 
 /** Error del formulario que indica la pestaña del campo a corregir. */
@@ -120,6 +124,8 @@ export function cuerpoFamilia(f: FormularioFamilia) {
   if (f.margenObjetivo.trim() && (margen === null || margen < 0 || margen >= 100)) {
     throw new ErrorFamilia("El margen objetivo es sobre el precio de venta: de 0 a menos de 100 %.", "articulos-nuevos");
   }
+  const comision = f.comisionVenta.trim() ? numeroDeTexto(f.comisionVenta) : null;
+  if (f.comisionVenta.trim() && (comision === null || comision < 0 || comision > 100)) throw new ErrorFamilia("La comisión del comercial va de 0 a 100 %.", "articulos-nuevos");
   const servicio = f.clase === "Servicio";
   const sinLotes = servicio || f.controlarStock === "no" || f.seguimiento === "Ninguno";
   const dias = (texto: string, campo: string) => {
@@ -149,6 +155,7 @@ export function cuerpoFamilia(f: FormularioFamilia) {
     seCompra: deSiNo(f.seCompra),
     codigoIntrastat: servicio ? null : f.codigoIntrastat.trim() || null,
     paisOrigen: servicio ? null : f.paisOrigen.trim().toUpperCase() || null,
+    comisionVenta: comision,
     caracteristicas: f.caracteristicas,
   };
 }
@@ -158,7 +165,7 @@ export function pestanaFamilia(mensaje: string): string {
   const m = mensaje.toLowerCase();
   if (/característica/.test(m)) return "caracteristicas";
   if (/\biva\b|igic|impuesto/.test(m)) return "fiscal";
-  if (/margen|prefijo|clase|unidad|proveedor|stock|existencias|trazabilidad|vida útil|días mínimos|lote|serie|intrastat|mercancía|país|servicio/.test(m)) return "articulos-nuevos";
+  if (/margen|comisión|prefijo|clase|unidad|proveedor|stock|existencias|trazabilidad|vida útil|días mínimos|lote|serie|intrastat|mercancía|país|servicio/.test(m)) return "articulos-nuevos";
   return "datos";
 }
 
@@ -305,10 +312,10 @@ export function diferenciasConFamilia(form: FormularioArticulo, valores: Valores
     .map(([nombre, valor, campo, v]) => ({ nombre, texto: textoValor(valor, v as string | boolean, proveedores), cambio: { [campo]: v } as Partial<FormularioArticulo> }));
 }
 
-/** El precio de venta que deja ese margen (sobre la venta) con ese coste, a céntimos; por debajo de 1 €, con 4 decimales. */
+/** El precio de venta que deja al menos ese margen (sobre la venta) con ese coste, a céntimos hacia arriba; por debajo de 1 €, con 4 decimales. */
 export function precioConMargen(coste: number, margen: number): number {
-  const exacto = coste / (1 - margen / 100);
-  const escala = exacto < 1 ? 10000 : 100;
-  return Math.round(exacto * escala) / escala;
+  // A cuatro decimales antes de subir: 10,8300000001 es 10,83.
+  const exacto = Math.round((coste / (1 - margen / 100)) * 10000) / 10000;
+  return exacto < 1 ? exacto : Math.ceil(Math.round(exacto * 10000) / 100) / 100;
 }
 

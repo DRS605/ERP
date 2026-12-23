@@ -30,6 +30,12 @@ public enum ProcesoPrecio
 
     /// <summary>De un fichero.</summary>
     Importacion = 4,
+
+    /// <summary>Al recibir una compra: el coste de la ficha.</summary>
+    Compra = 5,
+
+    /// <summary>Porque han cambiado los de sus componentes.</summary>
+    Componentes = 6,
 }
 
 /// <summary>

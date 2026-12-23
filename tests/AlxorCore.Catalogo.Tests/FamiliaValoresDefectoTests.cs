@@ -41,6 +41,8 @@ public class FamiliaValoresDefectoTests
     {
         { new ValoresFamilia(MargenObjetivo: 100m), "familia.margen_no_valido" },
         { new ValoresFamilia(MargenObjetivo: -1m), "familia.margen_no_valido" },
+        { new ValoresFamilia(ComisionVenta: 100.5m), "familia.comision_no_valida" },
+        { new ValoresFamilia(ComisionVenta: -1m), "familia.comision_no_valida" },
         { new ValoresFamilia(PrefijoArticulos: "CIT1"), "familia.prefijo_no_valido" },
         { new ValoresFamilia(PrefijoArticulos: new string('A', 21)), "familia.prefijo_no_valido" },
         { new ValoresFamilia(CodigoIntrastat: "123"), "familia.intrastat_no_valido" },
@@ -72,11 +74,12 @@ public class FamiliaValoresDefectoTests
         var proveedor = Guid.NewGuid();
         var efectivos = ValoresFamilia.Heredar([
             new ValoresFamilia(MargenObjetivo: 20m),
-            new ValoresFamilia("IVA10", MargenObjetivo: 30m, Seguimiento: SeguimientoArticulo.Lote),
-            new ValoresFamilia("IVA21", "IVA4", proveedor, ControlarStock: true, PrefijoArticulos: "ALI"),
+            new ValoresFamilia("IVA10", MargenObjetivo: 30m, Seguimiento: SeguimientoArticulo.Lote, ComisionVenta: 0m),
+            new ValoresFamilia("IVA21", "IVA4", proveedor, ControlarStock: true, PrefijoArticulos: "ALI", ComisionVenta: 4m),
         ]);
 
-        efectivos.Should().Be(new ValoresFamilia("IVA10", "IVA4", proveedor, 20m, "ALI", null, null, true, SeguimientoArticulo.Lote));
+        // Una comisión de cero también se fija: la de arriba ya no vale.
+        efectivos.Should().Be(new ValoresFamilia("IVA10", "IVA4", proveedor, 20m, "ALI", null, null, true, SeguimientoArticulo.Lote, ComisionVenta: 0m));
     }
 
     [Fact]

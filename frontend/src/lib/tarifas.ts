@@ -8,7 +8,7 @@ import { hoyIso } from "./hoy";
 import type { ReferenciaVendida } from "./referenciasCliente";
 
 export type AmbitoPrecio = "Articulo" | "Familia" | "Todos";
-export type ProcesoPrecio = "Manual" | "Copia" | "Modificacion" | "Importacion";
+export type ProcesoPrecio = "Manual" | "Copia" | "Modificacion" | "Importacion" | "Compra" | "Componentes";
 
 /** Respuesta de GET /tarifas y /tarifas/{id}. */
 export interface Tarifa {
@@ -160,7 +160,7 @@ export function explicaPrecio(p: Pick<PrecioResuelto, "origen" | "tarifaNombre" 
   }
 }
 
-export const PROCESOS: Record<ProcesoPrecio, string> = { Manual: "A mano", Copia: "Copia", Modificacion: "Modificación de precios", Importacion: "Fichero" };
+export const PROCESOS: Record<ProcesoPrecio, string> = { Manual: "A mano", Copia: "Copia", Modificacion: "Modificación de precios", Importacion: "Fichero", Compra: "Al recibir la compra", Componentes: "Por sus componentes" };
 export const AMBITOS: Record<AmbitoPrecio, string> = { Articulo: "Artículo", Familia: "Familia", Todos: "Todos" };
 
 /** Cuándo vale la tarifa: «», «Desde 01/01/2026», «Hasta…» o «01/01/2026 – 31/03/2026». */
