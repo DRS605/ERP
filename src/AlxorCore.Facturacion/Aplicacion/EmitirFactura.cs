@@ -116,6 +116,7 @@ public sealed class EmitirFactura
     private readonly ControlRiesgoVenta _controlRiesgo;
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly AlxorCore.Nucleo.Aplicacion.ICondicionesTerceros _condicionesTerceros;
+    private readonly CuentasDeCobro _cuentasDeCobro;
     private readonly LineasDeVenta _lineasDeVenta;
     private readonly PlasticoEnVentas _plastico;
     private readonly IRepositorioComerciales _comerciales;
@@ -153,6 +154,7 @@ public sealed class EmitirFactura
         ControlRiesgoVenta controlRiesgo,
         IResolverIvaEmpresa resolverIva,
         AlxorCore.Nucleo.Aplicacion.ICondicionesTerceros condicionesTerceros,
+        CuentasDeCobro cuentasDeCobro,
         LineasDeVenta lineasDeVenta,
         PlasticoEnVentas plastico,
         IRepositorioComerciales comerciales,
@@ -181,6 +183,7 @@ public sealed class EmitirFactura
         _solicitudesFactura = solicitudesFactura;
         _resolverIva = resolverIva;
         _condicionesTerceros = condicionesTerceros;
+        _cuentasDeCobro = cuentasDeCobro;
         _lineasDeVenta = lineasDeVenta;
         _plastico = plastico;
         _comerciales = comerciales;
@@ -300,7 +303,7 @@ public sealed class EmitirFactura
     /// <summary>Una factura con todo resuelto y comprobado, a falta de su número.</summary>
     private sealed record FacturaPreparada(EmitirFacturaComando Comando, ClienteDto Cliente, AlxorCore.Terceros.Dominio.Comercial? Comercial, ClienteFacturado Facturado,
         List<NuevaLinea> Lineas, IReadOnlyList<(decimal PrecioUnitario, decimal PorcentajeDescuento)> Precios, IReadOnlyList<CargoComando> Cargos, decimal ProntoPago, string? MencionPlastico, string? MencionFiscal,
-        DateOnly FechaEmision, DateOnly FechaOperacion, decimal PorcentajeIrpf, string? Serie, FormaPagoDto? FormaPago, CobroFactura Cobro, bool EntregaIntracomunitaria)
+        DateOnly FechaEmision, DateOnly FechaOperacion, decimal PorcentajeIrpf, string? Serie, FormaPagoDto? FormaPago, CobroFactura Cobro, Guid? CuentaCobroId, bool EntregaIntracomunitaria)
     {
         /// <summary>La factura con el número 0: para saber lo que suma antes de gastar un número.</summary>
         public Resultado<Factura> Provisional(Guid empresaId, IReloj reloj) => ConNumero(empresaId,
@@ -522,7 +525,7 @@ public sealed class EmitirFactura
 
         var intracomunitaria = await ResolucionLineasFactura.EsEntregaIntracomunitariaAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false);
         return Resultado.Ok(new FacturaPreparada(comando, cliente, comercial, clienteFacturado, lineas, precios, puestos.Valor.Cargos.Select(c => CargoComando.De(c.Datos)).ToList(), prontoPago, conPlastico.Mencion, mencionFiscal,
-            fechaEmision, fechaOperacion, porcentajeIrpf, serie, formaPago, cobro, intracomunitaria));
+            fechaEmision, fechaOperacion, porcentajeIrpf, serie, formaPago, cobro, condiciones?.CuentaBancariaEmpresaId, intracomunitaria));
     }
 
     private async Task<Resultado<FacturaDto>> EmitirAsync(Guid empresaId, EmitirFacturaComando peticion, Guid solicitanteUsuarioId, OrigenFactura? origen, CancellationToken ct)
@@ -638,7 +641,9 @@ public sealed class EmitirFactura
 
         factura.Valor.EstablecerExpedicion(comando.Incoterm ?? cliente.Incoterm, transportistaId, transportistaNombre, comando.Portes ?? CondicionesVentaCliente.Portes(cliente));
         factura.Valor.EstablecerProntoPago(p.ProntoPago);
-        factura.Valor.EstablecerFormaPago(cobro.FormaPagoNombre == p.FormaPago?.Nombre ? p.FormaPago?.Id : null, cobro.FormaPagoNombre);
+        var laSuya = cobro.FormaPagoNombre == p.FormaPago?.Nombre ? p.FormaPago : null;
+        factura.Valor.EstablecerFormaPago(laSuya?.Id, cobro.FormaPagoNombre);
+        factura.Valor.EstablecerCuentaCobro(await _cuentasDeCobro.ParaAsync(empresaId, laSuya, p.CuentaCobroId, ct).ConfigureAwait(false));
         cobro.GenerarVencimientos(factura.Valor);
         if (origen?.AlGuardar(factura.Valor) is { EsFallo: true } noAnotada)
         {

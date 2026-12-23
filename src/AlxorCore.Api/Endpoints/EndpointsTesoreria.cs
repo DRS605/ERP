@@ -108,6 +108,13 @@ public static class EndpointsTesoreria
             .WithTags("Tesorería").WithSummary("Saldo de una factura.")
             .RequierePermiso(Permisos.FacturaLeer);
 
+        rutas.MapGet("/facturas/{id:guid}/cobro", async (Guid id, IContextoEmpresa contexto, ConsultarSaldo caso, CancellationToken ct) =>
+                contexto.EmpresaId is not { } empresaId
+                    ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await caso.CobroDeFacturaAsync(empresaId, id, ct).ConfigureAwait(false)).AOk())
+            .WithTags("Tesorería").WithSummary("Cómo va el cobro de una factura: lo que falta de cada vencimiento, en qué remesa va y los cobros hechos.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
         rutas.MapGet("/gastos/{id:guid}/saldo", SaldoGastoAsync)
             .WithTags("Tesorería").WithSummary("Saldo de un gasto.")
             .RequierePermiso(Permisos.GastoLeer);

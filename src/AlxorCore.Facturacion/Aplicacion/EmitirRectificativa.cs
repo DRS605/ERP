@@ -175,6 +175,7 @@ public sealed class EmitirRectificativa
         r.EstablecerMencionFiscal(mencionFiscal);
         r.EstablecerMencionPlastico(conPlastico.Mencion);
         r.EstablecerFormaPago(original.FormaPagoId, original.FormaPagoNombre);
+        r.EstablecerCuentaCobro(original.CuentaCobro is { } cuenta ? cuenta with { } : null);
 
         // Ocupa el lugar de la original también en los centros de coste: el mismo si lo tenía para toda ella; si no, el de
         // cada artículo.

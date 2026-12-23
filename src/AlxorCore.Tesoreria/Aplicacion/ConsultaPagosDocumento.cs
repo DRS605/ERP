@@ -30,6 +30,13 @@ public sealed class ConsultaPagosDocumento : IConsultaPagosDocumento
             .Where(l => l.Tipo == TipoDocumentoTesoreria.Factura && l.EstadoRemesa == EstadoRemesa.Generada)
             .Select(l => (int?)l.RemesaNumero)
             .FirstOrDefault();
+
+    public async Task<IReadOnlyCollection<int>> PlazosEnRemesaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default) =>
+        (await _remesas.LineasVivasAsync(empresaId, [facturaId], ct).ConfigureAwait(false))
+            .Where(l => l.Tipo == TipoDocumentoTesoreria.Factura && l.EstadoRemesa != EstadoRemesa.Anulada)
+            .Select(l => l.NumeroVencimiento)
+            .Distinct()
+            .ToList();
 }
 
 /// <summary>

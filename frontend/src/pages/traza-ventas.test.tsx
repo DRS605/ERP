@@ -81,7 +81,7 @@ describe("La factura dice qué se pidió y con qué se entregó", () => {
   const FACTURA = { ...base, id: "f1", numeroCompleto: "FA2026/000001", referencia: "PO-77", lineas: [linea("Zumo", deUno), linea("Agua", deUno), linea("Papel", { pedidoId: "p2", pedidoNumero: "PV/2" }), linea("Portes", {})] };
 
   it("en la lista, con sus pedidos y albaranes; sin ellos, esas columnas no salen", async () => {
-    respuestas["/facturas"] = [{ ...base, id: "f1", numeroCompleto: "FA2026/000001", referencia: "PO-77", pedidos: ["PV/1", "PV/2"], albaranes: ["ALB/1"] }];
+    respuestas["/facturas/lista"] = { hayMas: false, facturas: [{ ...base, situacion: "PorCobrar", cobrado: 0, pendiente: 242, id: "f1", numeroCompleto: "FA2026/000001", referencia: "PO-77", pedidos: ["PV/1", "PV/2"], albaranes: ["ALB/1"] }] };
     montar(<p />, "/facturas");
     const fila = (await screen.findByText("FA2026/000001")).closest("tr")!;
     expect(fila).toHaveTextContent("PV/1");
@@ -99,12 +99,12 @@ describe("La factura dice qué se pidió y con qué se entregó", () => {
 
     respuestas["/facturas/f7"] = factura([{ ...linea, productoId: "p1", albaranId: "a1", albaranNumero: "A1" }, { ...linea, productoId: null, descripcion: "Portes" }]);
     montar(<p />, "/facturas/f7");
-    await screen.findByRole("dialog", { name: "Factura FV2026/00012" });
+    await screen.findByRole("heading", { name: "Factura FV2026/00012" });
     expect(screen.queryByRole("button", { name: "Carta de porte" })).toBeNull();
   });
 
   it("en el detalle, cada grupo de líneas con su albarán, su pedido y la referencia; se imprime y se baja la electrónica con la sesión", async () => {
-    Object.assign(respuestas, { "/facturas": [{ ...base, id: "f1", numeroCompleto: "FA2026/000001" }], "/facturas/f1": FACTURA, "/ventas/traza": [] });
+    Object.assign(respuestas, { "/facturas/f1": FACTURA, "/ventas/traza": [] });
     archivo.mockRejectedValue(new Error("FA2026/000001 se hizo sin el NIF."));
     const router = montar(<p />, "/facturas/f1");
     const enlace = await screen.findByRole("button", { name: "ALB/1" });

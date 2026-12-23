@@ -13,6 +13,7 @@ import { cuandoSeAplica, cuerpoCargoDefecto, formularioCargo, type CargoDefecto 
 import { cuantoEs, enTotales, enumerarCargos, sumanAlPrecio, type CargosPrevistos, type CargoVenta, type DatosCargo } from "../lib/cargosVenta";
 import { AlbaranesVenta } from "./AlbaranesVenta";
 import { CargosDefecto } from "./CargosDefecto";
+import { facturaDePrueba } from "../lib/facturas.fixture";
 import { Facturas } from "./Facturas";
 import { Presupuestos } from "./Presupuestos";
 
@@ -49,6 +50,7 @@ beforeEach(() => {
     "/clientes/buscar": { elementos: [{ id: "c1", codigo: "C-1", nombre: "Frutas Pérez" }, { id: "c2", codigo: "C-2", nombre: "Bar Sol" }] }, "/productos/buscar": { elementos: [NARANJA] }, "/productos/p1": NARANJA,
     "/presupuestos/nuevo": { propuesta: { comercialId: null, transportistaId: null, incoterm: null, portes: "NoAplica", observaciones: null, formaPago: null, proximoReparto: null }, diasValidez: 30, abiertos: [] },
     "/presupuestos/x": { id: "x", numeroCompleto: "X-1", clienteId: "c1", clienteNombre: "Frutas Pérez", fecha: "2026-12-01", validez: "2026-12-31", estado: "Borrador", situacion: "Borrador", abierto: true, versiones: [], cabecera: null, lineas: [], cargos: [], total: 0 },
+    "/facturas/x": facturaDePrueba({ id: "x" }),
     "/ventas/cargos/cliente/c1": [ECOTASA, GESTION], "/ventas/cargos/cliente/c2": [],
   };
   get.mockImplementation((ruta: string) => Promise.resolve(datos[ruta] ?? datos[ruta.split("?")[0]] ?? []));

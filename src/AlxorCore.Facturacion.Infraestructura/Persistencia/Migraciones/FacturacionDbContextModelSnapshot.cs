@@ -618,6 +618,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
 
+                    b.Property<string>("EnviadaA")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("enviada_a");
+
+                    b.Property<DateTimeOffset?>("EnviadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("enviada_en");
+
                     b.Property<string>("Estado")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -723,6 +732,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("motivo_rectificacion");
+
+                    b.Property<string>("NotasInternas")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notas_internas");
 
                     b.Property<long>("Numero")
                         .HasColumnType("bigint")
@@ -1936,6 +1950,34 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.Factura", b =>
                 {
+                    b.OwnsOne("AlxorCore.Facturacion.Dominio.CuentaDeCobro", "CuentaCobro", b1 =>
+                        {
+                            b1.Property<Guid>("FacturaId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Banco")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)")
+                                .HasColumnName("cuenta_cobro_banco");
+
+                            b1.Property<Guid?>("CuentaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("cuenta_cobro_id");
+
+                            b1.Property<string>("Iban")
+                                .IsRequired()
+                                .HasMaxLength(34)
+                                .HasColumnType("character varying(34)")
+                                .HasColumnName("cuenta_cobro_iban");
+
+                            b1.HasKey("FacturaId");
+
+                            b1.ToTable("factura", "facturacion");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FacturaId");
+                        });
+
                     b.OwnsMany("AlxorCore.Facturacion.Dominio.LineaFactura", "Lineas", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -2133,7 +2175,6 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.OwnsMany("AlxorCore.Facturacion.Dominio.VencimientoFactura", "Vencimientos", b1 =>
                         {
                             b1.Property<Guid>("Id")
-                                .ValueGeneratedOnAdd()
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
@@ -2166,6 +2207,8 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.WithOwner()
                                 .HasForeignKey("factura_id");
                         });
+
+                    b.Navigation("CuentaCobro");
 
                     b.Navigation("Lineas");
 

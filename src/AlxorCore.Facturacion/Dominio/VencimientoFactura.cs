@@ -2,6 +2,16 @@ using AlxorCore.Nucleo.Dominio;
 
 namespace AlxorCore.Facturacion.Dominio;
 
+/// <summary>Un vencimiento que se le pone a una factura ya emitida.</summary>
+public sealed record NuevoVencimiento(DateOnly Fecha, decimal Importe);
+
+/// <summary>Una cuenta de la empresa en la que se cobra, con lo que se imprime de ella.</summary>
+/// <param name="CuentaId">La cuenta en Tesorería. Null si es la de los datos de la empresa.</param>
+public sealed record CuentaDeCobro(Guid? CuentaId, string Iban, string? Banco)
+{
+    public const int LongitudMaximaBanco = 80;
+}
+
 /// <summary>
 /// Un vencimiento (plazo de cobro) de una factura: su número de orden, su fecha y su importe. Pertenece al
 /// agregado <see cref="Factura"/> y se genera al emitir a partir de la forma de pago. La suma de los

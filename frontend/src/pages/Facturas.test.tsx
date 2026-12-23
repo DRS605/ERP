@@ -1,22 +1,26 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { ProveedorToast } from "../lib/toast";
 
 const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
+vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
 
 import { Facturas } from "./Facturas";
 
 const FACTURAS = [
-  { id: "f1", numeroCompleto: "FA2026/000001", clienteNombre: "ACME SL", clienteNif: "B1", fechaEmision: "2026-12-01", estado: "Emitida", total: 121, baseImponible: 100, cuotaIva: 21, retencionIrpf: 0, tipo: "Completa" },
+  {
+    id: "f1", numeroCompleto: "FA2026/000001", clienteNombre: "ACME SL", clienteNif: "B1", fechaEmision: "2026-12-01", estado: "Emitida", total: 121, baseImponible: 100, cuotaIva: 21, retencionIrpf: 0, tipo: "Ordinaria",
+    situacion: "PorCobrar", cobrado: 0, pendiente: 121, proximoVencimiento: "2026-12-31", pedidos: [], albaranes: [],
+  },
 ];
 const CLIENTES = [{ id: "c1", nombre: "ACME SL" }];
 const PRODUCTOS = [{ id: "p1", nombre: "Agua 1L", referencia: "A1", precioUnitario: 10, codigoIva: "IVA21" }];
 const IMPUESTOS = [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21 }, { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10 }];
 
 function respuesta(ruta: string) {
-  if (ruta === "/facturas") return Promise.resolve(FACTURAS);
+  if (ruta.startsWith("/facturas/lista")) return Promise.resolve({ facturas: FACTURAS, hayMas: false });
   if (ruta === "/clientes") return Promise.resolve(CLIENTES);
   if (ruta === "/productos") return Promise.resolve(PRODUCTOS);
   if (ruta === "/impuestos") return Promise.resolve(IMPUESTOS);
@@ -130,22 +134,21 @@ describe("Facturas (detalle con el contenido legal)", () => {
       ? Promise.resolve({ ...RECTIFICATIVA, tipo: "Ordinaria", numeroCompleto: "FA2026/000001", fechaEmision: "2026-04-03", fechaOperacion: "2026-03-31", fechaDevengo: "2026-03-31" }) : respuesta(ruta)));
     montar();
     fireEvent.click(await screen.findByText("FA2026/000001"));
-    expect(await screen.findByText("Su IVA va en el 1T de 2026")).toBeInTheDocument();
+    expect(await screen.findByText("Va en el 1T de 2026")).toBeInTheDocument();
   });
 
   it("muestra el domicilio, la factura rectificada, el motivo, el descuento y el recargo", async () => {
     montar();
     fireEvent.click(await screen.findByText("FA2026/000001"));
 
-    expect(await screen.findByText("Factura rectificativa R2026/000001")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Factura rectificativa R2026/000001" })).toBeInTheDocument();
     expect(screen.getByText("Avda. del Mediterráneo 12")).toBeInTheDocument();
     expect(screen.getByText("04700 El Ejido (Almería)")).toBeInTheDocument();
-    expect(screen.getByText(/Rectifica a la factura FA2026\/000007 de/)).toBeInTheDocument();
-    expect(screen.getByText("Motivo: Descuento no aplicado")).toBeInTheDocument();
-    expect(screen.getByText(/Operación:/)).toBeInTheDocument();
-    expect(screen.queryByText(/Su IVA va en el/)).toBeNull();
-    expect(screen.getByText("Dto.")).toBeInTheDocument();
-    expect(screen.getByText("10 %")).toBeInTheDocument();
+    expect(screen.getByText(/Rectifica a la factura/)).toHaveTextContent("Rectifica a la factura FA2026/000007 del 20/11/2026. Motivo: Descuento no aplicado");
+    expect(screen.getByText("Operación").nextSibling).toHaveTextContent("28/11/2026");
+    expect(screen.queryByText(/Va en el/)).toBeNull();
+    expect(screen.getByRole("columnheader", { name: "Dto. %" })).toBeInTheDocument();
+    expect(within(screen.getByRole("table", { name: "Lo que se factura" })).getAllByRole("cell").map((c) => c.textContent)).toContain("10");
     expect(screen.getByText("Recargo de equivalencia")).toBeInTheDocument();
   });
 });
@@ -153,28 +156,31 @@ describe("Facturas (detalle con el contenido legal)", () => {
 describe("Facturas: la lista ordena, filtra y suma lo que se ve (UI-1c)", () => {
   const VARIAS = [
     ...FACTURAS,
-    { ...FACTURAS[0], id: "f2", numeroCompleto: "FA2026/000002", clienteNombre: "Bodegas Sur", fechaEmision: "2026-11-15", estado: "Cobrada", total: 1210.5 },
-    { ...FACTURAS[0], id: "f3", numeroCompleto: "FA2026/000003", clienteNombre: "Agrícola Norte", fechaEmision: "2026-12-10", estado: "Emitida", total: 60 },
+    { ...FACTURAS[0], id: "f2", numeroCompleto: "FA2026/000002", clienteNombre: "Bodegas Sur", fechaEmision: "2026-11-15", situacion: "Cobrada", total: 1210.5, cobrado: 1210.5, pendiente: 0, proximoVencimiento: null },
+    { ...FACTURAS[0], id: "f3", numeroCompleto: "FA2026/000003", clienteNombre: "Agrícola Norte", fechaEmision: "2026-12-10", total: 60, pendiente: 60 },
+    { ...FACTURAS[0], id: "f4", numeroCompleto: "FA2026/000004", clienteNombre: "Anulada SL", fechaEmision: "2026-12-11", situacion: "Anulada", total: 5000, pendiente: 0, proximoVencimiento: null },
   ];
   beforeEach(() => {
     get.mockReset();
-    get.mockImplementation((ruta: string) => (ruta === "/facturas" ? Promise.resolve(VARIAS) : respuesta(ruta)));
+    get.mockImplementation((ruta: string) => (ruta.startsWith("/facturas/lista") ? Promise.resolve({ facturas: VARIAS, hayMas: false }) : respuesta(ruta)));
   });
 
   it("suma el total de las facturas que quedan tras filtrar por estado y por fecha", async () => {
     montar();
     await screen.findByText("FA2026/000003");
-    expect(screen.getByText("3 facturas")).toBeInTheDocument();
+    expect(screen.getByText("4 facturas")).toBeInTheDocument();
+    // Lo anulado se ve, pero no suma.
     expect(screen.getByText("1.391,50 €")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Filtrar" }));
-    fireEvent.change(screen.getByLabelText("Filtrar Estado"), { target: { value: "Emitida" } });
-    expect(screen.getByText("2 de 3 facturas")).toBeInTheDocument();
-    expect(screen.getByText("181,00 €")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Filtrar Estado"), { target: { value: "Por cobrar" } });
+    expect(screen.getByText("2 de 4 facturas")).toBeInTheDocument();
+    // En el total y en lo pendiente.
+    expect(screen.getAllByText("181,00 €")).toHaveLength(2);
     expect(screen.queryByText("Bodegas Sur")).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Filtrar Emisión"), { target: { value: ">= 05/12/2026" } });
-    expect(screen.getByText("1 de 3 facturas")).toBeInTheDocument();
+    expect(screen.getByText("1 de 4 facturas")).toBeInTheDocument();
     expect(screen.getByText("Agrícola Norte")).toBeInTheDocument();
   });
 

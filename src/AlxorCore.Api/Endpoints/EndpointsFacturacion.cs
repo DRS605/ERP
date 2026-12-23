@@ -1,9 +1,11 @@
 using AlxorCore.Api.Comun;
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Autorizacion;
 using AlxorCore.Nucleo.Consultas;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Api.Endpoints;
 
@@ -26,6 +28,23 @@ public static class EndpointsFacturacion
 
         facturas.MapGet("/buscar", BuscarAsync)
             .WithSummary("Busca facturas con filtros (texto, estado, fechas, importe, cliente) y paginación.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        facturas.MapGet("/lista", async (IContextoEmpresa c, IConsultaListaFacturas consulta, IReloj reloj, DateOnly? desde, DateOnly? hasta, Guid? clienteId, Guid? comercialId,
+                TipoFactura? tipo, SituacionFactura? situacion, bool? sinEnviar, string? texto, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa()
+                    : Results.Ok(await consulta.ListarAsync(e, new FiltroListaFacturas(desde, hasta, clienteId, comercialId, tipo, situacion, sinEnviar ?? false, texto), reloj.Hoy, ct).ConfigureAwait(false)))
+            .WithSummary("Busca facturas por fecha, cliente, comercial, tipo, si están cobradas, si se han enviado o texto, con lo que falta por cobrar de cada una.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        facturas.MapPut("/{id:guid}/gestion", async (Guid id, ModificarFacturaComando comando, IContextoEmpresa c, GestionFacturas caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.ModificarAsync(e, id, comando, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Cambia lo que no es de la factura ante Hacienda: sus vencimientos, cómo y en qué cuenta se cobra, la referencia del cliente y las notas internas.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
+        facturas.MapGet("/{id:guid}/vencimientos/propuesta", async (Guid id, Guid? formaPagoId, IContextoEmpresa c, GestionFacturas caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? SinEmpresa() : (await caso.ProponerAsync(e, id, formaPagoId, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Los vencimientos y la cuenta de cobro que tendría la factura con otra forma de pago.")
             .RequierePermiso(Permisos.FacturaLeer);
 
         facturas.MapGet("/{id:guid}", ObtenerAsync)
@@ -381,7 +400,7 @@ public static class EndpointsFacturacion
     private static async Task<IResult> FacturaeXmlAsync(
         Guid id, IContextoEmpresa contexto, IConsultaFacturas facturas,
         AlxorCore.Organizacion.Aplicacion.Puertos.IConsultaEmpresas empresas,
-        AlxorCore.Terceros.Aplicacion.IConsultaClientes clientes, CancellationToken ct)
+        AlxorCore.Terceros.Aplicacion.IConsultaClientes clientes, AlxorCore.Organizacion.Aplicacion.Puertos.IConsultaFormasPago formasPago, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
@@ -412,7 +431,8 @@ public static class EndpointsFacturacion
             ? null
             : await clientes.ObtenerAsync(factura.ClienteId.Value, ct).ConfigureAwait(false);
 
-        var xml = AlxorCore.Api.Comun.GeneradorXmlFacturae.Generar(factura, emisor, cliente);
+        var forma = factura.FormaPagoId is { } formaId ? await formasPago.ObtenerAsync(formaId, ct).ConfigureAwait(false) : null;
+        var xml = AlxorCore.Api.Comun.GeneradorXmlFacturae.Generar(factura, emisor, cliente, forma?.Medio);
         return Results.Text(xml, "application/xml");
     }
 }

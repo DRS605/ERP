@@ -1,0 +1,145 @@
+import { useEffect, useState } from "react";
+import { api } from "../lib/cliente";
+import {
+  CUENTA_DE_LA_EMPRESA, faltaPorRepartir, plazoEscrito, textoCuenta, type CobroFactura, type CuentaCobro, type Factura, type FormularioFactura, type PlazoEscrito,
+} from "../lib/facturas";
+import { eur, fecha } from "../lib/format";
+import type { FormaPago } from "../lib/formasPago";
+import type { Opcion } from "../lib/tipos";
+import { useToast } from "../lib/toast";
+import { Confirmacion } from "./BajaTercero";
+import { DatosDocumento } from "./DocumentoLeido";
+import { Enlace } from "./Enlace";
+import { Campo, SelectorMaestro } from "./Ficha";
+
+interface CuentaPropia { id: string; alias: string; iban: string; banco?: string | null; activa: boolean }
+
+interface Props {
+  factura: Factura;
+  cobro: CobroFactura | null;
+  form: FormularioFactura;
+  poner: (cambio: Partial<FormularioFactura>) => void;
+  formasPago: FormaPago[];
+  /** Se puede cambiar cuándo y cómo se cobra. */
+  edita: boolean;
+  /** Se pueden deshacer sus cobros. */
+  puedeCobrar: boolean;
+  /** Se ha deshecho un cobro. */
+  onCambio: () => void;
+}
+
+/** Cuándo y cómo se cobra una factura, y lo que ya se ha cobrado. Lo que va en una remesa no se toca: es el recibo que tiene el banco. */
+export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edita, puedeCobrar, onCambio }: Props) {
+  const toast = useToast();
+  const [cuentas, setCuentas] = useState<CuentaPropia[]>([]);
+  const [deshacer, setDeshacer] = useState<CobroFactura["cobros"][number] | null>(null);
+  useEffect(() => {
+    if (edita) api.get<CuentaPropia[]>("/tesoreria/cuentas-bancarias/opciones").then((l) => setCuentas(Array.isArray(l) ? l : [])).catch(() => undefined);
+  }, [edita]);
+
+  const plazo = (p: PlazoEscrito) => cobro?.vencimientos.find((v) => v.numero === p.numero);
+  const ponerPlazo = (clave: string, cambio: Partial<PlazoEscrito>) => poner({ plazos: form.plazos.map((p) => (p.clave === clave ? { ...p, ...cambio } : p)) });
+  const falta = faltaPorRepartir(form.plazos, f.total);
+
+  /** Otra forma de pago trae sus vencimientos y dice si hay que ingresar en una cuenta. */
+  async function cambiarForma(formaPagoId: string) {
+    poner({ formaPagoId });
+    try {
+      const p = await api.get<{ vencimientos: { fecha: string; importe: number }[]; cuentaCobro: CuentaCobro | null }>(`/facturas/${f.id}/vencimientos/propuesta${formaPagoId ? `?formaPagoId=${formaPagoId}` : ""}`);
+      const enRemesa = new Map((cobro?.vencimientos ?? []).filter((v) => v.remesaNumero !== null).map((v) => [`${v.fecha}|${v.importe}`, v.numero]));
+      poner({
+        formaPagoId, cuentaId: !p.cuentaCobro ? "" : p.cuentaCobro.cuentaId ?? CUENTA_DE_LA_EMPRESA,
+        plazos: p.vencimientos.map((v) => plazoEscrito({ ...v, numero: enRemesa.get(`${v.fecha}|${v.importe}`) })),
+      });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "No se han podido calcular sus vencimientos.", "err");
+    }
+  }
+
+  // La que se imprimió en la factura se ofrece aunque ya no exista.
+  const formas: Opcion[] = !f.formaPagoId || formasPago.some((x) => x.id === f.formaPagoId) ? formasPago : [...formasPago, { id: f.formaPagoId, nombre: f.formaPagoNombre ?? "" }];
+  const cuenta = f.cuentaCobro;
+  const suya = !cuenta ? null : cuenta.cuentaId ?? CUENTA_DE_LA_EMPRESA;
+  const otras = cuentas.filter((c) => c.activa && c.id !== suya);
+  const situacion = (v: NonNullable<ReturnType<typeof plazo>>) =>
+    v.remesaNumero !== null && !v.remesaCobrada ? <Enlace a={`/remesas?remesa=${v.remesaId}`}>En la remesa {v.remesaNumero}</Enlace>
+    : v.pendiente <= 0 ? <span className="pill ok">Cobrado</span>
+    : v.vencido ? <span className="pill err">Vencido</span>
+    : v.pendiente < v.importe ? <span className="pill info">Cobrado en parte</span> : <span className="pill warn">Por cobrar</span>;
+
+  return (
+    <>
+      {edita ? (
+        <div className="rejilla">
+          <Campo etiqueta="Forma de pago" id="fc_forma" ancho={3}>
+            <SelectorMaestro id="fc_forma" valor={form.formaPagoId} opciones={formas} onCambio={(id) => void cambiarForma(id)} vacioTexto="No se indica" />
+          </Campo>
+          <Campo etiqueta="Se ingresa en" id="fc_cuenta" ancho={3}>
+            <select id="fc_cuenta" value={form.cuentaId} onChange={(e) => poner({ cuentaId: e.target.value })}>
+              <option value="">No se le dice ninguna cuenta</option>
+              {cuenta && suya && <option value={suya}>{textoCuenta(cuenta)}</option>}
+              {otras.map((c) => <option key={c.id} value={c.id}>{[c.alias, textoCuenta({ iban: c.iban })].join(" · ")}</option>)}
+            </select>
+          </Campo>
+        </div>
+      ) : <DatosDocumento datos={[["Forma de pago", f.formaPagoNombre], ["Se ingresa en", cuenta && textoCuenta(cuenta)]]} />}
+
+      <h3 className="seccion-ficha">Vencimientos</h3>
+      <div className="tabla-desplazable">
+        <table className="tabla-ficha tabla-vencimientos" aria-label="Vencimientos de la factura">
+          <thead><tr><th>Fecha</th><th className="num">Importe</th><th className="num">Pendiente</th><th>Situación</th>{edita && <th />}</tr></thead>
+          <tbody>
+            {form.plazos.map((p, i) => {
+              const v = plazo(p);
+              const fijo = !edita || (!!v && v.remesaNumero !== null);
+              const igual = !!v && v.fecha === p.fecha && v.importe === Number(p.importe);
+              return (
+                <tr key={p.clave}>
+                  <td data-titulo="Fecha">{fijo ? fecha(p.fecha) : <input type="date" aria-label={`Fecha del vencimiento ${i + 1}`} value={p.fecha} min={f.fechaEmision} onChange={(e) => ponerPlazo(p.clave, { fecha: e.target.value })} />}</td>
+                  <td data-titulo="Importe" className="num">{fijo ? eur(Number(p.importe)) : <input className="num" type="number" step="0.01" aria-label={`Importe del vencimiento ${i + 1}`} value={p.importe} onChange={(e) => ponerPlazo(p.clave, { importe: e.target.value })} />}</td>
+                  <td data-titulo="Pendiente" className="num">{igual ? eur(v.pendiente) : ""}</td>
+                  <td data-titulo="Situación">{igual && cobro?.situacion !== "Anulada" && cobro?.situacion !== "Rectificada" ? situacion(v) : ""}</td>
+                  {edita && <td className="acciones-fila">{!fijo && form.plazos.length > 1 && <button type="button" className="btn small terciario peligro" aria-label={`Quitar el vencimiento ${i + 1}`} onClick={() => poner({ plazos: form.plazos.filter((x) => x.clave !== p.clave) })}>Quitar</button>}</td>}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {edita && (
+        <div className="pie-vencimientos">
+          <button type="button" className="btn small secondary" onClick={() => poner({ plazos: [...form.plazos, plazoEscrito({ fecha: form.plazos[form.plazos.length - 1]?.fecha ?? f.fechaVencimiento, importe: falta > 0 ? falta : 0 })] })}>+ Añadir un vencimiento</button>
+          {falta !== 0 && <span className="mal" role="alert">{falta > 0 ? `Faltan ${eur(falta)} por repartir.` : `Suman ${eur(-falta)} de más.`}</span>}
+        </div>
+      )}
+
+      <div className="cabecera-cobros">
+        <h3 className="seccion-ficha">Cobros</h3>
+        {cobro && cobro.pendiente > 0 && <span>Pendiente: <strong>{eur(cobro.pendiente)}</strong></span>}
+      </div>
+      {!cobro ? null : cobro.cobros.length === 0 ? <p>Sin cobros registrados.</p> : (
+        <div className="tabla-desplazable">
+          <table className="tabla-ficha" aria-label="Cobros de la factura">
+            <thead><tr><th>Fecha</th><th>Método</th><th className="num">Importe</th>{puedeCobrar && <th />}</tr></thead>
+            <tbody>
+              {cobro.cobros.map((c) => (
+                <tr key={c.id}>
+                  <td data-titulo="Fecha">{fecha(c.fecha)}</td>
+                  <td data-titulo="Método">{c.remesaNumero !== null ? `Remesa ${c.remesaNumero}` : c.metodo ?? ""}</td>
+                  <td data-titulo="Importe" className="num">{eur(c.importe)}</td>
+                  {puedeCobrar && <td className="acciones-fila">{c.remesaNumero === null && <button type="button" className="btn small terciario peligro" onClick={() => setDeshacer(c)}>Deshacer</button>}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {deshacer && (
+        <Confirmacion titulo="Deshacer el cobro" textoAceptar="Deshacer" peligro onCancelar={() => setDeshacer(null)}
+          onAceptar={async () => { await api.del(`/tesoreria/movimientos/${deshacer.id}`); setDeshacer(null); toast("Cobro deshecho.", "ok"); onCambio(); }}>
+          Los {eur(deshacer.importe)} del {fecha(deshacer.fecha)} vuelven a estar por cobrar.
+        </Confirmacion>
+      )}
+    </>
+  );
+}

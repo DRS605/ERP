@@ -3,6 +3,7 @@ import { api } from "../lib/cliente";
 import { Campo, ErrorFicha } from "./Ficha";
 import type { RolSujeto } from "./IdentidadFiscal";
 import { AvisoCompartido } from "./ContactoSujeto";
+import { formatearIban, normalizarIban } from "../lib/iban";
 
 // Bancos de un tercero (T4a): las cuentas son del sujeto y las comparten todas sus fichas del mismo NIF.
 // Una de las activas es la predeterminada para cobrarle (domiciliar sus recibos) y otra —o la misma—
@@ -66,10 +67,7 @@ let contador = 0;
 const nuevaClave = () => `cb${++contador}`;
 const s = (v: string | null | undefined) => v ?? "";
 const t = (v: string) => (v.trim() === "" ? null : v.trim());
-/** IBAN sin espacios, guiones ni puntos y en mayúsculas (como lo guarda el servidor). */
-export const normalizarIban = (v: string) => v.replace(/[\s.-]/g, "").toUpperCase().replace(/^IBAN(?=[A-Z])/, "");
-/** IBAN en grupos de cuatro. */
-export const formatearIban = (v: string) => normalizarIban(v).replace(/(.{4})(?=.)/g, "$1 ");
+export { formatearIban, normalizarIban };
 
 export function filaDesde(c: CuentaBancaria): FilaCuenta {
   return {

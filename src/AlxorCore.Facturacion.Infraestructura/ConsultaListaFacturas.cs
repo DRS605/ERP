@@ -1,0 +1,94 @@
+using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Facturacion.Dominio;
+using Microsoft.EntityFrameworkCore;
+
+namespace AlxorCore.Facturacion.Infraestructura;
+
+/// <summary>
+/// La lista de facturas emitidas. Lo cobrado se lee de los movimientos de Tesorería en la misma consulta, que es la única forma de filtrar en la
+/// base de datos por lo que falta por cobrar: solo lectura, y con la misma separación por empresa que sus tablas.
+/// </summary>
+internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
+{
+    private readonly FacturacionDbContext _contexto;
+
+    public ConsultaListaFacturas(FacturacionDbContext contexto) => _contexto = contexto;
+
+    private sealed record CobroApuntado(Guid FacturaId, decimal Importe);
+
+    public async Task<ListaFacturasDto> ListarAsync(Guid empresaId, FiltroListaFacturas filtro, DateOnly hoy, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var facturas = _contexto.Facturas.AsNoTracking().Where(f => f.EmpresaId == empresaId
+            && (filtro.Desde == null || f.FechaEmision >= filtro.Desde)
+            && (filtro.Hasta == null || f.FechaEmision <= filtro.Hasta)
+            && (filtro.ClienteId == null || f.ClienteId == filtro.ClienteId)
+            && (filtro.ComercialId == null || f.ComercialId == filtro.ComercialId)
+            && (filtro.Tipo == null || f.TipoFactura == filtro.Tipo));
+        if (filtro.SinEnviar)
+        {
+            // Un ticket se da en mano.
+            facturas = facturas.Where(f => f.EnviadaEn == null && f.Estado == EstadoFactura.Emitida && f.TipoFactura != TipoFactura.Simplificada);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtro.Texto))
+        {
+            var patron = $"%{RepositorioPedidosVenta.Literal(filtro.Texto.Trim())}%";
+            facturas = facturas.Where(f => EF.Functions.ILike(f.NumeroCompleto, patron, "\\")
+                || EF.Functions.ILike(f.ClienteNombre, patron, "\\")
+                || (f.ClienteNif != null && EF.Functions.ILike(f.ClienteNif, patron, "\\"))
+                || (f.Referencia != null && EF.Functions.ILike(f.Referencia, patron, "\\"))
+                || f.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\")
+                    || (l.PedidoNumero != null && EF.Functions.ILike(l.PedidoNumero, patron, "\\"))
+                    || (l.AlbaranNumero != null && EF.Functions.ILike(l.AlbaranNumero, patron, "\\"))
+                    || (l.SuReferencia != null && EF.Functions.ILike(l.SuReferencia, patron, "\\"))));
+        }
+
+        var cobros = _contexto.Database.SqlQuery<CobroApuntado>($"""
+            SELECT documento_id AS "FacturaId", importe AS "Importe" FROM tesoreria.movimiento WHERE empresa_id = {empresaId} AND tipo_documento = 'Factura'
+            """);
+        var filas = facturas.Select(f => new
+        {
+            Factura = f,
+            Cobrado = cobros.Where(c => c.FacturaId == f.Id).Sum(c => (decimal?)c.Importe) ?? 0m,
+            // Un ticket, o una factura de antes de que tuvieran vencimientos, vence de una vez.
+            Vencido = f.Vencimientos.Any() ? f.Vencimientos.Where(v => v.Fecha < hoy).Sum(v => (decimal?)v.Importe) ?? 0m : f.FechaVencimiento < hoy ? f.Total : 0m,
+        });
+        filas = filtro.Situacion switch
+        {
+            SituacionFactura.PorCobrar => filas.Where(x => x.Factura.Estado == EstadoFactura.Emitida && x.Factura.Total > x.Cobrado),
+            SituacionFactura.Vencida => filas.Where(x => x.Factura.Estado == EstadoFactura.Emitida && x.Factura.Total > x.Cobrado && x.Vencido > x.Cobrado),
+            SituacionFactura.Cobrada => filas.Where(x => x.Factura.Estado == EstadoFactura.Emitida && x.Factura.Total <= x.Cobrado),
+            SituacionFactura.Rectificada => filas.Where(x => x.Factura.Estado == EstadoFactura.Rectificada),
+            SituacionFactura.Anulada => filas.Where(x => x.Factura.Estado == EstadoFactura.Anulada),
+            _ => filas,
+        };
+
+        var elegidas = await filas
+            .OrderByDescending(x => x.Factura.FechaEmision).ThenByDescending(x => x.Factura.CreadoEn).ThenBy(x => x.Factura.Id)
+            .Take(FiltroListaFacturas.Maximo + 1)
+            .Select(x => new
+            {
+                x.Factura.Id, x.Factura.NumeroCompleto, x.Factura.TipoFactura, x.Factura.Estado, x.Factura.FechaEmision, x.Factura.FechaOperacion, x.Factura.FechaVencimiento,
+                x.Factura.ClienteId, x.Factura.ClienteNombre, x.Factura.ClienteNif, x.Factura.BaseImponible, x.Factura.Total, x.Factura.FormaPagoNombre, x.Factura.ComercialNombre,
+                x.Factura.Referencia, x.Factura.EnviadaEn, x.Cobrado,
+                Vencimientos = x.Factura.Vencimientos.Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList(),
+                Origenes = x.Factura.Lineas.Where(l => l.PedidoNumero != null || l.AlbaranNumero != null).OrderBy(l => l.Orden).Select(l => new { l.PedidoNumero, l.AlbaranNumero }).ToList(),
+            })
+            .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+
+        return new ListaFacturasDto(elegidas.Take(FiltroListaFacturas.Maximo).Select(f =>
+        {
+            var vale = f.Estado == EstadoFactura.Emitida;
+            var pendiente = vale ? Math.Max(0m, f.Total - f.Cobrado) : 0m;
+            var proximo = pendiente == 0m ? null : CarteraMultiplazo
+                .PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, f.Cobrado, new Dictionary<Guid, IReadOnlyList<VencimientoFacturaDto>> { [f.Id] = f.Vencimientos })
+                .Where(v => v.Pendiente > 0m).Select(v => (DateOnly?)v.Fecha).FirstOrDefault();
+            return new FacturaEnLista(f.Id, f.NumeroCompleto, f.TipoFactura.ToString(), f.FechaEmision, f.FechaOperacion, f.ClienteId, f.ClienteNombre, f.ClienteNif,
+                CobroDeFactura.Situacion(f.Estado.ToString(), pendiente, proximo < hoy), f.BaseImponible, f.Total, f.Cobrado, pendiente, proximo, f.FormaPagoNombre, f.ComercialNombre,
+                f.Referencia, f.EnviadaEn,
+                f.Origenes.Select(o => o.PedidoNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
+                f.Origenes.Select(o => o.AlbaranNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList());
+        }).ToList(), elegidas.Count > FiltroListaFacturas.Maximo);
+    }
+}

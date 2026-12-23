@@ -154,9 +154,41 @@ de la AEAT (`GeneradorXmlVerifactu`).
 | `POST` | `/facturas` | permiso `factura.emitir` | Emite una factura. **201** |
 | `GET` | `/facturas` | permiso `factura.leer` | Lista de facturas de la empresa. |
 | `GET` | `/facturas/buscar` | permiso `factura.leer` | Búsqueda paginada: `texto` (nº/cliente/NIF), `estado`, `desde`/`hasta`, `importeMin`/`importeMax`, `clienteId`, `pagina`, `tamanoPagina`. |
+| `GET` | `/facturas/lista` | permiso `factura.leer` | La lista de la pantalla, filtrada en la base de datos y con lo que se ha cobrado de cada una: `desde`, `hasta`, `clienteId`, `comercialId`, `tipo`, `situacion`, `sinEnviar`, `texto`. Hasta 1.000; `hayMas` dice si se han quedado fuera. |
 | `GET` | `/facturas/{id}` | permiso `factura.leer` | Factura con sus líneas. |
+| `GET` | `/facturas/{id}/cobro` | permiso `factura.leer` | Lo pendiente de cada vencimiento, la remesa en la que va y los cobros. |
+| `PUT` | `/facturas/{id}/gestion` | permiso `factura.emitir` | Cambia lo que no se declara: referencia, notas internas, forma de pago, cuenta de cobro y vencimientos. |
+| `GET` | `/facturas/{id}/vencimientos/propuesta` | permiso `factura.leer` | Los vencimientos y la cuenta que daría otra forma de pago (`formaPagoId`). |
 | `POST` | `/facturas/{id}/rectificar` | permiso `factura.emitir` | Emite una rectificativa de esa factura. **201** |
 | `POST` | `/facturas/{id}/anular` | permiso `factura.emitir` | Anula la factura (motivo obligatorio). **409** si tiene cobros o es una rectificativa. |
+
+## La factura en pantalla
+
+**Ventas › Facturas** abre cada factura a página completa (`/facturas/{id}`), con pestañas:
+
+- **Factura**: destinatario, fechas, comercial, forma de pago, cuándo se le envió y a quién, las líneas agrupadas por el albarán y el pedido de los que salen, los
+  impuestos por tipo, los centros de coste y las menciones. Si es una rectificativa, a cuál corrige y por qué.
+- **Vencimientos y cobros**: en qué está cada plazo (por cobrar, vencido, cobrado, o en qué remesa va) y los cobros, que se apuntan y se deshacen ahí mismo.
+- **Entrega**, **Documentos relacionados** (la traza entera), **Registro fiscal** (huella, la anterior, la de su anulación y el QR) y **Notas**.
+
+La lista se filtra en el servidor por situación, tipo, comercial, fechas y texto (número, cliente, NIF, referencia, pedidos, albaranes y lo que se vendió), y suma el
+total y lo pendiente sin contar anuladas ni rectificadas.
+
+### Lo que se puede cambiar de una factura emitida
+
+Lo que se declara no se toca: para eso está la rectificativa. Sí se cambia lo que solo afecta a cobrarla o a encontrarla (`GestionFacturas`):
+
+- **Vencimientos**: otras fechas, otros importes, más o menos plazos (hasta 60). Entre todos suman lo mismo que la factura y ninguno es anterior a ella. Los que ya van
+  en una **remesa** se quedan como están: es el recibo que tiene el banco. Cambian con ellos la cartera, la previsión y lo que se puede llevar a una remesa.
+- **Forma de pago**: al elegir otra se proponen sus vencimientos, con los días de pago del cliente, y si hay que decirle una cuenta.
+- **Cuenta de cobro**: dónde tiene que ingresar el cliente. Al emitir se pone sola la de sus condiciones en la empresa o la predeterminada, y si la empresa no tiene
+  cuentas en Tesorería, la de sus datos. No se le dice ninguna si no paga ingresando (recibo domiciliado, efectivo, tarjeta, pagaré). Queda copiada en la factura y sale
+  en el PDF («Ingresar en») y en la factura electrónica, que lleva también cada vencimiento con su medio de pago.
+- **Referencia del cliente**: el número con el que la busca él.
+- **Notas internas**: no se imprimen ni salen de la empresa. Es lo único que se puede cambiar de una factura anulada o rectificada.
+
+Una rectificativa se queda con la cuenta de la que sustituye. Enviar la factura por correo, sola o con otras, anota el día y a qué direcciones fue; las que faltan por
+enviar tienen su filtro en la lista.
 
 ## Rectificativas (R1)
 
@@ -365,6 +397,8 @@ de una fecha).*
   empresa). Las líneas editables (`linea_recurrente`, `linea_presupuesto`) mapean su clave con
   `ValueGeneratedNever`, para que al reemplazar la colección EF genere `DELETE`+`INSERT` (y no un
   `UPDATE` sobre una fila inexistente).
+- La cuenta de cobro (`cuenta_cobro_id`, `cuenta_cobro_iban`, `cuenta_cobro_banco`), el envío (`enviada_en`, `enviada_a`) y las `notas_internas` van en `factura`
+  (migración `GestionFactura`). Las facturas anteriores se quedan sin cuenta ni fecha de envío: no se sabe qué se les dijo.
 - Índice único de número: `(empresa_id, prefijo, ejercicio, numero)`.
 - Índice de barrido de vencidas: `(empresa_id, activa, proxima_emision)`.
 - El repositorio ofrece escritura (`IRepositorioFacturas`) y consultas (`IConsultaFacturas`), que

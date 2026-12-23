@@ -98,6 +98,26 @@ public sealed record FacturaDto(
     string? MencionPlastico = null,
     DateOnly? FechaDevengo = null)
 {
+    /// <summary>Lo que anota la oficina: ni se imprime ni sale al cliente.</summary>
+    public string? NotasInternas { get; init; }
+
+    /// <summary>Cuándo se le mandó al cliente por última vez, y a qué correos.</summary>
+    public DateTimeOffset? EnviadaEn { get; init; }
+
+    public string? EnviadaA { get; init; }
+
+    /// <summary>En qué cuenta de la empresa tiene que ingresar. Null si no paga ingresando en una.</summary>
+    public CuentaCobroDto? CuentaCobro { get; init; }
+
+    public DateTimeOffset? CreadaEn { get; init; }
+
+    public string? EstadoEnvioAeat { get; init; }
+
+    public Guid? ActividadNegocioId { get; init; }
+
+    /// <summary>Lo que suma cada tipo de impuesto.</summary>
+    public IReadOnlyList<LineaCuadroImpuestos> Impuestos => ContenidoLegalFactura.CuadroImpuestos(this);
+
     public static FacturaDto Desde(Factura f) => new(
         f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaOperacion, f.FechaVencimiento, f.ClienteId, f.ClienteNombre, f.ClienteNif,
         f.ClienteCalle, f.ClienteCodigoPostal, f.ClientePoblacion, f.ClienteProvincia, f.Pais,
@@ -121,7 +141,16 @@ public sealed record FacturaDto(
         ImporteComision: f.ImporteComision, ComisionPorLinea: f.ComisionCongelada,
         CentrosCoste: AlxorCore.Nucleo.Aplicacion.RepartoCentros.Partes(f.CentroCosteId, f.RepartoCentros, f.BaseImponible),
         MencionPlastico: f.MencionPlastico,
-        FechaDevengo: f.FechaDevengo);
+        FechaDevengo: f.FechaDevengo)
+    {
+        NotasInternas = f.NotasInternas,
+        EnviadaEn = f.EnviadaEn,
+        EnviadaA = f.EnviadaA,
+        CuentaCobro = CuentaCobroDto.De(f.CuentaCobro),
+        CreadaEn = f.CreadoEn,
+        EstadoEnvioAeat = f.EstadoEnvioAeat,
+        ActividadNegocioId = f.ActividadNegocioId,
+    };
 
     /// <summary>
     /// DTO de una factura <b>retenida por aprobación</b>: todavía no existe la factura (no tiene número
@@ -229,6 +258,15 @@ public interface IConsultaFacturas
 
     /// <summary>Vencimientos (plazos de cobro) de un conjunto de facturas, para la cartera multiplazo.</summary>
     Task<IReadOnlyDictionary<Guid, IReadOnlyList<VencimientoFacturaDto>>> VencimientosPorFacturaAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default);
+}
+
+/// <summary>La cuenta de la empresa en la que se le pide al cliente que ingrese.</summary>
+/// <param name="CuentaId">La cuenta en Tesorería. Null si es la de los datos de la empresa.</param>
+public sealed record CuentaCobroDto(Guid? CuentaId, string Iban, string? Banco)
+{
+    public string IbanFormateado => AlxorCore.Nucleo.Comun.CuentaIban.Formatear(Iban);
+
+    public static CuentaCobroDto? De(CuentaDeCobro? c) => c is null ? null : new CuentaCobroDto(c.CuentaId, c.Iban, c.Banco);
 }
 
 /// <summary>Un vencimiento (plazo de cobro) de una factura: su número de orden, su fecha y su importe.</summary>

@@ -1,0 +1,58 @@
+namespace AlxorCore.Facturacion.Aplicacion;
+
+/// <summary>En qué está una factura: si vale y si se ha cobrado.</summary>
+public enum SituacionFactura
+{
+    /// <summary>Le falta algo por cobrar y aún no ha vencido.</summary>
+    PorCobrar,
+
+    /// <summary>Ha vencido algo que no se ha cobrado.</summary>
+    Vencida,
+
+    /// <summary>No le falta nada por cobrar.</summary>
+    Cobrada,
+
+    /// <summary>La sustituye una rectificativa.</summary>
+    Rectificada,
+
+    Anulada,
+}
+
+/// <summary>Una factura en la lista.</summary>
+/// <param name="ProximoVencimiento">Cuándo vence lo primero que le falta por cobrar.</param>
+public sealed record FacturaEnLista(Guid Id, string NumeroCompleto, string Tipo, DateOnly FechaEmision, DateOnly FechaOperacion, Guid? ClienteId, string ClienteNombre, string? ClienteNif,
+    SituacionFactura Situacion, decimal BaseImponible, decimal Total, decimal Cobrado, decimal Pendiente, DateOnly? ProximoVencimiento, string? FormaPagoNombre, string? ComercialNombre,
+    string? Referencia, DateTimeOffset? EnviadaEn, IReadOnlyList<string> Pedidos, IReadOnlyList<string> Albaranes);
+
+/// <param name="HayMas">Hay más de las que se enseñan: conviene acotar la búsqueda.</param>
+public sealed record ListaFacturasDto(IReadOnlyList<FacturaEnLista> Facturas, bool HayMas);
+
+/// <summary>Filtros de la lista de facturas. Lo que va a null no filtra.</summary>
+/// <param name="Situacion">«PorCobrar» trae también las vencidas.</param>
+/// <param name="SinEnviar">Solo las que valen y no se le han mandado al cliente.</param>
+/// <param name="Texto">En su número, el cliente y su NIF, la referencia, sus pedidos y albaranes y lo que se vendió.</param>
+public sealed record FiltroListaFacturas(DateOnly? Desde = null, DateOnly? Hasta = null, Guid? ClienteId = null, Guid? ComercialId = null, Dominio.TipoFactura? Tipo = null, SituacionFactura? Situacion = null,
+    bool SinEnviar = false, string? Texto = null)
+{
+    public const int Maximo = 1000;
+}
+
+/// <summary>La lista de facturas emitidas, filtrada en la base de datos y con lo que se ha cobrado de cada una.</summary>
+public interface IConsultaListaFacturas
+{
+    Task<ListaFacturasDto> ListarAsync(Guid empresaId, FiltroListaFacturas filtro, DateOnly hoy, CancellationToken ct = default);
+}
+
+/// <summary>En qué situación deja a una factura lo que le falta por cobrar.</summary>
+public static class CobroDeFactura
+{
+    /// <param name="estado">El de la factura: si no vale, da igual lo que se haya cobrado.</param>
+    /// <param name="pendiente">Lo que falta por cobrar.</param>
+    /// <param name="vencida">Ha vencido algo que no se ha cobrado.</param>
+    public static SituacionFactura Situacion(string estado, decimal pendiente, bool vencida) => estado switch
+    {
+        nameof(Dominio.EstadoFactura.Anulada) => SituacionFactura.Anulada,
+        nameof(Dominio.EstadoFactura.Rectificada) => SituacionFactura.Rectificada,
+        _ => pendiente <= 0m ? SituacionFactura.Cobrada : vencida ? SituacionFactura.Vencida : SituacionFactura.PorCobrar,
+    };
+}

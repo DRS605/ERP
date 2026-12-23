@@ -137,15 +137,37 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                     ],
                     "Total", factura.Total);
 
-                // Los plazos cuando son varios: fecha e importe de cada uno.
-                if (factura.Vencimientos is { Count: > 1 } plazos)
+                // Los plazos cuando son varios, con la fecha y el importe de cada uno, y la cuenta en la que tiene que ingresar.
+                var plazos = factura.Vencimientos is { Count: > 1 } ? factura.Vencimientos : [];
+                var cuenta = ContenidoLegalFactura.EsAnulada(factura) ? null : factura.CuentaCobro;
+                if (plazos.Count > 0 || cuenta is not null)
                 {
-                    col.Item().ShowEntire().Column(venc =>
+                    col.Item().ShowEntire().Row(fila =>
                     {
-                        PlantillaImpreso.Rotulo(venc, "Vencimientos");
-                        foreach (var plazo in plazos)
+                        fila.Spacing(24);
+                        if (plazos.Count > 0)
                         {
-                            venc.Item().Text($"{plazo.Numero}. {plazo.Fecha:dd/MM/yyyy}: {Redondeo.Formatear(plazo.Importe)} €").FontSize(9);
+                            fila.RelativeItem().Column(venc =>
+                            {
+                                PlantillaImpreso.Rotulo(venc, "Vencimientos");
+                                foreach (var plazo in plazos.OrderBy(p => p.Fecha).ThenBy(p => p.Numero))
+                                {
+                                    venc.Item().Text($"{plazo.Fecha:dd/MM/yyyy}: {Redondeo.Formatear(plazo.Importe)} €").FontSize(9);
+                                }
+                            });
+                        }
+
+                        if (cuenta is not null)
+                        {
+                            fila.RelativeItem().Column(ingreso =>
+                            {
+                                PlantillaImpreso.Rotulo(ingreso, "Ingresar en");
+                                ingreso.Item().Text(cuenta.IbanFormateado).FontSize(9).SemiBold();
+                                if (cuenta.Banco is { } banco)
+                                {
+                                    ingreso.Item().Text(banco).FontSize(9);
+                                }
+                            });
                         }
                     });
                 }

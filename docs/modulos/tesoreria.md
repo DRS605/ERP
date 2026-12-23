@@ -32,6 +32,7 @@ del **saldo** de cada documento.
 | `POST` | `/pagos` | permiso `pago.registrar` | Registra un pago de un gasto. |
 | `DELETE` | `/tesoreria/movimientos/{id}` | permiso `cobro.registrar` | Deshace un cobro o un pago. **204** |
 | `GET` | `/facturas/{id}/saldo` | permiso `factura.leer` | Total, liquidado, pendiente y estado. |
+| `GET` | `/facturas/{id}/cobro` | permiso `factura.leer` | Lo que falta de cada vencimiento, en qué remesa va y los cobros. |
 | `GET` | `/gastos/{id}/saldo` | permiso `gasto.leer` | Total, liquidado, pendiente y estado. |
 | `GET` | `/tesoreria/pagos/pendientes?cuenta=&hasta=` | permiso `pago.registrar` | Gastos que se pueden pagar desde un banco de cargo: primer plazo, cuenta del proveedor y motivo de lo que no (T6c2b; ver `ficheros-bancarios.md`). |
 | `POST` | `/tesoreria/transferencias` · `/tesoreria/confirming` | permiso `pago.registrar` | Ficheros de pago desde el banco de cargo elegido (`cuentaBancariaId`), a la cuenta de las condiciones del proveedor. |

@@ -19,7 +19,8 @@ La factura A4 lleva el contenido obligatorio del RD 1619/2012, que calcula
 - en la rectificativa, la **factura que rectifica** (número y fecha), el **motivo** y la modalidad;
 - líneas con cantidad, precio, **descuento** (si alguna lo lleva), % de IVA y base;
 - **cuadro de impuestos**: base, % y cuota de cada tipo de IVA y, si hay, de recargo de equivalencia;
-- totales (base, IVA, recargo, retención y total), observaciones y mención fiscal.
+- totales (base, IVA, recargo, retención y total), observaciones y mención fiscal;
+- los **vencimientos** con su importe y, si el cliente paga ingresando, la **cuenta** en la que lo hace.
 
 Ningún PDF usa ligaduras tipográficas (`PlantillaImpreso.Legible`): así el texto que se copia o se
 lee del PDF sale entero. `FacturaImpresaLegalTests` comprueba el texto del PDF real.

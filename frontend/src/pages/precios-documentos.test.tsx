@@ -5,9 +5,11 @@ import type { PrecioResuelto } from "../lib/tarifas";
 
 const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
+vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
 
 import { conPrecios } from "../lib/preciosVenta";
 import { cuerpoLinea, lineaGuardada, totalesLineas, type LineaVenta } from "../components/EditorLineasVenta";
+import { facturaDePrueba } from "../lib/facturas.fixture";
 import { Facturas } from "./Facturas";
 import { FacturasRecurrentes } from "./FacturasRecurrentes";
 
@@ -34,6 +36,7 @@ beforeEach(() => {
     "/clientes": [{ id: "c1", nombre: "Mayorista SL", recargoEquivalencia: false }, { id: "c2", nombre: "Minorista SL", recargoEquivalencia: true }],
     "/productos": PRODUCTOS,
     "/impuestos": [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21, recargoEquivalencia: 5.2 }],
+    "/facturas/x": facturaDePrueba({ id: "x" }),
   };
   get.mockImplementation((ruta: string) => Promise.resolve(datos[ruta] ?? []));
   post.mockImplementation((ruta: string, cuerpo: Peticion) => Promise.resolve(ruta === "/precios-venta" ? cuerpo.lineas.map((l) => tarifa(cuerpo, l.cantidad)) : { id: "x" }));

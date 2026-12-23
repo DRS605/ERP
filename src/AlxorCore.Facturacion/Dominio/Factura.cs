@@ -14,7 +14,9 @@ public sealed record NumeroFactura(string Prefijo, int Ejercicio, long Numero)
 /// <summary>
 /// Factura emitida. Es el agregado central de la fiscalidad de ALXOR Core. Una vez emitida es
 /// <b>inmutable</b> (invariante F2): no se edita ni se borra; su corrección se hará mediante una
-/// factura rectificativa. Los datos del cliente y de las líneas se "congelan" al emitir (F4).
+/// factura rectificativa. Los datos del cliente y de las líneas se "congelan" al emitir (F4). Lo que no es
+/// de la factura sino de cómo se gestiona sí cambia después: cuándo y cómo se cobra, en qué cuenta, la referencia
+/// del cliente, las notas internas y a quién se ha enviado.
 /// </summary>
 public sealed class Factura : RaizAgregadoEmpresa<Guid>
 {
@@ -142,6 +144,44 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         Observaciones = Recortar(observaciones, LongitudMaximaObservaciones);
     }
 
+    /// <summary>Lo que anota la oficina: no se imprime ni sale al cliente.</summary>
+    public string? NotasInternas { get; private set; }
+
+    public void EstablecerNotasInternas(string? notas) => NotasInternas = Recortar(notas, LongitudMaximaObservaciones);
+
+    /// <summary>
+    /// Pone o corrige el número de pedido o la referencia que pide el cliente. No es un dato de la factura ante Hacienda ni va en su registro,
+    /// así que puede completarse mientras la factura valga.
+    /// </summary>
+    public Resultado CambiarReferencia(string? referencia)
+    {
+        var nueva = Recortar(referencia, LongitudMaximaReferencia);
+        if (nueva == Referencia)
+        {
+            return Resultado.Ok();
+        }
+
+        if (Estado != EstadoFactura.Emitida)
+        {
+            return Resultado.Fallo(YaNoCambia());
+        }
+
+        Referencia = nueva;
+        return Resultado.Ok();
+    }
+
+    private Error YaNoCambia() => Error.Conflicto("factura.no_cambia",
+        $"La factura está {(Estado == EstadoFactura.Anulada ? "anulada" : "rectificada")}: solo se pueden cambiar sus notas internas.");
+
+    /// <summary>Cuándo se le mandó al cliente por última vez. Null = no se le ha mandado.</summary>
+    public DateTimeOffset? EnviadaEn { get; private set; }
+
+    /// <summary>A qué correos se le mandó la última vez.</summary>
+    public string? EnviadaA { get; private set; }
+
+    public void AnotarEnvio(string destinatarios, DateTimeOffset cuando) =>
+        (EnviadaEn, EnviadaA) = (cuando.ToUniversalTime(), Recortar(destinatarios, Presupuesto.LongitudMaximaDestinatarios));
+
     private static string? Recortar(string? valor, int max)
     {
         if (string.IsNullOrWhiteSpace(valor))
@@ -218,6 +258,37 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     {
         FormaPagoId = formaPagoId is { } f && f != Guid.Empty ? f : null;
         FormaPagoNombre = Recortar(nombre, LongitudMaximaFormaPago);
+    }
+
+    /// <summary>
+    /// La cuenta de la empresa en la que el cliente tiene que ingresar, tal como se imprime. Null si no se le pide que ingrese en ninguna: se le
+    /// carga un recibo, paga en efectivo, con tarjeta…
+    /// </summary>
+    public CuentaDeCobro? CuentaCobro { get; private set; }
+
+    public void EstablecerCuentaCobro(CuentaDeCobro? cuenta) => CuentaCobro = cuenta;
+
+    /// <summary>Cambia la forma de pago y la cuenta en la que se cobra una factura ya emitida.</summary>
+    public Resultado CambiarFormaDeCobro(Guid? formaPagoId, string? formaPagoNombre, CuentaDeCobro? cuenta)
+    {
+        var id = formaPagoId is { } f && f != Guid.Empty ? f : (Guid?)null;
+        if (id == FormaPagoId && cuenta == CuentaCobro)
+        {
+            return Resultado.Ok();
+        }
+
+        if (Estado != EstadoFactura.Emitida)
+        {
+            return Resultado.Fallo(YaNoCambia());
+        }
+
+        if (id != FormaPagoId)
+        {
+            EstablecerFormaPago(id, formaPagoNombre);
+        }
+
+        CuentaCobro = cuenta;
+        return Resultado.Ok();
     }
 
     public const int LongitudMaximaDireccionEnvio = 300;
@@ -425,6 +496,78 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         }
 
         FechaVencimiento = _vencimientos[^1].Fecha;
+    }
+
+    public const int VencimientosMaximos = 60;
+
+    /// <summary>
+    /// Cambia cuándo se cobra una factura ya emitida: otras fechas, otros importes, más o menos plazos. Entre todos suman lo mismo que ella.
+    /// Los que ya se han mandado al banco (<paramref name="enRemesa"/>, por su número) se quedan como están.
+    /// </summary>
+    public Resultado CambiarVencimientos(IReadOnlyList<NuevoVencimiento> plazos, IReadOnlyCollection<int> enRemesa)
+    {
+        ArgumentNullException.ThrowIfNull(plazos);
+        ArgumentNullException.ThrowIfNull(enRemesa);
+        var nuevos = plazos.Select(p => p with { Importe = Redondeo.Dos(p.Importe) }).OrderBy(p => p.Fecha).ThenBy(p => p.Importe).ToList();
+        var antes = _vencimientos.Count > 0 ? _vencimientos.Select(v => new NuevoVencimiento(v.Fecha, v.Importe)) : [new NuevoVencimiento(FechaVencimiento, Total)];
+        if (nuevos.SequenceEqual(antes.OrderBy(p => p.Fecha).ThenBy(p => p.Importe)))
+        {
+            return Resultado.Ok();
+        }
+
+        if (Estado != EstadoFactura.Emitida)
+        {
+            return Resultado.Fallo(YaNoCambia());
+        }
+
+        if (nuevos.Count == 0)
+        {
+            return Resultado.Fallo(Error.Validacion("factura.sin_vencimientos", "La factura necesita al menos un vencimiento."));
+        }
+
+        if (nuevos.Count > VencimientosMaximos)
+        {
+            return Resultado.Fallo(Error.Validacion("factura.demasiados_vencimientos", $"Una factura no puede tener más de {VencimientosMaximos} vencimientos."));
+        }
+
+        if (nuevos[0].Fecha < FechaEmision)
+        {
+            return Resultado.Fallo(Error.Validacion("factura.vencimiento", $"El vencimiento del {nuevos[0].Fecha:dd/MM/yyyy} es anterior a la factura, que es del {FechaEmision:dd/MM/yyyy}."));
+        }
+
+        if (Total != 0m && nuevos.Exists(p => Math.Sign(p.Importe) != Math.Sign(Total)))
+        {
+            return Resultado.Fallo(Error.Validacion("factura.vencimiento_sin_importe", "Cada vencimiento necesita su importe."));
+        }
+
+        var suma = nuevos.Sum(p => p.Importe);
+        if (suma != Total)
+        {
+            return Resultado.Fallo(Error.Validacion("factura.vencimientos_no_suman",
+                $"Los vencimientos suman {Redondeo.Formatear(suma)} € y la factura es de {Redondeo.Formatear(Total)} €."));
+        }
+
+        // Los que van en una remesa conservan su número, que es por el que se les busca; los demás se numeran por fecha con los que quedan libres.
+        var quietos = _vencimientos.Where(v => enRemesa.Contains(v.Numero)).ToList();
+        var libres = nuevos.ToList();
+        foreach (var quieto in quietos)
+        {
+            if (!libres.Remove(new NuevoVencimiento(quieto.Fecha, quieto.Importe)))
+            {
+                return Resultado.Fallo(Error.Conflicto("factura.vencimiento_en_remesa",
+                    $"El vencimiento del {quieto.Fecha:dd/MM/yyyy} ({Redondeo.Formatear(quieto.Importe)} €) va en una remesa y no puede cambiar. Para cambiarlo, devuelve antes su recibo o anula la remesa."));
+            }
+        }
+
+        _vencimientos.RemoveAll(v => !quietos.Contains(v));
+        var numeros = Enumerable.Range(1, nuevos.Count + quietos.Count).Where(n => !quietos.Exists(q => q.Numero == n));
+        foreach (var (plazo, numero) in libres.Zip(numeros))
+        {
+            _vencimientos.Add(new VencimientoFactura(EmpresaId, numero, plazo.Fecha, plazo.Importe));
+        }
+
+        FechaVencimiento = nuevos[^1].Fecha;
+        return Resultado.Ok();
     }
 
     /// <summary>

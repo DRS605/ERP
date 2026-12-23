@@ -6,6 +6,7 @@ import { ProveedorToast } from "../lib/toast";
 // El impuesto de los envases de plástico: la ficha del artículo y del cliente, lo que suma al facturar y la rectificativa.
 const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
+vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
 
 import { PlasticoArticulo } from "../components/PlasticoArticulo";
 import { totalesLineas, type LineaVenta } from "../components/EditorLineasVenta";
@@ -38,7 +39,7 @@ beforeEach(() => {
   for (const f of [get, post, put, del]) f.mockReset();
   datos = {
     "/clientes": [{ id: "c1", nombre: "ACME SL" }], "/productos": [{ id: "p1", nombre: "Bandeja", referencia: "BAN", precioUnitario: 0.3, codigoIva: "IVA21" }], "/impuestos": IMPUESTOS,
-    "/facturas": [FACTURA], "/facturas/f1": FACTURA,
+    "/facturas/lista": { hayMas: false, facturas: [{ ...FACTURA, situacion: "PorCobrar", cobrado: 0, pendiente: 373.89 }] }, "/facturas/f1": FACTURA, "/facturas/x": { ...FACTURA, id: "x" },
   };
   get.mockImplementation((ruta: string) => Promise.resolve(datos[ruta] ?? []));
   post.mockImplementation((ruta: string, cuerpo: { lineas?: unknown[] }) => Promise.resolve(ruta === "/precios-venta" ? cuerpo.lineas!.map(() => precio(0.02)) : { id: "x" }));

@@ -27,7 +27,8 @@ public static class GeneradorXmlFacturae
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     /// <summary>Genera el XML Facturae 3.2.2 de la factura. <paramref name="cliente"/> aporta los centros DIR3 y el email del destinatario (puede ser nulo en tickets).</summary>
-    public static string Generar(FacturaDto factura, EmpresaDto emisor, ClienteDto? cliente)
+    /// <param name="medio">Con qué se paga, según su forma de pago. Null si no se sabe.</param>
+    public static string Generar(FacturaDto factura, EmpresaDto emisor, ClienteDto? cliente, MedioPago? medio = null)
     {
         ArgumentNullException.ThrowIfNull(factura);
         ArgumentNullException.ThrowIfNull(emisor);
@@ -42,7 +43,7 @@ public static class GeneradorXmlFacturae
         EscribirPartes(w, factura, emisor, cliente);
 
         Ini(w, "Invoices");
-        EscribirFactura(w, factura);
+        EscribirFactura(w, factura, medio);
         w.WriteEndElement(); // Invoices
 
         w.WriteEndElement(); // Facturae
@@ -194,7 +195,7 @@ public static class GeneradorXmlFacturae
         w.WriteEndElement();
     }
 
-    private static void EscribirFactura(XmlWriter w, FacturaDto factura)
+    private static void EscribirFactura(XmlWriter w, FacturaDto factura, MedioPago? medio)
     {
         Ini(w, "Invoice");
 
@@ -239,10 +240,56 @@ public static class GeneradorXmlFacturae
 
         EscribirTotales(w, factura);
         EscribirLineas(w, factura);
+        EscribirCobro(w, factura, medio);
         EscribirMenciones(w, factura);
 
         w.WriteEndElement(); // Invoice
     }
+
+    /// <summary>Cuándo y cómo se paga: cada vencimiento con su importe y, si hay que ingresar, en qué cuenta. Sin saber cómo se paga no se escribe.</summary>
+    private static void EscribirCobro(XmlWriter w, FacturaDto factura, MedioPago? medio)
+    {
+        if (CodigoMedio(medio, factura.CuentaCobro is not null) is not { } codigo)
+        {
+            return;
+        }
+
+        IReadOnlyList<VencimientoFacturaDto> plazos = factura.Vencimientos is { Count: > 0 } suyos ? suyos : [new VencimientoFacturaDto(1, factura.FechaVencimiento, factura.Total)];
+        Ini(w, "PaymentDetails");
+        foreach (var plazo in plazos.OrderBy(p => p.Fecha).ThenBy(p => p.Numero))
+        {
+            Ini(w, "Installment");
+            El(w, "InstallmentDueDate", plazo.Fecha.ToString("yyyy-MM-dd", Inv));
+            El(w, "InstallmentAmount", Dec(plazo.Importe));
+            El(w, "PaymentMeans", codigo);
+            if (codigo == Transferencia && factura.CuentaCobro is { } cuenta)
+            {
+                Ini(w, "AccountToBeCredited");
+                El(w, "IBAN", cuenta.Iban);
+                w.WriteEndElement();
+            }
+
+            w.WriteEndElement();
+        }
+
+        w.WriteEndElement();
+    }
+
+    private const string Transferencia = "04";
+
+    /// <summary>El medio de pago en los códigos de Facturae. Una transferencia tiene que decir a qué cuenta: si no se sabe, va como «especiales».</summary>
+    private static string? CodigoMedio(MedioPago? medio, bool seIngresa) => medio switch
+    {
+        MedioPago.Efectivo => "01",
+        MedioPago.Domiciliacion => "02",
+        MedioPago.Pagare => "09",
+        MedioPago.Cheque => "11",
+        MedioPago.Compensacion => "14",
+        MedioPago.Tarjeta => "19",
+        _ when seIngresa => Transferencia,
+        MedioPago.Transferencia or MedioPago.Otro or MedioPago.Confirming => "13",
+        _ => null,
+    };
 
     /// <summary>Las menciones de la ley: por qué no lleva IVA y las del impuesto de los envases de plástico. Cada una tiene como mucho 250 caracteres.</summary>
     private static void EscribirMenciones(XmlWriter w, FacturaDto factura)

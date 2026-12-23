@@ -5,6 +5,7 @@ import { eur, fecha, cantidad } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { etiquetaMedio, type MedioPago } from "../lib/formasPago";
 import { hoyIso } from "../lib/hoy";
+import { useConsulta } from "../lib/ruta";
 
 /** Un vencimiento de cobro que se puede remesar (o que ya va en una remesa). */
 interface Vencimiento {
@@ -225,6 +226,12 @@ export function Remesas() {
     const r = await api.get<Remesa>(`/tesoreria/remesas/${id}`).catch((e: Error) => { toast(e.message, "err"); return null; });
     if (r) setDetalle(r);
   }
+  // Desde una factura se llega a la remesa en la que va su recibo.
+  const pedida = useConsulta().get("remesa");
+  useEffect(() => {
+    if (pedida) void abrirRemesa(pedida);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedida]);
   function tras(r: Remesa | null, aviso: string) {
     if (!r) return;
     setDetalle(r); setDevolviendo(null); setMotivo("");

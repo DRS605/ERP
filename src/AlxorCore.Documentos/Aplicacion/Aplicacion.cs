@@ -311,12 +311,14 @@ public sealed class EnviarFacturaPorEmail
     private readonly GenerarPdfFactura _generarPdf;
     private readonly CompositorCorreo _compositor;
     private readonly DestinatariosDocumento _destinatarios;
+    private readonly GestionFacturas _gestion;
 
-    public EnviarFacturaPorEmail(GenerarPdfFactura generarPdf, CompositorCorreo compositor, DestinatariosDocumento destinatarios)
+    public EnviarFacturaPorEmail(GenerarPdfFactura generarPdf, CompositorCorreo compositor, DestinatariosDocumento destinatarios, GestionFacturas gestion)
     {
         _generarPdf = generarPdf;
         _compositor = compositor;
         _destinatarios = destinatarios;
+        _gestion = gestion;
     }
 
     public async Task<Resultado> EjecutarAsync(Guid empresaId, EnviarFacturaComando comando, CancellationToken ct = default)
@@ -339,7 +341,7 @@ public sealed class EnviarFacturaPorEmail
             pdf.Valor.Titulo!,
             "Adjuntamos su factura. Gracias por su confianza.",
             pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
-        return Resultado.Ok();
+        return await _gestion.AnotarEnvioAsync(empresaId, comando.FacturaId, para.Valor, ct).ConfigureAwait(false);
     }
 }
 

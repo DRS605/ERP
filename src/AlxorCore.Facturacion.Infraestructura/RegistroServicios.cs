@@ -52,6 +52,7 @@ public static class RegistroServicios
         servicios.AddScoped<PreverCargos>();
         servicios.AddScoped<PlasticoEnVentas>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IVentasPlastico, VentasPlastico>();
+        servicios.AddScoped<CuentasDeCobro>();
         servicios.AddScoped<EmitirFactura>();
         servicios.AddScoped<CalculoPendienteFacturar>();
         servicios.AddScoped<ControlRiesgoVenta>();
@@ -62,6 +63,8 @@ public static class RegistroServicios
         servicios.AddScoped<ListarFacturas>();
         servicios.AddScoped<BuscarFacturas>();
         servicios.AddScoped<ObtenerFactura>();
+        servicios.AddScoped<GestionFacturas>();
+        servicios.AddScoped<IConsultaListaFacturas, ConsultaListaFacturas>();
 
         // Facturación automática periódica.
         servicios.AddScoped<RepositorioFacturasRecurrentes>();

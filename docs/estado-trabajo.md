@@ -1862,7 +1862,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
 - **V2b2 Presupuestos que se aceptan por partes** ✅ — un pedido puede llevar líneas de **uno o varios presupuestos** del cliente, eligiendo cuánto de cada una, a los precios que se ofrecieron y
   con sus cargos; y un presupuesto se puede repartir en varios pedidos y albaranes. La ficha dice qué va en pedidos, qué se ha entregado y qué falta; lo que falta se pide, se entrega o se
   **da por cerrado** con su motivo. Bajar o cancelar el pedido se lo devuelve al presupuesto. Migración `PresupuestoPorPartes`. Ver `docs/modulos/ventas.md`.
-- Siguiente: la factura a página completa (V2c) y el diseñador de impresos.
+- **V2c1 La factura a página completa** ✅ — se abre entera, con pestañas: qué se factura y de qué albarán y pedido sale, vencimientos y cobros, entrega, documentos relacionados,
+  registro fiscal con su huella y su QR, y notas. De una factura emitida se pueden cambiar los **vencimientos**, la **forma de pago**, la **cuenta** en la que ingresa el cliente, su
+  referencia y las notas internas, sin tocar lo declarado; lo que ya va en una remesa se queda como está. La cuenta sale en el PDF y en la factura electrónica, que lleva también cada
+  vencimiento. Se anota cuándo se envió y a quién. La lista se filtra en el servidor y dice lo que falta por cobrar, qué ha vencido y qué está sin enviar. Migración `GestionFactura`.
+  Ver «La factura en pantalla» en `docs/modulos/facturacion.md`.
+- Siguiente: la factura nueva a página completa, recuperando líneas (V2c2), y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

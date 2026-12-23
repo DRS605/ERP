@@ -4,8 +4,10 @@ import { ProveedorToast } from "../lib/toast";
 
 const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
+vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
 
 import { Clientes } from "./Clientes";
+import { facturaDePrueba } from "../lib/facturas.fixture";
 import { Facturas } from "./Facturas";
 
 // B0-7: el recargo de equivalencia sale de la ficha del cliente.
@@ -27,6 +29,7 @@ function respuesta(ruta: string) {
   if (ruta === "/clientes") return Promise.resolve(CLIENTES);
   if (ruta === "/productos") return Promise.resolve(PRODUCTOS);
   if (ruta === "/impuestos") return Promise.resolve(IMPUESTOS);
+  if (ruta === "/facturas/nuevo") return Promise.resolve(facturaDePrueba({ id: "nuevo" }));
   return Promise.resolve([]);
 }
 

@@ -19,4 +19,10 @@ public interface IConsultaPagosDocumento
     /// no va en ninguna): mientras el banco puede cargarla, la factura no se debe anular.
     /// </summary>
     Task<int?> RemesaPendienteFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Qué vencimientos de la factura, por su número, van en una remesa: los que el banco puede cargar y los que ya cargó y no se han
+    /// devuelto. Su fecha y su importe son los del recibo, así que no pueden cambiar.
+    /// </summary>
+    Task<IReadOnlyCollection<int>> PlazosEnRemesaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default);
 }

@@ -176,7 +176,7 @@ internal sealed class ConsultaCuentasPropias : AlxorCore.Nucleo.Aplicacion.ICons
     public async Task<IReadOnlyList<AlxorCore.Nucleo.Aplicacion.CuentaPropiaResumen>> ListarAsync(CancellationToken ct = default) =>
         await _contexto.CuentasBancarias.AsNoTracking()
             .OrderBy(c => c.Alias)
-            .Select(c => new AlxorCore.Nucleo.Aplicacion.CuentaPropiaResumen(c.Id, c.Alias, c.Iban, c.Banco, c.Activa))
+            .Select(c => new AlxorCore.Nucleo.Aplicacion.CuentaPropiaResumen(c.Id, c.Alias, c.Iban, c.Banco, c.Activa, c.Predeterminada))
             .ToListAsync(ct).ConfigureAwait(false);
 }
 

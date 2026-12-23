@@ -109,6 +109,15 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.HasIndex(f => f.PresupuestoId).HasDatabaseName("ix_factura_presupuesto").HasFilter("presupuesto_id IS NOT NULL");
         builder.Property(f => f.Referencia).HasColumnName("referencia").HasMaxLength(Factura.LongitudMaximaReferencia);
         builder.Property(f => f.Observaciones).HasColumnName("observaciones").HasMaxLength(Factura.LongitudMaximaObservaciones);
+        builder.Property(f => f.NotasInternas).HasColumnName("notas_internas").HasMaxLength(Factura.LongitudMaximaObservaciones);
+        builder.Property(f => f.EnviadaEn).HasColumnName("enviada_en");
+        builder.Property(f => f.EnviadaA).HasColumnName("enviada_a").HasMaxLength(Presupuesto.LongitudMaximaDestinatarios);
+        builder.OwnsOne(f => f.CuentaCobro, c =>
+        {
+            c.Property(x => x.CuentaId).HasColumnName("cuenta_cobro_id");
+            c.Property(x => x.Iban).HasColumnName("cuenta_cobro_iban").HasMaxLength(AlxorCore.Nucleo.Comun.CuentaIban.LongitudMaxima).IsRequired();
+            c.Property(x => x.Banco).HasColumnName("cuenta_cobro_banco").HasMaxLength(CuentaDeCobro.LongitudMaximaBanco);
+        });
         builder.Property(f => f.ComercialId).HasColumnName("comercial_id");
         builder.Property(f => f.ComercialNombre).HasColumnName("comercial_nombre").HasMaxLength(Factura.LongitudMaximaComercial);
         builder.Property(f => f.FormaPagoId).HasColumnName("forma_pago_id");
@@ -210,7 +219,7 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             venc.ToTable("vencimiento_factura");
             venc.WithOwner().HasForeignKey("factura_id");
             venc.HasKey(v => v.Id);
-            venc.Property(v => v.Id).HasColumnName("id");
+            venc.Property(v => v.Id).HasColumnName("id").ValueGeneratedNever();
             venc.Property(v => v.EmpresaId).HasColumnName("empresa_id").IsRequired();
             venc.Property(v => v.Numero).HasColumnName("numero").IsRequired();
             venc.Property(v => v.Fecha).HasColumnName("fecha").IsRequired();

@@ -177,18 +177,62 @@ public sealed class RegistrarPago
     }
 }
 
+/// <summary>Lo que falta por cobrar de un vencimiento.</summary>
+/// <param name="Vencido">Ha pasado su día y le falta algo.</param>
+/// <param name="RemesaNumero">La remesa de recibos en la que va, si va en una.</param>
+/// <param name="RemesaCobrada">El banco ya ha cargado su recibo.</param>
+public sealed record CobroVencimientoDto(int Numero, DateOnly Fecha, decimal Importe, decimal Pendiente, bool Vencido, Guid? RemesaId, int? RemesaNumero, bool RemesaCobrada);
+
+/// <summary>Un cobro que se ha hecho de la factura.</summary>
+/// <param name="RemesaNumero">La remesa con la que se cobró: para deshacerlo se devuelve su recibo.</param>
+public sealed record CobroHechoDto(Guid Id, DateOnly Fecha, decimal Importe, string? Metodo, int? RemesaNumero);
+
+/// <summary>Cómo va el cobro de una factura.</summary>
+public sealed record CobroFacturaDto(decimal Total, decimal Cobrado, decimal Pendiente, SituacionFactura Situacion, IReadOnlyList<CobroVencimientoDto> Vencimientos, IReadOnlyList<CobroHechoDto> Cobros);
+
 /// <summary>Caso de uso: consultar el saldo (y los movimientos) de un documento.</summary>
 public sealed class ConsultarSaldo
 {
     private readonly IConsultaFacturas _facturas;
     private readonly IConsultaGastos _gastos;
     private readonly IRepositorioMovimientos _movimientos;
+    private readonly IRepositorioRemesas _remesas;
+    private readonly IReloj _reloj;
 
-    public ConsultarSaldo(IConsultaFacturas facturas, IConsultaGastos gastos, IRepositorioMovimientos movimientos)
+    public ConsultarSaldo(IConsultaFacturas facturas, IConsultaGastos gastos, IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IReloj reloj)
     {
         _facturas = facturas;
         _gastos = gastos;
         _movimientos = movimientos;
+        _remesas = remesas;
+        _reloj = reloj;
+    }
+
+    public async Task<Resultado<CobroFacturaDto>> CobroDeFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default)
+    {
+        if (await _facturas.ObtenerAsync(facturaId, ct).ConfigureAwait(false) is not { } factura)
+        {
+            return Resultado.Fallo<CobroFacturaDto>(Error.NoEncontrado("factura.no_encontrada", "La factura no existe."));
+        }
+
+        var cobros = await _movimientos.ListarAsync(TipoDocumentoTesoreria.Factura, facturaId, ct).ConfigureAwait(false);
+        var recibos = (await _remesas.LineasVivasAsync(empresaId, [facturaId], ct).ConfigureAwait(false))
+            .Where(l => l.Tipo == TipoDocumentoTesoreria.Factura && l.EstadoRemesa != EstadoRemesa.Anulada).ToList();
+        var cobrado = Redondeo.Dos(cobros.Sum(m => m.Importe));
+        IReadOnlyList<VencimientoFacturaDto> plazos = factura.Vencimientos is { Count: > 0 } suyos ? suyos : [new VencimientoFacturaDto(1, factura.FechaVencimiento, factura.Total)];
+        var porRemesa = recibos.Where(l => l.MovimientoId is not null).GroupBy(l => l.NumeroVencimiento).ToDictionary(g => g.Key, g => g.Sum(l => l.Importe));
+
+        // De lo que ya no vale no se espera cobrar nada.
+        var vale = EstadosVentaFactura.Cuenta(factura.Estado);
+        var vencimientos = RepartoVencimientos.Calcular(plazos, cobrado, porRemesa).Select(p =>
+        {
+            var recibo = recibos.Where(l => l.NumeroVencimiento == p.Numero).OrderByDescending(l => l.RemesaNumero).FirstOrDefault();
+            var pendiente = vale ? p.Pendiente : 0m;
+            return new CobroVencimientoDto(p.Numero, p.Fecha, p.Importe, pendiente, pendiente > 0m && p.Fecha < _reloj.Hoy, recibo?.RemesaId, recibo?.RemesaNumero, recibo?.MovimientoId is not null);
+        }).ToList();
+        var falta = vale ? Math.Max(0m, Redondeo.Dos(factura.Total - cobrado)) : 0m;
+        return Resultado.Ok(new CobroFacturaDto(factura.Total, cobrado, falta, CobroDeFactura.Situacion(factura.Estado, falta, vencimientos.Exists(v => v.Vencido)), vencimientos,
+            cobros.OrderBy(m => m.Fecha).Select(m => new CobroHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, recibos.Find(l => l.MovimientoId == m.Id)?.RemesaNumero)).ToList()));
     }
 
     public async Task<Resultado<SaldoDto>> DeFacturaAsync(Guid facturaId, CancellationToken ct = default)

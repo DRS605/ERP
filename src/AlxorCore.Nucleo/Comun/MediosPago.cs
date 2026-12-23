@@ -84,6 +84,9 @@ public static class MediosPago
     /// <summary>¿Un pago con este medio puede ir en un fichero de transferencias?</summary>
     public static bool AdmiteTransferencia(MedioPago medio) => medio is MedioPago.NoIndicado or MedioPago.Otro or MedioPago.Transferencia;
 
+    /// <summary>¿Quien paga con este medio tiene que ingresar el dinero en una cuenta de quien cobra?</summary>
+    public static bool SeIngresaEnCuenta(MedioPago medio) => medio is MedioPago.NoIndicado or MedioPago.Otro or MedioPago.Transferencia or MedioPago.Confirming;
+
     /// <summary>¿Un pago con este medio puede ir en una remesa de confirming?</summary>
     public static bool AdmiteConfirming(MedioPago medio) => medio is MedioPago.NoIndicado or MedioPago.Otro or MedioPago.Confirming;
 

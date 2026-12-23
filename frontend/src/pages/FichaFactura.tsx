@@ -1,0 +1,250 @@
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { CentrosDocumento } from "../components/CentroCoste";
+import { nombreIncoterm } from "../components/CabeceraVenta";
+import { CobroDeFactura } from "../components/CobroDeFactura";
+import { DescripcionLinea } from "../components/DescripcionLinea";
+import { DialogoMotivo } from "../components/DialogoMotivo";
+import { DatosDocumento } from "../components/DocumentoLeido";
+import { TotalDocumento } from "../components/EditorLineasVenta";
+import { Enlace } from "../components/Enlace";
+import { EnviarDocumento } from "../components/EnviarDocumento";
+import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
+import { metodoDeMedio, RegistrarCobro } from "../components/RegistrarCobro";
+import { RegistroFiscal } from "../components/RegistroFiscal";
+import { RectificarFactura } from "../components/RectificarFactura";
+import { TrazaDocumento } from "../components/TrazaDocumento";
+import { consultaDocumentos } from "../lib/cartasPorte";
+import { api } from "../lib/cliente";
+import { PORTES } from "../lib/comercioExterior";
+import {
+  cuerpoFactura, domicilioDestinatario, faltaPorRepartir, formularioDeFactura, mismoOrigen, nombreTipoFactura, situacionFactura, type CobroFactura, type Factura, type FormularioFactura, type LineaFactura,
+} from "../lib/facturas";
+import type { FormaPago } from "../lib/formasPago";
+import { cantidad, eur, eurPrecio, fecha, fechaHora, trimestre } from "../lib/format";
+import { etiquetaCorta, nombreImpuesto } from "../lib/impuestos";
+import { descargarListado } from "../lib/listadoTerceros";
+import { useIr } from "../lib/ruta";
+import { sesion } from "../lib/sesion";
+import { useToast } from "../lib/toast";
+
+interface Props {
+  id: string;
+  onCerrar: () => void;
+  /** Ha cambiado sin cerrarse: la lista se refresca. */
+  onCambio: () => void;
+  /** Abre otra factura: la rectificativa que se acaba de hacer. */
+  onAbrir: (id: string) => void;
+}
+
+/** Una factura emitida: lo que dice, cuándo y cómo se cobra, de dónde sale y su registro ante Hacienda. Lo que ya se ha declarado no se toca; el cobro, la referencia y las notas sí. */
+export function FichaFactura({ id, onCerrar, onCambio, onAbrir }: Props) {
+  const [factura, setFactura] = useState<Factura | null>(null);
+  const [cobro, setCobro] = useState<CobroFactura | null>(null);
+  const [error, setError] = useState("");
+  const leer = useCallback(async () => {
+    const [f, c] = await Promise.all([api.get<Factura>(`/facturas/${id}`), api.get<CobroFactura>(`/facturas/${id}/cobro`).catch(() => null)]);
+    setFactura(f);
+    setCobro(c?.vencimientos ? c : null);
+  }, [id]);
+  useEffect(() => void leer().catch((e: Error) => setError(e.message)), [leer]);
+  if (!factura) {
+    const espera = error ? <p className="aviso error" role="alert">{error}</p> : <p className="vacio-ficha">Cargando…</p>;
+    return <Ficha titulo="Factura" pestanas={[{ id: "factura", titulo: "Factura", contenido: espera }]} onGuardar={() => undefined} onCerrar={onCerrar} soloLectura />;
+  }
+  return <Emitida factura={factura} cobro={cobro} onCerrar={onCerrar} onAbrir={onAbrir} onCambio={async () => { await leer(); onCambio(); }} />;
+}
+
+function Emitida({ factura: f, cobro, onCerrar, onCambio, onAbrir }: { factura: Factura; cobro: CobroFactura | null; onCerrar: () => void; onCambio: () => Promise<void>; onAbrir: (id: string) => void }) {
+  const toast = useToast();
+  const ir = useIr();
+  const vale = f.estado === "Emitida";
+  const puede = sesion.tienePermiso("factura.emitir");
+  const puedeCobrar = vale && sesion.tienePermiso("cobro.registrar");
+  const edita = puede && vale;
+  const [form, setForm] = useState<FormularioFactura>(() => formularioDeFactura(f));
+  const [dialogo, setDialogo] = useState<"anular" | "rectificar" | "enviar" | null>(null);
+  const [cobrando, setCobrando] = useState<number | null>(null);
+  const [formasPago, setFormasPago] = useState<FormaPago[]>([]);
+  useEffect(() => setForm(formularioDeFactura(f)), [f]);
+  useEffect(() => {
+    if (edita || puedeCobrar) api.get<FormaPago[]>("/formas-pago?uso=cobros").then((l) => setFormasPago(Array.isArray(l) ? l : [])).catch(() => undefined);
+  }, [edita, puedeCobrar]);
+
+  const poner = (cambio: Partial<FormularioFactura>) => setForm((x) => ({ ...x, ...cambio }));
+  const cambiada = puede && JSON.stringify(cuerpoFactura(form)) !== JSON.stringify(cuerpoFactura(formularioDeFactura(f)));
+  async function guardar() {
+    if (edita && faltaPorRepartir(form.plazos, f.total) !== 0) throw new ErrorFicha(`Los vencimientos tienen que sumar ${eur(f.total)}.`, "cobro");
+    if (form.plazos.some((p) => !p.fecha)) throw new ErrorFicha("Pon la fecha de cada vencimiento.", "cobro");
+    await api.put(`/facturas/${f.id}/gestion`, cuerpoFactura(form));
+    await onCambio();
+    toast("Factura guardada.", "ok");
+  }
+  async function cobrar(importe: number) {
+    if (cambiada) await guardar();
+    setCobrando(importe);
+  }
+
+  const nombre = `${f.tipo === "Rectificativa" ? "Factura rectificativa" : nombreTipoFactura(f.tipo)} ${f.numeroCompleto}`;
+  const bajar = (que: "pdf" | "facturae.xml") =>
+    void descargarListado(`/facturas/${f.id}/${que}`, `${que === "pdf" ? "Factura" : "Facturae"}-${f.numeroCompleto.replace(/\//g, "-")}.${que === "pdf" ? "pdf" : "xml"}`).catch((e: Error) => toast(e.message, "err"));
+  const situacion = cobro ? situacionFactura(cobro) : { nombre: f.estado, clase: vale ? "ok" : f.estado === "Anulada" ? "err" : "" };
+  // Lo que se factura sin albarán se entrega con la factura.
+  const conCarta = f.tipo === "Ordinaria" && f.estado !== "Anulada" && f.lineas.some((l) => l.productoId && !l.albaranId);
+  const pendiente = cobro?.pendiente ?? 0;
+  const conEntrega = f.almacenNombre || f.direccionEnvio || f.transportistaNombre || f.incoterm || (f.portes && f.portes !== "NoAplica");
+
+  const datos: [string, ReactNode][] = [
+    ["Cliente", <>{f.clienteId ? <Enlace a={`/clientes/${f.clienteId}`}>{f.clienteNombre}</Enlace> : f.clienteNombre}{[f.clienteNif, ...domicilioDestinatario(f)].filter(Boolean).map((l) => <span key={l} className="dato-menor">{l}</span>)}</>],
+    ["Emisión", fecha(f.fechaEmision)],
+    ["Operación", f.fechaOperacion && f.fechaOperacion !== f.fechaEmision && fecha(f.fechaOperacion)],
+    ["IVA", f.fechaDevengo && trimestre(f.fechaDevengo) !== trimestre(f.fechaEmision) && `Va en el ${trimestre(f.fechaDevengo)}`],
+    ["Comercial", f.comercialNombre],
+    ["Forma de pago", f.formaPagoNombre],
+    ["Pronto pago", !!f.descuentoProntoPago && `${cantidad(f.descuentoProntoPago)} %`],
+    ["Enviada", f.tipo !== "Simplificada" && (f.enviadaEn ? <>{fechaHora(f.enviadaEn)}<span className="dato-menor">{f.enviadaA}</span></> : vale && "Sin enviar")],
+    ["Su referencia", !edita && f.referencia],
+  ];
+
+  return (
+    <>
+      <Ficha titulo={nombre} sigueAbierta soloLectura={!puede} onCerrar={onCerrar} onGuardar={guardar}
+        principal={puedeCobrar && pendiente > 0 ? { texto: "Registrar cobro", onHacer: () => cobrar(cobro!.vencimientos.find((v) => v.pendiente > 0)?.pendiente ?? pendiente) } : undefined}
+        subtitulo={<><span>{f.clienteNombre}</span><span>· {fecha(f.fechaEmision)}</span><span>· {eur(f.total)}</span><span className={`pill ${situacion.clase}`}>{situacion.nombre}</span></>}
+        acciones={
+          <>
+            {/* La rectificativa se corrige con otra rectificativa, no se anula. */}
+            {edita && f.tipo !== "Rectificativa" && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular…</button>}
+            {edita && f.tipo === "Ordinaria" && <button type="button" className="btn small terciario" onClick={() => setDialogo("rectificar")}>Rectificar…</button>}
+            {ir && conCarta && <button type="button" className="btn small terciario" onClick={() => ir(`/cartas-porte/nuevo?${consultaDocumentos({ albaranes: [], facturas: [f.id] })}`)}>Carta de porte</button>}
+            {f.tipo !== "Simplificada" && f.clienteNif && <button type="button" className="btn small terciario" onClick={() => bajar("facturae.xml")}>Factura electrónica</button>}
+            {puede && f.estado !== "Anulada" && <button type="button" className="btn small terciario" onClick={() => setDialogo("enviar")}>Enviar</button>}
+            <button type="button" className="btn small secondary" onClick={() => bajar("pdf")}>Imprimir</button>
+          </>
+        }
+        pestanas={[
+          {
+            id: "factura", titulo: "Factura",
+            contenido: (
+              <>
+                {f.estado === "Anulada" && <p className="aviso error" role="note"><span>Esta factura está anulada.{f.motivoAnulacion && ` Motivo de la anulación: ${f.motivoAnulacion}`}</span></p>}
+                {f.estado === "Rectificada" && <p className="aviso" role="note">La sustituye su rectificativa, que hereda sus vencimientos y sus cobros.</p>}
+                {f.tipo === "Rectificativa" && (
+                  <p className="aviso" role="note">
+                    <span>
+                      Rectifica a la factura {f.rectificaNumero && f.rectificaFacturaId ? <Enlace a={`/facturas/${f.rectificaFacturaId}`} className="mono">{f.rectificaNumero}</Enlace> : f.rectificaNumero ?? "anterior"}
+                      {f.rectificaFecha && ` del ${fecha(f.rectificaFecha)}`}.{f.motivoRectificacion && ` Motivo: ${f.motivoRectificacion}`}
+                    </span>
+                  </p>
+                )}
+                <DatosDocumento datos={datos} />
+                {edita && (
+                  <div className="rejilla">
+                    <Campo etiqueta="Su número de pedido o referencia" id="fa_referencia" ancho={3}><input id="fa_referencia" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
+                  </div>
+                )}
+                <h3 className="seccion-ficha">Lo que se factura</h3>
+                <Lineas factura={f} />
+                <Totales factura={f} />
+                <CentrosDocumento partes={f.centrosCoste} />
+                {f.mencionFiscal && <p className="mencion-documento">{f.mencionFiscal}</p>}
+                {f.mencionPlastico && <p className="mencion-documento">{f.mencionPlastico}</p>}
+              </>
+            ),
+          },
+          {
+            id: "cobro", titulo: "Vencimientos y cobros",
+            contenido: <CobroDeFactura factura={f} cobro={cobro} form={form} poner={poner} formasPago={formasPago} edita={edita} puedeCobrar={puedeCobrar} onCambio={() => void onCambio()} />,
+          },
+          ...(conEntrega ? [{
+            id: "entrega", titulo: "Entrega",
+            contenido: <DatosDocumento datos={[
+              ["Sale de", f.almacenNombre && (f.almacenId ? <Enlace a={`/almacenes/${f.almacenId}`}>{f.almacenNombre}</Enlace> : f.almacenNombre)], ["Dirección de envío", f.direccionEnvio],
+              ["Transportista", f.transportistaNombre && (f.transportistaId ? <Enlace a={`/transportistas/${f.transportistaId}`}>{f.transportistaNombre}</Enlace> : f.transportistaNombre)],
+              ["Portes", f.portes !== "NoAplica" && PORTES.find((x) => x.valor === f.portes)?.nombre], ["Incoterm", nombreIncoterm(f.incoterm ?? null)],
+            ]} />,
+          }] : []),
+          { id: "documentos", titulo: "Documentos relacionados", contenido: <TrazaDocumento tipo={f.tipo === "Rectificativa" ? "Rectificativa" : "Factura"} id={f.id} version={f.estado} /> },
+          ...(f.huella ? [{ id: "registro", titulo: "Registro fiscal", contenido: <RegistroFiscal factura={f} /> }] : []),
+          {
+            id: "notas", titulo: "Notas",
+            contenido: (
+              <>
+                {f.observaciones && <><h3 className="seccion-ficha">Observaciones que salen en la factura</h3><p className="observaciones-documento">{f.observaciones}</p></>}
+                {puede ? (
+                  <div className="rejilla">
+                    <Campo etiqueta="Notas internas" id="fa_notas" ancho={6}><textarea id="fa_notas" rows={6} maxLength={1000} value={form.notasInternas} onChange={(e) => poner({ notasInternas: e.target.value })} /></Campo>
+                  </div>
+                ) : f.notasInternas ? <><h3 className="seccion-ficha">Notas internas</h3><p className="observaciones-documento">{f.notasInternas}</p></> : !f.observaciones && <p className="vacio-ficha">Sin notas.</p>}
+              </>
+            ),
+          },
+        ]} />
+      {dialogo === "anular" && (
+        <DialogoMotivo titulo={`Anular ${f.numeroCompleto}`} textoAceptar="Anular factura" onCancelar={() => setDialogo(null)}
+          onAceptar={async (motivo) => { await api.post(`/facturas/${f.id}/anular`, { motivo }); setDialogo(null); await onCambio(); toast("Factura anulada.", "ok"); }}>
+          La factura no se borra: queda <strong>anulada</strong>, se revierte su asiento y vuelve al almacén la mercancía vendida.{!!cobro?.cobros.length && " Antes deshaz sus cobros."}
+        </DialogoMotivo>
+      )}
+      {dialogo === "rectificar" && <RectificarFactura factura={f} onCerrar={() => setDialogo(null)} onHecha={(r) => { setDialogo(null); void onCambio(); if (r?.id) onAbrir(r.id); }} />}
+      {dialogo === "enviar" && <EnviarDocumento que={`la factura ${f.numeroCompleto}`} ruta={`/facturas/${f.id}`} onCerrar={() => setDialogo(null)} onEnviado={() => void onCambio()} />}
+      {cobrando !== null && (
+        <RegistrarCobro factura={f} pendiente={pendiente} propuesto={cobrando} metodo={metodoDeMedio(formasPago.find((x) => x.id === f.formaPagoId)?.medio)} onCerrar={() => setCobrando(null)}
+          onHecho={() => { setCobrando(null); void onCambio(); }} />
+      )}
+    </>
+  );
+}
+
+/** Lo que se factura, con el albarán y el pedido de los que sale cada parte. */
+function Lineas({ factura: f }: { factura: Factura }) {
+  const conDto = f.lineas.some((l) => l.porcentajeDescuento);
+  return (
+    <div className="tabla-desplazable">
+      <table className="tabla-ficha tabla-lineas" aria-label="Lo que se factura">
+        <thead>
+          <tr><th>Descripción</th><th className="num">Cantidad</th><th className="num">Precio</th>{conDto && <th className="num">Dto. %</th>}<th>{nombreImpuesto(f.lineas.map((l) => l.codigoIva))}</th><th className="num">Base</th></tr>
+        </thead>
+        <tbody>
+          {f.lineas.map((l, i) => (
+            <Fragment key={i}>
+              {(l.albaranId || l.pedidoId) && !mismoOrigen(l, f.lineas[i - 1]) && <tr className="origen-lineas"><td colSpan={conDto ? 6 : 5}><Origen linea={l} /></td></tr>}
+              <tr>
+                <td data-titulo="Descripción"><DescripcionLinea linea={l} a={l.productoId ? `/productos/${l.productoId}` : null} /></td>
+                <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
+                <td data-titulo="Precio" className="num">{eurPrecio(l.precioUnitario, 6)}</td>
+                {conDto && <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>}
+                <td data-titulo="Impuesto">{etiquetaCorta({ codigo: l.codigoIva, porcentaje: l.porcentajeIva })}</td>
+                <td data-titulo="Base" className="num">{eur(l.base)}</td>
+              </tr>
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Origen({ linea: l }: { linea: LineaFactura }) {
+  return (
+    <>
+      {l.albaranId && <>Albarán <Enlace a={`/albaranes/${l.albaranId}`} className="mono">{l.albaranNumero}</Enlace>{l.albaranFecha && ` del ${fecha(l.albaranFecha)}`}</>}
+      {l.pedidoId && <>{l.albaranId && " · "}Pedido <Enlace a={`/pedidos-venta/${l.pedidoId}`} className="mono">{l.pedidoNumero}</Enlace></>}
+      {l.suReferencia && ` · Su ref. ${l.suReferencia}`}
+    </>
+  );
+}
+
+function Totales({ factura: f }: { factura: Factura }) {
+  const tipos = f.impuestos ?? [];
+  const deUno = (i: (typeof tipos)[number]) => `${i.esIgic ? "IGIC" : "IVA"} ${cantidad(i.porcentajeIva)} %${tipos.length > 1 ? ` de ${eur(i.base)}` : ""}`;
+  return (
+    <div className="totales-documento">
+      <TotalDocumento etiqueta="Base imponible" valor={eur(f.baseImponible)} />
+      {tipos.length > 0 ? tipos.map((i) => <TotalDocumento key={`${i.porcentajeIva}${i.esIgic}`} etiqueta={deUno(i)} valor={eur(i.cuotaIva)} />)
+        : <TotalDocumento etiqueta={nombreImpuesto(f.lineas.map((l) => l.codigoIva))} valor={eur(f.cuotaIva)} />}
+      {!!f.recargoTotal && <TotalDocumento etiqueta="Recargo de equivalencia" valor={eur(f.recargoTotal)} />}
+      {!!f.retencionIrpf && <TotalDocumento etiqueta={`Retención IRPF ${cantidad(f.porcentajeIrpf)} %`} valor={`−${eur(f.retencionIrpf)}`} />}
+      <TotalDocumento etiqueta="Total" valor={eur(f.total)} fuerte />
+    </div>
+  );
+}

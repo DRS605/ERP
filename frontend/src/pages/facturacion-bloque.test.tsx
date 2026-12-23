@@ -31,7 +31,12 @@ const PROPUESTA: PropuestaFacturacion = {
 const MAESTROS: Record<string, unknown> = {
   "/zonas-reparto": [{ id: "z1", codigo: "N", nombre: "Norte", activa: true }], "/comerciales": [{ id: "co1", nombre: "Ana", activo: true }], "/formas-pago": [{ id: "fp1", nombre: "Giro", activo: true }],
   "/tipos-tercero": [{ id: "t1", nombre: "Mayorista", ambito: "Cliente", activo: true }, { id: "t2", nombre: "Transporte", ambito: "Proveedor", activo: true }],
-  "/facturas": [{ id: "f2", numeroCompleto: "FA2026/000002", clienteNombre: "Dos SL", fechaEmision: "2026-12-02", estado: "Emitida", total: 20 }, { id: "f1", numeroCompleto: "FA2026/000001", clienteNombre: "Uno SL", fechaEmision: "2026-12-01", estado: "Emitida", total: 10 }],
+  "/facturas/lista": {
+    hayMas: false, facturas: [
+      { id: "f2", numeroCompleto: "FA2026/000002", tipo: "Ordinaria", clienteNombre: "Dos SL", fechaEmision: "2026-12-02", situacion: "PorCobrar", cobrado: 0, pendiente: 20, total: 20 },
+      { id: "f1", numeroCompleto: "FA2026/000001", tipo: "Ordinaria", clienteNombre: "Uno SL", fechaEmision: "2026-12-01", situacion: "PorCobrar", cobrado: 0, pendiente: 10, total: 10 },
+    ],
+  },
 };
 const hecha = (n: number) => ({ facturaId: `f${n}`, numeroCompleto: `FA2026/00000${n}`, total: 121, avisoRiesgo: null, error: null, codigoError: null });
 let propuesta = PROPUESTA;

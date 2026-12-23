@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
-import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
-import { hoyIso } from "../lib/hoy";
 import { DataTable, type Columna } from "../components/DataTable";
-import { Modal } from "../components/Modal";
+import { RegistrarCobro } from "../components/RegistrarCobro";
 
 interface Vencimiento {
   facturaId: string;
@@ -31,32 +29,14 @@ function tramoPill(v: Vencimiento) {
 }
 
 export function Cobros() {
-  const toast = useToast();
   const [cartera, setCartera] = useState<Cartera | null>(null);
   const [error, setError] = useState("");
   const [sel, setSel] = useState<Vencimiento | null>(null);
-  const [importe, setImporte] = useState("");
-  const [fechaCobro, setFechaCobro] = useState(hoyIso());
-  const [metodo, setMetodo] = useState("Transferencia");
 
   const cargar = useCallback(() => {
     api.get<Cartera>("/informes/cartera-vencimientos").then(setCartera).catch((e: Error) => setError(e.message));
   }, []);
   useEffect(cargar, [cargar]);
-
-  function abrirCobro(v: Vencimiento) {
-    setImporte(String(v.pendiente));
-    setFechaCobro(hoyIso());
-    setMetodo("Transferencia");
-    setSel(v);
-  }
-  async function cobrar() {
-    if (!sel) return;
-    await api.post("/cobros", { facturaId: sel.facturaId, importe: Number(importe) || 0, fecha: fechaCobro || null, metodo });
-    setSel(null);
-    toast("Cobro registrado.", "ok");
-    cargar();
-  }
 
   const columnas: Columna<Vencimiento>[] = [
     { clave: "factura", titulo: "Factura", render: (v) => <strong className="mono">{v.numeroCompleto}</strong> },
@@ -77,35 +57,13 @@ export function Cobros() {
       {cartera === null && !error && <p className="muted">Cargando…</p>}
       {cartera && (
         <div className="tarjeta-lista">
-          <DataTable nombres={["vencimiento", "vencimientos"]} exportarComo="cobros-pendientes" columnas={columnas} filas={cartera.vencimientos} claveFila={(v) => `${v.facturaId}-${v.numero}`} onFila={abrirCobro} vacio="No hay cobros pendientes." />
+          <DataTable nombres={["vencimiento", "vencimientos"]} exportarComo="cobros-pendientes" columnas={columnas} filas={cartera.vencimientos} claveFila={(v) => `${v.facturaId}-${v.numero}`} onFila={setSel} vacio="No hay cobros pendientes." />
         </div>
       )}
 
       {sel && (
-        <Modal titulo={`Cobrar ${sel.numeroCompleto}`} onGuardar={cobrar} onCerrar={() => setSel(null)} textoGuardar="Registrar cobro">
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span className="muted">{sel.clienteNombre}</span>
-            <span className="muted">Pendiente: {eur(sel.pendiente)}</span>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div>
-              <label htmlFor="co_importe">Importe (€)</label>
-              <input id="co_importe" type="number" step="0.01" value={importe} onChange={(e) => setImporte(e.target.value)} />
-            </div>
-            <div>
-              <label htmlFor="co_fecha">Fecha</label>
-              <input id="co_fecha" type="date" value={fechaCobro} onChange={(e) => setFechaCobro(e.target.value)} />
-            </div>
-          </div>
-          <label htmlFor="co_metodo">Método</label>
-          <select id="co_metodo" value={metodo} onChange={(e) => setMetodo(e.target.value)}>
-            <option value="Transferencia">Transferencia</option>
-            <option value="Efectivo">Efectivo</option>
-            <option value="Tarjeta">Tarjeta</option>
-            <option value="Domiciliacion">Domiciliación</option>
-            <option value="Pagare">Pagaré / cheque</option>
-          </select>
-        </Modal>
+        <RegistrarCobro factura={{ id: sel.facturaId, numeroCompleto: sel.numeroCompleto, clienteNombre: sel.clienteNombre }} pendiente={sel.pendiente} onCerrar={() => setSel(null)}
+          onHecho={() => { setSel(null); cargar(); }} />
       )}
     </div>
   );

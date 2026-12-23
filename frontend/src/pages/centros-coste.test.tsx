@@ -45,7 +45,7 @@ const RESPUESTAS: Record<string, unknown> = {
   "/familias/2/cuentas": { cuentas: [], heredadas: [], centroCosteId: null, centroCoste: null, centroHeredado: { ...TALLER, origen: "Bebidas" } },
   "/familias/3/cuentas": { cuentas: [], heredadas: [], centroCosteId: "c9", centroCoste: VIEJO, centroHeredado: null },
   "/clientes": [{ id: "cl1", nombre: "ACME SL" }],
-  "/facturas": [FACTURA],
+  "/facturas/lista": { hayMas: false, facturas: [{ ...FACTURA, situacion: "PorCobrar", cobrado: 0, pendiente: 484 }] },
   "/facturas/f1": FACTURA,
   "/gastos": [GASTO],
   "/gastos/g1": { ...GASTO, centrosCoste: [{ centroCosteId: "c1", centroCoste: "CC01 · Taller", base: 50 }] },

@@ -14,8 +14,8 @@ public interface IEntidadesBancarias
     Task<IDirectorioEntidadesBancarias> DirectorioAsync(CancellationToken ct = default);
 }
 
-/// <summary>Una cuenta bancaria de la empresa activa (Tesorería), para saber en qué entidad está.</summary>
-public sealed record CuentaPropiaResumen(Guid Id, string Alias, string Iban, string? Banco, bool Activa);
+/// <summary>Una cuenta bancaria de la empresa activa (Tesorería), para saber en qué entidad está y cuál se le dice a quien tiene que ingresar.</summary>
+public sealed record CuentaPropiaResumen(Guid Id, string Alias, string Iban, string? Banco, bool Activa, bool Predeterminada);
 
 /// <summary>Puerto de las cuentas bancarias de la empresa activa (lo implementa Tesorería).</summary>
 public interface IConsultaCuentasPropias
