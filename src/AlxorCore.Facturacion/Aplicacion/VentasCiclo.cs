@@ -15,19 +15,19 @@ public sealed record LineaPedidoVentaDto(Guid Id, Guid? ProductoId, string Descr
 {
     /// <summary>Lo servido que no se factura, porque su albarán se cerró así.</summary>
     public decimal CantidadSinFactura { get; init; }
-}
 
-public sealed record LineaCargoVentaDto(Guid Id, string Concepto, decimal Valor, string CodigoIva, bool Porcentaje, bool EsAbono)
-{
-    /// <summary>Lo que suma al documento, o lo que resta con signo menos si es un abono.</summary>
-    public decimal Importe { get; init; }
+    /// <summary>El precio sin los cargos y abonos del pedido que van dentro de él.</summary>
+    public decimal PrecioSinCargos { get; init; }
+
+    /// <summary>Los cargos y abonos que lleva en su precio o en su coste, suyos o del presupuesto.</summary>
+    public IReadOnlyList<CargoDeLinea> Cargos { get; init; } = [];
 }
 
 public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int Numero, string NumeroCompleto, Guid ClienteId, string ClienteNombre,
     DateOnly Fecha, Guid? PresupuestoOrigenId, Guid? FacturaId, decimal Total, bool ServidoCompleto,
     Guid? ComercialId, string? ComercialNombre, Guid? AlmacenId, string? AlmacenNombre, string? DireccionEnvio,
     string? Incoterm, Guid? TransportistaId, string? TransportistaNombre, PortesFactura Portes,
-    Guid? CentroCosteId, string? Observaciones, decimal TotalCargos, IReadOnlyList<LineaCargoVentaDto> Cargos, IReadOnlyList<LineaPedidoVentaDto> Lineas,
+    Guid? CentroCosteId, string? Observaciones, decimal TotalCargos, IReadOnlyList<CargoVentaDto> Cargos, IReadOnlyList<LineaPedidoVentaDto> Lineas,
     IReadOnlyList<Guid> FacturaIds, bool HayQueFacturar, string? AvisoRiesgo = null)
 {
     /// <summary>El impuesto de los envases de plástico que se añadirá en la factura. Solo al consultar uno.</summary>
@@ -44,9 +44,9 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
         p.ComercialId, p.ComercialNombre, p.AlmacenId, p.AlmacenNombre, p.DireccionEnvio,
         p.Incoterm, p.TransportistaId, p.TransportistaNombre, p.Portes,
         p.CentroCosteId, p.Observaciones, p.TotalCargos,
-        p.Cargos.Select(c => new LineaCargoVentaDto(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.Porcentaje, c.EsAbono) { Importe = c.Importe(p.NetoLineas) }).ToList(),
+        CargoVentaDto.De(p, p.CargosAparte, p.Lineas.Select(l => (l.Cantidad, l.PorcentajeDescuento, l.Cargos))),
         p.Lineas.Select(l => new LineaPedidoVentaDto(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento,
-            l.CodigoIva, l.Base, l.CantidadServida, l.CantidadFacturada, l.PendienteServir, l.Kit, l.ReferenciaCliente) { CantidadSinFactura = l.CantidadSinFactura }).ToList(),
+            l.CodigoIva, l.Base, l.CantidadServida, l.CantidadFacturada, l.PendienteServir, l.Kit, l.ReferenciaCliente) { CantidadSinFactura = l.CantidadSinFactura, PrecioSinCargos = l.PrecioSinCargos, Cargos = l.Cargos }).ToList(),
         p.FacturaIds,
         (p.Estado is EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido) && p.PendienteDeFacturar().Count > 0) { FechaEntrega = p.FechaEntrega, Referencia = p.Referencia };
 }
@@ -82,8 +82,6 @@ public interface IConsultaPedidosVenta
 public sealed record LineaPedidoVentaComando(string? Descripcion, decimal Cantidad, decimal? PrecioUnitario = null,
     string? CodigoIva = null, decimal? PorcentajeDescuento = null, Guid? ProductoId = null);
 
-public sealed record CargoPedidoComando(string Concepto, decimal Valor, string? CodigoIva = "IVA21", bool Porcentaje = false, bool EsAbono = false);
-
 /// <summary>
 /// Alta de un pedido de venta. Lo que se deja a null lo pone la ficha del cliente: comercial,
 /// transportista, Incoterm, portes y observaciones (las suyas para documentos). Para dejar a propósito
@@ -91,11 +89,13 @@ public sealed record CargoPedidoComando(string Concepto, decimal Valor, string? 
 /// </summary>
 /// <param name="FechaEntrega">El día en que el cliente lo quiere.</param>
 /// <param name="Referencia">El número que le da el cliente. Pasa a sus albaranes y a su factura.</param>
+/// <param name="OmitirCargosDefecto">Sin los cargos y abonos que la empresa mete siempre en el precio o en el coste.</param>
 public sealed record CrearPedidoVentaComando(Guid ClienteId, IReadOnlyList<LineaPedidoVentaComando> Lineas, DateOnly? Fecha = null,
     Guid? ComercialId = null, string? ComercialNombre = null,
     Guid? AlmacenId = null, string? AlmacenNombre = null, string? DireccionEnvio = null,
     string? Incoterm = null, Guid? TransportistaId = null, string? TransportistaNombre = null, PortesFactura? Portes = null,
-    Guid? CentroCosteId = null, string? Observaciones = null, IReadOnlyList<CargoPedidoComando>? Cargos = null, DateOnly? FechaEntrega = null, string? Referencia = null);
+    Guid? CentroCosteId = null, string? Observaciones = null, IReadOnlyList<CargoComando>? Cargos = null, DateOnly? FechaEntrega = null, string? Referencia = null,
+    bool OmitirCargosDefecto = false);
 
 public sealed record CrearPedidoDesdePresupuestoComando(Guid PresupuestoId, DateOnly? Fecha = null, DateOnly? FechaEntrega = null, string? Referencia = null);
 
@@ -116,6 +116,7 @@ public sealed class CrearPedidoVenta
     private readonly AlxorCore.Catalogo.Aplicacion.IIvaPorClase _ivaPorClase;
     private readonly AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa _resolverIva;
     private readonly LineasDeVenta _lineasDeVenta;
+    private readonly CargosDeVenta _cargos;
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaProductos? _productos;
     private readonly AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes _almacenes;
 
@@ -124,7 +125,7 @@ public sealed class CrearPedidoVenta
     public CrearPedidoVenta(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IRepositorioAlbaranesVenta albaranes, IConsultaClientes clientes,
         ControlBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj,
         IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas, PropuestaTransportista propuestaTransportista,
-        AlxorCore.Catalogo.Aplicacion.IIvaPorClase ivaPorClase, AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa resolverIva, LineasDeVenta lineasDeVenta,
+        AlxorCore.Catalogo.Aplicacion.IIvaPorClase ivaPorClase, AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa resolverIva, LineasDeVenta lineasDeVenta, CargosDeVenta cargos,
         AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes almacenes, AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
     {
         _almacenes = almacenes;
@@ -134,6 +135,7 @@ public sealed class CrearPedidoVenta
         _ivaPorClase = ivaPorClase;
         _resolverIva = resolverIva;
         _lineasDeVenta = lineasDeVenta;
+        _cargos = cargos;
         _pedidos = pedidos;
         _presupuestos = presupuestos;
         _albaranes = albaranes;
@@ -289,17 +291,14 @@ public sealed class CrearPedidoVenta
             return Resultado.Fallo<PedidoVentaDto>(resueltas.Error);
         }
 
-        // Los cargos y abonos siguen el mismo régimen que las líneas (se reutiliza la misma conversión).
-        var cargosRegimen = await AplicarRegimenAsync(empresaId, cliente, (comando.Cargos ?? Array.Empty<CargoPedidoComando>())
-            .Select(c => ((Guid?)null, c.Concepto, c.Valor, 0m, 0m, string.IsNullOrWhiteSpace(c.CodigoIva) ? "IVA21" : c.CodigoIva.Trim())).ToList(), ct).ConfigureAwait(false);
-        if (cargosRegimen.EsFallo)
+        var conCargos = await _cargos.PonerAsync(empresaId, cliente, resueltas.Valor, resueltas.Valor.ConvertAll(_ => true), comando.Cargos, !comando.OmitirCargosDefecto, esFactura: false, regimen.Valor, ct)
+            .ConfigureAwait(false);
+        if (conCargos.EsFallo)
         {
-            return Resultado.Fallo<PedidoVentaDto>(cargosRegimen.Error);
+            return Resultado.Fallo<PedidoVentaDto>(conCargos.Error);
         }
 
-        var lineas = resueltas.Valor.ConvertAll(l => (l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva));
-        var cargos = (comando.Cargos ?? Array.Empty<CargoPedidoComando>())
-            .Select((c, i) => (c.Concepto, c.Valor, (string?)cargosRegimen.Valor[i].Item6, c.Porcentaje, c.EsAbono)).ToList();
+        var lineas = conCargos.Valor.Lineas.ConvertAll(l => (l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva));
         var cabecera = await ResolverCabeceraAsync(cliente, comando.ComercialId, comando.ComercialNombre, comando.TransportistaId, comando.TransportistaNombre, ct).ConfigureAwait(false);
         if (cabecera.Fallo is { } falloCabecera)
         {
@@ -308,13 +307,13 @@ public sealed class CrearPedidoVenta
 
         return await CrearInternoAsync(empresaId, comando.ClienteId, cliente.Nombre, comando.Fecha, null, lineas, ct, p =>
         {
-            p.EstablecerInstantaneas(resueltas.Valor.ConvertAll(l => l.Instantanea ?? new InstantaneaDeLinea()));
+            p.EstablecerInstantaneas(conCargos.Valor.Lineas.ConvertAll(l => l.Instantanea ?? new InstantaneaDeLinea()));
             p.EstablecerComercial(cabecera.ComercialId, cabecera.ComercialNombre);
             p.EstablecerEnvio(comando.AlmacenId, almacen?.Valor ?? comando.AlmacenNombre, comando.DireccionEnvio);
             p.EstablecerExpedicion(comando.Incoterm ?? cliente.Incoterm, cabecera.TransportistaId, cabecera.TransportistaNombre, comando.Portes ?? CondicionesVentaCliente.Portes(cliente));
             p.EstablecerCentroCoste(comando.CentroCosteId);
             p.EstablecerObservaciones(comando.Observaciones ?? cliente.ObservacionesDocumentos);
-            return Acordado(p, comando.FechaEntrega, comando.Referencia) is { EsFallo: true } noVale ? noVale : p.EstablecerCargos(cargos);
+            return Acordado(p, comando.FechaEntrega, comando.Referencia) is { EsFallo: true } noVale ? noVale : p.EstablecerCargos(conCargos.Valor.Cargos.Select(c => c.Datos).ToList());
         }).ConfigureAwait(false);
     }
 
@@ -365,6 +364,14 @@ public sealed class CrearPedidoVenta
 
         var lineas = lineasRegimen.Valor;
 
+        // Los que entran en el precio ya están en el de cada línea.
+        var cargos = await _cargos.ResolverAsync(empresaId, cliente, presupuesto.Cargos.Where(c => c.Destino == DestinoCargo.Aparte).Select(c => CargoComando.De(c.Datos())).ToList(), deSiempre: false,
+            esFactura: false, regimen: null, ct).ConfigureAwait(false);
+        if (cargos.EsFallo)
+        {
+            return Resultado.Fallo<PedidoVentaDto>(cargos.Error);
+        }
+
         // El presupuesto no lleva cabecera comercial: el pedido toma la de la ficha del cliente.
         var cabecera = cliente is null
             ? default
@@ -380,7 +387,9 @@ public sealed class CrearPedidoVenta
                     p.EstablecerObservaciones(cliente.ObservacionesDocumentos);
                 }
 
-                return Acordado(p, comando.FechaEntrega, comando.Referencia) is { EsFallo: true } noVale ? noVale : presupuesto.MarcarConvertidoEnPedido(p.Id);
+                return Acordado(p, comando.FechaEntrega, comando.Referencia) is { EsFallo: true } noVale ? noVale
+                    : p.EstablecerCargos(cargos.Valor.Select(c => c.Datos).ToList()) is { EsFallo: true } sinCargos ? sinCargos
+                    : presupuesto.MarcarConvertidoEnPedido(p.Id);
             }).ConfigureAwait(false);
     }
 

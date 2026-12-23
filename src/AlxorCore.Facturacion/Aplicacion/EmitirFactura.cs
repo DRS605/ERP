@@ -50,7 +50,8 @@ public sealed record LineaComando(
 /// <param name="AlGuardar">Lo que se anota en él: se guarda a la vez que la factura.</param>
 /// <param name="PedidoId">El pedido que se factura sin albarán: no cuenta en el riesgo, y sale lo que tenía reservado.</param>
 /// <param name="TotalPrevisto">El total con el que se dio por buena. Si ahora saldría otro, no se emite.</param>
-internal sealed record OrigenFactura(decimal YaContado, Func<Factura, Resultado> AlGuardar, Guid? PedidoId = null, decimal? TotalPrevisto = null);
+/// <param name="Cargos">Los cargos y abonos de ese documento que van aparte, ya calculados.</param>
+internal sealed record OrigenFactura(decimal YaContado, Func<Factura, Resultado> AlGuardar, Guid? PedidoId = null, decimal? TotalPrevisto = null, IReadOnlyList<CargoAparte>? Cargos = null);
 
 /// <summary>Cómo saldría una factura si se emitiera ahora. No tiene número ni se guarda.</summary>
 /// <param name="Serie">Null = la de facturas de la empresa.</param>
@@ -89,13 +90,6 @@ public sealed record EmitirFacturaComando(
     bool OmitirCargosDefecto = false);
 
 /// <summary>
-/// Cargo o abono de documento (portes, comisión, descuento global…). Si <paramref name="Porcentaje"/>
-/// es true, <paramref name="Valor"/> es un % sobre el neto de las líneas; si no, es un importe fijo.
-/// Un abono (EsAbono) resta. Se añade a la factura como una línea con su propio IVA.
-/// </summary>
-public sealed record CargoComando(string Concepto, decimal Valor, string CodigoIva, bool Porcentaje = false, bool EsAbono = false);
-
-/// <summary>
 /// Caso de uso estrella: emitir una factura. Compone cliente (Terceros), productos/impuestos
 /// (Catálogo) y numeración correlativa (Organización). El número se asigna de forma atómica
 /// <b>después</b> de validar todo, para minimizar el riesgo de huecos (invariante F1).
@@ -125,7 +119,7 @@ public sealed class EmitirFactura
     private readonly PropuestaTransportista _propuestaTransportista;
     private readonly AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes _almacenes;
     private readonly IControlBloqueoDocumentos _control;
-    private readonly IRepositorioCargosDefecto _cargosDefecto;
+    private readonly CargosDeVenta _cargos;
     private readonly AlxorCore.Nucleo.Aplicacion.IFlujoAprobaciones _aprobaciones;
     private readonly IRepositorioSolicitudFactura _solicitudesFactura;
     private readonly IIvaPorClase _ivaPorClase;
@@ -161,7 +155,7 @@ public sealed class EmitirFactura
         PropuestaTransportista propuestaTransportista,
         AlxorCore.Nucleo.Aplicacion.IConsultaAlmacenes almacenes,
         IControlBloqueoDocumentos control,
-        IRepositorioCargosDefecto cargosDefecto,
+        CargosDeVenta cargos,
         AlxorCore.Nucleo.Aplicacion.IFlujoAprobaciones aprobaciones,
         IRepositorioSolicitudFactura solicitudesFactura,
         IIvaPorClase ivaPorClase,
@@ -177,7 +171,7 @@ public sealed class EmitirFactura
         _bloqueos = bloqueos;
         _avisos = avisos;
         _control = control;
-        _cargosDefecto = cargosDefecto;
+        _cargos = cargos;
         _aprobaciones = aprobaciones;
         _solicitudesFactura = solicitudesFactura;
         _resolverIva = resolverIva;
@@ -241,8 +235,8 @@ public sealed class EmitirFactura
         => EmitirAsync(empresaId, comando, solicitanteUsuarioId, null, ct);
 
     /// <summary>Factura un pedido sin entregar: la mercancía sale con la factura.</summary>
-    internal Task<Resultado<FacturaDto>> DePedidoAsync(Guid empresaId, EmitirFacturaComando comando, Guid pedidoId, Func<Factura, Resultado> alGuardar, CancellationToken ct = default)
-        => EmitirAsync(empresaId, comando, Guid.Empty, new OrigenFactura(0m, alGuardar, pedidoId), ct);
+    internal Task<Resultado<FacturaDto>> DePedidoAsync(Guid empresaId, EmitirFacturaComando comando, Guid pedidoId, IReadOnlyList<CargoAparte> cargos, Func<Factura, Resultado> alGuardar, CancellationToken ct = default)
+        => EmitirAsync(empresaId, comando, Guid.Empty, new OrigenFactura(0m, alGuardar, pedidoId, Cargos: cargos), ct);
 
     /// <summary>Factura lo entregado con albaranes.</summary>
     internal Task<Resultado<FacturaDto>> DeAlbaranesAsync(Guid empresaId, EmitirFacturaComando comando, OrigenFactura origen, CancellationToken ct = default)
@@ -292,7 +286,7 @@ public sealed class EmitirFactura
 
     /// <summary>Una factura con todo resuelto y comprobado, a falta de su número.</summary>
     private sealed record FacturaPreparada(EmitirFacturaComando Comando, ClienteDto Cliente, AlxorCore.Terceros.Dominio.Comercial? Comercial, ClienteFacturado Facturado,
-        List<NuevaLinea> Lineas, IReadOnlyList<(decimal PrecioUnitario, decimal PorcentajeDescuento)> Precios, decimal ProntoPago, string? MencionPlastico, string? MencionFiscal,
+        List<NuevaLinea> Lineas, IReadOnlyList<(decimal PrecioUnitario, decimal PorcentajeDescuento)> Precios, IReadOnlyList<CargoComando> Cargos, decimal ProntoPago, string? MencionPlastico, string? MencionFiscal,
         DateOnly FechaEmision, DateOnly FechaOperacion, decimal PorcentajeIrpf, string? Serie, FormaPagoDto? FormaPago, CobroFactura Cobro, bool EntregaIntracomunitaria)
     {
         /// <summary>La factura con el número 0: para saber lo que suma antes de gastar un número.</summary>
@@ -427,65 +421,41 @@ public sealed class EmitirFactura
             return Resultado.Fallo<FacturaPreparada>(resolucion.Error);
         }
 
-        var lineas = resolucion.Valor;
-        var precios = lineas.ConvertAll(l => (l.PrecioUnitario, l.PorcentajeDescuento));
+        var precios = resolucion.Valor.ConvertAll(l => (l.PrecioUnitario, l.PorcentajeDescuento));
 
-        // Descuento por pronto pago (cabecera): se traduce a un abono de documento, con el IVA de la
-        // primera línea de producto, para que reduzca base, IVA y total por el mismo motor que los cargos.
-        var cargos = new List<CargoComando>(comando.Cargos ?? []);
-
-        // Cargos/abonos por defecto de la empresa (recargo financiero, ecotasa, descuento comercial…):
-        // se aplican automáticamente, salvo que el comando los omita. El % se calcula sobre el neto igual
-        // que el resto de cargos de documento.
-        if (!comando.OmitirCargosDefecto)
+        // Los cargos y abonos que se indican y los que la empresa aplica siempre, salvo que se omitan. Los que entran en el precio van dentro de cada línea.
+        var puestos = await _cargos.PonerAsync(empresaId, cliente, resolucion.Valor, comando.Lineas.Select(l => l.Instantanea is null).ToList(), comando.Cargos, !comando.OmitirCargosDefecto, esFactura: true,
+            ivaRegimen, ct).ConfigureAwait(false);
+        if (puestos.EsFallo)
         {
-            // Cascada por ámbito: globales + los del tipo de cliente + los del cliente concreto.
-            var activos = await _cargosDefecto.ListarActivosAsync(empresaId, ct).ConfigureAwait(false);
-            foreach (var d in CargosAbonosAplicables.Resolver(activos, cliente.Id, cliente.Tipo))
-            {
-                cargos.Add(new CargoComando(d.Concepto, d.Valor, d.CodigoIva, d.Porcentaje, d.EsAbono));
-            }
+            return Resultado.Fallo<FacturaPreparada>(puestos.Error);
         }
 
+        var lineas = puestos.Valor.Lineas;
+
+        // Los que van aparte: primero los de los documentos que se facturan, que ya vienen calculados sobre lo suyo.
+        var paraCargos = lineas.ConvertAll(l => CargosDeVenta.ParaCargos(l));
+        var aparte = new List<CargoAparte>(origen?.Cargos ?? []);
+        aparte.AddRange(CalculoCargos.Aparte(puestos.Valor.Cargos.Select(c => c.Datos), paraCargos, yaCobrado: aparte.Sum(c => c.Importe)));
+
+        // El descuento por pronto pago, sobre lo que suman las líneas y con el IVA de la primera.
         var prontoPago = Math.Clamp(comando.DescuentoProntoPago ?? cliente.DescuentoProntoPago, 0m, 100m);
         if (prontoPago > 0m && lineas.Count > 0)
         {
-            cargos.Add(new CargoComando($"Descuento por pronto pago ({prontoPago:0.##}%)", prontoPago, lineas[0].CodigoIva, Porcentaje: true, EsAbono: true));
+            aparte.AddRange(CalculoCargos.Aparte([new DatosCargo($"Descuento por pronto pago ({prontoPago:0.##}%)", prontoPago, lineas[0].CodigoIva, CalculoCargo.Porcentaje, EsAbono: true)], paraCargos));
         }
 
-        // Cargos y abonos de documento (portes, comisión %, descuento global): se expanden a líneas
-        // calculadas con su propio IVA. El % se aplica sobre el neto de las líneas de producto.
-        if (cargos.Count > 0)
+        // Cada uno es una línea más, con su propio IVA.
+        var lineasDeCargos = aparte.Where(c => c.Importe != 0m).Select(c => new LineaComando(c.Cantidad, c.ConceptoConMedida, c.Precio, c.Cargo.CodigoIva)).ToList();
+        if (lineasDeCargos.Count > 0)
         {
-            static decimal PrecioEfectivo(NuevaLinea l) => l.PrecioEnUnidadPrecio is { } p ? p * l.FactorPrecio : l.PrecioUnitario;
-            var neto = lineas.Sum(l => PrecioEfectivo(l) * l.Cantidad * (1 - (l.PorcentajeDescuento / 100m)));
-            var cargoComandos = new List<LineaComando>();
-            foreach (var cargo in cargos)
+            var resCargos = await ResolucionLineasFactura.ResolverAsync(lineasDeCargos, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, ivaRegimen: ivaRegimen).ConfigureAwait(false);
+            if (resCargos.EsFallo)
             {
-                var importe = cargo.Porcentaje ? Math.Round(cargo.Valor / 100m * neto, 2, MidpointRounding.AwayFromZero) : cargo.Valor;
-                if (cargo.EsAbono)
-                {
-                    importe = -importe;
-                }
-
-                if (importe == 0m)
-                {
-                    continue;
-                }
-
-                cargoComandos.Add(new LineaComando(1m, string.IsNullOrWhiteSpace(cargo.Concepto) ? "Cargo" : cargo.Concepto, importe, cargo.CodigoIva));
+                return Resultado.Fallo<FacturaPreparada>(resCargos.Error);
             }
 
-            if (cargoComandos.Count > 0)
-            {
-                var resCargos = await ResolucionLineasFactura.ResolverAsync(cargoComandos, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, ivaRegimen: ivaRegimen).ConfigureAwait(false);
-                if (resCargos.EsFallo)
-                {
-                    return Resultado.Fallo<FacturaPreparada>(resCargos.Error);
-                }
-
-                lineas = [.. lineas, .. resCargos.Valor.Select(nl => nl with { PermiteImporteNegativo = true })];
-            }
+            lineas = [.. lineas, .. resCargos.Valor.Select(nl => nl with { PermiteImporteNegativo = true })];
         }
 
         // El impuesto de los envases de plástico, tras los cargos y descuentos: no se rebaja con ellos.
@@ -538,7 +508,7 @@ public sealed class EmitirFactura
         }
 
         var intracomunitaria = await ResolucionLineasFactura.EsEntregaIntracomunitariaAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false);
-        return Resultado.Ok(new FacturaPreparada(comando, cliente, comercial, clienteFacturado, lineas, precios, prontoPago, conPlastico.Mencion, mencionFiscal,
+        return Resultado.Ok(new FacturaPreparada(comando, cliente, comercial, clienteFacturado, lineas, precios, puestos.Valor.Cargos.Select(c => CargoComando.De(c.Datos)).ToList(), prontoPago, conPlastico.Mencion, mencionFiscal,
             fechaEmision, fechaOperacion, porcentajeIrpf, serie, formaPago, cobro, intracomunitaria));
     }
 
@@ -571,7 +541,7 @@ public sealed class EmitirFactura
 
         if (solicitanteUsuarioId != Guid.Empty && await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, total, ct).ConfigureAwait(false))
         {
-            // Se guarda con los precios de hoy: es lo que se aprueba, aunque al emitirla la tarifa haya cambiado.
+            // Se guarda con los precios y los cargos de hoy: es lo que se aprueba, aunque al emitirla la tarifa haya cambiado.
             var comandoJson = System.Text.Json.JsonSerializer.Serialize(comando with
             {
                 Lineas = comando.Lineas.Select((l, i) => l with
@@ -579,6 +549,9 @@ public sealed class EmitirFactura
                     PrecioUnitario = l.PrecioEnUnidadPrecio is > 0m ? l.PrecioUnitario : p.Precios[i].PrecioUnitario,
                     PorcentajeDescuento = p.Precios[i].PorcentajeDescuento,
                 }).ToList(),
+                Cargos = p.Cargos,
+                OmitirCargosDefecto = true,
+                DescuentoProntoPago = p.ProntoPago,
             });
             var solicitud = Dominio.SolicitudFacturaPendiente.Crear(empresaId, comandoJson, cliente.Nombre, total, solicitanteUsuarioId, _reloj.AhoraUtc);
             _solicitudesFactura.Agregar(solicitud);
@@ -734,6 +707,7 @@ internal static class ResolucionLineasFactura
         var articulos = await productos.ObtenerVariosAsync(lineas.Select(l => l.ProductoId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
 
         var kits = await productos.KitsAsync(articulos.Values.Where(a => a.Composicion == AlxorCore.Catalogo.Dominio.TipoComposicion.Kit).Select(a => a.Id).ToList(), ct).ConfigureAwait(false);
+        var medidas = await productos.MedidasAsync(articulos.Values.Where(a => a.Tipo != AlxorCore.Catalogo.Dominio.TipoProducto.Servicio).Select(a => a.Id).ToList(), ct).ConfigureAwait(false);
         var referencias = venta is null || empresaId is not { } deEmpresa ? new Dictionary<Guid, ReferenciaVendida>()
             : await venta.Referencias.DelDiaAsync(deEmpresa, venta.ClienteId, venta.Fecha, articulos.Keys.ToList(), ct).ConfigureAwait(false);
         var precios = await PreciosDeLineas.AbrirAsync(empresaId, venta, articulos.Values.ToList(), lineas.Any(l => l.ProductoId is not null && l.PrecioUnitario is null), ct).ConfigureAwait(false);
@@ -832,8 +806,11 @@ internal static class ResolucionLineasFactura
 
         // Lo que traiga del documento anterior; lo que no traiga, como está ahora.
         InstantaneaDeLinea DeArticulo(Guid id, InstantaneaDeLinea? anterior) =>
-            new(anterior?.Kit ?? (kits.TryGetValue(id, out var kit) ? DeCatalogo(kit) : null), anterior?.ReferenciaCliente ?? referencias.GetValueOrDefault(id)?.Codigo);
+            new(anterior?.Kit ?? (kits.TryGetValue(id, out var kit) ? DeCatalogo(kit) : null), anterior?.ReferenciaCliente ?? referencias.GetValueOrDefault(id)?.Codigo,
+                anterior?.Medidas ?? DeCatalogo(medidas.GetValueOrDefault(id)), anterior?.Cargos);
     }
+
+    internal static MedidasDeLinea? DeCatalogo(MedidasDeArticulo? medidas) => medidas is null ? null : new(medidas.KilosPorUnidad, medidas.UnidadesPorBulto, medidas.UnidadesPorPale);
 
     internal static KitDeLinea DeCatalogo(KitVendido kit) =>
         new(kit.Desglosar, kit.Componentes.Select(c => new ComponenteDeLinea(c.ProductoId, c.Referencia, c.Nombre, c.Cantidad, c.Unidad)).ToList());

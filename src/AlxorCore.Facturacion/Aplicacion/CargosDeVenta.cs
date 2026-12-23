@@ -1,0 +1,250 @@
+using AlxorCore.Catalogo.Aplicacion;
+using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Terceros.Aplicacion;
+
+namespace AlxorCore.Facturacion.Aplicacion;
+
+/// <summary>Un cargo o abono de un documento de venta: portes, seguro, envases, comisión, descuento de campaña… Un abono resta.</summary>
+/// <param name="Valor">El importe, el tanto por ciento o lo que se cobra por cada kilo, unidad, bulto o palé.</param>
+/// <param name="CodigoIva">El de su línea, si va aparte. Null = el general.</param>
+/// <param name="Porcentaje">Si no se dice <paramref name="Calculo"/>: con él es un tanto por ciento y, sin él, un importe.</param>
+/// <param name="PorDefecto">Es de los que la empresa aplica siempre.</param>
+public sealed record CargoComando(string? Concepto, decimal Valor, string? CodigoIva = null, bool Porcentaje = false, bool EsAbono = false, CalculoCargo? Calculo = null,
+    DestinoCargo Destino = DestinoCargo.Aparte, RepartoCargo Reparto = RepartoCargo.PorImporte, BaseCargo Base = BaseCargo.Neto, bool PorDefecto = false)
+{
+    internal static CargoComando De(DatosCargo c) => new(c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.PorDefecto);
+
+    internal Resultado<DatosCargo> Datos() =>
+        DatosCargo.Crear(Concepto, Valor, CodigoIva, Calculo ?? (Porcentaje ? CalculoCargo.Porcentaje : CalculoCargo.Importe), EsAbono, Destino, Reparto, Base, PorDefecto);
+}
+
+/// <summary>Un cargo o abono de un presupuesto, un pedido o un albarán.</summary>
+/// <param name="Porcentaje">Es un tanto por ciento.</param>
+public sealed record CargoVentaDto(Guid Id, string Concepto, decimal Valor, string CodigoIva, bool Porcentaje, bool EsAbono, CalculoCargo Calculo, DestinoCargo Destino, RepartoCargo Reparto,
+    BaseCargo Base, bool PorDefecto)
+{
+    /// <summary>El de su IVA. Null si el documento no lo guarda.</summary>
+    public decimal? PorcentajeIva { get; init; }
+
+    /// <summary>Los kilos, unidades, bultos o palés por los que se cobra, si va aparte. Uno si es un importe o un tanto por ciento.</summary>
+    public decimal Cantidad { get; init; } = 1m;
+
+    /// <summary>Lo que suma al documento, o a su coste si es solo coste. Con signo menos si es un abono.</summary>
+    public decimal Importe { get; init; }
+
+    internal static IReadOnlyList<CargoVentaDto> De(IDocumentoConCargos documento, IReadOnlyList<CargoAparte> aparte, IEnumerable<(decimal Cantidad, decimal Descuento, IReadOnlyList<CargoDeLinea> Cargos)> lineas) =>
+        De(documento.Cargos.Select(c => (c.Id, c.Orden, c.Datos(), c.PorcentajeIva)), aparte, lineas);
+
+    internal static IReadOnlyList<CargoVentaDto> De(IEnumerable<(Guid Id, int Orden, DatosCargo Datos, decimal? PorcentajeIva)> cargos, IReadOnlyList<CargoAparte> aparte,
+        IEnumerable<(decimal Cantidad, decimal Descuento, IReadOnlyList<CargoDeLinea> Cargos)> lineas)
+    {
+        var (sueltos, enLineas) = (new Queue<CargoAparte>(aparte), lineas.ToList());
+        return cargos.Select(x =>
+        {
+            var (id, orden, c, iva) = x;
+            var dto = new CargoVentaDto(id, c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.PorDefecto) { PorcentajeIva = iva };
+            return c.Destino == DestinoCargo.Aparte && sueltos.TryDequeue(out var suelto) ? dto with { Cantidad = suelto.Cantidad, Importe = suelto.Importe }
+                : dto with { Importe = Redondeo.Dos(enLineas.Sum(l => l.Cantidad * CalculoCargos.DeUnCargo(l.Cargos, orden) * (c.Destino == DestinoCargo.EnElPrecio ? 1m - (l.Descuento / 100m) : 1m))) };
+        }).ToList();
+    }
+}
+
+/// <summary>Las líneas de un documento con los cargos y abonos que entran en su precio o en su coste, y todos los del documento.</summary>
+internal sealed record LineasConCargos(List<NuevaLinea> Lineas, IReadOnlyList<CargoConIva> Cargos);
+
+/// <param name="PorLinea">Lo que le toca a cada línea.</param>
+/// <param name="Cargos">Los del documento, en el mismo orden.</param>
+/// <param name="Avisos">Lo que no se ha podido aplicar.</param>
+internal sealed record RepartoDeCargos(IReadOnlyList<IReadOnlyList<CargoDeLinea>> PorLinea, IReadOnlyList<CargoConIva> Cargos, IReadOnlyList<string> Avisos)
+{
+    /// <summary>Los que la empresa aplica siempre y no han entrado en ninguna línea no se apuntan en el documento.</summary>
+    public RepartoDeCargos SinLosQueNoEntran()
+    {
+        var usados = PorLinea.SelectMany(l => l).Select(c => c.Orden).ToHashSet();
+        var quedan = Cargos.Select((c, i) => (Cargo: c, Orden: i + 1)).Where(c => !c.Cargo.Datos.PorDefecto || c.Cargo.Datos.Destino == DestinoCargo.Aparte || usados.Contains(c.Orden)).ToList();
+        var ordenes = quedan.Select((c, i) => (c.Orden, Nuevo: i + 1)).ToDictionary(c => c.Orden, c => c.Nuevo);
+        return quedan.Count == Cargos.Count ? this
+            : this with { PorLinea = PorLinea.Select(l => (IReadOnlyList<CargoDeLinea>)l.Select(c => c with { Orden = ordenes[c.Orden] }).ToList()).ToList(), Cargos = quedan.ConvertAll(c => c.Cargo) };
+    }
+}
+
+/// <summary>
+/// Los cargos y abonos de un documento de venta: los que se piden y los que la empresa aplica siempre. Los que entran en el precio o en el coste se
+/// reparten aquí entre las líneas, igual en presupuestos, pedidos, albaranes y facturas.
+/// </summary>
+public sealed class CargosDeVenta
+{
+    private readonly IRepositorioCargosDefecto _defecto;
+    private readonly IConsultaProductos _productos;
+    private readonly IResolverIvaEmpresa _resolverIva;
+    private readonly IAvisosPeticion _avisos;
+
+    public CargosDeVenta(IRepositorioCargosDefecto defecto, IConsultaProductos productos, IResolverIvaEmpresa resolverIva, IAvisosPeticion avisos)
+    {
+        _defecto = defecto;
+        _productos = productos;
+        _resolverIva = resolverIva;
+        _avisos = avisos;
+    }
+
+    /// <summary>Los que la empresa aplica siempre a ese cliente, en su orden: los de todos, los de su tipo y los suyos.</summary>
+    internal async Task<IReadOnlyList<DatosCargo>> PorDefectoAsync(Guid empresaId, ClienteDto cliente, CancellationToken ct) =>
+        CargosAbonosAplicables.Resolver(await _defecto.ListarActivosAsync(empresaId, ct).ConfigureAwait(false), cliente.Id, cliente.Tipo).Select(c => c.Datos()).ToList();
+
+    /// <summary>Los de un documento, comprobados y con el IVA que les toca según el régimen del cliente.</summary>
+    /// <param name="deSiempre">
+    /// Con los que la empresa aplica siempre. Los que van aparte solo se añaden al facturar: el presupuesto, el pedido y el albarán no los llevan.
+    /// </param>
+    internal async Task<Resultado<IReadOnlyList<CargoConIva>>> ResolverAsync(Guid empresaId, ClienteDto? cliente, IReadOnlyList<CargoComando>? pedidos, bool deSiempre, bool esFactura, IvaResuelto? regimen,
+        CancellationToken ct)
+    {
+        var datos = new List<DatosCargo>();
+        foreach (var c in pedidos ?? [])
+        {
+            var suyo = c.Datos();
+            if (suyo.EsFallo)
+            {
+                return Resultado.Fallo<IReadOnlyList<CargoConIva>>(suyo.Error);
+            }
+
+            datos.Add(suyo.Valor);
+        }
+
+        if (deSiempre && cliente is not null)
+        {
+            datos.AddRange((await PorDefectoAsync(empresaId, cliente, ct).ConfigureAwait(false)).Where(c => esFactura || c.Destino != DestinoCargo.Aparte));
+        }
+
+        if (datos.Count == 0)
+        {
+            return Resultado.Ok<IReadOnlyList<CargoConIva>>([]);
+        }
+
+        if (DatosCargo.Demasiados(datos.Count) is { } demasiados)
+        {
+            return Resultado.Fallo<IReadOnlyList<CargoConIva>>(demasiados);
+        }
+
+        // El IVA, con las mismas reglas que cualquier línea.
+        var conIva = await ResolucionLineasFactura.ResolverAsync(datos.ConvertAll(c => new LineaComando(1m, c.Concepto, 0m, c.CodigoIva)), _productos, ct, empresaId: empresaId, resolverIva: _resolverIva,
+            ivaRegimen: regimen).ConfigureAwait(false);
+        return conIva.EsFallo ? Resultado.Fallo<IReadOnlyList<CargoConIva>>(conIva.Error)
+            : Resultado.Ok<IReadOnlyList<CargoConIva>>(datos.Zip(conIva.Valor, (c, l) => new CargoConIva(c with { CodigoIva = l.CodigoIva }, l.PorcentajeIva)).ToList());
+    }
+
+    /// <summary>Reparte entre las líneas los que entran en su precio o en su coste, y comprueba que los que van aparte se pueden calcular.</summary>
+    internal static Resultado<RepartoDeCargos> Repartir(IReadOnlyList<LineaParaCargos> lineas, IReadOnlyList<CargoConIva> cargos)
+    {
+        var repartidos = CalculoCargos.Repartir(lineas, cargos.Select(c => c.Datos).ToList());
+        if (repartidos.EsFallo)
+        {
+            return Resultado.Fallo<RepartoDeCargos>(repartidos.Error);
+        }
+
+        var avisos = repartidos.Valor.Avisos.ToList();
+        foreach (var c in cargos.Select(c => c.Datos))
+        {
+            if (CalculoCargos.FaltaParaAparte(c, lineas) is { } falta)
+            {
+                if (!c.PorDefecto)
+                {
+                    return Resultado.Fallo<RepartoDeCargos>(Error.Validacion("cargo.falta_medida", falta));
+                }
+
+                avisos.Add($"{falta} No se le ha cobrado.");
+            }
+        }
+
+        return Resultado.Ok(new RepartoDeCargos(repartidos.Valor.PorLinea, cargos, avisos));
+    }
+
+    /// <summary>Lo mismo para guardarlo en un documento: avisa de lo que no se ha podido aplicar.</summary>
+    internal Resultado<RepartoDeCargos> RepartirYAvisar(IReadOnlyList<LineaParaCargos> lineas, IReadOnlyList<CargoConIva> cargos)
+    {
+        var reparto = Repartir(lineas, cargos);
+        if (reparto.EsFallo)
+        {
+            return reparto;
+        }
+
+        foreach (var aviso in reparto.Valor.Avisos)
+        {
+            _avisos.Avisar(aviso);
+        }
+
+        return Resultado.Ok(reparto.Valor.SinLosQueNoEntran());
+    }
+
+    /// <summary>Lo que pesan y abultan esos artículos, para las líneas de documentos que no lo guardaron.</summary>
+    internal async Task<IReadOnlyDictionary<Guid, MedidasDeLinea>> MedidasAsync(IEnumerable<Guid> articulos, CancellationToken ct)
+    {
+        var faltan = articulos.Distinct().ToList();
+        return faltan.Count == 0 ? new Dictionary<Guid, MedidasDeLinea>()
+            : (await _productos.MedidasAsync(faltan, ct).ConfigureAwait(false)).ToDictionary(m => m.Key, m => ResolucionLineasFactura.DeCatalogo(m.Value)!);
+    }
+
+    /// <summary>Pone en las líneas de un documento los cargos y abonos que entran en su precio o en su coste.</summary>
+    /// <param name="deAqui">Si cada línea se ha escrito en este documento o viene de otro, que ya le puso los que la empresa aplica siempre.</param>
+    internal async Task<Resultado<LineasConCargos>> PonerAsync(Guid empresaId, ClienteDto cliente, List<NuevaLinea> lineas, IReadOnlyList<bool> deAqui, IReadOnlyList<CargoComando>? cargos, bool deSiempre,
+        bool esFactura, IvaResuelto? regimen, CancellationToken ct)
+    {
+        var suyos = await ResolverAsync(empresaId, cliente, cargos, deSiempre, esFactura, regimen, ct).ConfigureAwait(false);
+        if (suyos.EsFallo)
+        {
+            return Resultado.Fallo<LineasConCargos>(suyos.Error);
+        }
+
+        if (suyos.Valor.Count == 0)
+        {
+            return Resultado.Ok(new LineasConCargos(lineas, []));
+        }
+
+        var repartidos = RepartirYAvisar(lineas.Select((l, i) => ParaCargos(l, deAqui[i])).ToList(), suyos.Valor);
+        return repartidos.EsFallo ? Resultado.Fallo<LineasConCargos>(repartidos.Error)
+            : Resultado.Ok(new LineasConCargos(lineas.Select((l, i) => ConCargos(l, repartidos.Valor.PorLinea[i])).ToList(), repartidos.Valor.Cargos));
+    }
+
+    /// <summary>
+    /// El precio de una unidad de cada artículo con los cargos y abonos que la empresa mete siempre en el precio de ese cliente. Los de importe fijo no
+    /// están: dependen de todo lo que lleve el documento.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, decimal>> PreciosAsync(Guid empresaId, ClienteDto cliente, IReadOnlyCollection<(Guid ProductoId, string Nombre, decimal Precio)> articulos, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cliente);
+        ArgumentNullException.ThrowIfNull(articulos);
+        var cargos = (await PorDefectoAsync(empresaId, cliente, ct).ConfigureAwait(false)).Where(c => c is { Destino: DestinoCargo.EnElPrecio, EsFijo: false }).ToList();
+        if (cargos.Count == 0)
+        {
+            return articulos.ToDictionary(a => a.ProductoId, a => a.Precio);
+        }
+
+        var medidas = await MedidasAsync(articulos.Select(a => a.ProductoId), ct).ConfigureAwait(false);
+        var lista = articulos.ToList();
+        var reparto = CalculoCargos.Repartir(lista.ConvertAll(a => new LineaParaCargos(a.Nombre, 1m, a.Precio, 0m, medidas.GetValueOrDefault(a.ProductoId))), cargos);
+        return lista.Select((a, i) => (a.ProductoId, Precio: a.Precio + (reparto.EsCorrecto ? CalculoCargos.EnElPrecio(reparto.Valor.PorLinea[i]) : 0m))).ToDictionary(a => a.ProductoId, a => a.Precio);
+    }
+
+    internal static LineaParaCargos ParaCargos(NuevaLinea l, bool deAqui = true) =>
+        new(l.Descripcion, l.Cantidad, Precio(l), l.PorcentajeDescuento, l.Instantanea?.Medidas, deAqui, l.PrecioEnUnidadPrecio is null ? null : l.FactorPrecio);
+
+    private static decimal Precio(NuevaLinea l) => Redondeo.PrecioLinea(l.PrecioEnUnidadPrecio is { } pactado ? pactado * l.FactorPrecio : l.PrecioUnitario);
+
+    internal static NuevaLinea ConCargos(NuevaLinea l, IReadOnlyList<CargoDeLinea> suyos)
+    {
+        if (suyos.Count == 0)
+        {
+            return l;
+        }
+
+        var precio = Precio(l) + CalculoCargos.EnElPrecio(suyos);
+        return l with
+        {
+            PrecioUnitario = precio,
+            PrecioEnUnidadPrecio = l.PrecioEnUnidadPrecio is null ? null : Redondeo.PrecioLinea(precio / l.FactorPrecio),
+            Instantanea = (l.Instantanea ?? new InstantaneaDeLinea()) with { Cargos = [.. l.Instantanea?.Cargos ?? [], .. suyos] },
+        };
+    }
+}

@@ -3,6 +3,7 @@ import type { KitDeLinea } from "../components/DescripcionLinea";
 import { codigoIvaEfectivo } from "../components/EditorLineasVenta";
 import type { LineaAlbaran } from "./albaranesVenta";
 import type { Articulo } from "./articulos";
+import { sumanAlPrecio, type LineaPorCalcular } from "./cargosVenta";
 import type { ArticuloLeido } from "./codigosBarras";
 import { fecha } from "./format";
 import type { Impuesto } from "./impuestos";
@@ -40,6 +41,8 @@ export interface LineaEnAlbaran extends PrecioDeLinea {
   referenciaCliente?: string | null;
   /** Lo que ya está en alguna factura: no se cambia. */
   facturada: number;
+  /** Lo que le suman los cargos y abonos del albarán, si ya no se van a repartir de nuevo. */
+  suman?: number;
 }
 
 let siguiente = 0;
@@ -55,13 +58,16 @@ export const lineaDeArticulo = (a: Articulo, cantidad = 1, lote = "", suNombre?:
 /** Algo que no está en el catálogo: se describe y se le pone precio a mano. */
 export const lineaLibre = (codigoIva: string): LineaEnAlbaran => ({ ...SUELTA, clave: clave(), productoId: "", descripcion: "", cantidad: 1, precioUnitario: null, codigoIva, aMano: true });
 
-/** Una línea del albarán guardado, con el número del pedido o del presupuesto del que salió. */
-export function lineaDeAlbaran(l: LineaAlbaran, numeros: { pedidos: { id: string; numero: string }[]; presupuestos?: { id: string; numero: string }[] }): LineaEnAlbaran {
+/**
+ * Una línea del albarán guardado, con el número del pedido o del presupuesto del que salió. Su precio va sin los cargos y abonos del albarán, que se reparten al guardar.
+ * @param repartidos Con algo facturado ya no se reparten: la línea se queda con los suyos.
+ */
+export function lineaDeAlbaran(l: LineaAlbaran, numeros: { pedidos: { id: string; numero: string }[]; presupuestos?: { id: string; numero: string }[] }, repartidos = false): LineaEnAlbaran {
   const de = (tipo: TipoOrigen, id: string | null | undefined, lineaId: string | null | undefined, lista: { id: string; numero: string }[] = []): OrigenLinea | undefined =>
     id && lineaId ? { tipo, id, lineaId, numero: lista.find((d) => d.id === id)?.numero ?? "" } : undefined;
   return {
-    ...SUELTA, clave: l.id, id: l.id, productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad: l.cantidad, precioUnitario: l.precioUnitario, descuento: l.porcentajeDescuento, codigoIva: l.codigoIva,
-    fijado: true, lote: l.lote ?? "", esKit: !!l.kit, kit: l.kit, referenciaCliente: l.referenciaCliente, facturada: l.cantidadFacturada,
+    ...SUELTA, clave: l.id, id: l.id, productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad: l.cantidad, precioUnitario: l.precioSinCargos === undefined ? l.precioUnitario : l.precioSinCargos,
+    suman: repartidos ? sumanAlPrecio(l.precioUnitario, l.precioSinCargos) : undefined, descuento: l.porcentajeDescuento, codigoIva: l.codigoIva, fijado: true, lote: l.lote ?? "", esKit: !!l.kit, kit: l.kit, referenciaCliente: l.referenciaCliente, facturada: l.cantidadFacturada,
     origen: de("Pedido", l.pedidoId, l.lineaPedidoId, numeros.pedidos) ?? de("Presupuesto", l.presupuestoId, l.lineaPresupuestoId, numeros.presupuestos),
   };
 }
@@ -215,9 +221,12 @@ export function partida(lineas: LineaEnAlbaran[], cual: string, hayDelLote: numb
 
 // ---------------------------------------------------------------------------- Importes y lo que se manda
 
+/** El precio que lleva la línea, con los cargos y abonos que ya no se van a repartir de nuevo. */
+export const precioConLosSuyos = (l: Pick<LineaEnAlbaran, "precioUnitario" | "suman">): number | null => (l.precioUnitario === null ? null : redondear(l.precioUnitario + (l.suman ?? 0), 6));
+
 /** La base de una línea con lo escrito; null si va sin precio. */
-export const baseDeLinea = (l: Pick<LineaEnAlbaran, "cantidad" | "precioUnitario" | "descuento">): number | null =>
-  l.precioUnitario === null ? null : redondear((Number(l.cantidad) || 0) * l.precioUnitario * (1 - (Number(l.descuento) || 0) / 100));
+export const baseDeLinea = (l: Pick<LineaEnAlbaran, "cantidad" | "precioUnitario" | "descuento" | "suman">): number | null =>
+  l.precioUnitario === null ? null : redondear((Number(l.cantidad) || 0) * precioConLosSuyos(l)! * (1 - (Number(l.descuento) || 0) / 100));
 
 /** El IVA con el que se guarda una línea: el del régimen del cliente, salvo en las que ya lo traían resuelto, de su pedido o del propio albarán. */
 export const ivaDeLinea = (l: LineaEnAlbaran, impuestos: readonly Impuesto[], ivaRegimen?: IvaRegimen | null) =>
@@ -235,6 +244,16 @@ export function cuerpoLineaAlbaran(l: LineaEnAlbaran, codigoIva = l.codigoIva) {
     presupuestoId: de?.tipo === "Presupuesto" ? de.id : null, lineaPresupuestoId: de?.tipo === "Presupuesto" ? de.lineaId : null,
   };
 }
+
+/** Las líneas, en el mismo orden, para calcular el albarán con sus cargos y abonos. */
+export const lineasPorCalcular = (lineas: LineaEnAlbaran[], iva: (l: LineaEnAlbaran) => string): LineaPorCalcular[] =>
+  lineas.map((l) => {
+    const { productoId, descripcion, cantidad, precioUnitario, porcentajeDescuento, codigoIva, sinPrecio } = cuerpoLineaAlbaran(l, iva(l));
+    return {
+      productoId, descripcion: descripcion ?? (productoId ? null : "Sin describir"), cantidad, precioUnitario: precioUnitario === null ? null : precioConLosSuyos(l), porcentajeDescuento, codigoIva, sinPrecio,
+      deOtroDocumento: !!l.origen,
+    };
+  });
 
 /** Lo que impide guardar las líneas; null si están bien. */
 export function faltaEnLineas(lineas: LineaEnAlbaran[]): string | null {

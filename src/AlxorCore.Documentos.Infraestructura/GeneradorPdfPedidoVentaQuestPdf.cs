@@ -56,15 +56,7 @@ internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
                         ])));
 
                 // Cada cargo y abono, con lo que suma o resta: sin ellos, el total no sale de las líneas.
-                PlantillaImpreso.EscribirCierre(col, color, null,
-                    pedido.Cargos.Count == 0
-                        ? []
-                        :
-                        [
-                            ("Suma de las líneas", pedido.Total - pedido.TotalCargos),
-                            .. pedido.Cargos.Select(c => (c.Porcentaje ? $"{c.Concepto} ({ContenidoLegalFactura.Porcentaje(c.Valor)})" : c.Concepto, c.Importe)),
-                        ],
-                    "Total sin IVA", pedido.Total);
+                PlantillaImpreso.EscribirCierre(col, color, null, PlantillaImpreso.SumaConCargos(pedido.Total - pedido.TotalCargos, pedido.Cargos), "Total sin IVA", pedido.Total);
 
                 PlantillaImpreso.EscribirNota(col, "Observaciones", pedido.Observaciones);
                 PlantillaImpreso.EscribirMencion(col, pedido.MencionPlastico);

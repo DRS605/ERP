@@ -1,7 +1,7 @@
 // Ficha de cliente, de proveedor, de comercial, de forma de pago, de zona de reparto, de transportista, de tipo de cliente/proveedor,
 // de carta de porte, de agricultor, de artículo, de familia de artículos, de unidad de medida o de tarifa de venta sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo}, /ficha/proveedor/{id|nuevo}[?acreedor=1],
 // /ficha/comercial/{id|nuevo}, /ficha/forma-pago/{id|nuevo}, /ficha/zona-reparto/{id|nuevo}, /ficha/transportista/{id|nuevo},
-// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo}, /ficha/unidad-medida/{id|nuevo}, /ficha/mercancia/{id|nuevo}, /ficha/tarifa/{id|nuevo}, /ficha/familia/{id|nuevo}[?padre={id}], /ficha/carta-porte/{id|nuevo}[?albaran={id}&factura={id}, las veces que haga falta] y /ficha/articulo/{id|nuevo}[?copia={id}],
+// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo}, /ficha/unidad-medida/{id|nuevo}, /ficha/mercancia/{id|nuevo}, /ficha/tarifa/{id|nuevo}, /ficha/cargo-defecto/{id|nuevo}, /ficha/familia/{id|nuevo}[?padre={id}], /ficha/carta-porte/{id|nuevo}[?albaran={id}&factura={id}, las veces que haga falta] y /ficha/articulo/{id|nuevo}[?copia={id}],
 // con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
 // (sus fichas antiguas se han retirado) y se le avisa al cerrar o guardar. Abierta directamente en el
 // navegador, al terminar vuelve a la lista.
@@ -46,6 +46,8 @@ import { FichaFamilia } from "./FichaFamilia";
 import type { Familia } from "../lib/familias";
 import { FichaCaracteristica } from "./FichaCaracteristica";
 import type { Caracteristica } from "../lib/caracteristicas";
+import { FichaCargoDefecto } from "./FichaCargoDefecto";
+import type { CargoDefecto } from "../lib/cargosDefecto";
 import { FichaTarifa } from "./FichaTarifa";
 import type { Tarifa } from "../lib/tarifas";
 
@@ -54,7 +56,10 @@ const RUTAS: Record<string, string> = {
   transportista: "/transportistas", "carta-porte": "/cartas-porte", "tipo-tercero": "/tipos-tercero", agricultor: "/agricultores",
   "entidad-bancaria": "/entidades-bancarias", articulo: "/productos",
   "unidad-medida": "/unidades-medida", marca: "/marcas", fabricante: "/fabricantes", mercancia: "/codigos-mercancia", peligrosa: "/mercancias-peligrosas", familia: "/familias", caracteristica: "/caracteristicas", tarifa: "/tarifas",
+  "cargo-defecto": "/cargos-abonos",
 };
+/** Las que no se leen de la misma dirección que su lista. */
+const LECTURAS: Record<string, string> = { "cargo-defecto": "/parametros/cargos-defecto" };
 
 export function FichaEmbebida() {
   const { entidad = "", id = "" } = useParams();
@@ -68,7 +73,7 @@ export function FichaEmbebida() {
   const acreedor = consulta.get("acreedor") === "1";
   const pestana = consulta.get("pestana") ?? undefined;
   // undefined mientras carga; null en un alta.
-  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida | Marca | Fabricante | Familia | Caracteristica | Tarifa | null | undefined>(alta ? null : undefined);
+  const [tercero, setTercero] = useState<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida | Marca | Fabricante | Familia | Caracteristica | Tarifa | CargoDefecto | null | undefined>(alta ? null : undefined);
   // Alta de un artículo copiado de otro: undefined mientras se lee el original.
   const idCopia = entidad === "articulo" && alta ? consulta.get("copia") : null;
   const [copia, setCopia] = useState<Articulo | null | undefined>(idCopia ? undefined : null);
@@ -93,13 +98,13 @@ export function FichaEmbebida() {
     if (!ruta || alta || !autenticado) return;
     let vigente = true;
     api
-      .get<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida | Marca | Fabricante | Familia | Caracteristica | Tarifa>(`${ruta}/${id}`)
+      .get<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida | Marca | Fabricante | Familia | Caracteristica | Tarifa | CargoDefecto>(`${LECTURAS[entidad] ?? ruta}/${id}`)
       .then((t) => vigente && setTercero(t))
       .catch((e: Error) => vigente && setError(e.message || "No se pudo abrir la ficha."));
     return () => {
       vigente = false;
     };
-  }, [ruta, id, alta, autenticado]);
+  }, [ruta, entidad, id, alta, autenticado]);
 
   useEffect(() => {
     if (!idCopia || !autenticado) return;
@@ -198,6 +203,9 @@ export function FichaEmbebida() {
   }
   if (entidad === "caracteristica") {
     return <FichaCaracteristica {...comun} caracteristica={tercero as Caracteristica | null} onGuardado={(c, mensaje) => terminar("guardada", mensaje, c?.id)} />;
+  }
+  if (entidad === "cargo-defecto") {
+    return <FichaCargoDefecto {...comun} cargo={tercero as CargoDefecto | null} onGuardado={(c, mensaje) => terminar("guardada", mensaje, c?.id)} />;
   }
   if (entidad === "tarifa") {
     return (

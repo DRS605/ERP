@@ -23,6 +23,7 @@ public class FacturacionPedidoVentaTests
                 (Guid.NewGuid(), "Naranja", 10m, 2m, 0m, "IVA4"),
                 (Guid.NewGuid(), "Limón", 5m, 3m, 0m, "IVA4"),
             }, Reloj).Valor;
+        p.EstablecerCargos([new DatosCargo("Portes", 12m, "IVA21")]);
         p.Confirmar();
         return p;
     }
@@ -53,7 +54,7 @@ public class FacturacionPedidoVentaTests
         p.Facturar(Guid.NewGuid(), primera, conCargosFijos: true).EsCorrecto.Should().BeTrue();
         p.Estado.Should().Be(EstadoPedidoVenta.Servido, "queda pedido sin entregar ni facturar");
         naranja.CantidadFacturada.Should().Be(4m);
-        p.CargosFijosPendientes.Should().BeFalse("los portes ya fueron en la primera factura");
+        p.CargosFijosPendientes().Should().BeFalse("los portes ya fueron en la primera factura");
 
         // Sin nuevo albarán no hay nada que facturar: no se cuela lo no entregado.
         p.PrepararFactura().Error.Codigo.Should().Be("pedidoventa.nada_que_facturar");
@@ -79,7 +80,7 @@ public class FacturacionPedidoVentaTests
         p.Estado.Should().Be(EstadoPedidoVenta.Confirmado);
         p.Lineas.Should().OnlyContain(l => l.CantidadFacturada == 0m && l.CantidadServida == 0m);
         p.FacturaId.Should().BeNull();
-        p.CargosFijosPendientes.Should().BeTrue("la siguiente factura vuelve a llevar los portes");
+        p.CargosFijosPendientes().Should().BeTrue("la siguiente factura vuelve a llevar los portes");
         p.LiberarFactura(directa).Should().BeEmpty("es idempotente");
     }
 

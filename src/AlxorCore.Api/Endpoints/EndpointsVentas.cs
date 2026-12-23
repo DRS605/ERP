@@ -74,6 +74,19 @@ public static class EndpointsVentas
             .WithSummary("De dónde viene un documento de venta y en qué ha acabado: presupuestos, pedidos, albaranes, cartas de porte, facturas y rectificativas.")
             .RequierePermiso(Permisos.FacturaLeer);
 
+        var cargos = rutas.MapGroup("/ventas/cargos").WithTags("Ventas");
+        cargos.MapGet("/cliente/{id:guid}", async (Guid id, IContextoEmpresa c, PreverCargos caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await caso.DeClienteAsync(e, id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Los cargos y abonos que la empresa aplica siempre a un cliente, en su orden.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        cargos.MapPost("/calcular", async (PreverCargosComando d, IContextoEmpresa c, PreverCargos caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await caso.EjecutarAsync(e, d, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Cómo quedan los precios, el coste y el total de un documento de venta con sus cargos y abonos. No guarda nada.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
         return rutas;
     }
 

@@ -32,6 +32,11 @@ public sealed class CargosDefectoTests : IClassFixture<FabricaApiPruebas>
 
         var lista = await cli.GetFromJsonAsync<List<CargoResp>>("/parametros/cargos-defecto");
         lista!.Should().ContainSingle(c => c.Concepto == "Gastos de gestión" && c.Valor == 10m && c.Activo);
+
+        // Uno solo, para su ficha; el de otra empresa no se ve.
+        (await cli.GetFromJsonAsync<CargoResp>($"/parametros/cargos-defecto/{lista![0].Id}")).Should().Be(lista[0]);
+        var (otra, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        (await otra.GetAsync($"/parametros/cargos-defecto/{lista[0].Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

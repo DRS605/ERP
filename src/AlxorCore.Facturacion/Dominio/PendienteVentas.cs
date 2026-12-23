@@ -17,6 +17,14 @@ internal sealed class SumaPorIva
         }
     }
 
+    public void Sumar(IEnumerable<CargoAparte> cargos)
+    {
+        foreach (var c in cargos)
+        {
+            Sumar(c.Cargo.CodigoIva, c.Importe);
+        }
+    }
+
     public IReadOnlyList<BasePorIva> Bases() => _bases.Where(b => b.Value != 0m).Select(b => new BasePorIva(b.Key, Redondeo.Dos(b.Value))).ToList();
 }
 
@@ -34,23 +42,27 @@ public sealed record PedidoSinServir(PedidoVenta Pedido, IReadOnlyList<BasePorIv
 public sealed record PendienteVentas(IReadOnlyList<AlbaranSinFacturar> Albaranes, IReadOnlyList<PedidoSinServir> Pedidos)
 {
     /// <summary>
-    /// Los cargos y abonos porcentuales de cada pedido se aplican sobre cada parte suya. Los de importe fijo solo se facturan una vez: van con el
-    /// primer albarán que se le facture o, si no tiene ninguno pendiente, con lo que falta por servir.
+    /// Los cargos y abonos de cada pedido, de cada presupuesto que se entrega sin pedido y de cada albarán se aplican sobre cada parte suya. Los de importe
+    /// fijo solo se facturan una vez: van con el primer albarán que se facture de él o, los de un pedido sin ninguno pendiente, con lo que falta por servir.
     /// </summary>
     /// <param name="pedidos">Los pedidos abiertos y los de los albaranes, aunque estén cancelados.</param>
-    public static PendienteVentas Calcular(IReadOnlyCollection<PedidoVenta> pedidos, IReadOnlyCollection<AlbaranVenta> albaranes)
+    /// <param name="presupuestos">Los de los albaranes que no pasaron por un pedido.</param>
+    public static PendienteVentas Calcular(IReadOnlyCollection<PedidoVenta> pedidos, IReadOnlyCollection<AlbaranVenta> albaranes, IReadOnlyCollection<Presupuesto>? presupuestos = null)
     {
         ArgumentNullException.ThrowIfNull(pedidos);
         ArgumentNullException.ThrowIfNull(albaranes);
-        var porId = pedidos.ToDictionary(p => p.Id);
+        var documentos = new DocumentosDeEntregas(pedidos, presupuestos ?? []);
         var conFijos = new HashSet<Guid>();
         var entregado = new List<AlbaranSinFacturar>();
         foreach (var a in albaranes.Where(a => a.AdmiteFactura).OrderBy(a => a.Fecha).ThenBy(a => a.Numero))
         {
+            var suyos = a.CargosDe(a.ParaCargosPendientes());
             foreach (var grupo in a.Lineas.Where(l => l.PendienteFacturar > 0m).GroupBy(l => l.PedidoId))
             {
-                var pedido = grupo.Key is { } id ? porId.GetValueOrDefault(id) : null;
-                entregado.Add(new AlbaranSinFacturar(a, grupo.Key, Bases(grupo.Select(l => (l, l.PendienteFacturar)), pedido, pedido is not null && conFijos.Add(pedido.Id))));
+                var bases = Bases(grupo.Select(l => new EntregaAFacturar(a, l, l.PendienteFacturar)).ToList(), documentos, d => conFijos.Add(d.Id));
+                bases.Sumar(suyos);
+                suyos = []; // los del albarán van con lo primero de él
+                entregado.Add(new AlbaranSinFacturar(a, grupo.Key, bases.Bases()));
             }
         }
 
@@ -58,23 +70,83 @@ public sealed record PendienteVentas(IReadOnlyList<AlbaranSinFacturar> Albaranes
         return new PendienteVentas(entregado, sinServir);
     }
 
-    /// <summary>Lo que suman esas unidades de unas líneas de albarán, con los cargos y abonos de sus pedidos: lo que se va a facturar de ellas.</summary>
-    public static IReadOnlyList<BasePorIva> De(IEnumerable<(LineaAlbaranVenta Linea, decimal Cantidad)> lineas, IReadOnlyDictionary<Guid, PedidoVenta> pedidos)
+    /// <summary>Lo que suma lo que se va a facturar de unos albaranes, con los cargos y abonos de los documentos de los que sale y los suyos.</summary>
+    public static IReadOnlyList<BasePorIva> De(IReadOnlyList<EntregaAFacturar> entregas, DocumentosDeEntregas documentos)
     {
-        ArgumentNullException.ThrowIfNull(lineas);
-        ArgumentNullException.ThrowIfNull(pedidos);
-        return lineas.GroupBy(l => l.Linea.PedidoId).SelectMany(g => Bases(g, g.Key is { } id ? pedidos.GetValueOrDefault(id) : null, conFijos: true)).ToList();
-    }
-
-    private static IReadOnlyList<BasePorIva> Bases(IEnumerable<(LineaAlbaranVenta Linea, decimal Cantidad)> lineas, PedidoVenta? pedido, bool conFijos)
-    {
-        var bases = new SumaPorIva();
-        foreach (var (linea, cantidad) in lineas)
+        ArgumentNullException.ThrowIfNull(entregas);
+        ArgumentNullException.ThrowIfNull(documentos);
+        var bases = Bases(entregas, documentos, _ => true);
+        foreach (var suyas in entregas.GroupBy(e => e.Albaran))
         {
-            bases.Sumar(linea.CodigoIva, linea.BaseDe(cantidad));
+            bases.Sumar(suyas.Key.CargosDe(suyas.Select(e => e.ParaCargos()).ToList()));
         }
 
-        pedido?.SumarCargos(bases, bases.Total, conFijos);
         return bases.Bases();
+    }
+
+    /// <summary>Lo que suma un albarán de lo que no estaba en un pedido: lo entregado sin él y sus propios cargos y abonos.</summary>
+    public static IReadOnlyList<BasePorIva> SinPedido(AlbaranVenta albaran, DocumentosDeEntregas documentos)
+    {
+        ArgumentNullException.ThrowIfNull(albaran);
+        ArgumentNullException.ThrowIfNull(documentos);
+        var bases = Bases(albaran.Lineas.Where(l => l.PedidoId is null && l.PendienteFacturar > 0m).Select(l => new EntregaAFacturar(albaran, l, l.PendienteFacturar)).ToList(), documentos, _ => true);
+        bases.Sumar(albaran.CargosDe(albaran.ParaCargosPendientes()));
+        return bases.Bases();
+    }
+
+    /// <summary>Lo entregado y los cargos y abonos de los pedidos y presupuestos de los que sale, sin los del propio albarán.</summary>
+    private static SumaPorIva Bases(IReadOnlyList<EntregaAFacturar> entregas, DocumentosDeEntregas documentos, Func<IDocumentoConCargos, bool> conFijos)
+    {
+        var bases = new SumaPorIva();
+        foreach (var e in entregas)
+        {
+            bases.Sumar(e.Linea.CodigoIva, e.Linea.BaseDe(e.Cantidad));
+        }
+
+        foreach (var (documento, suyas) in documentos.Repartir(entregas))
+        {
+            bases.Sumar(documento.CargosDe(suyas.Select(e => e.ParaCargos()).ToList(), conFijos(documento)));
+        }
+
+        return bases;
+    }
+}
+
+/// <summary>Lo que se factura ahora de una línea de un albarán.</summary>
+public sealed record EntregaAFacturar(AlbaranVenta Albaran, LineaAlbaranVenta Linea, decimal Cantidad)
+{
+    internal LineaParaCargos ParaCargos() => Linea.ParaCargos(Cantidad);
+}
+
+/// <summary>Los documentos de los que salen unos albaranes: sus pedidos y los presupuestos que se entregan sin pasar por un pedido.</summary>
+public sealed class DocumentosDeEntregas
+{
+    public static readonly DocumentosDeEntregas Ninguno = new([], []);
+
+    private readonly Dictionary<Guid, PedidoVenta> _pedidos;
+    private readonly Dictionary<Guid, Presupuesto> _presupuestos;
+
+    public DocumentosDeEntregas(IEnumerable<PedidoVenta> pedidos, IEnumerable<Presupuesto> presupuestos)
+    {
+        _pedidos = pedidos.ToDictionary(p => p.Id);
+        _presupuestos = presupuestos.ToDictionary(p => p.Id);
+    }
+
+    public IReadOnlyCollection<PedidoVenta> Pedidos => _pedidos.Values;
+
+    public IReadOnlyCollection<Presupuesto> Presupuestos => _presupuestos.Values;
+
+    public PedidoVenta? Pedido(LineaAlbaranVenta linea)
+    {
+        ArgumentNullException.ThrowIfNull(linea);
+        return linea.PedidoId is { } id ? _pedidos.GetValueOrDefault(id) : null;
+    }
+
+    /// <summary>Lo que sale de cada pedido y de cada presupuesto. Lo que no sale de ninguno no está.</summary>
+    public IReadOnlyList<(IDocumentoConCargos Documento, IReadOnlyList<EntregaAFacturar> Entregas)> Repartir(IReadOnlyList<EntregaAFacturar> entregas)
+    {
+        ArgumentNullException.ThrowIfNull(entregas);
+        return entregas.Select(e => (Documento: (IDocumentoConCargos?)Pedido(e.Linea) ?? (e.Linea is { PedidoId: null, PresupuestoId: { } id } ? _presupuestos.GetValueOrDefault(id) : null), Entrega: e))
+            .Where(e => e.Documento is not null).GroupBy(e => e.Documento!).Select(g => (g.Key, (IReadOnlyList<EntregaAFacturar>)g.Select(e => e.Entrega).ToList())).ToList();
     }
 }

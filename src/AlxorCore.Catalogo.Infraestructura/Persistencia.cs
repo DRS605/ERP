@@ -867,6 +867,32 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
         return kits.ToDictionary(id => id, id => arbol.Kit(id)!);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, MedidasDeArticulo>> MedidasAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(productoIds);
+        var ids = productoIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, MedidasDeArticulo>();
+        }
+
+        var articulos = await _contexto.Productos.AsNoTracking().Where(p => ids.Contains(p.Id) && p.Tipo != TipoProducto.Servicio).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+        var unidades = await _contexto.UnidadesMedida.AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
+        decimal? Kilos(string unidad, decimal? pesoNeto) => CantidadAdr.PorUnidadBase(MedidaAdr.Kilos, UnidadMedida.Buscar(unidades, unidad), pesoNeto);
+
+        // Un kit sin peso propio pesa lo que lleva dentro.
+        var kits = await KitsAsync(articulos.Where(p => Kilos(p.Unidad, p.PesoNeto) is null && p.Composicion == TipoComposicion.Kit).Select(p => p.Id).ToList(), ct).ConfigureAwait(false);
+        var componentes = kits.Values.SelectMany(k => k.Componentes).Select(c => c.ProductoId).Distinct().ToList();
+        var pesos = componentes.Count == 0 ? []
+            : (await _contexto.Productos.AsNoTracking().Where(p => componentes.Contains(p.Id)).Select(p => new { p.Id, p.Unidad, p.PesoNeto, p.Tipo }).ToListAsync(ct).ConfigureAwait(false))
+                .ToDictionary(p => p.Id, p => p.Tipo == TipoProducto.Servicio ? 0m : Kilos(p.Unidad, p.PesoNeto));
+        return articulos.ToDictionary(p => p.Id, p => new MedidasDeArticulo(
+            Kilos(p.Unidad, p.PesoNeto) ?? (kits.TryGetValue(p.Id, out var kit) && kit.Componentes.All(c => pesos.GetValueOrDefault(c.ProductoId) is not null)
+                ? kit.Componentes.Sum(c => c.Cantidad * pesos[c.ProductoId]!.Value) : null),
+            p.UnidadesPorBulto,
+            p.UnidadesPorPale(unidades)));
+    }
+
     public async Task<IReadOnlyDictionary<Guid, PlasticoDeArticulo>> PlasticosAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(productoIds);

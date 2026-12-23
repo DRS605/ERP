@@ -353,7 +353,7 @@ Se fijan con `Factura.EstablecerExpedicion` y viajan en `EmitirFacturaComando` (
 del cliente (T3a, ver `terceros.md`); `Incoterm: ""` deja la factura sin Incoterm aunque la ficha lo
 tenga. La lista de Incoterms es `Nucleo.Comun.Incoterms`. El PDF imprime *Entrega*, *Transportista* y *Portes* en la cabecera; el
 modal ofrece los tres selectores y la ficha de detalle los muestra. El **importe** de los portes, si se
-cobra, se sigue añadiendo como un **cargo** de documento (sección *Cargos y descuentos*).
+cobra, se sigue añadiendo como un **cargo** de documento (ver `cargos-abonos.md`), que puede ir aparte o dentro del precio.
 
 ## Régimen de IVA del cliente
 

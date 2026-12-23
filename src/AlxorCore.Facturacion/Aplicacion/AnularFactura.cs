@@ -162,6 +162,7 @@ public sealed class AnularFactura
         foreach (var presupuesto in await _presupuestos.ListarPorFacturaAsync(factura.Id, ct).ConfigureAwait(false))
         {
             presupuesto.Reabrir(factura.Id);
+            presupuesto.LiberarCargosFijos(factura.Id);
         }
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);

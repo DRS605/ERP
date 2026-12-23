@@ -946,6 +946,16 @@ Para 2 0 @(@{ productoId = $tarrina; cantidad = [Math]::Max(1, $hayTarrinas - 12
 Para 0 0 @(@{ productoId = $tarrina; cantidad = 200 })
 Para 4 7 @(@{ productoId = $productos["MENU"]; cantidad = 95 }) $comedor
 Paso "4 pedidos con su dia de entrega: uno de ayer, dos de hoy que piden mas tarrinas de las que hay y otro para la semana que viene"
+# Cargos y abonos: los que se aplican siempre (la ecotasa, dentro del precio; la gestion, a la hosteleria y aparte) y un presupuesto con los suyos.
+$null = Call POST "/parametros/cargos-defecto" @{ concepto = "Ecotasa"; valor = 0.05; calculo = "PorKilo"; destino = "EnElPrecio"; orden = 10 }
+$null = Call POST "/parametros/cargos-defecto" @{ concepto = "Gastos de gestion"; valor = 2; codigoIva = "IVA21"; destino = "Aparte"; orden = 20; ambito = "TipoCliente"; tipoClienteDestino = "Hosteleria" }
+$conPortes = Call POST "/presupuestos" @{ clienteId = $clientes[2]; diasValidez = 15; observaciones = "Precios con el transporte incluido."; omitirCargosDefecto = $true
+    lineas = @(@{ productoId = $esmalte; cantidad = 40 }, @{ productoId = $papel; cantidad = 20 }); cargos = @(
+        @{ concepto = "Ecotasa"; valor = 0.05; calculo = "PorKilo"; destino = "EnElPrecio"; porDefecto = $true },
+        @{ concepto = "Transporte"; valor = 90; calculo = "Importe"; destino = "EnElPrecio"; reparto = "PorKilos" },
+        @{ concepto = "Seguro de la mercancia"; valor = 1; calculo = "Porcentaje"; destino = "SoloCoste" },
+        @{ concepto = "Envases"; valor = 0.5; codigoIva = "IVA21"; calculo = "PorBulto"; destino = "Aparte" }) }
+Paso "2 cargos que se aplican siempre y el presupuesto $($conPortes.numeroCompleto) con el transporte en el precio, los envases aparte y el seguro como coste"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

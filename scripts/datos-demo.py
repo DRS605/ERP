@@ -1032,6 +1032,16 @@ def main():
     para(0, 0, [(tarrina, 200)])
     para(4, 7, [(productos["MENU"], 95)], **comedor)
     paso("4 pedidos con su día de entrega: uno de ayer, dos de hoy que piden más tarrinas de las que hay y otro para la semana que viene")
+    # Cargos y abonos: los que se aplican siempre (la ecotasa, dentro del precio; la gestión, a la hostelería y aparte) y un presupuesto con los suyos.
+    llamar("POST", "/parametros/cargos-defecto", {"concepto": "Ecotasa", "valor": 0.05, "calculo": "PorKilo", "destino": "EnElPrecio", "orden": 10})
+    llamar("POST", "/parametros/cargos-defecto", {"concepto": "Gastos de gestión", "valor": 2, "codigoIva": "IVA21", "destino": "Aparte", "orden": 20, "ambito": "TipoCliente", "tipoClienteDestino": "Hostelería"})
+    con_portes = llamar("POST", "/presupuestos", {"clienteId": clientes[2], "diasValidez": 15, "observaciones": "Precios con el transporte incluido.", "omitirCargosDefecto": True,
+                                                  "lineas": [{"productoId": esmalte, "cantidad": 40}, {"productoId": papel, "cantidad": 20}], "cargos": [
+        {"concepto": "Ecotasa", "valor": 0.05, "calculo": "PorKilo", "destino": "EnElPrecio", "porDefecto": True},
+        {"concepto": "Transporte", "valor": 90, "calculo": "Importe", "destino": "EnElPrecio", "reparto": "PorKilos"},
+        {"concepto": "Seguro de la mercancía", "valor": 1, "calculo": "Porcentaje", "destino": "SoloCoste"},
+        {"concepto": "Envases", "valor": 0.5, "codigoIva": "IVA21", "calculo": "PorBulto", "destino": "Aparte"}]})
+    paso(f"2 cargos que se aplican siempre y el presupuesto {con_portes['numeroCompleto']} con el transporte en el precio, los envases aparte y el seguro como coste")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

@@ -1841,8 +1841,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   los sumaba sin decirlos). El logotipo se elige también en la pantalla nueva de la empresa. El ticket que la caja manda directo a la
   impresora salía sin el QR tributario, obligatorio: ahora lo lleva, igual que su PDF. Migración `ImpresosSinColorImpuesto`. Ver
   `docs/modulos/documentos.md`.
-- Siguiente: **V1c** cargos y abonos que afectan al precio de la mercancía. Después, los documentos a página completa (V2) y el diseñador
-  de impresos.
+- **V1c Cargos y abonos en el precio de la mercancía** ✅ — portes, seguro, ecotasa, envases, comisión o descuentos en presupuesto, pedido, albarán y factura: por
+  importe, tanto por ciento, kilo, unidad, bulto o palé, y cada uno **aparte**, **dentro del precio** o **solo como coste**. Se reparten al céntimo por importe, kilos, unidades o
+  bultos y pasan de un documento a otro sin volver a ponerse. La pantalla los calcula mientras se escribe y dice en cuánto queda cada línea. Los que la empresa aplica
+  siempre tienen su página, **Cargos y abonos**, para todos los clientes, los de un tipo o uno. Hasta ahora solo los admitían el pedido y la factura, siempre aparte.
+  Migración `CargosEnElPrecio`. Ver `docs/modulos/cargos-abonos.md`.
+- Siguiente: altas a la vez sin choques de numeración, los documentos a página completa (V2) y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

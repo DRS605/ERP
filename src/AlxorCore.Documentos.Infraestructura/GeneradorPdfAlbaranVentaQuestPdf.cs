@@ -77,6 +77,7 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
                     PlantillaImpreso.EscribirCierre(col, color,
                         totales.Desglose.Select(d => new LineaCuadroImpuestos(d.Porcentaje, d.Base, d.Cuota, d.PorcentajeRecargo, d.Recargo, Impuesto.EsIgic(d.CodigoIva))).ToList(),
                         [
+                            .. PlantillaImpreso.SumaConCargos(albaran.Lineas.Sum(l => l.Base), albaran.Cargos),
                             ("Base imponible", totales.Base),
                             (impuesto, totales.Iva),
                             .. totales.Recargo != 0m ? [("Recargo de equivalencia", totales.Recargo)] : Array.Empty<(string, decimal)>(),

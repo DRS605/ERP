@@ -1,4 +1,5 @@
 import { useMemo, type Dispatch, type SetStateAction } from "react";
+import { vanAparte, type ControlCargos, type LineaPorCalcular } from "../lib/cargosVenta";
 import { cantidad, eur, fecha as fechaCorta } from "../lib/format";
 import type { IvaRegimen } from "../lib/regimenIva";
 import type { ArticuloLeido } from "../lib/codigosBarras";
@@ -7,6 +8,7 @@ import { cuotaPlastico, kgPlastico } from "../lib/plastico";
 import { redondear } from "../lib/redondeo";
 import { conElSuyo, usePreciosVenta, type PrecioDeLinea } from "../lib/preciosVenta";
 import { explicaPrecio, textoPrecio } from "../lib/tarifas";
+import { CargosDocumento, NotaCargos, TotalesEscritos } from "./CargosDocumento";
 import { LectorCodigos } from "./LectorCodigos";
 import { SelectorIva } from "./SelectorIva";
 
@@ -48,11 +50,14 @@ export const conIvaGeneral = <L extends LineaVenta>(lineas: L[], general: string
   lineas.some((l) => enBlanco(l) && l.codigoIva !== general) ? lineas.map((l) => (enBlanco(l) ? { ...l, codigoIva: general } : l)) : lineas;
 const enBlanco = (l: LineaVenta) => !l.productoId && !l.descripcion.trim() && !Number(l.precioUnitario);
 
-/** La línea de un documento guardado: su precio es el que se acordó, y se queda aunque la tarifa del cliente haya cambiado. */
-export const lineaGuardada = (l: { productoId?: string | null; descripcion: string; cantidad: number; precioUnitario: number; porcentajeDescuento: number; codigoIva: string; segunTarifa?: boolean }): LineaVenta => ({
-  productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad: l.cantidad, precioUnitario: l.precioUnitario, descuento: l.porcentajeDescuento, codigoIva: l.codigoIva,
-  aMano: !l.segunTarifa, acordado: { precio: l.precioUnitario, descuento: l.porcentajeDescuento }, segunTarifa: l.segunTarifa,
-});
+/** La línea de un documento guardado: su precio es el que se acordó, sin sus cargos y abonos, y se queda aunque la tarifa del cliente haya cambiado. */
+export const lineaGuardada = (l: { productoId?: string | null; descripcion: string; cantidad: number; precioUnitario: number; precioSinCargos?: number; porcentajeDescuento: number; codigoIva: string; segunTarifa?: boolean }): LineaVenta => {
+  const precio = l.precioSinCargos ?? l.precioUnitario;
+  return {
+    productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad: l.cantidad, precioUnitario: precio, descuento: l.porcentajeDescuento, codigoIva: l.codigoIva,
+    aMano: !l.segunTarifa, acordado: { precio, descuento: l.porcentajeDescuento }, segunTarifa: l.segunTarifa,
+  };
+};
 
 /**
  * Código de IVA con el que se guardará la línea: el del régimen del cliente si la línea llevaría cuota
@@ -91,17 +96,15 @@ export function totalesLineas(lineas: LineaVenta[], impuestos: readonly Impuesto
       plasticos.set(clave, { ...grupo, kg: grupo.kg + (Number(l.cantidad) || 0) * l.tarifa.kgPlastico });
     }
   }
-  const plastico = { kg: 0, cuota: 0 };
+  const plastico = { kg: 0, cuota: 0, iva: 0, rec: 0 };
   for (const g of plasticos.values()) {
     const cuota = cuotaPlastico(g.kg);
     plastico.kg += kgPlastico(g.kg);
     plastico.cuota += cuota;
-    if (!oferta) {
-      base += cuota;
-      iva += redondear(cuota * (g.iva / 100));
-      rec += redondear(cuota * (g.rec / 100));
-    }
+    plastico.iva += redondear(cuota * (g.iva / 100));
+    plastico.rec += redondear(cuota * (g.rec / 100));
   }
+  if (!oferta) [base, iva, rec] = [base + plastico.cuota, iva + plastico.iva, rec + plastico.rec];
   [base, iva, rec] = [redondear(base), redondear(iva), redondear(rec)];
   return { base, iva, rec, total: redondear(base + iva + rec), plastico };
 }
@@ -122,6 +125,9 @@ export const cuerpoLinea = (l: LineaVenta, codigoIva = l.codigoIva) => {
     precioUnitario: elSuyo ? null : Number(l.precioUnitario) || 0, porcentajeDescuento: elSuyo ? null : Number(l.descuento) || 0,
   };
 };
+/** Todas las líneas como se mandan, también las que están en blanco, para calcular el documento con sus cargos y abonos. */
+export const lineasPorCalcular = (lineas: LineaVenta[], impuestos: readonly Impuesto[], ivaRegimen?: IvaRegimen | null): LineaPorCalcular[] =>
+  lineas.map((l) => cuerpoLinea(l, codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen)));
 
 /**
  * Las líneas con el artículo leído por su código: suma a la que ya lo lleva (si no se le ha puesto otro precio a mano) o lo añade,
@@ -152,13 +158,15 @@ interface Props {
   periodica?: boolean;
   /** Un presupuesto o un pedido: el impuesto de los envases de plástico se avisa, pero no suma hasta la factura. */
   oferta?: boolean;
+  /** Sus cargos y abonos. Sin valor en los documentos que no los llevan. */
+  cargos?: ControlCargos;
 }
 
-export function EditorLineasVenta({ value, onChange, productos, impuestos, clienteId, fecha = "", ivaRegimen, conRecargo, periodica, oferta }: Props) {
+export function EditorLineasVenta({ value, onChange, productos, impuestos, clienteId, fecha = "", ivaRegimen, conRecargo, periodica, oferta, cargos }: Props) {
   usePreciosVenta(value, onChange, clienteId, fecha);
   const totales = useMemo(() => totalesLineas(value, impuestos, ivaRegimen, conRecargo ? productos : undefined, oferta), [value, impuestos, ivaRegimen, conRecargo, productos, oferta]);
   const deVenta = useMemo(() => impuestosDeVenta(impuestos), [impuestos]);
-  const impuesto = nombreImpuesto(lineasUtiles(value).map((l) => codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen)));
+  const impuesto = nombreImpuesto([...lineasUtiles(value).map((l) => l.codigoIva), ...vanAparte(cargos?.lista).map((c) => c.codigoIva)].map((codigo) => codigoIvaEfectivo(codigo, impuestos, ivaRegimen)));
 
   function setLinea(i: number, cambios: Partial<LineaVenta>) {
     onChange((ls) => ls.map((x, j) => (j === i ? { ...x, ...cambios } : x)));
@@ -183,6 +191,7 @@ export function EditorLineasVenta({ value, onChange, productos, impuestos, clien
         const fijo = l.segunTarifa || (!!l.productoId && l.tarifa?.permiteCambiar === false);
         const porque = l.segunTarifa ? "Cada factura lleva el precio del día en que se emita" : fijo ? "Su tarifa no deja cambiar el precio en los documentos" : undefined;
         const n = i + 1;
+        const conCargos = cargos?.linea(i);
         return (
           <div key={i} className="linea-venta">
             <div className="articulo">
@@ -215,6 +224,7 @@ export function EditorLineasVenta({ value, onChange, productos, impuestos, clien
                 )}
               </NotaPrecio>
             )}
+            {!!conCargos?.cargos.length && <div className="nota-precio"><NotaCargos precio={conCargos.precioUnitario} cargos={conCargos.cargos} /></div>}
           </div>
         );
       })}
@@ -222,13 +232,8 @@ export function EditorLineasVenta({ value, onChange, productos, impuestos, clien
       {ivaRegimen && (
         <p className="aviso" role="note">IVA según el régimen del cliente: {ivaRegimen.nombre} ({ivaRegimen.codigo}, {ivaRegimen.porcentaje} %).</p>
       )}
-
-      <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>
-        <TotalDocumento etiqueta="Base imponible" valor={eur(totales.base)} />
-        <TotalDocumento etiqueta={impuesto} valor={eur(totales.iva)} />
-        {totales.rec > 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={eur(totales.rec)} />}
-        <TotalDocumento etiqueta="Total" valor={eur(totales.total)} fuerte />
-      </div>
+      {cargos && <CargosDocumento control={cargos} impuestos={impuestos} ivaRegimen={ivaRegimen} />}
+      <TotalesEscritos totales={totales} previstos={cargos?.previstos} alDia={cargos?.alDia} impuesto={impuesto} plastico={oferta ? undefined : totales.plastico} />
       {totales.plastico.cuota > 0 && (
         <p className="nota-totales" role="note">
           {oferta ? "En la factura se añaden" : "La base incluye"} {eur(totales.plastico.cuota)} del impuesto de los envases de plástico, por {cantidad(totales.plastico.kg)} kg.

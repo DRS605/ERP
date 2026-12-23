@@ -85,14 +85,23 @@ describe("Interfaz clásica: tipos de IVA de la empresa", () => {
     expect(ui.win.panelResumen({ ...base, igic: null }, 2026)).not.toContain("IGIC");
   });
 
-  it("los cargos por defecto ofrecen los tipos de cliente, los clientes y los tipos de IVA, cada uno en su sitio", async () => {
-    ui.responder("/parametros/cargos-defecto", { cuerpo: [{ id: "k1", concepto: "Gestión", porcentaje: false, valor: 5, codigoIva: "IGIC7", ambito: "Cliente", clienteDestinoId: "c1", activo: true }] });
-    ui.responder("/tipos-tercero", { cuerpo: [{ id: "t1", nombre: "Mayorista" }] });
+  it("los cargos y abonos que se aplican siempre se listan con lo que son, a dónde van y a quién, y se abren en su ficha", async () => {
+    const cargo = { esAbono: false, calculo: "Importe", destino: "Aparte", codigoIva: "IGIC7", ambito: "Global", activo: true };
+    ui.responder("/parametros/cargos-defecto", { cuerpo: [
+      { ...cargo, id: "k1", concepto: "Gestión", valor: 5, ambito: "Cliente", clienteDestinoId: "c1" },
+      { ...cargo, id: "k2", concepto: "Ecotasa", valor: 0.05, calculo: "PorKilo", destino: "EnElPrecio" },
+      { ...cargo, id: "k3", concepto: "Rappel", valor: 2.5, calculo: "Porcentaje", esAbono: true, ambito: "TipoCliente", tipoClienteDestino: "Mayorista", activo: false },
+    ] });
     ui.doc.body.insertAdjacentHTML("beforeend", `<div id="prueba">${await ui.win.panelCargosDefectoHtml()}</div>`);
-    expect(texto("prueba")).toContain("Cliente: Frutas Teide SL");
-    expect(codigos(campo("cd_tipocli"))).toEqual(["Mayorista"]);
-    expect([...campo("cd_cli").options].map((o) => o.text)).toEqual(["Frutas Teide SL"]);
-    expect(campo("cd_iva").value).toBe("IGIC7");
+    const filas = [...ui.doc.querySelectorAll("#prueba tbody tr")].map((f) => f.textContent!.replace(/\s+/g, " "));
+    expect(filas[0]).toContain("GestiónCargo5,00 €En una línea aparteIGIC7A Frutas Teide SL");
+    expect(filas[1]).toContain("EcotasaCargo0,05 € por kiloDentro del precioA todos los clientes");
+    expect(filas[2]).toContain("Rappel DesactivadoAbono−2,5 %En una línea aparteIGIC7A los de tipo Mayorista");
+    const abiertas: unknown[][] = [];
+    ui.win.abrirFichaReact = (...que: unknown[]) => abiertas.push(que);
+    ui.doc.querySelector<HTMLElement>("#prueba tbody tr")!.click();
+    ui.doc.querySelector<HTMLElement>("#prueba .btn:not(.ghost)")!.click();
+    expect(abiertas).toEqual([["cargo-defecto", "k1"], ["cargo-defecto", null]]);
     expect(ui.errores).toEqual([]);
   });
 });

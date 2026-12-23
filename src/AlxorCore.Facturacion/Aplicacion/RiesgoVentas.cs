@@ -32,12 +32,14 @@ public sealed class CalculoPendienteFacturar
 {
     private readonly IRepositorioPedidosVenta _pedidos;
     private readonly IRepositorioAlbaranesVenta _albaranes;
+    private readonly IRepositorioPresupuestos _presupuestos;
     private readonly IResolverIvaBasico? _resolverIva;
 
-    public CalculoPendienteFacturar(IRepositorioPedidosVenta pedidos, IRepositorioAlbaranesVenta albaranes, IResolverIvaBasico? resolverIva = null)
+    public CalculoPendienteFacturar(IRepositorioPedidosVenta pedidos, IRepositorioAlbaranesVenta albaranes, IRepositorioPresupuestos presupuestos, IResolverIvaBasico? resolverIva = null)
     {
         _pedidos = pedidos;
         _albaranes = albaranes;
+        _presupuestos = presupuestos;
         _resolverIva = resolverIva;
     }
 
@@ -105,9 +107,9 @@ public sealed class CalculoPendienteFacturar
         return ConIvaAsync(empresaId, pedido.PendienteDeServir(), new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase), ct);
     }
 
-    /// <summary>Lo que esas unidades de unas líneas de albarán aportan al riesgo, con IVA y con los cargos de sus pedidos.</summary>
-    public Task<decimal> ImporteAsync(Guid empresaId, IReadOnlyList<(LineaAlbaranVenta Linea, decimal Cantidad)> lineas, IReadOnlyDictionary<Guid, PedidoVenta> pedidos, CancellationToken ct = default) =>
-        ConIvaAsync(empresaId, PendienteVentas.De(lineas, pedidos), new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase), ct);
+    /// <summary>Lo que suman esas bases con su IVA.</summary>
+    public Task<decimal> ImporteAsync(Guid empresaId, IReadOnlyList<BasePorIva> bases, CancellationToken ct = default) =>
+        ConIvaAsync(empresaId, bases, new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase), ct);
 
     /// <summary>Los albaranes sin facturar y los pedidos: los abiertos y los de esos albaranes, aunque estén cancelados.</summary>
     private async Task<(PendienteVentas Pendiente, IReadOnlyDictionary<Guid, PedidoVenta> Pedidos)> CargarAsync(Guid empresaId, Guid? clienteId, CancellationToken ct)
@@ -120,7 +122,8 @@ public sealed class CalculoPendienteFacturar
             pedidos[p.Id] = p;
         }
 
-        return (PendienteVentas.Calcular(pedidos.Values, albaranes), pedidos);
+        var presupuestos = await _presupuestos.ListarPorIdsAsync(empresaId, albaranes.SelectMany(a => a.PresupuestoIds).Distinct().ToList(), ct).ConfigureAwait(false);
+        return (PendienteVentas.Calcular(pedidos.Values, albaranes, presupuestos), pedidos);
     }
 
     private async Task<decimal> ConIvaAsync(Guid empresaId, IReadOnlyList<BasePorIva> bases, Dictionary<string, decimal> porcentajes, CancellationToken ct)

@@ -5,9 +5,11 @@ import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
+import { FilasAparte, EnLaFactura, ResumenCargos } from "../components/CargosDocumento";
 import { Modal } from "../components/Modal";
 import { TrazaDocumento } from "../components/TrazaDocumento";
-import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaGuardada, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaGuardada, lineaNueva, lineasPorCalcular, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { useCargosDeSiempre, useCargosDocumento, vanAparte, type CargoDeLinea, type CargoVenta } from "../lib/cargosVenta";
 import { etiquetaCorta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import { RutaFicha, useIr } from "../lib/ruta";
@@ -35,11 +37,13 @@ interface LineaDet {
   /** Lo que ya se ha entregado con albaranes. */
   cantidadServida?: number;
   precioUnitario: number;
+  /** El que se le puso, sin los cargos y abonos que entran en él. */
+  precioSinCargos?: number;
   porcentajeDescuento: number;
   codigoIva: string;
   porcentajeIva: number;
   base: number;
-  kit?: KitDeLinea | null; referenciaCliente?: string | null;
+  kit?: KitDeLinea | null; referenciaCliente?: string | null; cargos?: CargoDeLinea[];
 }
 interface Detalle {
   id: string;
@@ -55,6 +59,7 @@ interface Detalle {
   facturaId: string | null;
   pedidoVentaId?: string | null;
   lineas: LineaDet[];
+  cargos?: CargoVenta[];
   /** El impuesto de los envases de plástico que se añadirá en la factura. */
   mencionPlastico?: string | null;
 }
@@ -95,6 +100,9 @@ export function Presupuestos() {
   const tiposIva = useTiposIvaEmpresa(creando);
   const ivaRegimen = useMemo(() => ivaDelRegimen(clientes.find((c) => c.id === clienteId)?.regimenIva, tiposIva), [clientes, clienteId, tiposIva]);
 
+  const fechaPrecios = editando === null || editando === "nuevo" ? "" : editando.fecha;
+  const cargos = useCargosDocumento({ clienteId: creando ? clienteId : "", lineas: lineasPorCalcular(lineas, impuestos, ivaRegimen), fecha: fechaPrecios });
+
   const cargar = useCallback(() => {
     api.get<Resumen[]>("/presupuestos").then(setLista).catch((e: Error) => setError(e.message));
   }, []);
@@ -105,6 +113,7 @@ export function Presupuestos() {
     setClienteId(nuevo ? "" : p.clienteId);
     setDiasValidez(nuevo ? "30" : String(diasEntre(p.fecha, p.validez)));
     setLineas(nuevo ? [lineaNueva(general)] : p.lineas.map(lineaGuardada));
+    cargos.empezar(nuevo ? "" : p.clienteId, nuevo ? [] : p.cargos);
     api.get<Cliente[]>("/clientes").then(setClientes).catch(() => setClientes([]));
     api.get<ProductoOpcion[]>("/productos").then(setProductos).catch(() => setProductos([]));
     setDetalle(null);
@@ -118,6 +127,7 @@ export function Presupuestos() {
       clienteId,
       diasValidez: diasValidez.trim() ? Number(diasValidez) || 0 : 30,
       lineas: utiles.map((l) => cuerpoLinea(l, codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen))),
+      ...cargos.cuerpo(),
     };
     if (editando && editando !== "nuevo") await api.put(`/presupuestos/${editando.id}`, cuerpo);
     else await api.post("/presupuestos", cuerpo);
@@ -178,6 +188,7 @@ export function Presupuestos() {
   const hayDescuentos = !!detalle?.lineas.some((l) => l.porcentajeDescuento);
   const pendiente = detalle && detalle.estado !== "Aceptado" && detalle.estado !== "Rechazado" && detalle.estado !== "Facturado";
   const { conEntregas, entregadoDelTodo } = entregas(detalle?.lineas ?? []);
+  const deSiempre = useCargosDeSiempre(pendiente ? detalle.clienteId : "");
   const seEntrega = (pendiente || conEntregas) && !entregadoDelTodo && !!ir && sesion.tienePermiso("factura.emitir");
   useTituloPestana(detalle ? `Presupuesto ${detalle.numeroCompleto}` : "");
 
@@ -226,11 +237,14 @@ export function Presupuestos() {
               ))}
             </tbody>
           </table>
-          <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>
+          <div className="totales-documento">
+            <FilasAparte cargos={detalle.cargos} neto={detalle.lineas.reduce((t, l) => t + l.base, 0)} />
             <TotalDocumento etiqueta="Base imponible" valor={eur(detalle.baseImponible)} />
-            <TotalDocumento etiqueta={nombreImpuesto(detalle.lineas.map((l) => l.codigoIva))} valor={eur(detalle.cuotaIva)} />
+            <TotalDocumento etiqueta={nombreImpuesto([...detalle.lineas, ...vanAparte(detalle.cargos)].map((l) => l.codigoIva))} valor={eur(detalle.cuotaIva)} />
             <TotalDocumento etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>
+          <ResumenCargos cargos={detalle.cargos} />
+          <EnLaFactura cargos={vanAparte(deSiempre)} />
           {detalle.mencionPlastico && <p className="mencion-documento">{detalle.mencionPlastico}</p>}
           {(detalle.estado === "Aceptado" || conEntregas) && <TrazaDocumento tipo="Presupuesto" id={detalle.id} />}
           {(pendiente || seEntrega) && (
@@ -260,7 +274,7 @@ export function Presupuestos() {
               <input id="p_validez" type="number" value={diasValidez} onChange={(e) => setDiasValidez(e.target.value)} />
             </div>
           </div>
-          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={clienteId} fecha={editando === "nuevo" ? "" : editando.fecha} ivaRegimen={ivaRegimen} oferta />
+          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={clienteId} fecha={fechaPrecios} ivaRegimen={ivaRegimen} oferta cargos={cargos} />
         </Modal>
       )}
     </div>

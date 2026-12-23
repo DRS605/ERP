@@ -113,6 +113,14 @@ public sealed partial class Producto
             : u.Volumen ?? (VolumenDe(u.EnUnidad) is { } contenido ? Math.Round(u.Cantidad * contenido, 3, MidpointRounding.AwayFromZero) : null);
     }
 
+    /// <summary>Unidades base que lleva el bulto en el que se transporta.</summary>
+    public decimal UnidadesPorBulto => FactorDe(UnidadBultoEfectiva) is { } f and > 0 ? f : 1m;
+
+    /// <summary>Unidades base que lleva un palé. Null si no se maneja en palés.</summary>
+    /// <param name="maestro">Las unidades de medida, que dicen cuál es un palé.</param>
+    public decimal? UnidadesPorPale(IReadOnlyCollection<UnidadMedida> maestro) =>
+        _unidades.Find(u => UnidadMedida.Buscar(maestro, u.Unidad) is { EsPale: true }) is { Factor: > 0m } pale ? pale.Factor : null;
+
     /// <summary>
     /// Lo que supone expedir una cantidad (en la unidad base): los bultos, contando entero el que no va lleno, el peso bruto y lo que
     /// ocupa. El último bulto pesa su embalaje y lo que lleva, y si se sabe lo que mide por fuera, ocupa lo mismo que lleno.
@@ -120,8 +128,7 @@ public sealed partial class Producto
     public CargaArticulo Expedir(decimal cantidad)
     {
         var unidad = UnidadPropia(UnidadBultoEfectiva) ?? Unidad;
-        var factor = FactorDe(unidad) is { } f and > 0 ? f : 1m;
-        var llenos = Math.Max(0m, cantidad) / factor;
+        var llenos = Math.Max(0m, cantidad) / UnidadesPorBulto;
         var bultos = (int)Math.Min(int.MaxValue, Math.Ceiling(Math.Round(llenos, 6)));
         var envase = _unidades.Find(x => Iguales(x.Unidad, unidad));
         var tara = envase?.Tara ?? 0m;

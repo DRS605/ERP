@@ -1,5 +1,6 @@
 // Albaranes de venta: tipos de la API, sus estados, los filtros de la lista y lo que se manda al cambiarlos o facturarlos.
 import type { KitDeLinea } from "../components/DescripcionLinea";
+import type { CargoDeLinea, CargoVenta, TotalesVenta } from "./cargosVenta";
 import { hoyIso } from "./hoy";
 import { cuerpoLineaAlbaran, lineaDeAlbaran, type LineaEnAlbaran, type ParaAlbaran } from "./lineasAlbaran";
 import type { CondicionPortes } from "./tipos";
@@ -32,6 +33,9 @@ export interface LineaAlbaran {
   cantidad: number;
   /** Null: por fijar. */
   precioUnitario: number | null;
+  /** El que se le puso, sin los cargos y abonos del albarán que entran en él. */
+  precioSinCargos?: number | null;
+  cargos?: CargoDeLinea[];
   porcentajeDescuento: number;
   codigoIva: string;
   base: number;
@@ -84,10 +88,14 @@ export interface AlbaranVenta {
   facturas: DocumentoVinculado[];
   /** Sus cartas de porte, sin las anuladas. */
   cartas: { id: string; numeroCompleto: string; fechaExpedicion: string; envios: number }[];
-  totales: { base: number; iva: number; recargo: number; total: number; desglose: { codigoIva: string; porcentaje: number; base: number; cuota: number; porcentajeRecargo: number; recargo: number }[] } | null;
+  cargos?: CargoVenta[];
+  totales: TotalesVenta | null;
   mencionPlastico: string | null;
   lineas: LineaAlbaran[];
 }
+
+/** Sus cargos y abonos ya no se cambian ni se vuelven a repartir. */
+export const conAlgoFacturado = (a: Pick<AlbaranVenta, "lineas">) => a.lineas.some((l) => l.cantidadFacturada > 0);
 
 /** Una fila de GET /albaranes-venta */
 export interface ResumenAlbaran {
@@ -167,7 +175,7 @@ export const formularioAlbaranVacio = (): FormularioAlbaran => ({
 export const formularioDeAlbaran = (a: AlbaranVenta): FormularioAlbaran => ({
   fecha: a.fecha, almacenId: a.almacenId ?? "", referencia: a.referencia ?? "", comercialId: a.comercialId ?? "", centroCosteId: a.centroCosteId ?? "", observaciones: a.observaciones ?? "",
   notasInternas: a.notasInternas ?? "", direccionEnvio: a.direccionEnvio ?? "", incoterm: a.incoterm ?? "", transportistaId: a.transportistaId ?? "", portes: a.portes, matricula: a.matricula ?? "",
-  conductor: a.conductor ?? "", fechaSalida: a.fechaSalida ?? "", fechaLlegada: a.fechaLlegada ?? "", bultos: texto(a.bultos), pesoKg: texto(a.pesoKg), lineas: a.lineas.map((l) => lineaDeAlbaran(l, a)),
+  conductor: a.conductor ?? "", fechaSalida: a.fechaSalida ?? "", fechaLlegada: a.fechaLlegada ?? "", bultos: texto(a.bultos), pesoKg: texto(a.pesoKg), lineas: a.lineas.map((l) => lineaDeAlbaran(l, a, conAlgoFacturado(a))),
 });
 
 const o = (v: string) => v.trim() || null;

@@ -136,7 +136,7 @@ public sealed class PrepararFacturacion
         var calculadas = await CalcularAsync(empresaId, porCalcular.ConvertAll(g => new FacturaPorCalcular(g.Cliente.Id, g.Albaranes,
             new FacturarAlbaranesComando(g.Albaranes.ConvertAll(a => a.Id), fecha, FormaPagoId: comando.FormaPagoId,
                 Lineas: g.Lineas.ConvertAll(l => new LineaAlbaranAFacturar(l.Linea.Id, l.Linea.PendienteFacturar)), Serie: comando.Serie),
-            g.Lineas.Select(l => l.Linea.PedidoId).OfType<Guid>().Distinct().ToList())), ct).ConfigureAwait(false);
+            g.Lineas.SelectMany(l => new[] { l.Linea.PedidoId ?? l.Linea.PresupuestoId, l.Albaran.Id }).OfType<Guid>().Distinct().ToList())), ct).ConfigureAwait(false);
         if (calculadas.EsFallo)
         {
             return Resultado.Fallo<PropuestaFacturacion>(calculadas.Error);
@@ -291,8 +291,8 @@ public sealed class PrepararFacturacion
     }
 }
 
-/// <param name="Pedidos">De qué pedidos lleva algo.</param>
-internal sealed record FacturaPorCalcular(Guid ClienteId, IReadOnlyList<AlbaranVenta> Albaranes, FacturarAlbaranesComando Peticion, IReadOnlyList<Guid> Pedidos);
+/// <param name="Documentos">De qué pedidos, presupuestos y albaranes lleva algo.</param>
+internal sealed record FacturaPorCalcular(Guid ClienteId, IReadOnlyList<AlbaranVenta> Albaranes, FacturarAlbaranesComando Peticion, IReadOnlyList<Guid> Documentos);
 
 /// <param name="Peticion">Con la que hay que emitirla.</param>
 /// <param name="Avisos">Los de su cliente: un bloqueo que solo avisa, por ejemplo.</param>
@@ -314,7 +314,7 @@ public sealed class CalcularFacturasDeAlbaranes
     {
         var calculadas = new List<FacturaCalculada>(facturas.Count);
         var avisosDelCliente = new Dictionary<Guid, List<string>>();
-        var pedidosVistos = new HashSet<Guid>();
+        var vistos = new HashSet<Guid>();
         foreach (var f in facturas)
         {
             // Quien lo pidió ya no espera. No se le pasa el corte a cada cálculo: sería un error en el registro.
@@ -323,13 +323,13 @@ public sealed class CalcularFacturasDeAlbaranes
                 break;
             }
 
-            // Si un pedido se reparte en varias facturas, sus cargos de importe fijo van solo en la primera.
-            var peticion = f.Pedidos.Where(pedidosVistos.Contains).ToList() is { Count: > 0 } enOtra ? f.Peticion with { SinCargosFijosDe = enOtra } : f.Peticion;
+            // Si un pedido, un presupuesto o un albarán se reparte en varias facturas, sus cargos de importe fijo van solo en la primera.
+            var peticion = f.Documentos.Where(vistos.Contains).ToList() is { Count: > 0 } enOtra ? f.Peticion with { SinCargosFijosDe = enOtra } : f.Peticion;
             var yaAvisado = _avisos.Avisos.Count;
             var prevista = await _facturar.PreverAsync(empresaId, f.Albaranes, peticion, CancellationToken.None).ConfigureAwait(false);
             if (prevista.EsCorrecto)
             {
-                pedidosVistos.UnionWith(f.Pedidos);
+                vistos.UnionWith(f.Documentos);
             }
 
             if (!avisosDelCliente.TryGetValue(f.ClienteId, out var suyos))

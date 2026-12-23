@@ -1,0 +1,126 @@
+using AlxorCore.Catalogo.Aplicacion;
+using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Terceros.Aplicacion;
+
+namespace AlxorCore.Facturacion.Aplicacion;
+
+/// <summary>Una línea del documento que se está escribiendo.</summary>
+/// <param name="PrecioUnitario">Sin los cargos y abonos del documento. Null = el que le toca al cliente.</param>
+/// <param name="DeOtroDocumento">Viene de un pedido o de un presupuesto: los cargos que la empresa aplica siempre ya le entraron allí.</param>
+/// <param name="SinPrecio">Se le pondrá después.</param>
+public sealed record LineaPorCalcular(decimal Cantidad, string? Descripcion = null, decimal? PrecioUnitario = null, string? CodigoIva = null, decimal? PorcentajeDescuento = null, Guid? ProductoId = null,
+    bool DeOtroDocumento = false, bool SinPrecio = false);
+
+/// <summary>Lo que se lleva escrito de un documento de venta.</summary>
+/// <param name="RecargoEquivalencia">Se le factura con recargo aunque no lo diga su ficha.</param>
+public sealed record PreverCargosComando(Guid ClienteId, IReadOnlyList<LineaPorCalcular>? Lineas, IReadOnlyList<CargoComando>? Cargos = null, DateOnly? Fecha = null, bool RecargoEquivalencia = false);
+
+/// <summary>Cómo queda una línea.</summary>
+/// <param name="PrecioUnitario">Con los cargos y abonos que entran en el precio. Null = por fijar.</param>
+/// <param name="Coste">Lo que suman a cada unidad los que solo son coste.</param>
+public sealed record LineaCalculada(decimal? PrecioUnitario, decimal Base, decimal Coste, IReadOnlyList<CargoDeLinea> Cargos);
+
+/// <summary>Cómo queda el documento.</summary>
+/// <param name="Cargos">Los pedidos, en su orden, con lo que suma cada uno.</param>
+/// <param name="NetoLineas">Lo que suman las líneas, sin los que van aparte.</param>
+/// <param name="Avisos">Lo que no se ha podido aplicar.</param>
+public sealed record CargosPrevistos(IReadOnlyList<LineaCalculada> Lineas, IReadOnlyList<CargoVentaDto> Cargos, decimal NetoLineas, TotalesVenta Totales, IReadOnlyList<string> Avisos);
+
+/// <summary>Los cargos y abonos de un documento que aún no se ha guardado: los que la empresa pone siempre a ese cliente y cómo quedan las líneas y el total con los que lleve.</summary>
+public sealed class PreverCargos
+{
+    private readonly CargosDeVenta _cargos;
+    private readonly LineasDeVenta _lineas;
+    private readonly IConsultaClientes _clientes;
+    private readonly IIvaPorClase _ivaPorClase;
+    private readonly IReloj _reloj;
+
+    public PreverCargos(CargosDeVenta cargos, LineasDeVenta lineas, IConsultaClientes clientes, IIvaPorClase ivaPorClase, IReloj reloj)
+    {
+        _cargos = cargos;
+        _lineas = lineas;
+        _clientes = clientes;
+        _ivaPorClase = ivaPorClase;
+        _reloj = reloj;
+    }
+
+    /// <summary>Los que la empresa pone siempre a un cliente. Los que van aparte se añaden al facturar; los demás, en el primer documento.</summary>
+    public async Task<Resultado<IReadOnlyList<CargoComando>>> DeClienteAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default) =>
+        await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false) is { } cliente
+            ? Resultado.Ok<IReadOnlyList<CargoComando>>((await _cargos.PorDefectoAsync(empresaId, cliente, ct).ConfigureAwait(false)).Select(CargoComando.De).ToList())
+            : Resultado.Fallo<IReadOnlyList<CargoComando>>(NoExiste());
+
+    public async Task<Resultado<CargosPrevistos>> EjecutarAsync(Guid empresaId, PreverCargosComando d, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(d);
+        if (await _clientes.ObtenerAsync(d.ClienteId, ct).ConfigureAwait(false) is not { } cliente)
+        {
+            return Resultado.Fallo<CargosPrevistos>(NoExiste());
+        }
+
+        var regimen = await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
+        if (regimen.EsFallo)
+        {
+            return Resultado.Fallo<CargosPrevistos>(regimen.Error);
+        }
+
+        var conRecargo = cliente.RecargoEquivalencia || d.RecargoEquivalencia;
+
+        // Si un precio se puede cambiar o no se comprueba al guardar el documento: aquí solo se calcula.
+        var pedidas = d.Lineas ?? [];
+        var puestos = pedidas.Where(l => l is { ProductoId: not null, PrecioUnitario: not null }).Select(l => new PrecioAcordado(l.ProductoId!.Value, l.PrecioUnitario!.Value, l.PorcentajeDescuento ?? 0m)).ToList();
+        var resueltas = pedidas.Count == 0 ? Resultado.Ok(new List<NuevaLinea>())
+            : await _lineas.ResolverAsync(empresaId, pedidas.Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.PrecioUnitario ?? (l.SinPrecio ? 0m : null), l.CodigoIva, l.PorcentajeDescuento, l.ProductoId)).ToList(),
+                _lineas.Venta(cliente.Id, d.Fecha ?? _reloj.Hoy, aMano: true, puestos), regimen.Valor, conRecargo, ct: ct).ConfigureAwait(false);
+        if (resueltas.EsFallo)
+        {
+            return Resultado.Fallo<CargosPrevistos>(resueltas.Error);
+        }
+
+        var cargos = await _cargos.ResolverAsync(empresaId, cliente, d.Cargos, deSiempre: false, esFactura: false, regimen.Valor, ct).ConfigureAwait(false);
+        if (cargos.EsFallo)
+        {
+            return Resultado.Fallo<CargosPrevistos>(cargos.Error);
+        }
+
+        var reparto = CargosDeVenta.Repartir(resueltas.Valor.Select((l, i) => CargosDeVenta.ParaCargos(l, !pedidas[i].DeOtroDocumento) is var p && pedidas[i].SinPrecio ? p with { Precio = null } : p).ToList(), cargos.Valor);
+        if (reparto.EsFallo)
+        {
+            return Resultado.Fallo<CargosPrevistos>(reparto.Error);
+        }
+
+        var lineas = resueltas.Valor.Select((l, i) => CargosDeVenta.ConCargos(l, reparto.Valor.PorLinea[i])).ToList();
+        var paraCargos = lineas.ConvertAll(l => CargosDeVenta.ParaCargos(l));
+        var aparte = CalculoCargos.Aparte(cargos.Valor.Select(c => c.Datos), paraCargos);
+        var suyos = CargoVentaDto.De(cargos.Valor.Select((c, i) => (Guid.Empty, i + 1, c.Datos, (decimal?)c.PorcentajeIva)), aparte,
+            lineas.Select((l, i) => (l.Cantidad, l.PorcentajeDescuento, reparto.Valor.PorLinea[i])));
+
+        // El IVA de cada cargo que va aparte, con el recargo si el cliente lo lleva: como lo pondrá la factura.
+        var deCargos = await _lineas.ResolverAsync(empresaId, aparte.Select(c => new LineaComando(c.Cantidad, c.ConceptoConMedida, c.Precio, c.Cargo.CodigoIva)).ToList(),
+            _lineas.Venta(cliente.Id, d.Fecha ?? _reloj.Hoy, aMano: false), regimen.Valor, conRecargo, ct: ct).ConfigureAwait(false);
+        if (deCargos.EsFallo)
+        {
+            return Resultado.Fallo<CargosPrevistos>(deCargos.Error);
+        }
+
+        return Resultado.Ok(new CargosPrevistos(
+            lineas.Select((l, i) => new LineaCalculada(pedidas[i].SinPrecio ? null : l.PrecioUnitario, paraCargos[i].Neto, CalculoCargos.EnElCoste(reparto.Valor.PorLinea[i]), reparto.Valor.PorLinea[i])).ToList(),
+            suyos, paraCargos.Sum(l => l.Neto), Totales(paraCargos.Select(l => l.Neto).Zip(lineas).Concat(aparte.Select(c => c.Importe).Zip(deCargos.Valor))), reparto.Valor.Avisos));
+    }
+
+    private static TotalesVenta Totales(IEnumerable<(decimal Base, NuevaLinea Linea)> lineas)
+    {
+        var desglose = lineas.Where(x => x.Base != 0m)
+            .Select(x => (x.Base, x.Linea.CodigoIva, x.Linea.PorcentajeIva, x.Linea.PorcentajeRecargo, Cuota: Redondeo.Dos(x.Base * x.Linea.PorcentajeIva / 100m), Recargo: Redondeo.Dos(x.Base * x.Linea.PorcentajeRecargo / 100m)))
+            .GroupBy(x => (x.CodigoIva, x.PorcentajeRecargo))
+            .Select(g => new IvaDeTotal(g.Key.CodigoIva, g.First().PorcentajeIva, g.Sum(x => x.Base), g.Sum(x => x.Cuota), g.Key.PorcentajeRecargo, g.Sum(x => x.Recargo)))
+            .OrderByDescending(i => i.Porcentaje).ThenBy(i => i.CodigoIva, StringComparer.Ordinal).ToList();
+        var (neto, cuota, recargo) = (desglose.Sum(i => i.Base), desglose.Sum(i => i.Cuota), desglose.Sum(i => i.Recargo));
+        return new TotalesVenta(neto, cuota, recargo, neto + cuota + recargo, desglose);
+    }
+
+    private static Error NoExiste() => Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe.");
+}

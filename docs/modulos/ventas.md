@@ -96,7 +96,7 @@ la cantidad que se diga de cada línea.
   fecha). El impreso y la pantalla dicen «Albarán X del dd/mm/aaaa».
 - La cabecera de la factura es lo que los albaranes tienen en común; lo que no coincide lo pone la ficha del cliente.
 - La fecha de operación es la de la última entrega. La factura no puede ser anterior a ella.
-- Los cargos porcentuales de cada pedido van sobre lo que se factura de ese pedido. Los de importe fijo, una sola vez.
+- Los cargos de cada pedido, de cada presupuesto y de cada albarán van sobre lo que se factura de él. Los de importe fijo, una sola vez.
 - La factura y lo que se anota en albaranes y pedidos se guardan juntos. Dos facturas a la vez del mismo albarán no
   lo duplican: la segunda responde 409.
 - Si llevan lo de varios pedidos, el botón «Facturar» deja elegir **cuántas facturas** se hacen: una con todo, una por pedido, por número de pedido del cliente,
@@ -236,10 +236,8 @@ facturada y la parte servida con la propia factura). `FacturaIds` las devuelve d
 `HayQueFacturar` dice si el botón **Facturar** tiene algo que hacer. La UI lo usa para mostrarlo, con el
 texto «Facturar lo entregado» cuando hay albaranes.
 
-**Cargos del pedido:**
-
-- Los **fijos** (portes, embalaje…) van **solo en la primera factura**; `FacturaCargosId` anota cuál fue.
-- Los **porcentuales** van en cada factura, sobre su base.
+**Cargos y abonos** (`cargos-abonos.md`): los de **importe fijo** (portes, embalaje…) van **solo en la primera factura**; `FacturaCargosId` anota cuál fue. Los
+demás van en cada factura, sobre lo que lleve.
 
 Las reservas que queden vivas se liberan cuando ya no queda nada por servir.
 
@@ -330,5 +328,4 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
 
 ## Futuro (documentado)
 
-- V1b4: una carta de porte para varios albaranes.
 - Totales de presupuesto y pedido con el recargo de equivalencia del cliente (el albarán y la factura ya lo llevan).

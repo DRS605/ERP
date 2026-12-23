@@ -9,9 +9,10 @@ import { LineasAlbaran } from "../components/LineasAlbaran";
 import { RecuperarLineas } from "../components/RecuperarLineas";
 import { conPropuesta, cuerpoAlbaranNuevo, formularioAlbaranVacio, propuestaDeAlbaran, SIN_PROPUESTA, type AlbaranVenta, type FormularioAlbaran } from "../lib/albaranesVenta";
 import { ApiError } from "../lib/api";
+import { useCargosDocumento } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
 import { useImpuestos } from "../lib/impuestos";
-import { avisoVariosPedidos, conRecuperadas, faltaEnLineas, ivaDeLinea, lineaRecuperada, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
+import { avisoVariosPedidos, conRecuperadas, faltaEnLineas, ivaDeLinea, lineaRecuperada, lineasPorCalcular, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
 
@@ -35,6 +36,9 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
   const tiposIva = useTiposIvaEmpresa(true);
   const ivaRegimen = useMemo(() => ivaDelRegimen(cliente?.regimenIva, tiposIva), [cliente, tiposIva]);
   const direcciones = useDireccionesEnvio(cliente?.sujetoId);
+
+  const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
+  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", lineas: lineasPorCalcular(form.lineas, suIva), fecha: form.fecha });
 
   const set = <K extends keyof FormularioAlbaran>(campo: K, valor: FormularioAlbaran[K]) => setForm((f) => ({ ...f, [campo]: valor }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
@@ -83,7 +87,7 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
     const falta = faltaEnLineas(form.lineas);
     if (falta) throw new ErrorFicha(falta, "albaran");
     try {
-      await riesgo.ejecutar((cabeceras) => api.post<AlbaranVenta>("/albaranes-venta", cuerpoAlbaranNuevo(cliente.id, form, (l) => ivaDeLinea(l, impuestos, ivaRegimen)), cabeceras), onHecho);
+      await riesgo.ejecutar((cabeceras) => api.post<AlbaranVenta>("/albaranes-venta", { ...cuerpoAlbaranNuevo(cliente.id, form, suIva), ...cargos.cuerpo() }, cabeceras), onHecho);
     } catch (e) {
       throw e instanceof ApiError && e.codigo === "albaranventa.fechas" ? new ErrorFicha(e.message, "envio") : e;
     }
@@ -122,7 +126,7 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
                         <button type="button" className="enlace" onClick={() => setLineas((antes) => otros.reduce((ls, d) => conRecuperadas(ls, d.lineas.map((l) => lineaRecuperada(d, l))), antes))}>{otros.length === 1 ? "Añadirlo" : "Añadirlos"}</button>
                       </p>
                     )}
-                    <LineasAlbaran lineas={form.lineas} onCambio={setLineas} clienteId={cliente.id} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen} conRecargo={!!cliente.recargoEquivalencia}
+                    <LineasAlbaran lineas={form.lineas} onCambio={setLineas} clienteId={cliente.id} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen} conRecargo={!!cliente.recargoEquivalencia} cargos={cargos}
                       onRecuperar={porRecuperar > 0 ? () => setRecuperando(true) : undefined} textoRecuperar={`Recuperar de sus pedidos y presupuestos (${porRecuperar})`} />
                   </>
                 )}

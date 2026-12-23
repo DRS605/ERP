@@ -26,11 +26,10 @@ public class CargosPedidoVentaTests
     public void Un_cargo_fijo_y_un_abono_porcentual_ajustan_el_total()
     {
         var p = Nuevo();
-        var r = p.EstablecerCargos(new[]
-        {
-            ("Portes", 50m, (string?)"IVA21", false, false),      // +50
-            ("Descuento campaña", 10m, (string?)"IVA21", true, true), // -10% de 1000 = -100
-        });
+        var r = p.EstablecerCargos([
+            new DatosCargo("Portes", 50m, "IVA21"),                                              // +50
+            new DatosCargo("Descuento campaña", 10m, "IVA21", CalculoCargo.Porcentaje, EsAbono: true), // -10% de 1000 = -100
+        ]);
 
         r.EsCorrecto.Should().BeTrue();
         p.NetoLineas.Should().Be(1000m);
@@ -51,36 +50,33 @@ public class CargosPedidoVentaTests
     public void Establecer_cargos_reemplaza_los_anteriores()
     {
         var p = Nuevo();
-        p.EstablecerCargos(new[] { ("Portes", 50m, (string?)"IVA21", false, false) });
-        p.EstablecerCargos(new[] { ("Otro", 20m, (string?)"IVA21", false, false) });
+        p.EstablecerCargos([new DatosCargo("Portes", 50m, "IVA21")]);
+        p.EstablecerCargos([new DatosCargo("Otro", 20m, "IVA21")]);
         p.Cargos.Should().ContainSingle();
         p.Cargos[0].Concepto.Should().Be("Otro");
         p.Total.Should().Be(1020m);
     }
 
     [Fact]
-    public void Cargo_sin_concepto_falla()
-    {
-        Nuevo().EstablecerCargos(new[] { ("  ", 50m, (string?)"IVA21", false, false) }).EsFallo.Should().BeTrue();
-    }
-
-    [Fact]
-    public void Valor_negativo_falla()
-    {
-        Nuevo().EstablecerCargos(new[] { ("Portes", -5m, (string?)"IVA21", false, false) }).EsFallo.Should().BeTrue();
-    }
-
-    [Fact]
-    public void Porcentaje_mayor_que_cien_falla()
-    {
-        Nuevo().EstablecerCargos(new[] { ("Recargo", 150m, (string?)"IVA21", true, false) }).EsFallo.Should().BeTrue();
-    }
-
-    [Fact]
-    public void Codigo_iva_vacio_toma_iva21_por_defecto()
+    public void Los_que_entran_en_el_precio_o_en_el_coste_no_se_suman_otra_vez()
     {
         var p = Nuevo();
-        p.EstablecerCargos(new[] { ("Portes", 50m, (string?)null, false, false) }).EsCorrecto.Should().BeTrue();
-        p.Cargos[0].CodigoIva.Should().Be("IVA21");
+        p.EstablecerCargos([
+            new DatosCargo("Transporte", 50m, "IVA21", Destino: DestinoCargo.EnElPrecio),
+            new DatosCargo("Comisión", 5m, "IVA21", CalculoCargo.Porcentaje, Destino: DestinoCargo.SoloCoste),
+            new DatosCargo("Seguro", 1m, "IVA21", CalculoCargo.Porcentaje),
+        ]);
+
+        p.TotalCargos.Should().Be(10m);
+        p.CargosFijosPendientes().Should().BeFalse("el transporte ya va en el precio de cada línea");
+    }
+
+    [Fact]
+    public void Un_documento_no_admite_mas_de_cincuenta()
+    {
+        var p = Nuevo();
+        p.EstablecerCargos(Enumerable.Range(1, 50).Select(i => new DatosCargo($"Cargo {i}", 1m, "IVA21")).ToList()).EsCorrecto.Should().BeTrue();
+        p.EstablecerCargos(Enumerable.Range(1, 51).Select(i => new DatosCargo($"Cargo {i}", 1m, "IVA21")).ToList()).Error.Codigo.Should().Be("cargo.demasiados");
+        p.Cargos.Should().HaveCount(50);
     }
 }

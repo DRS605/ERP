@@ -1,0 +1,301 @@
+// V1c en React: los cargos y abonos de un documento de venta (aparte, dentro del precio o solo como coste), los que la empresa aplica siempre y su pantalla.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { ProveedorToast } from "../lib/toast";
+
+const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
+vi.mock("../lib/cliente", () => ({ api: { get, post, put, del, archivo: vi.fn() } }));
+vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
+
+import { NotaCargos } from "../components/CargosDocumento";
+import { cuandoSeAplica, cuerpoCargoDefecto, formularioCargo, type CargoDefecto } from "../lib/cargosDefecto";
+import { cuantoEs, enTotales, enumerarCargos, sumanAlPrecio, type CargosPrevistos, type CargoVenta, type DatosCargo } from "../lib/cargosVenta";
+import { AlbaranesVenta } from "./AlbaranesVenta";
+import { CargosDefecto } from "./CargosDefecto";
+import { Facturas } from "./Facturas";
+import { PedidosVenta } from "./PedidosVenta";
+import { Presupuestos } from "./Presupuestos";
+
+const cargo = (concepto: string, mas: Partial<DatosCargo> = {}): DatosCargo =>
+  ({ concepto, valor: 1, codigoIva: "IVA21", calculo: "Importe", esAbono: false, destino: "Aparte", reparto: "PorImporte", base: "Neto", porDefecto: false, ...mas });
+const guardado = (concepto: string, importe: number, mas: Partial<CargoVenta> = {}): CargoVenta => ({ ...cargo(concepto), id: concepto, cantidad: 1, importe, porcentajeIva: 21, ...mas });
+const ECOTASA = cargo("Ecotasa", { valor: 0.05, calculo: "PorKilo", destino: "EnElPrecio", porDefecto: true });
+const GESTION = cargo("Gestión", { valor: 2, porDefecto: true });
+
+/** Como responde el servidor: cada cargo en el precio suma 0,50 € por unidad; cada uno de coste, 0,10 €; los de aparte, su valor. */
+function calcular(d: { lineas: { cantidad: number; precioUnitario: number | null }[]; cargos: DatosCargo[] }): CargosPrevistos {
+  const de = (destino: string) => d.cargos.filter((c) => c.destino === destino);
+  const lineas = d.lineas.map((l) => {
+    // Sin precio puesto a mano, el que le toca al cliente: 3 €.
+    const precioUnitario = (l.precioUnitario ?? 3) + de("EnElPrecio").length * 0.5;
+    return {
+      precioUnitario, base: precioUnitario * l.cantidad, coste: 0,
+      cargos: [...de("EnElPrecio").map((c) => ({ concepto: c.concepto, destino: c.destino, porUnidad: 0.5 })), ...de("SoloCoste").map((c) => ({ concepto: c.concepto, destino: c.destino, porUnidad: 0.1 }))],
+    };
+  });
+  const cargos = d.cargos.map((c, i) => ({ ...c, id: `${i}`, cantidad: 1, importe: c.destino === "Aparte" ? (c.esAbono ? -c.valor : c.valor) : d.lineas.reduce((s, l) => s + l.cantidad * 0.5, 0) }));
+  const netoLineas = lineas.reduce((s, l) => s + l.base, 0);
+  const base = netoLineas + cargos.filter((c) => c.destino === "Aparte").reduce((s, c) => s + c.importe, 0);
+  return { lineas, cargos, netoLineas, totales: { base, iva: base * 0.21, recargo: 0, total: base * 1.21, desglose: [] }, avisos: [] };
+}
+let datos: Record<string, unknown>;
+const NARANJA = { id: "p1", nombre: "Naranja", referencia: "N1", precioUnitario: 3, codigoIva: "IVA21", tipo: "Bien" };
+
+beforeEach(() => {
+  for (const f of [get, post, put, del]) f.mockReset();
+  datos = {
+    "/clientes": [{ id: "c1", nombre: "Frutas Pérez" }, { id: "c2", nombre: "Bar Sol" }], "/productos": [NARANJA],
+    "/impuestos": [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21, recargoEquivalencia: 5.2, clase: "Ordinario" }],
+    "/ventas/cargos/cliente/c1": [ECOTASA, GESTION], "/ventas/cargos/cliente/c2": [],
+  };
+  get.mockImplementation((ruta: string) => Promise.resolve(datos[ruta] ?? datos[ruta.split("?")[0]] ?? []));
+  post.mockImplementation((ruta: string, cuerpo: never) => Promise.resolve(ruta === "/ventas/cargos/calcular" ? calcular(cuerpo) : ruta === "/precios-venta" ? [] : { id: "x", numeroCompleto: "X-1" }));
+  put.mockResolvedValue({ id: "x", numeroCompleto: "X-1" });
+});
+
+const montar = (C: () => React.JSX.Element) => render(<ProveedorToast><C /></ProveedorToast>);
+const poner = (etiqueta: string | RegExp, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
+const mandado = (metodo: typeof post, ruta: string) => metodo.mock.calls.filter(([r]) => r === ruta).pop()?.[1] as { cargos: DatosCargo[] | null; omitirCargosDefecto?: boolean; lineas: { precioUnitario: number }[] };
+const totales = () => document.querySelector(".totales-documento")!.textContent!.replace(/\u00a0/g, " ");
+async function nuevo(C: () => React.JSX.Element, boton: string, cliente = "c1") {
+  montar(C);
+  fireEvent.click(await screen.findByRole("button", { name: boton }));
+  await screen.findByRole("option", { name: /Naranja/ });
+  await screen.findByRole("option", { name: "Frutas Pérez" });
+  poner("Cliente", cliente);
+  poner("Artículo de la línea 1", "p1");
+  poner("Cantidad de la línea 1", "10");
+  poner("Precio de la línea 1", "3");
+}
+
+describe("Cómo se nombran los cargos y abonos", () => {
+  it("dice cuánto son y con cuántos bultos o kilos salen", () => {
+    expect(cuantoEs(ECOTASA).replace(/\u00a0/g, " ")).toBe("0,05 € por kilo");
+    expect(cuantoEs({ calculo: "Porcentaje", valor: 2.5, esAbono: true }).replace(/\u00a0/g, " ")).toMatch(/^−2,5\s?%$/);
+    expect(enTotales(guardado("Envases", 25, { calculo: "PorBulto", cantidad: 10 }))).toBe("Envases (10 bultos)");
+    expect(enTotales(guardado("Envases", 2.5, { calculo: "PorBulto", cantidad: 1 }))).toBe("Envases (1 bulto)");
+    expect(enTotales(guardado("Portes", 30))).toBe("Portes");
+    expect(enumerarCargos([guardado("Ecotasa", 5, ECOTASA), guardado("Seguro", 12)]).replace(/\u00a0/g, " ")).toBe("Ecotasa (0,05 € por kilo), 5,00 €; Seguro, 12,00 €");
+  });
+
+  it("la nota de la línea separa lo que sube el precio de lo que solo es coste", () => {
+    const { container } = render(<NotaCargos precio={3.4} cargos={[{ concepto: "Ecotasa", destino: "EnElPrecio", porUnidad: 0.5 }, { concepto: "Campaña", destino: "EnElPrecio", porUnidad: -0.1 }, { concepto: "Montaje", destino: "SoloCoste", porUnidad: 0.2 }]} />);
+    expect(container.textContent!.replace(/\u00a0/g, " ")).toBe("Queda en 3,40 € con Ecotasa +0,50 € y Campaña −0,10 €. A su coste se suma Montaje +0,20 €.");
+    expect(render(<NotaCargos precio={3} cargos={[]} />).container.textContent).toBe("");
+    // Donde ya se lee el precio, solo lo que lleva.
+    const guardada = render(<NotaCargos cargos={[{ concepto: "Ecotasa", destino: "EnElPrecio", porUnidad: 0.5 }, { concepto: "Montaje", destino: "SoloCoste", porUnidad: 0.2 }]} />);
+    expect(guardada.container.textContent!.replace(/\u00a0/g, " ")).toBe("Incluye Ecotasa +0,50 €. Al coste, Montaje +0,20 €");
+    expect(sumanAlPrecio(3.4, 3)).toBe(0.4);
+    expect(sumanAlPrecio(3.4, undefined)).toBe(0);
+  });
+});
+
+describe("Los cargos y abonos de un documento nuevo", () => {
+  it("el presupuesto empieza con los que entran en el precio; los de aparte se anuncian y los pone la factura", async () => {
+    await nuevo(Presupuestos, "+ Nuevo presupuesto");
+    expect(await screen.findByDisplayValue("Ecotasa")).toBeInTheDocument();
+    expect(screen.getByText("Se aplica siempre")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Gestión")).toBeNull();
+    expect(screen.getByText(/En la factura se añade además Gestión/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/Queda en/).textContent!.replace(/\u00a0/g, " ")).toBe("Queda en 3,50 € con Ecotasa +0,50 €. "));
+    expect(totales()).toContain("Base imponible35,00 €");
+    fireEvent.click(screen.getByRole("button", { name: /^(Crear|Guardar)/ }));
+    await waitFor(() => expect(mandado(post, "/presupuestos")).toBeDefined());
+    const cuerpo = mandado(post, "/presupuestos");
+    expect(cuerpo.lineas[0].precioUnitario).toBeNull(); // El que le toca, sin lo que le suma el cargo.
+    expect(cuerpo.cargos).toEqual([ECOTASA]);
+    expect(cuerpo.omitirCargosDefecto).toBe(true);
+  });
+
+  it("se añade uno a mano, se elige a dónde va y se ve lo que suma; al quitarlo todo vuelve a su sitio", async () => {
+    await nuevo(PedidosVenta, "+ Nuevo pedido", "c2");
+    fireEvent.click(screen.getByRole("button", { name: "+ Añadir cargo o abono" }));
+    poner("Concepto de cargo 1", "Portes");
+    poner("Valor de Portes", "30");
+    await waitFor(() => expect(totales()).toBe("Suma de las líneas30,00 €Portes30,00 €Base imponible60,00 €IVA12,60 €Total72,60 €"));
+    // En una línea aparte lleva su IVA; dentro del precio no: va con el de cada artículo y hay que decir cómo se reparte.
+    expect(screen.getByLabelText("IVA de Portes")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Reparto de Portes")).toBeNull();
+    poner("A dónde va Portes", "EnElPrecio");
+    expect(screen.queryByLabelText("IVA de Portes")).toBeNull();
+    poner("Reparto de Portes", "PorKilos");
+    await waitFor(() => expect(totales()).toContain("Base imponible35,00 €"));
+    fireEvent.click(screen.getByRole("button", { name: /^(Crear|Guardar)/ }));
+    await waitFor(() => expect(mandado(post, "/pedidos-venta")).toBeDefined());
+    expect(mandado(post, "/pedidos-venta").cargos).toEqual([cargo("Portes", { valor: 30, destino: "EnElPrecio", reparto: "PorKilos" })]);
+  });
+
+  it("al cambiar de cliente salen los del anterior y se quedan los escritos", async () => {
+    await nuevo(PedidosVenta, "+ Nuevo pedido");
+    await screen.findByDisplayValue("Ecotasa");
+    fireEvent.click(screen.getByRole("button", { name: "+ Añadir cargo o abono" }));
+    poner("Concepto de cargo 2", "Descuento de campaña");
+    poner("Valor de Descuento de campaña", "5");
+    poner("Cargo o abono: Descuento de campaña", "abono");
+    poner("Cómo se calcula Descuento de campaña", "Porcentaje");
+    poner("Sobre qué se calcula Descuento de campaña", "Bruto");
+    poner("Cliente", "c2");
+    await waitFor(() => expect(screen.queryByDisplayValue("Ecotasa")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: /^(Crear|Guardar)/ }));
+    await waitFor(() => expect(mandado(post, "/pedidos-venta")).toBeDefined());
+    expect(mandado(post, "/pedidos-venta").cargos).toEqual([cargo("Descuento de campaña", { valor: 5, esAbono: true, calculo: "Porcentaje", base: "Bruto" })]);
+  });
+
+  it("la factura empieza con todos, y quitar los de siempre los deja fuera", async () => {
+    await nuevo(Facturas, "+ Nueva factura");
+    expect(await screen.findByDisplayValue("Gestión")).toBeInTheDocument();
+    expect(screen.queryByText(/En la factura se añade/)).toBeNull();
+    await waitFor(() => expect(totales()).toContain("Gestión2,00 €"));
+    fireEvent.click(screen.getByRole("button", { name: "Quitar Ecotasa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Quitar Gestión" }));
+    await waitFor(() => expect(totales()).toContain("Base imponible30,00 €"));
+    fireEvent.click(screen.getByRole("button", { name: /^(Crear|Guardar|Emitir)/ }));
+    await waitFor(() => expect(mandado(post, "/facturas")).toBeDefined());
+    expect(mandado(post, "/facturas")).toMatchObject({ cargos: [], omitirCargosDefecto: true });
+  });
+
+  it("si no se pueden saber los del cliente, los pone el servidor", async () => {
+    get.mockImplementation((ruta: string) => (ruta.startsWith("/ventas/cargos/") ? Promise.reject(new Error("Sin red")) : Promise.resolve(datos[ruta] ?? datos[ruta.split("?")[0]] ?? [])));
+    await nuevo(PedidosVenta, "+ Nuevo pedido");
+    fireEvent.click(screen.getByRole("button", { name: /^(Crear|Guardar)/ }));
+    await waitFor(() => expect(mandado(post, "/pedidos-venta")).toBeDefined());
+    expect(mandado(post, "/pedidos-venta")).toMatchObject({ cargos: [], omitirCargosDefecto: false });
+  });
+
+  it("enseña por qué no se puede calcular", async () => {
+    post.mockImplementation((ruta: string) => (ruta === "/ventas/cargos/calcular" ? Promise.reject(new Error("Falta el peso de «Naranja».")) : Promise.resolve([])));
+    await nuevo(Presupuestos, "+ Nuevo presupuesto");
+    expect(await screen.findByText("Falta el peso de «Naranja».")).toHaveAttribute("role", "alert");
+    expect(totales()).toContain("Base imponible30,00 €");
+  });
+});
+
+// ------------------------------------------------------------------------------------------- Albarán
+const ALBARAN = {
+  id: "v1", numeroCompleto: "ALB2026/000001", estado: "PendienteFacturar", clienteId: "c1", clienteNombre: "Frutas Pérez", fecha: "2026-12-04", referencia: null, comercialId: null, comercialNombre: null, almacenId: "a1", almacenNombre: "Central",
+  direccionEnvio: null, incoterm: null, transportistaId: null, transportistaNombre: null, portes: "NoAplica", matricula: null, conductor: null, fechaSalida: null, fechaLlegada: null, centroCosteId: null, observaciones: null, notasInternas: null,
+  bultos: null, pesoKg: null, motivoCierre: null, cerradoEn: null, creadoEn: "2026-12-04T08:00:00Z", base: 38, basePendiente: 38, pedidos: [], presupuestos: [], facturas: [], cartas: [], mencionPlastico: null,
+  totales: { base: 38, iva: 7.98, recargo: 0, total: 45.98, desglose: [{ codigoIva: "IVA21", porcentaje: 21, base: 38, cuota: 7.98, porcentajeRecargo: 0, recargo: 0 }] },
+  cargos: [guardado("Ecotasa", 5, { ...ECOTASA, porDefecto: false, cantidad: 100 }), guardado("Portes", 3, { valor: 3 })],
+  lineas: [{ id: "l1", lineaPedidoId: null, pedidoId: null, productoId: "p1", descripcion: "Naranja", cantidad: 10, precioUnitario: 3.5, precioSinCargos: 3, cargos: [{ concepto: "Ecotasa", destino: "EnElPrecio", porUnidad: 0.5, orden: 1, heredado: false }], porcentajeDescuento: 0, codigoIva: "IVA21", base: 35, cantidadFacturada: 0, pendienteFacturar: 10, lotes: [] }],
+};
+const abrirAlbaran = (ruta: string) => render(<ProveedorToast><RouterProvider router={createMemoryRouter([{ path: "/albaranes/:id?", element: <AlbaranesVenta /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] })} /></ProveedorToast>);
+
+describe("Los cargos y abonos del albarán", () => {
+  beforeEach(() => {
+    Object.assign(datos, {
+      "/albaranes-venta": { albaranes: [], hayMas: false }, "/albaranes-venta/v1": ALBARAN, "/clientes/c1": { id: "c1", codigo: "C-1", nombre: "Frutas Pérez" }, "/productos/p1": NARANJA,
+      "/inventario/almacenes": [{ id: "a1", codigo: "C", nombre: "Central", activo: true, sirveVentas: true }], "/inventario/disponibilidad/p1": { porAlmacen: [] },
+    });
+  });
+
+  it("al cambiarlo, la línea vuelve a su precio sin cargos y se manda la lista entera", async () => {
+    put.mockResolvedValue(ALBARAN);
+    abrirAlbaran("/albaranes/v1");
+    // Tal como se guardó no hay nada que guardar.
+    expect(await screen.findByDisplayValue("Portes")).toBeInTheDocument();
+    expect((await screen.findByLabelText(/^Precio de /) as HTMLInputElement).value).toBe("3");
+    await waitFor(() => expect(totales()).toBe("Suma de las líneas35,00 €Portes3,00 €Base imponible38,00 €IVA7,98 €Total45,98 €"));
+    poner("Valor de Portes", "10");
+    await waitFor(() => expect(totales()).toContain("Total54,45 €"));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(mandado(put, "/albaranes-venta/v1")).toBeDefined());
+    const { lineas, cargos } = mandado(put, "/albaranes-venta/v1");
+    expect(lineas[0].precioUnitario).toBe(3);
+    expect(cargos).toEqual([cargo("Ecotasa", { ...ECOTASA, porDefecto: false }), cargo("Portes", { valor: 10 })]);
+  });
+
+  it("con algo facturado ya no se cambian: se leen y no se mandan", async () => {
+    datos["/albaranes-venta/v1"] = { ...ALBARAN, estado: "FacturadoParcial", lineas: [{ ...ALBARAN.lineas[0], cantidadFacturada: 4, pendienteFacturar: 6 }] };
+    abrirAlbaran("/albaranes/v1");
+    expect(await screen.findByText(/Los precios ya llevan: Ecotasa/)).toBeInTheDocument();
+    expect(screen.getByText("Con algo ya facturado, los cargos y abonos no se cambian.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Añadir cargo o abono" })).toBeNull();
+    await waitFor(() => expect(totales()).toContain("Base imponible38,00 €"));
+    // Lo que va aparte se calcula con las líneas ya cargadas de lo suyo.
+    expect(mandado(post, "/ventas/cargos/calcular")).toMatchObject({ lineas: [{ precioUnitario: 3.5 }], cargos: [{ concepto: "Portes" }] });
+  });
+
+  it("ya facturado, el detalle los cuenta en sus líneas y en sus totales", async () => {
+    datos["/albaranes-venta/v1"] = { ...ALBARAN, estado: "Facturado", basePendiente: 0, lineas: [{ ...ALBARAN.lineas[0], cantidadFacturada: 10, pendienteFacturar: 0 }] };
+    abrirAlbaran("/albaranes/v1");
+    expect((await screen.findByText(/^Incluye/)).textContent!.replace(/\u00a0/g, " ")).toBe("Incluye Ecotasa +0,50 €");
+    expect(totales()).toContain("Portes3,00 €");
+    expect(screen.getByText(/Los precios ya llevan: Ecotasa/)).toBeInTheDocument();
+    // Lo que se aplica siempre al facturar ya no viene a cuento.
+    expect(screen.queryByText(/En la factura se añade/)).toBeNull();
+  });
+});
+
+// ------------------------------------------------------------------------------------------- Los que se aplican siempre
+const DE_SIEMPRE: CargoDefecto[] = [
+  { ...cargo("Ecotasa", { valor: 0.05, calculo: "PorKilo", destino: "EnElPrecio" }), id: "k1", activo: true, orden: 10, ambito: "Global", tipoClienteDestino: null, clienteDestinoId: null },
+  { ...cargo("Montaje", { valor: 40, destino: "SoloCoste", reparto: "PorBultos" }), id: "k2", activo: true, orden: 20, ambito: "Cliente", tipoClienteDestino: null, clienteDestinoId: "c1" },
+  { ...cargo("Rappel", { valor: 3, calculo: "Porcentaje", esAbono: true, base: "Bruto" }), id: "k3", activo: false, orden: 30, ambito: "TipoCliente", tipoClienteDestino: "Mayorista", clienteDestinoId: null },
+];
+describe("La pantalla «Cargos y abonos»", () => {
+  const abrir = (ruta: string) => render(<ProveedorToast><RouterProvider router={createMemoryRouter([{ path: "/cargos-abonos/:id?", element: <CargosDefecto /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] })} /></ProveedorToast>);
+  beforeEach(() => Object.assign(datos, {
+    "/parametros/cargos-defecto": DE_SIEMPRE, "/clientes/c1": { id: "c1", codigo: "C-1", nombre: "Frutas Pérez" }, "/clientes/buscar": { elementos: [{ id: "c1", codigo: "C-1", nombre: "Frutas Pérez" }] },
+    "/tipos-tercero": [{ id: "t1", nombre: "Mayorista", ambito: "Cliente", activo: true }, { id: "t2", nombre: "Hostelería", ambito: "Ambos", activo: true }],
+  }));
+
+  it("la lista dice cuánto son, a dónde van y a quién, y los desactivados se enseñan si se piden", async () => {
+    abrir("/cargos-abonos");
+    const fila = (texto: string) => screen.getByText(texto).closest("tr")!.textContent!.replace(/\u00a0/g, " ");
+    await screen.findByText("Ecotasa");
+    expect(fila("Ecotasa")).toContain("0,05 € por kiloDentro del precio de la mercancíaA todos los clientes");
+    await waitFor(() => expect(fila("Montaje")).toContain("40,00 €Solo como coste: el cliente no lo pagaRepartido por bultosA Frutas Pérez"));
+    expect(screen.queryByText("Rappel")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Incluir desactivados/ }));
+    expect(fila("Rappel")).toContain("A los de tipo Mayorista");
+  });
+
+  it("uno nuevo pregunta solo lo que le toca y se guarda para quien se elija", async () => {
+    abrir("/cargos-abonos/nuevo");
+    await screen.findByRole("heading", { name: "Nuevo cargo o abono" });
+    await waitFor(() => expect((screen.getByLabelText("Orden en que se aplica") as HTMLInputElement).value).toBe("40"));
+    poner(/^Concepto/, "Seguro");
+    poner(/^Valor/, "2");
+    expect(screen.getByLabelText("Impuesto")).toBeInTheDocument();
+    poner("A dónde va", "EnElPrecio");
+    expect(screen.queryByLabelText("Impuesto")).toBeNull();
+    expect(screen.getByLabelText("Entre las líneas")).toBeInTheDocument();
+    poner("Cómo se calcula", "Porcentaje");
+    expect(screen.queryByLabelText("Entre las líneas")).toBeNull();
+    poner("Sobre qué se calcula", "Acumulado");
+    fireEvent.click(screen.getByRole("tab", { name: "A quién se aplica" }));
+    poner("Se aplica", "TipoCliente");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("Elige el tipo de cliente.")).toBeInTheDocument();
+    expect(post.mock.calls.filter(([r]) => r === "/parametros/cargos-defecto")).toHaveLength(0);
+    poner(/^Tipo de cliente/, "Hostelería");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(mandado(post, "/parametros/cargos-defecto")).toEqual({
+      concepto: "Seguro", valor: 2, calculo: "Porcentaje", esAbono: false, destino: "EnElPrecio", reparto: "PorImporte", base: "Acumulado", codigoIva: "IVA21", orden: 40, ambito: "TipoCliente", tipoClienteDestino: "Hostelería", clienteDestinoId: null,
+    }));
+  });
+
+  it("el de un cliente enseña su nombre y se le puede pasar a otro; se desactiva y se elimina", async () => {
+    del.mockResolvedValue(undefined);
+    abrir("/cargos-abonos/k2?pestana=a-quien");
+    expect(await screen.findByText("Frutas Pérez")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("Elige el cliente.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Desactivar" }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/parametros/cargos-defecto/k2/activo", { activo: false }));
+    expect(await screen.findByText("Desactivado")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Eliminar" }));
+    await waitFor(() => expect(del).toHaveBeenCalledWith("/parametros/cargos-defecto/k2"));
+  });
+
+  it("explica cuándo se aplica y qué ve el cliente", () => {
+    expect(cuandoSeAplica(cargo("x"))).toContain("al facturar");
+    expect(cuandoSeAplica(ECOTASA)).toMatch(/el cliente ve el precio ya con él\. Necesita el peso neto/);
+    expect(cuandoSeAplica(cargo("x", { destino: "SoloCoste", calculo: "PorPale" }))).toMatch(/no lo ve ni lo paga.*en cada palé/);
+    expect(cuerpoCargoDefecto({ ...formularioCargo(DE_SIEMPRE[1], "IVA21"), ambito: "Global" })).toMatchObject({ clienteDestinoId: null, tipoClienteDestino: null, orden: 20 });
+  });
+});

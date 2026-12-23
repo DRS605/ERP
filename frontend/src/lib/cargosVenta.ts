@@ -1,0 +1,207 @@
+// Los cargos y abonos de un documento de venta (portes, seguro, envases, comisión, descuento de campaña…): cómo se escriben, qué se manda y cómo queda con ellos el documento.
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api } from "./cliente";
+import { cantidad, eur, eurPrecio, tantoPorCiento } from "./format";
+import { redondear } from "./redondeo";
+
+export type CalculoCargo = "Importe" | "Porcentaje" | "PorKilo" | "PorUnidad" | "PorBulto" | "PorPale";
+export type DestinoCargo = "Aparte" | "EnElPrecio" | "SoloCoste";
+export type RepartoCargo = "PorImporte" | "PorKilos" | "PorUnidades" | "PorBultos";
+export type BaseCargo = "Neto" | "Bruto" | "Acumulado";
+
+interface Opcion<T> { valor: T; nombre: string }
+export const CALCULOS_CARGO: Opcion<CalculoCargo>[] = [
+  { valor: "Importe", nombre: "€ en total" }, { valor: "Porcentaje", nombre: "%" }, { valor: "PorKilo", nombre: "€ por kilo" },
+  { valor: "PorUnidad", nombre: "€ por unidad" }, { valor: "PorBulto", nombre: "€ por bulto" }, { valor: "PorPale", nombre: "€ por palé" },
+];
+export const DESTINOS_CARGO: Opcion<DestinoCargo>[] = [
+  { valor: "Aparte", nombre: "En una línea aparte" }, { valor: "EnElPrecio", nombre: "Dentro del precio de la mercancía" }, { valor: "SoloCoste", nombre: "Solo como coste: el cliente no lo paga" },
+];
+export const REPARTOS_CARGO: Opcion<RepartoCargo>[] = [
+  { valor: "PorImporte", nombre: "Repartido por importe" }, { valor: "PorKilos", nombre: "Repartido por kilos" }, { valor: "PorUnidades", nombre: "Repartido por unidades" }, { valor: "PorBultos", nombre: "Repartido por bultos" },
+];
+export const BASES_CARGO: Opcion<BaseCargo>[] = [
+  { valor: "Neto", nombre: "Sobre el precio con descuento" }, { valor: "Bruto", nombre: "Sobre el precio sin descuento" }, { valor: "Acumulado", nombre: "Sobre el precio con los cargos anteriores" },
+];
+
+export interface DatosCargo {
+  concepto: string;
+  /** Nunca negativo: el signo lo da `esAbono`. */
+  valor: number;
+  codigoIva: string;
+  calculo: CalculoCargo;
+  esAbono: boolean;
+  destino: DestinoCargo;
+  /** Solo para un importe que entra en el precio o en el coste. */
+  reparto: RepartoCargo;
+  /** Solo para un tanto por ciento. */
+  base: BaseCargo;
+  /** De los que la empresa aplica siempre. */
+  porDefecto?: boolean;
+}
+/** Uno de un documento guardado o calculado, con lo que suma. */
+export interface CargoVenta extends DatosCargo {
+  id: string;
+  /** Los kilos, unidades, bultos o palés por los que se cobra. */
+  cantidad: number;
+  importe: number;
+  porcentajeIva?: number | null;
+}
+/** Lo que un cargo suma a cada unidad de una línea. */
+export interface CargoDeLinea { concepto: string; destino: DestinoCargo; porUnidad: number; orden?: number; heredado?: boolean }
+
+/** Cuánto es: «0,05 € por kilo», «2 %», «30,00 €». Con menos si es un abono. */
+export function cuantoEs(c: Pick<DatosCargo, "calculo" | "valor" | "esAbono">): string {
+  const valor = (c.esAbono ? -1 : 1) * (Number(c.valor) || 0);
+  if (c.calculo === "Porcentaje") return tantoPorCiento(valor);
+  if (c.calculo === "Importe") return eur(valor);
+  return `${eurPrecio(valor)} ${CALCULOS_CARGO.find((x) => x.valor === c.calculo)?.nombre.replace("€ ", "") ?? ""}`;
+}
+/** Cómo se llama en los totales: «Envases (10 bultos)», «Seguro (2 %)», «Portes». */
+export function enTotales(c: CargoVenta): string {
+  const unidades: Partial<Record<CalculoCargo, [string, string]>> = { PorKilo: ["kg", "kg"], PorUnidad: ["unidad", "unidades"], PorBulto: ["bulto", "bultos"], PorPale: ["palé", "palés"] };
+  const suya = unidades[c.calculo];
+  if (suya) return `${c.concepto} (${cantidad(c.cantidad)} ${c.cantidad === 1 ? suya[0] : suya[1]})`;
+  return c.calculo === "Porcentaje" ? `${c.concepto} (${tantoPorCiento(c.valor)})` : c.concepto;
+}
+/** «Ecotasa (0,05 € por kilo), 107,40 €; Comisión (2 %), 12,00 €» */
+export const enumerarCargos = (cargos: CargoVenta[]) => cargos.map((c) => (c.calculo === "Importe" ? `${c.concepto}, ${eur(c.importe)}` : `${c.concepto} (${cuantoEs(c)}), ${eur(c.importe)}`)).join("; ");
+export const vanAparte = <C extends Pick<DatosCargo, "destino">>(cargos: C[] | null | undefined) => (cargos ?? []).filter((c) => c.destino === "Aparte");
+
+// ---------------------------------------------------------------------------- Lo que se escribe
+
+/** Uno que se está escribiendo. */
+export interface CargoEscrito extends Omit<DatosCargo, "valor"> { clave: string; valor: string }
+let siguiente = 0;
+const clave = () => `c${++siguiente}`;
+export const cargoNuevo = (codigoIva: string): CargoEscrito =>
+  ({ clave: clave(), concepto: "", valor: "", codigoIva, calculo: "Importe", esAbono: false, destino: "Aparte", reparto: "PorImporte", base: "Neto", porDefecto: false });
+export const cargoEscrito = (c: DatosCargo): CargoEscrito => ({
+  clave: clave(), concepto: c.concepto, valor: String(c.valor), codigoIva: c.codigoIva, calculo: c.calculo, esAbono: c.esAbono, destino: c.destino, reparto: c.reparto, base: c.base, porDefecto: !!c.porDefecto,
+});
+const enBlanco = (c: CargoEscrito) => !c.concepto.trim() && !c.valor.trim();
+export const cuerpoCargo = (c: CargoEscrito): DatosCargo => ({
+  concepto: c.concepto.trim(), valor: Number(c.valor) || 0, codigoIva: c.codigoIva, calculo: c.calculo, esAbono: c.esAbono, destino: c.destino, reparto: c.reparto, base: c.base, porDefecto: !!c.porDefecto,
+});
+
+/** Los de un documento y de qué cliente son los que la empresa aplica siempre que ya se le han puesto. */
+interface Puestos { de: string; lista: CargoEscrito[] }
+/** Sin saber todavía los que la empresa aplica siempre a ese cliente, los pone el servidor al guardar. */
+const cuerpoDe = (puestos: Puestos, clienteId: string) =>
+  puestos.de === clienteId ? { cargos: puestos.lista.filter((c) => !enBlanco(c)).map(cuerpoCargo), omitirCargosDefecto: true }
+    : { cargos: puestos.lista.filter((c) => !enBlanco(c) && !c.porDefecto).map(cuerpoCargo), omitirCargosDefecto: false };
+
+// ---------------------------------------------------------------------------- Cómo queda el documento
+
+/** Una línea del documento que se está escribiendo. */
+export interface LineaPorCalcular {
+  productoId: string | null;
+  descripcion: string | null;
+  cantidad: number;
+  /** Sin los cargos y abonos del documento. Null: el que le toca al cliente. */
+  precioUnitario: number | null;
+  porcentajeDescuento: number | null;
+  codigoIva: string;
+  /** Viene de un pedido o de un presupuesto, que ya le puso los que la empresa aplica siempre. */
+  deOtroDocumento?: boolean;
+  sinPrecio?: boolean;
+}
+export interface LineaCalculada { precioUnitario: number | null; base: number; coste: number; cargos: CargoDeLinea[] }
+export interface TotalesVenta { base: number; iva: number; recargo: number; total: number; desglose: { codigoIva: string; porcentaje: number; base: number; cuota: number; porcentajeRecargo: number; recargo: number }[] }
+export interface CargosPrevistos { lineas: LineaCalculada[]; cargos: CargoVenta[]; netoLineas: number; totales: TotalesVenta; avisos: string[] }
+
+interface Calculo {
+  pedido: string;
+  previstos: CargosPrevistos | null;
+  error: string;
+  /** A qué línea de las escritas corresponde cada una de las calculadas, y a qué cargo cada cargo. */
+  lineas: number[];
+  cargos: string[];
+}
+const SIN_CALCULAR: Calculo = { pedido: "", previstos: null, error: "", lineas: [], cargos: [] };
+
+/** Los cargos y abonos de un documento mientras se escribe. */
+export interface ControlCargos {
+  lista: CargoEscrito[];
+  cambiar: (cambio: (antes: CargoEscrito[]) => CargoEscrito[]) => void;
+  /** Los que se le añadirán solos al facturarlo. */
+  enLaFactura: DatosCargo[];
+  /** Cómo queda con ellos. Null: no lleva ninguno, o aún no se sabe. */
+  previstos: CargosPrevistos | null;
+  linea: (i: number) => LineaCalculada | undefined;
+  cargo: (clave: string) => CargoVenta | undefined;
+  error: string;
+  /** Lo calculado es de lo que hay escrito ahora. */
+  alDia: boolean;
+  /** Empieza con otro documento: con los que tiene o, si es nuevo, con los que la empresa aplique siempre al cliente que se elija. */
+  empezar: (clienteId?: string, guardados?: CargoVenta[]) => void;
+  /** Lo que se manda al guardar. */
+  cuerpo: () => ReturnType<typeof cuerpoDe>;
+}
+
+interface Opciones {
+  clienteId: string;
+  /** Las líneas como se mandan. */
+  lineas: LineaPorCalcular[];
+  /** El día de los precios; vacío: hoy. */
+  fecha?: string;
+  /** Es una factura: también lleva los que van aparte y se aplican siempre. */
+  esFactura?: boolean;
+  recargoEquivalencia?: boolean;
+  /** Los de las líneas ya no se reparten, porque hay algo facturado: su precio ya los lleva. */
+  repartidos?: boolean;
+}
+
+/** Los que la empresa aplica siempre a un cliente. Null mientras no se sabe. */
+export function useCargosDeSiempre(clienteId: string): DatosCargo[] | null {
+  const [suyos, setSuyos] = useState<{ de: string; lista: DatosCargo[] } | null>(null);
+  useEffect(() => {
+    if (!clienteId) return;
+    let vigente = true;
+    api.get<DatosCargo[]>(`/ventas/cargos/cliente/${clienteId}`).then((l) => vigente && setSuyos({ de: clienteId, lista: Array.isArray(l) ? l : [] })).catch(() => vigente && setSuyos(null));
+    return () => { vigente = false; };
+  }, [clienteId]);
+  return suyos && suyos.de === clienteId ? suyos.lista : null;
+}
+
+export function useCargosDocumento({ clienteId, lineas, fecha = "", esFactura = false, recargoEquivalencia = false, repartidos = false }: Opciones): ControlCargos {
+  const deSiempre = useCargosDeSiempre(clienteId);
+  const [puestos, setPuestos] = useState<Puestos>({ de: "", lista: [] });
+  const [calculo, setCalculo] = useState<Calculo>(SIN_CALCULAR);
+
+  // Al elegir el cliente entran los suyos, y si se cambia, salen los del anterior. Los que se han escrito se quedan.
+  useEffect(() => {
+    if (!deSiempre) return;
+    setPuestos((p) => (p.de === clienteId ? p : { de: clienteId, lista: [...p.lista.filter((c) => !c.porDefecto), ...deSiempre.filter((c) => esFactura || c.destino !== "Aparte").map((c) => cargoEscrito({ ...c, porDefecto: true }))] }));
+  }, [deSiempre, clienteId, esFactura]);
+
+  const utiles = puestos.lista.filter((c) => !enBlanco(c) && !(repartidos && c.destino !== "Aparte"));
+  const suyas = lineas.map((l, i) => ({ l, i })).filter(({ l }) => l.cantidad > 0 && (l.productoId || l.descripcion));
+  const pedido = clienteId && utiles.length > 0 && suyas.length > 0
+    ? JSON.stringify({ clienteId, fecha: fecha || null, recargoEquivalencia, lineas: suyas.map(({ l }) => l), cargos: utiles.map((c) => ({ ...cuerpoCargo(c), concepto: c.concepto.trim() || "Sin nombre" })) }) : "";
+  const [numeros, claves] = [suyas.map(({ i }) => i).join(), utiles.map((c) => c.clave).join()];
+  useEffect(() => {
+    if (!pedido) { setCalculo(SIN_CALCULAR); return; }
+    let vigente = true;
+    const de = { pedido, lineas: numeros.split(",").map(Number), cargos: claves.split(",") };
+    const espera = setTimeout(() => {
+      api.post<CargosPrevistos>("/ventas/cargos/calcular", JSON.parse(pedido))
+        .then((previstos) => { if (vigente) setCalculo({ ...de, previstos: Array.isArray(previstos?.lineas) ? previstos : null, error: "" }); })
+        .catch((e: Error) => { if (vigente) setCalculo({ ...de, previstos: null, error: e.message }); });
+    }, 200);
+    return () => { vigente = false; clearTimeout(espera); };
+  }, [pedido, numeros, claves]);
+
+  const cambiar = useCallback((cambio: (antes: CargoEscrito[]) => CargoEscrito[]) => setPuestos((p) => ({ ...p, lista: cambio(p.lista) })), []);
+  const empezar = useCallback((de = "", guardados: CargoVenta[] = []) => { setPuestos({ de, lista: guardados.map(cargoEscrito) }); setCalculo(SIN_CALCULAR); }, []);
+  const enLaFactura = useMemo(() => (esFactura ? [] : vanAparte(deSiempre)), [deSiempre, esFactura]);
+  const { previstos } = calculo;
+  return {
+    lista: puestos.lista, cambiar, enLaFactura, previstos: pedido ? previstos : null, error: pedido ? calculo.error : "", alDia: calculo.pedido === pedido, empezar,
+    linea: (i) => previstos?.lineas[calculo.lineas.indexOf(i)], cargo: (suya) => previstos?.cargos[calculo.cargos.indexOf(suya)],
+    cuerpo: () => cuerpoDe(puestos, clienteId),
+  };
+}
+
+/** Lo que los cargos y abonos suman a cada unidad de una línea ya guardada: la diferencia entre su precio y el que se le puso. */
+export const sumanAlPrecio = (precio: number | null, sinCargos: number | null | undefined) => (precio === null || sinCargos === null || sinCargos === undefined ? 0 : redondear(precio - sinCargos, 6));

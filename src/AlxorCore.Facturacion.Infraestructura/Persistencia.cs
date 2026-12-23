@@ -169,7 +169,7 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Property(l => l.UnidadPrecio).HasColumnName("unidad_precio").HasMaxLength(20);
             linea.Property(l => l.PrecioEnUnidadPrecio).HasColumnName("precio_en_unidad_precio").HasColumnType("numeric(18,6)");
             linea.Property(l => l.FactorPrecio).HasColumnName("factor_precio").HasColumnType("numeric(18,6)").IsRequired();
-            linea.Property(l => l.CosteUnitario).HasColumnName("coste_unitario").HasColumnType("numeric(14,4)").IsRequired();
+            linea.Property(l => l.CosteUnitario).HasColumnName("coste_unitario").HasColumnType("numeric(18,6)").IsRequired();
             linea.Property(l => l.PorcentajeDescuento).HasColumnName("descuento").HasColumnType("numeric(5,2)").IsRequired();
             linea.Property(l => l.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(AlxorCore.Nucleo.Comun.Impuesto.LongitudMaximaCodigo).IsRequired();
             linea.Property(l => l.PorcentajeIva).HasColumnName("porcentaje_iva").HasColumnType("numeric(5,2)").IsRequired();
@@ -181,6 +181,7 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Property(l => l.PorcentajeComision).HasColumnName("porcentaje_comision").HasColumnType("numeric(5,2)");
             linea.Property(l => l.Kit).HasColumnName("kit").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<KitDeLinea>());
             linea.Property(l => l.ReferenciaCliente).HasColumnName("referencia_cliente").HasMaxLength(InstantaneaDeLinea.LongitudMaximaReferenciaCliente);
+            linea.MedidasYCargos();
             linea.Property(l => l.AlbaranId).HasColumnName("albaran_id");
             linea.Property(l => l.AlbaranNumero).HasColumnName("albaran_numero").HasMaxLength(CartaPorte.LongitudMaximaAlbaran);
             linea.Property(l => l.AlbaranFecha).HasColumnName("albaran_fecha");
@@ -602,7 +603,12 @@ internal sealed class ConfiguracionPresupuesto : IEntityTypeConfiguration<Presup
             linea.Property(l => l.CantidadServida).HasColumnName("cantidad_servida").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
             linea.Property(l => l.Kit).HasColumnName("kit").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<KitDeLinea>());
             linea.Property(l => l.ReferenciaCliente).HasColumnName("referencia_cliente").HasMaxLength(InstantaneaDeLinea.LongitudMaximaReferenciaCliente);
+            linea.MedidasYCargos();
         });
+
+        builder.OwnsMany(p => p.Cargos, cargo => cargo.Cargos("linea_cargo_presupuesto", "presupuesto_id"));
+        builder.Property(p => p.FacturaCargosId).HasColumnName("factura_cargos_id");
+        builder.Ignore(p => p.CargosAparte);
 
         builder.HasIndex(p => new { p.EmpresaId, p.Fecha }).HasDatabaseName("ix_presupuesto_empresa_fecha");
         builder.Ignore(p => p.EventosDominio);
@@ -619,18 +625,18 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
         _contexto.Presupuestos.SingleOrDefaultAsync(p => p.Id == id, ct);
 
     public async Task<IReadOnlyList<Presupuesto>> ListarPorFacturaAsync(Guid facturaId, CancellationToken ct = default) =>
-        await _contexto.Presupuestos.Where(p => p.FacturaId == facturaId).ToListAsync(ct).ConfigureAwait(false);
+        await _contexto.Presupuestos.Where(p => p.FacturaId == facturaId || p.FacturaCargosId == facturaId).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<Presupuesto>> ListarPorPedidoAsync(Guid pedidoId, CancellationToken ct = default) =>
-        await _contexto.Presupuestos.Where(p => p.PedidoVentaId == pedidoId).ToListAsync(ct).ConfigureAwait(false);
+        await _contexto.Presupuestos.Where(p => p.PedidoVentaId == pedidoId).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<Presupuesto>> ListarPorIdsAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
-        ids.Count == 0 ? [] : await _contexto.Presupuestos.Where(p => p.EmpresaId == empresaId && ids.Contains(p.Id)).ToListAsync(ct).ConfigureAwait(false);
+        ids.Count == 0 ? [] : await _contexto.Presupuestos.Where(p => p.EmpresaId == empresaId && ids.Contains(p.Id)).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<Presupuesto>> ListarPorEntregarAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default) =>
         (await _contexto.Presupuestos.AsNoTracking().Where(p => p.EmpresaId == empresaId && p.ClienteId == clienteId
                 && (p.Estado == EstadoPresupuesto.Borrador || (p.Estado == EstadoPresupuesto.Aceptado && p.FacturaId == null && p.PedidoVentaId == null)))
-            .OrderBy(p => p.Fecha).ThenBy(p => p.NumeroCompleto).ToListAsync(ct).ConfigureAwait(false)).Where(p => p.AdmiteEntregas).ToList();
+            .OrderBy(p => p.Fecha).ThenBy(p => p.NumeroCompleto).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false)).Where(p => p.AdmiteEntregas).ToList();
 
     public void Agregar(Presupuesto presupuesto) => _contexto.Presupuestos.Add(presupuesto);
 
@@ -653,7 +659,7 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
         var presupuestos = await _contexto.Presupuestos
             .Where(p => p.EmpresaId == empresaId)
             .OrderByDescending(p => p.Fecha).ThenByDescending(p => p.NumeroCompleto)
-            .ToListAsync(ct).ConfigureAwait(false);
+            .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
         return presupuestos
             .Select(p => new PresupuestoResumen(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.ClienteNombre, p.Total, p.Estado.ToString(), p.FacturaId, p.PedidoVentaId, p.ClienteId)
             {
@@ -672,11 +678,7 @@ internal sealed class ConfiguracionCargoAbonoDefecto : IEntityTypeConfiguration<
         builder.HasKey(c => c.Id);
         builder.Property(c => c.Id).HasColumnName("id");
         builder.Property(c => c.EmpresaId).HasColumnName("empresa_id").IsRequired();
-        builder.Property(c => c.Concepto).HasColumnName("concepto").HasMaxLength(CargoAbonoDefecto.LongitudConcepto).IsRequired();
-        builder.Property(c => c.Valor).HasColumnName("valor").HasColumnType("numeric(14,4)").IsRequired();
-        builder.Property(c => c.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(AlxorCore.Nucleo.Comun.Impuesto.LongitudMaximaCodigo).IsRequired();
-        builder.Property(c => c.Porcentaje).HasColumnName("porcentaje").IsRequired();
-        builder.Property(c => c.EsAbono).HasColumnName("es_abono").IsRequired();
+        builder.Cargo();
         builder.Property(c => c.Activo).HasColumnName("activo").IsRequired();
         builder.Property(c => c.Orden).HasColumnName("orden").IsRequired();
         builder.Property(c => c.Ambito).HasColumnName("ambito").HasMaxLength(20).HasConversion<string>().IsRequired();

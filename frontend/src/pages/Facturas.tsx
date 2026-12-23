@@ -15,11 +15,12 @@ import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
 import { Modal } from "../components/Modal";
 import { TrazaDocumento } from "../components/TrazaDocumento";
 import type { Actividad, Cliente, FacturaResumen } from "../lib/tipos";
-import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaNueva, lineasPorCalcular, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
 import { SelectorIva } from "../components/SelectorIva";
 import { etiquetaCorta, impuestosDeVenta, nombreImpuesto, useImpuestos, type Impuesto } from "../lib/impuestos";
 import { cuotaPlastico, kgRepercutidos, type PlasticoDeLinea } from "../lib/plastico";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
+import { useCargosDocumento } from "../lib/cargosVenta";
 import { useCentrosCoste, type ImporteCentro } from "../lib/centrosCoste";
 import { CentrosDocumento, SelectorCentroCoste } from "../components/CentroCoste";
 
@@ -155,6 +156,8 @@ export function Facturas() {
   const tiposIva = useTiposIvaEmpresa(creando);
   const ivaRegimen = useMemo(() => ivaDelRegimen(clientes.find((c) => c.id === clienteId)?.regimenIva, tiposIva), [clientes, clienteId, tiposIva]);
 
+  const cargos = useCargosDocumento({ clienteId: creando ? clienteId : "", lineas: lineasPorCalcular(lineas, impuestos, ivaRegimen), esFactura: true, recargoEquivalencia: conRecargo });
+
   function abrirNueva() {
     setClienteId("");
     setActividadId("");
@@ -163,6 +166,7 @@ export function Facturas() {
     setCentroCosteId("");
     setRecargo(false);
     setLineas([lineaNueva(general)]);
+    cargos.empezar();
     api.get<Cliente[]>("/clientes").then(setClientes).catch(() => setClientes([]));
     api.get<Actividad[]>("/actividades/visibles?area=Ventas").then(setActividades).catch(() => setActividades([]));
     api.get<ProductoOpcion[]>("/productos").then(setProductos).catch(() => setProductos([]));
@@ -189,6 +193,7 @@ export function Facturas() {
       centroCosteId: centroCosteId || null,
       recargoEquivalencia: conRecargo,
       lineas: utiles.map((l) => cuerpoLinea(l, codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen))),
+      ...cargos.cuerpo(),
     };
     try {
       // Emitir pasa por el control de riesgo del cliente: puede avisar, bloquear o pasarla a contado.
@@ -603,7 +608,7 @@ export function Facturas() {
             Recargo de equivalencia (cliente minorista)
           </label>
 
-          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={clienteId} ivaRegimen={ivaRegimen} conRecargo={conRecargo} />
+          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={clienteId} ivaRegimen={ivaRegimen} conRecargo={conRecargo} cargos={cargos} />
         </Modal>
       )}
       {riesgo.dialogo}

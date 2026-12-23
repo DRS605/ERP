@@ -116,10 +116,17 @@ public static class EndpointsPortal
     }
 
     private static async Task<IResult> CatalogoAsync(ClaimsPrincipal usuario, IContextoEmpresa contexto,
-        ListarProductos productos, PreciosDeVenta precios, ReferenciasParaVender referencias, CancellationToken ct)
+        ListarProductos productos, PreciosDeVenta precios, ReferenciasParaVender referencias, IConsultaClientes clientes, CargosDeVenta cargos, CancellationToken ct)
     {
         if (!TryContexto(usuario, contexto, out var empresaId, out var clienteId) || contexto.GrupoId is not { } grupoId) return NoAutorizado();
         var (items, _) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, productos, precios, ct).ConfigureAwait(false);
+        if (await clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false) is { } cliente)
+        {
+            // Con lo que la empresa mete siempre en el precio: es lo que dirá su pedido.
+            var conCargos = await cargos.PreciosAsync(empresaId, cliente, items.Select(i => (i.Id, i.Nombre, i.Precio)).ToList(), ct).ConfigureAwait(false);
+            items = items.Select(i => i with { Precio = conCargos[i.Id] }).ToList();
+        }
+
         var suyas = await referencias.DelDiaAsync(empresaId, clienteId, null, items.Select(i => i.Id).ToList(), ct).ConfigureAwait(false);
         return Results.Ok(items.Select(i => suyas.GetValueOrDefault(i.Id) is { } r ? i with { Nombre = r.Nombre ?? i.Nombre, SuReferencia = r.Codigo } : i)
             .OrderBy(i => i.Nombre, StringComparer.OrdinalIgnoreCase));

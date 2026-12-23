@@ -16,10 +16,13 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// </summary>
 /// <param name="AlmacenId">De dónde sale la mercancía. Null = del de sus pedidos o de donde esté reservada o la haya. Un identificador vacío = se junta de varios.</param>
 /// <param name="SoloSiHay">No se hace si ahora no hay bastante de algo: el almacén no puede quedar en negativo.</param>
+/// <param name="Cargos">Los cargos y abonos propios del albarán. Los de sus pedidos y presupuestos no hace falta repetirlos.</param>
+/// <param name="OmitirCargosDefecto">Sin los que la empresa mete siempre en el precio o en el coste.</param>
 public sealed record CrearAlbaranVentaComando(Guid ClienteId, IReadOnlyList<LineaAlbaranComando> Lineas, DateOnly? Fecha = null, string? Referencia = null, Guid? ComercialId = null,
     Guid? AlmacenId = null, string? DireccionEnvio = null, string? Incoterm = null, Guid? TransportistaId = null, PortesFactura? Portes = null,
     string? Matricula = null, string? Conductor = null, DateOnly? FechaSalida = null, DateOnly? FechaLlegada = null,
-    Guid? CentroCosteId = null, string? Observaciones = null, string? NotasInternas = null, int? Bultos = null, decimal? PesoKg = null, bool SoloSiHay = false);
+    Guid? CentroCosteId = null, string? Observaciones = null, string? NotasInternas = null, int? Bultos = null, decimal? PesoKg = null, bool SoloSiHay = false,
+    IReadOnlyList<CargoComando>? Cargos = null, bool OmitirCargosDefecto = false);
 
 public sealed record EntregaLineaComando(Guid LineaPedidoId, decimal Cantidad);
 
@@ -109,7 +112,7 @@ public sealed class CrearAlbaranVenta
             return No(noVale);
         }
 
-        var preparadas = await _preparacion.LineasAsync(empresaId, d.ClienteId, cliente, fecha, pedidas, null, ct).ConfigureAwait(false);
+        var preparadas = await _preparacion.LineasAsync(empresaId, d.ClienteId, cliente, fecha, pedidas, d.Cargos, null, !d.OmitirCargosDefecto, ct).ConfigureAwait(false);
         if (preparadas.EsFallo)
         {
             return No(preparadas.Error);
@@ -150,6 +153,11 @@ public sealed class CrearAlbaranVenta
         }
 
         var albaran = hecho.Valor;
+        if (albaran.EstablecerCargos(preparadas.Valor.Cargos) is { EsFallo: true } sinCargos)
+        {
+            return No(sinCargos.Error);
+        }
+
         var riesgo = await _preparacion.RiesgoAsync(cliente, albaran, 0m, ct).ConfigureAwait(false);
         if (riesgo.EsFallo)
         {

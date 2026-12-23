@@ -42,7 +42,7 @@ public sealed class LineaPresupuesto : EntidadBase<Guid>
         PorcentajeIva = datos.PorcentajeIva;
         Base = Redondeo.Dos(Cantidad * PrecioUnitario * (1 - (PorcentajeDescuento / 100m)));
         CuotaIva = Redondeo.Dos(Base * PorcentajeIva / 100m);
-        (Kit, ReferenciaCliente) = datos.Instantanea ?? new InstantaneaDeLinea();
+        Fijar(datos.Instantanea);
     }
 
     /// <summary>Lo que llevaba el kit al ponerlo en el presupuesto, si el artículo es un kit.</summary>
@@ -51,7 +51,22 @@ public sealed class LineaPresupuesto : EntidadBase<Guid>
     /// <summary>El código que le da el cliente al artículo.</summary>
     public string? ReferenciaCliente { get; private set; }
 
-    public InstantaneaDeLinea Instantanea() => new(Kit, ReferenciaCliente);
+    /// <summary>Lo que pesa y abulta cada unidad. Null si no es mercancía o el documento es anterior a que se guardara.</summary>
+    public MedidasDeLinea? Medidas { get; private set; }
+
+    /// <summary>Los cargos y abonos que van dentro de su precio o cuentan como coste suyo.</summary>
+    public IReadOnlyList<CargoDeLinea> Cargos { get; private set; } = [];
+
+    /// <summary>El precio de una unidad sin los cargos de este documento.</summary>
+    public decimal PrecioSinCargos => PrecioUnitario - CalculoCargos.EnElPrecio(Cargos, propios: true);
+
+    public InstantaneaDeLinea Instantanea() => InstantaneaDeLinea.Pasar(Kit, ReferenciaCliente, Medidas, Cargos);
+
+    private void Fijar(InstantaneaDeLinea? instantanea) =>
+        (Kit, ReferenciaCliente, Medidas, Cargos) = (instantanea?.Kit, instantanea?.ReferenciaCliente, instantanea?.Medidas is { } m ? m with { } : null, instantanea?.Cargos ?? []);
+
+    /// <summary>Esas unidades de la línea, a su precio, para los cargos y abonos que van aparte.</summary>
+    internal LineaParaCargos ParaCargos(decimal unidades) => new(Descripcion, unidades, PrecioUnitario, PorcentajeDescuento, Medidas);
 
     public Guid EmpresaId { get; private set; }
 
@@ -89,9 +104,10 @@ public sealed class LineaPresupuesto : EntidadBase<Guid>
 /// numeración correlativa legal ni VeriFactu. Cuando el cliente lo acepta, se <b>convierte en una
 /// factura</b> real (que sí aplica todos los invariantes fiscales).
 /// </summary>
-public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>
+public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 {
     private readonly List<LineaPresupuesto> _lineas = [];
+    private readonly List<LineaCargoVenta> _cargos = [];
 
     private Presupuesto(Guid id)
         : base(id, Guid.Empty)
@@ -147,8 +163,27 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>
 
     public IReadOnlyList<LineaPresupuesto> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
+    /// <summary>Todos sus cargos y abonos: los que van aparte y los que ya van en el precio o en el coste de sus líneas.</summary>
+    public IReadOnlyList<LineaCargoVenta> Cargos => _cargos.OrderBy(c => c.Orden).ToList();
+
+    /// <summary>La factura que llevó los de importe fijo, si se factura lo entregado con albaranes: solo se cobran una vez.</summary>
+    public Guid? FacturaCargosId { get; private set; }
+
+    /// <summary>Lo que suman las líneas, sin los cargos y abonos que van aparte.</summary>
+    public decimal NetoLineas => Redondeo.Dos(_lineas.Sum(l => l.Base));
+
+    /// <summary>Los cargos y abonos que van aparte, calculados sobre todas sus líneas.</summary>
+    public IReadOnlyList<CargoAparte> CargosAparte => CalculoCargos.Aparte(Cargos.Select(c => c.Datos()), Lineas.Select(l => l.ParaCargos(l.Cantidad)).ToList());
+
+    /// <summary>Lo que se factura ahora de él ya lleva los de importe fijo: no se vuelven a cobrar.</summary>
+    public void AnotarCargosFijos(Guid facturaId) => FacturaCargosId ??= facturaId;
+
+    /// <summary>Se ha anulado esa factura: sus cargos de importe fijo vuelven a estar por cobrar.</summary>
+    public void LiberarCargosFijos(Guid facturaId) => FacturaCargosId = FacturaCargosId == facturaId ? null : FacturaCargosId;
+
     public static Resultado<Presupuesto> Crear(
-        Guid empresaId, string numeroCompleto, Guid clienteId, string clienteNombre, DateOnly fecha, DateOnly validez, IReadOnlyList<NuevaLinea> lineas, IReloj reloj)
+        Guid empresaId, string numeroCompleto, Guid clienteId, string clienteNombre, DateOnly fecha, DateOnly validez, IReadOnlyList<NuevaLinea> lineas, IReloj reloj,
+        IReadOnlyList<CargoConIva>? cargos = null)
     {
         ArgumentNullException.ThrowIfNull(lineas);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -159,11 +194,10 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>
         }
 
         var presupuesto = new Presupuesto(Guid.NewGuid(), empresaId, numeroCompleto, clienteId, clienteNombre, fecha, validez, reloj.AhoraUtc);
-        presupuesto.EstablecerLineas(lineas);
-        return Resultado.Ok(presupuesto);
+        return presupuesto.EstablecerLineas(lineas, cargos ?? []) is { EsFallo: true } no ? Resultado.Fallo<Presupuesto>(no.Error) : Resultado.Ok(presupuesto);
     }
 
-    public Resultado Actualizar(Guid clienteId, string clienteNombre, DateOnly validez, IReadOnlyList<NuevaLinea> lineas)
+    public Resultado Actualizar(Guid clienteId, string clienteNombre, DateOnly validez, IReadOnlyList<NuevaLinea> lineas, IReadOnlyList<CargoConIva>? cargos = null)
     {
         ArgumentNullException.ThrowIfNull(lineas);
 
@@ -177,10 +211,14 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo(Error.Validacion("presupuesto.sin_lineas", "El presupuesto debe tener al menos una línea."));
         }
 
+        if (EstablecerLineas(lineas, cargos ?? []) is { EsFallo: true } no)
+        {
+            return no;
+        }
+
         ClienteId = clienteId;
         ClienteNombre = clienteNombre;
         Validez = validez;
-        EstablecerLineas(lineas);
         return Resultado.Ok();
     }
 
@@ -296,16 +334,27 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>
         return Resultado.Ok();
     }
 
-    private void EstablecerLineas(IReadOnlyList<NuevaLinea> lineas)
+    private Resultado EstablecerLineas(IReadOnlyList<NuevaLinea> lineas, IReadOnlyList<CargoConIva> cargos)
     {
+        if (DatosCargo.Demasiados(cargos.Count) is { } demasiados)
+        {
+            return Resultado.Fallo(demasiados);
+        }
+
+        _cargos.Clear();
+        _cargos.AddRange(cargos.Select((c, i) => new LineaCargoVenta(Guid.NewGuid(), i + 1, c.Datos, c.PorcentajeIva)));
         _lineas.Clear();
         foreach (var datos in lineas)
         {
             _lineas.Add(new LineaPresupuesto(EmpresaId, _lineas.Count + 1, datos));
         }
 
-        BaseImponible = Redondeo.Dos(_lineas.Sum(l => l.Base));
-        CuotaIva = Redondeo.Dos(_lineas.Sum(l => l.CuotaIva));
+        // Los que van aparte llevan cada uno su IVA, como en la factura.
+        var iva = Cargos.Where(c => c.Destino == DestinoCargo.Aparte).Select(c => c.PorcentajeIva ?? 0m);
+        var aparte = CargosAparte.Zip(iva, (c, p) => (c.Importe, Cuota: Redondeo.Dos(c.Importe * p / 100m))).ToList();
+        BaseImponible = Redondeo.Dos(NetoLineas + aparte.Sum(c => c.Importe));
+        CuotaIva = Redondeo.Dos(_lineas.Sum(l => l.CuotaIva) + aparte.Sum(c => c.Cuota));
         Total = Redondeo.Dos(BaseImponible + CuotaIva);
+        return Resultado.Ok();
     }
 }

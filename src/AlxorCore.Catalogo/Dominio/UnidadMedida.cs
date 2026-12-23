@@ -93,6 +93,9 @@ public sealed class UnidadMedida : RaizAgregadoGrupo<Guid>
     /// <summary>Código internacional (UN/ECE, Recomendación 20 para medidas y 21 —con la X delante— para envases).</summary>
     public string? CodigoEdi { get; private set; }
 
+    /// <summary>Es un palé, se llame como se llame.</summary>
+    public bool EsPale => CodigoEdi == "XPX";
+
     public MagnitudUnidad Magnitud { get; private set; }
 
     /// <summary>

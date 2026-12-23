@@ -8,17 +8,24 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <summary>Cargo/abono por defecto de la empresa.</summary>
 public sealed record CargoAbonoDefectoDto(
     Guid Id, string Concepto, decimal Valor, string CodigoIva, bool Porcentaje, bool EsAbono, bool Activo, int Orden,
-    string Ambito, string? TipoClienteDestino, Guid? ClienteDestinoId)
+    string Ambito, string? TipoClienteDestino, Guid? ClienteDestinoId, CalculoCargo Calculo, DestinoCargo Destino, RepartoCargo Reparto, BaseCargo Base)
 {
     public static CargoAbonoDefectoDto Desde(CargoAbonoDefecto c) =>
-        new(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.Porcentaje, c.EsAbono, c.Activo, c.Orden,
-            c.Ambito.ToString(), c.TipoClienteDestino, c.ClienteDestinoId);
+        new(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Activo, c.Orden,
+            c.Ambito.ToString(), c.TipoClienteDestino, c.ClienteDestinoId, c.Calculo, c.Destino, c.Reparto, c.Base);
 }
 
 /// <summary>Datos para crear o actualizar un cargo/abono por defecto.</summary>
+/// <param name="Porcentaje">Si no se dice <paramref name="Calculo"/>: con él es un tanto por ciento y, sin él, un importe.</param>
 public sealed record CargoAbonoDefectoComando(
-    string Concepto, decimal Valor, string CodigoIva, bool Porcentaje = false, bool EsAbono = false, int Orden = 0,
-    AmbitoCargoAbono Ambito = AmbitoCargoAbono.Global, string? TipoClienteDestino = null, Guid? ClienteDestinoId = null);
+    string? Concepto, decimal Valor, string? CodigoIva, bool Porcentaje = false, bool EsAbono = false, int Orden = 0,
+    AmbitoCargoAbono Ambito = AmbitoCargoAbono.Global, string? TipoClienteDestino = null, Guid? ClienteDestinoId = null, CalculoCargo? Calculo = null,
+    DestinoCargo Destino = DestinoCargo.Aparte, RepartoCargo Reparto = RepartoCargo.PorImporte, BaseCargo Base = BaseCargo.Neto)
+{
+    internal Resultado<DatosCargo> Datos() => Destino == DestinoCargo.Aparte && string.IsNullOrWhiteSpace(CodigoIva)
+        ? Resultado.Fallo<DatosCargo>(Error.Validacion("cargo.iva_obligatorio", "Indica el IVA del cargo o abono: va en una línea aparte."))
+        : new CargoComando(Concepto, Valor, CodigoIva, Porcentaje, EsAbono, Calculo, Destino, Reparto, Base, PorDefecto: true).Datos();
+}
 
 /// <summary>Repositorio de cargos/abonos por defecto (por empresa).</summary>
 public interface IRepositorioCargosDefecto
@@ -31,11 +38,11 @@ public interface IRepositorioCargosDefecto
 
     Task<IReadOnlyList<CargoAbonoDefecto>> ListarAsync(Guid empresaId, CancellationToken ct = default);
 
-    /// <summary>Solo los activos, en orden de aplicación (para el motor de facturación).</summary>
+    /// <summary>Solo los activos, en el orden en que se aplican.</summary>
     Task<IReadOnlyList<CargoAbonoDefecto>> ListarActivosAsync(Guid empresaId, CancellationToken ct = default);
 }
 
-/// <summary>Resuelve los cargos/abonos por defecto que se aplican a una factura según su cliente (cascada por ámbito).</summary>
+/// <summary>Los cargos y abonos por defecto que alcanzan a un cliente: los de todos, los de su tipo y los suyos.</summary>
 public static class CargosAbonosAplicables
 {
     public static IReadOnlyList<CargoAbonoDefecto> Resolver(IEnumerable<CargoAbonoDefecto> activos, Guid clienteId, string? tipoCliente) =>
@@ -81,6 +88,10 @@ public sealed class GestionCargosDefecto
     public async Task<IReadOnlyList<CargoAbonoDefectoDto>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
         (await _repositorio.ListarAsync(empresaId, ct).ConfigureAwait(false)).Select(CargoAbonoDefectoDto.Desde).ToList();
 
+    public async Task<Resultado<CargoAbonoDefectoDto>> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
+        await _repositorio.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false) is { } cargo ? Resultado.Ok(CargoAbonoDefectoDto.Desde(cargo))
+            : Resultado.Fallo<CargoAbonoDefectoDto>(Error.NoEncontrado("cargo.no_encontrado", "El cargo/abono no existe."));
+
     public async Task<Resultado<CargoAbonoDefectoDto>> CrearAsync(Guid empresaId, CargoAbonoDefectoComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
@@ -91,7 +102,13 @@ public sealed class GestionCargosDefecto
         }
 
         comando = tipo.Valor;
-        var creado = CargoAbonoDefecto.Crear(empresaId, comando.Concepto, comando.Valor, comando.CodigoIva, comando.Porcentaje, comando.EsAbono, comando.Orden, comando.Ambito, comando.TipoClienteDestino, comando.ClienteDestinoId, _reloj);
+        var datos = comando.Datos();
+        if (datos.EsFallo)
+        {
+            return Resultado.Fallo<CargoAbonoDefectoDto>(datos.Error);
+        }
+
+        var creado = CargoAbonoDefecto.Crear(empresaId, datos.Valor, comando.Orden, comando.Ambito, comando.TipoClienteDestino, comando.ClienteDestinoId, _reloj);
         if (creado.EsFallo)
         {
             return Resultado.Fallo<CargoAbonoDefectoDto>(creado.Error);
@@ -118,7 +135,13 @@ public sealed class GestionCargosDefecto
         }
 
         comando = tipo.Valor;
-        var r = cargo.Actualizar(comando.Concepto, comando.Valor, comando.CodigoIva, comando.Porcentaje, comando.EsAbono, comando.Orden, comando.Ambito, comando.TipoClienteDestino, comando.ClienteDestinoId, _reloj);
+        var datos = comando.Datos();
+        if (datos.EsFallo)
+        {
+            return Resultado.Fallo<CargoAbonoDefectoDto>(datos.Error);
+        }
+
+        var r = cargo.Actualizar(datos.Valor, comando.Orden, comando.Ambito, comando.TipoClienteDestino, comando.ClienteDestinoId, _reloj);
         if (r.EsFallo)
         {
             return Resultado.Fallo<CargoAbonoDefectoDto>(r.Error);

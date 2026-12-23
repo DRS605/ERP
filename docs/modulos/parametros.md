@@ -135,37 +135,22 @@ Contabilidad) adelantando el control al momento de **crear** el documento.
 - Fecha nula elimina el bloqueo y vuelve a permitir la fecha.
 - Tipo no bloqueable o desconocido → 400.
 
-## Cargos/abonos por defecto
+## Cargos y abonos que se aplican siempre
 
-Recargos o descuentos de documento que se **aplican automáticamente** a las facturas de venta: recargo
-financiero, gastos de gestión, ecotasa, descuento comercial… Cada uno tiene un **concepto**, un **valor**
-(importe fijo o porcentaje sobre el neto), un **código de IVA**, y los indicadores **abono** (resta) y
-**activo**. Se añaden como líneas de la factura por el mismo motor que el resto de cargos de documento.
+Los que la empresa pone a sus documentos de venta sin tener que escribirlos: ecotasa, gastos de gestión, seguro, descuento comercial… Cómo se calculan, a dónde van
+(aparte, dentro del precio o solo como coste) y en qué documento entran está en `cargos-abonos.md`.
 
-- Un **porcentaje** se calcula sobre el neto de las líneas de producto; un **abono** resta.
-- Son **por empresa**. El comando de emisión acepta `OmitirCargosDefecto` para no aplicarlos en una
-  factura concreta.
-- **Ámbito de aplicación (cascada)**: cada cargo/abono tiene un ámbito que decide a qué facturas alcanza:
-  **Global** (todas), **TipoCliente** (solo las de clientes de un tipo, p. ej. «Minorista») o **Cliente**
-  (solo las de un cliente concreto). Al facturar se aplican **en cascada** todos los que correspondan al
-  cliente de la factura: los globales + los de su tipo + los suyos propios. Es el modelo de cargos/abonos
-  por defecto «en cascada» de los ERP maduros (p. ej. Hispatec), con el alcance por cliente/tipo-cliente.
+- **A quién.** El ámbito de cada uno decide a quién alcanza: **a todos** (`Global`), **a los de un tipo** (`TipoCliente`) o **a un cliente** (`Cliente`). A cada cliente le llegan
+  los de todos, los de su tipo y los suyos, por su orden.
+- Son **por empresa** y se pueden **desactivar**. Lo que se cambie vale para los documentos nuevos.
+- `OmitirCargosDefecto` deja un documento sin ellos.
 
 ### Diseño
 
-- Agregado **`CargoAbonoDefecto`** (`AlxorCore.Facturacion`), por empresa. Validación: concepto y código
-  de IVA obligatorios, valor ≥ 0 (el signo lo da *abono*), porcentaje ≤ 100. El **ámbito** valida su
-  destino: `TipoCliente` exige el tipo (texto, casa con `Cliente.Tipo` sin distinguir mayúsculas),
-  `Cliente` exige el id del cliente; `Global` no lleva destino. `AplicaA(clienteId, tipoCliente)` resuelve
-  la pertenencia.
-- `EmitirFactura` toma los **activos** y, con `CargosAbonosAplicables.Resolver`, se queda con los que
-  aplican al cliente de la factura (orden ascendente) antes de expandirlos a líneas, salvo
-  `OmitirCargosDefecto`.
-- Persistencia: columnas `ambito`, `tipo_cliente_destino`, `cliente_destino_id` (migración
-  `CargoAbonoAmbito`; las filas existentes quedan como `Global`).
-- API: `GET/POST /parametros/cargos-defecto`, `PUT /parametros/cargos-defecto/{id}`,
-  `PUT /parametros/cargos-defecto/{id}/activo` y `DELETE /parametros/cargos-defecto/{id}`. Permiso:
-  *ajustes de empresa*.
+- Agregado **`CargoAbonoDefecto`** (`AlxorCore.Facturacion`), por empresa: `DatosCargo` y su ámbito. `TipoCliente` exige el tipo (texto, casa con `Cliente.Tipo` sin distinguir
+  mayúsculas) y `Cliente`, el id. `AplicaA(clienteId, tipoCliente)` resuelve la pertenencia. `CargosDeVenta.PorDefectoAsync` da los que le tocan a un cliente.
+- Persistencia: `cargo_abono_defecto` (migraciones `CargoAbonoAmbito` y `CargosEnElPrecio`).
+- API: `/parametros/cargos-defecto`. Permiso: *ajustes de empresa*.
 
 ### Tests
 

@@ -1,0 +1,37 @@
+// Los cargos y abonos que la empresa aplica siempre a sus clientes: a todos, a los de un tipo o a uno.
+import type { DatosCargo } from "./cargosVenta";
+
+export type AmbitoCargo = "Global" | "TipoCliente" | "Cliente";
+export const AMBITOS_CARGO: { valor: AmbitoCargo; nombre: string }[] = [{ valor: "Global", nombre: "A todos los clientes" }, { valor: "TipoCliente", nombre: "A los de un tipo" }, { valor: "Cliente", nombre: "A un cliente" }];
+
+/** GET /parametros/cargos-defecto */
+export interface CargoDefecto extends DatosCargo {
+  id: string;
+  activo: boolean;
+  orden: number;
+  ambito: AmbitoCargo;
+  tipoClienteDestino: string | null;
+  clienteDestinoId: string | null;
+}
+
+export interface FormularioCargo extends Omit<CargoDefecto, "id" | "valor" | "orden" | "activo" | "porDefecto" | "tipoClienteDestino" | "clienteDestinoId"> {
+  valor: string;
+  orden: string;
+  tipoCliente: string;
+  clienteId: string;
+}
+export const formularioCargo = (c: CargoDefecto | null, codigoIva: string): FormularioCargo => ({
+  concepto: c?.concepto ?? "", valor: c ? String(c.valor) : "", calculo: c?.calculo ?? "Importe", esAbono: c?.esAbono ?? false, destino: c?.destino ?? "Aparte", reparto: c?.reparto ?? "PorImporte", base: c?.base ?? "Neto",
+  codigoIva: c?.codigoIva ?? codigoIva, orden: c ? String(c.orden) : "", ambito: c?.ambito ?? "Global", tipoCliente: c?.tipoClienteDestino ?? "", clienteId: c?.clienteDestinoId ?? "",
+});
+export const cuerpoCargoDefecto = (f: FormularioCargo) => ({
+  concepto: f.concepto.trim(), valor: Number(f.valor) || 0, calculo: f.calculo, esAbono: f.esAbono, destino: f.destino, reparto: f.reparto, base: f.base, codigoIva: f.codigoIva, orden: Math.trunc(Number(f.orden)) || 0,
+  ambito: f.ambito, tipoClienteDestino: f.ambito === "TipoCliente" ? f.tipoCliente || null : null, clienteDestinoId: f.ambito === "Cliente" ? f.clienteId || null : null,
+});
+
+/** Cuándo se aplica y qué ve el cliente. */
+export const cuandoSeAplica = (f: Pick<DatosCargo, "destino" | "calculo">) =>
+  f.destino === "Aparte" ? "Se añade al facturar, en una línea con su propio IVA. El presupuesto, el pedido y el albarán no lo llevan, pero avisan de que irá en la factura."
+    : `${f.destino === "EnElPrecio" ? "Entra en el precio de cada artículo en el primer documento que se haga: el cliente ve el precio ya con él." : "El cliente no lo ve ni lo paga: sube el coste de la mercancía y baja el margen que sale en los informes."}${
+      f.calculo === "Importe" ? " El importe se reparte entre las líneas del documento." : f.calculo === "PorKilo" ? " Necesita el peso neto de los artículos."
+        : f.calculo === "PorBulto" ? " Necesita saber cuántas unidades van en cada caja." : f.calculo === "PorPale" ? " Necesita saber cuántas unidades van en cada palé." : ""}`;

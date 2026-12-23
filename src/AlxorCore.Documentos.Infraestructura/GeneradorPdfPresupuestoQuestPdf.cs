@@ -19,7 +19,8 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
         ArgumentNullException.ThrowIfNull(emisor);
 
         var color = PlantillaImpreso.ColorMarca(emisor);
-        var impuesto = Impuesto.NombreDe(presupuesto.Lineas.Select(l => l.CodigoIva));
+        var aparte = PlantillaImpreso.Aparte(presupuesto.Cargos);
+        var impuesto = Impuesto.NombreDe(presupuesto.Lineas.Select(l => l.CodigoIva).Concat(aparte.Select(c => c.CodigoIva)));
         var hayDescuentos = presupuesto.Lineas.Any(l => l.PorcentajeDescuento != 0m);
         return Document.Create(contenedor => contenedor.Page(pagina =>
         {
@@ -46,10 +47,13 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                             ContenidoLegalFactura.Porcentaje(l.PorcentajeIva), Redondeo.Formatear(l.Base),
                         ])));
 
-                var cuadro = presupuesto.Lineas.GroupBy(l => (Igic: Impuesto.EsIgic(l.CodigoIva), l.PorcentajeIva))
+                var cuadro = presupuesto.Lineas.Select(l => (l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva))
+                    .Concat(aparte.Select(c => (c.CodigoIva, PorcentajeIva: c.PorcentajeIva ?? 0m, Base: c.Importe, CuotaIva: Redondeo.Dos(c.Importe * (c.PorcentajeIva ?? 0m) / 100m))))
+                    .GroupBy(l => (Igic: Impuesto.EsIgic(l.CodigoIva), l.PorcentajeIva))
                     .Select(g => new LineaCuadroImpuestos(g.Key.PorcentajeIva, g.Sum(l => l.Base), g.Sum(l => l.CuotaIva), 0m, 0m, g.Key.Igic))
                     .OrderBy(c => c.EsIgic).ThenByDescending(c => c.PorcentajeIva).ToList();
-                PlantillaImpreso.EscribirCierre(col, color, cuadro, [("Base imponible", presupuesto.BaseImponible), (impuesto, presupuesto.CuotaIva)], "Total", presupuesto.Total);
+                PlantillaImpreso.EscribirCierre(col, color, cuadro,
+                    [.. PlantillaImpreso.SumaConCargos(presupuesto.NetoLineas, presupuesto.Cargos), ("Base imponible", presupuesto.BaseImponible), (impuesto, presupuesto.CuotaIva)], "Total", presupuesto.Total);
 
                 PlantillaImpreso.EscribirMencion(col, presupuesto.MencionPlastico);
                 PlantillaImpreso.EscribirMencion(col, "Este documento es un presupuesto (oferta) y no tiene carácter de factura. Los importes son válidos hasta la fecha indicada.");

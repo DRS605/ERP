@@ -52,6 +52,12 @@ describe("cliente API", () => {
     expect(fetchFn.mock.calls[0][1].headers["Authorization"]).toBe("Bearer t");
   });
 
+  it("una dirección que no existe es un error aunque el servidor conteste con la página", async () => {
+    const fetchFn = vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers({ "content-type": "text/html" }), text: async () => "<!doctype html>" });
+    const api = crearApi(fetchFn as never, () => null);
+    await expect(api.get("/pedidos-venta/no-es-un-id")).rejects.toMatchObject({ message: "No existe lo que se busca.", status: 404 });
+  });
+
   it("devuelve undefined en 204 sin intentar parsear", async () => {
     const fetchFn = vi.fn().mockResolvedValue({
       ok: true,

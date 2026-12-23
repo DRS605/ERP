@@ -22,6 +22,12 @@ public static class EndpointsCargosDefecto
             .WithSummary("Cargos/abonos por defecto de la empresa.")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
+        g.MapGet("/{id:guid}", async (Guid id, IContextoEmpresa c, GestionCargosDefecto caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await caso.ObtenerAsync(e, id, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Un cargo/abono por defecto.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
         g.MapPost("", CrearAsync)
             .WithSummary("Crea un cargo/abono por defecto.")
             .RequierePermiso(Permisos.EmpresaAjustes);

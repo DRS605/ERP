@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode, type SetStateAction } from "react";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { CamposAlbaran, CamposEnvio, CamposNotas, useMaestrosAlbaran } from "../components/DatosAlbaran";
+import { EnLaFactura, FilasAparte, ResumenCargos } from "../components/CargosDocumento";
 import { DescripcionLinea } from "../components/DescripcionLinea";
 import { DialogoMotivo } from "../components/DialogoMotivo";
 import { useDireccionesEnvio } from "../components/DireccionEnvio";
@@ -12,13 +13,14 @@ import { ErrorFicha, Ficha } from "../components/Ficha";
 import { LineasAlbaran } from "../components/LineasAlbaran";
 import { RecuperarLineas } from "../components/RecuperarLineas";
 import { TrazaDocumento } from "../components/TrazaDocumento";
-import { abierto, cuerpoAlbaran, ESTADOS_ALBARAN, facturable, formularioDeAlbaran, type AlbaranVenta, type FormularioAlbaran, type LineaAlbaran } from "../lib/albaranesVenta";
+import { abierto, conAlgoFacturado, cuerpoAlbaran, ESTADOS_ALBARAN, facturable, formularioDeAlbaran, type AlbaranVenta, type FormularioAlbaran, type LineaAlbaran } from "../lib/albaranesVenta";
+import { cargoEscrito, cuerpoCargo, useCargosDocumento } from "../lib/cargosVenta";
 import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { cantidad, eur, eurPrecio, fecha, fechaHora } from "../lib/format";
 import { etiquetaCorta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
-import { conRecuperadas, faltaEnLineas, ivaDeLinea, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
+import { conRecuperadas, faltaEnLineas, ivaDeLinea, lineasPorCalcular, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
 import { descargarListado } from "../lib/listadoTerceros";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import { rutaCartaDeAlbaranes } from "../lib/cartasPorte";
@@ -62,7 +64,6 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   // Su carta de porte dice qué mercancía lleva: mientras valga, solo se cambian los precios y la cabecera.
   const conCarta = a.cartas.length > 0;
   const [form, setForm] = useState<FormularioAlbaran>(() => formularioDeAlbaran(a));
-  useEffect(() => setForm(formularioDeAlbaran(a)), [a]);
   const [dialogo, setDialogo] = useState<"anular" | "cerrar" | "enviar" | "facturar" | null>(null);
   const [recuperables, setRecuperables] = useState<ParaAlbaran | null>(null);
   const [cliente, setCliente] = useState<Cliente | null>(null);
@@ -74,14 +75,24 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   useEffect(() => {
     api.get<Cliente>(`/clientes/${a.clienteId}`).then((c) => setCliente(c ?? null)).catch(() => undefined);
   }, [a.clienteId]);
+  const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
+  const cerrados = conAlgoFacturado(a);
+  const cargos = useCargosDocumento({ clienteId: abierto(a.estado) ? a.clienteId : "", lineas: edita ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha, repartidos: cerrados });
+  const { empezar } = cargos;
+  useEffect(() => {
+    setForm(formularioDeAlbaran(a));
+    empezar(a.clienteId, a.cargos);
+  }, [a, empezar]);
   // Cómo quiere sus albaranes el cliente: es como se imprimen si no se dice otra cosa.
   const conPrecios = !!cliente?.albaranValorado;
 
   const set = <K extends keyof FormularioAlbaran>(campo: K, valor: FormularioAlbaran[K]) => setForm((f) => ({ ...f, [campo]: valor }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
   const guardadas = useMemo(() => formularioDeAlbaran(a).lineas, [a]);
-  const cuerpo = (f: FormularioAlbaran) => cuerpoAlbaran(f, (l) => ivaDeLinea(l, impuestos, ivaRegimen));
-  const cambiado = edita && JSON.stringify(cuerpo(form)) !== JSON.stringify(cuerpo(formularioDeAlbaran(a)));
+  // Con algo facturado, los cargos y abonos ya no se cambian: no se mandan.
+  const cuerpo = () => ({ ...cuerpoAlbaran(form, suIva), cargos: cerrados ? null : cargos.cuerpo().cargos });
+  const guardado = () => ({ ...cuerpoAlbaran(formularioDeAlbaran(a), suIva), cargos: cerrados ? null : (a.cargos ?? []).map((c) => cuerpoCargo(cargoEscrito(c))) });
+  const cambiado = edita && JSON.stringify(cuerpo()) !== JSON.stringify(guardado());
   const sinPrecio = (edita ? form.lineas : a.lineas).filter((l) => l.precioUnitario === null).length;
 
   /** Null si el riesgo del cliente lo para: lo decide quien contesta al aviso. */
@@ -89,7 +100,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
     const falta = faltaEnLineas(form.lineas);
     if (falta) throw new ErrorFicha(falta, "albaran");
     let guardado: AlbaranVenta | null = null;
-    await riesgo.ejecutar((cabeceras) => api.put<AlbaranVenta>(`/albaranes-venta/${a.id}`, cuerpo(form), cabeceras), (g) => {
+    await riesgo.ejecutar((cabeceras) => api.put<AlbaranVenta>(`/albaranes-venta/${a.id}`, cuerpo(), cabeceras), (g) => {
       guardado = g;
       onCambio(g);
       toast("Albarán guardado.", "ok");
@@ -160,12 +171,17 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   );
   const t = a.totales;
   const totales = t && (
-    <div className="totales-documento">
-      <TotalDocumento etiqueta="Base imponible" valor={eur(t.base)} />
-      {t.desglose.filter((d) => d.base !== 0 || t.desglose.length === 1).map((d) => <TotalDocumento key={`${d.codigoIva}`} etiqueta={`${nombreImpuesto([d.codigoIva])} ${cantidad(d.porcentaje)} %${t.desglose.length > 1 ? ` de ${eur(d.base)}` : ""}`} valor={eur(d.cuota)} />)}
-      {t.recargo !== 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={eur(t.recargo)} />}
-      <TotalDocumento etiqueta="Total" valor={eur(t.total)} fuerte />
-    </div>
+    <>
+      <div className="totales-documento">
+        <FilasAparte cargos={a.cargos} neto={a.lineas.reduce((suma, l) => suma + l.base, 0)} />
+        <TotalDocumento etiqueta="Base imponible" valor={eur(t.base)} />
+        {t.desglose.filter((d) => d.base !== 0 || t.desglose.length === 1).map((d) => <TotalDocumento key={`${d.codigoIva}`} etiqueta={`${nombreImpuesto([d.codigoIva])} ${cantidad(d.porcentaje)} %${t.desglose.length > 1 ? ` de ${eur(d.base)}` : ""}`} valor={eur(d.cuota)} />)}
+        {t.recargo !== 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={eur(t.recargo)} />}
+        <TotalDocumento etiqueta="Total" valor={eur(t.total)} fuerte />
+      </div>
+      <ResumenCargos cargos={a.cargos} />
+      <EnLaFactura cargos={cargos.enLaFactura} />
+    </>
   );
 
   const envio = edita ? (
@@ -206,7 +222,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
                 {edita && conCarta && <p className="aviso" role="note">Va en la carta de porte {a.cartas[0].numeroCompleto}, que dice qué mercancía lleva: para cambiar lo que se entrega, {a.cartas[0].envios > 1 ? "quítalo de la carta antes, o anúlala" : "anúlala antes"}.</p>}
                 {edita ? (
                   <LineasAlbaran lineas={form.lineas} onCambio={setLineas} clienteId={a.clienteId} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
-                    conRecargo={!!cliente?.recargoEquivalencia} guardadas={a.lineas} mismoAlmacen={form.almacenId === (a.almacenId ?? "")} soloPrecios={conCarta} onRecuperar={() => void recuperar()} />
+                    conRecargo={!!cliente?.recargoEquivalencia} guardadas={a.lineas} mismoAlmacen={form.almacenId === (a.almacenId ?? "")} soloPrecios={conCarta} cargos={cargos} cargosCerrados={cerrados ? a.cargos ?? [] : undefined} onRecuperar={() => void recuperar()} />
                 ) : <>{leidas}{totales}</>}
                 {a.mencionPlastico && <p className="mencion-documento">{a.mencionPlastico}</p>}
               </>

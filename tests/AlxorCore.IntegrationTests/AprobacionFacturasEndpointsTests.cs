@@ -107,6 +107,29 @@ public sealed class AprobacionFacturasEndpointsTests : IClassFixture<FabricaApiP
     }
 
     [Fact]
+    public async Task Al_aprobarla_lleva_los_cargos_con_los_que_se_pidio_aunque_la_empresa_haya_cambiado_los_suyos()
+    {
+        var (cli, empresaId) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var producto = (await (await cli.PostAsJsonAsync("/productos", new { Nombre = "Con transporte", Tipo = "Bien", PrecioUnitario = 20m, PrecioCompra = 0m, CodigoIva = "IVA21" })).Content.ReadFromJsonAsync<ClienteResp>())!.Id;
+        object Gestion(decimal valor) => new { Concepto = "Gestión", Valor = valor, CodigoIva = "IVA21", Calculo = "Importe" };
+        var gestion = (await (await cli.PostAsJsonAsync("/parametros/cargos-defecto", Gestion(2m))).Content.ReadFromJsonAsync<ClienteResp>())!.Id;
+        await cli.PutAsJsonAsync("/aprobaciones/reglas", new { TipoDocumento = "Factura", UmbralImporte = 1m, Activa = true });
+        var pedida = await (await cli.PostAsJsonAsync("/facturas", new
+        {
+            ClienteId = await CrearClienteAsync(cli), Lineas = new[] { new { ProductoId = producto, Cantidad = 10m } },
+            Cargos = new[] { new { Concepto = "Transporte", Valor = 10m, Destino = "EnElPrecio" } },
+        })).Content.ReadFromJsonAsync<FacturaResp>();
+        pedida!.Total.Should().Be(256.52m, "(10 × 21 + 2) + 21 %");
+
+        (await cli.PutAsJsonAsync($"/parametros/cargos-defecto/{gestion}", Gestion(50m))).IsSuccessStatusCode.Should().BeTrue();
+        var solicitud = (await cli.GetFromJsonAsync<List<SolicitudResp>>("/aprobaciones/solicitudes?estado=Pendiente"))!.Single(s => s.DocumentoId == pedida!.Id);
+        var cli2 = await SegundoPropietarioAsync(cli, empresaId);
+        (await cli2.PostAsync(new Uri($"/aprobaciones/solicitudes/{solicitud.Id}/aprobar", UriKind.Relative), content: null)).IsSuccessStatusCode.Should().BeTrue();
+
+        (await cli.GetFromJsonAsync<List<FacturaResumen>>("/facturas"))!.Single(f => f.Estado == "Emitida").Total.Should().Be(256.52m);
+    }
+
+    [Fact]
     public async Task Rechazar_una_factura_pendiente_no_emite_nada()
     {
         var (cli, empresaId) = await Ayudas.ConEmpresaAsync(_fabrica);

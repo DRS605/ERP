@@ -15,15 +15,15 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// a null lo pone de donde sale: esa línea o, si es nueva, el artículo, con el precio que le toca al cliente ese día.
 /// </summary>
 /// <param name="Id">La línea que ya tenía el albarán, al cambiarlo. Null = se añade.</param>
-/// <param name="PrecioUnitario">Un precio sin descuento va sin él.</param>
+/// <param name="PrecioUnitario">Sin los cargos y abonos del albarán que entran en el precio. Un precio sin descuento va sin él.</param>
 /// <param name="Lote">El lote que se elige. Null = el que toque.</param>
 /// <param name="SinPrecio">Se entrega ahora y el precio se pone después.</param>
 public sealed record LineaAlbaranComando(decimal Cantidad, Guid? Id = null, Guid? ProductoId = null, string? Descripcion = null, decimal? PrecioUnitario = null,
     decimal? PorcentajeDescuento = null, string? CodigoIva = null, string? Lote = null, Guid? PedidoId = null, Guid? LineaPedidoId = null, Guid? PresupuestoId = null,
     Guid? LineaPresupuestoId = null, bool SinPrecio = false);
 
-/// <summary>Las líneas de un albarán ya resueltas y los documentos de los que salen, para anotar en ellos lo entregado.</summary>
-internal sealed record LineasPreparadas(IReadOnlyList<LineaDeAlbaran> Lineas, IReadOnlyList<PedidoVenta> Pedidos, IReadOnlyList<Presupuesto> Presupuestos)
+/// <summary>Las líneas de un albarán ya resueltas, sus cargos y abonos, y los documentos de los que salen, para anotar en ellos lo entregado.</summary>
+internal sealed record LineasPreparadas(IReadOnlyList<LineaDeAlbaran> Lineas, IReadOnlyList<PedidoVenta> Pedidos, IReadOnlyList<Presupuesto> Presupuestos, IReadOnlyList<DatosCargo> Cargos)
 {
     /// <summary>Los pedidos de los que sale alguna línea, en su orden.</summary>
     public IReadOnlyList<PedidoVenta> PedidosQueQuedan =>
@@ -67,10 +67,11 @@ public sealed class PreparacionAlbaranes
     private readonly IStockParaEntregar _paraEntregar;
     private readonly CalculoPendienteFacturar _pendiente;
     private readonly ControlRiesgoVenta _riesgo;
+    private readonly CargosDeVenta _cargos;
 
     public PreparacionAlbaranes(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IConsultaProductos productos, LineasDeVenta lineasDeVenta, IIvaPorClase ivaPorClase,
         IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas, PropuestaTransportista propuestaTransportista, ControlBloqueosTercero bloqueos, IStockVentas stock, IReservasStock reservas,
-        IStockParaEntregar paraEntregar, CalculoPendienteFacturar pendiente, ControlRiesgoVenta riesgo)
+        IStockParaEntregar paraEntregar, CalculoPendienteFacturar pendiente, ControlRiesgoVenta riesgo, CargosDeVenta cargos)
     {
         _pedidos = pedidos;
         _presupuestos = presupuestos;
@@ -86,14 +87,17 @@ public sealed class PreparacionAlbaranes
         _paraEntregar = paraEntregar;
         _pendiente = pendiente;
         _riesgo = riesgo;
+        _cargos = cargos;
     }
 
     // ------------------------------------------------------------------------- Las líneas
 
     /// <param name="cliente">Null si ya no existe: solo se le puede servir lo que pidió.</param>
+    /// <param name="cargos">Los cargos y abonos del albarán. Null = los que tenga.</param>
     /// <param name="actual">El albarán que se cambia. Null si es nuevo.</param>
-    internal async Task<Resultado<LineasPreparadas>> LineasAsync(Guid empresaId, Guid clienteId, ClienteDto? cliente, DateOnly fecha, IReadOnlyList<LineaAlbaranComando> pedidas, AlbaranVenta? actual,
-        CancellationToken ct = default)
+    /// <param name="deSiempre">Con los que la empresa mete siempre en el precio o en el coste.</param>
+    internal async Task<Resultado<LineasPreparadas>> LineasAsync(Guid empresaId, Guid clienteId, ClienteDto? cliente, DateOnly fecha, IReadOnlyList<LineaAlbaranComando> pedidas,
+        IReadOnlyList<CargoComando>? cargos, AlbaranVenta? actual, bool deSiempre, CancellationToken ct = default)
     {
         var suyas = actual?.Lineas.ToDictionary(l => l.Id) ?? [];
         if (pedidas.Any(l => l.Id is { } id && !suyas.ContainsKey(id)))
@@ -142,11 +146,23 @@ public sealed class PreparacionAlbaranes
             datos.Add(new LineaDeAlbaran(l.Id, linea));
         }
 
+        var regimen = await RegimenAsync(empresaId, cliente, ct).ConfigureAwait(false);
+        if (regimen.EsFallo)
+        {
+            return Resultado.Fallo<LineasPreparadas>(regimen.Error);
+        }
+
         // El precio que el pedido o el presupuesto acordaron siempre vale, aunque al albarán se le hubiera puesto otro.
         acordados.AddRange(Acordados(actual, pedidos, presupuestos));
-        if (porResolver.Count > 0 && await ResolverAsync(empresaId, clienteId, cliente, fecha, pedidas, datos, porResolver, acordados, ct).ConfigureAwait(false) is { } noVale)
+        if (porResolver.Count > 0 && await ResolverAsync(empresaId, clienteId, regimen.Valor, fecha, pedidas, datos, porResolver, acordados, ct).ConfigureAwait(false) is { } noVale)
         {
             return Resultado.Fallo<LineasPreparadas>(noVale);
+        }
+
+        var conCargos = await PonerCargosAsync(empresaId, cliente, datos, cargos, actual, deSiempre, regimen.Valor, ct).ConfigureAwait(false);
+        if (conCargos.EsFallo)
+        {
+            return Resultado.Fallo<LineasPreparadas>(conCargos.Error);
         }
 
         var articulos = await _productos.ObtenerVariosAsync(datos.Where(d => d.LineaId is null).Select(d => d.Datos.ProductoId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
@@ -164,7 +180,96 @@ public sealed class PreparacionAlbaranes
             }
         }
 
-        return Resultado.Ok(new LineasPreparadas(datos, [.. pedidos.Values], [.. presupuestos.Values]));
+        return Resultado.Ok(new LineasPreparadas(datos, [.. pedidos.Values], [.. presupuestos.Values], conCargos.Valor));
+    }
+
+    /// <summary>Cómo se le factura el IVA al cliente. Null si ya no existe o va con el de cada artículo.</summary>
+    private async Task<Resultado<IvaResuelto?>> RegimenAsync(Guid empresaId, ClienteDto? cliente, CancellationToken ct) =>
+        cliente is null ? Resultado.Ok<IvaResuelto?>(null) : await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// Reparte entre las líneas, que llegan sin ellos, los cargos y abonos del albarán que entran en su precio o en su coste. Con algo ya facturado no se
+    /// reparten de nuevo: cada línea se queda con los suyos, y las que se añaden, sin ninguno.
+    /// </summary>
+    /// <returns>Los cargos y abonos con los que queda el albarán.</returns>
+    private async Task<Resultado<IReadOnlyList<DatosCargo>>> PonerCargosAsync(Guid empresaId, ClienteDto? cliente, List<LineaDeAlbaran> datos, IReadOnlyList<CargoComando>? cargos, AlbaranVenta? actual,
+        bool deSiempre, IvaResuelto? regimen, CancellationToken ct)
+    {
+        IReadOnlyList<DatosCargo> tenia = actual?.Cargos.Select(c => c.Datos()).ToList() ?? [];
+        var cambian = actual is null || (cargos is not null && !cargos.Select(c => c.Datos() is { EsCorrecto: true, Valor: var suyo } ? suyo : null).SequenceEqual(tenia));
+        if (actual is { ConAlgoFacturado: true })
+        {
+            if (cambian)
+            {
+                return Resultado.Fallo<IReadOnlyList<DatosCargo>>(AlbaranVenta.CargosYaFacturados());
+            }
+
+            var suyas = actual.Lineas.ToDictionary(l => l.Id, l => l.CargosPropios);
+            for (var i = 0; i < datos.Count; i++)
+            {
+                if (datos[i].LineaId is { } id && suyas[id] is { Count: > 0 } suyos)
+                {
+                    Poner(i, suyos);
+                }
+            }
+
+            return Resultado.Ok(tenia);
+        }
+
+        var quedan = cambian ? await _cargos.ResolverAsync(empresaId, cliente, cargos, deSiempre, esFactura: false, regimen, ct).ConfigureAwait(false)
+            : Resultado.Ok<IReadOnlyList<CargoConIva>>(tenia.Select(c => new CargoConIva(c, 0m)).ToList());
+        if (quedan.EsFallo)
+        {
+            return Resultado.Fallo<IReadOnlyList<DatosCargo>>(quedan.Error);
+        }
+
+        if (quedan.Valor.Count == 0)
+        {
+            return Resultado.Ok<IReadOnlyList<DatosCargo>>([]);
+        }
+
+        // Las líneas de documentos antiguos no guardaron lo que pesan y abultan.
+        var medidas = await _cargos.MedidasAsync(datos.Where(d => d.Datos.Instantanea?.Medidas is null).Select(d => d.Datos.ProductoId).OfType<Guid>(), ct).ConfigureAwait(false);
+        for (var i = 0; i < datos.Count; i++)
+        {
+            if (datos[i].Datos is { ProductoId: { } articulo } l && l.Instantanea?.Medidas is null && medidas.TryGetValue(articulo, out var suya))
+            {
+                datos[i] = datos[i] with { Datos = l with { Instantanea = (l.Instantanea ?? new InstantaneaDeLinea()) with { Medidas = suya } } };
+            }
+        }
+
+        var reparto = _cargos.RepartirYAvisar(datos.ConvertAll(d => new LineaParaCargos(d.Datos.Descripcion, d.Datos.Cantidad, d.Datos.PrecioUnitario, d.Datos.PorcentajeDescuento, d.Datos.Instantanea?.Medidas,
+            DeAqui: d.Datos is { LineaPedidoId: null, LineaPresupuestoId: null })), quedan.Valor);
+        if (reparto.EsFallo)
+        {
+            return Resultado.Fallo<IReadOnlyList<DatosCargo>>(reparto.Error);
+        }
+
+        for (var i = 0; i < datos.Count; i++)
+        {
+            Poner(i, reparto.Valor.PorLinea[i]);
+        }
+
+        return Resultado.Ok<IReadOnlyList<DatosCargo>>(reparto.Valor.Cargos.Select(c => c.Datos).ToList());
+
+        void Poner(int i, IReadOnlyList<CargoDeLinea> suyos)
+        {
+            if (suyos.Count == 0)
+            {
+                return;
+            }
+
+            var l = datos[i].Datos;
+            var instantanea = l.Instantanea ?? new InstantaneaDeLinea();
+            datos[i] = datos[i] with
+            {
+                Datos = l with
+                {
+                    PrecioUnitario = l.PrecioUnitario + CalculoCargos.EnElPrecio(suyos),
+                    Instantanea = instantanea with { Cargos = [.. instantanea.Cargos ?? [], .. suyos.Where(c => l.PrecioUnitario is not null || c.Destino != DestinoCargo.EnElPrecio)] },
+                },
+            };
+        }
     }
 
     /// <summary>Los pedidos y presupuestos de las líneas nuevas, que han de ser del cliente, y los que el albarán ya tenía.</summary>
@@ -192,8 +297,8 @@ public sealed class PreparacionAlbaranes
         if (l.Id is { } id)
         {
             var x = suyas[id];
-            return Resultado.Ok<NuevaLineaAlbaran?>(new NuevaLineaAlbaran(x.ProductoId, x.Descripcion, x.Cantidad, x.PrecioUnitario, x.PorcentajeDescuento, x.CodigoIva, x.CosteUnitario, x.PedidoId, x.LineaPedidoId,
-                x.Instantanea(), x.PresupuestoId, x.LineaPresupuestoId, x.Lote));
+            return Resultado.Ok<NuevaLineaAlbaran?>(new NuevaLineaAlbaran(x.ProductoId, x.Descripcion, x.Cantidad, x.PrecioSinCargos, x.PorcentajeDescuento, x.CodigoIva, x.CosteUnitario, x.PedidoId, x.LineaPedidoId,
+                x.SinSusCargos(), x.PresupuestoId, x.LineaPresupuestoId, x.Lote));
         }
 
         if (l.LineaPedidoId is { } lineaPedido)
@@ -222,8 +327,10 @@ public sealed class PreparacionAlbaranes
         var (precio, descuento) = l.SinPrecio ? (null, 0m)
             : l.PrecioUnitario is { } puesto ? (puesto, l.PorcentajeDescuento ?? 0m)
             : ((decimal?)de?.PrecioUnitario, l.PorcentajeDescuento ?? de?.PorcentajeDescuento ?? 0m);
+        var cambiaElPrecio = de?.PrecioUnitario is { } suyo && (precio is not { } ahora || Redondeo.PrecioLinea(ahora) != Redondeo.PrecioLinea(suyo));
         return (de ?? new NuevaLineaAlbaran(l.ProductoId, "", 0m, null, 0m, "")) with
         {
+            Instantanea = cambiaElPrecio ? de?.Instantanea?.ConOtroPrecio() : de?.Instantanea,
             Cantidad = l.Cantidad,
             Descripcion = descripcion ?? de?.Descripcion ?? "",
             PrecioUnitario = precio,
@@ -248,21 +355,9 @@ public sealed class PreparacionAlbaranes
     }
 
     /// <summary>El precio, el IVA y los datos del artículo de las líneas que lo necesitan, con las reglas de cualquier venta.</summary>
-    private async Task<Error?> ResolverAsync(Guid empresaId, Guid clienteId, ClienteDto? cliente, DateOnly fecha, IReadOnlyList<LineaAlbaranComando> pedidas, List<LineaDeAlbaran> datos,
+    private async Task<Error?> ResolverAsync(Guid empresaId, Guid clienteId, IvaResuelto? regimen, DateOnly fecha, IReadOnlyList<LineaAlbaranComando> pedidas, List<LineaDeAlbaran> datos,
         List<(int I, LineaComando Linea)> porResolver, IReadOnlyCollection<PrecioAcordado> acordados, CancellationToken ct)
     {
-        IvaResuelto? regimen = null;
-        if (cliente is not null)
-        {
-            var suyo = await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
-            if (suyo.EsFallo)
-            {
-                return suyo.Error;
-            }
-
-            regimen = suyo.Valor;
-        }
-
         var resueltas = await _lineasDeVenta.ResolverAsync(empresaId, porResolver.ConvertAll(p => p.Linea), _lineasDeVenta.Venta(clienteId, fecha, aMano: true, acordados), regimen, ct: ct).ConfigureAwait(false);
         if (resueltas.EsFallo)
         {
@@ -485,9 +580,12 @@ public sealed class PreparacionAlbaranes
         return decision.EsFallo ? Resultado.Fallo<string?>(decision.Error) : Resultado.Ok(decision.Valor.Aviso);
     }
 
-    /// <summary>Lo que el albarán suma con IVA de lo que no sale de un pedido y aún no se ha facturado.</summary>
-    internal Task<decimal> SinPedidoAsync(AlbaranVenta albaran, CancellationToken ct) =>
-        _pendiente.ImporteAsync(albaran.EmpresaId, albaran.Lineas.Where(l => l.PedidoId is null && l.PendienteFacturar > 0m).Select(l => (l, l.PendienteFacturar)).ToList(), new Dictionary<Guid, PedidoVenta>(), ct);
+    /// <summary>Lo que el albarán suma con IVA de lo que no sale de un pedido y aún no se ha facturado, con sus cargos y abonos.</summary>
+    internal async Task<decimal> SinPedidoAsync(AlbaranVenta albaran, CancellationToken ct)
+    {
+        var presupuestos = await _presupuestos.ListarPorIdsAsync(albaran.EmpresaId, albaran.PresupuestoIds, ct).ConfigureAwait(false);
+        return await _pendiente.ImporteAsync(albaran.EmpresaId, PendienteVentas.SinPedido(albaran, new DocumentosDeEntregas([], presupuestos)), ct).ConfigureAwait(false);
+    }
 
     // ------------------------------------------------------------------------- Lo que sale y lo que vuelve al almacén
 

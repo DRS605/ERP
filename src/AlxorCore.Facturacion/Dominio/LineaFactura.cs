@@ -32,14 +32,16 @@ public sealed class LineaFactura : EntidadBase<Guid>
         PrecioUnitario = datos.PrecioEnUnidadPrecio is { } precioPactado
             ? Redondeo.PrecioLinea(precioPactado * datos.FactorPrecio)
             : Redondeo.PrecioLinea(datos.PrecioUnitario);
-        CosteUnitario = datos.CosteUnitario;
+        // El margen cuenta también lo que cuesta venderla y no se le cobra aparte al cliente (el transporte propio, una comisión…).
+        CosteUnitario = datos.CosteUnitario + CalculoCargos.EnElCoste(datos.Instantanea?.Cargos);
         PorcentajeDescuento = datos.PorcentajeDescuento;
         CodigoIva = datos.CodigoIva;
         PorcentajeIva = datos.PorcentajeIva;
         PorcentajeRecargo = datos.PorcentajeRecargo;
         // Solo una venta de mercancía puede venir ya entregada, y nunca más de lo que se factura.
         CantidadEntregada = EsVentaDeMercancia ? Math.Clamp(datos.CantidadEntregada, 0m, datos.Cantidad) : 0m;
-        (Kit, ReferenciaCliente) = datos.Instantanea ?? new InstantaneaDeLinea();
+        var i = datos.Instantanea;
+        (Kit, ReferenciaCliente, Medidas, Cargos) = (i?.Kit, i?.ReferenciaCliente, i?.Medidas is { } m ? m with { } : null, i?.Cargos ?? []);
         Plastico = datos.Plastico ?? [];
         EsImpuestoPlastico = datos.ImpuestoPlastico;
         AlbaranId = datos.Origen?.Albaran?.Id;
@@ -92,7 +94,7 @@ public sealed class LineaFactura : EntidadBase<Guid>
     /// <summary>Factor de conversión: unidades de precio por cada unidad de cantidad (p. ej. 400 kg por palé).</summary>
     public decimal FactorPrecio { get; private set; }
 
-    /// <summary>Coste/precio de compra unitario congelado al emitir (para el margen). 0 si no se conoce.</summary>
+    /// <summary>Lo que cuesta una unidad, congelado al emitir (para el margen): el artículo y los cargos que son solo coste. 0 si no se conoce.</summary>
     public decimal CosteUnitario { get; private set; }
 
     public decimal PorcentajeDescuento { get; private set; }
@@ -137,7 +139,16 @@ public sealed class LineaFactura : EntidadBase<Guid>
     /// <summary>El código que le da el cliente al artículo.</summary>
     public string? ReferenciaCliente { get; private set; }
 
-    public InstantaneaDeLinea Instantanea() => new(Kit, ReferenciaCliente);
+    /// <summary>Lo que pesa y abulta cada unidad. Null si no es mercancía o el documento es anterior a que se guardara.</summary>
+    public MedidasDeLinea? Medidas { get; private set; }
+
+    /// <summary>Los cargos y abonos que van dentro de su precio o cuentan como coste suyo.</summary>
+    public IReadOnlyList<CargoDeLinea> Cargos { get; private set; } = [];
+
+    /// <summary>El precio de una unidad sin los cargos de este documento.</summary>
+    public decimal PrecioSinCargos => PrecioUnitario - CalculoCargos.EnElPrecio(Cargos, propios: true);
+
+    public InstantaneaDeLinea Instantanea() => InstantaneaDeLinea.Pasar(Kit, ReferenciaCliente, Medidas, Cargos);
 
     /// <summary>El plástico que lleva cada unidad, para el impuesto sobre los envases. Vacío si no lleva.</summary>
     public IReadOnlyList<PlasticoDeLinea> Plastico { get; private set; } = [];

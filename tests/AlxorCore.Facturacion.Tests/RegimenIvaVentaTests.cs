@@ -34,6 +34,9 @@ public class RegimenIvaVentaTests
         public Task<IReadOnlyDictionary<Guid, PlasticoDeArticulo>> PlasticosAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyDictionary<Guid, PlasticoDeArticulo>>(new Dictionary<Guid, PlasticoDeArticulo>());
 
+        public Task<IReadOnlyDictionary<Guid, MedidasDeArticulo>> MedidasAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, MedidasDeArticulo>>(new Dictionary<Guid, MedidasDeArticulo>());
+
         public Task<IReadOnlyDictionary<Guid, KitVendido>> KitsAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyDictionary<Guid, KitVendido>>(new Dictionary<Guid, KitVendido>());
 

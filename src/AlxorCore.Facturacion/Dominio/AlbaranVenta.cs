@@ -70,7 +70,8 @@ public sealed class LineaAlbaranVenta
         Lote = LoteDe(datos.Lote);
         CodigoIva = null!;
         FijarPrecio(datos.PrecioUnitario, datos.PorcentajeDescuento, datos.CodigoIva);
-        (Kit, ReferenciaCliente) = datos.Instantanea ?? new InstantaneaDeLinea();
+        var i = datos.Instantanea;
+        (Kit, ReferenciaCliente, Medidas, Cargos) = (i?.Kit, i?.ReferenciaCliente, i?.Medidas is { } m ? m with { } : null, i?.Cargos ?? []);
     }
 
     public Guid Id { get; private set; }
@@ -124,7 +125,28 @@ public sealed class LineaAlbaranVenta
     /// <summary>El código que le da el cliente al artículo.</summary>
     public string? ReferenciaCliente { get; private set; }
 
-    public InstantaneaDeLinea Instantanea() => new(Kit, ReferenciaCliente);
+    /// <summary>Lo que pesa y abulta cada unidad. Null si no es mercancía o el documento es anterior a que se guardara.</summary>
+    public MedidasDeLinea? Medidas { get; private set; }
+
+    /// <summary>Los cargos y abonos que van dentro de su precio o cuentan como coste suyo.</summary>
+    public IReadOnlyList<CargoDeLinea> Cargos { get; private set; } = [];
+
+    /// <summary>El precio de una unidad sin los cargos de este albarán. Null = por fijar.</summary>
+    public decimal? PrecioSinCargos => PrecioUnitario - CalculoCargos.EnElPrecio(Cargos, propios: true);
+
+    public InstantaneaDeLinea Instantanea() => InstantaneaDeLinea.Pasar(Kit, ReferenciaCliente, Medidas, Cargos);
+
+    /// <summary>Para cambiar la línea: los cargos con los que llegó, sin los de este albarán, que se vuelven a repartir.</summary>
+    internal InstantaneaDeLinea SinSusCargos() => new(Kit, ReferenciaCliente, Medidas, Cargos.Where(c => c.Heredado).ToList());
+
+    /// <summary>Los que le ha puesto este albarán.</summary>
+    internal IReadOnlyList<CargoDeLinea> CargosPropios => Cargos.Where(c => !c.Heredado).ToList();
+
+    /// <summary>Lo que cuesta una unidad: el artículo y lo que se le suma sin cobrarlo aparte. Null si no se conoce.</summary>
+    public decimal? CosteConCargos => CosteUnitario is { } coste ? coste + CalculoCargos.EnElCoste(Cargos) : Cargos.Any(c => c.Destino == DestinoCargo.SoloCoste) ? CalculoCargos.EnElCoste(Cargos) : null;
+
+    /// <summary>Esas unidades de la línea, a su precio, para los cargos y abonos que van aparte.</summary>
+    internal LineaParaCargos ParaCargos(decimal unidades) => new(Descripcion, unidades, PrecioUnitario, PorcentajeDescuento, Medidas);
 
     /// <summary>El plástico que lleva cada unidad, para el impuesto sobre los envases. Vacío si no lleva.</summary>
     public IReadOnlyList<PlasticoDeLinea> Plastico { get; private set; } = [];
@@ -146,6 +168,8 @@ public sealed class LineaAlbaranVenta
         Cantidad = datos.Cantidad;
         Lote = LoteDe(datos.Lote);
         FijarPrecio(datos.PrecioUnitario, datos.PorcentajeDescuento, string.IsNullOrWhiteSpace(datos.CodigoIva) ? CodigoIva : datos.CodigoIva);
+        Cargos = datos.Instantanea?.Cargos is { } cargos ? cargos : [];
+        Medidas ??= datos.Instantanea?.Medidas is { } medidas ? medidas with { } : null;
     }
 
     private static string? LoteDe(string? lote) => string.IsNullOrWhiteSpace(lote) ? null : lote.Trim();
@@ -188,9 +212,10 @@ public sealed class FacturacionAlbaranVenta
 /// Albarán de venta: lo que se ha entregado a un cliente, a qué precio y qué falta por facturar. Es la salida real del almacén
 /// —la factura que se haga de él ya no lo descuenta— y de él, solo o con otros del mismo cliente, sale la factura.
 /// </summary>
-public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
+public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 {
     private readonly List<LineaAlbaranVenta> _lineas = new();
+    private readonly List<LineaCargoVenta> _cargos = new();
     private readonly List<FacturacionAlbaranVenta> _facturaciones = new();
 
     private AlbaranVenta(Guid id)
@@ -432,11 +457,63 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
     /// <summary>Los presupuestos de los que sale sin pasar por un pedido, en el orden de sus líneas.</summary>
     public IReadOnlyList<Guid> PresupuestoIds => Lineas.Select(l => l.PresupuestoId).OfType<Guid>().Distinct().ToList();
 
-    /// <summary>Lo que vale lo entregado, sin IVA.</summary>
-    public decimal Base => Redondeo.Dos(_lineas.Sum(l => l.Base));
+    /// <summary>Todos sus cargos y abonos: los que van aparte y los que ya van en el precio o en el coste de sus líneas. Los de sus pedidos no están aquí.</summary>
+    public IReadOnlyList<LineaCargoVenta> Cargos => _cargos.OrderBy(c => c.Orden).ToList();
 
-    /// <summary>Lo que vale lo entregado y sin facturar, sin IVA. Cero si ya no se va a facturar.</summary>
-    public decimal BasePendiente => AdmiteFactura ? Redondeo.Dos(_lineas.Sum(l => l.BaseDe(l.PendienteFacturar))) : 0m;
+    /// <summary>La factura que llevó los de importe fijo: solo se cobran una vez.</summary>
+    public Guid? FacturaCargosId { get; private set; }
+
+    /// <summary>Los cargos y abonos que van aparte, calculados sobre todo el albarán.</summary>
+    public IReadOnlyList<CargoAparte> CargosAparte => CalculoCargos.Aparte(Cargos.Select(c => c.Datos()), Lineas.Select(l => l.ParaCargos(l.Cantidad)).ToList());
+
+    /// <summary>Lo que vale, sin IVA: lo entregado y los cargos y abonos que van aparte.</summary>
+    public decimal Base => Redondeo.Dos(_lineas.Sum(l => l.Base) + CargosAparte.Sum(c => c.Importe));
+
+    /// <summary>Lo que vale lo que falta por facturar, sin IVA. Cero si ya no se va a facturar.</summary>
+    public decimal BasePendiente => AdmiteFactura ? Redondeo.Dos(_lineas.Sum(l => l.BaseDe(l.PendienteFacturar)) + this.CargosDe(ParaCargosPendientes()).Sum(c => c.Importe)) : 0m;
+
+    /// <summary>Lo que falta por facturar de cada línea, para los cargos y abonos que van aparte.</summary>
+    internal IReadOnlyList<LineaParaCargos> ParaCargosPendientes() => Lineas.Where(l => l.PendienteFacturar > 0m).Select(l => l.ParaCargos(l.PendienteFacturar)).ToList();
+
+    /// <summary>
+    /// Pone los cargos y abonos del albarán en lugar de los que tenía. Los que van en el precio o en el coste han de estar ya en sus líneas. Con algo
+    /// facturado ya no se cambian: una parte se cobró con ellos.
+    /// </summary>
+    /// <returns>Si ha cambiado alguno de los que van aparte.</returns>
+    public Resultado<bool> EstablecerCargos(IReadOnlyList<DatosCargo> cargos)
+    {
+        ArgumentNullException.ThrowIfNull(cargos);
+        var suyos = Cargos.Select(c => c.Datos()).ToList();
+        if (suyos.SequenceEqual(cargos))
+        {
+            return Resultado.Ok(false);
+        }
+
+        if (PuedeCambiarse() is { EsFallo: true } no)
+        {
+            return Resultado.Fallo<bool>(no.Error);
+        }
+
+        if (ConAlgoFacturado)
+        {
+            return Resultado.Fallo<bool>(CargosYaFacturados());
+        }
+
+        if (DatosCargo.Demasiados(cargos.Count) is { } demasiados)
+        {
+            return Resultado.Fallo<bool>(demasiados);
+        }
+
+        _cargos.Clear();
+        _cargos.AddRange(cargos.Select((c, i) => new LineaCargoVenta(Guid.NewGuid(), i + 1, c)));
+        return Resultado.Ok(!suyos.Where(c => c.Destino == DestinoCargo.Aparte).SequenceEqual(cargos.Where(c => c.Destino == DestinoCargo.Aparte)));
+    }
+
+    internal static Error CargosYaFacturados() =>
+        Error.Conflicto("albaranventa.cargos_facturados", "El albarán ya va en parte en una factura: sus cargos y abonos no se pueden cambiar.");
+
+    /// <summary>Una parte ya va en una factura.</summary>
+    public bool ConAlgoFacturado => _lineas.Any(l => l.CantidadFacturada > 0m);
 
     /// <summary>Le queda algo por facturar, tenga o no todos sus precios.</summary>
     public bool AdmiteFactura => Estado is EstadoAlbaranVenta.PendienteValorar or EstadoAlbaranVenta.PendienteFacturar or EstadoAlbaranVenta.FacturadoParcial;
@@ -612,7 +689,8 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
     };
 
     /// <summary>Anota lo que una factura ha facturado de sus líneas.</summary>
-    public Resultado Facturar(Guid facturaId, IReadOnlyList<(Guid LineaId, decimal Cantidad)> lineas)
+    /// <param name="conCargosFijos">Lleva también sus cargos y abonos de importe fijo.</param>
+    public Resultado Facturar(Guid facturaId, IReadOnlyList<(Guid LineaId, decimal Cantidad)> lineas, bool conCargosFijos = false)
     {
         ArgumentNullException.ThrowIfNull(lineas);
         if (PuedeFacturarse() is { EsFallo: true } no)
@@ -636,6 +714,11 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
             _facturaciones.Add(new FacturacionAlbaranVenta(Guid.NewGuid(), orden, facturaId, lineaId, cantidad));
         }
 
+        if (conCargosFijos)
+        {
+            FacturaCargosId = facturaId;
+        }
+
         RecalcularEstado();
         return Resultado.Ok();
     }
@@ -650,6 +733,11 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
         {
             _lineas.SingleOrDefault(l => l.Id == f.LineaAlbaranId)?.Facturar(-f.Cantidad);
             _facturaciones.Remove(f);
+        }
+
+        if (FacturaCargosId == facturaId)
+        {
+            FacturaCargosId = null;
         }
 
         if (suyas.Count > 0)

@@ -285,6 +285,12 @@ public interface IConsultaArticulosValorables
 /// <summary>Un artículo que lleva plástico: lo que tiene cada unidad base.</summary>
 public sealed record PlasticoDeArticulo(Guid ProductoId, string Nombre, DatosPlastico Plastico);
 
+/// <summary>Lo que pesa y abulta cada unidad base de un artículo de almacén.</summary>
+/// <param name="KilosPorUnidad">Kilos netos: su peso neto, lo que diga su unidad si se cuenta en peso o, en un kit sin peso propio, la suma de lo que lleva. Null = no se sabe.</param>
+/// <param name="UnidadesPorBulto">Las que lleva el bulto en el que se transporta.</param>
+/// <param name="UnidadesPorPale">Null = no se maneja en palés.</param>
+public sealed record MedidasDeArticulo(decimal? KilosPorUnidad, decimal UnidadesPorBulto, decimal? UnidadesPorPale);
+
 public interface IConsultaProductos
 {
     Task<ProductoDto?> ObtenerAsync(Guid productoId, CancellationToken ct = default);
@@ -317,6 +323,9 @@ public interface IConsultaProductos
 
     /// <summary>Los que son kits de esos artículos, tal como se venden ahora.</summary>
     Task<IReadOnlyDictionary<Guid, KitVendido>> KitsAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
+
+    /// <summary>Lo que pesan y abultan esos artículos. Los servicios no salen.</summary>
+    Task<IReadOnlyDictionary<Guid, MedidasDeArticulo>> MedidasAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
 
     /// <summary>Los que llevan plástico de esos artículos, con sus datos para el impuesto sobre los envases.</summary>
     Task<IReadOnlyDictionary<Guid, PlasticoDeArticulo>> PlasticosAsync(IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);

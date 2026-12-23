@@ -17,6 +17,12 @@ public sealed record LineaPresupuestoDto(
 
     /// <summary>Lo entregado con albaranes hechos directamente del presupuesto.</summary>
     public decimal CantidadServida { get; init; }
+
+    /// <summary>El precio sin los cargos y abonos del presupuesto que van dentro de él.</summary>
+    public decimal PrecioSinCargos { get; init; }
+
+    /// <summary>Los cargos y abonos que lleva en su precio o en su coste.</summary>
+    public IReadOnlyList<CargoDeLinea> Cargos { get; init; } = [];
 }
 
 /// <summary>Vista de un presupuesto.</summary>
@@ -28,11 +34,21 @@ public sealed record PresupuestoDto(
     /// <summary>El impuesto de los envases de plástico que se añadirá en la factura. Solo al consultar uno.</summary>
     public string? MencionPlastico { get; init; }
 
+    /// <summary>Sus cargos y abonos: los que van aparte, los que están en el precio de sus líneas y los que solo son coste.</summary>
+    public IReadOnlyList<CargoVentaDto> Cargos { get; init; } = [];
+
+    /// <summary>Lo que suman las líneas, sin los cargos y abonos que van aparte.</summary>
+    public decimal NetoLineas { get; init; }
+
     public static PresupuestoDto Desde(Presupuesto p) => new(
         p.Id, p.NumeroCompleto, p.ClienteId, p.ClienteNombre, p.Fecha, p.Validez, p.Estado.ToString(),
         p.BaseImponible, p.CuotaIva, p.Total, p.FacturaId,
-        p.Lineas.Select(l => new LineaPresupuestoDto(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva, l.ProductoId, l.Kit, l.ReferenciaCliente) { Id = l.Id, CantidadServida = l.CantidadServida }).ToList(),
-        p.PedidoVentaId);
+        p.Lineas.Select(l => new LineaPresupuestoDto(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva, l.ProductoId, l.Kit, l.ReferenciaCliente) { Id = l.Id, CantidadServida = l.CantidadServida, PrecioSinCargos = l.PrecioSinCargos, Cargos = l.Cargos }).ToList(),
+        p.PedidoVentaId)
+    {
+        NetoLineas = p.NetoLineas,
+        Cargos = CargoVentaDto.De(p, p.CargosAparte, p.Lineas.Select(l => (l.Cantidad, l.PorcentajeDescuento, l.Cargos))),
+    };
 }
 
 /// <summary>Resumen de presupuesto para listados.</summary>
@@ -79,7 +95,10 @@ public interface IConsultaPresupuestos
 }
 
 /// <summary>Datos para crear o actualizar un presupuesto.</summary>
-public sealed record DatosPresupuesto(Guid ClienteId, IReadOnlyList<LineaComando> Lineas, int DiasValidez = 30);
+/// <param name="Lineas">Su precio, sin los cargos y abonos del presupuesto que van dentro de él.</param>
+/// <param name="Cargos">Null al actualizarlo = los que tiene.</param>
+/// <param name="OmitirCargosDefecto">Al crearlo: sin los que la empresa mete siempre en el precio o en el coste.</param>
+public sealed record DatosPresupuesto(Guid ClienteId, IReadOnlyList<LineaComando> Lineas, int DiasValidez = 30, IReadOnlyList<CargoComando>? Cargos = null, bool OmitirCargosDefecto = false);
 
 /// <summary>Caso de uso: crear un presupuesto.</summary>
 public sealed class CrearPresupuesto
@@ -91,11 +110,13 @@ public sealed class CrearPresupuesto
     private readonly LineasDeVenta _lineasDeVenta;
     private readonly IIvaPorClase _ivaPorClase;
     private readonly ControlBloqueosTercero _bloqueos;
+    private readonly CargosDeVenta _cargos;
     private readonly IReloj _reloj;
 
     public CrearPresupuesto(IConsultaClientes clientes, IConsultaProductos productos, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidadDeTrabajo,
-        LineasDeVenta lineasDeVenta, IIvaPorClase ivaPorClase, ControlBloqueosTercero bloqueos, IReloj reloj)
+        LineasDeVenta lineasDeVenta, IIvaPorClase ivaPorClase, ControlBloqueosTercero bloqueos, CargosDeVenta cargos, IReloj reloj)
     {
+        _cargos = cargos;
         _bloqueos = bloqueos;
         _lineasDeVenta = lineasDeVenta;
         _ivaPorClase = ivaPorClase;
@@ -145,11 +166,18 @@ public sealed class CrearPresupuesto
             return Resultado.Fallo<PresupuestoDto>(resolucion.Error);
         }
 
+        var conCargos = await _cargos.PonerAsync(empresaId, cliente, resolucion.Valor, resolucion.Valor.ConvertAll(_ => true), datos.Cargos, !datos.OmitirCargosDefecto, esFactura: false, regimen.Valor, ct)
+            .ConfigureAwait(false);
+        if (conCargos.EsFallo)
+        {
+            return Resultado.Fallo<PresupuestoDto>(conCargos.Error);
+        }
+
         var validez = hoy.AddDays(Math.Max(0, datos.DiasValidez));
         var numero = await _presupuestos.SiguienteNumeroAsync(empresaId, hoy.Year, ct).ConfigureAwait(false);
         var numeroCompleto = $"P{hoy.Year}/{numero:000000}";
 
-        var presupuesto = Presupuesto.Crear(empresaId, numeroCompleto, cliente.Id, cliente.Nombre, hoy, validez, resolucion.Valor, _reloj);
+        var presupuesto = Presupuesto.Crear(empresaId, numeroCompleto, cliente.Id, cliente.Nombre, hoy, validez, conCargos.Valor.Lineas, _reloj, conCargos.Valor.Cargos);
         if (presupuesto.EsFallo)
         {
             return Resultado.Fallo<PresupuestoDto>(presupuesto.Error);
@@ -171,10 +199,12 @@ public sealed class ActualizarPresupuesto
     private readonly LineasDeVenta _lineasDeVenta;
     private readonly IIvaPorClase _ivaPorClase;
     private readonly ControlBloqueosTercero _bloqueos;
+    private readonly CargosDeVenta _cargos;
 
     public ActualizarPresupuesto(IConsultaClientes clientes, IConsultaProductos productos, IRepositorioPresupuestos presupuestos, IUnidadDeTrabajoFacturacion unidadDeTrabajo,
-        LineasDeVenta lineasDeVenta, IIvaPorClase ivaPorClase, ControlBloqueosTercero bloqueos)
+        LineasDeVenta lineasDeVenta, IIvaPorClase ivaPorClase, ControlBloqueosTercero bloqueos, CargosDeVenta cargos)
     {
+        _cargos = cargos;
         _bloqueos = bloqueos;
         _lineasDeVenta = lineasDeVenta;
         _ivaPorClase = ivaPorClase;
@@ -219,7 +249,7 @@ public sealed class ActualizarPresupuesto
 
         // Lo que ya se le ofreció a ese cliente se mantiene, aunque su tarifa haya cambiado y no deje tocar los precios.
         var ofrecidos = presupuesto.ClienteId == cliente.Id
-            ? presupuesto.Lineas.Where(l => l.ProductoId is not null).Select(l => new PrecioAcordado(l.ProductoId!.Value, l.PrecioUnitario, l.PorcentajeDescuento)).ToList()
+            ? presupuesto.Lineas.Where(l => l.ProductoId is not null).Select(l => new PrecioAcordado(l.ProductoId!.Value, l.PrecioSinCargos, l.PorcentajeDescuento)).ToList()
             : null;
         var resolucion = await _lineasDeVenta.ResolverAsync(presupuesto.EmpresaId, datos.Lineas ?? [], _lineasDeVenta.Venta(cliente.Id, presupuesto.Fecha, aMano: true, ofrecidos),
             regimen.Valor, ct: ct).ConfigureAwait(false);
@@ -228,8 +258,16 @@ public sealed class ActualizarPresupuesto
             return Resultado.Fallo<PresupuestoDto>(resolucion.Error);
         }
 
+        var cargos = datos.Cargos ?? presupuesto.Cargos.Select(c => CargoComando.De(c.Datos())).ToList();
+        var conCargos = await _cargos.PonerAsync(presupuesto.EmpresaId, cliente, resolucion.Valor, resolucion.Valor.ConvertAll(_ => true), cargos, deSiempre: false, esFactura: false, regimen.Valor, ct)
+            .ConfigureAwait(false);
+        if (conCargos.EsFallo)
+        {
+            return Resultado.Fallo<PresupuestoDto>(conCargos.Error);
+        }
+
         var validez = presupuesto.Fecha.AddDays(Math.Max(0, datos.DiasValidez));
-        var r = presupuesto.Actualizar(cliente.Id, cliente.Nombre, validez, resolucion.Valor);
+        var r = presupuesto.Actualizar(cliente.Id, cliente.Nombre, validez, conCargos.Valor.Lineas, conCargos.Valor.Cargos);
         if (r.EsFallo)
         {
             return Resultado.Fallo<PresupuestoDto>(r.Error);
@@ -341,7 +379,9 @@ public sealed class AceptarPresupuesto
             .Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.PrecioUnitario, l.CodigoIva, l.PorcentajeDescuento, l.ProductoId) { Instantanea = l.Instantanea() })
             .ToList();
 
-        var comando = new EmitirFacturaComando(presupuesto.ClienteId, lineas, Serie: serie, DiasVencimiento: diasVencimiento);
+        // Los que entran en el precio ya están en el de cada línea.
+        var cargos = presupuesto.Cargos.Where(c => c.Destino == DestinoCargo.Aparte).Select(c => CargoComando.De(c.Datos())).ToList();
+        var comando = new EmitirFacturaComando(presupuesto.ClienteId, lineas, Serie: serie, DiasVencimiento: diasVencimiento, Cargos: cargos);
         var factura = await _emitirFactura.EjecutarAsync(empresaId, comando, ct).ConfigureAwait(false);
         if (factura.EsFallo)
         {

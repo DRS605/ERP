@@ -433,6 +433,28 @@ internal static class PlantillaImpreso
             fila.RelativeItem().Element(c => EscribirTotales(c, color, sumas, etiquetaTotal, total));
         });
 
+    /// <summary>Los cargos y abonos que ve el cliente: los que van aparte. Los que están en el precio o son solo coste no se imprimen.</summary>
+    public static IReadOnlyList<CargoVentaDto> Aparte(IEnumerable<CargoVentaDto> cargos) => cargos.Where(c => c.Destino == DestinoCargo.Aparte && c.Importe != 0m).ToList();
+
+    /// <summary>Lo que suman las líneas y cada cargo o abono que va aparte: sin ellos, el total no sale de las líneas. Vacío si no hay ninguno.</summary>
+    public static IReadOnlyList<(string Etiqueta, decimal Importe)> SumaConCargos(decimal lineas, IEnumerable<CargoVentaDto> cargos) => Aparte(cargos) is not { Count: > 0 } aparte ? []
+        : [("Suma de las líneas", lineas), .. aparte.Select(c => (Cargo(c), c.Importe))];
+
+    /// <summary>«Seguro (2%)», «Envases (12 bultos a 0,50)».</summary>
+    private static string Cargo(CargoVentaDto c)
+    {
+        var como = c.Calculo switch
+        {
+            CalculoCargo.Porcentaje => ContenidoLegalFactura.Porcentaje(c.Valor),
+            CalculoCargo.PorKilo => $"{c.Cantidad.EnEspanol()} kg a {Redondeo.FormatearPrecio(c.Valor)}",
+            CalculoCargo.PorUnidad => $"{c.Cantidad.EnEspanol()} a {Redondeo.FormatearPrecio(c.Valor)}",
+            CalculoCargo.PorBulto => $"{c.Cantidad.EnEspanol()} {(c.Cantidad == 1m ? "bulto" : "bultos")} a {Redondeo.FormatearPrecio(c.Valor)}",
+            CalculoCargo.PorPale => $"{c.Cantidad.EnEspanol()} {(c.Cantidad == 1m ? "palé" : "palés")} a {Redondeo.FormatearPrecio(c.Valor)}",
+            _ => null,
+        };
+        return como is null ? c.Concepto : $"{c.Concepto} ({como})";
+    }
+
     /// <summary>«10%», o nada si no lleva descuento.</summary>
     public static string Descuento(decimal porcentaje) => porcentaje == 0m ? string.Empty : ContenidoLegalFactura.Porcentaje(porcentaje);
 

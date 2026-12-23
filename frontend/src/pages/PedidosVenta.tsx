@@ -6,9 +6,11 @@ import { useToast } from "../lib/toast";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
+import { EnLaFactura, FilasAparte, ResumenCargos } from "../components/CargosDocumento";
 import { Modal } from "../components/Modal";
 import { TrazaDocumento } from "../components/TrazaDocumento";
-import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaNueva, lineasPorCalcular, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { useCargosDeSiempre, useCargosDocumento, vanAparte, type CargoDeLinea, type CargoVenta } from "../lib/cargosVenta";
 import { hoyIso } from "../lib/hoy";
 import { useImpuestos } from "../lib/impuestos";
 import { RutaFicha, useIr } from "../lib/ruta";
@@ -27,7 +29,7 @@ interface LineaDet {
   cantidadServida: number;
   cantidadFacturada: number;
   pendienteServir: number;
-  kit?: KitDeLinea | null; referenciaCliente?: string | null;
+  kit?: KitDeLinea | null; referenciaCliente?: string | null; cargos?: CargoDeLinea[];
 }
 interface Pedido {
   id: string;
@@ -44,6 +46,7 @@ interface Pedido {
   total: number;
   servidoCompleto: boolean;
   lineas: LineaDet[];
+  cargos?: CargoVenta[];
   /** Si hay algo por facturar: lo entregado sin facturar o, si no hay albaranes, el pedido entero. */
   hayQueFacturar?: boolean;
   /** El impuesto de los envases de plástico que se añadirá en la factura. */
@@ -118,6 +121,8 @@ export function PedidosVenta() {
   const tiposIva = useTiposIvaEmpresa(creando);
   const ivaRegimen = useMemo(() => ivaDelRegimen(clientes.find((c) => c.id === clienteId)?.regimenIva, tiposIva), [clientes, clienteId, tiposIva]);
 
+  const cargos = useCargosDocumento({ clienteId: creando ? clienteId : "", lineas: lineasPorCalcular(lineas, impuestos, ivaRegimen) });
+
   const cargar = useCallback(() => {
     api.get<Pedido[]>("/pedidos-venta").then(setLista).catch((e: Error) => setError(e.message));
   }, []);
@@ -128,6 +133,7 @@ export function PedidosVenta() {
     setEntrega("");
     setSuNumero("");
     setLineas([lineaNueva(general)]);
+    cargos.empezar();
     api.get<Cliente[]>("/clientes").then(setClientes).catch(() => setClientes([]));
     api.get<ProductoOpcion[]>("/productos").then(setProductos).catch(() => setProductos([]));
     setCreando(true);
@@ -141,6 +147,7 @@ export function PedidosVenta() {
       fechaEntrega: entrega || null,
       referencia: suNumero.trim() || null,
       lineas: utiles.map((l) => cuerpoLinea(l, codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen))),
+      ...cargos.cuerpo(),
     });
     setCreando(false);
     toast("Pedido creado.", "ok");
@@ -182,6 +189,7 @@ export function PedidosVenta() {
   ];
 
   const abierto = detalle && detalle.estado !== "Cancelado" && detalle.estado !== "Facturado";
+  const deSiempre = useCargosDeSiempre(abierto ? detalle.clienteId : "");
   const hayDescuentos = !!detalle?.lineas.some((l) => l.porcentajeDescuento);
   const porServir = !!detalle && (detalle.estado === "Confirmado" || detalle.estado === "Servido") && porEntregar(detalle);
   const conEntregas = !!detalle && detalle.lineas.some((l) => l.cantidadServida > 0);
@@ -243,9 +251,12 @@ export function PedidosVenta() {
               ))}
             </tbody>
           </table>
-          <div style={{ maxWidth: 260, marginLeft: "auto", marginTop: 14 }}>
+          <div className="totales-documento">
+            <FilasAparte cargos={detalle.cargos} neto={detalle.lineas.reduce((t, l) => t + l.base, 0)} />
             <TotalDocumento etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>
+          <ResumenCargos cargos={detalle.cargos} />
+          <EnLaFactura cargos={vanAparte(deSiempre)} />
           {detalle.mencionPlastico && <p className="mencion-documento">{detalle.mencionPlastico}</p>}
           <TrazaDocumento tipo="Pedido" id={detalle.id} />
           {abierto && (
@@ -276,7 +287,7 @@ export function PedidosVenta() {
             <div className="campo"><label htmlFor="pv_numero">Su número de pedido</label><input id="pv_numero" maxLength={60} value={suNumero} onChange={(e) => setSuNumero(e.target.value)} /></div>
             <div className="campo entrega-pedido"><label htmlFor="pv_para">Fecha de entrega</label><input id="pv_para" type="date" min={hoyIso()} value={entrega} onChange={(e) => setEntrega(e.target.value)} /></div>
           </div>
-          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={clienteId} ivaRegimen={ivaRegimen} oferta />
+          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={clienteId} ivaRegimen={ivaRegimen} oferta cargos={cargos} />
         </Modal>
       )}
       {riesgo.dialogo}

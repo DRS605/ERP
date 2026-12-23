@@ -57,7 +57,7 @@ public class RiesgoPedidoVentaTests
         p.Facturar(factura, lineas.Select(l => new LineaAFacturarPedido(l.Item2, l.PendienteFacturar, l.PendienteFacturar)).ToList(), conCargosFijos: true).EsCorrecto.Should().BeTrue();
     }
 
-    private static readonly (string, decimal, string?, bool, bool)[] PortesYRappel = [("Portes", 20m, "IVA21", false, false), ("Rappel", 10m, "IVA21", true, true)];
+    private static readonly DatosCargo[] PortesYRappel = [new("Portes", 20m, "IVA21"), new("Rappel", 10m, "IVA21", CalculoCargo.Porcentaje, EsAbono: true)];
 
     [Fact]
     public void Un_pedido_en_borrador_no_cuenta()
@@ -176,7 +176,27 @@ public class RiesgoPedidoVentaTests
         p.EstablecerCargos(PortesYRappel).EsCorrecto.Should().BeTrue();
         var a = Entregar(p, 1, (0, 10m));
 
-        PendienteVentas.De([(a.Lineas[0], 5m)], new Dictionary<Guid, PedidoVenta> { [p.Id] = p }).Sum(b => b.Base).Should().Be(28.1m, "9 − 0,9 + 20 de portes");
+        PendienteVentas.De([new EntregaAFacturar(a, a.Lineas[0], 5m)], new DocumentosDeEntregas([p], [])).Sum(b => b.Base).Should().Be(28.1m, "9 − 0,9 + 20 de portes");
+    }
+
+    [Fact]
+    public void Los_cargos_del_albaran_cuentan_una_vez_y_los_de_su_presupuesto_tambien()
+    {
+        var presupuesto = Presupuesto.Crear(Empresa, "P-1", Cliente, "Cliente SL", new DateOnly(2026, 3, 1), new DateOnly(2026, 4, 1),
+            [new NuevaLinea("Naranja", 10m, 2m, "IVA4", 4m)], Reloj, [new CargoConIva(new DatosCargo("Montaje", 30m, "IVA21"), 21m)]).Valor;
+        var p = Pedido();
+        p.RegistrarEntrega([(p.Lineas[0].Id, 10m)]);
+        var a = AlbaranVenta.Crear(Empresa, Cliente, "Cliente SL", 1, new DateOnly(2026, 3, 1), null,
+        [
+            new(null, "Naranja", 10m, 2m, 10m, "IVA4", PedidoId: p.Id, LineaPedidoId: p.Lineas[0].Id),
+            new(null, "Naranja", 4m, 2m, 0m, "IVA4", PresupuestoId: presupuesto.Id, LineaPresupuestoId: presupuesto.Lineas[0].Id),
+        ], Reloj).Valor;
+        a.EstablecerCargos([new DatosCargo("Portes", 5m, "IVA21")]).Valor.Should().BeTrue();
+
+        var r = PendienteVentas.Calcular([p], [a], [presupuesto]).Albaranes;
+
+        r.Sum(x => x.Bases.Sum(b => b.Base)).Should().Be(18m + 8m + 30m + 5m, "lo del pedido, lo del presupuesto con su montaje y los portes del albarán, una sola vez");
+        a.Base.Should().Be(31m, "lo entregado y sus portes; el montaje es del presupuesto");
     }
 
     [Fact]
