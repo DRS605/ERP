@@ -849,6 +849,30 @@ $null = Call POST "/inventario/reservas" @{ productoId = $zumo; almacenId = $gen
 $null = Call POST "/inventario/reservas" @{ productoId = $productos["LIBRO"]; almacenId = $tienda; cantidad = 2; referencia = "Los recoge el viernes"; clienteId = $clientes[2]
     venceEl = (Get-Date).AddDays(4).ToString("yyyy-MM-dd") }
 Paso "reservas: el lote $($hueco.lote) de zumo para el pedido $($zumosBar.numeroCompleto), y dos hechas a mano con su fecha"
+# Lo que se cuenta: la tienda, ya regularizada (falta un libro); el papel del general, pendiente de revisar, y la nevera, a medio contar y a ciegas.
+$deTienda = Call POST "/inventario/recuentos" @{ almacenId = $tienda; descripcion = "Inventario de la tienda" }
+$falta = @($deTienda.detalle | Where-Object { $_.productoId -eq $productos["LIBRO"] -and $_.stockTeorico -gt 0 })[0].id
+$contado = @()
+foreach ($l in $deTienda.detalle) {
+    if ($l.id -eq $falta) { $contado += @{ lineaId = $l.id; cantidad = $l.stockTeorico - 1; observaciones = "Falta el del escaparate" } }
+    else { $contado += @{ lineaId = $l.id; cantidad = $l.stockTeorico } }
+}
+$null = Call PUT "/inventario/recuentos/$($deTienda.id)/conteo" @{ lineas = $contado }
+$null = Call POST "/inventario/recuentos/$($deTienda.id)/contado"
+$null = Call POST "/inventario/recuentos/$($deTienda.id)/aplicar"
+$porRevisar = Call POST "/inventario/recuentos" @{ almacenId = $general; articulos = @($papel, $esmalte) }
+$contado = @()
+$n = 0
+foreach ($l in $porRevisar.detalle) {
+    $de = if ($n -eq 0) { 2 } elseif ($n -eq 1) { -1 } else { 0 }
+    $contado += @{ lineaId = $l.id; cantidad = [Math]::Max(0, $l.stockTeorico + $de) }
+    $n++
+}
+$null = Call PUT "/inventario/recuentos/$($porRevisar.id)/conteo" @{ lineas = $contado }
+$null = Call POST "/inventario/recuentos/$($porRevisar.id)/contado"
+$deNevera = Call POST "/inventario/recuentos" @{ almacenId = $general; descripcion = "Nevera"; ubicacionDesde = "B-01"; ubicacionHasta = "B-01"; ciego = $true }
+$null = Call PUT "/inventario/recuentos/$($deNevera.id)/conteo" @{ lineas = @(@{ lineaId = $deNevera.detalle[0].id; cantidad = 5 }) }
+Paso "3 recuentos: el de la tienda, regularizado; uno por revisar, y el de la nevera, a ciegas y a medias"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

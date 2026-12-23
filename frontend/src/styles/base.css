@@ -3469,10 +3469,39 @@ input.casilla-fila {
 .tabla-existencias .fila-hueco td:first-child {
   padding-left: 26px;
 }
+.filtros-recuento {
+  margin: 14px 0 10px;
+}
+.filtros-recuento .buscador {
+  flex: 0 1 240px;
+}
+.filtros-recuento .cuantas {
+  margin-left: auto;
+}
+.lector-recuento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.lector-recuento .lector-codigos {
+  margin-top: 0;
+}
+.acciones-lista.separadas {
+  margin: 14px 0;
+}
+.tabla-recuento .campo-contado {
+  width: 110px;
+  text-align: right;
+}
 .boton-seccion {
   margin-top: 10px;
 }
 @media (max-width: 720px) {
+  .filtros-recuento .cuantas {
+    margin-left: 0;
+  }
   .tabla-existencias .fila-almacen td:first-child,
   .tabla-existencias .fila-hueco td:first-child {
     padding-left: 16px;

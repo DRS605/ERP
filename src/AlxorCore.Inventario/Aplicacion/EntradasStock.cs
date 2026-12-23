@@ -197,7 +197,9 @@ public sealed class EntradasStock
     /// Un recuento que deja más de lo que había de un artículo por lote tiene que decir de cuál, y de un número de serie solo
     /// puede haber uno. Da de alta la ficha del lote si no la tenía. Null si se admite.
     /// </summary>
-    public async Task<Error?> AdmitirRecuentoAsync(Guid empresaId, Guid productoId, string? lote, decimal contado, decimal habia, DateOnly fecha, CancellationToken ct = default)
+    /// <param name="caducidad">De un lote sin ficha, cuándo caduca. Null = lo que dure el artículo.</param>
+    public async Task<Error?> AdmitirRecuentoAsync(Guid empresaId, Guid productoId, string? lote, decimal contado, decimal habia, DateOnly fecha, DateOnly? caducidad = null,
+        CancellationToken ct = default)
     {
         if (contado <= 0m || contado <= habia)
         {
@@ -205,24 +207,33 @@ public sealed class EntradasStock
         }
 
         var articulo = await _articulos.ObtenerAsync(productoId, ct).ConfigureAwait(false);
-        var codigo = string.IsNullOrWhiteSpace(lote) ? null : lote.Trim();
-        if (articulo.Lotes.Trazabilidad == TrazabilidadArticulo.Serie && contado > 1m)
+        if (PorQueNoSeCuenta(articulo, lote, contado) is { } error)
         {
-            return Error.Validacion("inventario.series_no_cuadran", $"De un número de serie de «{articulo.Nombre}» solo puede haber una unidad.");
+            return error;
         }
 
-        if (codigo is null)
+        if (string.IsNullOrWhiteSpace(lote))
         {
-            return articulo.Lotes.Trazabilidad == TrazabilidadArticulo.Ninguna ? null : Error.Validacion("inventario.lote_obligatorio",
-                $"«{articulo.Nombre}» va por {(articulo.Lotes.Trazabilidad == TrazabilidadArticulo.Serie ? "número de serie" : "lotes")}: indica de cuál es lo contado.");
+            return null;
         }
 
+        var codigo = lote.Trim();
         if (await _lotes.ObtenerAsync(empresaId, productoId, codigo, ct).ConfigureAwait(false) is null)
         {
-            _lotes.Agregar(Lote.Nuevo(empresaId, productoId, codigo, new FichaLote(articulo.Lotes.CaducidadDesde(fecha), Origen: "Recuento"), fecha, _reloj));
+            _lotes.Agregar(Lote.Nuevo(empresaId, productoId, codigo, new FichaLote(caducidad ?? articulo.Lotes.CaducidadDesde(fecha), Origen: "Recuento"), fecha, _reloj));
         }
 
         return null;
+    }
+
+    /// <summary>Un artículo por lotes se cuenta lote a lote, y de un número de serie solo puede haber uno. Null si vale.</summary>
+    internal static Error? PorQueNoSeCuenta(ArticuloInventario articulo, string? lote, decimal contado)
+    {
+        var serie = articulo.Lotes.Trazabilidad == TrazabilidadArticulo.Serie;
+        return serie && contado > 1m ? Error.Validacion("inventario.series_no_cuadran", $"De un número de serie de «{articulo.Nombre}» solo puede haber una unidad.")
+            : string.IsNullOrWhiteSpace(lote) && articulo.Lotes.Trazabilidad != TrazabilidadArticulo.Ninguna
+                ? Error.Validacion("inventario.lote_obligatorio", $"«{articulo.Nombre}» va por {(serie ? "número de serie" : "lotes")}: indica de cuál es lo contado.")
+            : null;
     }
 
     private async Task RegistrarLoteAsync(Guid empresaId, OrdenEntrada orden, LotePreparado l, CancellationToken ct)

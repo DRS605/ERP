@@ -308,6 +308,46 @@ public sealed class RegistroAlmacen
         return Resultado.Ok(hechas.Select(h => new LineaMovida(MovimientosDeDocumento.Datos(h.Linea) with { CosteUnitario = h.Ajuste.Movimiento?.CosteUnitario, Exacta = true }, Habia: h.Ajuste.Habia)).ToList());
     }
 
+    /// <summary>Lleva al stock las diferencias de un recuento, con su documento de regularización.</summary>
+    /// <param name="correcciones">Cada línea con lo que hay que sumar o, en negativo, quitar.</param>
+    internal async Task<Resultado<DocumentoAlmacen>> RegularizarRecuentoAsync(Recuento r, IReadOnlyList<(LineaRecuento Linea, decimal Diferencia)> correcciones, MotivoAlmacen motivo, DateOnly fecha, Guid? usuarioId,
+        CancellationToken ct)
+    {
+        var id = Guid.NewGuid();
+        var numero = await _documentos.SiguienteNumeroAsync(r.EmpresaId, TipoDocumentoAlmacen.Regularizacion, fecha.Year, ct).ConfigureAwait(false);
+        var suNumero = DocumentoAlmacen.Numeracion(TipoDocumentoAlmacen.Regularizacion, fecha.Year, numero);
+        var origen = new DocumentoOrigen(OrigenesMovimiento.DocumentoAlmacen, id);
+        var hechos = new List<(LineaRecuento Linea, AjusteHecho Ajuste)>(correcciones.Count);
+        foreach (var (linea, diferencia) in correcciones)
+        {
+            var ajuste = await _ajustes.SumarDiferenciaAsync(r.EmpresaId, new MovimientoComando(linea.ProductoId, r.AlmacenId, diferencia, linea.UbicacionId, fecha, motivo.Nombre, suNumero, linea.Lote) { Documento = origen },
+                linea.Caducidad, ct).ConfigureAwait(false);
+            if (ajuste.EsFallo)
+            {
+                return Resultado.Fallo<DocumentoAlmacen>(ajuste.Error with { Mensaje = $"Línea {linea.Orden}: {ajuste.Error.Mensaje}" });
+            }
+
+            hechos.Add((linea, ajuste.Valor));
+        }
+
+        await _comun.ValorarAsync(r.EmpresaId, hechos.Where(h => h.Ajuste.Movimiento is not null).Select(h => h.Ajuste.Movimiento!).ToList(), ct).ConfigureAwait(false);
+        var articulos = await _articulos.PorIdsAsync(correcciones.Select(c => c.Linea.ProductoId).Distinct().ToList(), ct).ConfigureAwait(false);
+        var movidas = hechos.Select(h =>
+        {
+            var a = articulos.GetValueOrDefault(h.Linea.ProductoId);
+            return new LineaMovida(new DatosLineaAlmacen(h.Linea.ProductoId, a?.Nombre ?? "(artículo)", a?.Referencia, a?.Unidad, h.Ajuste.Existencia.Cantidad, h.Linea.UbicacionId, h.Linea.Lote, h.Linea.Caducidad,
+                CosteUnitario: h.Ajuste.Movimiento?.CosteUnitario, Observaciones: h.Linea.Observaciones, Exacta: true), Habia: h.Ajuste.Habia);
+        }).ToList();
+        var documento = DocumentoAlmacen.DeRecuento(id, r.EmpresaId, new CabeceraDocumentoAlmacen(r.AlmacenId, fecha, motivo.Id, motivo.Nombre, Referencia: r.NumeroCompleto, Observaciones: r.Descripcion),
+            numero, movidas, usuarioId, _reloj);
+        if (documento.EsCorrecto)
+        {
+            _documentos.Agregar(documento.Valor);
+        }
+
+        return documento;
+    }
+
     // ------------------------------------------------------------------------------ Apoyo
 
     /// <summary>De un número de serie solo puede haber una unidad: si ya ha vuelto a entrar, no se puede devolver otra vez.</summary>

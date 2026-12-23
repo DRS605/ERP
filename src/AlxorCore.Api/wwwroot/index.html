@@ -3052,11 +3052,11 @@
         box.innerHTML=k.lineas.length?`<table><thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Entra</th><th class="num">Sale</th><th class="num">Saldo</th><th>Detalle</th></tr></thead><tbody>${cab}${filas}${pie}</tbody></table>`:vacio("productos","Sin movimientos","No hay movimientos para ese filtro.");
       }catch(e){ box.innerHTML='<div style="color:var(--neg)">'+cpEscapar(e.message)+'</div>'; }
     }
-    function recuentoEstadoPill(e){ const m={Abierto:'wait',Aplicado:'ok',Anulado:'neg'}; return `<span class="pill ${m[e]||''}">${e}</span>`; }
+    function recuentoEstadoPill(e){ const m={Abierto:['wait','Contando'],Contado:['wait','Por revisar'],Aplicado:['ok','Regularizado'],Anulado:['neg','Anulado']}[e]||['',e]; return `<span class="pill ${m[0]}">${m[1]}</span>`; }
     async function invRecuentos(){
       const cont=document.getElementById("inv_recuentos"); if(!cont) return;
       let rec=[]; try{ rec=await api("/inventario/recuentos"); }catch(e){ return; }
-      const filas=rec.map(r=>`<tr><td>${fdate(r.fecha)}${r.descripcion?` <span class="muted">· ${cpEscapar(r.descripcion)}</span>`:''}</td><td class="muted">${cpEscapar(r.almacenNombre)}</td><td>${recuentoEstadoPill(r.estado)}</td><td class="num muted">${r.contadas}/${r.lineas}</td><td class="num">${r.diferenciaNeta!=0?`<span class="pill ${r.diferenciaNeta<0?'neg':'ok'}">${numCant(r.diferenciaNeta)}</span>`:'<span class="muted">0</span>'}</td><td class="right"><button class="btn small secondary" onclick="abrirRecuento('${r.id}')">${r.estado==='Abierto'?'Contar':'Ver'}</button></td></tr>`).join("");
+      const filas=rec.map(r=>`<tr><td>${fdate(r.fecha)} · <strong>${r.numero}</strong>${r.descripcion||r.alcance?` <span class="muted">· ${cpEscapar([r.descripcion,r.alcance].filter(Boolean).join(' · '))}</span>`:''}</td><td class="muted">${cpEscapar(r.almacenNombre)}</td><td>${recuentoEstadoPill(r.estado)}</td><td class="num muted">${r.contadas}/${r.lineas}</td><td class="num">${r.diferenciaNeta!=0?`<span class="pill ${r.diferenciaNeta<0?'neg':'ok'}">${numCant(r.diferenciaNeta)}</span>`:'<span class="muted">0</span>'}</td><td class="right"><button class="btn small secondary" onclick="abrirRecuento('${r.id}')">${r.estado==='Abierto'?'Contar':r.estado==='Contado'?'Revisar':'Ver'}</button></td></tr>`).join("");
       const tabla=rec.length?`<table><thead><tr><th>Fecha</th><th>Almacén</th><th>Estado</th><th class="num">Contadas</th><th class="num">Dif. neta</th><th></th></tr></thead><tbody>${filas}</tbody></table>`:vacio("productos","Sin recuentos","Abre un recuento para cuadrar el stock físico con el del sistema.");
       cont.innerHTML=panel("Recuentos de inventario",tabla,`<button class="btn small" onclick="modalNuevoRecuento()">+ Nuevo recuento</button>`);
     }
@@ -3071,23 +3071,31 @@
     }
     async function abrirRecuento(id){
       let r; try{ r=await api("/inventario/recuentos/"+id); }catch(e){ toast(e.message,"neg"); return; }
-      const nombre=p=>{ const x=(_cacheProdInv||[]).find(y=>y.id===p); return x?(x.codigo?x.codigo+' · ':'')+x.nombre:'—'; };
-      const editable=r.estado==='Abierto';
-      const filas=(r.detalle||[]).map(l=>`<tr><td>${cpEscapar(nombre(l.productoId))}${l.ubicacionCodigo?` <span class="muted">· ${cpEscapar(l.ubicacionCodigo)}</span>`:''}${l.lote?` <span class="muted">· lote ${cpEscapar(l.lote)}</span>`:''}</td><td class="num muted">${numCant(l.stockTeorico)}${editable&&l.stockActual!=null&&l.stockActual!==l.stockTeorico?`<div class="rc-ahora" style="font-size:11px" title="Stock movido después de abrir el recuento: al aplicar, la diferencia se suma a lo que haya entonces">ahora ${numCant(l.stockActual)}</div>`:''}</td><td class="num">${editable?`<input class="rc-cont" data-id="${l.id}" data-teo="${l.stockTeorico}" type="number" step="0.001" value="${l.cantidadContada!=null?l.cantidadContada:''}" style="width:90px;text-align:right" oninput="recuentoDif(this)"/>`:(l.cantidadContada!=null?numCant(l.cantidadContada):'<span class="muted">—</span>')}</td><td class="num rc-dif" data-id="${l.id}">${l.contada?`<span class="pill ${l.diferencia<0?'neg':(l.diferencia>0?'ok':'')}">${numCant(l.diferencia)}</span>`:'<span class="muted">—</span>'}</td></tr>`).join("");
-      const cab=`<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><span class="muted">${cpEscapar(r.almacenNombre)}</span> ${recuentoEstadoPill(r.estado)}</div>`;
+      const editable=r.estado==='Abierto', ciego=r.sinVerTeorico;
+      const filas=(r.detalle||[]).map(l=>`<tr><td>${cpEscapar((l.codigo?l.codigo+' · ':'')+l.articulo)}${l.ubicacionCodigo?` <span class="muted">· ${cpEscapar(l.ubicacionCodigo)}</span>`:''}${l.lote?` <span class="muted">· lote ${cpEscapar(l.lote)}</span>`:''}</td><td class="num muted">${ciego?'':numCant(l.stockTeorico)}${editable&&!r.almacenEnMarcha&&l.stockActual!=null&&l.stockActual!==l.stockTeorico?`<div class="rc-ahora" style="font-size:11px" title="Stock movido después de abrir el recuento: al aplicar, la diferencia se suma a lo que haya entonces">ahora ${numCant(l.stockActual)}</div>`:''}</td><td class="num">${editable?`<input class="rc-cont" data-id="${l.id}" data-teo="${ciego?'':l.stockTeorico}" type="number" step="0.001" value="${l.cantidadContada!=null?l.cantidadContada:''}" style="width:90px;text-align:right" oninput="recuentoDif(this)"/>`:(l.cantidadContada!=null?numCant(l.cantidadContada):'<span class="muted">—</span>')}</td><td class="num rc-dif" data-id="${l.id}">${l.contada&&!ciego?`<span class="pill ${l.diferencia<0?'neg':(l.diferencia>0?'ok':'')}">${numCant(l.diferencia)}</span>`:'<span class="muted">—</span>'}</td></tr>`).join("");
+      const cab=`<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><span class="muted">${cpEscapar(r.almacenNombre)}${r.alcance?' · '+cpEscapar(r.alcance):''}</span> ${recuentoEstadoPill(r.estado)}</div>${ciego?'<p class="muted">Se cuenta a ciegas: las diferencias salen al terminar de contar.</p>':''}`;
       const tabla=cab+`<table><thead><tr><th>Artículo</th><th class="num">Teórico</th><th class="num">Contado</th><th class="num">Diferencia</th></tr></thead><tbody>${filas}</tbody></table>`;
       const acciones=editable
-        ?`<button class="btn ghost" onclick="recuentoAnular('${id}')">Anular</button> <button class="btn secondary" onclick="recuentoGuardar('${id}',false)">Guardar conteo</button> <button class="btn" onclick="recuentoGuardar('${id}',true)">Aplicar al stock</button>`
+        ?`<button class="btn ghost" onclick="recuentoAnular('${id}')">Anular</button> <button class="btn secondary" onclick="recuentoGuardar('${id}',false)">Guardar conteo</button> <button class="btn" onclick="recuentoGuardar('${id}','contado')">He terminado de contar</button>`
+        :r.estado==='Contado'
+        ?`<button class="btn ghost" onclick="recuentoAnular('${id}')">Anular</button> <button class="btn secondary" onclick="recuentoPaso('${id}','reabrir')">Seguir contando</button> <button class="btn" onclick="recuentoPaso('${id}','aplicar')">Regularizar</button>`
         :'';
-      abrirHtml(`Recuento · ${fdate(r.fecha)}`,tabla,acciones);
+      abrirHtml(`Recuento ${r.numero} · ${fdate(r.fecha)}`,tabla,acciones);
     }
-    function recuentoDif(inp){ const teo=parseFloat(inp.getAttribute("data-teo")||"0")||0; const v=inp.value===''?null:(parseFloat(inp.value)||0); const cel=document.querySelector(`.rc-dif[data-id="${inp.getAttribute("data-id")}"]`); if(!cel)return; if(v===null){ cel.innerHTML='<span class="muted">—</span>'; return; } const d=Math.round((v-teo)*1000)/1000; cel.innerHTML=`<span class="pill ${d<0?'neg':(d>0?'ok':'')}">${numCant(d)}</span>`; }
-    async function recuentoGuardar(id,aplicar){
+    function recuentoDif(inp){ if(inp.getAttribute("data-teo")==='')return; const teo=parseFloat(inp.getAttribute("data-teo")||"0")||0; const v=inp.value===''?null:(parseFloat(inp.value)||0); const cel=document.querySelector(`.rc-dif[data-id="${inp.getAttribute("data-id")}"]`); if(!cel)return; if(v===null){ cel.innerHTML='<span class="muted">—</span>'; return; } const d=Math.round((v-teo)*1000)/1000; cel.innerHTML=`<span class="pill ${d<0?'neg':(d>0?'ok':'')}">${numCant(d)}</span>`; }
+    async function recuentoGuardar(id,luego){
       const lineas=[...document.querySelectorAll('.rc-cont')].filter(i=>i.value!=='').map(i=>({lineaId:i.getAttribute("data-id"),cantidad:parseFloat(i.value)||0}));
       try{
         if(lineas.length) await api(`/inventario/recuentos/${id}/conteo`,{method:"PUT",body:JSON.stringify({lineas})});
-        if(aplicar){ await api(`/inventario/recuentos/${id}/aplicar`,{method:"POST"}); toast("Recuento aplicado: stock ajustado.","ok"); cerrarModal(); vInventario(); }
-        else { toast("Conteo guardado.","ok"); abrirRecuento(id); }
+        if(luego) return recuentoPaso(id,luego);
+        toast("Conteo guardado.","ok"); abrirRecuento(id);
+      }catch(e){ toast(e.message,"neg"); }
+    }
+    async function recuentoPaso(id,paso){
+      try{
+        await api(`/inventario/recuentos/${id}/${paso}`,{method:"POST"});
+        if(paso==='aplicar'){ toast("Existencias regularizadas.","ok"); cerrarModal(); vInventario(); return; }
+        toast(paso==='contado'?"Revisa lo que no cuadra.":"Puedes seguir contando.","ok"); invRecuentos(); abrirRecuento(id);
       }catch(e){ toast(e.message,"neg"); }
     }
     async function recuentoAnular(id){ if(!confirm("¿Anular este recuento? No se ajustará nada."))return; try{ await api(`/inventario/recuentos/${id}/anular`,{method:"POST"}); toast("Recuento anulado.","ok"); cerrarModal(); invRecuentos(); }catch(e){ toast(e.message,"neg"); } }

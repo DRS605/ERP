@@ -94,6 +94,9 @@ public sealed record DocumentoAlmacenDto(Guid Id, string Tipo, string Estado, st
     Guid? CreadoPor, DateTimeOffset CreadoEn, Guid? RegistradoPor, DateTimeOffset? RegistradoEn, Guid? AnuladoPor, DateTimeOffset? AnuladoEn, string? MotivoAnulacion,
     IReadOnlyList<LineaDocumentoAlmacenDto> Lineas, string? Proveedor = null, string? CreadoPorNombre = null, string? RegistradoPorNombre = null, string? AnuladoPorNombre = null)
 {
+    /// <summary>En una regularización que sale de un recuento, cuál.</summary>
+    public Guid? RecuentoId { get; init; }
+
     /// <summary>En un traspaso, a qué almacén va.</summary>
     public Guid? AlmacenDestinoId { get; init; }
 

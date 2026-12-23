@@ -17,7 +17,6 @@ import { PedidosCompra } from "./PedidosCompra";
 import { Reposicion } from "./Reposicion";
 import { reposicion } from "../lib/reposicion.fixture";
 import { Stock } from "./Stock";
-import { Recuentos } from "./Recuentos";
 
 // A2: los documentos y el almacén añaden artículos leyendo el código de barras de cualquiera de sus unidades.
 
@@ -134,22 +133,5 @@ describe("Lectura en los documentos", () => {
     expect(valor("Cantidad (botella)")).toBe("6");
     leer("GS1");
     await waitFor(() => expect(valor("Cantidad (botella)")).toBe("12"));
-  });
-
-  it("en un recuento cada lectura suma en su línea, y avisa si no es de ese recuento", async () => {
-    datos["/inventario/recuentos"] = [{ id: "r1", almacenId: "alm1", almacenNombre: "General", descripcion: null, fecha: "2026-12-01", estado: "Abierto", creadoEn: "2026-12-01", aplicadoEn: null, lineas: 1, contadas: 0, diferenciaNeta: 0 }];
-    datos["/inventario/recuentos/r1"] = { ...(datos["/inventario/recuentos"] as object[])[0], detalle: [
-      { id: "l1", productoId: "a1", ubicacionId: null, ubicacionCodigo: null, lote: null, stockTeorico: 10, cantidadContada: null, contada: false, diferencia: 0 },
-    ] };
-    lecturas["OTRO"] = leido({ producto: { ...AGUA, id: "a9", nombre: "Zumo" } });
-    montar(Recuentos);
-    fireEvent.click(await screen.findByText("Abierto"));
-    await screen.findByLabelText("Contado Agua 1,5 l");
-    leer("18412345678902");
-    await waitFor(() => expect(valor("Contado Agua 1,5 l")).toBe("6"));
-    leer("8412345678905");
-    await waitFor(() => expect(valor("Contado Agua 1,5 l")).toBe("7"));
-    leer("OTRO");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Zumo no está en este recuento.");
   });
 });

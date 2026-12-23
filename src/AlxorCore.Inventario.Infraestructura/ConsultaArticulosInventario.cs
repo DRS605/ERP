@@ -24,6 +24,8 @@ internal sealed class ConsultaArticulosInventario : IConsultaArticulosInventario
 
     public Task<IReadOnlyList<Guid>> FamiliasDesdeAsync(Guid familiaId, CancellationToken ct = default) => _articulos.FamiliasDesdeAsync(familiaId, ct);
 
+    public Task<(IReadOnlyList<Guid> Articulos, IReadOnlyList<string> Familias)> DeFamiliasAsync(IReadOnlyCollection<Guid> familias, CancellationToken ct = default) => _articulos.DeFamiliasAsync(familias, ct);
+
     private static LotesArticulo Reglas(ArticuloValorable a) => new(
         a.Seguimiento switch
         {

@@ -64,14 +64,12 @@ public sealed class MovimientosDeDocumento
     /// <summary>Lo que sale vale lo que diga la valoración para toda la cantidad del artículo; lo que aparece, lo que vale una unidad.</summary>
     public async Task ValorarAsync(Guid empresaId, IReadOnlyCollection<MovimientoInventario> movimientos, CancellationToken ct)
     {
-        foreach (var grupo in movimientos.GroupBy(m => (m.ProductoId, Sale: m.Cantidad < 0m)))
+        foreach (var grupo in movimientos.GroupBy(m => m.Cantidad < 0m))
         {
-            var coste = grupo.Key.Sale
-                ? await _valoracion.CosteDeSalidaAsync(empresaId, grupo.Key.ProductoId, -grupo.Sum(m => m.Cantidad), ct).ConfigureAwait(false)
-                : await _valoracion.ValorUnitarioAsync(empresaId, grupo.Key.ProductoId, ct: ct).ConfigureAwait(false);
+            var costes = await _valoracion.CostesDeSalidaAsync(empresaId, grupo.GroupBy(m => m.ProductoId).ToDictionary(g => g.Key, g => grupo.Key ? -g.Sum(m => m.Cantidad) : 0m), ct).ConfigureAwait(false);
             foreach (var m in grupo)
             {
-                m.Valorar(coste);
+                m.Valorar(costes[m.ProductoId]);
             }
         }
     }

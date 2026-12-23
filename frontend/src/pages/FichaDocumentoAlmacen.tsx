@@ -337,7 +337,8 @@ function Vista({ documento: d, puede, onCerrar, onCambio }: { documento: Documen
     [tipo.persona, d.persona], ["Referencia", d.referencia], ["Valor de lo que no llegó", d.importe !== 0 && eur(Math.abs(d.importe))],
   ] : [
     ["Fecha", fecha(d.fecha)], ["Almacén", enlace(d.almacen, `/almacenes/${d.almacenId}`)], ["Motivo", d.motivo],
-    ["Proveedor", d.proveedorId && enlace(d.proveedor ?? "Proveedor", `/proveedores/${d.proveedorId}`)], [tipo.persona, d.persona], ["Su número o referencia", d.referencia],
+    ["Proveedor", d.proveedorId && enlace(d.proveedor ?? "Proveedor", `/proveedores/${d.proveedorId}`)], [tipo.persona, d.persona],
+    d.recuentoId ? ["Recuento", enlace(d.referencia ?? "Recuento", `/recuentos/${d.recuentoId}`)] : ["Su número o referencia", d.referencia],
     ["Centro de coste", d.centroCoste], ["Proyecto", d.proyecto], [d.importe < 0 ? "Valor que sale" : contado ? "Diferencia de valor" : "Valor que entra", eur(contado ? d.importe : Math.abs(d.importe))],
   ];
   const lineas = traspaso ? <LineasTraspaso documento={d} enlace={enlace} /> : (

@@ -1,190 +1,98 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { almacenDePartida, leerAlmacenes, textoAlmacen } from "../lib/almacenes";
+import { DataTable, useTabla, type Columna } from "../components/DataTable";
+import { FichaEnPagina } from "../components/Ficha";
+import { NuevoRecuento } from "../components/NuevoRecuento";
+import { almacenDePartida, leerAlmacenes } from "../lib/almacenes";
 import { api } from "../lib/cliente";
+import { eur, fecha } from "../lib/format";
 import type { Almacen } from "../lib/movimientosStock";
+import { ESTADOS_RECUENTO, estadoRecuento, type EstadoRecuento, type Recuento } from "../lib/recuentos";
+import { RutaFicha, useFichaDeLista } from "../lib/ruta";
+import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
-import { cantidad, fecha } from "../lib/format";
-import { DataTable, type Columna } from "../components/DataTable";
-import { Modal } from "../components/Modal";
-import { LectorCodigos } from "../components/LectorCodigos";
-import type { ArticuloLeido } from "../lib/codigosBarras";
+import { FichaRecuento } from "./FichaRecuento";
 
-interface Producto { id: string; referencia: string; nombre: string; }
-interface Linea { id: string; productoId: string; ubicacionId: string | null; ubicacionCodigo: string | null; lote: string | null; stockTeorico: number; stockActual?: number | null; cantidadContada: number | null; contada: boolean; diferencia: number; }
-interface Recuento {
-  id: string; almacenId: string; almacenNombre: string; descripcion: string | null; fecha: string;
-  estado: string; creadoEn: string; aplicadoEn: string | null; lineas: number; contadas: number; diferenciaNeta: number;
-  detalle?: Linea[];
-}
+const SIN_FILTROS = { almacenId: "", estado: "" as "" | EstadoRecuento, desde: "", hasta: "" };
 
-function estadoPill(e: string) {
-  if (e === "Abierto") return <span className="pill">Abierto</span>;
-  if (e === "Aplicado") return <span className="pill ok">Aplicado</span>;
-  if (e === "Anulado") return <span className="pill err">Anulado</span>;
-  return <span className="pill">{e}</span>;
-}
-
+/** Los recuentos de inventario: cada uno se cuenta, se revisa y se regulariza a página completa (/recuentos/{id}). */
 export function Recuentos() {
   const toast = useToast();
   const [lista, setLista] = useState<Recuento[] | null>(null);
-  const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
-  const [productos, setProductos] = useState<Producto[]>([]);
   const [error, setError] = useState("");
-  const [abrir, setAbrir] = useState(false);
-  const [form, setForm] = useState({ almacenId: "", descripcion: "", incluirSinStock: false });
-  const [detalle, setDetalle] = useState<Recuento | null>(null);
-  const [conteo, setConteo] = useState<Record<string, string>>({});
+  const [filtros, setFiltros] = useState(SIN_FILTROS);
+  const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
+  const puede = sesion.tienePermiso("inventario.gestionar");
+  const consulta = new URLSearchParams(Object.entries(filtros).filter(([, v]) => v)).toString();
 
   const cargar = useCallback(() => {
-    api.get<Recuento[]>("/inventario/recuentos").then(setLista).catch((e: Error) => setError(e.message));
-  }, []);
-  useEffect(() => {
-    cargar();
-    void leerAlmacenes().then((a) => { setAlmacenes(a); setForm((f) => ({ ...f, almacenId: almacenDePartida(a) })); });
-    api.get<Producto[]>("/productos").then(setProductos).catch(() => setProductos([]));
-  }, [cargar]);
+    let vigente = true;
+    api.get<Recuento[]>(`/inventario/recuentos${consulta && `?${consulta}`}`)
+      .then((l) => { if (vigente) { setLista(Array.isArray(l) ? l : []); setError(""); } }).catch((e: Error) => vigente && setError(e.message));
+    return () => {
+      vigente = false;
+    };
+  }, [consulta]);
+  useEffect(() => cargar(), [cargar]);
+  useEffect(() => void leerAlmacenes().then(setAlmacenes), []);
 
-  const nombreProd = useMemo(() => new Map(productos.map((p) => [p.id, p])), [productos]);
+  const { ficha, abrir, cerrar, ruta, navegacion } = useFichaDeLista<{ id: string }>(lista, { cargar: (id) => Promise.resolve({ id }), alFallar: (m) => toast(m, "err") });
+  const poner = (cambio: Partial<typeof SIN_FILTROS>) => setFiltros((f) => ({ ...f, ...cambio }));
 
-  async function crearRecuento() {
-    const r = await api.post<Recuento>("/inventario/recuentos", { almacenId: form.almacenId, descripcion: form.descripcion.trim() || null, incluirSinStock: form.incluirSinStock })
-      .catch((e: Error) => { toast(e.message, "err"); return null; });
-    if (!r) return;
-    setAbrir(false); setForm({ ...form, descripcion: "" });
-    toast("Recuento abierto.", "ok"); cargar();
-    verDetalle(r.id);
-  }
-  async function verDetalle(id: string) {
-    const r = await api.get<Recuento>(`/inventario/recuentos/${id}`).catch(() => null);
-    if (!r) return;
-    setDetalle(r);
-    const c: Record<string, string> = {};
-    for (const l of r.detalle ?? []) c[l.id] = l.cantidadContada != null ? String(l.cantidadContada) : "";
-    setConteo(c);
-  }
-  /** Cada lectura suma a lo contado en la línea del artículo (y del lote que diga la etiqueta). */
-  function contar(l: ArticuloLeido): string | undefined {
-    const suyas = (detalle?.detalle ?? []).filter((x) => x.productoId === l.producto.id);
-    const linea = l.lote ? suyas.find((x) => x.lote === l.lote) : suyas.length === 1 ? suyas[0] : undefined;
-    if (!linea) {
-      return suyas.length === 0 || l.lote
-        ? `${l.producto.nombre}${l.lote ? `, lote ${l.lote},` : ""} no está en este recuento.`
-        : `${l.producto.nombre} tiene varias líneas (lote o ubicación): anota la suya a mano.`;
-    }
-    setConteo((c) => ({ ...c, [linea.id]: String((Number(c[linea.id]) || 0) + l.cantidad) }));
-    return undefined;
-  }
-  async function guardarConteo() {
-    if (!detalle) return;
-    const lineas = Object.entries(conteo).filter(([, v]) => v.trim() !== "").map(([lineaId, v]) => ({ lineaId, cantidad: Number(v) || 0 }));
-    await api.put(`/inventario/recuentos/${detalle.id}/conteo`, { lineas }).catch((e: Error) => toast(e.message, "err"));
-    toast("Conteo guardado.", "ok");
-    verDetalle(detalle.id);
-    cargar();
-  }
-  async function aplicar() {
-    if (!detalle) return;
-    await api.post(`/inventario/recuentos/${detalle.id}/aplicar`).catch((e: Error) => toast(e.message, "err"));
-    toast("Diferencias aplicadas al stock.", "ok");
-    setDetalle(null); cargar();
-  }
-  async function anular() {
-    if (!detalle) return;
-    await api.post(`/inventario/recuentos/${detalle.id}/anular`).catch((e: Error) => toast(e.message, "err"));
-    toast("Recuento anulado.", "ok");
-    setDetalle(null); cargar();
-  }
-
-  const cols: Columna<Recuento>[] = [
-    { clave: "fecha", titulo: "Fecha", render: (r) => fecha(r.fecha) },
-    { clave: "alm", titulo: "Almacén", render: (r) => r.almacenNombre },
-    { clave: "desc", titulo: "Descripción", render: (r) => r.descripcion || "—" },
-    { clave: "prog", titulo: "Contadas", numerica: true, render: (r) => `${r.contadas}/${r.lineas}` },
-    { clave: "dif", titulo: "Diferencia neta", numerica: true, render: (r) => cantidad(r.diferenciaNeta) },
-    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (r) => estadoPill(r.estado) },
-  ];
+  const varios = almacenes.length > 1;
+  const columnas = useMemo<Columna<Recuento>[]>(() => [
+    { clave: "fecha", titulo: "Fecha", valor: (r) => r.fecha, render: (r) => fecha(r.fecha) },
+    { clave: "numero", titulo: "Número", render: (r) => <strong className="mono entero">{r.numero}</strong> },
+    ...(varios ? [{ clave: "almacen", titulo: "Almacén", filtro: "opciones" as const, valor: (r: Recuento) => r.almacenNombre, render: (r: Recuento) => r.almacenNombre }] : []),
+    { clave: "que", titulo: "Qué se cuenta", valor: (r) => [r.descripcion, r.alcance].filter(Boolean).join(" · "), render: (r) => <>{r.descripcion ?? r.alcance ?? "Todo el almacén"}{r.descripcion && <span className="dato-menor">{r.alcance ?? "Todo el almacén"}</span>}</> },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", valor: (r) => estadoRecuento(r.estado).nombre, render: (r) => <><span className={`pill ${estadoRecuento(r.estado).clase}`}>{estadoRecuento(r.estado).nombre}</span>{r.regularizacionAnulada && <span className="dato-menor">Regularización anulada</span>}</> },
+    { clave: "contadas", titulo: "Contado", numerica: true, valor: (r) => r.contadas, render: (r) => `${r.contadas} de ${r.lineas}` },
+    { clave: "difieren", titulo: "No cuadran", numerica: true, valor: (r) => r.conDiferencia, render: (r) => (r.sinVerTeorico ? "" : r.conDiferencia) },
+    // El dinero se escribe al regularizar; lo anulado no cambió nada.
+    { clave: "falta", titulo: "Falta", numerica: true, valor: (r) => (r.estado === "Aplicado" && !r.regularizacionAnulada ? r.falta : 0), suma: (t) => eur(t), render: (r) => r.estado === "Aplicado" && r.falta > 0 && <span className="neg">{eur(r.falta)}</span> },
+    { clave: "sobra", titulo: "Sobra", numerica: true, valor: (r) => (r.estado === "Aplicado" && !r.regularizacionAnulada ? r.sobra : 0), suma: (t) => eur(t), render: (r) => r.estado === "Aplicado" && r.sobra > 0 && eur(r.sobra) },
+    { clave: "abrio", titulo: "Lo abrió", filtro: "opciones", render: (r) => r.creadoPorNombre },
+  ], [varios]);
+  const tabla = useTabla(columnas, lista ?? []);
 
   return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <h1 style={{ margin: 0 }}>Recuentos de inventario</h1>
-        <button className="btn" onClick={() => setAbrir(true)} disabled={almacenes.length === 0}>Abrir recuento</button>
-      </div>
-      {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
-      {lista === null && !error && <p className="muted">Cargando…</p>}
-      {lista && (
-        <div className="tarjeta-lista">
-          <DataTable nombres={["recuento", "recuentos"]} columnas={cols} filas={lista} claveFila={(r) => r.id} onFila={(r) => verDetalle(r.id)} vacio="No hay recuentos. Abre uno para empezar a contar." />
+    <>
+      <RutaFicha base="/recuentos" {...ruta} />
+      {ficha?.registro ? (
+        <FichaEnPagina {...navegacion(tabla.visibles)}>
+          <FichaRecuento key={ficha.registro.id} id={ficha.registro.id} onCerrar={cerrar} onCambio={cargar} />
+        </FichaEnPagina>
+      ) : (
+        <div>
+          <div className="cabecera-lista">
+            <h1>Recuentos</h1>
+            {puede && <div className="acciones-lista"><button type="button" className="btn small" onClick={() => abrir(null)} disabled={almacenes.length === 0}>+ Nuevo recuento</button></div>}
+          </div>
+          <div className="acciones-lista filtros-lista">
+            <select aria-label="Estado" value={filtros.estado} onChange={(e) => poner({ estado: e.target.value as "" | EstadoRecuento })}>
+              <option value="">Todos los estados</option>
+              {Object.entries(ESTADOS_RECUENTO).map(([valor, x]) => <option key={valor} value={valor}>{x.nombre}</option>)}
+            </select>
+            {varios && (
+              <select aria-label="Almacén" value={filtros.almacenId} onChange={(e) => poner({ almacenId: e.target.value })}>
+                <option value="">Todos los almacenes</option>
+                {almacenes.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
+              </select>
+            )}
+            <label className="entre-fechas">Desde <input type="date" value={filtros.desde} onChange={(e) => poner({ desde: e.target.value })} /></label>
+            <label className="entre-fechas">Hasta <input type="date" value={filtros.hasta} onChange={(e) => poner({ hasta: e.target.value })} /></label>
+          </div>
+          {error && <p className="aviso error" role="alert">{error}</p>}
+          {lista === null && !error && <p className="muted">Cargando…</p>}
+          {lista && (
+            <div className="tarjeta-lista">
+              <DataTable tabla={tabla} nombres={["recuento", "recuentos"]} exportarComo="recuentos" claveFila={(r) => r.id} onFila={(r) => abrir(r)} vacio={consulta ? "Ninguno coincide con la búsqueda." : "No hay ningún recuento."} />
+            </div>
+          )}
+          {ficha && almacenes.length > 0 && puede && (
+            <NuevoRecuento almacenes={almacenes} almacenId={filtros.almacenId || almacenDePartida(almacenes)} onCerrar={cerrar} onAbierto={(r) => { toast(`Recuento ${r.numero} abierto.`, "ok"); cargar(); abrir(r); }} />
+          )}
         </div>
       )}
-
-      {abrir && (
-        <Modal titulo="Abrir recuento" onGuardar={crearRecuento} onCerrar={() => setAbrir(false)} textoGuardar="Abrir">
-          <label htmlFor="rc_alm">Almacén</label>
-          <select id="rc_alm" value={form.almacenId} onChange={(e) => setForm({ ...form, almacenId: e.target.value })}>
-            {almacenes.map((a) => (<option key={a.id} value={a.id}>{textoAlmacen(a)}</option>))}
-          </select>
-          <label htmlFor="rc_desc">Descripción</label>
-          <input id="rc_desc" value={form.descripcion} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} />
-          <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-            <input type="checkbox" checked={form.incluirSinStock} onChange={(e) => setForm({ ...form, incluirSinStock: e.target.checked })} />
-            Incluir artículos sin stock teórico
-          </label>
-        </Modal>
-      )}
-
-      {detalle && (
-        <Modal titulo={`Recuento · ${detalle.almacenNombre}`} onCerrar={() => setDetalle(null)}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-            <span>{estadoPill(detalle.estado)} <span className="muted">{detalle.contadas}/{detalle.lineas} contadas</span></span>
-            {detalle.estado === "Abierto" && (
-              <div style={{ display: "flex", gap: 8 }}>
-                <button className="btn small secondary" onClick={guardarConteo}>Guardar conteo</button>
-                <button className="btn small" onClick={aplicar}>Aplicar al stock</button>
-                <button className="btn small ghost" onClick={anular}>Anular</button>
-              </div>
-            )}
-          </div>
-          {detalle.estado === "Abierto" && <LectorCodigos textoBoton="Contar" onLeido={contar} />}
-          <div style={{ maxHeight: 400, overflow: "auto", marginTop: 12 }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead>
-                <tr style={{ color: "var(--muted)", textAlign: "left" }}>
-                  <th style={{ padding: "8px" }}>Artículo</th><th style={{ padding: "8px" }}>Ubicación</th><th style={{ padding: "8px" }}>Lote</th>
-                  <th style={{ padding: "8px", textAlign: "right" }}>Teórico</th><th style={{ padding: "8px", textAlign: "right" }}>Contado</th><th style={{ padding: "8px", textAlign: "right" }}>Dif.</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(detalle.detalle ?? []).map((l) => {
-                  const p = nombreProd.get(l.productoId);
-                  const contado = conteo[l.id] ?? "";
-                  const dif = contado.trim() !== "" ? (Number(contado) || 0) - l.stockTeorico : l.diferencia;
-                  return (
-                    <tr key={l.id} style={{ borderTop: "1px solid var(--line)" }}>
-                      <td style={{ padding: "8px" }}>{p?.nombre ?? "Artículo"}</td>
-                      <td style={{ padding: "8px" }}>{l.ubicacionCodigo || "—"}</td>
-                      <td style={{ padding: "8px" }}>{l.lote || "—"}</td>
-                      <td style={{ padding: "8px", textAlign: "right" }}>
-                        {cantidad(l.stockTeorico)}
-                        {detalle.estado === "Abierto" && l.stockActual != null && l.stockActual !== l.stockTeorico && (
-                          <div style={{ fontSize: 11 }} title="Stock movido después de abrir el recuento: al aplicar, la diferencia se suma a lo que haya entonces">ahora {cantidad(l.stockActual)}</div>
-                        )}
-                      </td>
-                      <td style={{ padding: "8px", textAlign: "right" }}>
-                        {detalle.estado === "Abierto" ? (
-                          <input type="number" step="0.001" value={contado} onChange={(e) => setConteo({ ...conteo, [l.id]: e.target.value })}
-                            aria-label={`Contado ${p?.nombre ?? l.productoId}`} style={{ width: 90, textAlign: "right" }} />
-                        ) : (l.cantidadContada != null ? cantidad(l.cantidadContada) : "—")}
-                      </td>
-                      <td style={{ padding: "8px", textAlign: "right", fontWeight: 600, color: dif < 0 ? "var(--neg)" : dif > 0 ? "var(--pos, inherit)" : undefined }}>{contado.trim() !== "" || l.contada ? cantidad(dif) : "—"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </Modal>
-      )}
-    </div>
+    </>
   );
 }

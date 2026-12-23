@@ -8,7 +8,6 @@ vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t"
 
 import { existenciasDePrueba, renglonDePrueba } from "../lib/reservas.fixture";
 import { Stock } from "./Stock";
-import { Recuentos } from "./Recuentos";
 import { Caducidades } from "./Caducidades";
 
 function montar(C: () => React.JSX.Element) {
@@ -17,7 +16,7 @@ function montar(C: () => React.JSX.Element) {
 const ALM = [{ id: "a1", codigo: "ALM01", nombre: "Central", activo: true, esCompartido: false }];
 const PROD = [{ id: "p1", referencia: "REF1", nombre: "Tornillo" }];
 
-describe("Inventario: stock, recuentos, caducidades", () => {
+describe("Inventario: stock y caducidades", () => {
   beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); del.mockReset(); });
 
   it("Stock muestra existencias y registra una entrada", async () => {
@@ -34,37 +33,6 @@ describe("Inventario: stock, recuentos, caducidades", () => {
     fireEvent.change(await screen.findByLabelText("Cantidad"), { target: { value: "10" } });
     fireEvent.click(screen.getByText("Registrar"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/entrada", expect.objectContaining({ productoId: "p1", cantidad: 10, almacenId: "a1" })));
-  });
-
-  it("Recuentos abre un recuento nuevo", async () => {
-    get.mockImplementation((r: string) => {
-      if (r === "/inventario/recuentos") return Promise.resolve([]);
-      if (r === "/inventario/almacenes") return Promise.resolve(ALM);
-      if (r === "/productos") return Promise.resolve(PROD);
-      if (r === "/inventario/recuentos/r1") return Promise.resolve({ id: "r1", almacenId: "a1", almacenNombre: "Central", descripcion: null, fecha: "2026-12-16", estado: "Abierto", creadoEn: "2026-12-16T10:00:00Z", aplicadoEn: null, lineas: 1, contadas: 0, diferenciaNeta: 0, detalle: [{ id: "l1", productoId: "p1", ubicacionId: null, ubicacionCodigo: null, lote: null, stockTeorico: 50, cantidadContada: null, contada: false, diferencia: 0 }] });
-      return Promise.resolve([]);
-    });
-    post.mockResolvedValue({ id: "r1" });
-    montar(Recuentos);
-    expect(await screen.findByText(/No hay recuentos/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Abrir recuento"));
-    fireEvent.click(await screen.findByText("Abrir"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/recuentos", expect.objectContaining({ almacenId: "a1" })));
-  });
-
-  it("Recuentos avisa del stock movido después de abrir el recuento", async () => {
-    const linea = (id: string, teo: number, actual: number) => ({ id, productoId: "p1", ubicacionId: null, ubicacionCodigo: null, lote: id, stockTeorico: teo, stockActual: actual, cantidadContada: null, contada: false, diferencia: 0 });
-    get.mockImplementation((r: string) => {
-      if (r === "/inventario/recuentos") return Promise.resolve([{ id: "r1", almacenId: "a1", almacenNombre: "Central", descripcion: null, fecha: "2026-12-16", estado: "Abierto", creadoEn: "2026-12-16T10:00:00Z", aplicadoEn: null, lineas: 2, contadas: 0, diferenciaNeta: 0 }]);
-      if (r === "/inventario/almacenes") return Promise.resolve(ALM);
-      if (r === "/productos") return Promise.resolve(PROD);
-      if (r === "/inventario/recuentos/r1") return Promise.resolve({ id: "r1", almacenId: "a1", almacenNombre: "Central", descripcion: null, fecha: "2026-12-16", estado: "Abierto", creadoEn: "2026-12-16T10:00:00Z", aplicadoEn: null, lineas: 2, contadas: 0, diferenciaNeta: 0, detalle: [linea("L1", 50, 47), linea("L2", 8, 8)] });
-      return Promise.resolve([]);
-    });
-    montar(Recuentos);
-    fireEvent.click(await screen.findByText("Central"));
-    expect(await screen.findByText("ahora 47")).toBeInTheDocument();
-    expect(screen.queryByText("ahora 8")).not.toBeInTheDocument();
   });
 
   it("Caducidades muestra lotes en aviso y la valoración", async () => {

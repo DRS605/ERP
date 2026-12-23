@@ -91,6 +91,7 @@ builder.Services.AddScoped<EndpointsEtiquetas.Lector>();
 builder.Services.AddScoped<EndpointsAlmacenes.Lector>();
 builder.Services.AddScoped<EndpointsDocumentosAlmacen.Lector>();
 builder.Services.AddScoped<EndpointsReservas.Lector>();
+builder.Services.AddScoped<EndpointsRecuentos.Lector>();
 
 // Avisos de la operación (p. ej. el aviso puesto en la ficha de un tercero): viajan en la cabecera X-Avisos.
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IAvisosPeticion, AlxorCore.Nucleo.Aplicacion.AvisosPeticion>();
@@ -319,6 +320,7 @@ app.MapearAlmacenes();
 app.MapearLotes();
 app.MapearDocumentosAlmacen();
 app.MapearReservas();
+app.MapearRecuentos();
 app.MapearProduccion();
 app.MapearPersonal();
 app.MapearProyectos();

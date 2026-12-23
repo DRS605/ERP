@@ -135,7 +135,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/traspasos/:id?", element: <DocumentosAlmacen key="traspasos" traspasos /> },
   { path: "/movimientos-almacen", element: <MovimientosAlmacen /> },
   { path: "/motivos-almacen", element: <MotivosAlmacen /> },
-  { path: "/recuentos", element: <Recuentos /> },
+  { path: "/recuentos/:id?", element: <Recuentos /> },
   { path: "/caducidades", element: <Caducidades /> },
   { path: "/lotes/:id?", element: <Lotes /> },
   { path: "/pedidos-compra", element: <PedidosCompra /> },

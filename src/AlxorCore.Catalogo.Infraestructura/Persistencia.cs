@@ -721,6 +721,29 @@ internal sealed class ConsultaArticulosValorables : IConsultaArticulosValorables
 
         return rama;
     }
+
+    public async Task<(IReadOnlyList<Guid> Articulos, IReadOnlyList<string> Familias)> DeFamiliasAsync(IReadOnlyCollection<Guid> familias, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(familias);
+        var todas = await _contexto.Familias.AsNoTracking().Select(f => new { f.Id, f.PadreId, f.Nombre }).ToListAsync(ct).ConfigureAwait(false);
+        var hijas = todas.Where(f => f.PadreId is not null).ToLookup(f => f.PadreId!.Value, f => f.Id);
+        var rama = new HashSet<Guid>();
+        var porVer = new Queue<Guid>(familias);
+        while (porVer.TryDequeue(out var id))
+        {
+            if (rama.Add(id))
+            {
+                foreach (var hija in hijas[id])
+                {
+                    porVer.Enqueue(hija);
+                }
+            }
+        }
+
+        var ids = rama.ToList();
+        return (await _contexto.Productos.AsNoTracking().Where(p => p.FamiliaId != null && ids.Contains(p.FamiliaId.Value)).Select(p => p.Id).ToListAsync(ct).ConfigureAwait(false),
+            todas.Where(f => familias.Contains(f.Id)).Select(f => f.Nombre).Order(StringComparer.OrdinalIgnoreCase).ToList());
+    }
 }
 
 internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaProductos, IArticulosPlastico, IFotosArticulos

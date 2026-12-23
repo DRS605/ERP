@@ -239,24 +239,30 @@ en los dos libros conservan el del inventario por almacenes y reciben un `Ajuste
 cifra que decía la ficha, para revisarlo con un recuento. Es idempotente. La migración de Facturación
 `LineaFacturaCantidadEntregada` rellena `CantidadEntregada` en las facturas ya emitidas desde pedidos.
 
-## Recuento de inventario (inventario físico / cíclico)
+## Recuentos de inventario (anual, por zonas y cíclico)
 
-Además del ajuste suelto (`/inventario/ajuste`, una línea), existe el **recuento**: una hoja de conteo
-sobre un almacén con su ciclo de vida.
+Página **Recuentos** (`/recuentos`), con ficha propia (`/recuentos/{id}`). Cada uno lleva número por empresa y año (`REC2026/000001`).
 
-1. **Abrir** toma una **foto** del stock teórico de cada existencia del almacén (artículo · ubicación ·
-   lote). Mientras el recuento está abierto **no bloquea la operativa**: el stock sigue moviéndose y la
-   diferencia se mide siempre contra esa foto. La hoja muestra junto a la foto el **stock de ahora**
-   (`StockActual`) cuando ha cambiado, para que se vea lo movido mientras se cuenta.
-2. **Contar** anota la cantidad física de cada línea; la diferencia (contada − teórico) se calcula sola.
-3. **Aplicar** suma a cada existencia contada su diferencia (contado − foto) sobre el stock **de ese
-   momento** y registra un movimiento de **Ajuste** por esa diferencia (referencia `Recuento <fecha>`).
-   Así lo que entró o salió después de abrir el recuento se respeta: foto 10, salen 3, se cuentan 9 →
-   queda 6, no 9. Las líneas sin contar se dan por buenas. El recuento queda **Aplicado** (inmutable).
-4. **Anular** descarta un recuento abierto sin tocar el stock.
+1. **Qué se cuenta.** Todo el almacén o una parte: una zona, de una ubicación a otra, familias (con sus subfamilias), artículos sueltos, lo que
+   no se ha contado desde un día, o los N artículos que hace más que no se cuentan (el recuento **cíclico**: los nunca contados van primero).
+   Las condiciones se suman, y antes de abrirlo `/calcular` dice cuántas líneas salen. Opcionalmente entran los sitios donde ya no queda nada.
+2. **La foto.** Se guarda lo que dice el programa de cada artículo · ubicación · lote, en el orden del recorrido del almacén. Puede ser la de un
+   **día pasado**: lo que había al acabar ese día. Abrirlo no bloquea nada (quien quiera parar el almacén lo bloquea en su ficha).
+3. **Cómo se cuenta.**
+   - *A ciegas*: quien cuenta no ve lo que dice el programa ni las diferencias hasta «He terminado de contar» (tampoco en la hoja ni en la API).
+   - *Con el almacén trabajando* (solo con foto de hoy): cada línea se compara con lo que hay al anotarla, no con la foto.
+4. **Contar.** Con el teclado (Intro baja de línea), con el lector (cada lectura suma; la etiqueta de una ubicación dice dónde se está) o con la
+   **hoja impresa**. Solo se mandan las líneas cambiadas: varias personas pueden contar a la vez el mismo recuento, y de cada línea queda quién y
+   cuándo. Lo que **aparece** sin estar en la hoja se añade, con su lote y su caducidad.
+5. **Revisar.** Al darlo por contado salen las diferencias con lo que valen. Lo que no convence se manda **contar otra vez**, y se guarda el conteo
+   anterior. Se imprimen las diferencias y se descargan las líneas.
+6. **Regularizar.** Hace una **regularización** (documento `REG`, motivo «Diferencia de inventario») con las líneas que no cuadran, valoradas a su
+   coste, con fecha de la foto (o de hoy, con el almacén trabajando). La diferencia se **suma a lo que hay en ese momento**: foto 10, salen 3, se
+   cuentan 9 → quedan 6, no 9. Lo no contado se queda como está, salvo que se marque «lo que no se ha contado no está». Si un número de serie
+   quedara en dos sitios, no se regulariza y se dice cuál. Si todo cuadra, no hay documento.
+7. **Deshacer.** Un recuento sin regularizar se anula sin tocar nada. Uno regularizado se deshace anulando su regularización; el recuento lo indica.
 
-Estados: `Abierto` → `Aplicado` o `Anulado`. Solo un recuento abierto admite conteos, aplicación o
-anulación.
+Estados: `Abierto` → `Contado` → `Aplicado`, o `Anulado`. Hasta 10.000 líneas. En un almacén compartido, cada empresa cuenta solo lo suyo.
 
 ## Picking por ubicación (FEFO)
 
@@ -413,12 +419,16 @@ el momento y sin papel.
 | `GET` | `/inventario/consumos/destinos` | `inventario.leer` | Centros de coste activos y proyectos abiertos. |
 | `GET` | `/inventario/coste/{id}?cantidad=` | `inventario.leer` | Coste de sacar una cantidad con el método de la empresa. |
 | `POST` | `/inventario/montaje` | `inventario.gestionar` | Monta un artículo compuesto (consume componentes, produce el compuesto). |
-| `GET` | `/inventario/recuentos?almacenId=` | `inventario.leer` | Lista recuentos de inventario. |
-| `GET` | `/inventario/recuentos/{id}` | `inventario.leer` | Detalle de un recuento con líneas. |
-| `POST` | `/inventario/recuentos` | `inventario.gestionar` | Abre un recuento (foto del stock de un almacén). |
-| `PUT` | `/inventario/recuentos/{id}/conteo` | `inventario.gestionar` | Registra cantidades contadas. |
-| `POST` | `/inventario/recuentos/{id}/aplicar` | `inventario.gestionar` | Aplica las diferencias al stock. |
-| `POST` | `/inventario/recuentos/{id}/anular` | `inventario.gestionar` | Anula un recuento abierto. |
+| `GET` | `/inventario/recuentos?almacenId=&estado=&desde=&hasta=` | `inventario.leer` | Lista de recuentos, sin sus líneas. |
+| `GET` | `/inventario/recuentos/{id}` | `inventario.leer` | Un recuento con sus líneas. |
+| `POST` | `/inventario/recuentos/calcular` | `inventario.gestionar` | Cuántas líneas saldrían con lo elegido. |
+| `POST` | `/inventario/recuentos` | `inventario.gestionar` | Abre un recuento. |
+| `PUT` | `/inventario/recuentos/{id}/conteo` | `inventario.gestionar` | Anota lo contado en las líneas que se manden (nulo = borrarlo). |
+| `POST` · `DELETE` | `/inventario/recuentos/{id}/lineas` · `/lineas/{lineaId}` | `inventario.gestionar` | Añade algo que ha aparecido · lo quita. |
+| `POST` | `/inventario/recuentos/{id}/contado` · `/reabrir` | `inventario.gestionar` | Da por terminado el conteo · sigue contando o cuenta otra vez unas líneas. |
+| `POST` | `/inventario/recuentos/{id}/aplicar` · `/anular` | `inventario.gestionar` | Regulariza (`SinContarACero`) · lo descarta. |
+| `GET` | `/inventario/recuentos/{id}/hoja.pdf?teorico=&pendientes=` · `/diferencias.pdf` | `inventario.leer` | Hoja para contar · lo que no cuadra. |
+| `GET` | `/inventario/recuentos/{id}/lineas.csv` | `inventario.leer` + `datos.exportar` | Todas las líneas. |
 | `GET` | `/inventario/picking/plan?productoId=&almacenId=&cantidad=` | `inventario.leer` | Plan de picking FEFO (sin tocar el stock). |
 | `POST` | `/inventario/picking` | `inventario.gestionar` | Ejecuta el picking FEFO: genera las salidas del plan. |
 | `GET` | `/inventario/kardex/{productoId}?almacenId=&lote=&desde=&hasta=` | `inventario.leer` | Kardex (cardex): movimientos con saldo acumulado. |
@@ -437,6 +447,8 @@ el momento y sin papel.
 - Cantidades con 3 decimales (`numeric(14,3)`).
 - `DocumentosDeAlmacen` (AL3): `motivo_almacen` (RLS por grupo), `documento_almacen` + `linea_documento_almacen` (RLS por empresa), y en
   `movimiento_inventario`, `usuario_id`, `origen_tipo`, `origen_id` y `coste_estimado` (el coste es lo que valía, no lo ha dicho nadie).
+- `RecuentosCompletos` (AL6a): número, alcance, cómo se cuenta, quién y su regularización en `recuento`; quién y cuándo, conteo anterior, coste y
+  observaciones en `linea_recuento`. Numera los que ya había. Único `(empresa, ejercicio, número)`.
 - `ConsumoInterno` (A3c2a): `anula_movimiento_id` e `imputacion_id` en `movimiento_inventario`, y la tabla `mensaje_salida` + RLS.
 
 ## Tests
@@ -452,6 +464,8 @@ el momento y sin papel.
   método, listado y filtros, asiento y su reversión, permisos).
 - **Documentos de almacén**: `DocumentoAlmacenTests` (estados, numeración, líneas) y `DocumentosAlmacenTests` (cada tipo, anulación, coste,
   asiento por documento, propuesta de baja, motivos, listas e impresos).
+- **Recuentos**: `RecuentoTests` (estados, a ciegas, con el almacén en marcha, otra vuelta, correcciones), `RecuentosCompletosTests` (alcance, cíclico,
+  día pasado, lo que aparece, series, regularización y su anulación, almacén compartido, impresos), `RecuentoEndpointsTests` y, en React, `recuentos.test.tsx`.
 - **Traspasos**: `TraspasosTests` (enviar, recibir en varias veces, pérdidas y devoluciones, cambio de ubicación, números de serie, anular,
   reposición) y `traspasos.test.tsx`.
 

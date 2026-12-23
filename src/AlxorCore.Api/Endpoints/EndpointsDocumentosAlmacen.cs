@@ -155,7 +155,8 @@ public static class EndpointsDocumentosAlmacen
     private static IResult SinEmpresa() => ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 
     /// <summary>Lo que un documento de almacén tiene de otros módulos: quién lo hizo, de qué proveedor es y qué transportista lo lleva.</summary>
-    internal sealed class Lector(IContextoEmpresa contexto, GestionDocumentosAlmacen documentos, IConsultaUsuarios usuarios, IConsultaProveedores proveedores, IRepositorioTransportistas transportistas)
+    internal sealed class Lector(IContextoEmpresa contexto, GestionDocumentosAlmacen documentos, IConsultaUsuarios usuarios, IConsultaProveedores proveedores, IRepositorioTransportistas transportistas,
+        IRepositorioRecuentos recuentos)
     {
         public async Task<Resultado<DocumentoAlmacenDto>> GuardarAsync(Guid empresaId, Guid? id, GuardarDocumentoAlmacen d, CancellationToken ct) =>
             d.TransportistaId is { } t && t != Guid.Empty && await transportistas.ObtenerPorIdAsync(t, ct).ConfigureAwait(false) is null
@@ -167,6 +168,7 @@ public static class EndpointsDocumentosAlmacen
             var quien = await UsuariosAsync(d.Recepciones.Select(r => r.UsuarioId).Concat([d.CreadoPor, d.RegistradoPor, d.AnuladoPor]), ct).ConfigureAwait(false);
             return d with
             {
+                RecuentoId = d.Tipo == nameof(TipoDocumentoAlmacen.Regularizacion) && contexto.EmpresaId is { } empresa ? await recuentos.DeRegularizacionAsync(empresa, d.Id, ct).ConfigureAwait(false) : null,
                 Proveedor = d.ProveedorId is { } p ? (await proveedores.ObtenerAsync(p, ct).ConfigureAwait(false))?.Nombre : null,
                 CreadoPorNombre = quien(d.CreadoPor),
                 RegistradoPorNombre = quien(d.RegistradoPor),

@@ -944,6 +944,23 @@ def main():
     llamar("POST", "/inventario/reservas", {"productoId": zumo, "almacenId": general, "cantidad": 6, "referencia": "Feria de enero", "venceEl": (HOY + timedelta(days=20)).isoformat(), "observaciones": "Para dar a probar en el puesto"})
     llamar("POST", "/inventario/reservas", {"productoId": productos["LIBRO"], "almacenId": tienda, "cantidad": 2, "referencia": "Los recoge el viernes", "clienteId": clientes[2], "venceEl": (HOY + timedelta(days=4)).isoformat()})
     paso(f"reservas: el lote {hueco['lote']} de zumo para el pedido {zumos_bar['numeroCompleto']}, y dos hechas a mano con su fecha")
+    # Lo que se cuenta: la tienda, ya regularizada (falta un libro); el papel del general, pendiente de revisar, y la nevera, a medio contar y a ciegas.
+    def recuento(almacen, **mas):
+        return llamar("POST", "/inventario/recuentos", {"almacenId": almacen, **mas})
+
+    def contar(r, lineas, *pasos):
+        llamar("PUT", f"/inventario/recuentos/{r['id']}/conteo", {"lineas": lineas})
+        for p in pasos:
+            llamar("POST", f"/inventario/recuentos/{r['id']}/{p}")
+
+    r = recuento(tienda, descripcion="Inventario de la tienda")
+    falta = next(l["id"] for l in r["detalle"] if l["productoId"] == productos["LIBRO"] and l["stockTeorico"] > 0)
+    contar(r, [{"lineaId": l["id"], "cantidad": l["stockTeorico"] - (1 if l["id"] == falta else 0), "observaciones": "Falta el del escaparate" if l["id"] == falta else None} for l in r["detalle"]], "contado", "aplicar")
+    r = recuento(general, articulos=[papel, esmalte])
+    contar(r, [{"lineaId": l["id"], "cantidad": max(0, l["stockTeorico"] + (2 if i == 0 else -1 if i == 1 else 0))} for i, l in enumerate(r["detalle"])], "contado")
+    r = recuento(general, descripcion="Nevera", ubicacionDesde="B-01", ubicacionHasta="B-01", ciego=True)
+    contar(r, [{"lineaId": r["detalle"][0]["id"], "cantidad": 5}])
+    paso("3 recuentos: el de la tienda, regularizado; uno por revisar, y el de la nevera, a ciegas y a medias")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

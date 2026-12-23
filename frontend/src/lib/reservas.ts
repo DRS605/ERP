@@ -1,5 +1,5 @@
 // Las reservas de existencias y la consulta de existencias: tipos de la API y cómo se leen.
-import { cantidad, fecha } from "./format";
+import { cantidad } from "./format";
 import type { Hueco } from "./movimientosStock";
 import { cantidadCon } from "./unidades";
 
@@ -134,5 +134,3 @@ export function cuentaPrevista(p: Pick<PrevisionArticulo, "servible" | "reservad
   return [`${cantidadCon(p.servible, unidad)} para servir`, ...partes.filter(([n]) => n !== 0).map(([n, que]) => `${n > 0 ? "+" : "−"} ${cantidad(Math.abs(n))} ${que}`)].join(" ");
 }
 
-/** «caduca el 03/01/2027», o en pasado. */
-export const textoCaducidad = (dia: string, estado?: string | null) => `${estado === "Caducado" ? "Caducó" : "Caduca"} el ${fecha(dia)}`;

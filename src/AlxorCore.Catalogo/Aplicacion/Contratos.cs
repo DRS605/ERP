@@ -277,6 +277,9 @@ public interface IConsultaArticulosValorables
 
     /// <summary>Una familia y las de encima, de ella a la principal. Vacía si no existe.</summary>
     Task<IReadOnlyList<Guid>> FamiliasDesdeAsync(Guid familiaId, CancellationToken ct = default);
+
+    /// <summary>Los artículos de esas familias y de sus subfamilias, también los de baja, y cómo se llaman las que existen.</summary>
+    Task<(IReadOnlyList<Guid> Articulos, IReadOnlyList<string> Familias)> DeFamiliasAsync(IReadOnlyCollection<Guid> familias, CancellationToken ct = default);
 }
 
 /// <summary>Un artículo que lleva plástico: lo que tiene cada unidad base.</summary>

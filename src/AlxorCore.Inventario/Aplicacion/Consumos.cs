@@ -79,6 +79,9 @@ public interface IConsultaArticulosInventario
 
     /// <summary>Una familia y las de encima, de ella a la principal. Vacía si no existe.</summary>
     Task<IReadOnlyList<Guid>> FamiliasDesdeAsync(Guid familiaId, CancellationToken ct = default);
+
+    /// <summary>Los artículos de esas familias y de sus subfamilias, y cómo se llaman las que existen.</summary>
+    Task<(IReadOnlyList<Guid> Articulos, IReadOnlyList<string> Familias)> DeFamiliasAsync(IReadOnlyCollection<Guid> familias, CancellationToken ct = default);
 }
 
 /// <summary>Consultas de los consumos internos.</summary>

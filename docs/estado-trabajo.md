@@ -1791,7 +1791,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   valor, en PDF y hoja de cálculo. La ficha del artículo dice qué documentos lo moverán y cómo irá quedando. Corregido: servir a mano la reserva de un
   pedido sacaba la mercancía dos veces, y facturar un pedido sin albarán no sacaba el lote reservado; un pedido con almacén reservaba de otros. Migración
   `ReservasCompletas`. Ver `docs/modulos/inventario.md`.
-- Siguiente en **Almacén**: recuentos completos, valoración e informes.
+- **AL6a Recuentos completos** ✅ — página **Recuentos**: numerados, de todo el almacén o de una zona, unas ubicaciones, familias, artículos o los que
+  hace más que no se cuentan, y también de un día pasado. Se cuenta a ciegas o viéndolo, con el teclado, con el lector o con la hoja impresa, y entre
+  varias personas; lo que aparece se añade. Se revisan las diferencias con su valor, se manda contar otra vez lo que no convence, y se regulariza con un
+  documento que se puede anular. Migración `RecuentosCompletos`. Ver `docs/modulos/inventario.md`.
+- Siguiente en **Almacén**: valoración e informes.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

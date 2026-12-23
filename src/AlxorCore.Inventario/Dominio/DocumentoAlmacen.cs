@@ -416,6 +416,21 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
         return puesto.EsFallo ? Resultado.Fallo<DocumentoAlmacen>(puesto.Error) : Resultado.Ok(documento);
     }
 
+    /// <summary>La regularización que sale de un recuento: ya registrada y con todas las líneas corregidas, sean las que sean.</summary>
+    /// <param name="id">El que ya llevan sus movimientos.</param>
+    public static Resultado<DocumentoAlmacen> DeRecuento(Guid id, Guid empresaId, CabeceraDocumentoAlmacen cabecera, int numero, IReadOnlyList<LineaMovida> corregidas, Guid? usuarioId, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        var documento = new DocumentoAlmacen(id, empresaId, TipoDocumentoAlmacen.Regularizacion, usuarioId, reloj.AhoraUtc);
+        var hecho = documento.Editar(cabecera, [], reloj);
+        if (hecho.EsCorrecto)
+        {
+            hecho = documento.Registrar(numero, corregidas, usuarioId, reloj);
+        }
+
+        return hecho.EsFallo ? Resultado.Fallo<DocumentoAlmacen>(hecho.Error) : Resultado.Ok(documento);
+    }
+
     /// <summary>Cambia un borrador.</summary>
     public Resultado Editar(CabeceraDocumentoAlmacen c, IReadOnlyList<DatosLineaAlmacen> lineas, IReloj reloj)
     {

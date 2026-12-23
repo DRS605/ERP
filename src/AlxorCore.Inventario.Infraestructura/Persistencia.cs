@@ -278,9 +278,22 @@ internal sealed class ConfiguracionRecuento : IEntityTypeConfiguration<Recuento>
         b.Property(x => x.Descripcion).HasColumnName("descripcion").HasMaxLength(200);
         b.Property(x => x.Fecha).HasColumnName("fecha").IsRequired();
         b.Property(x => x.Estado).HasColumnName("estado").HasMaxLength(12).HasConversion<string>().IsRequired();
+        b.Property(x => x.Ejercicio).HasColumnName("ejercicio").IsRequired();
+        b.Property(x => x.Numero).HasColumnName("numero").IsRequired();
+        b.Property(x => x.NumeroCompleto).HasColumnName("numero_completo").HasMaxLength(20).IsRequired();
+        b.Property(x => x.Alcance).HasColumnName("alcance").HasMaxLength(Recuento.LongitudMaximaAlcance);
+        b.Property(x => x.Ciego).HasColumnName("ciego").IsRequired();
+        b.Property(x => x.AlmacenEnMarcha).HasColumnName("almacen_en_marcha").IsRequired();
+        b.Property(x => x.CreadoPor).HasColumnName("creado_por");
         b.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
+        b.Property(x => x.AplicadoPor).HasColumnName("aplicado_por");
         b.Property(x => x.AplicadoEn).HasColumnName("aplicado_en");
+        b.Property(x => x.RegularizacionId).HasColumnName("regularizacion_id");
+        b.Property(x => x.SinContarACero).HasColumnName("sin_contar_a_cero").IsRequired();
+        b.Ignore(x => x.EnCurso);
+        b.Ignore(x => x.SinVerTeorico);
         b.HasIndex(x => new { x.EmpresaId, x.AlmacenId }).HasDatabaseName("ix_recuento_almacen");
+        b.HasIndex(x => new { x.EmpresaId, x.Ejercicio, x.Numero }).IsUnique().HasDatabaseName("ux_recuento_numero");
         b.Ignore(x => x.EventosDominio);
 
         b.OwnsMany(x => x.Lineas, l =>
@@ -296,6 +309,13 @@ internal sealed class ConfiguracionRecuento : IEntityTypeConfiguration<Recuento>
             l.Property(x => x.Lote).HasColumnName("lote").HasMaxLength(80);
             l.Property(x => x.StockTeorico).HasColumnName("stock_teorico").HasColumnType("numeric(14,3)").IsRequired();
             l.Property(x => x.CantidadContada).HasColumnName("cantidad_contada").HasColumnType("numeric(14,3)");
+            l.Property(x => x.ConteoAnterior).HasColumnName("conteo_anterior").HasColumnType("numeric(14,3)");
+            l.Property(x => x.Anadida).HasColumnName("anadida").IsRequired();
+            l.Property(x => x.Caducidad).HasColumnName("caducidad");
+            l.Property(x => x.ContadoPor).HasColumnName("contado_por");
+            l.Property(x => x.ContadoEn).HasColumnName("contado_en");
+            l.Property(x => x.Observaciones).HasColumnName("observaciones").HasMaxLength(LineaRecuento.LongitudMaximaObservaciones);
+            l.Property(x => x.CosteUnitario).HasColumnName("coste_unitario").HasColumnType("numeric(18,4)");
             l.Ignore(x => x.Contada);
             l.Ignore(x => x.Diferencia);
         });
@@ -389,6 +409,23 @@ internal sealed class RepositorioExistencias : IRepositorioExistencias
     public Task<IReadOnlyList<ExistenciaDto>> ListarPorLoteAsync(Guid empresaId, Guid productoId, string lote, CancellationToken ct = default) =>
         ProyectarAsync(_ctx.Existencias.AsNoTracking().Where(e => e.EmpresaId == empresaId && e.ProductoId == productoId && e.Lote == lote && e.Cantidad != 0m), ct);
 
+    public async Task<IReadOnlyList<ExistenciaDto>> ListarPorAlmacenEnFechaAsync(Guid empresaId, Guid almacenId, DateOnly fecha, CancellationToken ct = default)
+    {
+        var ahora = await ListarPorAlmacenAsync(empresaId, almacenId, ct).ConfigureAwait(false);
+        var despues = await _ctx.Movimientos.AsNoTracking().Where(m => m.EmpresaId == empresaId && m.AlmacenId == almacenId && m.Fecha > fecha)
+            .GroupBy(m => new { m.ProductoId, m.UbicacionId, m.Lote }).Select(g => new { g.Key.ProductoId, g.Key.UbicacionId, g.Key.Lote, Cantidad = g.Sum(m => m.Cantidad) }).ToListAsync(ct).ConfigureAwait(false);
+        if (despues.Count == 0)
+        {
+            return ahora.Where(e => e.Cantidad != 0m).ToList();
+        }
+
+        var almacen = await _ctx.Almacenes.AsNoTracking().Where(a => a.Id == almacenId).Select(a => a.Nombre).FirstOrDefaultAsync(ct).ConfigureAwait(false) ?? string.Empty;
+        var codigos = await _ctx.Ubicaciones.AsNoTracking().Where(u => u.AlmacenId == almacenId).ToDictionaryAsync(u => u.Id, u => u.Codigo, ct).ConfigureAwait(false);
+        return ahora.Select(e => (Sitio: (e.ProductoId, e.UbicacionId, e.Lote), e.Cantidad)).Concat(despues.Select(m => (Sitio: (m.ProductoId, m.UbicacionId, m.Lote), Cantidad: -m.Cantidad)))
+            .GroupBy(x => x.Sitio).Select(g => new ExistenciaDto(g.Key.ProductoId, almacenId, almacen, g.Key.UbicacionId, g.Key.UbicacionId is { } u ? codigos.GetValueOrDefault(u) : null, g.Sum(x => x.Cantidad), g.Key.Lote))
+            .Where(e => e.Cantidad != 0m).ToList();
+    }
+
     private async Task<IReadOnlyList<ExistenciaDto>> ProyectarAsync(IQueryable<Existencia> origen, CancellationToken ct)
     {
         var consulta =
@@ -398,28 +435,6 @@ internal sealed class RepositorioExistencias : IRepositorioExistencias
             from u in uj.DefaultIfEmpty()
             select new ExistenciaDto(e.ProductoId, e.AlmacenId, a.Nombre, e.UbicacionId, u != null ? u.Codigo : null, e.Cantidad, e.Lote);
         return await consulta.ToListAsync(ct).ConfigureAwait(false);
-    }
-}
-
-internal sealed class RepositorioRecuentos : IRepositorioRecuentos
-{
-    private readonly InventarioDbContext _ctx;
-    public RepositorioRecuentos(InventarioDbContext ctx) => _ctx = ctx;
-
-    public void Agregar(Recuento recuento) => _ctx.Recuentos.Add(recuento);
-
-    public Task<Recuento?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default) =>
-        _ctx.Recuentos.FirstOrDefaultAsync(r => r.EmpresaId == empresaId && r.Id == id, ct);
-
-    public async Task<IReadOnlyList<Recuento>> ListarAsync(Guid empresaId, Guid? almacenId, CancellationToken ct = default)
-    {
-        var q = _ctx.Recuentos.AsNoTracking().Where(r => r.EmpresaId == empresaId);
-        if (almacenId is { } aid)
-        {
-            q = q.Where(r => r.AlmacenId == aid);
-        }
-
-        return await q.OrderByDescending(r => r.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
     }
 }
 

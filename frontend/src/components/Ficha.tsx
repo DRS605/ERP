@@ -37,6 +37,8 @@ interface Props {
   principal?: { texto: string; onHacer: () => Promise<void> | void };
   /** El registro ya no se puede modificar (p. ej. un documento anulado): sin «Guardar», solo «Cerrar». */
   soloLectura?: boolean;
+  /** Se guarda sin cerrarla, porque se sigue trabajando en ella (p. ej. contar un almacén). */
+  sigueAbierta?: boolean;
 }
 
 /** La ficha se abre como página completa (en la interfaz React) y no como diálogo (marco de la clásica). */
@@ -88,7 +90,7 @@ export function FichaEnPagina({ children, ...navegacion }: FichaComoPagina & { c
  * izquierda y el bloque elegido a la derecha. Abierta desde la clásica es un diálogo ancho de altura fija con el
  * pie de botones. Si al guardar falla, muestra el motivo y salta a la pestaña del campo.
  */
-export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoGuardar = "Guardar", inicial, acciones, principal, soloLectura }: Props) {
+export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoGuardar = "Guardar", inicial, acciones, principal, soloLectura, sigueAbierta }: Props) {
   const pagina = useContext(ContextoPagina);
   // La pestaña pedida (de un enlace, ?pestana=…) solo si existe en esta ficha.
   const [activa, setActiva] = useState(() => (inicial && pestanas.some((p) => p.id === inicial) ? inicial : (pestanas[0]?.id ?? "")));
@@ -122,7 +124,7 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
     try {
       await (que === "principal" && principal ? principal.onHacer() : onGuardar());
       // Lo que se guarda se cierra; lo que solo se lee sigue abierto.
-      if (soloLectura) setGuardando(false);
+      if (soloLectura || sigueAbierta) setGuardando(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar.");
       if (e instanceof ErrorFicha && e.pestana) setActiva(e.pestana);
@@ -202,7 +204,7 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
       {principal && <button className="btn small" onClick={() => void guardar("principal")} disabled={!!guardando}>{guardando === "principal" ? "Un momento…" : principal.texto}</button>}
     </>
   );
-  const botonCerrar = <button className={soloLectura && !principal ? "btn small" : "btn secondary small"} onClick={onCerrar}>{soloLectura ? "Cerrar" : "Cancelar"}</button>;
+  const botonCerrar = <button className={soloLectura && !principal ? "btn small" : "btn secondary small"} onClick={onCerrar}>{soloLectura || sigueAbierta ? "Cerrar" : "Cancelar"}</button>;
 
   if (pagina) {
     return (

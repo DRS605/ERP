@@ -222,6 +222,8 @@ public class EntradasStockTests
         public Task<IReadOnlyList<Guid>> FamiliasDeArticuloAsync(Guid productoId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Guid>>([]);
         public Task<IReadOnlyList<Guid>> FamiliasDesdeAsync(Guid familiaId, CancellationToken ct = default) => throw new NotSupportedException();
 
+        public Task<(IReadOnlyList<Guid> Articulos, IReadOnlyList<string> Familias)> DeFamiliasAsync(IReadOnlyCollection<Guid> familias, CancellationToken ct = default) => throw new NotSupportedException();
+
         public void Agregar(UbicacionDefecto regla) => Reglas.Add(regla);
         public void Quitar(UbicacionDefecto regla) => Reglas.Remove(regla);
         public Task<IReadOnlyList<UbicacionDefecto>> CargarAsync(Guid empresaId, Guid? productoId, Guid? familiaId, CancellationToken ct = default) => throw new NotSupportedException();

@@ -39,10 +39,26 @@ internal sealed class ValoracionArticulos : IValoracionArticulos, IInformeValora
         return pasos is null ? ficha : ValoradorExistencias.CosteDeSalida(m, ficha, pasos, cantidad);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, decimal>> CostesDeSalidaAsync(Guid empresaId, IReadOnlyDictionary<Guid, decimal> cantidades, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cantidades);
+        var m = await _configuracion.MetodoValoracionAsync(empresaId, ct).ConfigureAwait(false);
+        var pedidos = cantidades.Keys.ToList();
+        var articulos = await _articulos.PorIdsAsync(pedidos, ct).ConfigureAwait(false);
+        var stock = await StockAsync(empresaId, DateOnly.MaxValue, m, pedidos, ct).ConfigureAwait(false);
+        return cantidades.ToDictionary(c => c.Key, c =>
+        {
+            var ficha = articulos.GetValueOrDefault(c.Key)?.PrecioCompra ?? 0m;
+            return stock.GetValueOrDefault(c.Key) is not { } pasos ? ficha
+                : c.Value == 0m ? ValoradorExistencias.Valorar(m, ficha, pasos).CosteSalida
+                : ValoradorExistencias.CosteDeSalida(m, ficha, pasos, c.Value);
+        });
+    }
+
     private async Task<(decimal Ficha, List<PasoValoracion>? Pasos)> FichaYPasosAsync(Guid empresaId, Guid productoId, MetodoValoracion metodo, CancellationToken ct)
     {
         var articulos = await _articulos.PorIdsAsync([productoId], ct).ConfigureAwait(false);
-        var stock = await StockAsync(empresaId, DateOnly.MaxValue, metodo, productoId, ct).ConfigureAwait(false);
+        var stock = await StockAsync(empresaId, DateOnly.MaxValue, metodo, [productoId], ct).ConfigureAwait(false);
         return (articulos.GetValueOrDefault(productoId)?.PrecioCompra ?? 0m, stock.GetValueOrDefault(productoId));
     }
 
@@ -110,16 +126,16 @@ internal sealed class ValoracionArticulos : IValoracionArticulos, IInformeValora
     /// ahora menos lo que se movió después de la fecha. Si los movimientos no suman eso (existencias cargadas sin movimiento),
     /// la diferencia va delante, sin coste. Los traspasos no cambian lo que tiene la empresa y no cuentan.
     /// </summary>
-    private async Task<Dictionary<Guid, List<PasoValoracion>>> StockAsync(Guid empresaId, DateOnly fecha, MetodoValoracion metodo, Guid? productoId, CancellationToken ct)
+    private async Task<Dictionary<Guid, List<PasoValoracion>>> StockAsync(Guid empresaId, DateOnly fecha, MetodoValoracion metodo, List<Guid>? productos, CancellationToken ct)
     {
         var ahora = await _ctx.Existencias.AsNoTracking()
-            .Where(e => e.EmpresaId == empresaId && (productoId == null || e.ProductoId == productoId))
+            .Where(e => e.EmpresaId == empresaId && (productos == null || productos.Contains(e.ProductoId)))
             .GroupBy(e => e.ProductoId)
             .Select(g => new { g.Key, Cantidad = g.Sum(x => x.Cantidad) })
             .ToDictionaryAsync(x => x.Key, x => x.Cantidad, ct).ConfigureAwait(false);
 
         var movimientos = _ctx.Movimientos.AsNoTracking()
-            .Where(m => m.EmpresaId == empresaId && (productoId == null || m.ProductoId == productoId)
+            .Where(m => m.EmpresaId == empresaId && (productos == null || productos.Contains(m.ProductoId))
                 && m.Tipo != TipoMovimientoInventario.TraspasoEntrada && m.Tipo != TipoMovimientoInventario.TraspasoSalida);
         var despues = fecha == DateOnly.MaxValue
             ? []

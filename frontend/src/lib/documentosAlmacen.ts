@@ -172,6 +172,8 @@ export interface DocumentoAlmacen {
   bultos?: number | null;
   peso?: number | null;
   recepciones?: RecepcionTraspaso[];
+  /** De una regularización, el recuento del que sale. */
+  recuentoId?: string | null;
 }
 
 /** Un documento en la lista. */

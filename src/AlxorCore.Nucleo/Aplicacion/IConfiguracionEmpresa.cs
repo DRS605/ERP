@@ -27,4 +27,19 @@ public interface IValoracionArticulos
     /// varias entradas a distinto coste: es el medio de lo que sale.
     /// </summary>
     Task<decimal> CosteDeSalidaAsync(Guid empresaId, Guid productoId, decimal cantidad, CancellationToken ct = default);
+
+    /// <summary>Lo mismo que <see cref="CosteDeSalidaAsync"/> de varios artículos a la vez. Con cantidad cero, lo que vale una unidad.</summary>
+    async Task<IReadOnlyDictionary<Guid, decimal>> CostesDeSalidaAsync(Guid empresaId, IReadOnlyDictionary<Guid, decimal> cantidades, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cantidades);
+        var costes = new Dictionary<Guid, decimal>(cantidades.Count);
+        foreach (var (producto, cantidad) in cantidades)
+        {
+            costes[producto] = cantidad == 0m
+                ? await ValorUnitarioAsync(empresaId, producto, ct: ct).ConfigureAwait(false)
+                : await CosteDeSalidaAsync(empresaId, producto, cantidad, ct).ConfigureAwait(false);
+        }
+
+        return costes;
+    }
 }
