@@ -11,7 +11,7 @@ import { conPropuesta, cuerpoAlbaranNuevo, formularioAlbaranVacio, propuestaDeAl
 import { ApiError } from "../lib/api";
 import { api } from "../lib/cliente";
 import { useImpuestos } from "../lib/impuestos";
-import { conRecuperadas, faltaEnLineas, ivaDeLinea, lineaRecuperada, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
+import { avisoVariosPedidos, conRecuperadas, faltaEnLineas, ivaDeLinea, lineaRecuperada, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
 
@@ -90,6 +90,10 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
   }
 
   const porRecuperar = para?.documentos.length ?? 0;
+  const varios = avisoVariosPedidos(para?.albaranes, form.lineas);
+  // Quien quiere todo en un albarán lo sabe al hacerlo de uno de sus pedidos.
+  const puestos = new Set(form.lineas.map((l) => l.origen?.id));
+  const otros = para?.albaranes === "Juntos" && form.lineas.some((l) => l.origen?.tipo === "Pedido") ? para.documentos.filter((d) => d.tipo === "Pedido" && !puestos.has(d.id)) : [];
   return (
     <>
       <Ficha titulo="Nuevo albarán" sigueAbierta textoGuardar="Hacer el albarán" onCerrar={onCerrar} onGuardar={guardar} subtitulo={cliente && <span>{cliente.nombre}</span>}
@@ -111,6 +115,13 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
                   <>
                     <CamposAlbaran form={form} set={set} maestros={maestros} />
                     <h3 className="seccion-ficha">Lo que se entrega</h3>
+                    {varios && <p className="aviso" role="note">{varios}</p>}
+                    {otros.length > 0 && (
+                      <p className="aviso" role="note">
+                        Este cliente quiere sus pedidos en un solo albarán, y {otros.length === 1 ? `le falta el ${otros[0].numeroCompleto}` : `le faltan otros ${otros.length}`}.{" "}
+                        <button type="button" className="enlace" onClick={() => setLineas((antes) => otros.reduce((ls, d) => conRecuperadas(ls, d.lineas.map((l) => lineaRecuperada(d, l))), antes))}>{otros.length === 1 ? "Añadirlo" : "Añadirlos"}</button>
+                      </p>
+                    )}
                     <LineasAlbaran lineas={form.lineas} onCambio={setLineas} clienteId={cliente.id} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen} conRecargo={!!cliente.recargoEquivalencia}
                       onRecuperar={porRecuperar > 0 ? () => setRecuperando(true) : undefined} textoRecuperar={`Recuperar de sus pedidos y presupuestos (${porRecuperar})`} />
                   </>
@@ -122,7 +133,7 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
           { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} set={set} /> },
         ]} />
       {recuperando && para && (
-        <RecuperarLineas documentos={para.documentos} puestas={form.lineas} onCerrar={() => setRecuperando(false)} onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperando(false); }} />
+        <RecuperarLineas documentos={para.documentos} albaranes={para.albaranes} puestas={form.lineas} onCerrar={() => setRecuperando(false)} onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperando(false); }} />
       )}
       {riesgo.dialogo}
     </>

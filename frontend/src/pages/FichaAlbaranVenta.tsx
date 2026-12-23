@@ -7,17 +7,18 @@ import { useDireccionesEnvio } from "../components/DireccionEnvio";
 import { TotalDocumento } from "../components/EditorLineasVenta";
 import { DocumentosEnlazados, Enlace } from "../components/Enlace";
 import { EnviarDocumento } from "../components/EnviarDocumento";
-import { FacturarAlbaranes } from "../components/FacturarAlbaranes";
+import { FacturarAlbaranes, facturasEmitidas } from "../components/FacturarAlbaranes";
 import { ErrorFicha, Ficha } from "../components/Ficha";
 import { LineasAlbaran } from "../components/LineasAlbaran";
 import { RecuperarLineas } from "../components/RecuperarLineas";
+import { TrazaDocumento } from "../components/TrazaDocumento";
 import { abierto, cuerpoAlbaran, ESTADOS_ALBARAN, facturable, formularioDeAlbaran, type AlbaranVenta, type FormularioAlbaran, type LineaAlbaran } from "../lib/albaranesVenta";
 import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { cantidad, eur, eurPrecio, fecha, fechaHora } from "../lib/format";
 import { etiquetaCorta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
-import { conRecuperadas, faltaEnLineas, ivaDeLinea, type DocumentoRecuperable, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
+import { conRecuperadas, faltaEnLineas, ivaDeLinea, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
 import { descargarListado } from "../lib/listadoTerceros";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import { useIr } from "../lib/ruta";
@@ -62,7 +63,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   const [form, setForm] = useState<FormularioAlbaran>(() => formularioDeAlbaran(a));
   useEffect(() => setForm(formularioDeAlbaran(a)), [a]);
   const [dialogo, setDialogo] = useState<"anular" | "cerrar" | "enviar" | "facturar" | null>(null);
-  const [recuperables, setRecuperables] = useState<DocumentoRecuperable[] | null>(null);
+  const [recuperables, setRecuperables] = useState<ParaAlbaran | null>(null);
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const maestros = useMaestrosAlbaran(edita);
   const { impuestos } = useImpuestos(edita);
@@ -101,7 +102,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
     if (!facturable(listo.estado)) throw new Error("Pon el precio de todas las líneas antes de facturarlo.");
     setDialogo("facturar");
   }
-  const recuperar = () => api.get<ParaAlbaran>(`/albaranes-venta/nuevo?clienteId=${a.clienteId}`).then((p) => setRecuperables(p?.documentos ?? [])).catch((e: Error) => toast(e.message, "err"));
+  const recuperar = () => api.get<ParaAlbaran>(`/albaranes-venta/nuevo?clienteId=${a.clienteId}`).then(setRecuperables).catch((e: Error) => toast(e.message, "err"));
   const hacer = (que: "anular" | "cerrar" | "reabrir", mensaje: string) => async (motivo?: string) => {
     onCambio(await api.post<AlbaranVenta>(`/albaranes-venta/${a.id}/${que}`, motivo ? { motivo } : undefined));
     setDialogo(null);
@@ -220,6 +221,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
               </>
             ),
           },
+          { id: "documentos", titulo: "Documentos relacionados", contenido: <TrazaDocumento tipo="Albaran" id={a.id} version={a.estado} /> },
           {
             id: "notas", titulo: "Notas",
             contenido: edita ? (
@@ -243,13 +245,13 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
         </DialogoMotivo>
       )}
       {recuperables && (
-        <RecuperarLineas documentos={recuperables} puestas={form.lineas} guardadas={guardadas} onCerrar={() => setRecuperables(null)}
+        <RecuperarLineas documentos={recuperables.documentos ?? []} albaranes={recuperables.albaranes} puestas={form.lineas} guardadas={guardadas} onCerrar={() => setRecuperables(null)}
           onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperables(null); }} />
       )}
       {dialogo === "enviar" && <EnviarDocumento que={`el albarán ${a.numeroCompleto}`} ruta={`/albaranes-venta/${a.id}`} onCerrar={() => setDialogo(null)} />}
       {dialogo === "facturar" && (
         <FacturarAlbaranes albaranes={[a]} riesgo={riesgo} onCerrar={() => setDialogo(null)}
-          onHecha={(f) => { setDialogo(null); toast(`Factura ${f.numeroCompleto} emitida: ${eur(f.total)}.`, "ok"); onCambio(); }} />
+          onHechas={(f) => { setDialogo(null); toast(facturasEmitidas(f), "ok"); onCambio(); }} />
       )}
       {riesgo.dialogo}
     </>

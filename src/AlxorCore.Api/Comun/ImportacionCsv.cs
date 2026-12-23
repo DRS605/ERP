@@ -54,6 +54,16 @@ public static class ImportacionCsv
             : (Terceros.Dominio.AgrupacionFactura)(-1);
     }
 
+    /// <summary>Cómo quiere los albaranes: «sí» o «uno por pedido»; «juntos» o «no»; vacío o «indiferente», le da igual.</summary>
+    public static Terceros.Dominio.AgrupacionAlbaran AgrupacionAlbaran(string? valor)
+    {
+        var v = LectorCsv.Normalizar(valor ?? string.Empty).ToUpperInvariant();
+        return v.Length == 0 || v.Contains("INDIFER", StringComparison.Ordinal) || v.Contains("IGUAL", StringComparison.Ordinal) ? Terceros.Dominio.AgrupacionAlbaran.Indiferente
+            : v.Contains("PEDIDO", StringComparison.Ordinal) || Si(v) ? Terceros.Dominio.AgrupacionAlbaran.UnoPorPedido
+            : v is "NO" or "N" || v.Contains("JUNT", StringComparison.Ordinal) ? Terceros.Dominio.AgrupacionAlbaran.Juntos
+            : (Terceros.Dominio.AgrupacionAlbaran)(-1);
+    }
+
     /// <summary>Cada cuánto se le factura: «mensual»/«mes», «quincenal», «semanal» o «diaria»; vacío, cada mes. Lo que no encaja hace que la fila se rechace.</summary>
     public static Terceros.Dominio.PeriodicidadFactura PeriodicidadFactura(string? valor)
     {

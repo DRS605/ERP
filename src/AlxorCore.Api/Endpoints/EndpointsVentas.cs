@@ -11,6 +11,8 @@ public static class EndpointsVentas
 {
     public sealed record PeticionFechaEntrega(DateOnly? Fecha);
 
+    public sealed record PeticionReferencia(string? Referencia);
+
     public static IEndpointRouteBuilder MapearVentas(this IEndpointRouteBuilder rutas)
     {
         ArgumentNullException.ThrowIfNull(rutas);
@@ -47,6 +49,12 @@ public static class EndpointsVentas
             .WithSummary("Cambia el día en que hay que entregar un pedido, o lo quita.")
             .RequierePermiso(Permisos.FacturaEmitir);
 
+        pedidos.MapPut("/{id:guid}/referencia", async (Guid id, PeticionReferencia p, IContextoEmpresa c, DecidirPedidoVenta caso, CancellationToken ct) =>
+                c.EmpresaId is null ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await caso.CambiarReferenciaAsync(id, p.Referencia, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Cambia el número que le da el cliente a un pedido, o lo quita.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
         pedidos.MapPost("/{id:guid}/entregar", EntregarAsync)
             .WithSummary("Registra un albarán de entrega contra el pedido.")
             .RequierePermiso(Permisos.FacturaEmitir);
@@ -58,6 +66,13 @@ public static class EndpointsVentas
         pedidos.MapPost("/{id:guid}/facturar", FacturarAsync)
             .WithSummary("Factura lo entregado y aún sin facturar (o el pedido entero si no hay albaranes): genera la factura real y la anota en el pedido.")
             .RequierePermiso(Permisos.FacturaEmitir);
+
+        rutas.MapGet("/ventas/traza", async (DocumentoVenta tipo, Guid id, IContextoEmpresa c, ObtenerTrazaVenta caso, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : (await caso.EjecutarAsync(e, tipo, id, ct).ConfigureAwait(false)).AOk())
+            .WithTags("Ventas")
+            .WithSummary("De dónde viene un documento de venta y en qué ha acabado: presupuestos, pedidos, albaranes, cartas de porte, facturas y rectificativas.")
+            .RequierePermiso(Permisos.FacturaLeer);
 
         return rutas;
     }

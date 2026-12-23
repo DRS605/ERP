@@ -55,6 +55,23 @@ public class PedidoVentaCabeceraTests
     }
 
     [Fact]
+    public void El_numero_de_pedido_del_cliente_se_cambia_hasta_que_se_factura_y_no_se_recorta()
+    {
+        var p = Nuevo();
+        p.EstablecerReferencia("  PO-77 ").EsCorrecto.Should().BeTrue();
+        p.Referencia.Should().Be("PO-77");
+        p.EstablecerReferencia(new string('9', PedidoVenta.LongitudMaximaReferencia + 1)).Error.Codigo.Should().Be("pedidoventa.referencia_larga");
+        p.Referencia.Should().Be("PO-77", "medio número no le sirve a nadie");
+        p.EstablecerReferencia(" ").EsCorrecto.Should().BeTrue();
+        p.Referencia.Should().BeNull();
+
+        p.EstablecerReferencia("PO-78").EsCorrecto.Should().BeTrue();
+        p.Cancelar().EsCorrecto.Should().BeTrue();
+        p.EstablecerReferencia("PO-78").EsCorrecto.Should().BeTrue("no cambia nada");
+        p.EstablecerReferencia("PO-79").Error.Mensaje.Should().Be("El pedido está cancelado.");
+    }
+
+    [Fact]
     public void De_un_pedido_cancelado_no_se_acuerda_la_entrega()
     {
         var p = Nuevo();

@@ -31,6 +31,7 @@ public sealed class VerifactuXmlEndpointsTests : IClassFixture<FabricaApiPruebas
         resp.Content.Headers.ContentType!.MediaType.Should().Be("application/xml");
 
         var xml = await resp.Content.ReadAsStringAsync();
+        xml.Should().StartWith("<?xml version=\"1.0\" encoding=\"utf-8\"?>", "el fichero va en UTF-8 y tiene que decirlo");
         xml.Should().Contain("<RegistroAlta>");
         xml.Should().Contain("<NumSerieFactura>" + factura.NumeroCompleto + "</NumSerieFactura>");
         xml.Should().Contain("<TipoFactura>F1</TipoFactura>");

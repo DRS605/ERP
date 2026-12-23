@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
+import { descargarListado } from "../lib/listadoTerceros";
 import { eur, fecha } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
@@ -146,7 +147,7 @@ export function Recepcion() {
             <div className="muted" style={{ fontSize: 12.5 }}>{sel.origen}{sel.remitenteCorreo ? ` · ${sel.remitenteCorreo}` : ""}</div>
             <div>{estadoPill(sel.estado)}</div>
           </div>
-          <a className="btn small ghost" href={`/recepcion/facturas/${sel.id}/documento`} target="_blank" rel="noreferrer">Ver documento</a>
+          <button type="button" className="btn small ghost" onClick={() => descargarListado(`/recepcion/facturas/${sel.id}/documento`, sel.nombreArchivo).catch((e: Error) => toast(e.message, "err"))}>Ver documento</button>
 
           {!yaCerrada && (
             <>

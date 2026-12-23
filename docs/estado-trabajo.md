@@ -1825,6 +1825,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   entrega** (dato nuevo del pedido), y enseña los albaranes que saldrían con lo que falta de cada uno. Se entrega lo que haya, solo los completos o todo; un albarán
   por pedido o uno por cliente y dirección. Al bajar una cantidad o dejar fuera un pedido, lo que se libera pasa a los siguientes. Una entrega que falla no frena a las
   demás. Los albaranes se **imprimen en un solo PDF** y se **envían por correo**, también desde su lista. Migración `FechaEntregaPedido`. Ver `docs/modulos/ventas.md`.
+- **V1b5 Albarán y factura por pedido, y traza** ✅ — la ficha del cliente dice si quiere **un albarán por pedido**, todo junto o le da igual, y lo cumplen la entrega
+  en bloque y el aviso del albarán a mano. Al facturar unos albaranes se elige si salen en **una factura o en varias** (por pedido, por número del cliente, por
+  dirección…) viéndolas antes. El pedido lleva el **número de pedido del cliente**, que pasa al albarán, a cada línea de la factura, a los PDF y a la factura
+  electrónica, y se busca por él. Presupuesto, pedido, albarán, carta de porte y factura enseñan la **cadena entera de documentos** con sus enlaces, también los
+  anulados. Migraciones `AlbaranesPorPedido` y `TrazaPedidoEnFactura`. Ver `docs/modulos/ventas.md`.
 - Siguiente: **V1b4** una carta de porte para varios albaranes, y **V1c** cargos y abonos que
   afectan al precio de la mercancía. Después, los documentos a página completa (V2) y el diseñador de impresos.
 

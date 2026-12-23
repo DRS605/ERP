@@ -1,27 +1,35 @@
 import { useEffect, useMemo, useState } from "react";
 import { impedimentoFacturar, numeroDe, type AlbaranVenta, type LineaAlbaran, type ResumenAlbaran } from "../lib/albaranesVenta";
+import { CABECERA_FORZAR_RIESGO } from "../lib/api";
 import { api } from "../lib/cliente";
+import { AGRUPACIONES_FACTURA, DE_CADA_VEZ, type AgrupacionFactura, type FacturaDeBloque, type FacturaPropuesta, type PropuestaFacturacion } from "../lib/facturacionBloque";
 import type { FormaPago } from "../lib/formasPago";
 import { cantidad, eur, eurPrecio, fecha } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
 import { redondear } from "../lib/redondeo";
-import type { useControlRiesgo } from "./ControlRiesgo";
+import { sesion } from "../lib/sesion";
+import type { Cliente } from "../lib/tipos";
+import { PERMISO_FORZAR_RIESGO, type useControlRiesgo } from "./ControlRiesgo";
 import { Campo } from "./Ficha";
 import { Modal } from "./Modal";
 
-type AFacturar = Pick<ResumenAlbaran, "id" | "numeroCompleto" | "fecha" | "clienteId" | "clienteNombre" | "estado" | "basePendiente" | "referencia">;
+type AFacturar = Pick<ResumenAlbaran, "id" | "numeroCompleto" | "fecha" | "clienteId" | "clienteNombre" | "estado" | "basePendiente" | "referencia" | "pedidos">;
 export interface FacturaHecha { id: string; numeroCompleto: string; total: number }
 
 interface Props {
   albaranes: AFacturar[];
   /** El control de riesgo de la pantalla: el aviso sigue a la vista cuando esto se cierra. */
   riesgo: ReturnType<typeof useControlRiesgo>;
-  onHecha: (factura: FacturaHecha) => void;
+  onHechas: (facturas: FacturaHecha[]) => void;
   onCerrar: () => void;
 }
 
-/** Una sola factura con lo que queda por facturar de uno o varios albaranes del mismo cliente, o con una parte. */
-export function FacturarAlbaranes({ albaranes, riesgo, onHecha, onCerrar }: Props) {
+/** «Factura F-1 emitida: 10 €.» */
+export const facturasEmitidas = (hechas: FacturaHecha[]) => hechas.length === 1 ? `Factura ${hechas[0].numeroCompleto} emitida: ${eur(hechas[0].total)}.`
+  : `${hechas.length} facturas emitidas, de la ${hechas[0].numeroCompleto} a la ${hechas.slice(-1)[0].numeroCompleto}: ${eur(hechas.reduce((t, f) => t + f.total, 0))}.`;
+
+/** Factura lo que queda de uno o varios albaranes del mismo cliente, o una parte: todo junto o en las facturas que él quiera (una por pedido, por referencia…), que se ven antes de emitirlas. */
+export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Props) {
   const enOrden = useMemo(() => [...albaranes].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.numeroCompleto.localeCompare(b.numeroCompleto)), [albaranes]);
   const [dia, setDia] = useState(hoyIso);
   const [formaPagoId, setFormaPagoId] = useState("");
@@ -33,12 +41,41 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHecha, onCerrar }: Prop
   const [parte, setParte] = useState(false);
   const [lineas, setLineas] = useState<{ albaran: AlbaranVenta; linea: LineaAlbaran }[] | null>(null);
   const [escrito, setEscrito] = useState<Record<string, string>>({});
+  const [agrupacion, setAgrupacion] = useState<AgrupacionFactura>("TodoJunto");
+  const [propuesta, setPropuesta] = useState<PropuestaFacturacion | null>(null);
+  const [fallo, setFallo] = useState("");
+  const [forzar, setForzar] = useState(false);
+  const [hechas, setHechas] = useState<FacturaHecha[]>([]);
   const ids = enOrden.map((a) => a.id).join(",");
+  const clienteId = enOrden[0].clienteId;
+  // Con un solo albarán de un solo pedido no hay nada que repartir.
+  const cabenVarias = enOrden.length > 1 || enOrden[0].pedidos.length > 1;
+  const repartidas = agrupacion !== "TodoJunto" && !parte;
 
   useEffect(() => {
     api.get<FormaPago[]>("/formas-pago?uso=cobros").then((l) => setFormas(Array.isArray(l) ? l : [])).catch(() => undefined);
     api.get<typeof series>("/series").then((l) => setSeries(Array.isArray(l) ? l : [])).catch(() => undefined);
   }, []);
+  // Se empieza como dice su ficha.
+  useEffect(() => {
+    if (!cabenVarias) return;
+    let vigente = true;
+    api.get<Cliente>(`/clientes/${clienteId}`).then((c) => vigente && c?.agrupacionFactura && setAgrupacion(c.agrupacionFactura)).catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [clienteId, cabenVarias]);
+  useEffect(() => {
+    if (!repartidas) return;
+    let vigente = true;
+    setPropuesta(null);
+    api.post<PropuestaFacturacion>("/albaranes-venta/facturacion/propuesta", { clienteId, albaranIds: ids.split(","), agrupacion, fechaEmision: dia || null, serie: serie || null, formaPagoId: formaPagoId || null }, forzar ? { ...CABECERA_FORZAR_RIESGO } : undefined)
+      .then((p) => { if (vigente) { setPropuesta(p); setFallo(""); } })
+      .catch((e: Error) => vigente && setFallo(e.message));
+    return () => {
+      vigente = false;
+    };
+  }, [repartidas, clienteId, ids, agrupacion, dia, serie, formaPagoId, forzar, hechas]);
   useEffect(() => {
     if (!parte) return;
     let vigente = true;
@@ -58,7 +95,33 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHecha, onCerrar }: Prop
   // Una factura recapitulativa solo reúne operaciones de un mismo mes natural (art. 13 del Reglamento de facturación).
   const meses = new Set(enOrden.map((a) => a.fecha.slice(0, 7))).size;
 
+  const salen = propuesta?.facturas ?? [];
+  const porRiesgo = salen.some((f) => f.codigoImpedimento === "riesgo.superado");
+
+  /** Cada factura va por su cuenta: si alguna no sale, las demás ya están hechas y se vuelve a preparar solo lo que falta. */
+  async function facturarRepartidas() {
+    const seEmiten = salen.filter((f) => f.peticion !== null);
+    if (seEmiten.length === 0) throw new Error(salen[0]?.impedimento ?? "Todavía se están preparando las facturas.");
+    const nuevas: FacturaHecha[] = [];
+    const errores: string[] = [];
+    for (let i = 0; i < seEmiten.length; i += DE_CADA_VEZ) {
+      const tanda = seEmiten.slice(i, i + DE_CADA_VEZ);
+      const r = await api.post<FacturaDeBloque[]>("/albaranes-venta/facturacion", tanda.map((f) => ({ ...(f.peticion as object), observaciones: observaciones.trim() || null })), forzar ? { ...CABECERA_FORZAR_RIESGO } : undefined)
+        .catch((e: Error) => { errores.push(e.message); return [] as FacturaDeBloque[]; });
+      r.forEach((x, n) => {
+        if (x.facturaId) nuevas.push({ id: x.facturaId, numeroCompleto: x.numeroCompleto ?? "", total: x.total ?? 0 });
+        else errores.push(`${tanda[n].detalle ?? "Una"}: ${x.error}`);
+      });
+      if (errores.length > 0) break;
+    }
+    const todas = [...hechas, ...nuevas];
+    if (errores.length === 0 && seEmiten.length === salen.length) return onHechas(todas);
+    setHechas(todas);
+    throw new Error([nuevas.length > 0 && facturasEmitidas(nuevas), ...errores, errores.length === 0 && "Las demás no se pueden emitir todavía."].filter(Boolean).join(" "));
+  }
+
   async function facturar() {
+    if (repartidas) return facturarRepartidas();
     const no = impedimentoFacturar(enOrden);
     if (no) throw new Error(no);
     const deMas = parte && lineas?.find((x) => ahora(x.linea) > x.linea.pendienteFacturar || ahora(x.linea) < 0);
@@ -68,11 +131,12 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHecha, onCerrar }: Prop
       lineas: parte && lineas ? lineas.filter((x) => ahora(x.linea) > 0).map((x) => ({ lineaAlbaranId: x.linea.id, cantidad: ahora(x.linea) })) : null,
     };
     if (cuerpo.lineas?.length === 0) throw new Error("Indica qué se factura.");
-    await riesgo.ejecutar((cabeceras) => api.post<FacturaHecha>("/albaranes-venta/facturar", cuerpo, cabeceras), onHecha);
+    await riesgo.ejecutar((cabeceras) => api.post<FacturaHecha>("/albaranes-venta/facturar", cuerpo, cabeceras), (f) => onHechas([f]));
   }
 
   return (
-    <Modal titulo={enOrden.length === 1 ? `Facturar ${enOrden[0].numeroCompleto}` : `Facturar ${enOrden.length} albaranes`} textoGuardar="Emitir factura" ancho={860} onGuardar={facturar} onCerrar={onCerrar}>
+    <Modal titulo={enOrden.length === 1 ? `Facturar ${enOrden[0].numeroCompleto}` : `Facturar ${enOrden.length} albaranes`} textoGuardar={repartidas && salen.length > 1 ? `Emitir ${salen.filter((f) => f.peticion !== null).length} facturas` : "Emitir factura"} ancho={860} onGuardar={facturar}
+      onCerrar={() => (hechas.length > 0 ? onHechas(hechas) : onCerrar())}>
       <p><strong>{enOrden[0].clienteNombre}</strong></p>
       <div className="rejilla">
         <Campo etiqueta="Fecha de la factura" id="fa_fecha" obligatorio><input id="fa_fecha" type="date" value={dia} onChange={(e) => setDia(e.target.value)} /></Campo>
@@ -90,14 +154,23 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHecha, onCerrar }: Prop
             </select>
           </Campo>
         )}
-        <Campo etiqueta="Referencia" id="fa_ref"><input id="fa_ref" maxLength={100} value={referencia} onChange={(e) => setReferencia(e.target.value)} /></Campo>
-        <Campo etiqueta="Observaciones" id="fa_obs" ancho={4}><input id="fa_obs" value={observaciones} onChange={(e) => setObservaciones(e.target.value)} /></Campo>
+        {cabenVarias && (
+          <Campo etiqueta="Facturas" id="fa_como">
+            <select id="fa_como" value={parte ? "TodoJunto" : agrupacion} disabled={parte} onChange={(e) => setAgrupacion(e.target.value as AgrupacionFactura)}>
+              {AGRUPACIONES_FACTURA.map((a) => <option key={a.valor} value={a.valor}>{a.nombre}</option>)}
+            </select>
+          </Campo>
+        )}
+        {!repartidas && <Campo etiqueta="Referencia" id="fa_ref"><input id="fa_ref" maxLength={60} value={referencia} onChange={(e) => setReferencia(e.target.value)} /></Campo>}
+        <Campo etiqueta="Observaciones" id="fa_obs" ancho={repartidas || !cabenVarias ? 4 : 2}><input id="fa_obs" value={observaciones} onChange={(e) => setObservaciones(e.target.value)} /></Campo>
       </div>
-      <p className="nota-campo">La referencia y las observaciones que no escribas son las de los albaranes.</p>
+      <p className="nota-campo">{repartidas ? "Cada factura lleva la referencia de su pedido." : "La referencia y las observaciones que no escribas son las de los pedidos y los albaranes."}</p>
       <label className="casilla"><input type="checkbox" checked={parte} onChange={(e) => setParte(e.target.checked)} />Facturar solo una parte</label>
-      {meses > 1 && <p className="aviso" role="note">Hay entregas de {meses} meses distintos. Una factura solo puede reunir las de un mismo mes natural: factura las de cada mes por separado.</p>}
+      {meses > 1 && !repartidas && <p className="aviso" role="note">Hay entregas de {meses} meses distintos. Una factura solo puede reunir las de un mismo mes natural: factura las de cada mes por separado.</p>}
+      {repartidas && fallo && <p className="aviso error" role="alert">{fallo}</p>}
+      {repartidas && (porRiesgo || forzar) && sesion.tienePermiso(PERMISO_FORZAR_RIESGO) && <label className="casilla"><input type="checkbox" checked={forzar} onChange={(e) => setForzar(e.target.checked)} />Facturar aunque supere su límite de riesgo</label>}
       <div className="tabla-desplazable">
-        {parte ? lineas === null ? <p className="muted">Cargando…</p> : (
+        {repartidas ? <Repartidas propuesta={propuesta} fallo={!!fallo} /> : parte ? lineas === null ? <p className="muted">Cargando…</p> : (
           <table className="tabla-ficha tabla-lineas" aria-label="Lo que se factura">
             <thead><tr><th>Albarán</th><th>Artículo</th><th className="num">Por facturar</th><th className="num">Se factura</th><th className="num">Precio</th><th className="num">Base</th></tr></thead>
             <tbody>
@@ -130,5 +203,31 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHecha, onCerrar }: Prop
         )}
       </div>
     </Modal>
+  );
+}
+
+/** Las facturas que saldrán, con lo que distingue a cada una. */
+function Repartidas({ propuesta, fallo }: { propuesta: PropuestaFacturacion | null; fallo: boolean }) {
+  if (!propuesta) return fallo ? null : <p className="muted" role="status">Preparando las facturas…</p>;
+  const total = propuesta.facturas.reduce((t, f) => t + (f.factura?.total ?? 0), 0);
+  const notas = (f: FacturaPropuesta) => [f.impedimento, ...f.avisos].filter(Boolean);
+  return (
+    <>
+      <table className="tabla-ficha" aria-label="Facturas que saldrán">
+        <thead><tr><th>Factura</th><th>Albaranes</th><th className="num">Base</th><th className="num">Total</th></tr></thead>
+        <tbody>
+          {propuesta.facturas.map((f) => (
+            <tr key={f.clave}>
+              <td data-titulo="Factura"><div>{f.detalle ?? fecha(f.periodoHasta)}{notas(f).map((n) => <span key={n} className="dato-menor mal">{n}</span>)}</div></td>
+              <td data-titulo="Albaranes" className="mono">{f.albaranes.map((a) => a.numeroCompleto).join(", ")}</td>
+              <td data-titulo="Base" className="num">{eur(f.albaranes.reduce((t, a) => t + a.base, 0))}</td>
+              <td data-titulo="Total" className="num">{f.factura && eur(f.factura.total)}</td>
+            </tr>
+          ))}
+          <tr className="fila-total"><td colSpan={3}>{propuesta.facturas.length === 1 ? "Una factura" : `${propuesta.facturas.length} facturas`}</td><td className="num">{eur(total)}</td></tr>
+        </tbody>
+      </table>
+      {propuesta.fuera.map((a) => <p key={a.id} className="aviso" role="note">{a.numeroCompleto} no entra: {a.motivo.charAt(0).toLowerCase()}{a.motivo.slice(1)}</p>)}
+    </>
   );
 }

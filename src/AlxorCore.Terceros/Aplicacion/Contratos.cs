@@ -67,7 +67,8 @@ public sealed record ClienteDto(
     DateOnly? DeclaracionPlastico = null,
     bool AlbaranValorado = false,
     AgrupacionFactura AgrupacionFactura = AgrupacionFactura.TodoJunto,
-    PeriodicidadFactura PeriodicidadFactura = PeriodicidadFactura.Mensual)
+    PeriodicidadFactura PeriodicidadFactura = PeriodicidadFactura.Mensual,
+    AgrupacionAlbaran AgrupacionAlbaran = AgrupacionAlbaran.Indiferente)
 {
     /// <summary>¿Tiene los tres centros DIR3 necesarios para enviar la Facturae por FACe?</summary>
     public bool CentrosDir3Completos =>
@@ -88,7 +89,7 @@ public sealed record ClienteDto(
         c.NombreComercial, c.CreadoEn, c.ActualizadoEn,
         c.EsPotencial, c.Observaciones, c.ObservacionesDocumentos, c.DescuentoProntoPago, c.Portes, c.Incoterm,
         c.RegimenIva, c.ExcluirModelo347, c.FechaBaja, c.InformarPlastico, c.ExencionPlastico, c.DeclaracionPlastico, c.AlbaranValorado,
-        c.AgrupacionFactura, c.PeriodicidadFactura);
+        c.AgrupacionFactura, c.PeriodicidadFactura, c.AgrupacionAlbaran);
 }
 
 /// <summary>Repositorio de clientes (escritura).</summary>

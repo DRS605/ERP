@@ -1,5 +1,6 @@
 import { Enlace } from "../components/Enlace";
 import { useEffect, useMemo, useState } from "react";
+import { TrazaDocumento } from "../components/TrazaDocumento";
 import { api } from "../lib/cliente";
 import { ApiError } from "../lib/api";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
@@ -589,6 +590,7 @@ export function FichaCartaPorte({ cartaId, albaranId, onCerrar, onGuardado, onCa
           ),
         }]
       : []),
+    ...(carta ? [{ id: "documentos", titulo: "Documentos relacionados", contenido: <TrazaDocumento tipo="CartaPorte" id={carta.id} version={carta.estado} /> }] : []),
     {
       id: "notas",
       titulo: "Notas",

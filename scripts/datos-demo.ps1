@@ -887,18 +887,19 @@ Paso "1 orden de fabricacion terminada, con lo que ha costado cada unidad"
 # esperan la siguiente; una mas, hecha sin pedido, lleva un pack sin precio. A Talleres Ebro se le ha facturado una parte y se le anula uno que no era
 # suyo, y la sesion de prueba de Nebula no se cobra. El bar pide sus albaranes con precios, y en uno se lleva parte de dos pedidos, con su lote, el
 # film de su presupuesto y un paquete de papel que pidio al cargar.
-# El bar quiere una factura por pedido cada semana; Talleres Ebro, una por cada referencia suya.
-$null = Call PUT "/clientes/$($clientes[3])" @{ albaranValorado = $true; agrupacionFactura = "PorPedido"; periodicidadFactura = "Semanal" }
-$null = Call PUT "/clientes/$($clientes[2])" @{ agrupacionFactura = "PorReferencia" }
-function Pedir([int]$cliente, $lineasPedido) {
-    $p = Call POST "/pedidos-venta" @{ clienteId = $clientes[$cliente]; lineas = @($lineasPedido) }
+# El bar quiere todo lo que pide en un solo albaran y una factura por pedido cada semana; Talleres Ebro, un albaran por pedido y una factura por cada
+# numero de pedido suyo.
+$null = Call PUT "/clientes/$($clientes[3])" @{ albaranValorado = $true; agrupacionAlbaran = "Juntos"; agrupacionFactura = "PorPedido"; periodicidadFactura = "Semanal" }
+$null = Call PUT "/clientes/$($clientes[2])" @{ agrupacionAlbaran = "UnoPorPedido"; agrupacionFactura = "PorReferencia" }
+function Pedir([int]$cliente, $lineasPedido, $referencia = $null, [int]$hace = 0) {
+    $p = Call POST "/pedidos-venta" @{ clienteId = $clientes[$cliente]; fecha = (Get-Date).AddDays(-$hace).ToString("yyyy-MM-dd"); referencia = $referencia; lineas = @($lineasPedido) }
     $null = Call POST "/pedidos-venta/$($p.id)/confirmar"
     return $p
 }
 function Entregar([int]$cliente, $lineasPedido, [int]$hace = 0, $mas = @{}) {
-    $p = Pedir $cliente $lineasPedido
+    $p = Pedir $cliente $lineasPedido $mas["referencia"] $hace
     $entrega = @{ lineas = @($p.lineas | ForEach-Object { @{ lineaPedidoId = $_.id; cantidad = $_.cantidad } }); fecha = (Get-Date).AddDays(-$hace).ToString("yyyy-MM-dd") }
-    foreach ($k in $mas.Keys) { $entrega[$k] = $mas[$k] }
+    foreach ($k in $mas.Keys) { if ($k -ne "referencia") { $entrega[$k] = $mas[$k] } }
     return Call POST "/pedidos-venta/$($p.id)/entregar" $entrega
 }
 $comedor = @{ direccionEnvio = "Comedor escolar, avenida de Aragon 12, 44600 Alcaniz"; referencia = "Expte. 114/COM" }
@@ -933,9 +934,9 @@ $null = Call PUT "/pedidos-venta/$($zumosPedidos.id)/fecha-entrega" @{ fecha = (
 Para 3 -1 @(@{ productoId = $papel; cantidad = 2 }, @{ productoId = $zumo; cantidad = 6 })
 $tarrina = $productos["TARRINA"]
 $hayTarrinas = [int][Math]::Floor((Call GET "/inventario/disponibilidad/$tarrina").disponibleTotal)
-Para 2 0 @(@{ productoId = $tarrina; cantidad = [Math]::Max(1, $hayTarrinas - 120) }, @{ productoId = $productos["LIBRO"]; cantidad = 1 })
+Para 2 0 @(@{ productoId = $tarrina; cantidad = [Math]::Max(1, $hayTarrinas - 120) }, @{ productoId = $productos["LIBRO"]; cantidad = 1 }) @{ referencia = "PC-2304" }
 Para 0 0 @(@{ productoId = $tarrina; cantidad = 200 })
-Para 4 7 @(@{ productoId = $productos["MENU"]; cantidad = 95 }) @{ direccionEnvio = $comedor.direccionEnvio }
+Para 4 7 @(@{ productoId = $productos["MENU"]; cantidad = 95 }) $comedor
 Paso "4 pedidos con su dia de entrega: uno de ayer, dos de hoy que piden mas tarrinas de las que hay y otro para la semana que viene"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).

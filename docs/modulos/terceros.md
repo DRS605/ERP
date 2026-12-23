@@ -965,6 +965,7 @@ indican otra cosa.
 | Incoterm | `Incoterm` | Incoterm 2020: EXW, FCA, CPT, CIP, DAP, DPU, DDP, FAS, FOB, CFR, CIF; se guarda en mayúsculas; vacío = ninguno (`cliente.incoterm_invalido`) |
 | Cada cuánto se le factura | `PeriodicidadFactura` | `Mensual` · `Quincenal` · `Semanal` · `Diaria`; lo usa **Facturar en bloque** (ver `ventas.md`) |
 | Qué albaranes van en la misma factura | `AgrupacionFactura` | `TodoJunto` · `PorDireccion` · `PorPedido` · `PorReferencia` · `PorAlbaran` |
+| Sus pedidos, en albaranes | `AgrupacionAlbaran` | `Indiferente` (le da igual) · `UnoPorPedido` · `Juntos` (`cliente.agrupacion_albaran`); lo usan **Entregar en bloque** y el albarán a mano |
 | Observaciones para documentos | `ObservacionesDocumentos` | hasta 1000 caracteres; se proponen en sus pedidos y facturas, y salen impresas |
 | Observaciones internas | `Observaciones` | hasta 2000 caracteres; no salen en ningún documento |
 | Cliente potencial | `EsPotencial` | se le hacen presupuestos, pero no pedidos, facturas, tickets ni facturas recurrentes |
@@ -1005,7 +1006,7 @@ existían no se emiten mientras el cliente sea potencial.
   Se envía lo que queda en el formulario, también lo que se ha vaciado a propósito.
 - **Importación CSV** (`POST /clientes/importar`): admite las columnas `potencial` (sí/no), `incoterm`,
   `portes` (pagados/debidos), `pronto pago`, `observaciones`, `observaciones documentos`, `periodicidad factura` (mensual,
-  quincenal, semanal, diaria), `agrupación factura` (todo, dirección, pedido, referencia, albarán) y `albaranes con precios`. Un Incoterm
+  quincenal, semanal, diaria), `agrupación factura` (todo, dirección, pedido, referencia, albarán), `albaranes por pedido` (sí, no o juntos) y `albaranes con precios`. Un Incoterm
   erróneo marca la fila con su error, también al previsualizar.
 
 ### Persistencia y tests

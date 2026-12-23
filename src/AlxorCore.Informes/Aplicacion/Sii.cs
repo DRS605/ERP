@@ -71,8 +71,8 @@ public sealed class GenerarSii
         var hasta = desde.AddMonths(1).AddDays(-1);
         var periodoTexto = periodo.ToString("D2", Inv);
 
-        var sb = new StringBuilder();
-        using var w = XmlWriter.Create(sb, new XmlWriterSettings { Indent = true, Encoding = Encoding.UTF8, OmitXmlDeclaration = false });
+        using var texto = new TextoXmlUtf8();
+        using var w = XmlWriter.Create(texto, new XmlWriterSettings { Indent = true });
         w.WriteStartDocument();
 
         // Lo gravado con IGIC se suministra a la Agencia Tributaria Canaria, no al SII de la AEAT.
@@ -120,7 +120,7 @@ public sealed class GenerarSii
 
         w.WriteEndDocument();
         w.Flush();
-        return Resultado.Ok(sb.ToString());
+        return Resultado.Ok(texto.ToString());
     }
 
     private static void EscribirCabecera(XmlWriter w, EmpresaDto empresa)

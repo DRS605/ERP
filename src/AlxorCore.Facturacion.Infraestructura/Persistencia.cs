@@ -78,6 +78,7 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.HasIndex(f => new { f.EmpresaId, f.FechaEmision }).HasDatabaseName("ix_factura_empresa_fecha");
 
         // Para hallar el extremo de la cadena VeriFactu (registro cuya huella no sigue ningún otro).
+        builder.HasIndex(f => f.RectificaFacturaId).HasDatabaseName("ix_factura_rectifica").HasFilter("rectifica_factura_id IS NOT NULL");
         builder.HasIndex(f => new { f.EmpresaId, f.HuellaAnterior }).HasDatabaseName("ix_factura_huella_anterior");
         builder.HasIndex(f => new { f.EmpresaId, f.HuellaAnteriorAnulacion }).HasDatabaseName("ix_factura_huella_anterior_anulacion");
 
@@ -183,6 +184,11 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Property(l => l.AlbaranId).HasColumnName("albaran_id");
             linea.Property(l => l.AlbaranNumero).HasColumnName("albaran_numero").HasMaxLength(CartaPorte.LongitudMaximaAlbaran);
             linea.Property(l => l.AlbaranFecha).HasColumnName("albaran_fecha");
+            linea.Property(l => l.PedidoId).HasColumnName("pedido_id");
+            linea.Property(l => l.PedidoNumero).HasColumnName("pedido_numero").HasMaxLength(CartaPorte.LongitudMaximaAlbaran);
+            linea.Property(l => l.SuReferencia).HasColumnName("su_referencia").HasMaxLength(AlbaranVenta.LongitudMaximaReferencia);
+            linea.HasIndex(l => l.AlbaranId).HasDatabaseName("ix_linea_factura_albaran").HasFilter("albaran_id IS NOT NULL");
+            linea.HasIndex(l => l.PedidoId).HasDatabaseName("ix_linea_factura_pedido").HasFilter("pedido_id IS NOT NULL");
             linea.Property(l => l.EsImpuestoPlastico).HasColumnName("es_impuesto_plastico").HasDefaultValue(false).IsRequired();
             linea.Property(l => l.Plastico).HasColumnName("plastico").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
                 .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<PlasticoDeLinea>(), AlxorCore.Persistencia.ConversionJson.ComparadorLista<PlasticoDeLinea>());
@@ -405,6 +411,9 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
         {
             FechaOperacion = f.FechaOperacion,
             FechaDevengo = f.FechaDevengo,
+            Referencia = f.Referencia,
+            Pedidos = f.Lineas.Select(l => l.PedidoNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
+            Albaranes = f.Lineas.Select(l => l.AlbaranNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
         };
     }
 
@@ -433,7 +442,10 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             consulta = consulta.Where(f =>
                 EF.Functions.ILike(f.NumeroCompleto, patron) ||
                 EF.Functions.ILike(f.ClienteNombre, patron) ||
-                (f.ClienteNif != null && EF.Functions.ILike(f.ClienteNif, patron)));
+                (f.ClienteNif != null && EF.Functions.ILike(f.ClienteNif, patron)) ||
+                (f.Referencia != null && EF.Functions.ILike(f.Referencia, patron)) ||
+                f.Lineas.Any(l => (l.AlbaranNumero != null && EF.Functions.ILike(l.AlbaranNumero, patron)) || (l.PedidoNumero != null && EF.Functions.ILike(l.PedidoNumero, patron))
+                    || (l.SuReferencia != null && EF.Functions.ILike(l.SuReferencia, patron))));
         }
 
         if (!string.IsNullOrWhiteSpace(filtro.Estado) && Enum.TryParse<EstadoFactura>(filtro.Estado, ignoreCase: true, out var estado))

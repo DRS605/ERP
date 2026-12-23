@@ -155,8 +155,27 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
                             }
                         });
 
-                        foreach (var linea in albaran.Lineas)
+                        // Con lo de varios pedidos, lo de cada uno debajo de su número.
+                        var pedidos = albaran.Pedidos.ToDictionary(p => p.Id);
+                        var porPedidos = pedidos.Count > 1;
+                        Guid? anterior = null;
+                        foreach (var linea in porPedidos ? albaran.Lineas.GroupBy(l => l.PedidoId).SelectMany(g => g) : albaran.Lineas)
                         {
+                            if (porPedidos && linea.PedidoId != anterior)
+                            {
+                                var titulo = tabla.Cell().ColumnSpan(!valorado ? 2u : hayDescuentos ? 6u : 5u);
+                                if (linea.PedidoId is { } id && pedidos.TryGetValue(id, out var suyo))
+                                {
+                                    titulo.PaddingTop(5).PaddingBottom(1).Text(PlantillaImpreso.SuReferencia(suyo.Referencia) is { } suya ? $"Pedido {suyo.Numero} · {suya}" : $"Pedido {suyo.Numero}").SemiBold().FontSize(9);
+                                }
+                                else
+                                {
+                                    titulo.PaddingVertical(4).LineHorizontal(0.5f).LineColor(Colors.Grey.Lighten1);
+                                }
+
+                                anterior = linea.PedidoId;
+                            }
+
                             void Cifra(string valor) => tabla.Cell().PaddingVertical(2).AlignRight().Text(valor);
                             tabla.Cell().PaddingVertical(2).Column(celda =>
                             {

@@ -79,10 +79,19 @@ public sealed record NuevaLinea(
     InstantaneaDeLinea? Instantanea = null,
     IReadOnlyList<PlasticoDeLinea>? Plastico = null,
     bool ImpuestoPlastico = false,
-    AlbaranDeLinea? Albaran = null);
+    OrigenDeLinea? Origen = null);
+
+/// <summary>De dónde sale lo que factura una línea.</summary>
+/// <param name="Albaran">Con el que se entregó. Null si la mercancía sale con la factura.</param>
+/// <param name="Pedido">Null si no se pidió con un pedido.</param>
+/// <param name="SuReferencia">Con la que lo identifica el cliente: el número de su pedido o, si no lo dijo, la referencia del albarán.</param>
+public sealed record OrigenDeLinea(AlbaranDeLinea? Albaran, PedidoDeLinea? Pedido, string? SuReferencia);
 
 /// <summary>El albarán con el que se entregó lo que factura una línea.</summary>
 public sealed record AlbaranDeLinea(Guid Id, string Numero, DateOnly Fecha);
+
+/// <summary>El pedido con el que se pidió lo que factura una línea.</summary>
+public sealed record PedidoDeLinea(Guid Id, string Numero);
 
 /// <summary>Se ha emitido una factura.</summary>
 public sealed record FacturaEmitida(

@@ -1,5 +1,5 @@
 /** Tipos de datos que devuelve la API de Core Evolution (los usados por la SPA). */
-import type { AgrupacionFactura, PeriodicidadFactura } from "./facturacionBloque";
+import type { AgrupacionAlbaran, AgrupacionFactura, PeriodicidadFactura } from "./facturacionBloque";
 import type { RegimenPlastico } from "./plastico";
 
 export interface Usuario {
@@ -83,6 +83,7 @@ export interface Cliente {
   albaranValorado?: boolean;
   /** Qué entregas van en la misma factura y cada cuánto se le factura. */
   agrupacionFactura?: AgrupacionFactura;
+  agrupacionAlbaran?: AgrupacionAlbaran;
   periodicidadFactura?: PeriodicidadFactura;
   /** Régimen de IVA de sus ventas: fuera del general fija el IVA de las líneas sujetas. */
   regimenIva?: RegimenIvaCliente;
@@ -223,6 +224,11 @@ export interface FacturaResumen {
   total: number;
   estado: string;
   tipo: string;
+  /** El número de pedido del cliente o la referencia, si es de toda la factura. */
+  referencia?: string | null;
+  /** Los números de los pedidos y de los albaranes de los que sale. */
+  pedidos?: string[];
+  albaranes?: string[];
 }
 
 /** Cómo está el riesgo de un cliente frente a su límite. */

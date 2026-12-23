@@ -18,7 +18,7 @@ import { sesion } from "../lib/sesion";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { EXENCIONES_CLIENTE, type RegimenPlastico } from "../lib/plastico";
-import { AGRUPACIONES_FACTURA, PERIODICIDADES_FACTURA, type AgrupacionFactura, type PeriodicidadFactura } from "../lib/facturacionBloque";
+import { AGRUPACIONES_ALBARAN, AGRUPACIONES_FACTURA, PERIODICIDADES_FACTURA, type AgrupacionAlbaran, type AgrupacionFactura, type PeriodicidadFactura } from "../lib/facturacionBloque";
 import { REGIMENES_IVA } from "../lib/regimenIva";
 import { fecha } from "../lib/format";
 import type { Cliente, CondicionPortes, Opcion, RegimenIvaCliente } from "../lib/tipos";
@@ -55,6 +55,7 @@ interface Formulario {
   incoterm: string;
   albaranValorado: boolean;
   agrupacionFactura: AgrupacionFactura;
+  agrupacionAlbaran: AgrupacionAlbaran;
   periodicidadFactura: PeriodicidadFactura;
   observaciones: string;
   observacionesDocumentos: string;
@@ -71,7 +72,7 @@ const vacio: Formulario = {
   comercialId: "", tarifaId: "", zonaRepartoId: "", transportistaHabitualId: "", formaPagoDefectoId: "",
   porcentajeIrpfDefecto: "0", recargoEquivalencia: false, esAdministracionPublica: false,
   dir3OficinaContable: "", dir3OrganoGestor: "", dir3UnidadTramitadora: "",
-  esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", albaranValorado: false, agrupacionFactura: "TodoJunto", periodicidadFactura: "Mensual", observaciones: "", observacionesDocumentos: "",
+  esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", albaranValorado: false, agrupacionFactura: "TodoJunto", agrupacionAlbaran: "Indiferente", periodicidadFactura: "Mensual", observaciones: "", observacionesDocumentos: "",
   regimenIva: "General", excluirModelo347: false, informarPlastico: false, exencionPlastico: "", declaracionPlastico: "",
 };
 
@@ -107,6 +108,7 @@ function desde(c: Cliente): Formulario {
     incoterm: c.incoterm ?? "",
     albaranValorado: !!c.albaranValorado,
     agrupacionFactura: c.agrupacionFactura ?? "TodoJunto",
+    agrupacionAlbaran: c.agrupacionAlbaran ?? "Indiferente",
     periodicidadFactura: c.periodicidadFactura ?? "Mensual",
     observaciones: c.observaciones ?? "",
     observacionesDocumentos: c.observacionesDocumentos ?? "",
@@ -159,6 +161,7 @@ function cuerpo(f: Formulario) {
     incoterm: ref(f.incoterm),
     albaranValorado: f.albaranValorado,
     agrupacionFactura: f.agrupacionFactura,
+    agrupacionAlbaran: f.agrupacionAlbaran,
     periodicidadFactura: f.periodicidadFactura,
     observaciones: notas(f.observaciones),
     observacionesDocumentos: notas(f.observacionesDocumentos),
@@ -488,12 +491,17 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
               ))}
             </select>
           </Campo>
-          <Campo etiqueta="Se le factura" id="c_cada" ancho={3}>
+          <Campo etiqueta="Sus pedidos, en albaranes" id="c_albaranes" ancho={2}>
+            <select id="c_albaranes" value={form.agrupacionAlbaran} onChange={(e) => set("agrupacionAlbaran", e.target.value as AgrupacionAlbaran)}>
+              {AGRUPACIONES_ALBARAN.map((a) => (<option key={a.valor} value={a.valor}>{a.nombre}</option>))}
+            </select>
+          </Campo>
+          <Campo etiqueta="Se le factura" id="c_cada" ancho={2}>
             <select id="c_cada" value={form.periodicidadFactura} onChange={(e) => set("periodicidadFactura", e.target.value as PeriodicidadFactura)}>
               {PERIODICIDADES_FACTURA.map((p) => (<option key={p.valor} value={p.valor}>{p.nombre}</option>))}
             </select>
           </Campo>
-          <Campo etiqueta="Sus albaranes, en facturas" id="c_agrupa" ancho={3}>
+          <Campo etiqueta="Sus albaranes, en facturas" id="c_agrupa" ancho={2}>
             <select id="c_agrupa" value={form.agrupacionFactura} onChange={(e) => set("agrupacionFactura", e.target.value as AgrupacionFactura)}>
               {AGRUPACIONES_FACTURA.map((a) => (<option key={a.valor} value={a.valor}>{a.nombre}</option>))}
             </select>

@@ -6,6 +6,7 @@ import { useToast } from "../lib/toast";
 import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
+import { TrazaDocumento } from "../components/TrazaDocumento";
 import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaGuardada, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
 import { etiquetaCorta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
@@ -231,6 +232,7 @@ export function Presupuestos() {
             <TotalDocumento etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>
           {detalle.mencionPlastico && <p className="mencion-documento">{detalle.mencionPlastico}</p>}
+          {(detalle.estado === "Aceptado" || conEntregas) && <TrazaDocumento tipo="Presupuesto" id={detalle.id} />}
           {(pendiente || seEntrega) && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 18, justifyContent: "flex-end" }}>
               {pendiente && <button className="btn small secondary" onClick={rechazar} style={{ color: "var(--neg)" }}>Rechazar</button>}

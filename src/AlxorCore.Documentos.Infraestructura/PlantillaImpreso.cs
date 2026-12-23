@@ -1,3 +1,4 @@
+using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
@@ -86,6 +87,23 @@ internal static class PlantillaImpreso
                 col.Item().PaddingLeft(8).Text(componente).FontSize(8).FontColor(Colors.Grey.Darken2);
             }
         });
+
+    /// <summary>De dónde sale lo de una línea: «Albarán ALB2026/00012 del 03/12/2026 · Pedido PV2026/00031 · Su ref.: 4500123». Null = de ningún documento.</summary>
+    public static string? Origen(LineaFacturaDto l)
+    {
+        if (l.AlbaranNumero is null && l.PedidoNumero is null)
+        {
+            return null;
+        }
+
+        var partes = new[]
+        {
+            l.AlbaranNumero is null ? null : $"Albarán {l.AlbaranNumero}{(l.AlbaranFecha is { } dia ? $" del {dia:dd/MM/yyyy}" : "")}",
+            l.PedidoNumero is null ? null : $"Pedido {l.PedidoNumero}",
+            SuReferencia(l.SuReferencia),
+        };
+        return string.Join(" · ", partes.OfType<string>());
+    }
 
     /// <summary>Pie de página: el texto configurado por la empresa, o el pie por defecto de Core Evolution.</summary>
     public static void EscribirPie(TextDescriptor texto, EmpresaDto e)

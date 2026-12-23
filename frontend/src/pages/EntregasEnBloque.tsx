@@ -115,10 +115,10 @@ export function EntregasEnBloque() {
             <select id="eb_que" value={filtros.entregar} onChange={(e) => poner({ entregar: e.target.value as QueSeEntrega })}>{QUE_SE_ENTREGA.map((q) => <option key={q.valor} value={q.valor}>{q.nombre}</option>)}</select>
           </div>
           <div className="campo">
-            <label htmlFor="eb_juntar">Albaranes</label>
+            <label htmlFor="eb_juntar">A quien le da igual</label>
             <select id="eb_juntar" value={filtros.juntar ? "si" : ""} onChange={(e) => poner({ juntar: e.target.value === "si" })}>
-              <option value="">Uno por pedido</option>
-              <option value="si">Uno por cliente y dirección</option>
+              <option value="">Un albarán por pedido</option>
+              <option value="si">Un albarán con todo</option>
             </select>
           </div>
           {maestros.almacenes.length > 1 && <div className="campo"><label htmlFor="eb_almacen">Sale del almacén</label><SelectorMaestro id="eb_almacen" valor={filtros.almacenId} opciones={maestros.almacenes} onCambio={(v) => poner({ almacenId: v })} vacioTexto="El de cada pedido" /></div>}
@@ -225,7 +225,7 @@ function FilaEntrega({ e, marcada, abierta, todo, onMarcar, onAbrir, onDejar, on
           {e.destino && <span className="dato-menor">{e.destino}</span>}
           {e.avisos.map((a) => <span key={a} className="dato-menor mal">{a}</span>)}
         </div></td>
-        <td data-titulo="Pedidos"><button type="button" className="enlace" aria-expanded={abierta} onClick={onAbrir}>{e.pedidos.length === 1 ? `Pedido ${e.pedidos[0].numeroCompleto}` : `${e.pedidos.length} pedidos`}</button></td>
+        <td data-titulo="Pedidos"><div><button type="button" className="enlace" aria-expanded={abierta} onClick={onAbrir}>{e.pedidos.length === 1 ? `Pedido ${e.pedidos[0].numeroCompleto}` : `${e.pedidos.length} pedidos`}</button>{e.pedidos.length === 1 && e.pedidos[0].referencia && <span className="dato-menor">Su ref. {e.pedidos[0].referencia}</span>}</div></td>
         <td data-titulo="Para el"><Dia dia={primeraEntrega(e)} /></td>
         <td data-titulo="Se entrega"><span className={`pill ${parte ? "warn" : "ok"}`}>{parte ? "En parte" : "Todo"}</span></td>
         <td data-titulo="Sale de"><div>{e.almacen}{e.transportista && <span className="dato-menor">{e.transportista}</span>}</div></td>
@@ -239,6 +239,7 @@ function FilaEntrega({ e, marcada, abierta, todo, onMarcar, onAbrir, onDejar, on
               <section key={p.id} className="pedido-de-entrega" aria-label={`Pedido ${p.numeroCompleto}`}>
                 <h3>
                   <Enlace a={`/pedidos-venta/${p.id}`}>Pedido {p.numeroCompleto}</Enlace>
+                  {p.referencia && <span className="dato">Su ref. {p.referencia}</span>}
                   <span className="dato">Del {fecha(p.fecha)}</span>
                   <button type="button" className="btn small terciario" onClick={() => onDejar(p.id)} aria-label={`Dejar fuera ${p.numeroCompleto}`}>Dejar fuera</button>
                 </h3>

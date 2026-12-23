@@ -64,7 +64,7 @@ async function enviarPedido(){
   const lineas=Object.entries(carrito).filter(([,c])=>c>0).map(([productoId,cantidad])=>({productoId,cantidad:Number(cantidad)}));
   if(!lineas.length) return;
   const btn=document.getElementById("btn_pedir"); btn.disabled=true; btn.textContent="Enviando…";
-  try{ const p=await post("/portal/pedidos",{lineas}); alert("Pedido "+p.numero+" enviado. Tu proveedor lo revisará y confirmará."); location.reload(); }
+  try{ const p=await post("/portal/pedidos",{lineas,referencia:document.getElementById("ped_ref").value.trim()||null}); alert("Pedido "+p.numero+" enviado. Tu proveedor lo revisará y confirmará."); location.reload(); }
   catch(e){ alert(e.message); btn.disabled=false; btn.textContent="Enviar pedido"; }
 }
 window.setCant=setCant; window.enviarPedido=enviarPedido; window.filtrarCatalogo=f=>pintarCatalogo(f);
@@ -104,6 +104,7 @@ window.repetirPedido=repetirPedido;
       <table><thead><tr><th>Artículo</th><th class="num">Precio</th><th class="num">Cantidad</th></tr></thead><tbody id="cat_filas"></tbody></table>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;flex-wrap:wrap">
         <div class="muted" id="cart_resumen">Añade cantidades para hacer un pedido.</div>
+        <label style="margin-left:auto;font-size:13px">Tu número de pedido <input id="ped_ref" maxlength="60" style="width:150px;padding:8px 9px;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--text);margin-left:6px"/></label>
         <button class="btn" id="btn_pedir" onclick="enviarPedido()" style="background:var(--accent);color:#fff;border-color:var(--accent);padding:9px 18px;font-size:13px;font-weight:600" disabled>Enviar pedido</button>
       </div>
     </div>`:'';

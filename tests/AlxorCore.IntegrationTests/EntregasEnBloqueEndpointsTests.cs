@@ -17,7 +17,7 @@ public sealed class EntregasEnBloqueEndpointsTests : IClassFixture<FabricaApiPru
 
     private sealed record IdDto(Guid Id);
     private sealed record ProblemaDto(string? Codigo, string? Title);
-    private sealed record PedidoAEntregarDto(Guid Id, string NumeroCompleto, DateOnly Fecha, DateOnly? FechaEntrega, bool Entera);
+    private sealed record PedidoAEntregarDto(Guid Id, string NumeroCompleto, DateOnly Fecha, DateOnly? FechaEntrega, bool Entera, string? Referencia);
     private sealed record LineaDto(Guid PedidoId, Guid LineaPedidoId, string Descripcion, string? Unidad, decimal Pendiente, decimal? Hay, decimal Cantidad, decimal Base);
     private sealed record EntregaDto(string Clave, Guid ClienteId, string ClienteNombre, string? Destino, string? Almacen, string? Transportista, List<PedidoAEntregarDto> Pedidos, List<LineaDto> Lineas,
         decimal Base, decimal? Kilos, bool SinPeso, List<string> Avisos, JsonElement Peticion);
@@ -26,7 +26,7 @@ public sealed class EntregasEnBloqueEndpointsTests : IClassFixture<FabricaApiPru
     private sealed record HechoDto(Guid? AlbaranId, string? NumeroCompleto, decimal? Base, string? Error, string? CodigoError);
     private sealed record LineaAlbaranDto(string Descripcion, decimal Cantidad);
     private sealed record VinculoDto(Guid Id, string Numero);
-    private sealed record AlbaranDto(Guid Id, string NumeroCompleto, DateOnly Fecha, string? AlmacenNombre, string? Observaciones, List<LineaAlbaranDto> Lineas, List<VinculoDto> Pedidos);
+    private sealed record AlbaranDto(Guid Id, string NumeroCompleto, DateOnly Fecha, string? Referencia, string? AlmacenNombre, string? Observaciones, List<LineaAlbaranDto> Lineas, List<VinculoDto> Pedidos);
     private sealed record LineaPedidoDto(Guid Id, decimal Cantidad, decimal CantidadServida);
     private sealed record PedidoDto(Guid Id, string NumeroCompleto, string Estado, DateOnly Fecha, DateOnly? FechaEntrega, List<LineaPedidoDto> Lineas);
     private sealed record EnAlmacenDto(Guid AlmacenId, decimal Fisico);
@@ -51,8 +51,8 @@ public sealed class EntregasEnBloqueEndpointsTests : IClassFixture<FabricaApiPru
 
     private static async Task<Guid> CrearAsync(HttpClient c, string ruta, object datos) => (await LeerAsync<IdDto>(await c.PostAsJsonAsync(ruta, datos))).Id;
 
-    private static Task<Guid> ClienteAsync(HttpClient c, string nombre = "Frutas del Turia SL", Guid? zona = null, Guid? comercial = null, string? tipo = null) =>
-        CrearAsync(c, "/clientes", new { Nombre = nombre, NifFiscal = Ayudas.GenerarNif(), ZonaRepartoId = zona, ComercialId = comercial, Tipo = tipo });
+    private static Task<Guid> ClienteAsync(HttpClient c, string nombre = "Frutas del Turia SL", Guid? zona = null, Guid? comercial = null, string? tipo = null, string albaranes = "Indiferente") =>
+        CrearAsync(c, "/clientes", new { Nombre = nombre, NifFiscal = Ayudas.GenerarNif(), ZonaRepartoId = zona, ComercialId = comercial, Tipo = tipo, AgrupacionAlbaran = albaranes });
 
     private static Task<Guid> ArticuloAsync(HttpClient c, string nombre, decimal? peso = null, string tipo = "Bien", bool controlar = true) => CrearAsync(c, "/productos", new
     {
@@ -94,6 +94,28 @@ public sealed class EntregasEnBloqueEndpointsTests : IClassFixture<FabricaApiPru
     private static async Task<DisponibilidadDto> HayAsync(HttpClient c, Guid articulo) => (await c.GetFromJsonAsync<DisponibilidadDto>($"/inventario/disponibilidad/{articulo}"))!;
 
     private static DateOnly Hace(int dias) => Ayudas.Hoy.AddDays(-dias);
+
+    [Fact]
+    public async Task Cada_cliente_recibe_sus_albaranes_como_los_ha_pedido()
+    {
+        var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        foreach (var (nombre, quiere) in new[] { ("A quien le da igual", "Indiferente"), ("Juntos SL", "Juntos"), ("Uno por pedido SL", "UnoPorPedido") })
+        {
+            var cliente = await ClienteAsync(c, nombre, albaranes: quiere);
+            await PedidoAsync(c, cliente, [(null, 1m)], new { Referencia = "PO-1" });
+            await PedidoAsync(c, cliente, [(null, 2m)], new { Referencia = "PO-2" });
+        }
+
+        async Task<Dictionary<string, int>> AlbaranesAsync(bool juntar) =>
+            (await PrepararAsync(c, new { Juntar = juntar })).Entregas.GroupBy(e => e.ClienteNombre).ToDictionary(g => g.Key, g => g.Count());
+        (await AlbaranesAsync(false)).Should().BeEquivalentTo(new Dictionary<string, int> { ["A quien le da igual"] = 2, ["Juntos SL"] = 1, ["Uno por pedido SL"] = 2 });
+        (await AlbaranesAsync(true)).Should().BeEquivalentTo(new Dictionary<string, int> { ["A quien le da igual"] = 1, ["Juntos SL"] = 1, ["Uno por pedido SL"] = 2 });
+
+        var propuesta = await PrepararAsync(c);
+        var juntos = propuesta.Entregas.Single(e => e.ClienteNombre == "Juntos SL");
+        juntos.Pedidos.Select(p => p.Referencia).Should().Equal("PO-1", "PO-2");
+        (await AlbaranAsync(c, (await HacerAsync(c, [juntos])).Single())).Referencia.Should().Be("PO-1, PO-2");
+    }
 
     [Fact]
     public async Task Lo_que_hay_se_reparte_por_orden_de_entrega_y_se_hacen_los_albaranes()

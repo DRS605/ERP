@@ -313,7 +313,12 @@ public static class ImpresoListadoTerceros
             new("Incoterm", c.Incoterm ?? "—"),
             new("Dto. pronto pago", c.DescuentoProntoPago > 0m ? Porcentaje(c.DescuentoProntoPago) : "—"),
             new("Se le factura", Facturacion(c)),
-            new("Albaranes", c.AlbaranValorado ? "Con precios" : "Sin precios"),
+            new("Albaranes", (c.AlbaranValorado ? "Con precios" : "Sin precios") + c.AgrupacionAlbaran switch
+            {
+                AgrupacionAlbaran.UnoPorPedido => ", uno por pedido",
+                AgrupacionAlbaran.Juntos => ", con todos sus pedidos juntos",
+                _ => string.Empty,
+            }),
             new("Límite de riesgo", c.LimiteRiesgo is { } lim ? Eur(lim) : "Sin límite"),
             new("Régimen de IVA", RegimenCliente(c.RegimenIva)),
             new("Recargo equiv.", c.RecargoEquivalencia ? "Sí" : "No"),

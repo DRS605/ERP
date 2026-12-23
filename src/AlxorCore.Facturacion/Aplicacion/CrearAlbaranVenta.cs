@@ -6,6 +6,7 @@ using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Organizacion.Dominio;
 using AlxorCore.Terceros.Aplicacion;
+using AlxorCore.Terceros.Dominio;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
@@ -141,7 +142,8 @@ public sealed class CrearAlbaranVenta
 
         var numero = await _albaranes.SiguienteNumeroAsync(empresaId, fecha.Year, ct).ConfigureAwait(false);
         var serie = await _series.ResolverPrefijoAsync(empresaId, TipoDocumento.AlbaranVenta, d.ClienteId, ct).ConfigureAwait(false);
-        var hecho = AlbaranVenta.Crear(empresaId, d.ClienteId, cliente?.Nombre ?? preparadas.Valor.PedidosQueQuedan[0].ClienteNombre, numero, fecha, d.Referencia, lineas, _reloj, serie);
+        var hecho = AlbaranVenta.Crear(empresaId, d.ClienteId, cliente?.Nombre ?? preparadas.Valor.PedidosQueQuedan[0].ClienteNombre, numero, fecha,
+            d.Referencia ?? ReferenciasDe(preparadas.Valor.PedidosQueQuedan), lineas, _reloj, serie);
         if (hecho.EsFallo)
         {
             return No(hecho.Error);
@@ -235,6 +237,10 @@ public sealed class CrearAlbaranVenta
             d.CentroCosteId ?? propone.CentroCosteId, d.Observaciones ?? propone.Observaciones));
     }
 
+    /// <summary>Los números que les da el cliente a esos pedidos. Null si no ha dado ninguno.</summary>
+    private static string? ReferenciasDe(IEnumerable<PedidoVenta> pedidos) =>
+        pedidos.Select(p => p.Referencia).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } suyas ? string.Join(", ", suyas) : null;
+
     private static Cabecera DeSusPedidos(IReadOnlyList<PedidoVenta> pedidos) => new(
         pedidos.Where(p => p.ComercialId is not null).Select(p => (p.ComercialId, p.ComercialNombre)).FirstOrDefault(),
         pedidos.Where(p => p.TransportistaId is not null).Select(p => (p.TransportistaId, p.TransportistaNombre)).FirstOrDefault(),
@@ -258,13 +264,16 @@ public sealed record LineaRecuperable(Guid Id, Guid? ProductoId, string Descripc
 /// <param name="Tipo">«Pedido» o «Presupuesto».</param>
 /// <param name="Validez">Hasta cuándo vale el presupuesto. Null en un pedido.</param>
 /// <param name="FechaEntrega">Cuándo quiere el cliente el pedido, si se ha acordado.</param>
+/// <param name="Referencia">El número que le da el cliente al pedido.</param>
 public sealed record DocumentoRecuperable(Guid Id, string Tipo, string NumeroCompleto, DateOnly Fecha, DateOnly? Validez, decimal Total, Guid? ComercialId, Guid? AlmacenId, string? DireccionEnvio,
-    string? Incoterm, Guid? TransportistaId, PortesFactura Portes, Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaRecuperable> Lineas, DateOnly? FechaEntrega = null);
+    string? Incoterm, Guid? TransportistaId, PortesFactura Portes, Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaRecuperable> Lineas, DateOnly? FechaEntrega = null,
+    string? Referencia = null);
 
 /// <summary>Con qué se empieza un albarán de un cliente.</summary>
 /// <param name="Propuesta">La cabecera que se le pone si no sale de ningún pedido.</param>
 /// <param name="Documentos">Sus pedidos confirmados con algo por servir y sus presupuestos abiertos, los más antiguos primero.</param>
-public sealed record ParaAlbaranDto(PropuestaCabecera Propuesta, IReadOnlyList<DocumentoRecuperable> Documentos);
+/// <param name="Albaranes">Cómo quiere los albaranes de sus pedidos.</param>
+public sealed record ParaAlbaranDto(PropuestaCabecera Propuesta, IReadOnlyList<DocumentoRecuperable> Documentos, AgrupacionAlbaran Albaranes = AgrupacionAlbaran.Indiferente);
 
 /// <summary>Lo que hace falta para empezar un albarán de un cliente: lo habitual en él y lo que se puede recuperar.</summary>
 public sealed class EmpezarAlbaran
@@ -304,12 +313,12 @@ public sealed class EmpezarAlbaran
             // Si no dice de qué almacén, del que lo tiene reservado.
             var almacen = p.AlmacenId ?? (await _reservas.AlmacenesReservadosAsync(empresaId, DecidirPedidoVenta.OrigenReserva, p.Id, ct).ConfigureAwait(false) is [var unico] ? unico : null);
             documentos.Add(new DocumentoRecuperable(p.Id, "Pedido", p.NumeroCompleto, p.Fecha, null, p.Total, p.ComercialId, almacen, p.DireccionEnvio, p.Incoterm, p.TransportistaId, p.Portes,
-                p.CentroCosteId, p.Observaciones, lineas, p.FechaEntrega));
+                p.CentroCosteId, p.Observaciones, lineas, p.FechaEntrega, p.Referencia));
         }
 
         documentos.AddRange((await _presupuestos.ListarPorEntregarAsync(empresaId, clienteId, ct).ConfigureAwait(false)).Select(p => new DocumentoRecuperable(p.Id, "Presupuesto", p.NumeroCompleto, p.Fecha,
             p.Validez, p.Total, null, null, null, null, null, PortesFactura.NoAplica, null, null, p.Lineas.Where(l => l.PendienteServir > 0m).Select(l => new LineaRecuperable(l.Id, l.ProductoId, l.Descripcion,
                 l.Cantidad, l.CantidadServida, l.PendienteServir, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.ReferenciaCliente, l.Kit is not null)).ToList())).Where(p => p.Lineas.Count > 0));
-        return Resultado.Ok(new ParaAlbaranDto(await _preparacion.DelClienteAsync(cliente, ct).ConfigureAwait(false), documentos));
+        return Resultado.Ok(new ParaAlbaranDto(await _preparacion.DelClienteAsync(cliente, ct).ConfigureAwait(false), documentos, cliente.AgrupacionAlbaran));
     }
 }

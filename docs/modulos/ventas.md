@@ -99,8 +99,43 @@ la cantidad que se diga de cada línea.
 - Los cargos porcentuales de cada pedido van sobre lo que se factura de ese pedido. Los de importe fijo, una sola vez.
 - La factura y lo que se anota en albaranes y pedidos se guardan juntos. Dos facturas a la vez del mismo albarán no
   lo duplican: la segunda responde 409.
+- Si llevan lo de varios pedidos, el botón «Facturar» deja elegir **cuántas facturas** se hacen: una con todo, una por pedido, por número de pedido del cliente,
+  por dirección o por albarán. Empieza por lo que diga la ficha del cliente y enseña lo que saldría antes de emitir (la misma propuesta de «Facturar en
+  bloque», con `albaranIds`: solo esos albaranes y sin mirar cada cuánto se le factura).
 - Una factura solo puede reunir entregas de un mismo mes natural (art. 13 del RD 1619/2012). Aquí la pantalla lo
   **avisa**; al facturar en bloque se reparten solas en una factura por mes.
+
+### Un albarán y una factura por pedido, y la traza (V1b5)
+
+**Cómo lo quiere cada cliente** está en su ficha (pestaña Comercial), por separado para albaranes y facturas:
+
+| En la ficha | Valores | Quién lo usa |
+|---|---|---|
+| «Sus pedidos, en albaranes» (`AgrupacionAlbaran`) | Le da igual · Uno por pedido · Todos en uno | Entregar en bloque, y el aviso del albarán hecho a mano |
+| «Sus albaranes, en facturas» (`AgrupacionFactura`) | una con todo, por dirección, por pedido, por referencia, por albarán | Facturar en bloque y el botón «Facturar» |
+
+- Al **entregar en bloque**, a cada cliente se le hacen los albaranes como los quiere; lo que se elige arriba vale para los que les da igual.
+- Al hacer **un albarán a mano**, si el cliente quiere uno por pedido y se recuperan líneas de varios, la pantalla lo avisa. No lo impide: puede haberlo pedido así ese
+  día. Al que los quiere juntos se le ofrece añadir lo que tenga pendiente en otros pedidos.
+- Aunque un albarán junte varios pedidos, la factura **se puede partir por pedido** y cada una lleva solo sus líneas.
+
+**El número de pedido del cliente** (`PedidoVenta.Referencia`, hasta 60 caracteres) se escribe al hacer el pedido o después, mientras no esté facturado del todo ni
+cancelado (`PUT /pedidos-venta/{id}/referencia`). De ahí pasa solo:
+
+- al albarán, como «Su referencia» (si junta varios, todas, separadas por comas), y se puede cambiar;
+- a cada línea de la factura, y a su cabecera cuando es la misma para todo;
+- al PDF del pedido, del albarán y de la factura, que dicen en cada grupo de líneas «Albarán X del dd/mm/aaaa · Pedido Y · Su ref.: Z»;
+- a la factura electrónica (`facturae.md`), al portal del cliente y a los listados. La lista de facturas busca por él, por el pedido y por el albarán.
+
+La factura guarda **en cada línea** su albarán, su pedido y la referencia del cliente, con el número que tenían al emitirla: cambiarlos después no toca la factura.
+
+**Documentos relacionados.** El presupuesto, el pedido, el albarán, la carta de porte y la factura enseñan la cadena entera, de punta a punta, con enlace a cada
+documento: presupuestos → pedidos → albaranes → cartas de porte → facturas → rectificativas. Los anulados también salen, marcados, porque existieron. Si hay duda de cuál
+sale cada uno, lo dice, y el que va a medias también («Servido en parte»). API: `GET /ventas/traza?tipo=Pedido&id=…` (`Presupuesto`, `Pedido`, `Albaran`, `CartaPorte`, `Factura`, `Rectificativa`), con el
+permiso de leer ventas.
+
+- Migraciones `AlbaranesPorPedido` (Terceros) y `TrazaPedidoEnFactura` (Facturación). Las facturas de antes no se tocan: están emitidas. Su traza sale igual por sus
+  albaranes y pedidos; lo que no llevan es el número del pedido impreso en cada línea.
 
 ### Entregar pedidos en bloque (V1b3)
 
@@ -118,7 +153,7 @@ que se dejen marcados.
   que se puedan servir completos, o todo aunque el almacén quede en negativo. Las líneas sin existencias (portes, servicios) acompañan
   a la mercancía: no salen solas si no hay nada que entregar.
 - **A mano.** En cada pedido se ve lo pendiente y lo que hay, y se puede bajar la cantidad o dejarlo fuera: lo que se libera pasa a los siguientes.
-- **Un albarán por pedido, o uno por cliente** si van a la misma dirección, del mismo almacén, con el mismo transportista, comercial y condiciones de entrega.
+- **Un albarán por pedido, o uno por cliente**, según lo quiera cada uno en su ficha; a quien le da igual, lo que se elija arriba. Se juntan si van a la misma dirección, del mismo almacén, con el mismo transportista, comercial y condiciones de entrega.
 - **Fuera** quedan, con su motivo, los que no tienen nada en el almacén, los clientes bloqueados y los que se quitan a mano.
 - **Al hacerlos**, cada albarán va por su cuenta. Si mientras tanto alguien se ha llevado la mercancía, ese no se hace y dice cuánto hay
   (409 `albaranventa.no_hay_bastante`), salvo que se haya elegido entregar todo.
@@ -286,9 +321,12 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
   - `FacturacionEnBloqueEndpointsTests`: reparto según cada ficha y el total que se enseñó, por pedido con los portes una vez, una que
     falla no frena a las demás, filtros y albaranes fuera, avisos y riesgo, impresión conjunta y permisos.
   - `EntregasEnBloqueEndpointsTests`: reparto por día de entrega y por lo que hay, tres maneras de entregar, cantidades a mano, juntar pedidos,
-    reservas de otros, clientes bloqueados, lo que cambia entre la propuesta y el albarán, impresión conjunta y permisos.
+    reservas de otros, clientes bloqueados, lo que cambia entre la propuesta y el albarán, impresión conjunta y permisos. Cada cliente con los albaranes que
+    pide en su ficha.
+  - `TrazaVentasEndpointsTests`: la cadena entera desde cualquiera de sus documentos, con una factura anulada, una rectificativa y una carta de porte; un albarán de
+    dos pedidos facturado por pedido (PDF, factura electrónica y búsqueda); factura directa de un pedido o de un presupuesto; el número del cliente y hasta cuándo se cambia.
 - **Unitarios** (`FacturacionPedidoVentaTests`, `AlbaranVentaTests`, `PeriodosFacturaTests`, `RepartoDeStockTests`): las mismas reglas sobre el dominio.
-- **React** (`entregas-bloque.test.tsx`; `facturacion-bloque.test.tsx`; `albaranes-venta.test.tsx`): lista, filtros, factura de varios y de una parte, ficha, motivos, impresión y envío.
+- **React** (`traza-ventas.test.tsx`; `entregas-bloque.test.tsx`; `facturacion-bloque.test.tsx`; `albaranes-venta.test.tsx`): lista, filtros, factura de varios y de una parte, ficha, motivos, impresión y envío.
 
 ## Futuro (documentado)
 

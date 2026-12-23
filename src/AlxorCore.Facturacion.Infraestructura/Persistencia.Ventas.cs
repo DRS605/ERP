@@ -18,6 +18,7 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
         builder.Property(p => p.ClienteNombre).HasColumnName("cliente_nombre").HasMaxLength(PedidoVenta.LongitudMaximaTexto).IsRequired();
         builder.Property(p => p.Fecha).HasColumnName("fecha").IsRequired();
         builder.Property(p => p.FechaEntrega).HasColumnName("fecha_entrega");
+        builder.Property(p => p.Referencia).HasColumnName("referencia").HasMaxLength(PedidoVenta.LongitudMaximaReferencia);
         builder.Ignore(p => p.ParaCuando);
         builder.Property(p => p.Ejercicio).HasColumnName("ejercicio").IsRequired();
         builder.Property(p => p.Numero).HasColumnName("numero").IsRequired();
@@ -340,8 +341,8 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
     {
         var deLosPedidos = albaranes.SelectMany(a => a.PedidoIds).Distinct().ToList();
         var pedidos = deLosPedidos.Count == 0 ? [] : (await _contexto.PedidosVenta.AsNoTracking().Where(p => deLosPedidos.Contains(p.Id))
-                .Select(p => new { p.Id, p.Serie, p.Ejercicio, p.Numero, p.Estado }).ToListAsync(ct).ConfigureAwait(false))
-            .ToDictionary(p => p.Id, p => new DocumentoVinculado(p.Id, PedidoVenta.NumeroDe(p.Serie, p.Ejercicio, p.Numero), p.Estado.ToString()));
+                .Select(p => new { p.Id, p.Serie, p.Ejercicio, p.Numero, p.Estado, p.Referencia }).ToListAsync(ct).ConfigureAwait(false))
+            .ToDictionary(p => p.Id, p => new DocumentoVinculado(p.Id, PedidoVenta.NumeroDe(p.Serie, p.Ejercicio, p.Numero), p.Estado.ToString(), p.Referencia));
         var deLosPresupuestos = albaranes.SelectMany(a => a.PresupuestoIds).Distinct().ToList();
         var presupuestos = deLosPresupuestos.Count == 0 ? [] : (await _contexto.Presupuestos.AsNoTracking().Where(p => deLosPresupuestos.Contains(p.Id))
                 .Select(p => new { p.Id, p.NumeroCompleto, p.Estado }).ToListAsync(ct).ConfigureAwait(false))

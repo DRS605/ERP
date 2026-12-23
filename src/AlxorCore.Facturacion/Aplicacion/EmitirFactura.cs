@@ -40,9 +40,9 @@ public sealed record LineaComando(
     [System.Text.Json.Serialization.JsonIgnore]
     public InstantaneaDeLinea? Instantanea { get; init; }
 
-    /// <summary>El albarán con el que se entregó. No se admite de fuera.</summary>
+    /// <summary>El albarán y el pedido de los que sale. No se admite de fuera.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public AlbaranDeLinea? Albaran { get; init; }
+    public OrigenDeLinea? Origen { get; init; }
 }
 
 /// <summary>Lo que hace falta para facturar otro documento sin contarlo ni comprobarlo dos veces.</summary>
@@ -825,7 +825,7 @@ internal static class ResolucionLineasFactura
             resueltas.Add(new NuevaLinea(
                 descripcion, linea.Cantidad, precio.Value, codigoResuelto, porcentaje, descuento, linea.ProductoId, coste ?? 0m, porcentajeRecargo, preciosConIvaIncluido,
                 linea.UnidadPrecio, linea.PrecioEnUnidadPrecio, linea.FactorPrecio, CantidadEntregada: linea.CantidadEntregada,
-                Instantanea: linea.ProductoId is { } id ? DeArticulo(id, linea.Instantanea) : linea.Instantanea, Albaran: linea.Albaran));
+                Instantanea: linea.ProductoId is { } id ? DeArticulo(id, linea.Instantanea) : linea.Instantanea, Origen: linea.Origen));
         }
 
         return Resultado.Ok(resueltas);

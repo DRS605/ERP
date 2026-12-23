@@ -390,6 +390,20 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
 
     public void EstablecerAlbaranValorado(bool valorado) => AlbaranValorado = valorado;
 
+    /// <summary>Cómo quiere los albaranes de sus pedidos.</summary>
+    public AgrupacionAlbaran AgrupacionAlbaran { get; private set; }
+
+    public Resultado EstablecerAgrupacionAlbaran(AgrupacionAlbaran agrupacion)
+    {
+        if (!Enum.IsDefined(agrupacion))
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.agrupacion_albaran", "Elige cómo quiere los albaranes de sus pedidos: uno por pedido, juntos o le da igual."));
+        }
+
+        AgrupacionAlbaran = agrupacion;
+        return Resultado.Ok();
+    }
+
     /// <summary>Qué entregas suyas van en la misma factura.</summary>
     public AgrupacionFactura AgrupacionFactura { get; private set; }
 

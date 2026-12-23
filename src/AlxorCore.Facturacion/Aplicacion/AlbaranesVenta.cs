@@ -45,7 +45,8 @@ public sealed record LineaAlbaranVentaDto(Guid? LineaPedidoId, Guid? ProductoId,
 }
 
 /// <summary>Un pedido o una factura relacionados con el albarán.</summary>
-public sealed record DocumentoVinculado(Guid Id, string Numero, string Estado);
+/// <param name="Referencia">El número que le da el cliente a ese pedido.</param>
+public sealed record DocumentoVinculado(Guid Id, string Numero, string Estado, string? Referencia = null);
 
 /// <summary>Una base imponible con sus cuotas.</summary>
 public sealed record IvaDeTotal(string CodigoIva, decimal Porcentaje, decimal Base, decimal Cuota, decimal PorcentajeRecargo, decimal Recargo);

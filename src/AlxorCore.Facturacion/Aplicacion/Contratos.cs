@@ -19,6 +19,14 @@ public sealed record LineaFacturaDto(
     public string? AlbaranNumero { get; init; }
 
     public DateOnly? AlbaranFecha { get; init; }
+
+    /// <summary>El pedido con el que se pidió, si la línea viene de uno.</summary>
+    public Guid? PedidoId { get; init; }
+
+    public string? PedidoNumero { get; init; }
+
+    /// <summary>El número de pedido del cliente o la referencia del albarán.</summary>
+    public string? SuReferencia { get; init; }
 }
 
 /// <summary>
@@ -100,7 +108,8 @@ public sealed record FacturaDto(
             l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva,
             l.CosteUnitario, l.Margen, l.PorcentajeRecargo, l.CuotaRecargo,
             l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.FactorPrecio, l.ProductoId, l.PorcentajeComision, l.ImporteComision, l.Kit, l.ReferenciaCliente,
-            l.Plastico.Count == 0 ? null : l.Plastico, l.EsImpuestoPlastico) { AlbaranId = l.AlbaranId, AlbaranNumero = l.AlbaranNumero, AlbaranFecha = l.AlbaranFecha }).ToList(),
+            l.Plastico.Count == 0 ? null : l.Plastico, l.EsImpuestoPlastico)
+            { AlbaranId = l.AlbaranId, AlbaranNumero = l.AlbaranNumero, AlbaranFecha = l.AlbaranFecha, PedidoId = l.PedidoId, PedidoNumero = l.PedidoNumero, SuReferencia = l.SuReferencia }).ToList(),
         MencionFiscal: f.MencionFiscal, CentroCosteId: f.CentroCosteId, Referencia: f.Referencia, Observaciones: f.Observaciones,
         ComercialId: f.ComercialId, ComercialNombre: f.ComercialNombre,
         AlmacenId: f.AlmacenId, AlmacenNombre: f.AlmacenNombre, DireccionEnvio: f.DireccionEnvio,
@@ -156,6 +165,14 @@ public sealed record FacturaResumen(
     /// <summary>Cuándo se devenga su impuesto: decide en qué declaración va.</summary>
     public DateOnly FechaDevengo { get; init; } = FechaEmision;
 
+    /// <summary>El número de pedido que dio el cliente o la referencia del albarán, si es de toda la factura.</summary>
+    public string? Referencia { get; init; }
+
+    /// <summary>Los pedidos y los albaranes de los que sale.</summary>
+    public IReadOnlyList<string> Pedidos { get; init; } = [];
+
+    public IReadOnlyList<string> Albaranes { get; init; } = [];
+
     /// <summary>Base de las líneas que no llevan IGIC.</summary>
     public decimal BaseSinIgic => BaseImponible - BaseIgic;
 
@@ -165,7 +182,7 @@ public sealed record FacturaResumen(
 
 /// <summary>
 /// Filtros de búsqueda de facturas en servidor. Todos son opcionales (null = no filtra por ese
-/// criterio). <paramref name="Texto"/> busca en número, nombre y NIF del cliente.
+/// criterio). <paramref name="Texto"/> busca en su número, en el nombre y el NIF del cliente, en la referencia y en los pedidos y albaranes de los que sale.
 /// </summary>
 public sealed record FiltroFacturas(
     string? Texto = null,

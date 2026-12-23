@@ -6,10 +6,9 @@ import { useToast } from "../lib/toast";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
-import { Enlace } from "../components/Enlace";
 import { Modal } from "../components/Modal";
+import { TrazaDocumento } from "../components/TrazaDocumento";
 import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
-import { ESTADOS_ALBARAN, type AlbaranVenta } from "../lib/albaranesVenta";
 import { hoyIso } from "../lib/hoy";
 import { useImpuestos } from "../lib/impuestos";
 import { RutaFicha, useIr } from "../lib/ruta";
@@ -30,13 +29,6 @@ interface LineaDet {
   pendienteServir: number;
   kit?: KitDeLinea | null; referenciaCliente?: string | null;
 }
-interface FacturaEnlazada {
-  id: string;
-  numeroCompleto: string;
-  fechaEmision: string;
-  total: number;
-  estado: string;
-}
 interface Pedido {
   id: string;
   estado: string;
@@ -46,12 +38,12 @@ interface Pedido {
   fecha: string;
   /** El día en que el cliente lo quiere. */
   fechaEntrega?: string | null;
+  /** El número que le ha puesto el cliente. */
+  referencia?: string | null;
   facturaId: string | null;
   total: number;
   servidoCompleto: boolean;
   lineas: LineaDet[];
-  /** Facturas que han facturado el pedido (una por cada facturación parcial), de la primera a la última. */
-  facturaIds?: string[];
   /** Si hay algo por facturar: lo entregado sin facturar o, si no hay albaranes, el pedido entero. */
   hayQueFacturar?: boolean;
   /** El impuesto de los envases de plástico que se añadirá en la factura. */
@@ -88,6 +80,24 @@ function FechaEntrega({ pedido, onCambiada }: { pedido: Pedido; onCambiada: (dia
   return <div className="campo entrega-pedido"><label htmlFor="pv_entrega">Fecha de entrega</label><input id="pv_entrega" type="date" min={pedido.fecha} value={dia} onChange={(e) => setDia(e.target.value)} onBlur={() => void guardar()} /></div>;
 }
 
+/** El número de pedido que da el cliente: sale en sus albaranes y en sus facturas. Se guarda al salir del campo. */
+function SuNumero({ pedido, onCambiado }: { pedido: Pedido; onCambiado: (referencia: string | null) => void }) {
+  const toast = useToast();
+  const [texto, setTexto] = useState(pedido.referencia ?? "");
+  async function guardar() {
+    if (texto.trim() === (pedido.referencia ?? "")) return;
+    try {
+      const { referencia = null } = await api.put<Pedido>(`/pedidos-venta/${pedido.id}/referencia`, { referencia: texto.trim() || null });
+      onCambiado(referencia);
+      toast(referencia ? `Su pedido es el ${referencia}.` : "El pedido se queda sin el número del cliente.", "ok");
+    } catch (e) {
+      setTexto(pedido.referencia ?? "");
+      toast(e instanceof Error ? e.message : "No se pudo cambiar el número.", "err");
+    }
+  }
+  return <div className="campo"><label htmlFor="pv_suyo">Su número de pedido</label><input id="pv_suyo" maxLength={60} value={texto} onChange={(e) => setTexto(e.target.value)} onBlur={() => void guardar()} /></div>;
+}
+
 export function PedidosVenta() {
   const toast = useToast();
   const riesgo = useControlRiesgo();
@@ -95,13 +105,12 @@ export function PedidosVenta() {
   const [lista, setLista] = useState<Pedido[] | null>(null);
   const [error, setError] = useState("");
   const [detalle, setDetalle] = useState<Pedido | null>(null);
-  const [facturas, setFacturas] = useState<FacturaEnlazada[]>([]);
-  const [albaranes, setAlbaranes] = useState<AlbaranVenta[]>([]);
   const [creando, setCreando] = useState(false);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [productos, setProductos] = useState<ProductoOpcion[]>([]);
   const [clienteId, setClienteId] = useState("");
   const [entrega, setEntrega] = useState("");
+  const [suNumero, setSuNumero] = useState("");
   const { impuestos, general } = useImpuestos(creando);
   const [lineas, setLineas] = useState<LineaVenta[]>([lineaNueva(general)]);
   useEffect(() => setLineas((ls) => conIvaGeneral(ls, general)), [general]);
@@ -117,6 +126,7 @@ export function PedidosVenta() {
   function abrirNuevo() {
     setClienteId("");
     setEntrega("");
+    setSuNumero("");
     setLineas([lineaNueva(general)]);
     api.get<Cliente[]>("/clientes").then(setClientes).catch(() => setClientes([]));
     api.get<ProductoOpcion[]>("/productos").then(setProductos).catch(() => setProductos([]));
@@ -129,6 +139,7 @@ export function PedidosVenta() {
     await api.post("/pedidos-venta", {
       clienteId,
       fechaEntrega: entrega || null,
+      referencia: suNumero.trim() || null,
       lineas: utiles.map((l) => cuerpoLinea(l, codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen))),
     });
     setCreando(false);
@@ -137,12 +148,7 @@ export function PedidosVenta() {
   }
   async function abrir(p: { id: string }) {
     try {
-      const d = await api.get<Pedido>(`/pedidos-venta/${p.id}`);
-      setDetalle(d);
-      setAlbaranes([]);
-      api.get<AlbaranVenta[]>(`/pedidos-venta/${p.id}/albaranes`).then((l) => setAlbaranes(Array.isArray(l) ? l : [])).catch(() => undefined);
-      const fs = await Promise.all((d.facturaIds ?? []).map((id) => api.get<FacturaEnlazada>(`/facturas/${id}`).catch(() => null)));
-      setFacturas(fs.filter((f): f is FacturaEnlazada => f !== null));
+      setDetalle(await api.get<Pedido>(`/pedidos-venta/${p.id}`));
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo abrir.");
     }
@@ -168,6 +174,7 @@ export function PedidosVenta() {
   const columnas: Columna<Pedido>[] = [
     { clave: "num", titulo: "Número", render: (p) => <strong className="mono">{p.numeroCompleto}</strong> },
     { clave: "cliente", titulo: "Cliente", render: (p) => p.clienteNombre },
+    { clave: "suyo", titulo: "Su pedido", valor: (p) => p.referencia ?? "", render: (p) => p.referencia },
     { clave: "fecha", titulo: "Fecha", render: (p) => fecha(p.fecha) },
     { clave: "entrega", titulo: "Entrega", valor: (p) => p.fechaEntrega ?? "", render: (p) => p.fechaEntrega && <span className={porEntregar(p) && p.fechaEntrega < hoyIso() ? "mal" : undefined}>{fecha(p.fechaEntrega)}</span> },
     { clave: "estado", titulo: "Estado", filtro: "opciones", valor: nombreEstadoPedido, render: estadoPill },
@@ -204,9 +211,14 @@ export function PedidosVenta() {
             <div><div className="muted" style={{ fontSize: 12 }}>Cliente</div><strong>{detalle.clienteNombre}</strong></div>
             <div style={{ textAlign: "right" }}><div className="muted" style={{ fontSize: 12 }}>Fecha</div><strong>{fecha(detalle.fecha)}</strong><div style={{ marginTop: 4 }}>{estadoPill(detalle)}</div></div>
           </div>
-          {porEntregar(detalle) && sesion.tienePermiso("factura.emitir")
-            ? <FechaEntrega key={detalle.id} pedido={detalle} onCambiada={(dia) => { setDetalle((d) => d && { ...d, fechaEntrega: dia }); cargar(); }} />
-            : detalle.fechaEntrega && <p className="muted">Para entregar el {fecha(detalle.fechaEntrega)}</p>}
+          <div className="datos-pedido">
+            {abierto && sesion.tienePermiso("factura.emitir")
+              ? <SuNumero key={detalle.id} pedido={detalle} onCambiado={(referencia) => { setDetalle((d) => d && { ...d, referencia }); cargar(); }} />
+              : detalle.referencia && <p className="muted">Su pedido {detalle.referencia}</p>}
+            {porEntregar(detalle) && sesion.tienePermiso("factura.emitir")
+              ? <FechaEntrega key={detalle.id} pedido={detalle} onCambiada={(dia) => { setDetalle((d) => d && { ...d, fechaEntrega: dia }); cargar(); }} />
+              : detalle.fechaEntrega && <p className="muted">Para entregar el {fecha(detalle.fechaEntrega)}</p>}
+          </div>
           <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 16, fontSize: 13 }}>
             <thead><tr>
               <th style={{ textAlign: "left", padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Descripción</th>
@@ -235,30 +247,7 @@ export function PedidosVenta() {
             <TotalDocumento etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>
           {detalle.mencionPlastico && <p className="mencion-documento">{detalle.mencionPlastico}</p>}
-          {albaranes.length > 0 && (
-            <div style={{ marginTop: 14 }}>
-              <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Albaranes del pedido</div>
-              {albaranes.map((a) => (
-                <div key={a.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderTop: "1px solid var(--line)", fontSize: 13 }}>
-                  <Enlace a={`/albaranes/${a.id}`} className="mono">{a.numeroCompleto}</Enlace>
-                  <span>{fecha(a.fecha)}</span>
-                  <span className={`pill ${ESTADOS_ALBARAN[a.estado].clase}`}>{ESTADOS_ALBARAN[a.estado].nombre}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {facturas.length > 0 && (
-            <div style={{ marginTop: 14 }}>
-              <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Facturas del pedido</div>
-              {facturas.map((f) => (
-                <div key={f.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderTop: "1px solid var(--line)", fontSize: 13 }}>
-                  <Enlace a={`/facturas/${f.id}`} className="mono">{f.numeroCompleto}</Enlace>
-                  <span>{fecha(f.fechaEmision)}</span>
-                  <span>{f.estado === "Anulada" ? <span className="pill err">Anulada</span> : eur(f.total)}</span>
-                </div>
-              ))}
-            </div>
-          )}
+          <TrazaDocumento tipo="Pedido" id={detalle.id} />
           {abierto && (
             <div style={{ display: "flex", gap: 8, marginTop: 18, justifyContent: "flex-end", flexWrap: "wrap" }}>
               <button className="btn small secondary" onClick={() => accion("cancelar", "Pedido cancelado.")} style={{ color: "var(--neg)" }}>Cancelar pedido</button>
@@ -283,7 +272,10 @@ export function PedidosVenta() {
             <option value="">— Selecciona un cliente —</option>
             {clientes.map((c) => (<option key={c.id} value={c.id} disabled={!!c.esPotencial}>{c.esPotencial ? `${c.nombre} (potencial: solo presupuestos)` : c.nombre}</option>))}
           </select>
-          <div className="campo entrega-pedido"><label htmlFor="pv_para">Fecha de entrega</label><input id="pv_para" type="date" min={hoyIso()} value={entrega} onChange={(e) => setEntrega(e.target.value)} /></div>
+          <div className="datos-pedido">
+            <div className="campo"><label htmlFor="pv_numero">Su número de pedido</label><input id="pv_numero" maxLength={60} value={suNumero} onChange={(e) => setSuNumero(e.target.value)} /></div>
+            <div className="campo entrega-pedido"><label htmlFor="pv_para">Fecha de entrega</label><input id="pv_para" type="date" min={hoyIso()} value={entrega} onChange={(e) => setEntrega(e.target.value)} /></div>
+          </div>
           <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={clienteId} ivaRegimen={ivaRegimen} oferta />
         </Modal>
       )}

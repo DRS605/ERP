@@ -6,11 +6,13 @@ import { DescripcionLinea, type KitDeLinea } from "../components/DescripcionLine
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { useControlRiesgo } from "../components/ControlRiesgo";
+import { descargarListado } from "../lib/listadoTerceros";
 import { eur, fecha, cantidad, eurPrecio, trimestre } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { DocumentosJuntos } from "../components/DocumentosJuntos";
 import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
 import { Modal } from "../components/Modal";
+import { TrazaDocumento } from "../components/TrazaDocumento";
 import type { Actividad, Cliente, FacturaResumen } from "../lib/tipos";
 import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
 import { SelectorIva } from "../components/SelectorIva";
@@ -33,8 +35,9 @@ interface LineaDetalle {
   plastico?: PlasticoDeLinea[] | null;
   /** La línea del impuesto de los envases de plástico, que pone el servidor. */
   esImpuestoPlastico?: boolean;
-  /** Con qué albarán se entregó. */
+  /** Con qué albarán se entregó, de qué pedido y con qué número lo pidió el cliente. */
   albaranId?: string | null; albaranNumero?: string | null; albaranFecha?: string | null;
+  pedidoId?: string | null; pedidoNumero?: string | null; suReferencia?: string | null;
 }
 interface FacturaDetalle extends FacturaResumen {
   fechaOperacion: string;
@@ -85,6 +88,11 @@ interface MovimientoSaldo { id: string; sentido: string; importe: number; fecha:
 interface Saldo { total: number; liquidado: number; pendiente: number; estado: string; movimientos: MovimientoSaldo[]; }
 interface Comercial { id: string; nombre: string; }
 interface FormaPago { id: string; nombre: string; }
+
+/** Dos líneas salen del mismo albarán y del mismo pedido. */
+const mismoOrigen = (a: LineaDetalle, b?: LineaDetalle) => !!b && a.albaranId === b.albaranId && a.pedidoId === b.pedidoId && a.suReferencia === b.suReferencia;
+/** «PV-1, PV-2 y 3 más» */
+const unosCuantos = (numeros: string[] = []) => (numeros.length <= 3 ? numeros.join(", ") : `${numeros.slice(0, 2).join(", ")} y ${numeros.length - 2} más`);
 
 function estadoPill(estado: string) {
   const tipo = estado === "Emitida" ? "ok" : estado === "Anulada" ? "err" : "warn";
@@ -227,6 +235,11 @@ export function Facturas() {
     }
   }
 
+  function bajar(f: { id: string; numeroCompleto: string }, que: "pdf" | "facturae.xml") {
+    const nombre = `${que === "pdf" ? "Factura" : "Facturae"}-${f.numeroCompleto.replace(/\//g, "-")}.${que === "pdf" ? "pdf" : "xml"}`;
+    return descargarListado(`/facturas/${f.id}/${que}`, nombre).catch((e: Error) => toast(e.message, "err"));
+  }
+
   async function anular() {
     if (!detalle) return;
     if (!motivoAnular.trim()) {
@@ -310,6 +323,8 @@ export function Facturas() {
   const anulable = !!detalle && detalle.estado === "Emitida" && detalle.tipo !== "Rectificativa";
   const cobros = saldo?.movimientos ?? [];
 
+  const conPedido = !!facturas?.some((f) => f.pedidos?.length || f.referencia);
+  const conAlbaran = !!facturas?.some((f) => f.albaranes?.length);
   const columnas: Columna<FacturaResumen>[] = [
     {
       clave: "marca", titulo: "", cabecera: (v) => <MarcaFilas claves={v.map((f) => f.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Elegir todas las facturas a la vista" />,
@@ -317,6 +332,8 @@ export function Facturas() {
     },
     { clave: "num", titulo: "Número", render: (f) => <strong className="mono">{f.numeroCompleto}</strong> },
     { clave: "cliente", titulo: "Cliente", render: (f) => f.clienteNombre },
+    ...(conPedido ? [{ clave: "pedidos", titulo: "Pedido", valor: (f: FacturaResumen) => [...(f.pedidos ?? []), f.referencia ?? ""].join(" "), render: (f: FacturaResumen) => <><span className="mono">{unosCuantos(f.pedidos)}</span>{f.referencia && <span className="dato-menor">Su ref. {f.referencia}</span>}</> }] : []),
+    ...(conAlbaran ? [{ clave: "albaranes", titulo: "Albarán", valor: (f: FacturaResumen) => (f.albaranes ?? []).join(" "), render: (f: FacturaResumen) => <span className="mono">{unosCuantos(f.albaranes)}</span> }] : []),
     { clave: "fecha", titulo: "Emisión", render: (f) => fecha(f.fechaEmision) },
     { clave: "estado", titulo: "Estado", filtro: "opciones", render: (f) => estadoPill(f.estado) },
     { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (f) => <strong>{eur(f.total)}</strong> },
@@ -364,6 +381,7 @@ export function Facturas() {
               {detalle.fechaDevengo && trimestre(detalle.fechaDevengo) !== trimestre(detalle.fechaEmision) && (
                 <div>Su IVA va en el {trimestre(detalle.fechaDevengo)}</div>
               )}
+              {detalle.referencia && <div>Su referencia: {detalle.referencia}</div>}
               <div style={{ marginTop: 4 }}>{estadoPill(detalle.estado)}</div>
             </div>
           </div>
@@ -396,8 +414,12 @@ export function Facturas() {
             <tbody>
               {detalle.lineas.map((l, i) => (
                 <Fragment key={i}>
-                {l.albaranId && l.albaranId !== detalle.lineas[i - 1]?.albaranId && (
-                  <tr><td colSpan={hayDescuentos ? 6 : 5} style={{ padding: "10px 6px 2px" }}>Albarán <Enlace a={`/albaranes/${l.albaranId}`} className="mono">{l.albaranNumero}</Enlace>{l.albaranFecha && ` del ${fecha(l.albaranFecha)}`}</td></tr>
+                {(l.albaranId || l.pedidoId) && !mismoOrigen(l, detalle.lineas[i - 1]) && (
+                  <tr><td colSpan={hayDescuentos ? 6 : 5} style={{ padding: "10px 6px 2px" }}>
+                    {l.albaranId && <>Albarán <Enlace a={`/albaranes/${l.albaranId}`} className="mono">{l.albaranNumero}</Enlace>{l.albaranFecha && ` del ${fecha(l.albaranFecha)}`}</>}
+                    {l.pedidoId && <>{l.albaranId && " · "}Pedido <Enlace a={`/pedidos-venta/${l.pedidoId}`} className="mono">{l.pedidoNumero}</Enlace></>}
+                    {l.suReferencia && ` · Su ref. ${l.suReferencia}`}
+                  </td></tr>
                 )}
                 <tr style={{ borderBottom: "1px solid var(--line)" }}>
                   <td style={{ padding: "8px 6px" }}><DescripcionLinea linea={l} /></td>
@@ -454,6 +476,8 @@ export function Facturas() {
             </div>
           )}
 
+          <TrazaDocumento tipo={detalle.tipo === "Rectificativa" ? "Rectificativa" : "Factura"} id={detalle.id} version={detalle.estado} />
+
           {anulando && (
             <div style={{ marginTop: 16, padding: "10px 12px", border: "1px solid var(--line)", borderRadius: "var(--radius)" }}>
               <p style={{ margin: "0 0 8px" }}>
@@ -470,9 +494,9 @@ export function Facturas() {
           )}
 
           <div style={{ display: "flex", gap: 8, marginTop: 18, flexWrap: "wrap" }}>
-            <a className="btn small ghost" href={`/facturas/${detalle.id}/pdf`} target="_blank" rel="noreferrer">Ver PDF</a>
-            {detalle.tipo !== "Simplificada" && (detalle.clienteNif || detalle.clienteNombre) && (
-              <a className="btn small ghost" href={`/facturas/${detalle.id}/facturae.xml`} target="_blank" rel="noreferrer">Facturae (XML)</a>
+            <button type="button" className="btn small secondary" onClick={() => void bajar(detalle, "pdf")}>Imprimir</button>
+            {detalle.tipo !== "Simplificada" && detalle.clienteNif && (
+              <button type="button" className="btn small ghost" onClick={() => void bajar(detalle, "facturae.xml")}>Factura electrónica</button>
             )}
             {detalle.estado === "Emitida" && detalle.tipo === "Ordinaria" && (
               <button className="btn small secondary" style={{ marginLeft: "auto" }} onClick={abrirRectificar}>Rectificar…</button>

@@ -14,7 +14,8 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <param name="Fecha">La de los albaranes. Null = hoy.</param>
 /// <param name="Hasta">Los que haya que entregar ese día o antes. Null = hasta la fecha de los albaranes.</param>
 /// <param name="AlmacenId">Los que salen de ese almacén y los que no dicen de cuál: todo se coge de él.</param>
-/// <param name="Juntar">Un albarán con todos los pedidos de cada cliente que van al mismo sitio y con las mismas condiciones. Si no, uno por pedido.</param>
+/// <param name="Juntar">Un albarán con todos los pedidos de cada cliente que van al mismo sitio y con las mismas condiciones. Si no, uno por pedido. Solo cuenta para los
+/// clientes a los que les da igual: a los que lo han pedido de una manera se les hace así.</param>
 /// <param name="PedidosFuera">Los que se dejan para otra vez. Lo que tienen reservado sigue siendo suyo.</param>
 /// <param name="Cantidades">Lo que se quiere entregar de algunas líneas. De las demás, todo lo pendiente. Lo que no se lleva uno queda para los siguientes.</param>
 public sealed record PrepararEntregasComando(DateOnly? Fecha = null, DateOnly? Hasta = null, Guid? ClienteId = null, string? TipoCliente = null, Guid? ZonaId = null, Guid? ComercialId = null,
@@ -23,7 +24,8 @@ public sealed record PrepararEntregasComando(DateOnly? Fecha = null, DateOnly? H
 
 /// <summary>Un pedido que va en un albarán.</summary>
 /// <param name="Entera">Con este albarán queda entregado del todo.</param>
-public sealed record PedidoAEntregar(Guid Id, string NumeroCompleto, DateOnly Fecha, DateOnly? FechaEntrega, bool Entera);
+/// <param name="Referencia">El número que le da el cliente.</param>
+public sealed record PedidoAEntregar(Guid Id, string NumeroCompleto, DateOnly Fecha, DateOnly? FechaEntrega, bool Entera, string? Referencia = null);
 
 /// <summary>Una línea de un pedido en la propuesta, también si de ella no se entrega nada.</summary>
 /// <param name="Hay">Lo que se le puede dar de lo pendiente. Null = no sale del almacén.</param>
@@ -121,7 +123,7 @@ public sealed class PrepararEntregas
             }
         }
 
-        var grupos = servidos.GroupBy(s => comando.Juntar ? Junta(s) : s.Pedido.Id.ToString("N"), StringComparer.Ordinal).Select(g => g.ToList()).ToList();
+        var grupos = servidos.GroupBy(s => SeJuntan(comando, clientes.GetValueOrDefault(s.Pedido.ClienteId)) ? Junta(s) : s.Pedido.Id.ToString("N"), StringComparer.Ordinal).Select(g => g.ToList()).ToList();
         var salen = grupos.Take(Maximo).ToList();
         var pesos = await PesosAsync(salen, ct).ConfigureAwait(false);
         var avisos = await _bloqueos.RevisarAsync(salen.Select(g => clientes.GetValueOrDefault(g[0].Pedido.ClienteId)).OfType<ClienteDto>().Select(TerceroControlado.De), ProcesoBloqueado.AlbaranesVenta, fecha, ct).ConfigureAwait(false);
@@ -179,6 +181,14 @@ public sealed class PrepararEntregas
         return faltan.Count > Nombrados ? $"{texto} y {faltan.Count - Nombrados} más." : texto + ".";
     }
 
+    /// <summary>Los pedidos de ese cliente van en un solo albarán: como él lo quiera o, si le da igual, como se decida para esta entrega.</summary>
+    private static bool SeJuntan(PrepararEntregasComando comando, ClienteDto? cliente) => cliente?.AgrupacionAlbaran switch
+    {
+        AgrupacionAlbaran.UnoPorPedido => false,
+        AgrupacionAlbaran.Juntos => true,
+        _ => comando.Juntar,
+    };
+
     /// <summary>Lo que ha de coincidir para que dos pedidos vayan en el mismo albarán.</summary>
     private static string Junta(Servido s) => string.Join('|', s.Pedido.ClienteId, (s.Pedido.DireccionEnvio ?? string.Empty).Trim().ToUpperInvariant(), s.AlmacenId, s.Pedido.TransportistaId, s.Pedido.ComercialId,
         s.Pedido.Incoterm, s.Pedido.Portes, s.Pedido.CentroCosteId);
@@ -213,7 +223,7 @@ public sealed class PrepararEntregas
         var observaciones = grupo.Select(s => s.Pedido.Observaciones).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         return new EntregaPropuesta(primero.Pedido.Id.ToString("N"), primero.Pedido.ClienteId, primero.Pedido.ClienteNombre, primero.Pedido.DireccionEnvio,
             NombreDe(primero, stock), primero.Pedido.TransportistaNombre,
-            grupo.ConvertAll(s => new PedidoAEntregar(s.Pedido.Id, s.Pedido.NumeroCompleto, s.Pedido.Fecha, s.Pedido.FechaEntrega, s.Reparto.Lineas.All(l => l.Cantidad >= l.Linea.PendienteServir))),
+            grupo.ConvertAll(s => new PedidoAEntregar(s.Pedido.Id, s.Pedido.NumeroCompleto, s.Pedido.Fecha, s.Pedido.FechaEntrega, s.Reparto.Lineas.All(l => l.Cantidad >= l.Linea.PendienteServir), s.Pedido.Referencia)),
             lineas.ConvertAll(l =>
             {
                 var ficha = l.Reparto.Linea.ProductoId is { } id ? fichas.GetValueOrDefault(id) : null;

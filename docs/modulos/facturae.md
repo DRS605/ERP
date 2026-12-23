@@ -21,6 +21,10 @@ fiscal ya emitido e inmutable.
   IRPF** como impuesto retenido, los **totales** y las **líneas** (`Items`) con su descripción,
   cantidad, precio, descuento e impuestos por línea.
 
+- **Lo que pide y con qué se entregó, en cada línea** (V1b5) — nuestro pedido (`IssuerTransactionReference`), el número de pedido del cliente
+  (`ReceiverTransactionReference`) y el albarán con su fecha (`DeliveryNotesReferences`). El formato solo admite 20 caracteres en una referencia: una más larga
+  va entera en `AdditionalLineItemInformation`, sin cortarla.
+
 Los importes cuadran con el documento fiscal: `TotalExecutableAmount` coincide con el total de la
 factura (base + IVA + recargo − retención).
 
@@ -44,14 +48,20 @@ momento de generar el XML (no se copian en la factura), por lo que corregir un D
 exige reemitir la factura.
 
 Una factura **simplificada** (ticket) sin destinatario identificado **no** puede convertirse a
-Facturae: el endpoint responde `400` (`facturae.sin_destinatario`).
+Facturae: el endpoint responde `400` (`facturae.sin_destinatario`). Tampoco una que se hizo sin el NIF
+del cliente (`facturae.sin_nif`).
+
+**Lo que exige el esquema oficial** (V1b5). El fichero declara `utf-8`, que es como va (antes decía `utf-16` y un lector estricto lo
+rechazaba), y solo la raíz `fe:Facturae` lleva el espacio de nombres. La residencia distingue España (`R`), la Unión (`U`) y el resto
+(`E`), los países van con su código de tres letras y los textos no pasan del largo admitido. Los XML de VeriFactu y del SII también
+declaran `utf-8`.
 
 ## Interfaz de usuario
 
 - **Ficha del cliente**: casilla «Administración Pública (factura electrónica por FACe)» que
   despliega los tres campos DIR3.
-- **Detalle de la factura**: botón **«Facturae (XML)»** (junto a «Registro XML» de VeriFactu),
-  visible en facturas con destinatario identificado.
+- **Detalle de la factura**: botón **«Factura electrónica»**, junto a «Imprimir», en las facturas con el NIF del
+  cliente. En la interfaz clásica es «Facturae (XML)», junto a «Registro XML» de VeriFactu.
 
 ## Alcance y paso siguiente (firma + envío)
 
@@ -66,6 +76,9 @@ envío en vivo de VeriFactu a la AEAT—:
 Ambos son **aditivos**: se conectan sobre este generador sin rehacerlo, del mismo modo que VeriFactu
 deja el envío SOAP a expensas del certificado. El XML producido ya es el que se firmaría y remitiría.
 
+Las **rectificativas** salen con su clase (`OR`), pero todavía sin el bloque `Corrective` (qué factura corrigen y por qué), que pide FACe:
+va con las rectificativas completas (V3).
+
 ## Persistencia
 
 Los cuatro campos DIR3 viven en la tabla `terceros.cliente`
@@ -79,4 +92,5 @@ una proyección XML de datos ya existentes (factura + empresa + cliente).
   códigos; completitud de los tres centros.
 - **Integración**: una factura a cliente privado genera Facturae 3.2.2 con partes y totales correctos
   y **sin** centros; una factura a una AAPP con DIR3 completo incluye los tres `AdministrativeCentres`
-  con sus roles 01/02/03; un ticket sin destinatario da `400`.
+  con sus roles 01/02/03; un ticket sin destinatario da `400`. Las referencias de pedido y albarán, en `TrazaVentasEndpointsTests`.
+- El XML de las facturas de la demo se ha validado contra el esquema oficial `Facturaev3_2_2.xsd` (V1b5).

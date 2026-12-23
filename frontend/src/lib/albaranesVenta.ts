@@ -19,7 +19,7 @@ export const abierto = (estado: EstadoAlbaranVenta) => estado === "PendienteValo
 export const facturable = (estado: EstadoAlbaranVenta) => estado === "PendienteFacturar" || estado === "FacturadoParcial";
 
 /** Un pedido, un presupuesto o una factura del albarán. */
-export interface DocumentoVinculado { id: string; numero: string; estado: string }
+export interface DocumentoVinculado { id: string; numero: string; estado: string; /** El número de pedido del cliente. */ referencia?: string | null }
 
 export interface LineaAlbaran {
   id: string;
@@ -187,14 +187,14 @@ const NINGUNO = "00000000-0000-0000-0000-000000000000";
  * Menos el almacén: vacío, de donde lo haya.
  */
 export const cuerpoAlbaranNuevo = (clienteId: string, f: FormularioAlbaran, iva: (l: LineaEnAlbaran) => string) => ({
-  clienteId, fecha: o(f.fecha), almacenId: o(f.almacenId), referencia: o(f.referencia), notasInternas: o(f.notasInternas), comercialId: f.comercialId || NINGUNO, centroCosteId: f.centroCosteId || NINGUNO,
+  clienteId, fecha: o(f.fecha), almacenId: o(f.almacenId), referencia: f.referencia.trim(), notasInternas: o(f.notasInternas), comercialId: f.comercialId || NINGUNO, centroCosteId: f.centroCosteId || NINGUNO,
   transportistaId: f.transportistaId || NINGUNO, observaciones: f.observaciones.trim(), direccionEnvio: f.direccionEnvio.trim(), incoterm: f.incoterm, ...envio(f), lineas: f.lineas.map((l) => cuerpoLineaAlbaran(l, iva(l))),
 });
 
 // ---------------------------------------------------------------------------- Lo que se propone en un albarán nuevo
 
-type Propuesta = Pick<FormularioAlbaran, "comercialId" | "transportistaId" | "portes" | "incoterm" | "direccionEnvio" | "observaciones" | "centroCosteId" | "almacenId">;
-export const SIN_PROPUESTA: Propuesta = { comercialId: "", transportistaId: "", portes: "NoAplica", incoterm: "", direccionEnvio: "", observaciones: "", centroCosteId: "", almacenId: "" };
+type Propuesta = Pick<FormularioAlbaran, "comercialId" | "transportistaId" | "portes" | "incoterm" | "direccionEnvio" | "observaciones" | "centroCosteId" | "almacenId" | "referencia">;
+export const SIN_PROPUESTA: Propuesta = { comercialId: "", transportistaId: "", portes: "NoAplica", incoterm: "", direccionEnvio: "", observaciones: "", centroCosteId: "", almacenId: "", referencia: "" };
 
 /** La cabecera que le corresponde, como la pone el servidor: la de sus pedidos (el primero que lo diga) o, si no sale de ninguno, lo habitual del cliente y su dirección de envío. */
 export function propuestaDeAlbaran(para: ParaAlbaran, lineas: LineaEnAlbaran[], direccionHabitual: string): Propuesta {
@@ -205,6 +205,7 @@ export function propuestaDeAlbaran(para: ParaAlbaran, lineas: LineaEnAlbaran[], 
     ? {
       comercialId: primero("comercialId") ?? "", transportistaId: primero("transportistaId") ?? "", portes: primero("portes") ?? "NoAplica", incoterm: primero("incoterm") ?? "",
       direccionEnvio: primero("direccionEnvio") ?? direccionHabitual, observaciones: primero("observaciones") ?? "", centroCosteId: primero("centroCosteId") ?? "", almacenId: primero("almacenId") ?? "",
+      referencia: [...new Set(pedidos.map((d) => d.referencia).filter((r) => !!r))].join(", "),
     }
     : { ...SIN_PROPUESTA, comercialId: p.comercialId ?? "", transportistaId: p.transportistaId ?? "", portes: p.portes, incoterm: p.incoterm ?? "", direccionEnvio: direccionHabitual, observaciones: p.observaciones ?? "" };
 }

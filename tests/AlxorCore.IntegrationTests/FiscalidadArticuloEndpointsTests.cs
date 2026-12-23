@@ -243,7 +243,7 @@ public sealed class FiscalidadArticuloEndpointsTests : IClassFixture<FabricaApiP
         (await CodigoAsync(await c.GetAsync(new Uri("/informes/igic/csv?anio=2026&trimestre=5", UriKind.Relative)))).Should().Be("trimestre.invalido");
 
         var sii = await c.GetStringAsync("/informes/sii?tipo=Emitidas&ejercicio=2026&periodo=2");
-        sii.Should().Contain(mixta.NumeroCompleto).And.NotContain(canaria.NumeroCompleto);
+        sii.Should().StartWith("<?xml version=\"1.0\" encoding=\"utf-8\"?>").And.Contain(mixta.NumeroCompleto).And.NotContain(canaria.NumeroCompleto);
         (await c.GetStringAsync("/informes/sii?tipo=Recibidas&ejercicio=2026&periodo=2")).Should().Contain("G-1").And.NotContain("T-1");
 
         // Registro de facturación y factura electrónica: 03 = IGIC, 01 = IVA.

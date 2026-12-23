@@ -128,7 +128,7 @@ describe("Entregar pedidos en bloque", () => {
     expect(screen.getByLabelText("Pedidos para entregar hasta")).toHaveValue("2026-12-24");
     fireEvent.change(screen.getByLabelText("Pedidos para entregar hasta"), { target: { value: "2026-12-26" } });
     fireEvent.change(screen.getByLabelText("Se entrega"), { target: { value: "SoloCompletos" } });
-    fireEvent.change(screen.getByLabelText("Albaranes"), { target: { value: "si" } });
+    fireEvent.change(screen.getByLabelText("A quien le da igual"), { target: { value: "si" } });
     fireEvent.change(await screen.findByLabelText("Sale del almacén"), { target: { value: "a2" } });
     fireEvent.click(boton("Más opciones"));
     fireEvent.change(screen.getByLabelText("Zona de reparto"), { target: { value: "z1" } });

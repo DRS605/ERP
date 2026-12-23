@@ -81,6 +81,27 @@ public sealed class FacturacionEnBloqueEndpointsTests : IClassFixture<FabricaApi
     private static IEnumerable<string> Numeros(PropuestaFacturaDto f) => f.Albaranes.Select(a => a.NumeroCompleto);
 
     [Fact]
+    public async Task Los_albaranes_elegidos_a_mano_se_reparten_en_facturas_sin_mirar_cada_cuanto_se_le_factura()
+    {
+        var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var cliente = await ClienteAsync(c, "Semanal SL", periodicidad: "Semanal");
+        var (uno, dos) = (await AlbaranAsync(c, cliente, Mes.AddDays(1), 10m), await AlbaranAsync(c, cliente, Mes.AddDays(20), 20m));
+        var otroMes = await AlbaranAsync(c, cliente, Ayudas.Hoy, 40m);
+        await AlbaranAsync(c, cliente, Mes.AddDays(1), 80m);
+
+        async Task<PropuestaDto> DeAsync(string? agrupacion, DateOnly? fecha = null, params Guid[] ids) =>
+            await PrepararAsync(c, new { ClienteId = cliente, AlbaranIds = ids, Agrupacion = agrupacion, FechaEmision = fecha });
+        (await PrepararAsync(c)).Facturas.Select(f => f.Factura!.Base).Should().Equal([90m, 20m, 40m], "por su ficha, una por semana");
+        (await DeAsync(null, null, uno.Id, dos.Id)).Facturas.Should().ContainSingle().Which.Factura!.Base.Should().Be(30m);
+        (await DeAsync("PorAlbaran", null, uno.Id, dos.Id)).Facturas.Select(f => f.Factura!.Base).Should().Equal(10m, 20m);
+        (await DeAsync(null, null, uno.Id, otroMes.Id)).Facturas.Select(f => f.Factura!.Base).Should().Equal([10m, 40m], "una factura no reúne dos meses");
+
+        var antes = await DeAsync(null, Mes.AddDays(10), uno.Id, dos.Id);
+        antes.Facturas.Single().Albaranes.Select(a => a.Id).Should().Equal(uno.Id);
+        (antes.Fuera.Single().Id, antes.Fuera.Single().Motivo).Should().Be((dos.Id, "Se entregó después de la fecha de las facturas."));
+    }
+
+    [Fact]
     public async Task Con_muchos_clientes_se_calculan_por_partes_y_cada_uno_conserva_lo_suyo()
     {
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);

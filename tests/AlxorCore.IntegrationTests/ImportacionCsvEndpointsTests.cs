@@ -74,18 +74,18 @@ public sealed class ImportacionCsvEndpointsTests : IClassFixture<FabricaApiPrueb
     public async Task Los_clientes_traen_como_se_les_factura()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
-        var csv = "nombre;Agrupación factura;Periodicidad factura;Albaranes con precios\nUno SL;por dirección;Quincenal;sí\nDos SL;;;\nTres SL;Un albarán, una factura;Cada semana;no\nCuatro SL;por colores;;";
+        var csv = "nombre;Agrupación factura;Periodicidad factura;Albaranes con precios;Albaranes por pedido\nUno SL;por dirección;Quincenal;sí;Sí\nDos SL;;;;\nTres SL;Un albarán, una factura;Cada semana;no;juntos\nCuatro SL;por colores;;;\nCinco SL;;;;a veces";
 
         var r = await (await cliente.PostAsJsonAsync("/clientes/importar", new { Contenido = csv, Previsualizar = false })).Content.ReadFromJsonAsync<ResultadoImportacion>();
 
-        r!.Importadas.Should().Be(3, "la que no se entiende se rechaza");
+        r!.Importadas.Should().Be(3, "las que no se entienden se rechazan");
         var lista = await cliente.GetFromJsonAsync<List<ClienteFacturacionResp>>("/clientes");
         lista!.OrderBy(c => c.Nombre, StringComparer.Ordinal).Should().Equal(
-            new ClienteFacturacionResp("Dos SL", "TodoJunto", "Mensual", false), new ClienteFacturacionResp("Tres SL", "PorAlbaran", "Semanal", false),
-            new ClienteFacturacionResp("Uno SL", "PorDireccion", "Quincenal", true));
+            new ClienteFacturacionResp("Dos SL", "TodoJunto", "Mensual", false, "Indiferente"), new ClienteFacturacionResp("Tres SL", "PorAlbaran", "Semanal", false, "Juntos"),
+            new ClienteFacturacionResp("Uno SL", "PorDireccion", "Quincenal", true, "UnoPorPedido"));
     }
 
-    private sealed record ClienteFacturacionResp(string Nombre, string AgrupacionFactura, string PeriodicidadFactura, bool AlbaranValorado);
+    private sealed record ClienteFacturacionResp(string Nombre, string AgrupacionFactura, string PeriodicidadFactura, bool AlbaranValorado, string AgrupacionAlbaran);
 
     [Fact]
     public async Task Reconoce_las_cabeceras_con_tildes_y_mayusculas()

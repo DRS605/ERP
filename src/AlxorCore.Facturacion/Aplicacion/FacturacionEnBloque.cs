@@ -17,9 +17,10 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <param name="Serie">Null = la de cada cliente.</param>
 /// <param name="FormaPagoId">Null = la de cada cliente.</param>
 /// <param name="AlbaranesFuera">Los que se dejan para otra vez.</param>
+/// <param name="AlbaranIds">Solo estos, elegidos a mano: van juntos los de un mismo mes, se le facture al cliente cada cuanto se le facture.</param>
 public sealed record PrepararFacturacionComando(DateOnly? Desde = null, DateOnly? Hasta = null, Guid? ClienteId = null, string? TipoCliente = null, Guid? ZonaId = null,
     Guid? ComercialId = null, Guid? AlmacenId = null, PeriodicidadFactura? Periodicidad = null, AgrupacionFactura? Agrupacion = null, DateOnly? FechaEmision = null,
-    string? Serie = null, Guid? FormaPagoId = null, IReadOnlyList<Guid>? AlbaranesFuera = null);
+    string? Serie = null, Guid? FormaPagoId = null, IReadOnlyList<Guid>? AlbaranesFuera = null, IReadOnlyList<Guid>? AlbaranIds = null);
 
 /// <summary>Un albarán que entra en una factura.</summary>
 /// <param name="Base">Lo que aporta a la factura, sin IVA.</param>
@@ -93,10 +94,22 @@ public sealed class PrepararFacturacion
         var hasta = comando.Hasta is { } h && h < fecha ? h : fecha;
         var clientes = (await _clientes.ListarAsync(grupoId, incluirInactivos: true, ct: ct).ConfigureAwait(false)).ToDictionary(c => c.Id);
         var dejados = (comando.AlbaranesFuera ?? []).ToHashSet();
+        var solo = comando.AlbaranIds?.ToHashSet();
         var fuera = new List<AlbaranFuera>();
         var elegidos = new List<(AlbaranVenta Albaran, ClienteDto Cliente)>();
         foreach (var a in await _albaranes.ListarPendientesAsync(empresaId, comando.ClienteId, ct).ConfigureAwait(false))
         {
+            if (solo?.Contains(a.Id) == false)
+            {
+                continue;
+            }
+
+            if (solo is not null && a.Fecha > hasta)
+            {
+                fuera.Add(new AlbaranFuera(a.Id, a.NumeroCompleto, a.Fecha, a.ClienteNombre, "Se entregó después de la fecha de las facturas.", false));
+                continue;
+            }
+
             if (a.Fecha > hasta || a.Fecha < comando.Desde || !clientes.TryGetValue(a.ClienteId, out var cliente) || !Entra(comando, a, cliente))
             {
                 continue;
@@ -116,8 +129,8 @@ public sealed class PrepararFacturacion
             }
         }
 
-        var grupos = Agrupar(elegidos, comando.Agrupacion);
-        var numerosDePedido = await NumerosDePedidoAsync(empresaId, grupos, ct).ConfigureAwait(false);
+        var pedidos = await PedidosAsync(empresaId, elegidos, comando.Agrupacion, ct).ConfigureAwait(false);
+        var grupos = Agrupar(elegidos, comando.Agrupacion, solo is null ? null : PeriodicidadFactura.Mensual, pedidos);
         var variosComerciales = grupos.GroupBy(g => (g.Cliente.Id, g.Periodo)).Where(x => x.Select(g => g.Albaranes[0].ComercialId).Distinct().Count() > 1).Select(x => x.Key).ToHashSet();
         var porCalcular = grupos.Take(Maximo).ToList();
         var calculadas = await CalcularAsync(empresaId, porCalcular.ConvertAll(g => new FacturaPorCalcular(g.Cliente.Id, g.Albaranes,
@@ -148,7 +161,7 @@ public sealed class PrepararFacturacion
                 avisos.Add($"Estas entregas había que facturarlas como muy tarde el {limite:dd/MM/yyyy}.");
             }
 
-            facturas.Add(new FacturaPropuesta(Clave(g), g.Cliente.Id, g.Albaranes[0].ClienteNombre, Detalle(g, numerosDePedido, variosComerciales.Contains((g.Cliente.Id, g.Periodo))),
+            facturas.Add(new FacturaPropuesta(Clave(g), g.Cliente.Id, g.Albaranes[0].ClienteNombre, Detalle(g, pedidos, variosComerciales.Contains((g.Cliente.Id, g.Periodo))),
                 g.Periodo.Desde, g.Periodo.Hasta, g.Periodo.Hasta <= hasta,
                 g.Albaranes.ConvertAll(a =>
                 {
@@ -203,7 +216,8 @@ public sealed class PrepararFacturacion
         && (string.IsNullOrWhiteSpace(c.TipoCliente) || string.Equals(cliente.Tipo?.Trim(), c.TipoCliente.Trim(), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Reparte las líneas en facturas: por cliente, periodo y comercial, y además por lo que diga la ficha. Van por orden de cliente y de fecha.</summary>
-    private static List<Grupo> Agrupar(IEnumerable<(AlbaranVenta Albaran, ClienteDto Cliente)> albaranes, AgrupacionFactura? agrupacion) => albaranes
+    private static List<Grupo> Agrupar(IEnumerable<(AlbaranVenta Albaran, ClienteDto Cliente)> albaranes, AgrupacionFactura? agrupacion, PeriodicidadFactura? periodicidad,
+        Dictionary<Guid, PedidoVenta> pedidos) => albaranes
         .SelectMany(x => x.Albaran.Lineas.Where(l => l.PendienteFacturar > 0m).Select(l => (x.Albaran, x.Cliente, Linea: l)))
         .GroupBy(x =>
         {
@@ -212,11 +226,11 @@ public sealed class PrepararFacturacion
             {
                 AgrupacionFactura.PorDireccion => Texto(x.Albaran.DireccionEnvio),
                 AgrupacionFactura.PorPedido => (x.Linea.PedidoId ?? x.Albaran.Id).ToString("N"),
-                AgrupacionFactura.PorReferencia => Texto(x.Albaran.Referencia),
+                AgrupacionFactura.PorReferencia => Texto(SuReferencia(x.Albaran, x.Linea, pedidos)),
                 AgrupacionFactura.PorAlbaran => x.Albaran.Id.ToString("N"),
                 _ => string.Empty,
             };
-            return (x.Cliente.Id, Periodo: PeriodosFactura.De(x.Albaran.Fecha, x.Cliente.PeriodicidadFactura), x.Albaran.ComercialId, como, separa);
+            return (x.Cliente.Id, Periodo: PeriodosFactura.De(x.Albaran.Fecha, periodicidad ?? x.Cliente.PeriodicidadFactura), x.Albaran.ComercialId, como, separa);
         })
         .Select(g => new Grupo(g.First().Cliente, g.Key.Periodo, g.Key.como,
             g.OrderBy(x => x.Albaran.Fecha).ThenBy(x => x.Albaran.Numero).ThenBy(x => x.Linea.Orden).Select(x => (x.Albaran, x.Linea)).ToList()))
@@ -229,15 +243,18 @@ public sealed class PrepararFacturacion
     /// <summary>La misma factura tiene la misma clave cada vez que se prepara, mientras empiece por la misma línea.</summary>
     private static string Clave(Grupo g) => g.Lineas[0].Linea.Id.ToString("N");
 
-    private static string? Detalle(Grupo g, Dictionary<Guid, string> pedidos, bool conComercial)
+    private static string? SuReferencia(AlbaranVenta a, LineaAlbaranVenta l, Dictionary<Guid, PedidoVenta> pedidos) =>
+        FacturarAlbaranesVenta.SuReferencia(a, l.PedidoId is { } id ? pedidos.GetValueOrDefault(id) : null);
+
+    private static string? Detalle(Grupo g, Dictionary<Guid, PedidoVenta> pedidos, bool conComercial)
     {
         var a = g.Albaranes[0];
         var distingue = g.Agrupacion switch
         {
             AgrupacionFactura.PorDireccion => string.IsNullOrWhiteSpace(a.DireccionEnvio) ? "En su domicilio" : a.DireccionEnvio,
-            AgrupacionFactura.PorPedido when g.Lineas[0].Linea.PedidoId is { } id && pedidos.TryGetValue(id, out var numero) => $"Pedido {numero}",
+            AgrupacionFactura.PorPedido when g.Lineas[0].Linea.PedidoId is { } id && pedidos.TryGetValue(id, out var p) => $"Pedido {p.NumeroCompleto}{(p.Referencia is { } suya ? $" · Su ref. {suya}" : "")}",
             AgrupacionFactura.PorPedido => "Sin pedido",
-            AgrupacionFactura.PorReferencia => string.IsNullOrWhiteSpace(a.Referencia) ? "Sin referencia" : $"Referencia {a.Referencia}",
+            AgrupacionFactura.PorReferencia => SuReferencia(a, g.Lineas[0].Linea, pedidos) is { Length: > 0 } suya ? $"Referencia {suya}" : "Sin referencia",
             _ => null,
         };
         var comercial = conComercial ? a.ComercialNombre ?? "Sin comercial" : null;
@@ -249,10 +266,12 @@ public sealed class PrepararFacturacion
         };
     }
 
-    private async Task<Dictionary<Guid, string>> NumerosDePedidoAsync(Guid empresaId, List<Grupo> grupos, CancellationToken ct)
+    /// <summary>Los pedidos de lo que se separa por pedido o por referencia.</summary>
+    private async Task<Dictionary<Guid, PedidoVenta>> PedidosAsync(Guid empresaId, List<(AlbaranVenta Albaran, ClienteDto Cliente)> albaranes, AgrupacionFactura? agrupacion, CancellationToken ct)
     {
-        var ids = grupos.Where(g => g.Agrupacion == AgrupacionFactura.PorPedido).Select(g => g.Lineas[0].Linea.PedidoId).OfType<Guid>().Distinct().ToList();
-        return ids.Count == 0 ? [] : (await _pedidos.ListarPorIdsAsync(empresaId, ids, ct).ConfigureAwait(false)).ToDictionary(p => p.Id, p => p.NumeroCompleto);
+        var ids = albaranes.Where(x => (agrupacion ?? x.Cliente.AgrupacionFactura) is AgrupacionFactura.PorPedido or AgrupacionFactura.PorReferencia)
+            .SelectMany(x => x.Albaran.Lineas.Where(l => l.PendienteFacturar > 0m)).Select(l => l.PedidoId).OfType<Guid>().Distinct().ToList();
+        return ids.Count == 0 ? [] : (await _pedidos.ListarPorIdsAsync(empresaId, ids, ct).ConfigureAwait(false)).ToDictionary(p => p.Id);
     }
 
     /// <summary>Las series que ya tienen facturas con una fecha posterior: los números dejarían de ir en el orden de las fechas.</summary>

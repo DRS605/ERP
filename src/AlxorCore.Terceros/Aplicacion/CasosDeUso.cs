@@ -50,7 +50,8 @@ public sealed record DatosCliente(
     DateOnly? DeclaracionPlastico = null,
     bool AlbaranValorado = false,
     AgrupacionFactura AgrupacionFactura = AgrupacionFactura.TodoJunto,
-    PeriodicidadFactura PeriodicidadFactura = PeriodicidadFactura.Mensual);
+    PeriodicidadFactura PeriodicidadFactura = PeriodicidadFactura.Mensual,
+    AgrupacionAlbaran AgrupacionAlbaran = AgrupacionAlbaran.Indiferente);
 
 /// <summary>Caso de uso: crear un cliente en la empresa activa.</summary>
 public sealed class CrearCliente
@@ -175,6 +176,11 @@ public sealed class CrearCliente
         if (cliente.EstablecerFacturacion(datos.AgrupacionFactura, datos.PeriodicidadFactura) is { EsFallo: true } facturacion)
         {
             return facturacion;
+        }
+
+        if (cliente.EstablecerAgrupacionAlbaran(datos.AgrupacionAlbaran) is { EsFallo: true } albaranes)
+        {
+            return albaranes;
         }
 
         var dir3 = cliente.EstablecerCentrosDir3(datos.EsAdministracionPublica, datos.Dir3OficinaContable, datos.Dir3OrganoGestor, datos.Dir3UnidadTramitadora);

@@ -30,7 +30,7 @@ public sealed record ArticuloPortalDto(Guid Id, string? Referencia, string Nombr
 public sealed record LineaPedidoPortalPeticion(Guid ProductoId, decimal Cantidad);
 
 /// <summary>Pedido hecho desde el portal.</summary>
-public sealed record PedidoPortalPeticion(IReadOnlyList<LineaPedidoPortalPeticion> Lineas);
+public sealed record PedidoPortalPeticion(IReadOnlyList<LineaPedidoPortalPeticion> Lineas, string? Referencia = null);
 
 /// <summary>Resultado de crear un pedido desde el portal.</summary>
 public sealed record PedidoPortalCreadoDto(Guid Id, string Numero, decimal Total, string Estado);
@@ -152,7 +152,7 @@ public static class EndpointsPortal
             lineas.Add(new LineaPedidoVentaComando(null, l.Cantidad, ProductoId: p.Id));
         }
 
-        var r = await caso.EjecutarAsync(empresaId, new CrearPedidoVentaComando(clienteId, lineas), ct).ConfigureAwait(false);
+        var r = await caso.EjecutarAsync(empresaId, new CrearPedidoVentaComando(clienteId, lineas, Referencia: peticion?.Referencia), ct).ConfigureAwait(false);
         if (r.EsFallo)
         {
             return ResultadosHttp.AProblema(r.Error);

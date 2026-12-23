@@ -79,6 +79,40 @@ describe("Albarán de venta nuevo", () => {
     post.mockImplementation((r: string) => Promise.resolve(r === "/albaranes-venta" ? HECHO : []));
   });
 
+  it("avisa si se mezclan pedidos de quien quiere un albarán por cada uno, y ofrece los que faltan a quien los quiere juntos", async () => {
+    responder({ "/albaranes-venta/nuevo": { ...PARA, albaranes: "UnoPorPedido", documentos: [{ ...PARA.documentos[0], referencia: "PO-77" }, ...PARA.documentos.slice(1)] } });
+    montar("/albaranes/nuevo");
+    fireEvent.change(await screen.findByLabelText("Cliente"), { target: { value: "fru" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Frutas Pérez/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Recuperar de sus pedidos y presupuestos (3)" }));
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.click(within(dialogo).getByLabelText("Elegir todo lo del pedido PV2026/000001"));
+    expect(within(dialogo).getByText(/PO-77/)).toBeInTheDocument();
+    expect(within(dialogo).queryByText(/quiere un albarán por pedido/)).toBeNull();
+    fireEvent.click(within(dialogo).getByLabelText("Elegir todo lo del pedido PV2026/000002"));
+    const aviso = "Este cliente quiere un albarán por pedido, y aquí van PV2026/000001 y PV2026/000002.";
+    expect(within(dialogo).getByText(aviso)).toBeInTheDocument();
+    // Es un aviso: se puede seguir.
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al albarán" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText(aviso)).toBeInTheDocument();
+  });
+
+  it("a quien quiere todo junto se le añade de una vez lo de sus otros pedidos", async () => {
+    responder({ "/albaranes-venta/nuevo": { ...PARA, albaranes: "Juntos" } });
+    montar("/albaranes/nuevo");
+    fireEvent.change(await screen.findByLabelText("Cliente"), { target: { value: "fru" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Frutas Pérez/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Recuperar de sus pedidos y presupuestos (3)" }));
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.click(within(dialogo).getByLabelText("Elegir todo lo del pedido PV2026/000001"));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir al albarán" }));
+    expect(await screen.findByText(/quiere sus pedidos en un solo albarán, y le falta el PV2026\/000002/)).toBeInTheDocument();
+    pulsar("Añadirlo");
+    expect(await tabla()).toHaveTextContent("Del pedido PV2026/000002");
+    expect(screen.queryByRole("button", { name: "Añadirlo" })).toBeNull();
+  });
+
   it("se elige el cliente, llega lo que tiene por servir y se hace con lo que se escoge", async () => {
     const router = montar("/albaranes");
     fireEvent.click(await screen.findByRole("button", { name: "+ Nuevo albarán" }));

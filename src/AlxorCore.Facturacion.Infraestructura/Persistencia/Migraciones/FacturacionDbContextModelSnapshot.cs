@@ -820,6 +820,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
+                    b.HasIndex("RectificaFacturaId")
+                        .HasDatabaseName("ix_factura_rectifica")
+                        .HasFilter("rectifica_factura_id IS NOT NULL");
+
                     b.HasIndex("EmpresaId", "FechaEmision")
                         .HasDatabaseName("ix_factura_empresa_fecha");
 
@@ -1186,6 +1190,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid?>("PresupuestoOrigenId")
                         .HasColumnType("uuid")
                         .HasColumnName("presupuesto_origen_id");
+
+                    b.Property<string>("Referencia")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("referencia");
 
                     b.Property<string>("Serie")
                         .HasMaxLength(10)
@@ -1713,6 +1722,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("integer")
                                 .HasColumnName("orden");
 
+                            b1.Property<Guid?>("PedidoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("pedido_id");
+
+                            b1.Property<string>("PedidoNumero")
+                                .HasMaxLength(40)
+                                .HasColumnType("character varying(40)")
+                                .HasColumnName("pedido_numero");
+
                             b1.Property<string>("Plastico")
                                 .IsRequired()
                                 .ValueGeneratedOnAdd()
@@ -1753,6 +1771,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("character varying(60)")
                                 .HasColumnName("referencia_cliente");
 
+                            b1.Property<string>("SuReferencia")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("su_referencia");
+
                             b1.Property<string>("UnidadPrecio")
                                 .HasMaxLength(20)
                                 .HasColumnType("character varying(20)")
@@ -1762,6 +1785,14 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid");
 
                             b1.HasKey("Id");
+
+                            b1.HasIndex("AlbaranId")
+                                .HasDatabaseName("ix_linea_factura_albaran")
+                                .HasFilter("albaran_id IS NOT NULL");
+
+                            b1.HasIndex("PedidoId")
+                                .HasDatabaseName("ix_linea_factura_pedido")
+                                .HasFilter("pedido_id IS NOT NULL");
 
                             b1.HasIndex("factura_id");
 

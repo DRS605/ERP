@@ -3,6 +3,8 @@ import { fecha } from "./format";
 import { hoyIso } from "./hoy";
 
 export type AgrupacionFactura = "TodoJunto" | "PorDireccion" | "PorPedido" | "PorReferencia" | "PorAlbaran";
+/** Qué pedidos van en el mismo albarán. */
+export type AgrupacionAlbaran = "Indiferente" | "UnoPorPedido" | "Juntos";
 export type PeriodicidadFactura = "Mensual" | "Quincenal" | "Semanal" | "Diaria";
 
 /** Qué entregas de un periodo van en la misma factura. */
@@ -12,6 +14,12 @@ export const AGRUPACIONES_FACTURA: { valor: AgrupacionFactura; nombre: string }[
   { valor: "PorPedido", nombre: "Una por pedido" },
   { valor: "PorReferencia", nombre: "Una por referencia" },
   { valor: "PorAlbaran", nombre: "Una por albarán" },
+];
+/** Cómo quiere el cliente sus albaranes. */
+export const AGRUPACIONES_ALBARAN: { valor: AgrupacionAlbaran; nombre: string }[] = [
+  { valor: "Indiferente", nombre: "Le da igual" },
+  { valor: "UnoPorPedido", nombre: "Uno por pedido" },
+  { valor: "Juntos", nombre: "Todos en uno" },
 ];
 /** Cada cuánto se le factura. */
 export const PERIODICIDADES_FACTURA: { valor: PeriodicidadFactura; nombre: string }[] = [

@@ -3,7 +3,7 @@ import { useControlRiesgo } from "../components/ControlRiesgo";
 import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { DocumentosJuntos } from "../components/DocumentosJuntos";
 import { DocumentosEnlazados } from "../components/Enlace";
-import { FacturarAlbaranes } from "../components/FacturarAlbaranes";
+import { FacturarAlbaranes, facturasEmitidas } from "../components/FacturarAlbaranes";
 import { FichaEnPagina } from "../components/Ficha";
 import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
 import { ESTADOS_ALBARAN, facturable, filtrosApi, filtrosDeConsulta, impedimentoFacturar, type FiltrosAlbaranes, type ListaAlbaranes, type ResumenAlbaran } from "../lib/albaranesVenta";
@@ -152,7 +152,7 @@ export function AlbaranesVenta() {
       )}
       {facturando && (
         <FacturarAlbaranes albaranes={facturando} riesgo={riesgo} onCerrar={() => setFacturando(null)}
-          onHecha={(f) => { setFacturando(null); setElegidos(new Set()); toast(`Factura ${f.numeroCompleto} emitida: ${eur(f.total)}.`, "ok"); cargar(); }} />
+          onHechas={(f) => { setFacturando(null); setElegidos(new Set()); toast(facturasEmitidas(f), "ok"); cargar(); }} />
       )}
       {riesgo.dialogo}
     </>

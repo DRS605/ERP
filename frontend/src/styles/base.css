@@ -4061,7 +4061,68 @@ section > .seccion-ficha:first-child:has(+ .tarjeta-lista) {
 }
 .entrega-pedido {
   max-width: 200px;
+}
+.datos-pedido {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 20px;
   margin: 12px 0;
+}
+.datos-pedido:empty {
+  display: none;
+}
+.traza-documento {
+  margin-top: 20px;
+  container: traza / inline-size;
+}
+.traza-documento ol,
+.traza-documento ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.traza-documento ol > li {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 0 14px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.traza-documento ol > li > button {
+  grid-column: 2;
+  justify-self: start;
+}
+.paso-traza {
+  padding-top: 3px;
+  color: var(--muted);
+}
+.traza-documento ul > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px 132px 96px;
+  align-items: baseline;
+  gap: 2px 14px;
+  padding: 3px 0;
+}
+.traza-documento .fecha-traza {
+  white-space: nowrap;
+}
+/* Por lo que mide la sección, no la pantalla: también va dentro de ventanas estrechas. */
+@container traza (max-width: 640px) {
+  .traza-documento ol > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .traza-documento ol > li > button {
+    grid-column: 1;
+  }
+}
+@container traza (max-width: 440px) {
+  .traza-documento ul > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .traza-documento ul > li > :nth-child(even) {
+    text-align: right;
+  }
 }
 .avance {
   display: flex;

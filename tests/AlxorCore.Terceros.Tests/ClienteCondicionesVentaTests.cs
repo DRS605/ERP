@@ -118,4 +118,14 @@ public class ClienteCondicionesVentaTests
     [InlineData("", false)]
     public void El_catalogo_de_incoterms_es_el_de_2020(string codigo, bool valido) =>
         Incoterms.Codigos.Contains(codigo).Should().Be(valido);
+
+    [Fact]
+    public void Dice_si_quiere_un_albaran_por_pedido_y_al_principio_le_da_igual()
+    {
+        var c = Nuevo();
+        c.AgrupacionAlbaran.Should().Be(AgrupacionAlbaran.Indiferente);
+        c.EstablecerAgrupacionAlbaran(AgrupacionAlbaran.UnoPorPedido).EsCorrecto.Should().BeTrue();
+        c.EstablecerAgrupacionAlbaran((AgrupacionAlbaran)9).Error.Codigo.Should().Be("cliente.agrupacion_albaran");
+        c.AgrupacionAlbaran.Should().Be(AgrupacionAlbaran.UnoPorPedido);
+    }
 }

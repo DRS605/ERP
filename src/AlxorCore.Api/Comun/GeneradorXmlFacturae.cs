@@ -32,12 +32,11 @@ public static class GeneradorXmlFacturae
         ArgumentNullException.ThrowIfNull(factura);
         ArgumentNullException.ThrowIfNull(emisor);
 
-        var sb = new StringBuilder();
-        var ajustes = new XmlWriterSettings { Indent = true, Encoding = Encoding.UTF8, OmitXmlDeclaration = false };
-        using var w = XmlWriter.Create(sb, ajustes);
+        using var texto = new TextoXmlUtf8();
+        using var w = XmlWriter.Create(texto, new XmlWriterSettings { Indent = true });
 
         w.WriteStartDocument();
-        w.WriteStartElement("Facturae", Ns);
+        w.WriteStartElement("fe", "Facturae", Ns); // solo la raíz va en el espacio de nombres: los demás elementos, según el esquema, sin él
 
         EscribirCabecera(w, factura, emisor);
         EscribirPartes(w, factura, emisor, cliente);
@@ -49,7 +48,7 @@ public static class GeneradorXmlFacturae
         w.WriteEndElement(); // Facturae
         w.WriteEndDocument();
         w.Flush();
-        return sb.ToString();
+        return texto.ToString();
     }
 
     private static void EscribirCabecera(XmlWriter w, FacturaDto factura, EmpresaDto emisor)
@@ -107,7 +106,7 @@ public static class GeneradorXmlFacturae
     {
         Ini(w, "TaxIdentification");
         El(w, "PersonTypeCode", TipoPersona(nif));
-        El(w, "ResidenceTypeCode", EsEspana(pais) ? "R" : "E");
+        El(w, "ResidenceTypeCode", EsEspana(pais) ? "R" : PaisesUe.Contiene(pais) ? "U" : "E"); // residente, de otro país de la Unión o de fuera
         El(w, "TaxIdentificationNumber", nif ?? string.Empty);
         w.WriteEndElement();
     }
@@ -164,19 +163,19 @@ public static class GeneradorXmlFacturae
         if (EsEspana(pais))
         {
             Ini(w, "AddressInSpain");
-            El(w, "Address", PorDefecto(calle, "-"));
-            El(w, "PostCode", PorDefecto(cp, "00000"));
-            El(w, "Town", PorDefecto(poblacion, "-"));
-            El(w, "Province", PorDefecto(provincia, "-"));
+            El(w, "Address", Recorta(PorDefecto(calle, "-"), 80));
+            El(w, "PostCode", cp?.Trim() is { Length: 5 } codigo && codigo.All(char.IsAsciiDigit) ? codigo : "00000");
+            El(w, "Town", Recorta(PorDefecto(poblacion, "-"), 50));
+            El(w, "Province", Recorta(PorDefecto(provincia, "-"), 20));
             El(w, "CountryCode", "ESP");
             w.WriteEndElement();
         }
         else
         {
             Ini(w, "OverseasAddress");
-            El(w, "Address", PorDefecto(calle, "-"));
-            El(w, "PostCodeAndTown", $"{cp} {poblacion}".Trim());
-            El(w, "Province", PorDefecto(provincia, "-"));
+            El(w, "Address", Recorta(PorDefecto(calle, "-"), 80));
+            El(w, "PostCodeAndTown", Recorta(PorDefecto($"{cp} {poblacion}", "-"), 50));
+            El(w, "Province", Recorta(PorDefecto(provincia, "-"), 20));
             El(w, "CountryCode", CodigoPais(pais));
             w.WriteEndElement();
         }
@@ -184,7 +183,8 @@ public static class GeneradorXmlFacturae
 
     private static void EscribirContacto(XmlWriter w, string? email)
     {
-        if (string.IsNullOrWhiteSpace(email))
+        // Un correo cortado no sirve: si no cabe en lo que admite el esquema, no va.
+        if (string.IsNullOrWhiteSpace(email) || email.Trim().Length > 60)
         {
             return;
         }
@@ -286,6 +286,7 @@ public static class GeneradorXmlFacturae
             var descuento = Redondear(totalCoste - l.Base);
 
             Ini(w, "InvoiceLine");
+            EscribirOrigen(w, l);
             El(w, "ItemDescription", Recorta(l.Descripcion, 2500));
             El(w, "Quantity", Cant(l.Cantidad));
             El(w, "UnitOfMeasure", l.EsImpuestoPlastico ? "03" : "01"); // 01 = unidades, 03 = kilogramos
@@ -309,15 +310,53 @@ public static class GeneradorXmlFacturae
             EscribirTax(w, CodigoImpuesto(l), l.PorcentajeIva, l.Base, l.CuotaIva, l.PorcentajeRecargo, l.CuotaRecargo);
             w.WriteEndElement();
 
-            if (!string.IsNullOrWhiteSpace(l.ReferenciaCliente))
+            var ademas = new[]
             {
-                El(w, "AdditionalLineItemInformation", $"Su referencia: {l.ReferenciaCliente}");
+                string.IsNullOrWhiteSpace(l.ReferenciaCliente) ? null : $"Su referencia: {l.ReferenciaCliente}",
+                l.SuReferencia?.Length > MaximoReferencia ? $"Su pedido: {l.SuReferencia}" : null,
+            }.OfType<string>().ToList();
+            if (ademas.Count > 0)
+            {
+                El(w, "AdditionalLineItemInformation", string.Join(". ", ademas));
             }
 
             w.WriteEndElement(); // InvoiceLine
         }
 
         w.WriteEndElement(); // Items
+    }
+
+    /// <summary>Lo que admite el esquema en una referencia. Un número de pedido más largo no se recorta: va como información de la línea.</summary>
+    private const int MaximoReferencia = 20;
+
+    /// <summary>El pedido nuestro, el del cliente y el albarán de los que sale la línea, en el orden del esquema.</summary>
+    private static void EscribirOrigen(XmlWriter w, LineaFacturaDto l)
+    {
+        if (l.PedidoNumero is { Length: > 0 and <= MaximoReferencia })
+        {
+            El(w, "IssuerTransactionReference", l.PedidoNumero);
+        }
+
+        if (l.SuReferencia is { Length: > 0 and <= MaximoReferencia })
+        {
+            El(w, "ReceiverTransactionReference", l.SuReferencia);
+        }
+
+        if (string.IsNullOrWhiteSpace(l.AlbaranNumero))
+        {
+            return;
+        }
+
+        Ini(w, "DeliveryNotesReferences");
+        Ini(w, "DeliveryNote");
+        El(w, "DeliveryNoteNumber", Recorta(l.AlbaranNumero, 30));
+        if (l.AlbaranFecha is { } dia)
+        {
+            El(w, "DeliveryNoteDate", dia.ToString("yyyy-MM-dd", Inv));
+        }
+
+        w.WriteEndElement();
+        w.WriteEndElement();
     }
 
     /// <summary>TaxTypeCode de Facturae: 01 = IVA, 03 = IGIC.</summary>
@@ -348,9 +387,9 @@ public static class GeneradorXmlFacturae
     // --- Utilidades ---
     private static decimal InvoiceTotal(FacturaDto f) => Redondear(f.BaseImponible + f.CuotaIva + f.RecargoTotal);
 
-    private static void Ini(XmlWriter w, string nombre) => w.WriteStartElement(nombre, Ns);
+    private static void Ini(XmlWriter w, string nombre) => w.WriteStartElement(nombre);
 
-    private static void El(XmlWriter w, string nombre, string valor) => w.WriteElementString(nombre, Ns, valor);
+    private static void El(XmlWriter w, string nombre, string valor) => w.WriteElementString(nombre, valor);
 
     private static string Dec(decimal v) => Redondear(v).ToString("F2", Inv);
 
@@ -384,23 +423,25 @@ public static class GeneradorXmlFacturae
         return char.IsDigit(primera) || primera is 'X' or 'Y' or 'Z' or 'K' or 'L' or 'M' ? "F" : "J";
     }
 
-    /// <summary>Convierte un código de país ISO alfa-2 al alfa-3 que usa Facturae (mapa de los habituales).</summary>
-    private static string CodigoPais(string? pais)
+    /// <summary>El código de tres letras del país, que es el que usa Facturae, a partir del de dos.</summary>
+    private static string CodigoPais(string pais)
     {
-        var p = (pais ?? "ES").Trim().ToUpperInvariant();
-        return p switch
-        {
-            "ES" or "ESP" => "ESP",
-            "PT" => "PRT",
-            "FR" => "FRA",
-            "DE" => "DEU",
-            "IT" => "ITA",
-            "GB" or "UK" => "GBR",
-            "US" => "USA",
-            "NL" => "NLD",
-            "BE" => "BEL",
-            "IE" => "IRL",
-            _ => p.Length == 3 ? p : "ESP",
-        };
+        var p = pais.Trim().ToUpperInvariant();
+        return p.Length == 3 ? p : Paises.GetValueOrDefault(p switch { "UK" or "XI" => "GB", "EL" => "GR", _ => p }, p);
     }
+
+    /// <summary>ISO 3166-1: las dos letras de cada país seguidas de sus tres.</summary>
+    private static readonly Dictionary<string, string> Paises = (
+        "ADAND AEARE AFAFG AGATG AIAIA ALALB AMARM AOAGO ARARG ASASM ATAUT AUAUS AWABW AZAZE BABIH BBBRB BDBGD BEBEL BFBFA BGBGR BHBHR BIBDI " +
+        "BJBEN BMBMU BNBRN BOBOL BRBRA BSBHS BTBTN BWBWA BYBLR BZBLZ CACAN CDCOD CFCAF CGCOG CHCHE CICIV CKCOK CLCHL CMCMR CNCHN COCOL CRCRI " +
+        "CUCUB CVCPV CYCYP CZCZE DEDEU DJDJI DKDNK DMDMA DODOM DZDZA ECECU EEEST EGEGY EHESH ERERI ESESP ETETH FIFIN FJFJI FKFLK FMFSM FOFRO " +
+        "FRFRA GAGAB GBGBR GDGRD GEGEO GFGUF GGGGY GHGHA GIGIB GLGRL GMGMB GNGIN GPGLP GQGNQ GRGRC GTGTM GUGUM GWGNB GYGUY HKHKG HNHND HRHRV " +
+        "HTHTI HUHUN IDIDN IEIRL ILISR IMIMN ININD IQIRQ IRIRN ISISL ITITA JEJEY JMJAM JOJOR JPJPN KEKEN KGKGZ KHKHM KIKIR KMCOM KNKNA KPPRK " +
+        "KRKOR KWKWT KYCYM KZKAZ LALAO LBLBN LCLCA LILIE LKLKA LRLBR LSLSO LTLTU LULUX LVLVA LYLBY MAMAR MCMCO MDMDA MEMNE MGMDG MHMHL MKMKD " +
+        "MLMLI MMMMR MNMNG MOMAC MPMNP MQMTQ MRMRT MSMSR MTMLT MUMUS MVMDV MWMWI MXMEX MYMYS MZMOZ NANAM NCNCL NENER NFNFK NGNGA NINIC NLNLD " +
+        "NONOR NPNPL NRNRU NUNIU NZNZL OMOMN PAPAN PEPER PFPYF PGPNG PHPHL PKPAK PLPOL PMSPM PNPCN PRPRI PSPSE PTPRT PWPLW PYPRY QAQAT REREU " +
+        "ROROU RSSRB RURUS RWRWA SASAU SBSLB SCSYC SDSDN SESWE SGSGP SHSHN SISVN SJSJM SKSVK SLSLE SMSMR SNSEN SOSOM SRSUR STSTP SVSLV SYSYR " +
+        "SZSWZ TCTCA TDTCD TGTGO THTHA TJTJK TKTKL TLTLS TMTKM TNTUN TOTON TRTUR TTTTO TVTUV TWTWN TZTZA UAUKR UGUGA USUSA UYURY UZUZB VAVAT " +
+        "VCVCT VEVEN VGVGB VIVIR VNVNM VUVUT WFWLF WSWSM YEYEM YTMYT ZAZAF ZMZMB ZWZWE")
+        .Split(' ').ToDictionary(p => p[..2], p => p[2..], StringComparer.Ordinal);
 }

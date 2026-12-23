@@ -25,9 +25,8 @@ public static class GeneradorXmlVerifactu
         ArgumentNullException.ThrowIfNull(factura);
         ArgumentNullException.ThrowIfNull(emisor);
 
-        var sb = new StringBuilder();
-        var ajustes = new XmlWriterSettings { Indent = true, Encoding = Encoding.UTF8, OmitXmlDeclaration = false };
-        using var w = XmlWriter.Create(sb, ajustes);
+        using var texto = new TextoXmlUtf8();
+        using var w = XmlWriter.Create(texto, new XmlWriterSettings { Indent = true });
 
         w.WriteStartDocument();
         w.WriteStartElement("RegistroAlta");
@@ -121,7 +120,7 @@ public static class GeneradorXmlVerifactu
         w.WriteEndElement();
         w.WriteEndDocument();
         w.Flush();
-        return sb.ToString();
+        return texto.ToString();
     }
 
     private static TipoFactura TipoFacturaDe(string tipo) => tipo switch

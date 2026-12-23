@@ -42,9 +42,12 @@ public sealed class LineaFactura : EntidadBase<Guid>
         (Kit, ReferenciaCliente) = datos.Instantanea ?? new InstantaneaDeLinea();
         Plastico = datos.Plastico ?? [];
         EsImpuestoPlastico = datos.ImpuestoPlastico;
-        AlbaranId = datos.Albaran?.Id;
-        AlbaranNumero = datos.Albaran?.Numero;
-        AlbaranFecha = datos.Albaran?.Fecha;
+        AlbaranId = datos.Origen?.Albaran?.Id;
+        AlbaranNumero = datos.Origen?.Albaran?.Numero;
+        AlbaranFecha = datos.Origen?.Albaran?.Fecha;
+        PedidoId = datos.Origen?.Pedido?.Id;
+        PedidoNumero = datos.Origen?.Pedido?.Numero;
+        SuReferencia = string.IsNullOrWhiteSpace(datos.Origen?.SuReferencia) ? null : datos.Origen.SuReferencia.Trim();
 
         if (datos.PreciosConIvaIncluido)
         {
@@ -113,6 +116,14 @@ public sealed class LineaFactura : EntidadBase<Guid>
     public string? AlbaranNumero { get; private set; }
 
     public DateOnly? AlbaranFecha { get; private set; }
+
+    /// <summary>El pedido con el que se pidió y su número. Null si no salió de ninguno.</summary>
+    public Guid? PedidoId { get; private set; }
+
+    public string? PedidoNumero { get; private set; }
+
+    /// <summary>Con lo que lo identifica el cliente: el número de su pedido o la referencia del albarán.</summary>
+    public string? SuReferencia { get; private set; }
 
     /// <summary>
     /// Cantidad que esta línea mueve en el almacén: la vendida que no se había entregado ya. Las líneas sin

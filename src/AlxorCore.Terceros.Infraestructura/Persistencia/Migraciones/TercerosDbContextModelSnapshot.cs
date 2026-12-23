@@ -303,6 +303,14 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("actualizado_en");
 
+                    b.Property<string>("AgrupacionAlbaran")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Indiferente")
+                        .HasColumnName("agrupacion_albaran");
+
                     b.Property<string>("AgrupacionFactura")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

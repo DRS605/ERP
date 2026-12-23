@@ -32,6 +32,9 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
     /// <summary>El día en que el cliente lo quiere. Null = no se ha acordado ninguno.</summary>
     public DateOnly? FechaEntrega { get; init; }
 
+    /// <summary>El número que le da el cliente a este pedido.</summary>
+    public string? Referencia { get; init; }
+
     public static PedidoVentaDto Desde(PedidoVenta p) => new(p.Id, p.Estado.ToString(), p.Ejercicio, p.Numero, p.NumeroCompleto, p.ClienteId, p.ClienteNombre,
         p.Fecha, p.PresupuestoOrigenId, p.FacturaId, p.Total, p.ServidoCompleto,
         p.ComercialId, p.ComercialNombre, p.AlmacenId, p.AlmacenNombre, p.DireccionEnvio,
@@ -41,7 +44,7 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
         p.Lineas.Select(l => new LineaPedidoVentaDto(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento,
             l.CodigoIva, l.Base, l.CantidadServida, l.CantidadFacturada, l.PendienteServir, l.Kit, l.ReferenciaCliente) { CantidadSinFactura = l.CantidadSinFactura }).ToList(),
         p.FacturaIds,
-        (p.Estado is EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido) && p.PendienteDeFacturar().Count > 0) { FechaEntrega = p.FechaEntrega };
+        (p.Estado is EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido) && p.PendienteDeFacturar().Count > 0) { FechaEntrega = p.FechaEntrega, Referencia = p.Referencia };
 }
 
 // ----------------------------------------------------------------------------- Puertos
@@ -83,13 +86,14 @@ public sealed record CargoPedidoComando(string Concepto, decimal Valor, string? 
 /// el pedido sin Incoterm u observaciones se envía cadena vacía.
 /// </summary>
 /// <param name="FechaEntrega">El día en que el cliente lo quiere.</param>
+/// <param name="Referencia">El número que le da el cliente. Pasa a sus albaranes y a su factura.</param>
 public sealed record CrearPedidoVentaComando(Guid ClienteId, IReadOnlyList<LineaPedidoVentaComando> Lineas, DateOnly? Fecha = null,
     Guid? ComercialId = null, string? ComercialNombre = null,
     Guid? AlmacenId = null, string? AlmacenNombre = null, string? DireccionEnvio = null,
     string? Incoterm = null, Guid? TransportistaId = null, string? TransportistaNombre = null, PortesFactura? Portes = null,
-    Guid? CentroCosteId = null, string? Observaciones = null, IReadOnlyList<CargoPedidoComando>? Cargos = null, DateOnly? FechaEntrega = null);
+    Guid? CentroCosteId = null, string? Observaciones = null, IReadOnlyList<CargoPedidoComando>? Cargos = null, DateOnly? FechaEntrega = null, string? Referencia = null);
 
-public sealed record CrearPedidoDesdePresupuestoComando(Guid PresupuestoId, DateOnly? Fecha = null, DateOnly? FechaEntrega = null);
+public sealed record CrearPedidoDesdePresupuestoComando(Guid PresupuestoId, DateOnly? Fecha = null, DateOnly? FechaEntrega = null, string? Referencia = null);
 
 // ----------------------------------------------------------------------------- Pedidos
 public sealed class CrearPedidoVenta
@@ -306,7 +310,7 @@ public sealed class CrearPedidoVenta
             p.EstablecerExpedicion(comando.Incoterm ?? cliente.Incoterm, cabecera.TransportistaId, cabecera.TransportistaNombre, comando.Portes ?? CondicionesVentaCliente.Portes(cliente));
             p.EstablecerCentroCoste(comando.CentroCosteId);
             p.EstablecerObservaciones(comando.Observaciones ?? cliente.ObservacionesDocumentos);
-            return p.EstablecerFechaEntrega(comando.FechaEntrega) is { EsFallo: true } fechaNoValida ? fechaNoValida : p.EstablecerCargos(cargos);
+            return Acordado(p, comando.FechaEntrega, comando.Referencia) is { EsFallo: true } noVale ? noVale : p.EstablecerCargos(cargos);
         }).ConfigureAwait(false);
     }
 
@@ -372,9 +376,13 @@ public sealed class CrearPedidoVenta
                     p.EstablecerObservaciones(cliente.ObservacionesDocumentos);
                 }
 
-                return p.EstablecerFechaEntrega(comando.FechaEntrega) is { EsFallo: true } fechaNoValida ? fechaNoValida : presupuesto.MarcarConvertidoEnPedido(p.Id);
+                return Acordado(p, comando.FechaEntrega, comando.Referencia) is { EsFallo: true } noVale ? noVale : presupuesto.MarcarConvertidoEnPedido(p.Id);
             }).ConfigureAwait(false);
     }
+
+    /// <summary>Lo que ha dicho el cliente: para cuándo lo quiere y qué número le da él.</summary>
+    private static Resultado Acordado(PedidoVenta pedido, DateOnly? entrega, string? referencia) =>
+        pedido.EstablecerFechaEntrega(entrega) is { EsFallo: true } fecha ? fecha : pedido.EstablecerReferencia(referencia);
 
     private async Task<Resultado<PedidoVentaDto>> CrearInternoAsync(Guid empresaId, Guid clienteId, string clienteNombre, DateOnly? fechaOpt, Guid? presupuestoId,
         List<(Guid?, string, decimal, decimal, decimal, string)> lineas, CancellationToken ct, Func<PedidoVenta, Resultado>? aplicarCabecera = null)
@@ -495,6 +503,10 @@ public sealed class DecidirPedidoVenta
     /// <summary>Cambia el día en que hay que entregarlo. Null = el que se pueda.</summary>
     public Task<Resultado<PedidoVentaDto>> CambiarFechaEntregaAsync(Guid id, DateOnly? fecha, CancellationToken ct = default) =>
         CambiarAsync(id, p => p.EstablecerFechaEntrega(fecha), (_, _) => Task.CompletedTask, ct);
+
+    /// <summary>Cambia el número que le da el cliente. Null = sin él.</summary>
+    public Task<Resultado<PedidoVentaDto>> CambiarReferenciaAsync(Guid id, string? referencia, CancellationToken ct = default) =>
+        CambiarAsync(id, p => p.EstablecerReferencia(referencia), (_, _) => Task.CompletedTask, ct);
 
     private async Task<Resultado<PedidoVentaDto>> CambiarAsync(Guid id, Func<PedidoVenta, Resultado> accion,
         Func<PedidoVenta, CancellationToken, Task> despuesDeGuardar, CancellationToken ct)

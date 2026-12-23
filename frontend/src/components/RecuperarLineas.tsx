@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { cantidad, eur, eurPrecio, fecha } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
-import { lineaRecuperada, quedaPorEntregar, type DocumentoRecuperable, type LineaEnAlbaran } from "../lib/lineasAlbaran";
+import type { AgrupacionAlbaran } from "../lib/facturacionBloque";
+import { avisoVariosPedidos, lineaRecuperada, quedaPorEntregar, type DocumentoRecuperable, type LineaEnAlbaran } from "../lib/lineasAlbaran";
 import { MarcaFilas, marcarFilas } from "./MarcaFilas";
 import { Modal } from "./Modal";
 
@@ -10,16 +11,21 @@ interface Props {
   /** Las que ya están en el albarán, y las que tenía guardadas. */
   puestas: LineaEnAlbaran[];
   guardadas?: LineaEnAlbaran[];
+  /** Cómo quiere el cliente sus albaranes. */
+  albaranes?: AgrupacionAlbaran;
   onRecuperar: (lineas: LineaEnAlbaran[]) => void;
   onCerrar: () => void;
 }
 
 /** Lo que el cliente tiene por servir en sus pedidos y lo que se le ha presupuestado: se elige qué se entrega y cuánto. */
-export function RecuperarLineas({ documentos, puestas, guardadas = [], onRecuperar, onCerrar }: Props) {
+export function RecuperarLineas({ documentos, puestas, guardadas = [], albaranes, onRecuperar, onCerrar }: Props) {
   const quedan = documentos.map((d) => ({ d, lineas: d.lineas.map((l) => ({ l, queda: quedaPorEntregar(l, puestas, guardadas) })).filter((x) => x.queda > 0) })).filter((x) => x.lineas.length > 0);
   const [elegidas, setElegidas] = useState<Set<string>>(new Set());
   const [escritas, setEscritas] = useState<Record<string, string>>({});
   const marcar = (claves: string[], marcado: boolean) => setElegidas((antes) => marcarFilas(antes, claves, marcado));
+
+  const elegidos = quedan.flatMap(({ d, lineas }) => lineas.filter((x) => elegidas.has(x.l.id)).map(({ l }) => lineaRecuperada(d, l)));
+  const varios = elegidos.length > 0 ? avisoVariosPedidos(albaranes, [...puestas, ...elegidos]) : null;
 
   function recuperar() {
     const nuevas: LineaEnAlbaran[] = [];
@@ -46,6 +52,7 @@ export function RecuperarLineas({ documentos, puestas, guardadas = [], onRecuper
             <h3>
               <MarcaFilas claves={claves} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir todo lo del ${d.tipo === "Pedido" ? "pedido" : "presupuesto"} ${d.numeroCompleto}`} />
               <span>{d.tipo} <span className="mono">{d.numeroCompleto}</span></span>
+              {d.referencia && <span className="dato">Su ref. {d.referencia}</span>}
               <span className="dato">{fecha(d.fecha)}</span>
               {d.fechaEntrega && <span className={d.fechaEntrega < hoyIso() ? "dato mal" : "dato"}>Para el {fecha(d.fechaEntrega)}</span>}
               {d.validez && <span className={caducado ? "dato mal" : "dato"}>{caducado ? "Caducó" : "Vale hasta"} el {fecha(d.validez)}</span>}
@@ -72,6 +79,7 @@ export function RecuperarLineas({ documentos, puestas, guardadas = [], onRecuper
           </section>
         );
       })}
+      {varios && <p className="aviso" role="note">{varios}</p>}
     </Modal>
   );
 }

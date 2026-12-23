@@ -975,17 +975,18 @@ def main():
     # esperan la siguiente; una más, hecha sin pedido, lleva un pack sin precio. A Talleres Ebro se le ha facturado una parte y se le anula uno que no era
     # suyo, y la sesión de prueba de Nébula no se cobra. El bar pide sus albaranes con precios, y en uno se lleva parte de dos pedidos, con su lote, el
     # film de su presupuesto y un paquete de papel que pidió al cargar.
-    # El bar quiere una factura por pedido cada semana; Talleres Ebro, una por cada referencia suya.
-    llamar("PUT", f"/clientes/{clientes[3]}", {"albaranValorado": True, "agrupacionFactura": "PorPedido", "periodicidadFactura": "Semanal"})
-    llamar("PUT", f"/clientes/{clientes[2]}", {"agrupacionFactura": "PorReferencia"})
+    # El bar quiere todo lo que pide en un solo albarán y una factura por pedido cada semana; Talleres Ebro, un albarán por pedido y una factura por cada
+    # número de pedido suyo.
+    llamar("PUT", f"/clientes/{clientes[3]}", {"albaranValorado": True, "agrupacionAlbaran": "Juntos", "agrupacionFactura": "PorPedido", "periodicidadFactura": "Semanal"})
+    llamar("PUT", f"/clientes/{clientes[2]}", {"agrupacionAlbaran": "UnoPorPedido", "agrupacionFactura": "PorReferencia"})
 
-    def pedir(cliente, lineas):
-        p = llamar("POST", "/pedidos-venta", {"clienteId": clientes[cliente], "lineas": [{"productoId": a, "cantidad": n} for a, n in lineas]})
+    def pedir(cliente, lineas, referencia=None, hace=0):
+        p = llamar("POST", "/pedidos-venta", {"clienteId": clientes[cliente], "fecha": (HOY - timedelta(days=hace)).isoformat(), "referencia": referencia, "lineas": [{"productoId": a, "cantidad": n} for a, n in lineas]})
         llamar("POST", f"/pedidos-venta/{p['id']}/confirmar")
         return p
 
-    def entregar(cliente, lineas, hace=0, **mas):
-        p = pedir(cliente, [(productos[a], n) for a, n in lineas])
+    def entregar(cliente, lineas, hace=0, referencia=None, **mas):
+        p = pedir(cliente, [(productos[a], n) for a, n in lineas], referencia, hace)
         return llamar("POST", f"/pedidos-venta/{p['id']}/entregar", {"lineas": [{"lineaPedidoId": l["id"], "cantidad": l["cantidad"]} for l in p["lineas"]],
                                                                      "fecha": (HOY - timedelta(days=hace)).isoformat(), **mas})
 
@@ -1019,9 +1020,9 @@ def main():
     para(3, -1, [(papel, 2), (zumo, 6)])
     tarrina = productos["TARRINA"]
     hay_tarrinas = int(llamar("GET", f"/inventario/disponibilidad/{tarrina}")["disponibleTotal"])
-    para(2, 0, [(tarrina, max(1, hay_tarrinas - 120)), (productos["LIBRO"], 1)])
+    para(2, 0, [(tarrina, max(1, hay_tarrinas - 120)), (productos["LIBRO"], 1)], referencia="PC-2304")
     para(0, 0, [(tarrina, 200)])
-    para(4, 7, [(productos["MENU"], 95)], **{"direccionEnvio": comedor["direccionEnvio"]})
+    para(4, 7, [(productos["MENU"], 95)], **comedor)
     paso("4 pedidos con su día de entrega: uno de ayer, dos de hoy que piden más tarrinas de las que hay y otro para la semana que viene")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).

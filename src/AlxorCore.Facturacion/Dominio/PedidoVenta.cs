@@ -273,6 +273,10 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
     // factura heredan si no se indica otra cosa. Son dimensiones informativas (no alteran importes).
     public const int LongitudMaximaDireccionEnvio = 300;
     public const int LongitudMaximaObservaciones = 1000;
+    public const int LongitudMaximaReferencia = Factura.LongitudMaximaReferencia;
+
+    /// <summary>Con lo que identifica el cliente este pedido: el número que le da él. Null = no lo ha dicho.</summary>
+    public string? Referencia { get; private set; }
 
     /// <summary>Comercial/agente al que se atribuye el pedido (snapshot). Null = sin comercial.</summary>
     public Guid? ComercialId { get; private set; }
@@ -306,6 +310,30 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
 
     /// <summary>Observaciones del pedido, que se imprimen en el documento. Opcional.</summary>
     public string? Observaciones { get; private set; }
+
+    /// <summary>Apunta el número que le da el cliente, o lo quita. Se puede hasta que se factura, porque va en la factura.</summary>
+    public Resultado EstablecerReferencia(string? referencia)
+    {
+        var nueva = string.IsNullOrWhiteSpace(referencia) ? null : referencia.Trim();
+        if (nueva == Referencia)
+        {
+            return Resultado.Ok();
+        }
+
+        if (Estado is EstadoPedidoVenta.Cancelado or EstadoPedidoVenta.Facturado)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.cerrado", Estado is EstadoPedidoVenta.Cancelado ? "El pedido está cancelado." : "El pedido ya está facturado."));
+        }
+
+        // No se recorta: medio número de pedido no le sirve a nadie.
+        if (nueva?.Length > LongitudMaximaReferencia)
+        {
+            return Resultado.Fallo(Error.Validacion("pedidoventa.referencia_larga", $"La referencia del cliente no puede pasar de {LongitudMaximaReferencia} caracteres."));
+        }
+
+        Referencia = nueva;
+        return Resultado.Ok();
+    }
 
     /// <summary>Acuerda el día de la entrega, o lo quita. Se puede cambiar mientras quede algo por entregar.</summary>
     public Resultado EstablecerFechaEntrega(DateOnly? fecha)

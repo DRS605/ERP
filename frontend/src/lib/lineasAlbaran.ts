@@ -10,6 +10,7 @@ import type { DisponibilidadArticulo } from "./movimientosStock";
 import type { PrecioDeLinea } from "./preciosVenta";
 import { redondear } from "./redondeo";
 import type { IvaRegimen } from "./regimenIva";
+import type { AgrupacionAlbaran } from "./facturacionBloque";
 import type { CondicionPortes } from "./tipos";
 import { cantidadCon } from "./unidades";
 
@@ -101,18 +102,29 @@ export interface DocumentoRecuperable {
   lineas: LineaRecuperable[];
   /** Cuándo quiere el cliente el pedido, si se ha acordado. */
   fechaEntrega?: string | null;
+  /** El número que le ha puesto el cliente al pedido. */
+  referencia?: string | null;
 }
 
 /** GET /albaranes-venta/nuevo: con qué se empieza un albarán de un cliente. */
 export interface ParaAlbaran {
   propuesta: { comercialId: string | null; transportistaId: string | null; incoterm: string | null; portes: CondicionPortes; observaciones: string | null };
   documentos: DocumentoRecuperable[];
+  /** Cómo quiere el cliente sus albaranes. */
+  albaranes?: AgrupacionAlbaran;
 }
 
 export const lineaRecuperada = (d: Pick<DocumentoRecuperable, "id" | "tipo" | "numeroCompleto">, l: LineaRecuperable, cantidad = l.pendienteServir): LineaEnAlbaran => ({
   ...SUELTA, clave: clave(), productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad, precioUnitario: l.precioUnitario, descuento: l.porcentajeDescuento, codigoIva: l.codigoIva, fijado: true,
   esKit: l.esKit, referenciaCliente: l.referenciaCliente, origen: { tipo: d.tipo, id: d.id, lineaId: l.id, numero: d.numeroCompleto, pendiente: l.pendienteServir },
 });
+
+/** El cliente quiere un albarán por pedido y aquí van varios. Null si no hay nada que decir. */
+export function avisoVariosPedidos(albaranes: AgrupacionAlbaran | undefined, lineas: Pick<LineaEnAlbaran, "origen">[]): string | null {
+  if (albaranes !== "UnoPorPedido") return null;
+  const pedidos = [...new Set(lineas.flatMap((l) => (l.origen?.tipo === "Pedido" ? [l.origen.numero] : [])))];
+  return pedidos.length > 1 ? `Este cliente quiere un albarán por pedido, y aquí van ${pedidos.slice(0, -1).join(", ")} y ${pedidos.slice(-1)[0]}.` : null;
+}
 
 const redondo = (n: number) => redondear(n, 3);
 const sumaDe = (lineas: Pick<LineaEnAlbaran, "origen" | "cantidad">[], lineaId: string) => lineas.reduce((t, l) => (l.origen?.lineaId === lineaId ? t + (Number(l.cantidad) || 0) : t), 0);

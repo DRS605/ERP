@@ -10,7 +10,7 @@ export const QUE_SE_ENTREGA: { valor: QueSeEntrega; nombre: string }[] = [
   { valor: "Todo", nombre: "Todo, aunque no lo haya" },
 ];
 
-export interface PedidoAEntregar { id: string; numeroCompleto: string; fecha: string; fechaEntrega: string | null; entera: boolean }
+export interface PedidoAEntregar { id: string; numeroCompleto: string; fecha: string; fechaEntrega: string | null; entera: boolean; referencia?: string | null }
 export interface LineaAEntregar {
   pedidoId: string;
   lineaPedidoId: string;

@@ -124,6 +124,34 @@ describe("Albaranes de venta", () => {
     await waitFor(() => expect(screen.queryByRole("toolbar")).toBeNull());
   });
 
+  it("al que quiere una factura por pedido se le enseñan las que saldrían y se emiten cada una por su cuenta", async () => {
+    const saldria = (n: number, mas = {}) => ({ clave: `k${n}`, clienteId: "c1", clienteNombre: "Frutas Pérez", detalle: `Pedido PV/${n}`, periodoDesde: "2026-12-01", periodoHasta: "2026-12-31", periodoTerminado: true,
+      albaranes: [{ id: `v${n}`, numeroCompleto: `ALB2026/00000${n}`, fecha: "2026-12-04", referencia: null, base: 50, parte: false }], factura: { total: 60.5 }, impedimento: null, codigoImpedimento: null, avisos: [], peticion: { n }, ...mas });
+    let facturas = [saldria(1), saldria(2)];
+    let resultado = [{ facturaId: "f1", numeroCompleto: "FA/1", total: 60.5, error: null }, { facturaId: null, numeroCompleto: null, total: null, error: "Ha cambiado un precio." }];
+    responder({ "/clientes/c1": { id: "c1", nombre: "Frutas Pérez", agrupacionFactura: "PorPedido" } });
+    post.mockImplementation((r: string) => Promise.resolve(r.endsWith("/propuesta") ? { fechaEmision: "2026-12-31", facturas, fuera: [], sinPreparar: 0, avisos: [] } : resultado));
+    montar("/albaranes");
+    await screen.findByText("ALB2026/000001");
+    [1, 2].forEach((n) => fireEvent.click(screen.getByLabelText(`Elegir ALB2026/00000${n}`)));
+    fireEvent.click(within(screen.getByRole("toolbar")).getByText("Facturar"));
+    const tabla = await screen.findByRole("table", { name: "Facturas que saldrán" });
+    expect(screen.getByLabelText("Facturas")).toHaveValue("PorPedido");
+    expect(post.mock.calls[0].slice(0, 2)).toMatchObject(["/albaranes-venta/facturacion/propuesta", { clienteId: "c1", albaranIds: ["v1", "v2"], agrupacion: "PorPedido" }]);
+    expect(tabla).toHaveTextContent("Pedido PV/1");
+    expect(tabla.textContent).toMatch(/2 facturas121,00/);
+
+    // Una sale y la otra no: se dice cuál, y se vuelve a preparar solo lo que falta.
+    facturas = [saldria(2)];
+    fireEvent.click(boton("Emitir 2 facturas"));
+    expect(await screen.findByText(/Factura FA\/1 emitida.*Pedido PV\/2: Ha cambiado un precio\./)).toBeInTheDocument();
+    expect(post.mock.calls.find((c) => c[0] === "/albaranes-venta/facturacion")![1]).toEqual([{ n: 1, observaciones: null }, { n: 2, observaciones: null }]);
+    await waitFor(() => expect(screen.getByRole("table", { name: "Facturas que saldrán" })).not.toHaveTextContent("PV/1"));
+    resultado = [{ facturaId: "f2", numeroCompleto: "FA/2", total: 60.5, error: null }];
+    fireEvent.click(boton("Emitir factura"));
+    expect(await screen.findByText(/2 facturas emitidas, de la FA\/1 a la FA\/2/)).toBeInTheDocument();
+  });
+
   it("no junta clientes distintos ni líneas sin precio, y avisa si las entregas son de varios meses", async () => {
     montar("/albaranes");
     await screen.findByText("ALB2026/000001");

@@ -941,6 +941,7 @@ public static class EndpointsTerceros
                 ExcluirModelo347: ImportacionCsv.Si(fila.Campo("excluir 347", "excluir modelo 347", "fuera del 347")),
                 LimiteRiesgo: fila.Campo("limite riesgo", "limite de riesgo", "limite credito", "limite de credito") is { Length: > 0 } limite ? ImportacionCsv.Numero(limite) : null,
                 AlbaranValorado: ImportacionCsv.Si(fila.Campo("albaranes con precios", "albaran valorado")),
+                AgrupacionAlbaran: ImportacionCsv.AgrupacionAlbaran(fila.Campo("albaranes por pedido", "agrupacion albaran", "agrupacion albaranes", "agrupar albaranes")),
                 AgrupacionFactura: ImportacionCsv.AgrupacionFactura(fila.Campo("agrupacion factura", "agrupacion facturas", "agrupar facturas", "agrupacion")),
                 PeriodicidadFactura: ImportacionCsv.PeriodicidadFactura(fila.Campo("periodicidad factura", "periodicidad facturas", "periodicidad")));
             filas.Add(new FilaImportacionCliente(fila.Numero, datos));

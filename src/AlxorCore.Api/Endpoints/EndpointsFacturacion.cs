@@ -329,10 +329,11 @@ public static class EndpointsFacturacion
         }
 
         // Facturae necesita un destinatario identificado; un ticket sin cliente no puede convertirse.
-        if (factura.ClienteId is null && string.IsNullOrWhiteSpace(factura.ClienteNif))
+        if (string.IsNullOrWhiteSpace(factura.ClienteNif))
         {
-            return ResultadosHttp.AProblema(Error.Validacion(
-                "facturae.sin_destinatario", "La factura electrónica exige un destinatario identificado (con NIF)."));
+            return ResultadosHttp.AProblema(factura.ClienteId is null
+                ? Error.Validacion("facturae.sin_destinatario", "La factura electrónica exige un destinatario identificado (con NIF).")
+                : Error.Validacion("facturae.sin_nif", $"{factura.NumeroCompleto} se hizo sin el NIF de {factura.ClienteNombre}, y la factura electrónica lo exige."));
         }
 
         var emisor = await empresas.ObtenerAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false);

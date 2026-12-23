@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Xml.Linq;
 using FluentAssertions;
 using Xunit;
 
@@ -47,6 +48,44 @@ public sealed class FacturaeEndpointsTests : IClassFixture<FabricaApiPruebas>
         xml.Should().Contain("<TaxRate>21.00</TaxRate>");
         // Un cliente privado no lleva centros administrativos.
         xml.Should().NotContain("<AdministrativeCentres>");
+
+        // Como lo pide el esquema oficial: dice que va en UTF-8, y solo la raíz está en el espacio de nombres de Facturae.
+        xml.Should().StartWith("<?xml version=\"1.0\" encoding=\"utf-8\"?>");
+        var raiz = XDocument.Load(new MemoryStream(await resp.Content.ReadAsByteArrayAsync())).Root!;
+        raiz.Name.Should().Be(XName.Get("Facturae", "http://www.facturae.gob.es/formato/Versiones/Facturaev3_2_2.xml"));
+        raiz.Descendants().Should().OnlyContain(e => e.Name.NamespaceName.Length == 0);
+    }
+
+    [Theory]
+    [InlineData("PL", "PL5260001246", "U", "POL")]
+    [InlineData("GR", "EL094014201", "U", "GRC")]
+    [InlineData("CH", "CHE123456788", "E", "CHE")]
+    [InlineData("MA", "MA123456", "E", "MAR")]
+    public async Task El_pais_del_cliente_va_con_sus_tres_letras_y_dice_si_es_de_la_Union(string pais, string nif, string residencia, string tres)
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var largo = new string('x', 90);
+        var clienteId = await CrearClienteAsync(cli, new { Nombre = "Buyer Ltd", NifFiscal = nif, Pais = pais, Calle = largo, CodigoPostal = "00-950", Poblacion = "Ciudad", Provincia = "Una provincia de nombre largo" });
+        var factura = await EmitirAsync(cli, clienteId);
+
+        var comprador = XDocument.Parse(await cli.GetStringAsync($"/facturas/{factura.Id}/facturae.xml")).Descendants("BuyerParty").Single();
+        comprador.Descendants("ResidenceTypeCode").Single().Value.Should().Be(residencia);
+        var domicilio = comprador.Descendants("OverseasAddress").Single();
+        domicilio.Element("CountryCode")!.Value.Should().Be(tres);
+        domicilio.Element("PostCodeAndTown")!.Value.Should().Be("00-950 Ciudad");
+        domicilio.Element("Address")!.Value.Should().HaveLength(80, "es lo que admite el esquema");
+        domicilio.Element("Province")!.Value.Should().HaveLength(20);
+    }
+
+    [Fact]
+    public async Task Sin_el_nif_del_cliente_no_hay_factura_electronica_y_se_dice_por_que()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var factura = await EmitirAsync(cli, await CrearClienteAsync(cli, new { Nombre = "Sin Papeles" }));
+
+        var resp = await cli.GetAsync(new Uri($"/facturas/{factura.Id}/facturae.xml", UriKind.Relative));
+        resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await resp.Content.ReadAsStringAsync()).Should().Contain("facturae.sin_nif").And.Contain("Sin Papeles");
     }
 
     [Fact]

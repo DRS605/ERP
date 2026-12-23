@@ -19,6 +19,19 @@ public enum AgrupacionFactura
     PorAlbaran = 4,
 }
 
+/// <summary>Cómo quiere un cliente que se le entreguen sus pedidos.</summary>
+public enum AgrupacionAlbaran
+{
+    /// <summary>No ha pedido nada: se hace como se decida en cada entrega.</summary>
+    Indiferente = 0,
+
+    /// <summary>Un albarán por pedido, aunque vayan en el mismo viaje.</summary>
+    UnoPorPedido = 1,
+
+    /// <summary>Un solo albarán con todos los que van al mismo sitio.</summary>
+    Juntos = 2,
+}
+
 /// <summary>
 /// Cada cuánto se facturan las entregas de un cliente. Ningún periodo pasa de un mes a otro: una factura solo reúne operaciones de un mismo mes natural
 /// (art. 13 del Reglamento de facturación).
