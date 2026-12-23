@@ -41,7 +41,10 @@ internal sealed class FabricacionPlasticoInventario : IFabricacionPlastico
             .Select(g => new { g.Key.ProductoId, g.Key.Despues, Cantidad = g.Sum(m => m.Cantidad) }).ToListAsync(ct).ConfigureAwait(false);
         var compras = MotivosEntrada.Compras.ToList();
         var entradas = await movimientos
-            .Where(m => m.Tipo == TipoMovimientoInventario.Entrada && m.Cantidad > 0m && m.Fecha <= hasta && (m.Motivo == null || !compras.Contains(m.Motivo)))
+            .Where(m => m.Tipo == TipoMovimientoInventario.Entrada && m.Cantidad > 0m && m.Fecha <= hasta && (m.Motivo == null || !compras.Contains(m.Motivo))
+                && !_contexto.Movimientos.Any(x => x.AnulaMovimientoId == m.Id && x.Fecha <= hasta)
+                // Las existencias con las que se empieza a usar el programa no se han fabricado en el periodo.
+                && !_contexto.DocumentosAlmacen.Any(d => d.Id == m.OrigenId && _contexto.MotivosAlmacen.Any(x => x.Id == d.MotivoId && x.Clase == ClaseMotivoAlmacen.Inicial)))
             .OrderBy(m => m.Fecha).ThenBy(m => m.CreadoEn)
             .Select(m => new { m.Id, m.ProductoId, m.Fecha, m.Cantidad, m.Motivo, m.Referencia, m.Lote }).ToListAsync(ct).ConfigureAwait(false);
 

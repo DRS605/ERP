@@ -1,4 +1,5 @@
 using AlxorCore.Inventario.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
@@ -97,11 +98,13 @@ public sealed record OrdenSalida(
     SiFaltaStock SiFalta = SiFaltaStock.Fallar,
     DateOnly? Fecha = null,
     QueLotes? Lotes = null,
-    Guid? OperacionId = null);
+    Guid? OperacionId = null,
+    DocumentoOrigen? Documento = null);
 
 /// <summary>De dónde ha salido una cantidad.</summary>
 /// <param name="Resto">Lo que quedó sin sacar.</param>
-public sealed record SalidaRepartida(IReadOnlyList<TramoSalida> Tramos, decimal Resto);
+/// <param name="Movimientos">Los movimientos que ha dejado: uno por tramo y, si se dejó en negativo, otro por lo que faltaba.</param>
+public sealed record SalidaRepartida(IReadOnlyList<TramoSalida> Tramos, decimal Resto, IReadOnlyList<MovimientoInventario> Movimientos);
 
 /// <summary>Un albarán con el que salió mercancía.</summary>
 /// <param name="Hecho">El día que se apuntó: sin serie, el número se repite cada año.</param>
@@ -213,12 +216,12 @@ public sealed class SalidasStock
             asignado = ReglaReparto.Redondear(tramos.Sum(t => t.Cantidad));
         }
 
+        var hechos = new List<MovimientoInventario>(tramos.Count);
         foreach (var tramo in tramos)
         {
             // Cada tramo cabe en su hueco: la existencia no queda en negativo.
             huecos[tramo.Hueco].Sacar(tramo.Cantidad);
-            Registrar(empresaId, orden.ProductoId, tramo.Hueco.AlmacenId, tramo.Hueco.UbicacionId, tramo.Hueco.Lote,
-                orden.Tipo, -tramo.Cantidad, fecha, orden.Motivo, orden.Referencia, orden.OperacionId);
+            hechos.Add(Registrar(empresaId, orden, tramo.Hueco.AlmacenId, tramo.Hueco.UbicacionId, tramo.Hueco.Lote, tramo.Cantidad, fecha));
         }
 
         var resto = ReglaReparto.Redondear(cantidad - asignado);
@@ -227,11 +230,23 @@ public sealed class SalidasStock
             var almacen = orden.AlmacenId ?? await _porDefecto.ResolverAsync(empresaId, ct).ConfigureAwait(false);
             var general = await ObtenerOCrearAsync(empresaId, orden.ProductoId, almacen, null, null, ct).ConfigureAwait(false);
             general.Sacar(resto);
-            Registrar(empresaId, orden.ProductoId, almacen, null, null, orden.Tipo, -resto, fecha, orden.Motivo, orden.Referencia, orden.OperacionId);
+            hechos.Add(Registrar(empresaId, orden, almacen, null, null, resto, fecha));
             resto = 0m;
         }
 
-        return Resultado.Ok(new SalidaRepartida(tramos, resto));
+        return Resultado.Ok(new SalidaRepartida(tramos, resto, hechos));
+    }
+
+    /// <summary>
+    /// Saca la cantidad justo del sitio y el lote de la orden (sin ubicación, de lo que está sin ubicar), aunque esté bloqueado o caducado: lo ha
+    /// elegido quien lo saca. Null si ahí no hay bastante.
+    /// </summary>
+    public async Task<MovimientoInventario?> SacarDeAsync(Guid empresaId, Guid almacenId, OrdenSalida orden, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(orden);
+        var cantidad = ReglaReparto.Redondear(orden.Cantidad);
+        var hay = await _existencias.ObtenerAsync(empresaId, orden.ProductoId, almacenId, orden.UbicacionId, orden.Lote, ct).ConfigureAwait(false);
+        return hay is null || hay.Disminuir(cantidad).EsFallo ? null : Registrar(empresaId, orden, almacenId, orden.UbicacionId, orden.Lote, cantidad, orden.Fecha ?? Hoy());
     }
 
     /// <summary>
@@ -241,8 +256,10 @@ public sealed class SalidasStock
     /// defecto, en la ubicación habitual del artículo. Los movimientos llevan la referencia de la venta original.
     /// </summary>
     /// <param name="entregas">Los albaranes con los que salió, si la factura se hizo de lo ya entregado: se miran después de la referencia.</param>
+    /// <param name="documento">El documento por el que vuelve.</param>
     public async Task DevolverVentaAsync(Guid empresaId, Guid productoId, decimal cantidad, string motivo,
-        string? referencia, Guid? almacenId = null, DateOnly? fechaDevolucion = null, IReadOnlyList<EntregaConAlbaran>? entregas = null, CancellationToken ct = default)
+        string? referencia, Guid? almacenId = null, DateOnly? fechaDevolucion = null, IReadOnlyList<EntregaConAlbaran>? entregas = null,
+        DocumentoOrigen? documento = null, CancellationToken ct = default)
     {
         var restante = ReglaReparto.Redondear(cantidad);
         if (restante <= 0m)
@@ -261,12 +278,12 @@ public sealed class SalidasStock
                 break;
             }
 
-            if ((entrega?.Referencia ?? refVenta) is not { } documento)
+            if ((entrega?.Referencia ?? refVenta) is not { } salioCon)
             {
                 continue;
             }
 
-            var movimientos = (await _movimientos.ListarVentasPorReferenciaAsync(empresaId, productoId, documento, ct).ConfigureAwait(false))
+            var movimientos = (await _movimientos.ListarVentasPorReferenciaAsync(empresaId, productoId, salioCon, ct).ConfigureAwait(false))
                 .Where(m => entrega is null || entrega.Es(m, _reloj)).ToList();
 
             // Pendiente de volver por hueco: lo vendido menos lo ya devuelto. Se devuelve antes lo último que salió.
@@ -287,8 +304,8 @@ public sealed class SalidasStock
                 var volver = Math.Min(restante, pendiente);
                 var existencia = await ObtenerOCrearAsync(empresaId, productoId, hueco.AlmacenId, hueco.UbicacionId, hueco.Lote, ct).ConfigureAwait(false);
                 existencia.Aumentar(volver);
-                Registrar(empresaId, productoId, hueco.AlmacenId, hueco.UbicacionId, hueco.Lote,
-                    TipoMovimientoInventario.DevolucionVenta, volver, fecha, motivo, documento);
+                Devolver(empresaId, productoId, hueco.AlmacenId, hueco.UbicacionId, hueco.Lote,
+                    volver, fecha, motivo, salioCon, documento);
                 restante = ReglaReparto.Redondear(restante - volver);
             }
         }
@@ -299,7 +316,7 @@ public sealed class SalidasStock
             var ubicacion = await _ubicaciones.ResolverAsync(empresaId, productoId, almacen, ct: ct).ConfigureAwait(false);
             var general = await ObtenerOCrearAsync(empresaId, productoId, almacen, ubicacion, null, ct).ConfigureAwait(false);
             general.Aumentar(restante);
-            Registrar(empresaId, productoId, almacen, ubicacion, null, TipoMovimientoInventario.DevolucionVenta, restante, fecha, motivo, refVenta);
+            Devolver(empresaId, productoId, almacen, ubicacion, null, restante, fecha, motivo, refVenta, documento);
         }
     }
 
@@ -345,10 +362,18 @@ public sealed class SalidasStock
         return existencia;
     }
 
-    private void Registrar(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId, string? lote,
-        TipoMovimientoInventario tipo, decimal cantidadConSigno, DateOnly fecha, string motivo, string? referencia, Guid? operacionId = null) =>
-        _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, productoId, almacenId, ubicacionId, tipo,
-            cantidadConSigno, fecha, motivo, referencia, _reloj, lote, operacionId: operacionId));
+    private MovimientoInventario Registrar(Guid empresaId, OrdenSalida orden, Guid almacenId, Guid? ubicacionId, string? lote, decimal cantidad, DateOnly fecha)
+    {
+        var movimiento = MovimientoInventario.Registrar(empresaId, orden.ProductoId, almacenId, ubicacionId, orden.Tipo, -cantidad, fecha, orden.Motivo, orden.Referencia, _reloj, lote,
+            operacionId: orden.OperacionId, origen: orden.Documento);
+        _movimientos.Agregar(movimiento);
+        return movimiento;
+    }
+
+    private void Devolver(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId, string? lote, decimal cantidad, DateOnly fecha, string motivo, string? referencia,
+        DocumentoOrigen? documento) =>
+        _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, productoId, almacenId, ubicacionId, TipoMovimientoInventario.DevolucionVenta,
+            cantidad, fecha, motivo, referencia, _reloj, lote, origen: documento));
 
     private DateOnly Hoy() => _reloj.Hoy;
 }

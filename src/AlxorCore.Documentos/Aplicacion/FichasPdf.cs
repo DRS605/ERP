@@ -47,7 +47,14 @@ public sealed record FichaPdf(
     IReadOnlyList<FichaPdfCifra> Cifras,
     IReadOnlyList<FichaPdfSeccion> Secciones,
     IReadOnlyList<FichaPdfAviso>? Avisos = null,
-    string? NombreArchivo = null);
+    string? NombreArchivo = null)
+{
+    /// <summary>Texto libre al final (las observaciones de un documento).</summary>
+    public string? Texto { get; init; }
+
+    /// <summary>Quién firma: un recuadro para cada uno al final. Null = no se firma.</summary>
+    public IReadOnlyList<string>? Firmas { get; init; }
+}
 
 /// <summary>
 /// Varias fichas en un mismo impreso (el detalle de un listado de terceros): el título común va en la cabecera

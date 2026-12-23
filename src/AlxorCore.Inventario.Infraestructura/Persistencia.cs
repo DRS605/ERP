@@ -34,7 +34,16 @@ public sealed class InventarioDbContext : DbContextEmpresaBase, IUnidadDeTrabajo
 
     public DbSet<ReservaStock> Reservas => Set<ReservaStock>();
     public DbSet<Recuento> Recuentos => Set<Recuento>();
+    public DbSet<MotivoAlmacen> MotivosAlmacen => Set<MotivoAlmacen>();
+    public DbSet<DocumentoAlmacen> DocumentosAlmacen => Set<DocumentoAlmacen>();
     public DbSet<MensajeSalida> MensajesSalida => Set<MensajeSalida>();
+
+    /// <summary>Espera a que nadie más tenga esa clave y se la queda hasta que se guarde.</summary>
+    internal async Task BloquearAsync(string clave, CancellationToken ct)
+    {
+        await AbrirTransaccionAsync(ct).ConfigureAwait(false);
+        await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({clave}, 0))", ct).ConfigureAwait(false);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -110,11 +119,17 @@ internal sealed class ConfiguracionMovimiento : IEntityTypeConfiguration<Movimie
         b.Property(x => x.ImputacionId).HasColumnName("imputacion_id");
         b.Property(x => x.AnulaMovimientoId).HasColumnName("anula_movimiento_id");
         b.Property(x => x.OperacionId).HasColumnName("operacion_id");
+        b.Property(x => x.CosteEstimado).HasColumnName("coste_estimado").IsRequired();
+        b.Property(x => x.UsuarioId).HasColumnName("usuario_id");
+        b.Property(x => x.OrigenTipo).HasColumnName("origen_tipo").HasMaxLength(OrigenesMovimiento.LongitudMaxima);
+        b.Property(x => x.OrigenId).HasColumnName("origen_id");
         b.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
         b.HasIndex(x => new { x.EmpresaId, x.ProductoId }).HasDatabaseName("ix_movimiento_empresa_producto");
         b.HasIndex(x => new { x.EmpresaId, x.Tipo, x.Fecha }).HasDatabaseName("ix_movimiento_empresa_tipo_fecha");
+        b.HasIndex(x => new { x.EmpresaId, x.Fecha }).HasDatabaseName("ix_movimiento_empresa_fecha");
+        b.HasIndex(x => x.OrigenId).HasFilter("origen_id IS NOT NULL").HasDatabaseName("ix_movimiento_origen");
         b.HasIndex(x => x.OperacionId).HasFilter("operacion_id IS NOT NULL").HasDatabaseName("ix_movimiento_operacion");
-        // Un consumo se anula una sola vez, aunque se pida dos a la vez.
+        // Un movimiento se anula una sola vez, aunque se pida dos a la vez.
         b.HasIndex(x => x.AnulaMovimientoId).IsUnique().HasFilter("anula_movimiento_id IS NOT NULL").HasDatabaseName("ux_movimiento_anula");
         b.Ignore(x => x.Importe);
         b.Ignore(x => x.EventosDominio);
@@ -453,9 +468,28 @@ internal sealed class RepositorioReservas : IRepositorioReservas
 internal sealed class RepositorioMovimientos : IRepositorioMovimientos
 {
     private readonly InventarioDbContext _ctx;
-    public RepositorioMovimientos(InventarioDbContext ctx) => _ctx = ctx;
+    private readonly IContextoEmpresa _contexto;
 
-    public void Agregar(MovimientoInventario movimiento) => _ctx.Movimientos.Add(movimiento);
+    public RepositorioMovimientos(InventarioDbContext ctx, IContextoEmpresa contexto)
+    {
+        _ctx = ctx;
+        _contexto = contexto;
+    }
+
+    public void Agregar(MovimientoInventario movimiento)
+    {
+        ArgumentNullException.ThrowIfNull(movimiento);
+        movimiento.HechoPor(_contexto.UsuarioId);
+        _ctx.Movimientos.Add(movimiento);
+    }
+
+    public async Task<IReadOnlyList<MovimientoInventario>> DelDocumentoAsync(Guid empresaId, DocumentoOrigen documento, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(documento);
+        return await _ctx.Movimientos.AsNoTracking()
+            .Where(m => m.EmpresaId == empresaId && m.OrigenId == documento.Id && m.OrigenTipo == documento.Tipo && m.AnulaMovimientoId == null)
+            .OrderBy(m => m.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+    }
 
     public async Task<IReadOnlyList<MovimientoDto>> ListarPorProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default)
     {
@@ -508,7 +542,7 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos
     }
 
     private static MovimientoDto Proyectar(MovimientoInventario m) =>
-        new(m.Id, m.ProductoId, m.AlmacenId, m.UbicacionId, m.Tipo.ToString(), m.Cantidad, m.Fecha, m.Motivo, m.Referencia, m.Lote, m.CreadoEn, m.OperacionId);
+        new(m.Id, m.ProductoId, m.AlmacenId, m.UbicacionId, m.Tipo.ToString(), m.Cantidad, m.Fecha, m.Motivo, m.Referencia, m.Lote, m.CreadoEn, m.OperacionId, m.OrigenTipo, m.OrigenId, m.AnulaMovimientoId);
 }
 
 /// <summary>Consumos internos: los movimientos de tipo Consumo y sus anulaciones.</summary>

@@ -253,15 +253,16 @@ public sealed class EmitirRectificativa
 
         // Los movimientos llevan la referencia de la factura original: así una devolución vuelve al hueco
         // (almacén, ubicación, lote) del que salió la venta.
+        var documento = new DocumentoOrigen(OrigenesMovimiento.Factura, r.Id);
         if (salida.Count > 0)
         {
-            await _stock.DescontarVentaAsync(empresaId, salida, original.AlmacenId, original.NumeroCompleto, r.FechaEmision, ct).ConfigureAwait(false);
+            await _stock.DescontarVentaAsync(empresaId, salida, original.AlmacenId, original.NumeroCompleto, r.FechaEmision, documento, ct).ConfigureAwait(false);
         }
 
         if (devolucion.Count > 0)
         {
             await _stock.ReponerVentaAsync(empresaId, devolucion, $"Rectificativa {r.NumeroCompleto} de {original.NumeroCompleto}",
-                original.AlmacenId, original.NumeroCompleto, r.FechaEmision, await EntregasAsync(empresaId, original, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+                original.AlmacenId, original.NumeroCompleto, r.FechaEmision, await EntregasAsync(empresaId, original, ct).ConfigureAwait(false), documento, ct).ConfigureAwait(false);
         }
     }
 

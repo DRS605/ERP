@@ -2,6 +2,7 @@ using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Compras.Aplicacion;
 using AlxorCore.Compras.Dominio;
 using AlxorCore.Inventario.Aplicacion;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 
@@ -41,7 +42,7 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
 
     public async Task<Resultado<bool>> RegistrarEntradaAsync(Guid empresaId, Guid productoId, Guid? almacenIndicado, Guid? proveedorId,
         decimal cantidad, decimal factorUnidad, string? referencia, DateOnly fecha, IReadOnlyList<LoteAlbaran> lotes, decimal costeUnitarioCompra, string? origen,
-        CancellationToken ct = default)
+        Guid albaranId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lotes);
         if (!await EntraAsync(productoId, almacenIndicado, ct).ConfigureAwait(false))
@@ -55,7 +56,10 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
         var entrada = await _movimientos.EntradaAsync(empresaId,
             new MovimientoComando(productoId, almacenId, EnBase(cantidad, factorUnidad), null, fecha, AlxorCore.Inventario.Dominio.MotivosEntrada.Recepcion, referencia, CosteUnitario: costeBase,
                 Origen: origen, ProveedorId: proveedorId,
-                Lotes: lotes.Select(l => new LoteEntrada(l.Codigo, l.Cantidad, l.Caducidad, l.FechaFabricacion, l.LoteProveedor)).ToList()), ct).ConfigureAwait(false);
+                Lotes: lotes.Select(l => new LoteEntrada(l.Codigo, l.Cantidad, l.Caducidad, l.FechaFabricacion, l.LoteProveedor)).ToList())
+            {
+                Documento = new DocumentoOrigen(OrigenesMovimiento.AlbaranCompra, albaranId),
+            }, ct).ConfigureAwait(false);
         return entrada.EsCorrecto ? Resultado.Ok(true) : Resultado.Fallo<bool>(entrada.Error);
     }
 

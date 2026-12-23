@@ -7,6 +7,7 @@ import {
   claveExistencia, describirExistencia, sumarLeido,
   type ArticuloStock, type Consumo, type CosteSalida, type DestinosConsumo, type Existencia,
 } from "../lib/movimientosStock";
+import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { cantidadCon } from "../lib/unidades";
@@ -18,6 +19,7 @@ import { Modal } from "./Modal";
 /** Lista de consumos internos de un periodo, con su coste y su destino. Se pueden anular. */
 export function ConsumosInternos({ version, onAnulado }: { version: number; onAnulado: () => void }) {
   const toast = useToast();
+  const ir = useIr();
   const puede = sesion.tienePermiso("inventario.gestionar");
   const [desde, setDesde] = useState(() => inicioDeMes(hoyIso()));
   const [hasta, setHasta] = useState(hoyIso);
@@ -63,13 +65,13 @@ export function ConsumosInternos({ version, onAnulado }: { version: number; onAn
     { clave: "centro", titulo: "Centro de coste", filtro: "opciones", render: (c) => c.centroCoste },
     { clave: "proyecto", titulo: "Proyecto", filtro: "opciones", render: (c) => c.proyecto },
     { clave: "motivo", titulo: "Motivo", render: (c) => c.motivo },
-    { clave: "referencia", titulo: "Referencia", render: (c) => c.referencia },
+    { clave: "referencia", titulo: "Referencia", valor: (c) => c.referencia ?? "", render: (c) => (c.documentoId && ir ? <button type="button" className="enlace" onClick={() => ir(`/documentos-almacen/${c.documentoId}`)}>{c.referencia ?? "Ver el documento"}</button> : c.referencia) },
     { clave: "origen", titulo: "Salió de", render: (c) => [c.almacen, c.lote && `lote ${c.lote}`].filter(Boolean).join(" · ") },
     ...(puede || consumos?.some((c) => c.anuladoEl) ? [{
       clave: "acciones", titulo: "",
       render: (c: Consumo) => c.anuladoEl
         ? <span className="pill err">Anulado el {fecha(c.anuladoEl)}</span>
-        : puede && <button type="button" className="btn small ghost" disabled={!!anulando} aria-label={`Anular el consumo de ${c.articulo} del ${fecha(c.fecha)}`} onClick={() => anular(c)}>{anulando === c.id ? "Anulando…" : "Anular"}</button>,
+        : c.documentoId ? null : puede && <button type="button" className="btn small ghost" disabled={!!anulando} aria-label={`Anular el consumo de ${c.articulo} del ${fecha(c.fecha)}`} onClick={() => anular(c)}>{anulando === c.id ? "Anulando…" : "Anular"}</button>,
     }] : []),
   ];
 

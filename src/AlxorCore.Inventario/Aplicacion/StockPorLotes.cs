@@ -1,3 +1,6 @@
+using AlxorCore.Inventario.Dominio;
+using AlxorCore.Nucleo.Comun;
+using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Inventario.Aplicacion;
@@ -61,6 +64,34 @@ public sealed class StockPorLotes
         }
 
         return new StockArticulo(articulo, huecos, almacenes, CriterioSalida.De(articulo.Lotes, QueLotes.ParaServir, _reloj.Hoy));
+    }
+
+    /// <summary>
+    /// Un movimiento a mano sale de un hueco concreto (almacén, ubicación y lote). Si ahí no hay bastante, el mensaje dice
+    /// dónde lo hay: casi siempre es que falta indicar el lote o la ubicación.
+    /// </summary>
+    public async Task<Error> FaltaAsync(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId, string? lote, Existencia? e, CancellationToken ct = default)
+    {
+        const int Maximo = 5;
+        var stock = await ObtenerAsync(empresaId, productoId, ct).ConfigureAwait(false);
+        var otros = stock.Huecos.Where(h => h.AlmacenId == almacenId && h.Cantidad > 0m
+            && !(h.UbicacionId == ubicacionId && string.Equals(h.Lote, lote, StringComparison.Ordinal))).ToList();
+        var texto = $"No hay stock suficiente de «{stock.Articulo.Nombre}»{(lote is null ? string.Empty : $" del lote «{lote}»")} (disponible {(e?.Cantidad ?? 0m).EnEspanol()}).";
+        if (otros.Count > 0)
+        {
+            texto += " En ese almacén hay " + string.Join(", ", ReglaReparto.Ordenar(otros, stock.Articulo.Lotes.SalePrimero).Take(Maximo).Select(Hueco))
+                + (otros.Count > Maximo ? $" y {otros.Count - Maximo} más" : string.Empty) + ".";
+        }
+
+        return Error.Validacion("existencia.insuficiente", texto);
+
+        static string Hueco(HuecoStock h) => h.Cantidad.EnEspanol() + (h.Lote, h.UbicacionCodigo) switch
+        {
+            ({ } l, { } u) => $" del lote «{l}» en {u}",
+            ({ } l, null) => $" del lote «{l}»",
+            (null, { } u) => $" en {u}",
+            _ => " sin lote ni ubicación",
+        };
     }
 
     internal static readonly IReadOnlyDictionary<string, FechasLote> SinFechas = new Dictionary<string, FechasLote>();

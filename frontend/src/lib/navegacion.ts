@@ -90,10 +90,11 @@ export const AREAS: Area[] = [
     clave: "almacen",
     etiqueta: "Almacén",
     grupos: [
-      { titulo: "Existencias", entradas: [e("/stock", "Stock"), e("/lotes", "Lotes"), e("/reposicion", "Reposición"), e("/niveles-stock", "Niveles de stock"), e("/recuentos", "Recuentos"), e("/caducidades", "Caducidades")] },
+      { titulo: "Existencias", entradas: [e("/stock", "Stock"), e("/lotes", "Lotes"), e("/caducidades", "Caducidades"), e("/reposicion", "Reposición"), e("/niveles-stock", "Niveles de stock")] },
+      { titulo: "Movimientos", entradas: [e("/documentos-almacen", "Entradas y salidas"), e("/recuentos", "Recuentos"), e("/movimientos-almacen", "Todos los movimientos")] },
       {
         titulo: "Maestros",
-        entradas: [e("/productos", "Artículos"), e("/familias", "Familias"), e("/caracteristicas", "Características"), e("/codigos-barras", "Códigos de barras"), e("/almacenes", "Almacenes")],
+        entradas: [e("/productos", "Artículos"), e("/familias", "Familias"), e("/caracteristicas", "Características"), e("/codigos-barras", "Códigos de barras"), e("/almacenes", "Almacenes"), e("/motivos-almacen", "Motivos de almacén")],
       },
       { titulo: "Producción", entradas: [e("/produccion", "Producción"), e("/agro", "Agro y trazabilidad")] },
     ],

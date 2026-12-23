@@ -113,7 +113,9 @@ public sealed class GenerarTrazabilidadLote
 
     private async Task<List<EntradaDeLoteDto>> EntradasAsync(Guid empresaId, List<MovimientoDto> suyos, CancellationToken ct)
     {
-        var entradas = suyos.Where(m => Es(m, TipoMovimientoInventario.Entrada)).OrderBy(m => m.Fecha).ThenBy(m => m.CreadoEn).ToList();
+        // Una entrada anulada no entró: ni ella ni lo que la deshace.
+        var anuladas = suyos.Where(m => m.AnulaMovimientoId is not null).Select(m => m.AnulaMovimientoId!.Value).ToHashSet();
+        var entradas = suyos.Where(m => Es(m, TipoMovimientoInventario.Entrada) && m.AnulaMovimientoId is null && !anuladas.Contains(m.Id)).OrderBy(m => m.Fecha).ThenBy(m => m.CreadoEn).ToList();
         var recepciones = await _recepciones.BuscarAsync(empresaId, entradas.Where(EsCompra).Select(m => new EntradaApuntada(m.Referencia!, m.CreadoEn)).ToList(), ct).ConfigureAwait(false);
         return entradas.ConvertAll(m =>
         {

@@ -398,7 +398,9 @@ public interface IStockVentas
     /// almacén por FEFO. Los movimientos llevan la <paramref name="referencia"/> (nº de factura o ticket) y la <paramref name="fecha"/> en que
     /// salió, que es la del documento aunque se haga después: las existencias a fin de mes no cuentan lo ya vendido. Sin ella, o si es futura, hoy.
     /// </summary>
-    Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null, CancellationToken ct = default);
+    /// <param name="documento">La factura o el ticket, para llegar a él desde el movimiento.</param>
+    Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
+        DocumentoOrigen? documento = null, CancellationToken ct = default);
 
     /// <summary>
     /// Devuelve a existencias lo que una venta descontó (anulación de la factura o rectificativa que
@@ -406,8 +408,9 @@ public interface IStockVentas
     /// de la venta original y, lo que no se encuentre, al <paramref name="almacenId"/> o al por defecto. Entra con la <paramref name="fecha"/> del documento.
     /// </summary>
     /// <param name="entregas">Los albaranes con los que salió, si la factura se hizo de lo ya entregado.</param>
+    /// <param name="documento">Por el que vuelve: la rectificativa o la factura anulada.</param>
     Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
-        IReadOnlyList<EntregaAnterior>? entregas = null, CancellationToken ct = default);
+        IReadOnlyList<EntregaAnterior>? entregas = null, DocumentoOrigen? documento = null, CancellationToken ct = default);
 
     /// <summary>
     /// De qué lotes salió lo vendido con esa <paramref name="referencia"/>, apuntado ese <paramref name="dia"/>. Hace falta el día porque un documento sin

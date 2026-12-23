@@ -902,6 +902,25 @@ def main():
     aprueba = next(l["id"] for l in llamar("GET", "/inventario/lotes?texto=ZN-0601")["lotes"])
     llamar("POST", "/inventario/lotes/bloquear", {"lotes": [aprueba], "tipo": "Cuarentena", "motivo": "A la espera del análisis de residuos", "hasta": (HOY + timedelta(days=10)).isoformat()})
     paso(f"packs hechos con uno de los lotes de zumo, servidos al bar en el {al_bar['numeroCompleto']}, y un lote en cuarentena")
+    # Lo que se mueve sin comprar ni vender, con su documento: lo que ya había al empezar, una rotura, lo caducado que se tira, lo que gasta la oficina, lo
+    # que se corrige al contar y unas muestras aún en borrador. Queda un lote caducado por dar de baja.
+    motivos = {m["codigo"]: m["id"] for m in llamar("GET", "/inventario/motivos")}
+
+    def documento(tipo, motivo, lineas, registrar=True, **mas):
+        return llamar("POST", "/inventario/documentos", {"tipo": tipo, "almacenId": general, "motivoId": motivos[motivo], "lineas": lineas, "registrar": registrar, **mas})
+
+    nevera = {"productoId": zumo, "ubicacionId": sitios["B-01"]["ubicacionId"]}
+    documento("Entrada", "INICIAL", [
+        {**nevera, "cantidad": 18, "lote": "ZN-0288", "caducidad": (HOY - timedelta(days=5)).isoformat(), "costeUnitario": 1.2},
+        {**nevera, "cantidad": 6, "lote": "ZN-0301", "caducidad": (HOY - timedelta(days=1)).isoformat(), "costeUnitario": 1.2}], persona="Rosa, del almacén")
+    documento("Salida", "CADUCADO", [{**nevera, "cantidad": 18, "lote": "ZN-0288", "exacta": True}], persona="Gestor de residuos", referencia="DI-2291")
+    documento("Salida", "ROTURA", [{"productoId": esmalte, "cantidad": 1}, {"productoId": productos["TARRINA"], "cantidad": 40}], observaciones="Cayó un palé al descargar el camión.")
+    documento("Consumo", "CONSUMO", [{"productoId": papel, "cantidad": 3}, {"productoId": esmalte, "cantidad": 1, "observaciones": "Pintar la puerta del muelle"}],
+              centroCosteId=centros["ADM"], persona="Laura, de administración")
+    sitio = next(e for e in llamar("GET", f"/inventario/stock/producto/{papel}") if e["almacenId"] == general and e["cantidad"] > 1)
+    documento("Regularizacion", "INVENTARIO", [{"productoId": papel, "ubicacionId": sitio["ubicacionId"], "lote": sitio["lote"], "cantidad": sitio["cantidad"] - 1}], persona="Rosa, del almacén")
+    documento("Salida", "MUESTRA", [{"productoId": zumo, "cantidad": 6}, {"productoId": productos["LIBRO"], "cantidad": 1}], registrar=False, observaciones="Para la feria de enero.")
+    paso("5 documentos de almacén registrados (existencias iniciales, caducado, rotura, consumo y recuento) y unas muestras en borrador")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

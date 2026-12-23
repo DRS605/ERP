@@ -704,7 +704,8 @@ public sealed class EntregarPedido
         if (entregadas.Count > 0)
         {
             await _reservas.ServirDeOrigenAsync(empresaId, DecidirPedidoVenta.OrigenReserva, pedidoId, entregadas,
-                albaran.Valor.AlmacenId, albaran.Valor.NumeroCompleto, albaran.Valor.Fecha, ct).ConfigureAwait(false);
+                albaran.Valor.AlmacenId, albaran.Valor.NumeroCompleto, albaran.Valor.Fecha,
+                new DocumentoOrigen(OrigenesMovimiento.AlbaranVenta, albaran.Valor.Id), ct).ConfigureAwait(false);
         }
 
         return Resultado.Ok(AlbaranVentaDto.Desde(albaran.Valor));

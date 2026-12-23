@@ -1800,6 +1800,7 @@ a.enlace {
   }
 }
 button.enlace {
+  text-align: left;
   background: none;
   border: 0;
   padding: 0;
@@ -3712,4 +3713,96 @@ input.casilla-fila {
 }
 td .contacto-lote {
   margin: 0;
+}
+
+/* ----------------------------------------------------------- Documentos de almacén (AL3) */
+.segmentado.tipos-documento {
+  margin-bottom: 16px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.anadir-lineas {
+  margin-bottom: 14px;
+}
+.anadir-lineas .lector-codigos {
+  margin-top: 0;
+}
+.lineas-almacen .de-donde {
+  width: 100%;
+  min-width: 15em;
+  max-width: 26em;
+}
+.lineas-almacen textarea {
+  min-width: 11em;
+}
+.otro-sitio,
+.mas-de-linea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 14px;
+}
+.otro-sitio {
+  margin-top: 6px;
+}
+.otro-sitio select {
+  width: auto;
+}
+.otro-sitio label,
+.mas-de-linea label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  white-space: nowrap;
+}
+.mas-de-linea {
+  padding: 2px 0 8px;
+}
+.mas-de-linea input {
+  width: auto;
+}
+.mas-de-linea .larga {
+  flex: 1 1 260px;
+}
+.mas-de-linea .larga input {
+  flex: 1;
+  min-width: 0;
+}
+.lineas-almacen .acciones-fila {
+  white-space: nowrap;
+}
+.datos-lote.sin-raya {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.observaciones-documento {
+  margin: 14px 0 0;
+  max-width: 80ch;
+  white-space: pre-line;
+}
+.entre-fechas {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  white-space: nowrap;
+}
+.entre-fechas input {
+  width: auto;
+}
+.grupo-casillas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.grupo-casillas legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 700;
 }

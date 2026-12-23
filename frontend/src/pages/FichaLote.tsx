@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { BloquearLotes, DesbloquearLotes } from "../components/BloquearLotes";
+import { DarDeBaja } from "../components/DarDeBaja";
 import { DataTable, type Columna } from "../components/DataTable";
 import { EtiquetasArticulos } from "../components/EtiquetasArticulos";
 import { Campo, Ficha } from "../components/Ficha";
@@ -42,7 +43,7 @@ export function FichaLote({ lote, onCerrar, onGuardado, onCambio, pestana }: Pro
   const [form, setForm] = useState(() => formularioDe(lote));
   const [ficha, setFicha] = useState<FichaDeLote | null>(null);
   const [error, setError] = useState("");
-  const [dialogo, setDialogo] = useState<"bloquear" | "desbloquear" | "etiquetas" | null>(null);
+  const [dialogo, setDialogo] = useState<"bloquear" | "desbloquear" | "etiquetas" | "baja" | null>(null);
   const puede = sesion.tienePermiso("inventario.gestionar");
   const actual = ficha?.lote ?? lote;
 
@@ -81,6 +82,7 @@ export function FichaLote({ lote, onCerrar, onGuardado, onCambio, pestana }: Pro
       {puede && (b
         ? <button type="button" className="btn small terciario" onClick={() => setDialogo("desbloquear")}>Desbloquear</button>
         : <button type="button" className="btn small terciario" onClick={() => setDialogo("bloquear")}>Bloquear</button>)}
+      {puede && actual.stock > 0 && <button type="button" className="btn small terciario" onClick={() => setDialogo("baja")}>Dar de baja lo que queda</button>}
       <button type="button" className="btn small terciario" onClick={() => setDialogo("etiquetas")}>Etiquetas</button>
     </>
   );
@@ -190,6 +192,7 @@ export function FichaLote({ lote, onCerrar, onGuardado, onCambio, pestana }: Pro
       <Ficha titulo={`Lote ${lote.codigo}`} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar} acciones={acciones} soloLectura={!puede} inicial={pestana} />
       {dialogo === "bloquear" && <BloquearLotes lotes={[actual]} onCerrar={() => setDialogo(null)} onHecho={hecho} />}
       {dialogo === "desbloquear" && <DesbloquearLotes lotes={[actual]} onCerrar={() => setDialogo(null)} onHecho={hecho} />}
+      {dialogo === "baja" && <DarDeBaja lote={actual} onCerrar={() => setDialogo(null)} />}
       {dialogo === "etiquetas" && (
         <EtiquetasArticulos ids={[actual.productoId]} pedidas={[{ productoId: actual.productoId, copias: Math.max(1, actual.stock), lote: actual.codigo, caducidad: actual.caducidad }]} onCerrar={() => setDialogo(null)} />
       )}

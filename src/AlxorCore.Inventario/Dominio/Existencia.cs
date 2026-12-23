@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Resultados;
@@ -130,8 +131,14 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
     /// <summary>Lote o número de serie afectado por el movimiento (null si no aplica). Base de la trazabilidad.</summary>
     public string? Lote { get; private set; }
 
-    /// <summary>Coste unitario de la entrada (para PMP/FIFO/última compra). Null en salidas o si no se conoce.</summary>
+    /// <summary>Coste de una unidad. En una entrada, a cuánto entró (de ahí salen el PMP, el FIFO y la última compra). Null si no se conoce.</summary>
     public decimal? CosteUnitario { get; private set; }
+
+    /// <summary>
+    /// El coste no viene de ningún papel: es lo que valía el artículo en ese momento. Se guarda para saber lo que valía lo que se
+    /// movió, pero no cuenta para valorar las existencias.
+    /// </summary>
+    public bool CosteEstimado { get; private set; }
 
     public TipoMovimientoInventario Tipo { get; private set; }
 
@@ -165,10 +172,18 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
     /// </summary>
     public Guid? OperacionId { get; private set; }
 
-    /// <summary>El consumo que anula este movimiento (devuelve al almacén lo que salió). Null en los demás.</summary>
+    /// <summary>El movimiento que anula este: deshace lo que hizo, en el mismo sitio y lote. Null en los demás.</summary>
     public Guid? AnulaMovimientoId { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
+
+    /// <summary>Quién lo hizo. Null en lo que se hace solo y en los movimientos antiguos.</summary>
+    public Guid? UsuarioId { get; private set; }
+
+    /// <summary>De qué clase de documento sale (<see cref="OrigenesMovimiento"/>). Null si se hizo suelto.</summary>
+    public string? OrigenTipo { get; private set; }
+
+    public Guid? OrigenId { get; private set; }
 
     /// <summary>Importe del movimiento, en positivo: lo que se movió a su coste.</summary>
     public decimal Importe => Redondeo.Dos(Math.Abs(Cantidad) * (CosteUnitario ?? 0m));
@@ -176,7 +191,7 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
     public static MovimientoInventario Registrar(Guid empresaId, Guid productoId, Guid almacenId, Guid? ubicacionId,
         TipoMovimientoInventario tipo, decimal cantidadConSigno, DateOnly fecha, string? motivo, string? referencia, IReloj reloj,
         string? lote = null, decimal? costeUnitario = null, Guid? centroCosteId = null, Guid? proyectoId = null, Guid? imputacionId = null,
-        Guid? centroOrigenId = null, Guid? operacionId = null)
+        Guid? centroOrigenId = null, Guid? operacionId = null, DocumentoOrigen? origen = null, bool costeEstimado = false)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         return new MovimientoInventario(Guid.NewGuid(), empresaId, productoId, almacenId, ubicacionId, tipo,
@@ -190,8 +205,32 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
         {
             CentroOrigenId = centroOrigenId,
             OperacionId = operacionId,
+            OrigenTipo = origen?.Tipo,
+            OrigenId = origen?.Id,
+            CosteEstimado = costeEstimado && costeUnitario is not null,
         };
     }
+
+    /// <summary>Firma el movimiento. Lo hace el repositorio al guardarlo, para que ninguno se quede sin firmar.</summary>
+    public void HechoPor(Guid? usuarioId) => UsuarioId ??= usuarioId;
+
+    /// <summary>Apunta lo que vale lo que se mueve, según la valoración: no viene de ningún papel.</summary>
+    public void Valorar(decimal costeUnitario)
+    {
+        CosteUnitario = Redondeo.Precio(costeUnitario);
+        CosteEstimado = true;
+    }
+
+    /// <summary>Adónde va el coste de lo consumido, y de qué centro viene.</summary>
+    public void Destinar(Guid? centroCosteId, Guid? proyectoId, Guid? centroOrigenId)
+    {
+        CentroCosteId = centroCosteId;
+        ProyectoId = proyectoId;
+        CentroOrigenId = centroOrigenId;
+    }
+
+    /// <summary>Apunta la imputación que ha hecho en su proyecto.</summary>
+    public void Imputar(Guid imputacionId) => ImputacionId = imputacionId;
 
     /// <summary>
     /// El movimiento que anula este consumo: devuelve al mismo sitio y lote la misma cantidad, al mismo coste y con el mismo
@@ -205,12 +244,25 @@ public sealed class MovimientoInventario : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo<MovimientoInventario>(Error.Validacion("consumo.no_anulable", "Solo se anulan los consumos internos."));
         }
 
+        return Resultado.Ok(Anular(reloj));
+    }
+
+    /// <summary>
+    /// El movimiento que deshace este: la misma cantidad al revés, en el mismo sitio y lote y al mismo coste. Lleva la fecha de
+    /// hoy (o la suya, si es posterior), porque es cuando se deshace.
+    /// </summary>
+    public MovimientoInventario Anular(IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
         var hoy = reloj.Hoy;
-        return Resultado.Ok(new MovimientoInventario(Guid.NewGuid(), EmpresaId, ProductoId, AlmacenId, UbicacionId, Tipo, -Cantidad,
-            hoy > Fecha ? hoy : Fecha, Recortar($"Anulación: {Motivo ?? "Consumo"}"), Referencia, Lote, CosteUnitario, CentroCosteId, ProyectoId, null, Id, reloj.AhoraUtc)
+        return new MovimientoInventario(Guid.NewGuid(), EmpresaId, ProductoId, AlmacenId, UbicacionId, Tipo, -Cantidad,
+            hoy > Fecha ? hoy : Fecha, Recortar($"Anulación: {Motivo ?? Tipo.ToString()}"), Referencia, Lote, CosteUnitario, CentroCosteId, ProyectoId, null, Id, reloj.AhoraUtc)
         {
             CentroOrigenId = CentroOrigenId,
-        });
+            OrigenTipo = OrigenTipo,
+            OrigenId = OrigenId,
+            CosteEstimado = CosteEstimado,
+        };
     }
 
     private static string Recortar(string texto) => texto.Length > LongitudMaximaMotivo ? texto[..LongitudMaximaMotivo] : texto;

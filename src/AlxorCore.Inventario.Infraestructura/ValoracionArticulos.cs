@@ -91,8 +91,8 @@ internal sealed class ValoracionArticulos : IValoracionArticulos, IInformeValora
         var (ficha, pasos) = await FichaYPasosAsync(empresaId, productoId, MetodoValoracion.Fifo, ct).ConfigureAwait(false);
         pasos ??= [];
         var ultima = await _ctx.Movimientos.AsNoTracking()
-            .Where(m => m.EmpresaId == empresaId && m.ProductoId == productoId && m.Cantidad > 0m && m.CosteUnitario != null && m.AnulaMovimientoId == null
-                && m.Tipo != TipoMovimientoInventario.TraspasoEntrada)
+            .Where(m => m.EmpresaId == empresaId && m.ProductoId == productoId && m.Cantidad > 0m && m.CosteUnitario != null && !m.CosteEstimado && m.AnulaMovimientoId == null
+                && !_ctx.Movimientos.Any(x => x.AnulaMovimientoId == m.Id) && m.Tipo != TipoMovimientoInventario.TraspasoEntrada)
             .OrderByDescending(m => m.Fecha).ThenByDescending(m => m.CreadoEn)
             .Select(m => new EntradaConCoste(m.Fecha, m.Cantidad, m.CosteUnitario!.Value, m.Motivo, m.Referencia))
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
@@ -127,14 +127,14 @@ internal sealed class ValoracionArticulos : IValoracionArticulos, IInformeValora
                 .Select(g => new { g.Key, Cantidad = g.Sum(x => x.Cantidad) })
                 .ToDictionaryAsync(x => x.Key, x => x.Cantidad, ct).ConfigureAwait(false);
 
-        // Lo que vuelve al anular un consumo trae el coste al que salió, pero no es una compra.
-        var ultimaCompra = metodo == MetodoValoracion.UltimaCompra;
-
+        // Lo que se ha anulado es como si no se hubiera hecho: ni el movimiento ni el que lo deshace cuentan. Si se anuló después de
+        // la fecha, ese día aún contaba. Un coste estimado es lo que valía el artículo, no lo que costó: entra al que toque.
         // Al coste de la ficha solo importa cuánto hay: no hace falta leer los movimientos.
         var hasta = metodo == MetodoValoracion.Estandar
             ? []
-            : (await movimientos.Where(m => m.Fecha <= fecha).OrderBy(m => m.Fecha).ThenBy(m => m.CreadoEn)
-                    .Select(m => new { m.ProductoId, m.Cantidad, CosteUnitario = ultimaCompra && m.AnulaMovimientoId != null ? null : m.CosteUnitario }).ToListAsync(ct).ConfigureAwait(false))
+            : (await movimientos.Where(m => m.Fecha <= fecha && m.AnulaMovimientoId == null && !_ctx.Movimientos.Any(x => x.AnulaMovimientoId == m.Id && x.Fecha <= fecha))
+                    .OrderBy(m => m.Fecha).ThenBy(m => m.CreadoEn)
+                    .Select(m => new { m.ProductoId, m.Cantidad, CosteUnitario = m.CosteEstimado ? null : m.CosteUnitario }).ToListAsync(ct).ConfigureAwait(false))
                 .GroupBy(m => m.ProductoId)
                 .ToDictionary(g => g.Key, g => g.Select(m => new PasoValoracion(m.Cantidad, m.CosteUnitario)).ToList());
 

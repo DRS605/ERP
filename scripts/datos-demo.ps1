@@ -649,7 +649,7 @@ $null = Call PUT "/inventario/ubicaciones-defecto/familias/$($familias['libros']
 $null = Call PUT "/inventario/ubicaciones-defecto/productos/$papel" @{ reglas = @($sitios["A-02"], ($sitios["SUELO"] + @{ proveedorId = $proveedores.distribuidora })) }
 # Lo que ya habia estaba sin colocar: se pasa a su sitio.
 foreach ($c in @(@($productos['LIBRO'], "A-01"), @($papel, "A-02"))) {
-    foreach ($e in @(Call GET "/inventario/stock/producto/$($c[0])")) {
+    foreach ($e in (Call GET "/inventario/stock/producto/$($c[0])")) {
         if ($e.cantidad -gt 0) {
             $null = Call POST "/inventario/traspaso" @{ productoId = $c[0]; almacenOrigenId = $general; almacenDestinoId = $general; cantidad = $e.cantidad; ubicacionDestinoId = $sitios[$c[1]].ubicacionId; motivo = "Colocar en su estanteria" }
         }
@@ -803,6 +803,26 @@ $null = Call POST "/inventario/entrada" @{ productoId = $zumo; almacenId = $gene
 $aPrueba = (Call GET "/inventario/lotes?texto=ZN-0601").lotes[0].id
 $null = Call POST "/inventario/lotes/bloquear" @{ lotes = @($aPrueba); tipo = "Cuarentena"; motivo = "A la espera del analisis de residuos"; hasta = (Get-Date).AddDays(10).ToString("yyyy-MM-dd") }
 Paso "packs hechos con uno de los lotes de zumo, servidos al bar en el $($alBar.numeroCompleto), y un lote en cuarentena"
+# Lo que se mueve sin comprar ni vender, con su documento: lo que ya habia al empezar, una rotura, lo caducado que se tira, lo que gasta la oficina, lo
+# que se corrige al contar y unas muestras aun en borrador. Queda un lote caducado por dar de baja.
+$motivos = @{}
+foreach ($m in (Call GET "/inventario/motivos")) { $motivos[$m.codigo] = $m.id }
+function Documento($tipo, $motivo, $lineas, $mas = @{}, $registrar = $true) {
+    $cuerpo = @{ tipo = $tipo; almacenId = $general; motivoId = $motivos[$motivo]; lineas = @($lineas); registrar = $registrar }
+    foreach ($k in $mas.Keys) { $cuerpo[$k] = $mas[$k] }
+    $null = Call POST "/inventario/documentos" $cuerpo
+}
+$nevera = $sitios["B-01"].ubicacionId
+Documento "Entrada" "INICIAL" @(
+    @{ productoId = $zumo; ubicacionId = $nevera; cantidad = 18; lote = "ZN-0288"; caducidad = (Get-Date).AddDays(-5).ToString("yyyy-MM-dd"); costeUnitario = 1.2 },
+    @{ productoId = $zumo; ubicacionId = $nevera; cantidad = 6; lote = "ZN-0301"; caducidad = (Get-Date).AddDays(-1).ToString("yyyy-MM-dd"); costeUnitario = 1.2 }) @{ persona = "Rosa, del almacen" }
+Documento "Salida" "CADUCADO" @(@{ productoId = $zumo; ubicacionId = $nevera; cantidad = 18; lote = "ZN-0288"; exacta = $true }) @{ persona = "Gestor de residuos"; referencia = "DI-2291" }
+Documento "Salida" "ROTURA" @(@{ productoId = $esmalte; cantidad = 1 }, @{ productoId = $productos["TARRINA"]; cantidad = 40 }) @{ observaciones = "Cayo un pale al descargar el camion." }
+Documento "Consumo" "CONSUMO" @(@{ productoId = $papel; cantidad = 3 }, @{ productoId = $esmalte; cantidad = 1; observaciones = "Pintar la puerta del muelle" }) @{ centroCosteId = $centros["ADM"]; persona = "Laura, de administracion" }
+$sitioPapel = @((Call GET "/inventario/stock/producto/$papel") | Where-Object { $_.almacenId -eq $general -and $_.cantidad -gt 1 })[0]
+Documento "Regularizacion" "INVENTARIO" @(@{ productoId = $papel; ubicacionId = $sitioPapel.ubicacionId; lote = $sitioPapel.lote; cantidad = $sitioPapel.cantidad - 1 }) @{ persona = "Rosa, del almacen" }
+Documento "Salida" "MUESTRA" @(@{ productoId = $zumo; cantidad = 6 }, @{ productoId = $productos["LIBRO"]; cantidad = 1 }) @{ observaciones = "Para la feria de enero." } $false
+Paso "5 documentos de almacen registrados (existencias iniciales, caducado, rotura, consumo y recuento) y unas muestras en borrador"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

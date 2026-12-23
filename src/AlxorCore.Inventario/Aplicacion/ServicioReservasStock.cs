@@ -83,7 +83,8 @@ public sealed class ServicioReservasStock : IReservasStock
     }
 
     public async Task ServirDeOrigenAsync(Guid empresaId, string origenTipo, Guid origenId,
-        IReadOnlyList<LineaAReservar> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null, CancellationToken ct = default)
+        IReadOnlyList<LineaAReservar> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
+        DocumentoOrigen? documento = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lineas);
         if (string.IsNullOrWhiteSpace(origenTipo) || lineas.Count == 0)
@@ -115,7 +116,7 @@ public sealed class ServicioReservasStock : IReservasStock
                 var t = Math.Min(pendiente, reserva.Cantidad);
                 var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(productoId, t, TipoMovimientoInventario.Venta,
                     "Entrega (albarán)", referencia ?? reserva.Referencia, reserva.AlmacenId, reserva.UbicacionId, reserva.Lote,
-                    SiFaltaStock.SacarLoQueHaya, Fecha: _reloj.NoFutura(fecha)), ct).ConfigureAwait(false);
+                    SiFaltaStock.SacarLoQueHaya, Fecha: _reloj.NoFutura(fecha), Documento: documento), ct).ConfigureAwait(false);
                 var sinSacar = salida.EsCorrecto ? salida.Valor : t;
                 if (sinSacar < t)
                 {
@@ -137,7 +138,7 @@ public sealed class ServicioReservasStock : IReservasStock
             if (pendiente > 0m)
             {
                 var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(productoId, pendiente, TipoMovimientoInventario.Venta,
-                    "Entrega (albarán)", referencia, almacenId, SiFalta: SiFaltaStock.DejarEnNegativo, Fecha: _reloj.NoFutura(fecha)), ct).ConfigureAwait(false);
+                    "Entrega (albarán)", referencia, almacenId, SiFalta: SiFaltaStock.DejarEnNegativo, Fecha: _reloj.NoFutura(fecha), Documento: documento), ct).ConfigureAwait(false);
                 afectado |= salida.EsCorrecto;
             }
         }

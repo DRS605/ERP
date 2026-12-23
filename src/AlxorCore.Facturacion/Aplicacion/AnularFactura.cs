@@ -139,7 +139,8 @@ public sealed class AnularFactura
             .ToList();
         if (lineas.Count > 0)
         {
-            await _stock.ReponerVentaAsync(empresaId, lineas, $"Anulación de {factura.NumeroCompleto}", factura.AlmacenId, factura.NumeroCompleto, ct: ct).ConfigureAwait(false);
+            await _stock.ReponerVentaAsync(empresaId, lineas, $"Anulación de {factura.NumeroCompleto}", factura.AlmacenId, factura.NumeroCompleto,
+                documento: new DocumentoOrigen(factura.TipoFactura == TipoFactura.Simplificada ? OrigenesMovimiento.Ticket : OrigenesMovimiento.Factura, factura.Id), ct: ct).ConfigureAwait(false);
         }
 
         // Lo que la factura sirvió en una venta directa vuelve a estar pendiente de servir: se reserva de nuevo.

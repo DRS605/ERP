@@ -33,6 +33,8 @@ interface Props {
   inicial?: string;
   /** Acciones sobre el registro (dar de baja, eliminar…): a la izquierda del pie, con menos peso que Guardar. */
   acciones?: ReactNode;
+  /** Lo que se hace al terminar (registrar, emitir…), en un documento que antes se guarda sin más: es el botón principal y «Guardar» pasa a segundo plano. */
+  principal?: { texto: string; onHacer: () => Promise<void> | void };
   /** El registro ya no se puede modificar (p. ej. un documento anulado): sin «Guardar», solo «Cerrar». */
   soloLectura?: boolean;
 }
@@ -86,11 +88,11 @@ export function FichaEnPagina({ children, ...navegacion }: FichaComoPagina & { c
  * izquierda y el bloque elegido a la derecha. Abierta desde la clásica es un diálogo ancho de altura fija con el
  * pie de botones. Si al guardar falla, muestra el motivo y salta a la pestaña del campo.
  */
-export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoGuardar = "Guardar", inicial, acciones, soloLectura }: Props) {
+export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoGuardar = "Guardar", inicial, acciones, principal, soloLectura }: Props) {
   const pagina = useContext(ContextoPagina);
   // La pestaña pedida (de un enlace, ?pestana=…) solo si existe en esta ficha.
   const [activa, setActiva] = useState(() => (inicial && pestanas.some((p) => p.id === inicial) ? inicial : (pestanas[0]?.id ?? "")));
-  const [guardando, setGuardando] = useState(false);
+  const [guardando, setGuardando] = useState<"guardar" | "principal" | false>(false);
   const [error, setError] = useState<string | null>(null);
   const base = useId();
   const botones = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -113,12 +115,12 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
     return () => window.removeEventListener("keydown", alPulsar);
   }, [onCerrar, pagina, visible]);
 
-  async function guardar() {
+  async function guardar(que: "guardar" | "principal" = "guardar") {
     if (guardando || soloLectura) return;
-    setGuardando(true);
+    setGuardando(que);
     setError(null);
     try {
-      await onGuardar();
+      await (que === "principal" && principal ? principal.onHacer() : onGuardar());
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar.");
       if (e instanceof ErrorFicha && e.pestana) setActiva(e.pestana);
@@ -188,10 +190,13 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
   );
 
   const botonGuardar = soloLectura ? null : (
-    <button className="btn small" onClick={() => void guardar()} disabled={guardando} aria-keyshortcuts="Control+S">
-      {guardando ? "Guardando…" : textoGuardar}
-      {pagina && !guardando && <kbd aria-hidden="true">Ctrl S</kbd>}
-    </button>
+    <>
+      <button className={principal ? "btn small secondary" : "btn small"} onClick={() => void guardar()} disabled={!!guardando} aria-keyshortcuts="Control+S">
+        {guardando === "guardar" ? "Guardando…" : textoGuardar}
+        {pagina && !guardando && <kbd aria-hidden="true">Ctrl S</kbd>}
+      </button>
+      {principal && <button className="btn small" onClick={() => void guardar("principal")} disabled={!!guardando}>{guardando === "principal" ? "Un momento…" : principal.texto}</button>}
+    </>
   );
   const botonCerrar = <button className={soloLectura ? "btn small" : "btn secondary small"} onClick={onCerrar}>{soloLectura ? "Cerrar" : "Cancelar"}</button>;
 

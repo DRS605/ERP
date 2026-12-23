@@ -60,6 +60,11 @@ public static class RegistroServicios
         servicios.AddScoped<EncolarSalidaInventario>();
         servicios.AddScoped<DespacharSalidaInventario>();
         servicios.AddScoped<ConsumoInterno>();
+        servicios.AddScoped<IRepositorioMotivosAlmacen, RepositorioMotivosAlmacen>();
+        servicios.AddScoped<IRepositorioDocumentosAlmacen, RepositorioDocumentosAlmacen>();
+        servicios.AddScoped<GestionMotivosAlmacen>();
+        servicios.AddScoped<RegistroAlmacen>();
+        servicios.AddScoped<GestionDocumentosAlmacen>();
         servicios.AddScoped<ConsultasInventario>();
         servicios.AddScoped<GestionReservas>();
         servicios.AddScoped<ListarReservas>();

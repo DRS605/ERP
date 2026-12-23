@@ -1,4 +1,5 @@
 using AlxorCore.Inventario.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -58,7 +59,12 @@ public sealed record OrdenEntrada(
     string? Origen = null,
     Guid? PartidaId = null,
     Guid? ProveedorId = null,
-    Guid? OperacionId = null);
+    Guid? OperacionId = null,
+    DocumentoOrigen? Documento = null)
+{
+    /// <summary>Lo que vale una unidad, cuando no se sabe a cuánto entra: se apunta, pero no cambia la valoración.</summary>
+    public decimal? CosteEstimado { get; init; }
+}
 
 /// <summary>
 /// Entradas del libro de existencias: recepción de compras, producción, clasificación y movimientos a mano. No entra nada en un
@@ -179,7 +185,8 @@ public sealed class EntradasStock
             existencia.Aumentar(l.Cantidad);
             tocadas.Add(existencia);
             _movimientos.Agregar(MovimientoInventario.Registrar(empresaId, orden.ProductoId, orden.AlmacenId, ubicacionId, orden.Tipo, l.Cantidad, orden.Fecha,
-                orden.Motivo, orden.Referencia, _reloj, l.Codigo, orden.CosteUnitario, operacionId: orden.OperacionId));
+                orden.Motivo, orden.Referencia, _reloj, l.Codigo, orden.CosteUnitario ?? orden.CosteEstimado, operacionId: orden.OperacionId, origen: orden.Documento,
+                costeEstimado: orden.CosteUnitario is null));
             await RegistrarLoteAsync(empresaId, orden, l, ct).ConfigureAwait(false);
         }
 
@@ -294,7 +301,7 @@ public sealed class EntradasStock
         // El mismo lote no puede tener dos caducidades: o es otra mercancía o una de las dos fechas está mal.
         return ficha?.Caducidad is { } suya && l.Caducidad is { } otra && suya != otra
             ? Error.Conflicto("lote.otra_caducidad", $"El lote «{l.Codigo}» de «{articulo.Nombre}» ya entró con caducidad {suya:dd/MM/yyyy}. "
-                + "Si es otra mercancía, usa otro código; si la fecha estaba mal, corrígela antes en Caducidades.")
+                + "Si es otra mercancía, usa otro código; si la fecha estaba mal, corrígela antes en su ficha.")
             : null;
     }
 

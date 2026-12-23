@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
+import { DarDeBaja } from "../components/DarDeBaja";
 import { DataTable, type Columna } from "../components/DataTable";
 import { useToast } from "../lib/toast";
 import { nombreMetodo } from "../lib/existencias";
 import { cantidad, eur, eurPrecio, fecha } from "../lib/format";
 import { useIr } from "../lib/ruta";
+import { sesion } from "../lib/sesion";
 
 interface Producto { id: string; referencia: string; nombre: string; }
 interface Caducidad {
@@ -54,6 +56,7 @@ export function Caducidades() {
   // Vacía, las existencias de ahora mismo.
   const [aFecha, setAFecha] = useState("");
   const [error, setError] = useState("");
+  const [baja, setBaja] = useState(false);
   const ir = useIr();
   const toast = useToast();
 
@@ -107,6 +110,7 @@ export function Caducidades() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 12, flexWrap: "wrap" }}>
         <h2 style={{ fontSize: 16, margin: 0 }}>Lotes que caducan o no se pueden servir</h2>
         <div style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
+          {caducados > 0 && sesion.tienePermiso("inventario.gestionar") && <button type="button" className="btn small secondary" onClick={() => setBaja(true)}>Dar de baja lo caducado</button>}
           <div>
             <label htmlFor="cd_dias">Horizonte (días)</label>
             <input id="cd_dias" type="number" min="1" style={{ width: 100 }} value={dias} onChange={(e) => setDias(e.target.value)} />
@@ -121,6 +125,7 @@ export function Caducidades() {
         </div>
       )}
 
+      {baja && <DarDeBaja onCerrar={() => setBaja(false)} />}
       {valoracion && (
         <>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", margin: "24px 0 10px", gap: 12, flexWrap: "wrap" }}>

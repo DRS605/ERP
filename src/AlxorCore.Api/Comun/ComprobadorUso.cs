@@ -48,6 +48,7 @@ public static class ReferenciasRegistros
                 ("inventario.nivel_stock.proveedor_id", "niveles de stock"),
                 ("inventario.lote.proveedor_id", "lotes que ha servido (trazabilidad)"),
                 ("inventario.almacen.proveedor_id", "un almacén de mercancía en depósito"),
+                ("inventario.documento_almacen.proveedor_id", "entradas de almacén"),
                 ("tesoreria.cartera_inicial.tercero_id", "cartera inicial pendiente"),
                 ("contabilidad.cuenta.tercero_id", "movimientos en su subcuenta contable"),
                 ("contabilidad.documento_pendiente.tercero_id", "documentos pendientes de contabilizar"),
@@ -99,6 +100,7 @@ public static class ReferenciasRegistros
                 ("inventario.partida.producto_id", "partidas de trazabilidad"),
                 ("inventario.reserva_stock.producto_id", "reservas de stock"),
                 ("inventario.linea_recuento.producto_id", "recuentos de inventario"),
+                ("inventario.linea_documento_almacen.producto_id", "documentos de almacén"),
                 ("inventario.clasificacion.producto_origen_id", "clasificaciones (como producto de origen)"),
                 ("inventario.linea_clasificacion.producto_destino_id", "clasificaciones (como producto resultante)"),
                 ("produccion.orden_fabricacion.producto_id", "órdenes de fabricación"),
@@ -127,6 +129,7 @@ public static class ReferenciasRegistros
                 ("inventario.existencia.almacen_id", "existencias"),
                 ("inventario.reserva_stock.almacen_id", "reservas"),
                 ("inventario.recuento.almacen_id", "recuentos"),
+                ("inventario.documento_almacen.almacen_id", "documentos de almacén"),
                 ("inventario.clasificacion.almacen_id", "clasificaciones"),
                 ("produccion.orden_fabricacion.almacen_id", "órdenes de fabricación"),
                 ("compras.pedido_compra.almacen_id", "pedidos de compra"),
@@ -145,7 +148,12 @@ public static class ReferenciasRegistros
                 ("inventario.existencia.ubicacion_id", "existencias"),
                 ("inventario.reserva_stock.ubicacion_id", "reservas"),
                 ("inventario.linea_recuento.ubicacion_id", "recuentos"),
+                ("inventario.linea_documento_almacen.ubicacion_id", "documentos de almacén"),
                 ("inventario.ubicacion_defecto.ubicacion_id", "artículos o familias que se guardan en ella por defecto"),
+            ],
+            [TiposRegistro.MotivoAlmacen] =
+            [
+                ("inventario.documento_almacen.motivo_id", "documentos de almacén"),
             ],
         };
 

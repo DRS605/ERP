@@ -38,7 +38,8 @@ public interface IConsultaListaMateriales
 
 /// <summary>Lo que se fabrica al terminar una orden.</summary>
 /// <param name="Numero">Número de la orden: va en los movimientos y es el lote si no se indica otro.</param>
-public sealed record Fabricacion(Guid ProductoId, decimal Cantidad, Guid AlmacenId, DateOnly Fecha, string Numero, IReadOnlyList<LoteAFabricar> Lotes);
+/// <param name="OrdenId">La orden, para llegar a ella desde el movimiento.</param>
+public sealed record Fabricacion(Guid ProductoId, decimal Cantidad, Guid AlmacenId, DateOnly Fecha, string Numero, IReadOnlyList<LoteAFabricar> Lotes, Guid? OrdenId = null);
 
 /// <summary>Cómo se llevan los lotes del artículo que se fabrica.</summary>
 /// <param name="Trazabilidad">Ninguna, Lote o Serie.</param>
@@ -164,7 +165,7 @@ public sealed class DecidirOrden
         }
 
         var montaje = await _montaje.MontarAsync(empresaId,
-            new Fabricacion(orden.ProductoId, orden.Cantidad, orden.AlmacenId, fecha, orden.NumeroCompleto, comando?.Lotes ?? []), ct).ConfigureAwait(false);
+            new Fabricacion(orden.ProductoId, orden.Cantidad, orden.AlmacenId, fecha, orden.NumeroCompleto, comando?.Lotes ?? [], orden.Id), ct).ConfigureAwait(false);
         if (montaje.EsFallo)
         {
             return Resultado.Fallo<OrdenFabricacionDto>(montaje.Error);

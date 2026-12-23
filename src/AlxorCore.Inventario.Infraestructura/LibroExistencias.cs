@@ -2,6 +2,7 @@ using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Inventario.Aplicacion;
 using AlxorCore.Inventario.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using Microsoft.EntityFrameworkCore;
@@ -186,13 +187,14 @@ internal sealed class StockVentasInventario : IStockVentas
         _unidad = unidad;
     }
 
-    public async Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null, CancellationToken ct = default)
+    public async Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
+        DocumentoOrigen? documento = null, CancellationToken ct = default)
     {
         var movido = false;
         foreach (var (productoId, cantidad) in await ConStockAsync(lineas, ct).ConfigureAwait(false))
         {
             var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(productoId, cantidad, TipoMovimientoInventario.Venta,
-                "Venta", referencia, almacenId, SiFalta: SiFaltaStock.DejarEnNegativo, Fecha: _reloj.NoFutura(fecha)), ct).ConfigureAwait(false);
+                "Venta", referencia, almacenId, SiFalta: SiFaltaStock.DejarEnNegativo, Fecha: _reloj.NoFutura(fecha), Documento: documento), ct).ConfigureAwait(false);
             movido |= salida.EsCorrecto;
         }
 
@@ -203,14 +205,14 @@ internal sealed class StockVentasInventario : IStockVentas
     }
 
     public async Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
-        IReadOnlyList<EntregaAnterior>? entregas = null, CancellationToken ct = default)
+        IReadOnlyList<EntregaAnterior>? entregas = null, DocumentoOrigen? documento = null, CancellationToken ct = default)
     {
         var texto = string.IsNullOrWhiteSpace(motivo) ? "Devolución de venta" : motivo.Trim();
         var movido = false;
         var albaranes = entregas?.Select(e => new AlxorCore.Inventario.Aplicacion.EntregaConAlbaran(e.Referencia, e.Hecha)).ToList();
         foreach (var (productoId, cantidad) in await ConStockAsync(lineas, ct).ConfigureAwait(false))
         {
-            await _salidas.DevolverVentaAsync(empresaId, productoId, cantidad, texto, referencia, almacenId, fecha, albaranes, ct).ConfigureAwait(false);
+            await _salidas.DevolverVentaAsync(empresaId, productoId, cantidad, texto, referencia, almacenId, fecha, albaranes, documento, ct).ConfigureAwait(false);
             movido = true;
         }
 

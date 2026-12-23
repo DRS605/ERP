@@ -260,6 +260,7 @@ public sealed class PosterDocumento
     /// Consumo interno: el gasto va a la cuenta de consumo contra la variación de existencias del artículo. La compra ya
     /// fue a su cuenta de compras y la regularización devolverá a la variación lo que quede en el almacén: así el resultado
     /// no cambia y el coste de lo consumido queda en su cuenta. Las existencias del balance solo las mueve la regularización.
+    /// En un consumo de varios artículos, el coste de los que no tienen cuenta de consumo se queda en la variación.
     /// </summary>
     private async Task<Resultado<List<Apunte>>> ApuntesConsumoAsync(DocumentoPendiente doc, CancellationToken ct)
     {
@@ -274,8 +275,7 @@ public sealed class PosterDocumento
                 : ResolverCuentasReglas.DeNiveles(niveles, UsoCuentaArticulo.Consumo, null);
             if (consumo is null)
             {
-                return Resultado.Fallo<List<Apunte>>(Error.Validacion("contabilizacion.sin_cuenta_consumo",
-                    $"«{doc.TerceroNombre}» no tiene cuenta de consumo, ni él ni su familia: ponle una o indícala en este documento."));
+                continue;
             }
 
             var (_, variacion) = RegularizarExistencias.CuentasDe(niveles, niveles.Select(n => n.ExistenciasPorClase).FirstOrDefault(c => c is not null) ?? CuentasExistencias.PorDefecto);
@@ -295,7 +295,9 @@ public sealed class PosterDocumento
             }
         }
 
-        return Resultado.Ok(apuntes);
+        return apuntes.Count > 0 ? Resultado.Ok(apuntes) : Resultado.Fallo<List<Apunte>>(Error.Validacion("contabilizacion.sin_cuenta_consumo", lineas.Count == 1
+            ? $"«{doc.TerceroNombre}» no tiene cuenta de consumo, ni él ni su familia: ponle una o indícala en este documento."
+            : "Ninguno de los artículos de este consumo tiene cuenta de consumo, ni ellos ni sus familias: ponles una o indícala en este documento."));
     }
 
     // Cuenta del tercero: su subcuenta individual si la tiene asignada; si no, la raíz genérica

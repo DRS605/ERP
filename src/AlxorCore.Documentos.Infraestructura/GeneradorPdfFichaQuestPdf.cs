@@ -185,6 +185,27 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
         {
             col.Item().Element(e => Seccion(e, s, color));
         }
+
+        if (!string.IsNullOrWhiteSpace(datos.Texto))
+        {
+            col.Item().Column(texto =>
+            {
+                texto.Item().PaddingBottom(3).Text("Observaciones").Bold().FontSize(10).FontColor(color);
+                texto.Item().Text(datos.Texto);
+            });
+        }
+
+        if (datos.Firmas is { Count: > 0 } firmas)
+        {
+            col.Item().PaddingTop(10).ShowEntire().Row(fila =>
+            {
+                fila.Spacing(12);
+                foreach (var firma in firmas)
+                {
+                    fila.RelativeItem().Border(1).BorderColor(Colors.Grey.Lighten1).Height(74).Padding(6).Text(firma).FontSize(7.5f).FontColor(Colors.Grey.Darken2);
+                }
+            });
+        }
     }
 
     private static void Seccion(IContainer contenedor, FichaPdfSeccion s, Color color)

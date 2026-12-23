@@ -162,7 +162,10 @@ internal sealed class MontajeProduccionInventario : IMontajeProduccion
         }
 
         var montaje = await _montaje.EjecutarAsync(empresaId, new MontajeComando(fabricacion.ProductoId, fabricacion.Cantidad, fabricacion.AlmacenId,
-            Fecha: fabricacion.Fecha, Lotes: entrada, Referencia: fabricacion.Numero), ct).ConfigureAwait(false);
+            Fecha: fabricacion.Fecha, Lotes: entrada, Referencia: fabricacion.Numero)
+        {
+            Documento = fabricacion.OrdenId is { } orden ? new DocumentoOrigen(OrigenesMovimiento.OrdenFabricacion, orden) : null,
+        }, ct).ConfigureAwait(false);
         return montaje.EsFallo
             ? Resultado.Fallo<IReadOnlyList<LoteFabricado>>(montaje.Error)
             : Resultado.Ok<IReadOnlyList<LoteFabricado>>(preparados.Valor.Where(l => l.Codigo is not null).Select(l => new LoteFabricado(l.Codigo!, l.Cantidad, l.Caducidad)).ToList());

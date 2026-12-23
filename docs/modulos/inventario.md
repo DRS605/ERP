@@ -323,10 +323,47 @@ con su coste y su destino. En la clásica es un tipo más de «Registrar movimie
   se quita del proyecto (que ha de estar abierto) y se deshace su contabilización. Un consumo se anula una sola vez (índice único
   de `anula_movimiento_id`) y el original se conserva.
 
+## Documentos de almacén (AL3)
+
+Lo que entra o sale sin comprarlo ni venderlo, con papel: varias líneas de una vez, un motivo, un número y quién lo hizo. En React,
+**Almacén → Entradas y salidas** (`/documentos-almacen`, y cada uno en `/documentos-almacen/{id}`). Los movimientos sueltos de «Stock»
+siguen ahí para lo rápido, sin documento.
+
+| Tipo | Número | Qué hace |
+|---|---|---|
+| Entrada | `ENT2026/000001` | Entra cada línea con su lote, su caducidad y su sitio (si no se dice, el del artículo). Con coste, a ese coste; sin él, al que tenga el artículo, que no cambia. |
+| Salida | `SAL…` | Sale de donde toque según el artículo, de un lote o justo de un sitio (`exacta`). Lo caducado o bloqueado solo si se elige. |
+| Consumo | `CON…` | Una salida cuyo coste va a un centro o a un proyecto. Hace **un asiento por documento**; los artículos sin cuenta de consumo quedan fuera de él. |
+| Regularización | `REG…` | Se dice cuánto hay de verdad y se mueve la diferencia. Cero es una respuesta. |
+
+- **Estados**: en *borrador* no mueve nada, no tiene número y se puede cambiar o eliminar. Al *registrarlo* toma el número siguiente de su
+  tipo y año y lo mueve todo, o nada. Al *anularlo* (con motivo) cada cosa vuelve a su sitio y a su lote y el documento conserva su
+  número; no se puede si lo que entró ya no está.
+- **Una línea, un movimiento**: al registrar, una línea que sale de varios lotes se parte en uno por lote, con lo que valía.
+- **Motivos** (`/motivos-almacen`, del grupo): el programa trae once, cada uno con su clase y los documentos en los que vale. Algunos piden
+  una explicación en las observaciones. Uno que ya se ha usado no se elimina: se da de baja.
+- **Lo caducado**: «Dar de baja lo caducado» (en la lista y en Caducidades) y «Dar de baja lo que queda» (en la ficha del lote) preparan la
+  salida con lo que hay en cada almacén (`GET /inventario/documentos/propuesta`). Nada sale hasta registrarla.
+- **Impreso** con sitio para firmar. Una salida por merma, caducidad, rotura o robo se titula «Justificante de baja de existencias»: es lo
+  que se guarda para acreditarla. Las mermas y las salidas no llevan asiento propio: salen en la
+  [variación de existencias](contabilidad.md#regularización-de-existencias-a3c1).
+- **Todos los movimientos** (`/movimientos-almacen`): de compras, ventas, fabricación, recuentos y documentos, con quién los hizo y el
+  documento del que salen. Los de antes de AL3 no tienen ni lo uno ni lo otro.
+- La [valoración](#valoración-de-existencias-a3c1) no cuenta un movimiento anulado ni el que lo deshace, y el [modelo 592](modelo-592.md)
+  no toma por fabricado lo que entra como existencias iniciales.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
+| `GET` | `/inventario/documentos?tipo=&estado=&almacenId=&motivoId=&productoId=&proveedorId=&desde=&hasta=&texto=`, `/lista.pdf`, `/lista.csv` | `inventario.leer` (+ `datos.exportar` en CSV) | Documentos de almacén, hasta 2.000. |
+| `POST`, `PUT` | `/inventario/documentos`, `/{id}` | `inventario.gestionar` | Guarda el borrador y, con `registrar`, lo registra. |
+| `GET`, `DELETE` | `/inventario/documentos/{id}` | `inventario.leer` / `gestionar` | Lo lee, o elimina un borrador. |
+| `POST` | `/inventario/documentos/{id}/registrar`, `/{id}/anular` | `inventario.gestionar` | Registra un borrador o anula lo registrado (`motivo`). |
+| `GET` | `/inventario/documentos/{id}/pdf` | `inventario.leer` | El impreso. |
+| `GET` | `/inventario/documentos/propuesta?almacenId=&loteId=` | `inventario.leer` | Lo caducado, o lo que queda de un lote, por almacén. |
+| `GET` | `/inventario/movimientos?desde=&hasta=&almacenId=&productoId=&tipo=&usuarioId=&texto=`, `.pdf`, `.csv` | `inventario.leer` (+ `datos.exportar` en CSV) | Todos los movimientos, hasta 2.000. |
+| `GET`, `POST`, `PUT`, `DELETE` | `/inventario/motivos`, `/{id}` | `inventario.leer` / `gestionar` | Los motivos. **409** al eliminar uno usado. |
 | `GET` | `/inventario/almacenes` | `inventario.leer` | Lista almacenes. |
 | `POST` | `/inventario/almacenes` | `inventario.gestionar` | Crea un almacén. **201** |
 | `GET` | `/inventario/ubicaciones?almacenId=` | `inventario.leer` | Lista ubicaciones. |
@@ -371,6 +408,8 @@ con su coste y su destino. En la clásica es un tipo más de «Registrar movimie
 - `existencia` y `movimiento_inventario` llevan `lote` (texto, opcional); la existencia se indexa por
   `(empresa, producto, almacén, ubicación, lote)`. Migración `LoteEnExistenciaYMovimiento`.
 - Cantidades con 3 decimales (`numeric(14,3)`).
+- `DocumentosDeAlmacen` (AL3): `motivo_almacen` (RLS por grupo), `documento_almacen` + `linea_documento_almacen` (RLS por empresa), y en
+  `movimiento_inventario`, `usuario_id`, `origen_tipo`, `origen_id` y `coste_estimado` (el coste es lo que valía, no lo ha dicho nadie).
 - `ConsumoInterno` (A3c2a): `anula_movimiento_id` e `imputacion_id` en `movimiento_inventario`, y la tabla `mensaje_salida` + RLS.
 
 ## Tests
@@ -384,6 +423,8 @@ con su coste y su destino. En la clásica es un tipo más de «Registrar movimie
   **kardex** (saldo acumulado por movimiento; saldo inicial correcto al acotar por fecha).
 - **Consumo interno**: `ConsumoMovimientoTests`, `ValoradorExistenciasTests` y `ConsumoInternoEndpointsTests` (coste con cada
   método, listado y filtros, asiento y su reversión, permisos).
+- **Documentos de almacén**: `DocumentoAlmacenTests` (estados, numeración, líneas) y `DocumentosAlmacenTests` (cada tipo, anulación, coste,
+  asiento por documento, propuesta de baja, motivos, listas e impresos).
 
 ## Relación con Compras (futuro)
 

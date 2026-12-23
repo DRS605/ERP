@@ -130,4 +130,4 @@ disponibilidad de una orden de fabricación y el plan de picking tampoco cuentan
   cuarentena, trazabilidad del proveedor al cliente pasando por una fabricación, devoluciones y permisos).
 - **Interfaz**: `lib/lotes.test.ts`, `pages/lotes.test.tsx`, `pages/fichaLotes.test.tsx`, `clasica/lotesArticulo.test.ts`.
 
-Queda para los documentos de almacén (AL3) la baja de lo caducado con su justificante.
+La baja de lo caducado, con su justificante, se hace con un [documento de almacén](inventario.md#documentos-de-almacén-al3).

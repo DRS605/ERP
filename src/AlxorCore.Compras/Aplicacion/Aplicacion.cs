@@ -140,9 +140,10 @@ public interface IEntradaInventarioCompras
     /// </summary>
     /// <param name="lotes">Los que devolvió <see cref="PrepararAsync"/>.</param>
     /// <param name="origen">De quién viene, para la ficha del lote.</param>
+    /// <param name="albaranId">El albarán con el que entra, para llegar a él desde el movimiento.</param>
     Task<Resultado<bool>> RegistrarEntradaAsync(Guid empresaId, Guid productoId, Guid? almacenId, Guid? proveedorId,
         decimal cantidad, decimal factorUnidad, string? referencia, DateOnly fecha, IReadOnlyList<LoteAlbaran> lotes, decimal costeUnitarioCompra, string? origen,
-        CancellationToken ct = default);
+        Guid albaranId, CancellationToken ct = default);
 
     /// <summary>
     /// Comprueba que lo recibido podrá entrar (lote de los artículos que lo llevan, un número de serie por unidad, cantidades
@@ -776,7 +777,7 @@ public sealed class RecibirMercancia
                 }
 
                 var entrada = await _inventario.RegistrarEntradaAsync(empresaId, productoId, albaran.Valor.AlmacenId, pedido.ProveedorId,
-                    recibida.Cantidad, lp.FactorUnidad, referencia, fecha, suyos, lp.PrecioNeto, origen, ct).ConfigureAwait(false);
+                    recibida.Cantidad, lp.FactorUnidad, referencia, fecha, suyos, lp.PrecioNeto, origen, albaran.Valor.Id, ct).ConfigureAwait(false);
                 if (entrada.EsFallo)
                 {
                     avisos.Add($"«{lp.Descripcion}» no ha entrado en el almacén: {entrada.Error.Mensaje}");

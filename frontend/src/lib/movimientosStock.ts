@@ -63,13 +63,13 @@ export interface DisponibilidadAlmacen {
 export interface DisponibilidadArticulo { fisicoTotal: number; reservadoTotal: number; disponibleTotal: number; porAlmacen: DisponibilidadAlmacen[] }
 
 export const ESTADO_HUECO: Record<Hueco["estado"], string> = { Servible: "", PocaVida: "Poca vida", Caducado: "Caducado", Retenido: "No se sirve", FueraDeVentas: "No se vende de aquí" };
-export const claveHueco = (h: Hueco) => `${h.ubicacionId ?? ""}|${h.lote ?? ""}`;
+export const claveHueco = (h: Pick<Hueco, "ubicacionId" | "lote">) => `${h.ubicacionId ?? ""}|${h.lote ?? ""}`;
 /** Un hueco para elegirlo: «A-01 · lote L-22, caduca 03/01/2027: 40 kg». */
 export const describirHueco = (h: Hueco, unidad?: string | null) =>
   `${[h.ubicacion ?? (h.lote ? "" : "Sin ubicación"), h.lote && `lote ${h.lote}`].filter(Boolean).join(" · ")}${h.caducidad ? `, ${h.estado === "Caducado" ? "caducó" : "caduca"} ${fecha(h.caducidad)}` : ""}${h.retenido ? `, ${h.retenido}` : ""}: ${cantidadCon(h.cantidad, unidad)}`;
 
 /** Nombre legible de cada tipo de movimiento del libro de existencias. */
-const TIPO_MOVIMIENTO: Record<string, string> = {
+export const TIPO_MOVIMIENTO: Record<string, string> = {
   Entrada: "Entrada", Salida: "Salida", Ajuste: "Ajuste", TraspasoSalida: "Traspaso (salida)", TraspasoEntrada: "Traspaso (entrada)",
   Consumo: "Consumo", Venta: "Venta", DevolucionVenta: "Devolución de venta",
 };
@@ -107,6 +107,8 @@ export interface Consumo {
   referencia: string | null;
   /** Día en que volvió al almacén; null si no se ha anulado. */
   anuladoEl: string | null;
+  /** El documento de almacén del que es: se anula con él. */
+  documentoId?: string | null;
 }
 export interface DestinosConsumo { centros: { id: string; nombre: string }[]; proyectos: { id: string; nombre: string }[] }
 /** Lo que cuesta sacar una cantidad con el método de valoración de la empresa. */

@@ -24,11 +24,14 @@ public sealed record ConsumoRegistradoDto(
 public sealed record FiltroConsumos(
     DateOnly? Desde = null, DateOnly? Hasta = null, Guid? CentroCosteId = null, bool SinCentro = false, Guid? ProyectoId = null, Guid? ProductoId = null, Guid? AlmacenId = null);
 
-/// <summary>Un consumo del listado. <paramref name="AnuladoEl"/> es el día en que se devolvió al almacén; null si sigue en pie.</summary>
+/// <summary>
+/// Un consumo del listado. <paramref name="AnuladoEl"/> es el día en que se devolvió al almacén; null si sigue en pie. Con
+/// <paramref name="DocumentoId"/>, salió con un documento de almacén y se anula desde él.
+/// </summary>
 public sealed record ConsumoDto(
     Guid Id, DateOnly Fecha, Guid ProductoId, string? ArticuloReferencia, string Articulo, string? Unidad, Guid AlmacenId, string Almacen, string? Lote,
     decimal Cantidad, decimal CosteUnitario, decimal Importe, Guid? CentroCosteId, string? CentroCoste, Guid? ProyectoId, string? Proyecto,
-    string? Motivo, string? Referencia, DateOnly? AnuladoEl);
+    string? Motivo, string? Referencia, DateOnly? AnuladoEl, Guid? DocumentoId = null);
 
 /// <summary>
 /// Coste de sacar una cantidad de un artículo con el método de valoración de la empresa, y el centro de coste al que iría su
@@ -217,6 +220,11 @@ public sealed class ConsumoInterno
             return Fallo(Error.NoEncontrado("consumo.no_encontrado", "No se encuentra ese consumo."));
         }
 
+        if (consumo.OrigenTipo == OrigenesMovimiento.DocumentoAlmacen)
+        {
+            return Fallo(Error.Conflicto("consumo.de_documento", $"Este consumo es del documento {consumo.Referencia}: anúlalo desde él."));
+        }
+
         var anulacion = consumo.AnularConsumo(_reloj);
         if (anulacion.EsFallo)
         {
@@ -270,7 +278,7 @@ public sealed class ConsumoInterno
             var articulo = articulos.GetValueOrDefault(m.ProductoId);
             return new ConsumoDto(m.Id, m.Fecha, m.ProductoId, articulo?.Referencia, articulo?.Nombre ?? "(artículo)", articulo?.Unidad, m.AlmacenId, f.Almacen, m.Lote,
                 -m.Cantidad, m.CosteUnitario ?? 0m, m.Importe, m.CentroCosteId, Nombre(centros, m.CentroCosteId), m.ProyectoId, Nombre(proyectos, m.ProyectoId),
-                m.Motivo, m.Referencia, f.AnuladoEl);
+                m.Motivo, m.Referencia, f.AnuladoEl, m.OrigenTipo == OrigenesMovimiento.DocumentoAlmacen ? m.OrigenId : null);
         }).ToList();
     }
 

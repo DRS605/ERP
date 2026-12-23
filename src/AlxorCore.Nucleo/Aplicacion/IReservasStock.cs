@@ -21,8 +21,10 @@ public interface IReservasStock
     /// entre ubicaciones y lotes. No falla la entrega: si falta stock, la existencia queda en negativo.
     /// Los movimientos llevan la <paramref name="referencia"/> del documento (p. ej. el nº de albarán) y su <paramref name="fecha"/>.
     /// </summary>
+    /// <param name="documento">El albarán con el que sale, para llegar a él desde el movimiento.</param>
     Task ServirDeOrigenAsync(Guid empresaId, string origenTipo, Guid origenId,
-        IReadOnlyList<LineaAReservar> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null, CancellationToken ct = default);
+        IReadOnlyList<LineaAReservar> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
+        DocumentoOrigen? documento = null, CancellationToken ct = default);
 
     /// <summary>Reservado activo (por artículo) de un documento de origen, para saber cuánto le queda por reservar.</summary>
     Task<IReadOnlyDictionary<Guid, decimal>> ReservadoActivoPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);

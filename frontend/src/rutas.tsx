@@ -79,6 +79,9 @@ import { CodigosBarras } from "./pages/CodigosBarras";
 import { Margenes } from "./pages/Margenes";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
+import { DocumentosAlmacen } from "./pages/DocumentosAlmacen";
+import { MotivosAlmacen } from "./pages/MotivosAlmacen";
+import { MovimientosAlmacen } from "./pages/MovimientosAlmacen";
 
 export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/inicio", element: <Inicio /> },
@@ -126,6 +129,9 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/contabilidad", element: <Contabilidad /> },
   { path: "/almacenes/:id?", element: <Almacenes /> },
   { path: "/stock", element: <Stock /> },
+  { path: "/documentos-almacen/:id?", element: <DocumentosAlmacen /> },
+  { path: "/movimientos-almacen", element: <MovimientosAlmacen /> },
+  { path: "/motivos-almacen", element: <MotivosAlmacen /> },
   { path: "/recuentos", element: <Recuentos /> },
   { path: "/caducidades", element: <Caducidades /> },
   { path: "/lotes/:id?", element: <Lotes /> },
