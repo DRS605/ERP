@@ -1,187 +1,105 @@
 using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
-using AlxorCore.Nucleo.Resultados;
-using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Catalogo.Aplicacion;
 
-/// <summary>Una fila de la importación de productos, con su número de línea en el CSV.</summary>
-/// <param name="NumeroOnu">Si es mercancía peligrosa, su número ONU y, si hace falta para saber cuál, el grupo de embalaje: «1263 II».</param>
-public sealed record FilaImportacionProducto(int Fila, DatosProducto Datos, string? NumeroOnu = null);
+/// <summary>Una fila de un fichero de artículos: el valor de cada dato por su clave (<see cref="CampoArticulo.Clave"/>).</summary>
+public sealed record FilaDeArticulo(int Fila, IReadOnlyDictionary<string, string?> Valores);
+
+/// <summary>Qué se hace con una fila cuyo código, o cuyo código de barras si no trae código, ya es de un artículo.</summary>
+public enum SiYaExiste
+{
+    /// <summary>Es un error: el fichero solo trae artículos nuevos.</summary>
+    Rechazar = 1,
+
+    /// <summary>Se cambia el artículo con lo que trae.</summary>
+    Actualizar = 2,
+
+    /// <summary>Se deja como está.</summary>
+    Omitir = 3,
+}
+
+/// <param name="SoloExistentes">Lo que no está en el catálogo no se da de alta.</param>
+/// <param name="VaciosBorran">Una celda vacía quita ese dato a los artículos que ya existen. Si no, se queda como estaba.</param>
+public sealed record OpcionesImportacionArticulos(SiYaExiste SiYaExiste = SiYaExiste.Rechazar, bool SoloExistentes = false, bool VaciosBorran = false, bool PuntoDeMillares = false, string? Fichero = null);
+
+/// <summary>Qué ha pasado, o pasaría, con un fichero de artículos.</summary>
+/// <param name="Correctas">Las filas que se han entendido y no se han omitido.</param>
+/// <param name="Importadas">Los artículos dados de alta o cambiados.</param>
+/// <param name="Filas">Las primeras de cada clase.</param>
+public sealed record ResultadoImportacionArticulos(int Total, int Correctas, int Importadas, bool Previsualizacion, IReadOnlyList<ErrorFila> Errores, int Nuevos, int Cambian, int Iguales, int Omitidos,
+    IReadOnlyList<FichaTratada> Filas)
+{
+    /// <summary>Las filas de cada clase que se detallan: un fichero puede traer miles.</summary>
+    public const int FilasPorClase = 500;
+
+    public static ResultadoImportacionArticulos De(IReadOnlyList<FichaTratada> fichas, bool previsualizacion)
+    {
+        ArgumentNullException.ThrowIfNull(fichas);
+        int Son(EstadoFicha estado) => fichas.Count(f => f.Estado == estado);
+        var (nuevas, cambian, iguales, omitidas) = (Son(EstadoFicha.Nueva), Son(EstadoFicha.Cambia), Son(EstadoFicha.Igual), Son(EstadoFicha.Omitida));
+        return new ResultadoImportacionArticulos(fichas.Count, nuevas + cambian + iguales, previsualizacion ? 0 : nuevas + cambian, previsualizacion,
+            fichas.Where(f => f.Error is not null).Select(f => new ErrorFila(f.Fila, f.Error!)).ToList(), nuevas, cambian, iguales, omitidas,
+            fichas.GroupBy(f => f.Estado).SelectMany(g => g.Take(FilasPorClase)).OrderBy(f => f.Fila).ToList());
+    }
+}
 
 /// <summary>
-/// Caso de uso: importar productos/artículos por lotes (desde CSV). Valida cada fila con las reglas
-/// del dominio; en previsualización no persiste, y al confirmar da de alta las filas correctas en
-/// una sola transacción. Las filas con error se devuelven con su número de línea y motivo.
+/// Da de alta y cambia artículos con lo que trae un fichero. Cada fila es de un artículo: el de su código o, si no trae código, el de su
+/// código de barras. Primero se mira qué haría cada una; al importar se guardan juntas las que están bien y se dice qué les pasa a las demás.
 /// </summary>
 public sealed class ImportarProductos
 {
-    private readonly IRepositorioProductos _productos;
-    private readonly IRepositorioHistoricoPrecios _historico;
-    private readonly IConsultaFamilias _familias;
-    private readonly MaestroUnidades _unidades;
-    private readonly MaestroMarcas _marcas;
-    private readonly MaestroMercancias _mercancias;
-    private readonly MaestroPeligrosas _peligrosas;
-    private readonly ICatalogoIvaEmpresa _iva;
-    private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
-    private readonly IReloj _reloj;
+    private readonly EditorDeFichas _editor;
 
-    public ImportarProductos(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IConsultaFamilias familias, MaestroUnidades unidades, MaestroMarcas marcas, MaestroMercancias mercancias, MaestroPeligrosas peligrosas, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
-    {
-        _iva = iva;
-        _familias = familias;
-        _unidades = unidades;
-        _marcas = marcas;
-        _mercancias = mercancias;
-        _peligrosas = peligrosas;
-        _productos = productos;
-        _historico = historico;
-        _unidadDeTrabajo = unidadDeTrabajo;
-        _reloj = reloj;
-    }
+    public ImportarProductos(EditorDeFichas editor) => _editor = editor;
 
-    public async Task<ResultadoImportacion> EjecutarAsync(
-        Guid grupoId, IReadOnlyList<FilaImportacionProducto> filas, bool previsualizar, CancellationToken ct = default)
+    /// <param name="actividades">Las que ve quien importa; null = todas.</param>
+    public async Task<ResultadoImportacionArticulos> EjecutarAsync(Guid grupoId, Guid empresaId, IReadOnlyList<FilaDeArticulo> filas, OpcionesImportacionArticulos opciones, bool previsualizar,
+        IReadOnlyCollection<Guid>? actividades = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filas);
-
-        var errores = new List<ErrorFila>();
-        var validos = new List<Producto>();
-        // Códigos ya tomados por filas anteriores del mismo fichero (sin distinguir mayúsculas).
-        var reservados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var clavesBarras = new HashSet<string>(StringComparer.Ordinal);
-
-        IReadOnlyList<FamiliaDto> familias = filas.Any(f => !string.IsNullOrWhiteSpace(f.Datos.Familia)) ? await _familias.ListarAsync(ct).ConfigureAwait(false) : [];
-
+        ArgumentNullException.ThrowIfNull(opciones);
+        var libro = await _editor.AbrirAsync(grupoId, empresaId, ct).ConfigureAwait(false);
+        var codigos = new CodigosEnMemoria(libro.Articulos.Values);
+        var vistas = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var fichas = new List<FichaEscrita>();
+        var resueltas = new List<FichaTratada>();
         foreach (var fila in filas)
         {
-            // La familia escrita en el fichero tiene que existir: una errata crearía otra o dejaría el artículo sin sus valores.
-            var familia = ArbolFamilias.Buscar(familias, fila.Datos.Familia);
-            if (familia is null or { Activo: false } && !string.IsNullOrWhiteSpace(fila.Datos.Familia))
-            {
-                errores.Add(new ErrorFila(fila.Fila, familia is null
-                    ? $"La familia «{fila.Datos.Familia.Trim()}» no existe o hay varias con ese nombre: indica su código o dala de alta."
-                    : $"La familia «{familia.Nombre}» está de baja."));
-                continue;
-            }
+            string? Valor(string clave) => fila.Valores.GetValueOrDefault(clave)?.Trim() is { Length: > 0 } v ? v : null;
+            var (codigo, barras) = (Valor(CamposArticulo.Codigo), Valor(CamposArticulo.CodigoDeBarras));
+            var actual = codigos.Con(codigo, codigo is null ? barras : null) is { } id ? libro.Articulos.GetValueOrDefault(id) : null;
+            FichaTratada Resuelta(EstadoFicha estado, string? aviso, string? error) =>
+                new(fila.Fila, estado, actual?.Id, actual?.Referencia ?? codigo ?? barras, actual?.Nombre ?? Valor("nombre") ?? "", [], aviso is null ? [] : [aviso], error);
 
-            // Sin columna «tipo» ni clase en la familia, el artículo es un bien.
-            var datos = ResolverFamilia.Completar(fila.Datos, familia?.Efectivos, TipoProducto.Bien);
-            var conUnidades = await _unidades.ResolverAsync(grupoId, datos, null, ct).ConfigureAwait(false);
-            if (conUnidades.EsFallo)
+            // Dos filas del mismo artículo: no se sabe cuál manda.
+            var clave = actual?.Id.ToString() ?? (codigo is not null ? "c:" + codigo : barras is not null ? "b:" + CodigosBarras.Claves(barras)[0] : null);
+            if (clave is not null && !vistas.TryAdd(clave, fila.Fila))
             {
-                errores.Add(new ErrorFila(fila.Fila, conUnidades.Error.Mensaje));
-                continue;
+                resueltas.Add(Resuelta(EstadoFicha.Error, null, $"El código «{codigo ?? barras}» está repetido: ya viene en la fila {vistas[clave]}."));
             }
-
-            var fiscal = await FiscalidadArticulo.ResolverAsync(_iva, familia?.Efectivos, conUnidades.Valor, null, ct).ConfigureAwait(false);
-            if (fiscal.EsFallo)
+            else if (actual is not null && opciones.SiYaExiste == SiYaExiste.Omitir)
             {
-                errores.Add(new ErrorFila(fila.Fila, fiscal.Error.Mensaje));
-                continue;
+                resueltas.Add(Resuelta(EstadoFicha.Omitida, "Ya existe.", null));
             }
-
-            var d = fiscal.Valor;
-            var producto = Producto.Crear(grupoId, d.Referencia, d.Nombre, d.Tipo!.Value, d.PrecioUnitario, d.PrecioCompra, d.CodigoIva, d.Unidad, _reloj,
-                proveedorHabitualId: d.ProveedorHabitualId, controlarStock: d.ControlarStock!.Value, seguimiento: d.Seguimiento!.Value,
-                unidadCompra: d.UnidadCompra, factorCompra: d.FactorCompra, unidadVenta: d.UnidadVenta, factorVenta: d.FactorVenta, unidades: d.Unidades);
-            if (producto.EsFallo)
+            else if (actual is null && opciones.SoloExistentes)
             {
-                errores.Add(new ErrorFila(fila.Fila, producto.Error.Mensaje));
-                continue;
+                resueltas.Add(Resuelta(EstadoFicha.Omitida, "No está en el catálogo.", null));
             }
-
-            var lotes = producto.Valor.EstablecerReglasLote(d.ReglasLote, _reloj);
-            if (lotes.EsFallo)
+            else if (actual is not null && opciones.SiYaExiste == SiYaExiste.Actualizar && actividades is not null && actual.ActividadNegocioId is { } actividad && !actividades.Contains(actividad))
             {
-                errores.Add(new ErrorFila(fila.Fila, lotes.Error.Mensaje));
-                continue;
+                resueltas.Add(Resuelta(EstadoFicha.Error, null, "Es de una actividad de negocio que no tienes asignada."));
             }
-
-            producto.Valor.EstablecerFiscalidadAdicional(d.CodigoIvaCompra, d.SinRecargo);
-            producto.Valor.EstablecerFichaLogistica(d.PesoNeto, d.PesoBruto, d.Alto, d.Ancho, d.Fondo, d.PaisOrigen, d.CodigoIntrastat, d.FactorSuplementario, d.Volumen);
-            var marca = await _marcas.AplicarAsync(producto.Valor, d, ct).ConfigureAwait(false);
-            if (marca.EsFallo)
+            else
             {
-                errores.Add(new ErrorFila(fila.Fila, marca.Error.Mensaje));
-                continue;
+                // Sin actualizar, uno que ya existe se trata como nuevo: al comprobar su código se dice de quién es.
+                fichas.Add(new FichaEscrita(fila.Fila, opciones.SiYaExiste == SiYaExiste.Actualizar ? actual?.Id : null, fila.Valores));
             }
-
-            var mercancia = await _mercancias.AplicarAsync(producto.Valor, familia?.Efectivos.CodigoIntrastat, ct: ct).ConfigureAwait(false);
-            if (mercancia.EsFallo)
-            {
-                errores.Add(new ErrorFila(fila.Fila, mercancia.Error.Mensaje));
-                continue;
-            }
-
-            var peligrosa = await _peligrosas.BuscarOnuAsync(fila.NumeroOnu, ct).ConfigureAwait(false);
-            var transporte = peligrosa.EsFallo ? Resultado.Fallo(peligrosa.Error)
-                : await _peligrosas.AplicarTransporteAsync(producto.Valor, d with { MercanciaPeligrosaId = peligrosa.Valor ?? d.MercanciaPeligrosaId }, ct).ConfigureAwait(false);
-            if (transporte.EsFallo)
-            {
-                errores.Add(new ErrorFila(fila.Fila, transporte.Error.Mensaje));
-                continue;
-            }
-
-            var plastico = producto.Valor.EstablecerPlastico(d.Plastico);
-            if (plastico.EsFallo)
-            {
-                errores.Add(new ErrorFila(fila.Fila, plastico.Error.Mensaje));
-                continue;
-            }
-
-            ResolverFamilia.Aplicar(producto.Valor, familia, null);
-            var identificacion = IdentificacionArticulo.Aplicar(producto.Valor, d, _reloj, nuevo: true);
-            if (identificacion.EsFallo)
-            {
-                errores.Add(new ErrorFila(fila.Fila, identificacion.Error.Mensaje));
-                continue;
-            }
-
-            var barras = producto.Valor.EstablecerCodigosBarras(d.CodigoBarras, d.CodigosBarras, _reloj);
-            if (barras.EsCorrecto && producto.Valor.CodigosBarras.FirstOrDefault(c => clavesBarras.Contains(c.Clave)) is { } repetido)
-            {
-                barras = Resultado.Fallo(CodigosBarrasDelGrupo.Duplicado(repetido.Codigo, null));
-            }
-
-            if (barras.EsCorrecto)
-            {
-                barras = await CodigosBarrasDelGrupo.ComprobarAsync(_productos, producto.Valor, ct).ConfigureAwait(false);
-            }
-
-            if (barras.EsFallo)
-            {
-                errores.Add(new ErrorFila(fila.Fila, barras.Error.Mensaje));
-                continue;
-            }
-
-            var codigo = await CodigosArticulo.ResolverAsync(_productos, grupoId, d.Referencia, null, reservados, familia?.Efectivos.PrefijoArticulos, ct).ConfigureAwait(false);
-            if (codigo.EsFallo)
-            {
-                errores.Add(new ErrorFila(fila.Fila, codigo.Error.Mensaje));
-                continue;
-            }
-
-            _ = producto.Valor.AsignarCodigo(codigo.Valor, _reloj);
-            clavesBarras.UnionWith(producto.Valor.CodigosBarras.Select(c => c.Clave));
-            validos.Add(producto.Valor);
         }
 
-        if (!previsualizar && validos.Count > 0)
-        {
-            await _unidades.GuardarNuevasAsync(validos, ct).ConfigureAwait(false);
-            await _marcas.GuardarNuevasAsync(validos, ct).ConfigureAwait(false);
-            await _mercancias.GuardarNuevosAsync(validos.Select(p => p.CodigoIntrastat), ct).ConfigureAwait(false);
-            foreach (var producto in validos)
-            {
-                _productos.Agregar(producto);
-                _historico.Agregar(HistoricoPrecio.De(producto, _reloj.AhoraUtc, ProcesoPrecio.Importacion));
-            }
-
-            await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
-        }
-
-        return new ResultadoImportacion(filas.Count, validos.Count, previsualizar ? 0 : validos.Count, previsualizar, errores);
+        resueltas.AddRange(await _editor.EscribirAsync(grupoId, empresaId, libro, fichas,
+            new OpcionesDeEscritura(previsualizar, opciones.VaciosBorran, opciones.PuntoDeMillares, ProcesoPrecio.Importacion, opciones.Fichero), ct).ConfigureAwait(false));
+        return ResultadoImportacionArticulos.De(resueltas.OrderBy(f => f.Fila).ToList(), previsualizar);
     }
 }

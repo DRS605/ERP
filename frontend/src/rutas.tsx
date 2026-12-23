@@ -14,6 +14,7 @@ import { TiposTercero } from "./pages/TiposTercero";
 import { EntidadesBancarias } from "./pages/EntidadesBancarias";
 import { Agricultores } from "./pages/Agricultores";
 import { Familias } from "./pages/Familias";
+import { ImportarArticulos } from "./pages/ImportarArticulos";
 import { Productos } from "./pages/Productos";
 import { Tarifas } from "./pages/Tarifas";
 import { UnidadesMedida } from "./pages/UnidadesMedida";
@@ -92,6 +93,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/agricultores/:id?", element: <Agricultores /> },
   { path: "/familias/:id?", element: <Familias /> },
   { path: "/productos/:id?", element: <Productos /> },
+  { path: "/importar-articulos", element: <ImportarArticulos /> },
   { path: "/unidades-medida/:id?", element: <UnidadesMedida /> },
   { path: "/marcas/:id?", element: <Marcas /> },
   { path: "/fabricantes/:id?", element: <Fabricantes /> },

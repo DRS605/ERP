@@ -18,6 +18,8 @@ export interface Columna<T> {
   clave: string;
   /** Una columna sin título (botones de la fila) no se ordena, no se filtra ni se exporta. */
   titulo: string;
+  /** Lo que lleva su cabecera si no tiene título: la casilla que elige todas las filas a la vista. */
+  cabecera?: (visibles: T[]) => ReactNode;
   render: (fila: T) => ReactNode;
   numerica?: boolean;
   /** Valor con el que se ordena, se filtra, se suma y se exporta; si no, el texto que se ve en la celda. */
@@ -321,7 +323,7 @@ export function DataTable<T>(props: Props<T>) {
                           </span>
                         </button>
                       ) : (
-                        c.titulo
+                        c.titulo || c.cabecera?.(visibles)
                       )}
                     </th>
                   );

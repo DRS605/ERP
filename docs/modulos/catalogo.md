@@ -66,7 +66,7 @@ Unidades y logística, Almacén (no en los servicios), Proveedores, Composición
 La lista busca por código, nombre, alias, descripción corta y código de barras, y filtra por uso, familia, clase y bajas.
 
 El **Tipo** decide si una venta del artículo lleva recargo de equivalencia (solo los bienes; ver
-`facturacion.md`). La importación CSV toma
+`facturacion.md`). La importación toma
 «Bien» salvo que la columna `tipo` diga «servicio». La migración `ArticulosFisicosComoBien` reclasificó
 como bien los artículos que la interfaz clásica había guardado como servicio y tienen rasgos de
 mercancía (control de stock, lote o serie, peso, código Intrastat o de barras, movimientos de stock).
@@ -392,6 +392,39 @@ entrado en el almacén y se parte del coste de la ficha. El que no se puede calc
 componentes, no tiene coste o su familia no dice qué margen se quiere. Una plantilla lleva el precio a sus variantes, y los compuestos que
 la llevan se recalculan. Los de una tarifa se [calculan en ella](tarifas.md).
 
+### Muchas fichas a la vez: importar, exportar, cambiar y copiar (A8b)
+
+`CamposArticulo` tiene la lista de los datos de la ficha que se pueden escribir desde fuera: unos setenta (datos, precios e impuestos, unidades
+y códigos, compras y stock, logística, mercancía peligrosa, plástico, contabilidad de la empresa activa) más las características del grupo. De
+cada uno sabe cómo se titula en un fichero, cómo se lee, cómo se escribe y si se puede poner igual en muchos. `EditorDeFichas` es el único que
+los aplica, con las mismas validaciones que la ficha, y todo lo demás pasa por él:
+
+- **Solo se toca lo que cambia.** Lo que el fichero no trae y las celdas vacías se quedan como están; con `vaciosBorran`, una celda vacía
+  quita el dato (también si se ha vaciado la columna entera).
+- **Una fila con error no estropea a las demás**: se queda entera como estaba, dice por qué y las buenas se guardan. Un número o un valor que
+  no se entiende es un error; antes se ignoraba.
+- **Se ve antes** (`previsualizar`): qué artículos son nuevos y qué dato pasa de qué a qué en los demás.
+- El histórico de precios guarda que fue una importación, con el nombre del fichero, un cambio en bloque o una copia.
+
+**Importar** (Maestros → Importar artículos, o «Importar» en la lista): un Excel (.xlsx) o un CSV, con hasta 50.000 filas y las columnas en
+cualquier orden. `LectorArticulos` las reconoce por su título (admite varios nombres de cada dato) y deja indicar a mano las demás. El artículo
+se busca por su código o, si no trae, por su código de barras. Se elige si se dan de alta los nuevos, si se cambian los que ya existen o las dos
+cosas. Familias, proveedores, actividades y centros tienen que existir; las marcas y los fabricantes que falten se crean. La plantilla
+descargable trae todas las columnas y una hoja que explica qué se escribe en cada una.
+
+**Exportar fichas** saca un Excel con esas mismas columnas, todas o por grupos de datos, de los artículos elegidos, los que se ven o toda la
+búsqueda. Vuelve a entrar tal cual: sin tocar nada, la importación dice que no cambia ninguno.
+
+**Cambiar datos** pone el mismo valor (o lo quita) en los artículos elegidos o en todos los de la búsqueda. No se puede con lo que es de cada
+uno: código, nombre, códigos de barras y unidades con su factor.
+
+**Copiar** da de alta una copia de cada uno con el siguiente código de su familia, cambiando si se quiere un texto del nombre («2026» por
+«2027») y otros datos. Sin cambio en el nombre se le añade «(copia)». No se copian códigos de barras, componentes, proveedores ni variantes.
+
+**Eliminar** borra hasta 500 artículos elegidos que no se hayan usado y dice por qué no se pueden borrar los demás, que se pueden dar de baja.
+
+Quedan fuera los datos adicionales de la ficha y crear variantes desde el fichero (se generan en la ficha de su plantilla).
+
 ### Cambiar muchos precios de compra a la vez (A5c)
 
 `TarifasDeCompra` pone precios nuevos en varios artículos. Las dos formas de hacerlo enseñan antes qué cambia
@@ -428,6 +461,13 @@ los artículos que se le compran y no vienen en su tarifa. Admite hasta 50.000 f
 | `GET` | `/productos/{id}/precios` | JWT + empresa | Histórico de precios del producto, con quién y cómo los cambió. |
 | `GET` | `/productos/{id}/costes` | JWT + empresa | Lo que cuesta: ficha o componentes, medio, FIFO, última entrada y cada proveedor (A8a). |
 | `POST` | `/productos/precios` | permiso `producto.gestionar` | Cambia en bloque el precio de venta o de compra de las fichas (A8a): `precio`, `partida`, `modo`, `valor`, `productoIds` o `familiaId` y `marcaId`, `multiplo`, `menos`, `haciaArriba`, `conIva`, `soloSubir` y `previsualizar`. |
+| `GET` | `/productos/campos` | JWT + empresa | Los datos de la ficha que se importan, exportan o cambian en bloque (A8b): `clave`, `nombre`, `grupo`, `clase`, `ayuda`, `opciones`, `enBloque`, `exportable`. |
+| `POST` | `/productos/importar` | permiso `producto.gestionar` | Da de alta y cambia artículos con un Excel o un CSV (A8b): `contenidoBase64` o `contenido`, `nombre`, `mapa` (clave → columna), `siYaExiste` (`Rechazar`, lo normal; `Actualizar`, `Omitir`), `soloExistentes`, `vaciosBorran` y `previsualizar`. |
+| `GET` | `/productos/importar/plantilla` | JWT + empresa | Excel vacío con todas las columnas y qué se escribe en cada una. |
+| `POST` | `/productos/exportar` | `datos.exportar` y `producto.leer` | Excel con las fichas: `seleccion` (`ids` o los filtros de la búsqueda) y `grupos`. |
+| `POST` | `/productos/modificar` | permiso `producto.gestionar` | Pone los mismos `valores` (clave → texto; nulo lo quita) en los de la `seleccion`. |
+| `POST` | `/productos/copiar` | permiso `producto.gestionar` | Copia los de la `seleccion`: `buscar` y `por` en el nombre, y `valores`. |
+| `POST` | `/productos/eliminar` | permiso `producto.gestionar` | Elimina los `ids` sin usar (500 como mucho) y devuelve en `enUso` los demás, con el motivo. |
 | `POST` | `/productos` | permiso `producto.gestionar` | Crea un producto. **201** |
 | `PUT` | `/productos/{id}` | permiso `producto.gestionar` | Actualiza un producto. |
 | `GET` | `/productos/por-codigo` | JWT + empresa | Artículo de un código leído (`codigo`, `uso=Venta\|Compra`, `clienteId`): de barras de cualquier unidad, etiqueta GS1 o código del artículo, con la unidad y las unidades base. |
@@ -475,13 +515,6 @@ los artículos que se le compran y no vienen en su tarifa. Admite hasta 50.000 f
 | `POST` | `/familias` | permiso `producto.gestionar` | Crea una familia o subfamilia. **201** |
 | `PUT` | `/familias/{id}` | permiso `producto.gestionar` | Renombra, recoloca o (des)activa una familia. |
 | `DELETE` | `/familias/{id}` | permiso `producto.gestionar` | Elimina una familia hoja sin artículos. **204** |
-
-La importación CSV admite, además de nombre, código, precio, IVA (código o porcentaje) y tipo, el **IVA de compra** (`iva compra`), el **precio de compra** (`precio compra`, `coste`), el
-**código de barras** (`codigo de barras`, `ean`), la `unidad` y las unidades de compra y venta con su factor (`unidad compra`,
-`factor compra`, `unidad venta`, `factor venta`), la `marca` y el `fabricante`, los pesos (`peso neto`, `peso bruto`), las medidas
-(`alto`, `ancho`, `fondo`), el `pais de origen`, el código de mercancía (`codigo intrastat`, `codigo mercancia`, `codigo nc`, `codigo taric`, `nomenclatura combinada`) y sus `unidades suplementarias`, el `volumen`,
-el `bulto` en el que se transporta y lo de mercancía peligrosa (`numero onu`, `grupo de embalaje`, `nombre tecnico`, `regimen adr`, `cantidad adr`, `contaminante`). Solo da de alta: una fila
-con un código o un código de barras que ya tenga otro artículo se devuelve como error.
 
 ## Persistencia
 

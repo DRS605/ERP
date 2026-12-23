@@ -594,6 +594,8 @@ internal sealed class UnidadDeTrabajoCatalogo : IUnidadDeTrabajoCatalogo
         await _recalculo.EjecutarAsync(ct).ConfigureAwait(false);
         return await _contexto.GuardarCambiosAsync(ct).ConfigureAwait(false);
     }
+
+    public void Olvidar() => _contexto.ChangeTracker.Clear();
 }
 
 internal sealed class ConfiguracionExistenciaSimple : IEntityTypeConfiguration<ExistenciaSimple>
@@ -936,9 +938,23 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
 
     public async Task<PaginaResultado<ProductoDto>> BuscarAsync(Guid grupoId, FiltroProductos filtro, Paginacion paginacion, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(filtro);
         ArgumentNullException.ThrowIfNull(paginacion);
+        var consulta = await FiltrarAsync(filtro, ct).ConfigureAwait(false);
+        var total = await consulta.CountAsync(ct).ConfigureAwait(false);
+        var productos = await consulta
+            .OrderBy(p => p.Nombre).ThenBy(p => p.Id)
+            .Skip(paginacion.Saltar).Take(paginacion.TamanoPagina)
+            .AsSplitQuery()
+            .ToListAsync(ct).ConfigureAwait(false);
+        return PaginaResultado<ProductoDto>.Crear(await ConDtoAsync(productos, ct).ConfigureAwait(false), total, paginacion);
+    }
 
+    public async Task<IReadOnlyList<Guid>> IdsAsync(FiltroProductos filtro, CancellationToken ct = default) =>
+        await (await FiltrarAsync(filtro, ct).ConfigureAwait(false)).OrderBy(p => p.Nombre).ThenBy(p => p.Id).Select(p => p.Id).ToListAsync(ct).ConfigureAwait(false);
+
+    private async Task<IQueryable<Producto>> FiltrarAsync(FiltroProductos filtro, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
         var consulta = _contexto.Productos.AsQueryable();
         if (!filtro.IncluirInactivos)
         {
@@ -1005,15 +1021,7 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
             consulta = consulta.ConCaracteristica(_contexto, caracteristica);
         }
 
-        consulta = FiltrarPorActividad(consulta, filtro.ActividadesPermitidas);
-
-        var total = await consulta.CountAsync(ct).ConfigureAwait(false);
-        var productos = await consulta
-            .OrderBy(p => p.Nombre).ThenBy(p => p.Id)
-            .Skip(paginacion.Saltar).Take(paginacion.TamanoPagina)
-            .AsSplitQuery()
-            .ToListAsync(ct).ConfigureAwait(false);
-        return PaginaResultado<ProductoDto>.Crear(await ConDtoAsync(productos, ct).ConfigureAwait(false), total, paginacion);
+        return FiltrarPorActividad(consulta, filtro.ActividadesPermitidas);
     }
 
     public async Task<IReadOnlyList<ProductoDto>> ListarVariantesAsync(Guid padreId, CancellationToken ct = default)

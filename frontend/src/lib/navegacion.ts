@@ -152,7 +152,7 @@ export const AREAS: Area[] = [
         ],
       },
       { titulo: "Cobros y pagos", entradas: [e("/formas-pago", "Formas de pago"), e("/entidades-bancarias", "Entidades bancarias"), e("/divisas", "Divisas")] },
-      { titulo: "Artículos", entradas: [e("/productos", "Artículos"), e("/familias", "Familias"), e("/marcas", "Marcas"), e("/fabricantes", "Fabricantes"), e("/codigos-mercancia", "Códigos de mercancía"), e("/mercancias-peligrosas", "Mercancías peligrosas"), e("/unidades-medida", "Unidades de medida"), e("/tarifas", "Tarifas")] },
+      { titulo: "Artículos", entradas: [e("/productos", "Artículos"), e("/familias", "Familias"), e("/marcas", "Marcas"), e("/fabricantes", "Fabricantes"), e("/codigos-mercancia", "Códigos de mercancía"), e("/mercancias-peligrosas", "Mercancías peligrosas"), e("/unidades-medida", "Unidades de medida"), e("/tarifas", "Tarifas"), e("/importar-articulos", "Importar artículos")] },
     ],
   },
   {

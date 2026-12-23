@@ -77,8 +77,11 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioFamilias>(sp => sp.GetRequiredService<RepositorioFamilias>());
         servicios.AddScoped<IConsultaFamilias>(sp => sp.GetRequiredService<RepositorioFamilias>());
 
+        servicios.AddScoped<PreparadorArticulos>();
         servicios.AddScoped<CrearProducto>();
+        servicios.AddScoped<EditorDeFichas>();
         servicios.AddScoped<ImportarProductos>();
+        servicios.AddScoped<ModificarArticulos>();
         servicios.AddScoped<ActualizarProducto>();
         servicios.AddScoped<EstablecerNivelesStock>();
         servicios.AddScoped<IRepositorioProveedoresArticulo, RepositorioProveedoresArticulo>();

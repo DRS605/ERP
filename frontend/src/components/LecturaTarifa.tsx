@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { fecha } from "../lib/format";
 import {
-  articulosQueCambian, CAMPOS_TARIFA, contarFilas, ESTADOS_FILA, NOMBRE_ESTADO, porcentaje, porUnidad, type CampoTarifa, type EstadoFila, type LecturaTarifa, type LineaTarifa, type MapaTarifa, type TarifaImportada,
+  articulosQueCambian, CAMPOS_TARIFA, contarFilas, ESTADOS_FILA, NOMBRE_ESTADO, porcentaje, porUnidad, type CampoTarifa, type EstadoFila, type LecturaTarifa, type LineaTarifa, type TarifaImportada,
 } from "../lib/preciosCompra";
 import { enDivisa } from "../lib/proveedoresArticulo";
 import { cantidadCon } from "../lib/unidades";
@@ -20,26 +20,28 @@ export function leerBase64(fichero: File): Promise<string> {
   });
 }
 
+type Mapa<C extends string> = Partial<Record<C, number>>;
+
 /** Lo que se manda de un fichero: su contenido, en qué columna está cada dato y si solo se quiere ver qué cambia. */
-export interface FicheroPrecios { nombre: string | null; contenidoBase64: string | null; mapa: MapaTarifa | null; previsualizar: boolean }
+export interface FicheroPrecios<C extends string = CampoTarifa> { nombre: string | null; contenidoBase64: string | null; mapa: Mapa<C> | null; previsualizar: boolean }
 
 /** Lo común de lo que se lee de un fichero: qué columnas trae y cuál falta por elegir. */
-interface LecturaFichero { columnas: LecturaTarifa["columnas"]; mapa: MapaTarifa; falta: string | null }
+interface LecturaFichero<C extends string = CampoTarifa> { columnas: LecturaTarifa["columnas"]; mapa: Mapa<C>; falta: string | null }
 
 /**
  * Un fichero de Excel o CSV: se lee al elegirlo y cada vez que cambian las columnas o las opciones, sin poner nada, y al aplicarlo se
  * pone lo que trae. `opciones` es lo demás que cambia la lectura; `falta`, lo que hay que elegir antes de leerlo; `cuantos`, a cuántos
  * artículos cambia algo, y `nada`, lo que se dice si no cambia ninguno.
  */
-export function useFichero<L extends LecturaFichero>(leer: (f: FicheroPrecios) => Promise<L>, opciones: unknown, { cuantos, nada, falta = "" }: { cuantos: (l: L) => number; nada: string; falta?: string }) {
+export function useFichero<L extends LecturaFichero<C>, C extends string = CampoTarifa>(leer: (f: FicheroPrecios<C>) => Promise<L>, opciones: unknown, { cuantos, nada, falta = "" }: { cuantos: (l: L) => number; nada: string; falta?: string }) {
   const [fichero, setFichero] = useState<{ nombre: string; contenido: string; version: number } | null>(null);
   /** Columnas que ha elegido el usuario; null = las que se reconozcan. */
-  const [mapa, setMapa] = useState<MapaTarifa | null>(null);
+  const [mapa, setMapa] = useState<Mapa<C> | null>(null);
   const [lectura, setLectura] = useState<L | null>(null);
   const [leyendo, setLeyendo] = useState(false);
   const [error, setError] = useState("");
   const listo = !falta && !!fichero;
-  const cuerpo = (previsualizar: boolean, columnas = mapa): FicheroPrecios => ({ nombre: fichero?.nombre ?? null, contenidoBase64: fichero?.contenido ?? null, mapa: columnas, previsualizar });
+  const cuerpo = (previsualizar: boolean, columnas = mapa): FicheroPrecios<C> => ({ nombre: fichero?.nombre ?? null, contenidoBase64: fichero?.contenido ?? null, mapa: columnas, previsualizar });
   // El contenido no va en la dependencia: basta con saber que es otro.
   const cambio = JSON.stringify([fichero?.version, mapa, opciones]);
 
@@ -76,12 +78,13 @@ export function useFichero<L extends LecturaFichero>(leer: (f: FicheroPrecios) =
         setError((e as Error).message);
       }
     },
-    ponerColumna: (campo: CampoTarifa, indice: number | null) => {
-      const nuevo: MapaTarifa = { ...(mapa ?? lectura?.mapa ?? {}) };
+    ponerColumna: (campo: C, indice: number | null) => {
+      const nuevo: Mapa<C> = { ...(mapa ?? lectura?.mapa ?? {}) };
       if (indice === null) delete nuevo[campo];
       else nuevo[campo] = indice;
       setMapa(nuevo);
     },
+    ponerColumnas: setMapa,
     /** Pone lo que trae. Lanza el motivo si aún no se puede. */
     aplicar: async (): Promise<L> => {
       if (falta) throw new Error(falta);

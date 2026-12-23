@@ -1756,7 +1756,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   compra de las fichas viendo antes cómo quedan. Artículo y familia pueden fijar la **comisión** del comercial, que sustituye a su general (no a
   lo pactado por cliente o familia). El histórico dice cómo se cambió cada precio. Migración `ComisionArticuloYProcesoPrecio`. Los tickets
   siguen con la comisión general. Ver `docs/modulos/catalogo.md` e `informes.md`.
-- Siguiente: A8b importación completa y modificación en bloque de artículos.
+- **A8b Muchas fichas a la vez** ✅ — página **Importar artículos**: da de alta y cambia artículos desde un Excel o un CSV con todos los datos de
+  la ficha, viendo antes qué pasa con cada fila y sin que una con error estropee a las demás. En la lista se eligen artículos (o toda la
+  búsqueda) para cambiarles datos o precios, copiarlos, darlos de baja, eliminarlos o exportar sus fichas a un Excel que se puede volver a
+  importar. Sin migración. Fuera: datos adicionales y crear variantes desde el fichero. Ver `docs/modulos/catalogo.md`.
+- Siguiente: A8c listado del catálogo, etiquetas y varias actividades por artículo.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

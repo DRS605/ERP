@@ -36,8 +36,8 @@ entrecomillados; las columnas se reconocen por nombre (p. ej. *nombre/razón soc
 *email*, *irpf*, *codigo*, *nombre comercial/alias*, *nif iva/vat*, *pais*). Cada fila se valida con las
 mismas reglas que el alta manual (también el NIF, ver «Alta de tercero = sujeto + rol») y el código no
 puede repetirse ni en el lote ni en la base. En **previsualización** valida sin crear y devuelve las filas con error (número de
-línea + motivo); al **confirmar** crea las válidas en una transacción. Productos usa el mismo patrón
-en `/productos/importar` (columnas *nombre*, *código/ean*, *precio*, *iva*, *tipo*).
+línea + motivo); al **confirmar** crea las válidas en una transacción. La de artículos es más completa: también
+los cambia y lee Excel (ver `catalogo.md`, A8b).
 
 ## Persistencia
 

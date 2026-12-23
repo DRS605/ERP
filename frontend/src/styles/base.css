@@ -3180,6 +3180,89 @@ button.enlace {
   gap: 6px 14px;
 }
 
+/* ------------------------------------------- Muchos artículos a la vez (A8b) */
+.barra-elegidos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+.barra-elegidos strong {
+  margin-right: 6px;
+}
+.cambios-comunes {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin: 14px 0;
+}
+.cambio-comun {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(220px, 1.4fr) auto;
+  gap: 4px 14px;
+  align-items: start;
+  width: 100%;
+}
+.cambio-comun textarea {
+  width: 100%;
+}
+.cambio-quitar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  margin-top: 21px;
+}
+.cambio-quitar .casilla {
+  margin: 0;
+}
+.cambios-ficha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.cambio-ficha s {
+  color: var(--muted);
+}
+.cambios-ficha > .detalle-cliente {
+  flex-basis: 100%;
+}
+.grupos-datos {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+.importar-articulos .previo-precios {
+  max-height: none;
+}
+.importar-articulos .tarjeta-seccion {
+  padding: 14px 18px 18px;
+}
+.importar-articulos .tarjeta-seccion > :last-child {
+  margin-bottom: 0;
+}
+.acciones-importar {
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+@media (max-width: 720px) {
+  .cambio-comun {
+    grid-template-columns: 1fr;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .cambio-quitar {
+    margin-top: 0;
+  }
+  .cambios-ficha {
+    justify-content: flex-end;
+  }
+}
+
 /* ----------------------------------------------------------- Tarifas de venta (A6) */
 .buscador-articulo {
   position: relative;

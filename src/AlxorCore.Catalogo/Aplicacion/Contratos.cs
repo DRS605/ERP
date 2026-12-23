@@ -155,22 +155,13 @@ public sealed record ImpuestoDto(string Codigo, string Nombre, TipoImpuesto Tipo
     ClaseIva Clase = ClaseIva.Ordinario);
 
 /// <summary>Repositorio de productos (escritura).</summary>
-public interface IRepositorioProductos
+public interface IRepositorioProductos : ICodigosDeArticulos
 {
     Task<Producto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
 
     void Agregar(Producto producto);
 
     void Eliminar(Producto producto);
-
-    /// <summary>Nombre del artículo del grupo que ya tiene ese código (sin distinguir mayúsculas), salvo <paramref name="excluir"/>; null si ninguno.</summary>
-    Task<string?> NombreConCodigoAsync(Guid grupoId, string codigo, Guid? excluir, CancellationToken ct = default);
-
-    /// <summary>Siguiente código libre del grupo con ese prefijo (véase <see cref="CodigosArticulo.Siguiente"/>).</summary>
-    Task<string> SiguienteCodigoAsync(Guid grupoId, string prefijo, CancellationToken ct = default);
-
-    /// <summary>Cuál de esas claves de código de barras ya la tiene otro artículo del grupo (también de baja) y cómo se llama; null si ninguna.</summary>
-    Task<CodigoBarrasOcupado?> CodigoBarrasOcupadoAsync(IReadOnlyCollection<string> claves, Guid? excluir, CancellationToken ct = default);
 
     Task<bool> TieneVariantesAsync(Guid productoId, CancellationToken ct = default);
 
@@ -283,6 +274,9 @@ public interface IConsultaProductos
     /// <summary>Búsqueda paginada y filtrada de productos (el filtrado ocurre en la base de datos).</summary>
     Task<PaginaResultado<ProductoDto>> BuscarAsync(Guid empresaId, FiltroProductos filtro, Paginacion paginacion, CancellationToken ct = default);
 
+    /// <summary>Los de esa búsqueda, sin paginar: solo cuáles son, por nombre.</summary>
+    Task<IReadOnlyList<Guid>> IdsAsync(FiltroProductos filtro, CancellationToken ct = default);
+
     Task<IReadOnlyList<ProductoDto>> ListarVariantesAsync(Guid padreId, CancellationToken ct = default);
 
     /// <summary>Los que son kits de esos artículos, tal como se venden ahora.</summary>
@@ -393,4 +387,8 @@ public interface IStockVentas
 }
 
 /// <summary>Unidad de trabajo del módulo Catálogo.</summary>
-public interface IUnidadDeTrabajoCatalogo : IUnidadDeTrabajo;
+public interface IUnidadDeTrabajoCatalogo : IUnidadDeTrabajo
+{
+    /// <summary>Olvida lo que se ha cambiado y no se ha guardado, con todo lo leído: hay que volver a leerlo.</summary>
+    void Olvidar();
+}

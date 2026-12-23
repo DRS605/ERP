@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace AlxorCore.Api.Comun;
 
 /// <summary>Cuerpo de una importación CSV: el contenido y si es solo previsualización.</summary>
@@ -29,57 +27,7 @@ public static class ImportacionCsv
     public static decimal Numero(string? valor, decimal porDefecto = 0m) => TryNumero(valor, out var n) ? n : porDefecto;
 
     /// <summary>Como <see cref="Numero"/>, pero dice si el texto es un número.</summary>
-    public static bool TryNumero(string? valor, out decimal numero)
-    {
-        numero = 0m;
-        if (string.IsNullOrWhiteSpace(valor))
-        {
-            return false;
-        }
-
-        var limpio = valor.Replace("€", string.Empty, StringComparison.Ordinal)
-            .Replace("%", string.Empty, StringComparison.Ordinal)
-            .Replace(" ", string.Empty, StringComparison.Ordinal)
-            .Replace(" ", string.Empty, StringComparison.Ordinal) // espacio duro
-            .Trim();
-        if (limpio.Length == 0)
-        {
-            return false;
-        }
-
-        // Normaliza coma/punto admitiendo ambas convenciones (español «1.234,56» e invariante «1234.56»,
-        // como la que guarda Excel en las celdas numéricas: siempre punto decimal). Importante: NO se puede
-        // suponer que el punto es siempre separador de millares, o un coste de 0.80 € se leería como 80.
-        var puntos = limpio.Count(c => c == '.');
-        var comas = limpio.Count(c => c == ',');
-        if (puntos > 0 && comas > 0)
-        {
-            // Mixto: el último separador que aparece es el decimal; el otro, de millares.
-            if (limpio.LastIndexOf(',') > limpio.LastIndexOf('.'))
-            {
-                limpio = limpio.Replace(".", string.Empty, StringComparison.Ordinal).Replace(",", ".", StringComparison.Ordinal);
-            }
-            else
-            {
-                limpio = limpio.Replace(",", string.Empty, StringComparison.Ordinal);
-            }
-        }
-        else if (comas > 0)
-        {
-            // Una sola coma → decimal; varias → separadores de millares.
-            limpio = comas == 1
-                ? limpio.Replace(",", ".", StringComparison.Ordinal)
-                : limpio.Replace(",", string.Empty, StringComparison.Ordinal);
-        }
-        else if (puntos > 1)
-        {
-            // Varios puntos → separadores de millares (p. ej. «1.234.567»).
-            limpio = limpio.Replace(".", string.Empty, StringComparison.Ordinal);
-        }
-        // Un solo punto se deja como decimal invariante (p. ej. «0.80», «1234.56»).
-
-        return decimal.TryParse(limpio, NumberStyles.Any, CultureInfo.InvariantCulture, out numero);
-    }
+    public static bool TryNumero(string? valor, out decimal numero) => Nucleo.Comun.NumeroEscrito.TryLeer(valor, out numero);
 
     /// <summary>Casilla de sí/no: «sí», «si», «s», «x», «1», «yes», «true» cuentan como sí.</summary>
     public static bool Si(string? valor) =>
@@ -160,30 +108,6 @@ public static class ImportacionCsv
     public static string? CodigoIva(string? valor, AlxorCore.Catalogo.Aplicacion.CatalogoIva catalogo)
     {
         ArgumentNullException.ThrowIfNull(catalogo);
-        if (string.IsNullOrWhiteSpace(valor))
-        {
-            return null;
-        }
-
-        var v = valor.Trim().ToUpperInvariant().Replace(" ", string.Empty, StringComparison.Ordinal).Replace("%", string.Empty, StringComparison.Ordinal);
-        if (v.StartsWith("IVA", StringComparison.Ordinal))
-        {
-            return v;
-        }
-
-        // «Exento» es el IVA0; otro código del catálogo que no es un porcentaje (INTRA, ISP, REAGP12,
-        // NOSUJETO…) se respeta tal cual.
-        if (v.StartsWith("EXENT", StringComparison.Ordinal))
-        {
-            return catalogo.PorPorcentaje(0m) ?? "IVA0";
-        }
-
-        if (v.Any(char.IsAsciiLetter))
-        {
-            return v;
-        }
-
-        var porcentaje = Numero(v);
-        return catalogo.PorPorcentaje(porcentaje) ?? "IVA" + porcentaje.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        return string.IsNullOrWhiteSpace(valor) ? null : catalogo.Leer(valor);
     }
 }

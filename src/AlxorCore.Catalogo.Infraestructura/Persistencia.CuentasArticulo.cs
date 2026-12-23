@@ -75,6 +75,12 @@ internal sealed class RepositorioCuentasArticulo : IRepositorioCuentasArticulo, 
     public async Task<IReadOnlyList<CuentaArticulo>> DeFamiliasAsync(Guid empresaId, CancellationToken ct = default) =>
         await _contexto.CuentasArticulo.AsNoTracking().Where(c => c.EmpresaId == empresaId && c.FamiliaId != null).ToListAsync(ct).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<CuentaArticulo>> DeArticulosAsync(Guid empresaId, CancellationToken ct = default) =>
+        await _contexto.CuentasArticulo.Where(c => c.EmpresaId == empresaId && c.ProductoId != null).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<CentroCosteArticulo>> CentrosDeArticulosAsync(Guid empresaId, CancellationToken ct = default) =>
+        await _contexto.CentrosCosteArticulo.Where(c => c.EmpresaId == empresaId && c.ProductoId != null).ToListAsync(ct).ConfigureAwait(false);
+
     public void Agregar(CuentaArticulo cuenta) => _contexto.CuentasArticulo.Add(cuenta);
 
     public void Eliminar(CuentaArticulo cuenta) => _contexto.CuentasArticulo.Remove(cuenta);

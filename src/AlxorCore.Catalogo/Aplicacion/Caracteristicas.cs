@@ -103,6 +103,9 @@ public interface IRepositorioCaracteristicas
     /// <summary>Los valores de un artículo, con su histórico.</summary>
     Task<IReadOnlyList<CaracteristicaArticulo>> ValoresDeArticuloAsync(Guid productoId, CancellationToken ct = default);
 
+    /// <summary>Los de todos los artículos, con su histórico.</summary>
+    Task<IReadOnlyList<CaracteristicaArticulo>> TodosLosValoresAsync(CancellationToken ct = default);
+
     void AgregarValor(CaracteristicaArticulo valor);
 
     void QuitarValor(CaracteristicaArticulo valor);

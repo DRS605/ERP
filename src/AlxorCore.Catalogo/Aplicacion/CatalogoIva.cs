@@ -93,6 +93,20 @@ public sealed class CatalogoIva
             : Activos.Where(t => t.Porcentaje == porcentaje && t.Clase is ClaseIva.Ordinario or ClaseIva.Igic)
                 .OrderBy(t => t.Clase).ThenBy(t => t.Codigo, StringComparer.Ordinal).Select(t => t.Codigo).FirstOrDefault();
 
+    /// <summary>
+    /// El código de lo que alguien ha escrito como IVA: «21», «21 %», «IVA21», «exento», «REAGP12». Un porcentaje sin tipo en la empresa da
+    /// «IVA» y el número: al comprobarlo dirá que ese tipo no existe.
+    /// </summary>
+    public string Leer(string escrito)
+    {
+        ArgumentNullException.ThrowIfNull(escrito);
+        var v = escrito.Trim().ToUpperInvariant().Replace(" ", string.Empty, StringComparison.Ordinal).Replace("%", string.Empty, StringComparison.Ordinal);
+        return v.StartsWith("EXENT", StringComparison.Ordinal) ? PorPorcentaje(0m) ?? "IVA0"
+            : v.Any(char.IsAsciiLetter) || !NumeroEscrito.TryLeer(v, out var porcentaje) ? v
+            // Una celda de Excel con formato de porcentaje guarda 0,21.
+            : PorPorcentaje(porcentaje) ?? (porcentaje is > 0m and < 1m ? PorPorcentaje(porcentaje * 100m) : null) ?? "IVA" + porcentaje.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     private Resultado<string> Comprobar(string codigo, string? actual, Func<ClaseIva, Error?> uso)
     {
         ArgumentNullException.ThrowIfNull(codigo);

@@ -39,6 +39,39 @@ public sealed record DatosCaracteristicasArticulo(IReadOnlyList<ValorCaracterist
 /// <summary>El histórico completo de una característica en un artículo: sustituye al que tiene.</summary>
 public sealed record DatosHistoricoCaracteristica(IReadOnlyList<ValorFechadoDto> Valores);
 
+/// <summary>Las características de todos los artículos del grupo, cargadas de una vez.</summary>
+/// <param name="Ejes">Las que distinguen a las variantes de cada plantilla.</param>
+/// <param name="Valores">Los de cada artículo, con su histórico.</param>
+public sealed record CaracteristicasDeMuchos(IReadOnlyDictionary<Guid, Caracteristica> PorId, IReadOnlyDictionary<Guid, Familia> Familias, IReadOnlyDictionary<Guid, HashSet<Guid>> Ejes,
+    Dictionary<Guid, List<CaracteristicaArticulo>> Valores, DateOnly Hoy)
+{
+    /// <summary>El valor de hoy de cada una en un artículo, como se guarda; en una variante, también lo que la distingue.</summary>
+    public IReadOnlyDictionary<Guid, string> DeHoy(ProductoDto articulo)
+    {
+        ArgumentNullException.ThrowIfNull(articulo);
+        var suyos = new Dictionary<Guid, string>();
+        foreach (var g in (Valores.GetValueOrDefault(articulo.Id) ?? []).Where(v => v.Desde <= Hoy).GroupBy(v => v.CaracteristicaId))
+        {
+            if (g.MaxBy(v => v.Desde)!.Valor is { } valor)
+            {
+                suyos[g.Key] = valor;
+            }
+        }
+
+        foreach (var a in articulo.Atributos ?? [])
+        {
+            if (a.CaracteristicaId is { } id)
+            {
+                suyos[id] = a.Valor;
+            }
+        }
+
+        return suyos;
+    }
+
+    internal List<CaracteristicaArticulo> ValoresDe(Guid articulo) => Valores.TryGetValue(articulo, out var suyos) ? suyos : Valores[articulo] = [];
+}
+
 /// <summary>
 /// Las características de un artículo: las que le tocan por su familia, las que tiene además y las que distinguen a sus
 /// variantes, cada una con su valor de hoy y los anteriores.
@@ -183,6 +216,43 @@ public sealed class CaracteristicasDeArticulo
         return Vista(contexto);
     }
 
+    /// <summary>Las de muchos artículos, para leerlas o cambiarlas sin ir de uno en uno.</summary>
+    /// <param name="articulos">Todos los del grupo: de las plantillas hacen falta sus variantes.</param>
+    public async Task<CaracteristicasDeMuchos> DeMuchosAsync(Guid grupoId, IReadOnlyCollection<ProductoDto> articulos, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(articulos);
+        var ejes = articulos.Where(a => a.ProductoPadreId is not null).SelectMany(a => (a.Atributos ?? []).Where(x => x.CaracteristicaId is not null).Select(x => (Plantilla: a.ProductoPadreId!.Value, Eje: x.CaracteristicaId!.Value)))
+            .GroupBy(x => x.Plantilla).ToDictionary(g => g.Key, g => g.Select(x => x.Eje).ToHashSet());
+        return new CaracteristicasDeMuchos((await _caracteristicas.ListarAsync(grupoId, ct).ConfigureAwait(false)).ToDictionary(c => c.Id),
+            (await _familias.ListarTodasAsync(grupoId, ct).ConfigureAwait(false)).ToDictionary(f => f.Id), ejes,
+            (await _caracteristicas.TodosLosValoresAsync(ct).ConfigureAwait(false)).GroupBy(v => v.ProductoId).ToDictionary(g => g.Key, g => g.ToList()), ReglasCaracteristica.Hoy(_reloj));
+    }
+
+    /// <summary>Pone a un artículo esos valores desde hoy, sin guardar. Null quita el que tenga, si su familia no lo exige.</summary>
+    public Resultado Poner(CaracteristicasDeMuchos todas, Producto producto, IReadOnlyDictionary<Guid, string?> valores)
+    {
+        ArgumentNullException.ThrowIfNull(todas);
+        ArgumentNullException.ThrowIfNull(producto);
+        ArgumentNullException.ThrowIfNull(valores);
+        var familia = producto.FamiliaId is { } id ? todas.Familias.GetValueOrDefault(id) : null;
+        var contexto = new Contexto(producto, todas.PorId, ArbolFamilias.Caracteristicas(familia, todas.Familias), todas.Ejes.GetValueOrDefault(producto.Id) ?? [], todas.ValoresDe(producto.Id));
+        foreach (var (caracteristicaId, texto) in valores)
+        {
+            var c = contexto.Editable(caracteristicaId);
+            var leido = c.EsFallo || string.IsNullOrWhiteSpace(texto) ? null : LeerValor(c.Valor, texto);
+            if (c.EsFallo || leido is { EsFallo: true })
+            {
+                return Resultado.Fallo(c.EsFallo ? c.Error : leido!.Error);
+            }
+
+            Poner(contexto, caracteristicaId, todas.Hoy, leido?.Valor);
+        }
+
+        return Faltan(contexto, todas.Hoy).FirstOrDefault(c => valores.ContainsKey(c.Id)) is { } falta
+            ? Resultado.Fallo(Error.Validacion("caracteristica.obligatoria", $"«{falta.Nombre}» es obligatoria en su familia."))
+            : Resultado.Ok();
+    }
+
     private Resultado<ValorCaracteristica> LeerValor(Caracteristica c, string texto)
     {
         var leido = c.Leer(texto);
@@ -227,10 +297,12 @@ public sealed class CaracteristicasDeArticulo
         _caracteristicas.AgregarValor(fila);
     }
 
-    private static Caracteristica? Falta(Contexto contexto, DateOnly dia) =>
+    private static Caracteristica? Falta(Contexto contexto, DateOnly dia) => Faltan(contexto, dia).FirstOrDefault();
+
+    private static IEnumerable<Caracteristica> Faltan(Contexto contexto, DateOnly dia) =>
         contexto.DeFamilia.Where(f => f.Obligatoria && !contexto.Ejes.Contains(f.CaracteristicaId) && !contexto.EsAtributo(f.CaracteristicaId))
-            .Select(f => contexto.PorId.GetValueOrDefault(f.CaracteristicaId))
-            .FirstOrDefault(c => c is { Activa: true } && contexto.Vigente(c.Id, dia)?.Valor is null);
+            .Select(f => contexto.PorId.GetValueOrDefault(f.CaracteristicaId)).OfType<Caracteristica>()
+            .Where(c => c.Activa && contexto.Vigente(c.Id, dia)?.Valor is null);
 
     private Resultado<IReadOnlyList<CaracteristicaArticuloDto>> Vista(Contexto x)
     {

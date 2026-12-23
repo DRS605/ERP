@@ -40,6 +40,12 @@ public interface IRepositorioCuentasArticulo
     /// <summary>Las de todas las familias, en la empresa.</summary>
     Task<IReadOnlyList<CuentaArticulo>> DeFamiliasAsync(Guid empresaId, CancellationToken ct = default);
 
+    /// <summary>Las propias de todos los artículos, en la empresa.</summary>
+    Task<IReadOnlyList<CuentaArticulo>> DeArticulosAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>Los centros de coste propios de todos los artículos, en la empresa.</summary>
+    Task<IReadOnlyList<CentroCosteArticulo>> CentrosDeArticulosAsync(Guid empresaId, CancellationToken ct = default);
+
     void Agregar(CuentaArticulo cuenta);
 
     void Eliminar(CuentaArticulo cuenta);

@@ -109,7 +109,7 @@ public sealed record DatosProducto(
 /// <summary>Comprueba que los códigos de barras de un artículo no los tenga otro del grupo.</summary>
 internal static class CodigosBarrasDelGrupo
 {
-    public static async Task<Resultado> ComprobarAsync(IRepositorioProductos productos, Producto producto, CancellationToken ct)
+    public static async Task<Resultado> ComprobarAsync(ICodigosDeArticulos productos, Producto producto, CancellationToken ct)
     {
         if (producto.CodigosBarras.Count == 0)
         {
@@ -130,30 +130,21 @@ internal static class CodigosBarrasDelGrupo
 public sealed class CrearProducto
 {
     private readonly IRepositorioProductos _productos;
-    private readonly IRepositorioHistoricoPrecios _historico;
+    private readonly PreparadorArticulos _preparador;
     private readonly ILibroExistencias _existencias;
     private readonly IConsultaFamilias _familias;
-    private readonly MaestroUnidades _unidades;
-    private readonly MaestroMarcas _marcas;
-    private readonly MaestroMercancias _mercancias;
-    private readonly MaestroPeligrosas _peligrosas;
     private readonly ICatalogoIvaEmpresa _iva;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
-    private readonly IReloj _reloj;
 
-    public CrearProducto(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, ILibroExistencias existencias, IConsultaFamilias familias, MaestroUnidades unidades, MaestroMarcas marcas, MaestroMercancias mercancias, MaestroPeligrosas peligrosas, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public CrearProducto(IRepositorioProductos productos, PreparadorArticulos preparador, ILibroExistencias existencias, IConsultaFamilias familias, ICatalogoIvaEmpresa iva,
+        IUnidadDeTrabajoCatalogo unidadDeTrabajo)
     {
-        _iva = iva;
-        _unidades = unidades;
-        _marcas = marcas;
-        _mercancias = mercancias;
-        _peligrosas = peligrosas;
         _productos = productos;
-        _historico = historico;
+        _preparador = preparador;
         _existencias = existencias;
         _familias = familias;
+        _iva = iva;
         _unidadDeTrabajo = unidadDeTrabajo;
-        _reloj = reloj;
     }
 
     /// <summary>
@@ -171,118 +162,39 @@ public sealed class CrearProducto
             return Resultado.Fallo<ProductoDto>(familia.Error);
         }
 
-        var efectivos = familia.Valor?.Efectivos;
-        var conUnidades = await _unidades.ResolverAsync(grupoId, ResolverFamilia.Completar(datos, efectivos), null, ct).ConfigureAwait(false);
-        if (conUnidades.EsFallo)
+        var preparado = await _preparador.NuevoAsync(grupoId, datos, familia.Valor, _productos, ct: ct).ConfigureAwait(false);
+        if (preparado.EsFallo)
         {
-            return Resultado.Fallo<ProductoDto>(conUnidades.Error);
+            return Resultado.Fallo<ProductoDto>(preparado.Error);
         }
 
-        var fiscal = await FiscalidadArticulo.ResolverAsync(_iva, efectivos, conUnidades.Valor, null, ct).ConfigureAwait(false);
-        if (fiscal.EsFallo)
+        var producto = preparado.Valor.Producto;
+        var inicial = ComprobarStockInicial(producto, datos);
+        if (inicial.EsFallo)
         {
-            return Resultado.Fallo<ProductoDto>(fiscal.Error);
+            return Resultado.Fallo<ProductoDto>(inicial.Error);
         }
 
-        datos = fiscal.Valor;
-        var codigo = await CodigosArticulo.ResolverAsync(_productos, grupoId, datos.Referencia, null, prefijo: efectivos?.PrefijoArticulos, ct: ct).ConfigureAwait(false);
-        if (codigo.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(codigo.Error);
-        }
-
-        var producto = Producto.Crear(grupoId, codigo.Valor, datos.Nombre, datos.Tipo!.Value, datos.PrecioUnitario, datos.PrecioCompra, datos.CodigoIva, datos.Unidad, _reloj, datos.ProveedorHabitualId, datos.ControlarStock!.Value, datos.UnidadCompra, datos.FactorCompra, datos.UnidadVenta, datos.FactorVenta, datos.Seguimiento!.Value, datos.Unidades);
-        if (producto.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(producto.Error);
-        }
-
-        var identificacion = IdentificacionArticulo.Aplicar(producto.Valor, datos, _reloj, nuevo: true);
-        if (identificacion.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(identificacion.Error);
-        }
-
-        var lotes = producto.Valor.EstablecerReglasLote(datos.ReglasLote, _reloj);
-        if (lotes.EsCorrecto)
-        {
-            lotes = ComprobarStockInicial(producto.Valor, datos);
-        }
-
-        if (lotes.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(lotes.Error);
-        }
-
-        ResolverFamilia.Aplicar(producto.Valor, familia.Valor, datos.Familia);
-        producto.Valor.EstablecerFiscalidadAdicional(datos.CodigoIvaCompra, datos.SinRecargo);
-        producto.Valor.EstablecerActividad(datos.ActividadNegocioId);
-        var comision = producto.Valor.EstablecerComision(datos.ComisionVenta);
-        if (comision.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(comision.Error);
-        }
-
-        producto.Valor.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.FactorSuplementario, datos.Volumen);
-        var marca = await _marcas.AplicarAsync(producto.Valor, datos, ct).ConfigureAwait(false);
-        if (marca.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(marca.Error);
-        }
-
-        var mercancia = await _mercancias.AplicarAsync(producto.Valor, familia.Valor?.Efectivos.CodigoIntrastat, ct: ct).ConfigureAwait(false);
-        if (mercancia.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(mercancia.Error);
-        }
-
-        var transporte = await _peligrosas.AplicarTransporteAsync(producto.Valor, datos, ct).ConfigureAwait(false);
-        if (transporte.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(transporte.Error);
-        }
-
-        var plastico = producto.Valor.EstablecerPlastico(datos.Plastico);
-        if (plastico.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(plastico.Error);
-        }
-
-        var codigosBarras = producto.Valor.EstablecerCodigosBarras(datos.CodigoBarras, datos.CodigosBarras, _reloj);
-        if (codigosBarras.EsCorrecto)
-        {
-            codigosBarras = await CodigosBarrasDelGrupo.ComprobarAsync(_productos, producto.Valor, ct).ConfigureAwait(false);
-        }
-
-        if (codigosBarras.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(codigosBarras.Error);
-        }
-
-        await _unidades.GuardarNuevasAsync([producto.Valor], ct).ConfigureAwait(false);
-        await _marcas.GuardarNuevasAsync([producto.Valor], ct).ConfigureAwait(false);
-        await _mercancias.GuardarNuevosAsync([producto.Valor.CodigoIntrastat], ct).ConfigureAwait(false);
-        _productos.Agregar(producto.Valor);
-        _historico.Agregar(HistoricoPrecio.De(producto.Valor, _reloj.AhoraUtc));
-
+        await _preparador.AntesDeGuardarAsync([preparado.Valor], ct: ct).ConfigureAwait(false);
+        _productos.Agregar(producto);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
 
         // El stock inicial entra en el libro de existencias una vez guardado el artículo.
         var stock = 0m;
-        if (producto.Valor.ControlarStock && datos.StockInicial > 0m)
+        if (producto.ControlarStock && datos.StockInicial > 0m)
         {
-            var entrada = await _existencias.RegistrarAsync(empresaId, producto.Valor.Id, TipoMovimientoStock.Entrada, datos.StockInicial, "Stock inicial",
+            var entrada = await _existencias.RegistrarAsync(empresaId, producto.Id, TipoMovimientoStock.Entrada, datos.StockInicial, "Stock inicial",
                 string.IsNullOrWhiteSpace(datos.LoteInicial) ? null : new LoteMovimiento(datos.LoteInicial.Trim(), datos.CaducidadInicial), ct).ConfigureAwait(false);
             if (entrada.EsFallo)
             {
                 return Resultado.Fallo<ProductoDto>(Error.Conflicto("producto.stock_inicial_no_entrado",
-                    $"El artículo {producto.Valor.Referencia} se ha dado de alta, pero su stock inicial no ha entrado: {entrada.Error.Mensaje}"));
+                    $"El artículo {producto.Referencia} se ha dado de alta, pero su stock inicial no ha entrado: {entrada.Error.Mensaje}"));
             }
 
             stock = entrada.Valor;
         }
 
-        return Resultado.Ok(ProductoDto.Desde(producto.Valor, await _iva.ObtenerAsync(ct).ConfigureAwait(false), stock));
+        return Resultado.Ok(ProductoDto.Desde(producto, await _iva.ObtenerAsync(ct).ConfigureAwait(false), stock));
     }
 
     /// <summary>El stock inicial de un artículo por lote entra con el suyo: si falta, se dice antes de darlo de alta.</summary>
@@ -316,33 +228,18 @@ public sealed class CrearProducto
 public sealed class ActualizarProducto
 {
     private readonly IRepositorioProductos _productos;
-    private readonly IRepositorioHistoricoPrecios _historico;
+    private readonly PreparadorArticulos _preparador;
     private readonly IConsultaFamilias _familias;
-    private readonly IRepositorioProveedoresArticulo _proveedores;
-    private readonly IRepositorioTarifas _tarifas;
-    private readonly MaestroUnidades _unidades;
-    private readonly MaestroMarcas _marcas;
-    private readonly MaestroMercancias _mercancias;
-    private readonly MaestroPeligrosas _peligrosas;
     private readonly ICatalogoIvaEmpresa _iva;
     private readonly IUnidadDeTrabajoCatalogo _unidadDeTrabajo;
-    private readonly IReloj _reloj;
 
-    public ActualizarProducto(IRepositorioProductos productos, IRepositorioHistoricoPrecios historico, IConsultaFamilias familias, IRepositorioProveedoresArticulo proveedores,
-        IRepositorioTarifas tarifas, MaestroUnidades unidades, MaestroMarcas marcas, MaestroMercancias mercancias, MaestroPeligrosas peligrosas, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo, IReloj reloj)
+    public ActualizarProducto(IRepositorioProductos productos, PreparadorArticulos preparador, IConsultaFamilias familias, ICatalogoIvaEmpresa iva, IUnidadDeTrabajoCatalogo unidadDeTrabajo)
     {
-        _proveedores = proveedores;
-        _tarifas = tarifas;
-        _iva = iva;
-        _unidades = unidades;
-        _marcas = marcas;
-        _mercancias = mercancias;
-        _peligrosas = peligrosas;
         _productos = productos;
-        _historico = historico;
+        _preparador = preparador;
         _familias = familias;
+        _iva = iva;
         _unidadDeTrabajo = unidadDeTrabajo;
-        _reloj = reloj;
     }
 
     public async Task<Resultado<ProductoDto>> EjecutarAsync(Guid productoId, DatosProducto datos, CancellationToken ct = default)
@@ -361,169 +258,13 @@ public sealed class ActualizarProducto
             return Resultado.Fallo<ProductoDto>(familia.Error);
         }
 
-        var conUnidades = await _unidades.ResolverAsync(producto.GrupoId, ResolverFamilia.Completar(datos, producto), producto, ct).ConfigureAwait(false);
-        if (conUnidades.EsFallo)
+        var preparado = await _preparador.CambiarAsync(producto, datos, familia.Valor, _productos, ct).ConfigureAwait(false);
+        if (preparado.EsFallo)
         {
-            return Resultado.Fallo<ProductoDto>(conUnidades.Error);
+            return Resultado.Fallo<ProductoDto>(preparado.Error);
         }
 
-        var fiscal = await FiscalidadArticulo.ResolverAsync(_iva, null, conUnidades.Valor, producto, ct).ConfigureAwait(false);
-        if (fiscal.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(fiscal.Error);
-        }
-
-        datos = fiscal.Valor;
-        var precioVentaAnterior = producto.PrecioUnitario;
-        var precioCompraAnterior = producto.PrecioCompra;
-        var claseAnterior = producto.Clase;
-        var tipoAnterior = producto.Tipo;
-        var (familiaAnterior, marcaAnterior, fabricanteAnterior) = (producto.FamiliaId, producto.MarcaId, producto.FabricanteId);
-        var exteriorAnterior = (producto.CodigoIntrastat, producto.FactorSuplementario, producto.PaisOrigen);
-        var (adrAnterior, plasticoAnterior, comisionAnterior) = (producto.Adr, producto.Plastico, producto.ComisionVenta);
-        var unidadesAnteriores = producto.Unidades.ToDictionary(u => u.Unidad, u => u.Factor, StringComparer.OrdinalIgnoreCase);
-        var tipo = datos.Tipo!.Value;
-
-        var codigo = await CodigosArticulo.ResolverAsync(_productos, producto.GrupoId, datos.Referencia ?? producto.Referencia, producto.Id, ct: ct).ConfigureAwait(false);
-        if (codigo.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(codigo.Error);
-        }
-
-        var r = producto.Actualizar(codigo.Valor, datos.Nombre, tipo, datos.PrecioUnitario, datos.PrecioCompra, datos.CodigoIva, datos.Unidad, _reloj, datos.ProveedorHabitualId, datos.ControlarStock!.Value, datos.UnidadCompra, datos.FactorCompra, datos.UnidadVenta, datos.FactorVenta, datos.Seguimiento!.Value, datos.Unidades);
-        if (r.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(r.Error);
-        }
-
-        var lotes = producto.EstablecerReglasLote(datos.ReglasLote, _reloj);
-        if (lotes.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(lotes.Error);
-        }
-
-        ResolverFamilia.Aplicar(producto, familia.Valor, datos.Familia);
-
-        // La clase manda sobre la naturaleza fiscal; si solo cambia el tipo (clientes antiguos), la clase lo sigue.
-        var clase = datos.Clase is { } c && c != claseAnterior ? c
-            : tipo != tipoAnterior && Producto.TipoPorClase(claseAnterior) != tipo ? Producto.ClasePorTipo(tipo)
-            : claseAnterior;
-        var identificacion = IdentificacionArticulo.Aplicar(producto, datos with { Clase = clase }, _reloj, nuevo: false);
-        if (identificacion.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(identificacion.Error);
-        }
-
-        producto.EstablecerFiscalidadAdicional(datos.CodigoIvaCompra, datos.SinRecargo);
-        producto.EstablecerActividad(datos.ActividadNegocioId);
-        var comision = producto.EstablecerComision(datos.ComisionVenta);
-        if (comision.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(comision.Error);
-        }
-
-        producto.EstablecerFichaLogistica(datos.PesoNeto, datos.PesoBruto, datos.Alto, datos.Ancho, datos.Fondo, datos.PaisOrigen, datos.CodigoIntrastat, datos.FactorSuplementario, datos.Volumen);
-        var marca = await _marcas.AplicarAsync(producto, datos, ct).ConfigureAwait(false);
-        if (marca.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(marca.Error);
-        }
-
-        var mercancia = await _mercancias.AplicarAsync(producto, null, exteriorAnterior.CodigoIntrastat, exteriorAnterior.FactorSuplementario, ct).ConfigureAwait(false);
-        if (mercancia.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(mercancia.Error);
-        }
-
-        var transporte = await _peligrosas.AplicarTransporteAsync(producto, datos, ct).ConfigureAwait(false);
-        if (transporte.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(transporte.Error);
-        }
-
-        var plastico = producto.EstablecerPlastico(datos.Plastico);
-        if (plastico.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(plastico.Error);
-        }
-
-        var codigosBarras = producto.EstablecerCodigosBarras(datos.CodigoBarras, datos.CodigosBarras, _reloj);
-        if (codigosBarras.EsCorrecto)
-        {
-            codigosBarras = await CodigosBarrasDelGrupo.ComprobarAsync(_productos, producto, ct).ConfigureAwait(false);
-        }
-
-        if (codigosBarras.EsFallo)
-        {
-            return Resultado.Fallo<ProductoDto>(codigosBarras.Error);
-        }
-
-        // Solo dejamos rastro en el histórico si algún precio cambió.
-        if (producto.PrecioUnitario != precioVentaAnterior || producto.PrecioCompra != precioCompraAnterior)
-        {
-            _historico.Agregar(HistoricoPrecio.De(producto, _reloj.AhoraUtc));
-        }
-
-        // Las variantes van con su plantilla: las que tenían su misma familia, marca, fabricante, datos de comercio exterior, de mercancía
-        // peligrosa, de plástico o su comisión cambian con ella.
-        if (producto.EsPlantilla && ((producto.FamiliaId, producto.MarcaId, producto.FabricanteId) != (familiaAnterior, marcaAnterior, fabricanteAnterior)
-            || (producto.CodigoIntrastat, producto.FactorSuplementario, producto.PaisOrigen) != exteriorAnterior
-                || producto.Adr != adrAnterior || producto.Plastico != plasticoAnterior || producto.ComisionVenta != comisionAnterior))
-        {
-            foreach (var variante in await _productos.VariantesDeAsync(producto.Id, ct).ConfigureAwait(false))
-            {
-                if (variante.FamiliaId == familiaAnterior)
-                {
-                    ResolverFamilia.Aplicar(variante, familia.Valor, null);
-                }
-
-                if (variante.MarcaId == marcaAnterior)
-                {
-                    variante.EstablecerMarca(producto.MarcaId, producto.Marca);
-                }
-
-                if (variante.FabricanteId == fabricanteAnterior)
-                {
-                    variante.EstablecerFabricante(producto.FabricanteId, producto.Fabricante);
-                }
-
-                if ((variante.CodigoIntrastat, variante.FactorSuplementario, variante.PaisOrigen) == exteriorAnterior)
-                {
-                    variante.TomarComercioExterior(producto);
-                }
-
-                if (variante.Adr == adrAnterior)
-                {
-                    _ = variante.EstablecerAdr(producto.Adr);
-                }
-
-                if (variante.Plastico == plasticoAnterior)
-                {
-                    _ = variante.EstablecerPlastico(producto.Plastico);
-                }
-
-                if (variante.ComisionVenta == comisionAnterior)
-                {
-                    _ = variante.EstablecerComision(producto.ComisionVenta);
-                }
-            }
-        }
-
-        // Lo que se le compraba a un proveedor o se vendía en una tarifa en una unidad que el artículo ya no usa pasa a la base.
-        decimal? FactorAnterior(string unidad) => unidadesAnteriores.TryGetValue(unidad, out var factor) ? factor : null;
-        foreach (var condiciones in await _proveedores.DeArticulosAsync([producto.Id], ct).ConfigureAwait(false))
-        {
-            condiciones.AdaptarUnidades(producto, FactorAnterior, _reloj);
-        }
-
-        foreach (var linea in await _tarifas.LineasDeArticulosAsync([producto.Id], ct).ConfigureAwait(false))
-        {
-            linea.AdaptarUnidad(producto, FactorAnterior, _reloj);
-        }
-
-        await _unidades.GuardarNuevasAsync([producto], ct).ConfigureAwait(false);
-        await _marcas.GuardarNuevasAsync([producto], ct).ConfigureAwait(false);
-        await _mercancias.GuardarNuevosAsync([producto.CodigoIntrastat], ct).ConfigureAwait(false);
+        await _preparador.AntesDeGuardarAsync([preparado.Valor], ct: ct).ConfigureAwait(false);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(ProductoDto.Desde(producto, await _iva.ObtenerAsync(ct).ConfigureAwait(false)));
     }

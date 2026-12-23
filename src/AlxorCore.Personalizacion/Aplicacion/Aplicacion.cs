@@ -427,11 +427,16 @@ public sealed class ValidarCamposEstandar
     public async Task<Resultado> EjecutarAsync(Guid empresaId, string? entidad, IReadOnlyDictionary<string, string?> valores, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(valores);
+        return (await ComprobadorAsync(empresaId, entidad, ct).ConfigureAwait(false))(valores);
+    }
 
+    /// <summary>La comprobación de <see cref="EjecutarAsync"/> con las reglas ya leídas, para muchas fichas seguidas.</summary>
+    public async Task<Func<IReadOnlyDictionary<string, string?>, Resultado>> ComprobadorAsync(Guid empresaId, string? entidad, CancellationToken ct = default)
+    {
         var ent = EntidadesPersonalizables.Normalizar(entidad);
         if (ent is null)
         {
-            return Resultado.Ok();
+            return _ => Resultado.Ok();
         }
 
         // Una regla de un campo que la ficha ya no tiene (las cuentas de la familia pasaron a ser de cada empresa) no exige nada.
@@ -439,17 +444,20 @@ public sealed class ValidarCamposEstandar
             .Where(r => r.Obligatorio && CamposEstandarCatalogo.EsValido(ent, r.Clave))
             .ToList();
 
-        foreach (var regla in obligatorios)
+        return valores =>
         {
-            valores.TryGetValue(regla.Clave, out var valor);
-            if (string.IsNullOrWhiteSpace(valor))
+            foreach (var regla in obligatorios)
             {
-                var etiqueta = CamposEstandarCatalogo.Etiqueta(ent, regla.Clave);
-                return Resultado.Fallo(Error.Validacion("campo_estandar.obligatorio", $"El campo «{etiqueta}» es obligatorio en esta empresa."));
+                valores.TryGetValue(regla.Clave, out var valor);
+                if (string.IsNullOrWhiteSpace(valor))
+                {
+                    var etiqueta = CamposEstandarCatalogo.Etiqueta(ent, regla.Clave);
+                    return Resultado.Fallo(Error.Validacion("campo_estandar.obligatorio", $"El campo «{etiqueta}» es obligatorio en esta empresa."));
+                }
             }
-        }
 
-        return Resultado.Ok();
+            return Resultado.Ok();
+        };
     }
 
     /// <summary>

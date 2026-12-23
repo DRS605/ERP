@@ -175,6 +175,9 @@ internal sealed class RepositorioCaracteristicas : IRepositorioCaracteristicas
     public async Task<IReadOnlyList<CaracteristicaArticulo>> ValoresDeArticuloAsync(Guid productoId, CancellationToken ct = default) =>
         await _contexto.CaracteristicasArticulo.Where(v => v.ProductoId == productoId).OrderBy(v => v.Desde).ToListAsync(ct).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<CaracteristicaArticulo>> TodosLosValoresAsync(CancellationToken ct = default) =>
+        await _contexto.CaracteristicasArticulo.ToListAsync(ct).ConfigureAwait(false);
+
     public void AgregarValor(CaracteristicaArticulo valor) => _contexto.CaracteristicasArticulo.Add(valor);
 
     public void QuitarValor(CaracteristicaArticulo valor) => _contexto.CaracteristicasArticulo.Remove(valor);

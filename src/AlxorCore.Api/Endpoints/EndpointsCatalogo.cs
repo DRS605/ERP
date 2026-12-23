@@ -101,10 +101,6 @@ public static class EndpointsCatalogo
             .WithSummary("Actualiza un producto. Solo cambia los campos enviados; los omitidos conservan su valor (null = vaciar).")
             .RequierePermiso(Permisos.ProductoGestionar);
 
-        productos.MapPost("/importar", ImportarAsync)
-            .WithSummary("Importa productos desde CSV (previsualiza o confirma).")
-            .RequierePermiso(Permisos.ProductoGestionar);
-
         productos.MapGet("/{id:guid}/stock", MovimientosStockAsync)
             .WithSummary("Histórico de movimientos de stock del producto; con ?traspasos=true, también los traspasos entre almacenes.")
             .RequierePermiso(Permisos.ProductoLeer);
@@ -298,14 +294,6 @@ public static class EndpointsCatalogo
         ["prefijo"] = p.PrefijoArticulos,
     };
 
-    private static Dictionary<string, string?> CamposEstandarArticulo(DatosProducto d) => new()
-    {
-        ["referencia"] = d.Referencia,
-        ["familia"] = d.FamiliaId?.ToString(),
-        ["proveedor"] = d.ProveedorHabitualId?.ToString(),
-        ["codigo_barras"] = d.CodigoBarras ?? (d.CodigosBarras is [var primero, ..] ? primero.Codigo : null),
-    };
-
     private static async Task<IResult> ListarFamiliasAsync(IContextoEmpresa contexto, ListarFamilias caso, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
@@ -375,7 +363,7 @@ public static class EndpointsCatalogo
     }
 
     // Resuelve las actividades que el usuario puede ver en Artículos (null = todas / sin restricción).
-    private static async Task<IReadOnlyCollection<Guid>?> ActividadesArticulosAsync(ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, CancellationToken ct)
+    internal static async Task<IReadOnlyCollection<Guid>?> ActividadesArticulosAsync(ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, CancellationToken ct)
     {
         var usuarioId = usuario.ObtenerUsuarioId();
         return usuarioId is null ? null : await visibilidad.ActividadesPermitidasAsync(usuarioId.Value, AreaVisibilidad.Articulos, ct).ConfigureAwait(false);
@@ -530,7 +518,7 @@ public static class EndpointsCatalogo
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var estandar = await ValidarEstandarAsync(contexto, validar, "articulo", CamposEstandarArticulo(datos), ct).ConfigureAwait(false);
+        var estandar = await ValidarEstandarAsync(contexto, validar, "articulo", MaestrosDeFichaCatalogo.Campos(datos), ct).ConfigureAwait(false);
         if (estandar.EsFallo)
         {
             return ResultadosHttp.AProblema(estandar.Error);
@@ -562,7 +550,7 @@ public static class EndpointsCatalogo
         }
 
         var datos = fusion.Valor;
-        var estandar = await ValidarEstandarAsync(contexto, validar, "articulo", CamposEstandarArticulo(datos), ct).ConfigureAwait(false);
+        var estandar = await ValidarEstandarAsync(contexto, validar, "articulo", MaestrosDeFichaCatalogo.Campos(datos), ct).ConfigureAwait(false);
         if (estandar.EsFallo)
         {
             return ResultadosHttp.AProblema(estandar.Error);
@@ -587,125 +575,6 @@ public static class EndpointsCatalogo
     {
         var r = await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false);
         return r.EsCorrecto ? r.ACreado($"/productos/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
-    }
-
-    private static async Task<IResult> ImportarAsync(ImportarCsvPeticion peticion, IContextoEmpresa contexto, ImportarProductos caso, ICatalogoIvaEmpresa catalogoIva, CancellationToken ct)
-    {
-        var iva = await catalogoIva.ObtenerAsync(ct).ConfigureAwait(false);
-        if (contexto.GrupoId is null)
-        {
-            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        }
-
-        var filas = new List<FilaImportacionProducto>();
-        foreach (var fila in LectorCsv.Parsear(peticion.Contenido ?? string.Empty))
-        {
-            var tipoTexto = LectorCsv.Normalizar(fila.Campo("tipo") ?? string.Empty);
-            // Sin columna «tipo», el artículo es lo que diga su familia y, si no dice nada, un bien (mercancía): un servicio
-            // no lleva recargo de equivalencia ni existencias.
-            TipoProducto? tipo = tipoTexto is "servicio" or "servicios" ? TipoProducto.Servicio : tipoTexto.Length > 0 ? TipoProducto.Bien : null;
-            // Un fichero que solo trae el EAN lo usa también como código del artículo; si no es un EAN válido, solo como código.
-            var referencia = fila.Campo("referencia", "codigo", "sku");
-            var barras = fila.Campo("codigo de barras", "codigo barras", "codigo_barras", "ean", "ean13", "gtin");
-            var trazabilidad = Trazabilidad(fila.Campo("trazabilidad", "seguimiento", "control de lote"));
-            var datos = new DatosProducto(
-                Nombre: fila.Campo("nombre", "producto", "articulo", "descripcion") ?? string.Empty,
-                PrecioUnitario: ImportacionCsv.Numero(fila.Campo("precio", "precio unitario", "importe", "pvp")),
-                Referencia: referencia ?? barras,
-                Tipo: tipo,
-                Familia: fila.Campo("familia", "codigo familia", "categoria"),
-                CodigoIva: ImportacionCsv.CodigoIva(fila.Campo("iva", "codigo iva", "tipo iva"), iva),
-                CodigoIvaCompra: ImportacionCsv.CodigoIva(fila.Campo("iva compra", "iva de compra", "codigo iva compra"), iva),
-                Unidad: fila.Campo("unidad"),
-                PrecioCompra: ImportacionCsv.Numero(fila.Campo("precio compra", "coste", "compra", "precio de compra")),
-                UnidadCompra: fila.Campo("unidad compra", "unidad de compra", "unidad_compra"),
-                FactorCompra: Factor(fila.Campo("factor compra", "factor_compra", "unidades por unidad de compra")),
-                UnidadVenta: fila.Campo("unidad venta", "unidad de venta", "unidad_venta"),
-                FactorVenta: Factor(fila.Campo("factor venta", "factor_venta", "unidades por unidad de venta")),
-                CodigoBarras: referencia is not null || CodigosBarras.EsGtin(barras) ? barras : null,
-                // Lo que va por lote o por número de serie lleva existencias, aunque no haya columna que lo diga.
-                ControlarStock: SiONo(fila.Campo("control de stock", "controlar stock", "stock controlado")) ?? (trazabilidad is SeguimientoArticulo.Lote or SeguimientoArticulo.Serie ? true : null),
-                Seguimiento: trazabilidad,
-                VidaUtilDias: Dias(fila.Campo("vida util", "dias de vida util", "dias vida util", "caducidad en dias")),
-                DiasMinimosVida: Dias(fila.Campo("dias minimos", "dias minimos de vida", "dias minimos al servir")),
-                SalidaLotes: Salida(fila.Campo("salida de lotes", "salida lotes", "orden de salida")),
-                Marca: fila.Campo("marca"),
-                Fabricante: fila.Campo("fabricante"),
-                PesoNeto: Medida(fila.Campo("peso neto", "peso", "peso neto (kg)", "peso (kg)")),
-                PesoBruto: Medida(fila.Campo("peso bruto", "peso bruto (kg)")),
-                Alto: Medida(fila.Campo("alto", "alto (cm)")),
-                Ancho: Medida(fila.Campo("ancho", "ancho (cm)")),
-                Fondo: Medida(fila.Campo("fondo", "largo", "fondo (cm)", "largo (cm)")),
-                PaisOrigen: fila.Campo("pais de origen", "pais origen", "origen"),
-                CodigoIntrastat: CodigoMercancia.DeHojaDeCalculo(fila.Campo("codigo intrastat", "intrastat", "codigo de mercancia", "codigo mercancia", "codigo nc", "codigo taric", "nomenclatura combinada")),
-                FactorSuplementario: Medida(fila.Campo("unidades suplementarias", "factor suplementario", "unidades suplementarias por unidad")),
-                Volumen: Medida(fila.Campo("volumen", "volumen (dm3)", "volumen (dm³)", "volumen (l)", "volumen dm3")),
-                UnidadBulto: fila.Campo("bulto", "unidad de bulto", "unidad bulto", "embalaje"),
-                AdrNombreTecnico: fila.Campo("nombre tecnico", "nombre tecnico adr"),
-                AdrRegimen: Regimen(fila.Campo("regimen adr", "adr", "transporte adr")),
-                AdrCantidad: Medida(fila.Campo("cantidad adr", "cantidad peligrosa", "contenido adr")),
-                AdrContaminante: SiONo(fila.Campo("contaminante", "peligroso para el medio ambiente")) ?? false,
-                Plastico: Plastico(fila));
-            var grupoEmbalaje = MercanciaPeligrosa.LeerGrupo(fila.Campo("grupo de embalaje", "grupo embalaje"));
-            var onu = fila.Campo("numero onu", "n onu", "nº onu", "onu");
-            filas.Add(new FilaImportacionProducto(fila.Numero, datos, onu is null || grupoEmbalaje is null ? onu : $"{onu} {grupoEmbalaje}"));
-        }
-
-        var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, filas, peticion.Previsualizar, ct).ConfigureAwait(false);
-        return Results.Ok(resultado);
-
-        static decimal? Medida(string? texto) => ImportacionCsv.TryNumero(texto, out var n) && n > 0m ? n : null;
-
-        static decimal Factor(string? texto) => string.IsNullOrWhiteSpace(texto) ? 1m : ImportacionCsv.Numero(texto);
-
-        // Lo que no se entiende se queda sin indicar: lo pone la familia o el valor de siempre.
-        static SeguimientoArticulo? Trazabilidad(string? texto) => LectorCsv.Normalizar(texto ?? string.Empty) switch
-        {
-            "lote" or "lotes" or "por lote" or "si" or "s" => SeguimientoArticulo.Lote,
-            "serie" or "numero de serie" or "por numero de serie" => SeguimientoArticulo.Serie,
-            "no" or "n" or "ninguna" or "ninguno" => SeguimientoArticulo.Ninguno,
-            _ => null,
-        };
-
-        static bool? SiONo(string? texto) => LectorCsv.Normalizar(texto ?? string.Empty) switch
-        {
-            "si" or "s" or "x" or "1" => true,
-            "no" or "n" or "0" => false,
-            _ => null,
-        };
-
-        static RegimenAdr? Regimen(string? texto) => LectorCsv.Normalizar(texto ?? string.Empty) switch
-        {
-            "lq" or "cantidad limitada" or "cantidades limitadas" => RegimenAdr.CantidadLimitada,
-            "exento" or "exenta" or "375" => RegimenAdr.Exento,
-            _ => null,
-        };
-
-        // Con los kilos de plástico basta: sin decir qué es, es un envase.
-        static DatosPlastico? Plastico(LectorCsv.FilaCsv fila)
-        {
-            var clave = LectorCsv.Normalizar(fila.Campo("plastico", "tipo de plastico", "clase de plastico") ?? string.Empty) switch
-            {
-                "semielaborado" or "semielaborados" or "b" => ClavePlastico.Semielaborado,
-                "cierre" or "cierres" or "c" => ClavePlastico.Cierre,
-                "envase" or "envases" or "a" => ClavePlastico.Envase,
-                _ => (ClavePlastico?)null,
-            };
-            var kg = Medida(fila.Campo("plastico kg", "kg de plastico", "plastico (kg)", "peso del plastico"));
-            return clave is null && kg is null ? null
-                : new DatosPlastico(clave ?? ClavePlastico.Envase, kg ?? 0m, Medida(fila.Campo("plastico reciclado", "plastico reciclado kg", "kg de plastico reciclado")) ?? 0m,
-                    Certificado: fila.Campo("certificado plastico", "certificado de reciclado", "certificado del plastico"),
-                    Fabricado: SiONo(fila.Campo("plastico fabricado", "fabricamos el envase", "envase propio")) ?? false);
-        }
-
-        static int? Dias(string? texto) => ImportacionCsv.TryNumero(texto, out var n) && n > 0m && n <= ReglasLote.MaximoDias ? (int)n : null;
-
-        static OrdenSalidaLote? Salida(string? texto) => LectorCsv.Normalizar(texto ?? string.Empty) switch
-        {
-            "fefo" or "caducidad" or "el que antes caduca" => OrdenSalidaLote.Caducidad,
-            "fifo" or "antiguedad" or "el mas antiguo" => OrdenSalidaLote.Antiguedad,
-            _ => null,
-        };
     }
 }
 

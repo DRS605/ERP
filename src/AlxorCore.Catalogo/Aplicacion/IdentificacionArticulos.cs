@@ -16,7 +16,7 @@ public static class CodigosArticulo
     /// Devuelve el código que tomará el artículo: el indicado (si es válido y nadie más lo tiene) o el siguiente libre.
     /// <paramref name="reservados"/> son los que ya se van a usar en la misma operación (una importación).
     /// </summary>
-    public static async Task<Resultado<string>> ResolverAsync(IRepositorioProductos productos, Guid grupoId, string? codigo, Guid? excluir,
+    public static async Task<Resultado<string>> ResolverAsync(ICodigosDeArticulos productos, Guid grupoId, string? codigo, Guid? excluir,
         ISet<string>? reservados = null, string? prefijo = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(productos);
