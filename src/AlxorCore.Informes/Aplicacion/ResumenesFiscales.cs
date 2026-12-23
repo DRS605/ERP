@@ -6,8 +6,8 @@ using AlxorCore.Nucleo.Comun;
 namespace AlxorCore.Informes.Aplicacion;
 
 /// <summary>
-/// Resumen del <b>modelo 303</b> (autoliquidación trimestral de IVA): IVA devengado
-/// (repercutido en las facturas emitidas del trimestre) menos lo deducible: el IVA soportado en los
+/// Resumen del <b>modelo 303</b> (autoliquidación trimestral de IVA): IVA devengado en el trimestre
+/// (el de lo entregado en él, aunque la factura lleve otra fecha) menos lo deducible: el IVA soportado en los
 /// gastos del trimestre y, aparte, las compensaciones pagadas a agricultores del REAGP.
 /// </summary>
 /// <param name="IvaDeducibleBase">Base de los gastos del trimestre con IVA (sin las compras con compensación).</param>
@@ -15,12 +15,17 @@ namespace AlxorCore.Informes.Aplicacion;
 /// <param name="Resultado">IVA devengado menos el total a deducir (IVA soportado + compensaciones).</param>
 /// <param name="ComprasReagpBase">Base de las compras a agricultores del REAGP (el precio sobre el que se calcula la compensación).</param>
 /// <param name="CompensacionesReagp">Compensaciones pagadas en el trimestre: casilla 42 del 303 («Compensaciones régimen especial A.G. y P.»).</param>
+/// <param name="FacturasDeOtraFecha">Cuántas de las que cuentan llevan una fecha de otro trimestre.</param>
+/// <param name="CuotaDeOtraFecha">El IVA de esas facturas.</param>
+/// <param name="FacturasDeOtroTrimestre">Cuántas con fecha de este trimestre no cuentan, porque su IVA es de otro.</param>
+/// <param name="CuotaDeOtroTrimestre">El IVA de esas facturas.</param>
 public sealed record Modelo303Dto(
     int Anio, int Trimestre, DateOnly Desde, DateOnly Hasta,
     decimal IvaDevengadoBase, decimal IvaDevengadoCuota,
     decimal IvaDeducibleBase, decimal IvaDeducibleCuota,
     decimal Resultado,
-    decimal ComprasReagpBase = 0m, decimal CompensacionesReagp = 0m)
+    decimal ComprasReagpBase = 0m, decimal CompensacionesReagp = 0m,
+    int FacturasDeOtraFecha = 0, decimal CuotaDeOtraFecha = 0m, int FacturasDeOtroTrimestre = 0, decimal CuotaDeOtroTrimestre = 0m)
 {
     /// <summary>Total a deducir: IVA soportado más compensaciones del REAGP.</summary>
     public decimal TotalADeducir => IvaDeducibleCuota + CompensacionesReagp;
@@ -91,7 +96,11 @@ public sealed class GenerarResumenesFiscales
     {
         var (desde, hasta) = RangoTrimestre(anio, trimestre);
 
-        var devengado = facturas.Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta).ToList();
+        // El IVA va en el trimestre en que se devenga, que puede no ser el de la fecha de la factura.
+        bool DelTrimestre(DateOnly fecha) => fecha >= desde && fecha <= hasta;
+        var devengado = facturas.Where(f => DelTrimestre(f.FechaDevengo)).ToList();
+        var deOtraFecha = devengado.Where(f => !DelTrimestre(f.FechaEmision) && ImpuestoIndirecto.LlevaIva(f)).ToList();
+        var deOtroTrimestre = facturas.Where(f => DelTrimestre(f.FechaEmision) && !DelTrimestre(f.FechaDevengo) && ImpuestoIndirecto.LlevaIva(f)).ToList();
         var delTrimestre = gastos.Where(g => g.Fecha >= desde && g.Fecha <= hasta && !ImpuestoIndirecto.EsIgic(g)).ToList();
         var conIva = delTrimestre.Where(g => !compensaciones.Es(g)).ToList();
         var reagp = delTrimestre.Where(compensaciones.Es).ToList();
@@ -104,7 +113,8 @@ public sealed class GenerarResumenesFiscales
         var reagpCompensacion = Redondeo.Dos(reagp.Sum(g => g.CuotaIva));
 
         return new Modelo303Dto(anio, trimestre, desde, hasta, devBase, devCuota, dedBase, dedCuota,
-            Redondeo.Dos(devCuota - dedCuota - reagpCompensacion), reagpBase, reagpCompensacion);
+            Redondeo.Dos(devCuota - dedCuota - reagpCompensacion), reagpBase, reagpCompensacion,
+            deOtraFecha.Count, Redondeo.Dos(deOtraFecha.Sum(f => f.CuotaSinIgic)), deOtroTrimestre.Count, Redondeo.Dos(deOtroTrimestre.Sum(f => f.CuotaSinIgic)));
     }
 
     private static Modelo130Dto Calcular130(int anio, int trimestre, IReadOnlyList<FacturaResumen> facturas, IReadOnlyList<GastoDto> gastos)
@@ -119,9 +129,11 @@ public sealed class GenerarResumenesFiscales
             var (_, hasta) = RangoTrimestre(anio, t);
             var inicioAnio = new DateOnly(anio, 1, 1);
 
-            var ingresos = Redondeo.Dos(facturas.Where(f => f.FechaEmision >= inicioAnio && f.FechaEmision <= hasta).Sum(f => f.BaseImponible));
+            // Un ingreso es del día en que se entrega o se presta el servicio, no del de la factura.
+            var delPeriodo = facturas.Where(f => f.FechaOperacion >= inicioAnio && f.FechaOperacion <= hasta).ToList();
+            var ingresos = Redondeo.Dos(delPeriodo.Sum(f => f.BaseImponible));
             var gastosAcum = Redondeo.Dos(gastos.Where(g => g.Fecha >= inicioAnio && g.Fecha <= hasta).Sum(g => g.BaseImponible));
-            var retenciones = Redondeo.Dos(facturas.Where(f => f.FechaEmision >= inicioAnio && f.FechaEmision <= hasta).Sum(f => f.RetencionIrpf));
+            var retenciones = Redondeo.Dos(delPeriodo.Sum(f => f.RetencionIrpf));
 
             var rendimiento = Redondeo.Dos(ingresos - gastosAcum);
             var bruto = Redondeo.Dos(Math.Max(0m, rendimiento * PorcentajePagoFraccionado));

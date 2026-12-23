@@ -79,7 +79,7 @@ public sealed class GenerarSii
         if (tipo == TipoLibroSii.Emitidas)
         {
             var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
-                .Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta && ImpuestoIndirecto.LlevaIva(f))
+                .Where(f => f.Estado != "Anulada" && f.FechaDevengo >= desde && f.FechaDevengo <= hasta && ImpuestoIndirecto.LlevaIva(f))
                 .OrderBy(f => f.FechaEmision).ThenBy(f => f.NumeroCompleto).ToList();
             EscribirEmitidas(w, empresa, ejercicio, periodoTexto, facturas);
         }
@@ -158,6 +158,11 @@ public sealed class GenerarSii
 
             w.WriteStartElement("FacturaExpedida", NsLr);
             w.WriteElementString("TipoFactura", NsLr, f.Tipo == "Rectificativa" ? "R1" : "F1");
+            if (f.FechaOperacion != f.FechaEmision)
+            {
+                w.WriteElementString("FechaOperacion", NsLr, f.FechaOperacion.ToString("dd-MM-yyyy", Inv));
+            }
+
             w.WriteElementString("ClaveRegimenEspecialOTrascendencia", NsLr, "01"); // régimen general
             w.WriteElementString("ImporteTotal", NsLr, Importe(f.Total));
             w.WriteElementString("DescripcionOperacion", NsLr, "Venta");

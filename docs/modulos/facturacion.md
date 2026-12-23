@@ -91,7 +91,9 @@ Migración `PlasticoEnVentas`. Pruebas: `PlasticoDocumentoTests` e `ImpuestoPlas
 - **F3 — Cuadre de importes**: cálculo por línea con redondeo consistente.
 - **F4 — Datos congelados**: la factura guarda copia del cliente (nombre, NIF, dirección) y de las
   líneas (descripción, precio, IVA).
-- **F5 — Fechas coherentes**: `fecha_operación ≤ fecha_emisión`; el ejercicio se deriva de la emisión.
+- **F5 — Fechas coherentes**: `fecha_operación ≤ fecha_emisión`; el ejercicio se deriva de la emisión. La fecha en que se **devenga el IVA**
+  (`fecha_devengo`) decide en qué declaración va: ver [Informes](informes.md#a-qué-periodo-va-cada-venta-v1b2). Si la operación fue otro día, su
+  fecha va en el impreso, en el registro de VeriFactu (`FechaOperacion`) y en la Facturae (`OperationDate`).
 
 ## VeriFactu (huella, encadenamiento y QR)
 

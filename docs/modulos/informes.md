@@ -72,18 +72,39 @@ configurado en el servidor; si no hay ninguno, el envío se registra en el log (
 mes, y **pendiente de cobro** / **pendiente de pago** (total de documentos menos lo liquidado en
 Tesorería).
 
+## A qué periodo va cada venta (V1b2)
+
+El IVA de una venta es del día en que se **entrega**, no del de la factura (art. 75 de la Ley 37/1992). Cada factura guarda su
+`FechaDevengo` (regla `DevengoIva`, en Facturación) y por ella van el **libro de expedidas**, el **303**, el **390**, el **347**, el **349**,
+el **IGIC** y el **SII**. Lo entregado en marzo y facturado en abril se declara en el primer trimestre.
+
+| Factura | Cuándo se devenga |
+|---|---|
+| Venta normal | El día de la operación (con varios albaranes, el del último) |
+| Entrega exenta a otro país de la Unión | El día de la factura o, si se hace después, el 15 del mes siguiente al del envío (art. 75.Uno.8.º) |
+| Periódica y ticket | El día de la factura |
+| Rectificativa | El día en que se hace (art. 89.Cinco) |
+
+- El **130** cuenta el ingreso el día de la operación.
+- El 303 dice cuántas facturas con fecha de otro trimestre cuentan en este y cuántas de este cuentan en otro, con su cuota: es la
+  diferencia con sumar las facturas por su fecha.
+- Al emitir una factura cuyo IVA es de un trimestre **que ya se ha tenido que declarar** (hasta el 20 del mes siguiente; el cuarto, hasta el
+  30 de enero) se avisa de que ese 303 o 420 hay que rectificarlo. También en la vista previa de *Facturar en bloque*.
+- Los informes de ventas, las comisiones y el asiento siguen yendo por la fecha de la factura.
+
 ## Libros de IVA
 
 `GET /informes/libro-iva?tipo=Repercutido|Soportado&desde=&hasta=` devuelve los asientos del periodo
 con sus totales:
 
-- **Repercutido**: a partir de las facturas emitidas (fecha, número, cliente, NIF, base, cuota IVA).
+- **Repercutido**: a partir de las facturas emitidas (fecha, **fecha de operación** si es otra, número, cliente, NIF, base, cuota IVA). Las dos
+  fechas las pide el art. 63.3 del Reglamento del IVA.
 - **Soportado** (libro de facturas recibidas): a partir de los gastos (fecha, documento, **tipo de
   documento**, proveedor, NIF, base, **% de IVA o de compensación**, cuota IVA y **compensación REAGP**).
   El tipo de documento es *Factura*, *Recibo REAGP* (expedido por la empresa al agricultor), *Autofactura*
   o *Sin factura*. En una compra al agricultor del REAGP la cuota de IVA es 0 y el importe va en la
   columna de la compensación, que se totaliza aparte (`TotalCompensacion`): la compensación no es IVA
-  soportado. La pantalla y el CSV del libro de recibidas llevan esas columnas; el de expedidas no cambia.
+  soportado. La pantalla y el CSV del libro de recibidas llevan esas columnas.
 
 > Simplificación del MVP: un asiento por documento con su base y cuota totales. El desglose por tipo
 > de IVA dentro de un mismo documento es una mejora futura.
@@ -111,7 +132,7 @@ decimales con coma, formato español), listo para la gestoría. Requiere el perm
 los gastos, los dos modelos que un autónomo en estimación directa presenta cada trimestre. Es una
 **ayuda informativa** para prepararlos con la gestoría, **no** un envío oficial a la AEAT.
 
-- **Modelo 303 (IVA)** — por **trimestre**: `IVA repercutido` (cuota de las facturas del trimestre)
+- **Modelo 303 (IVA)** — por **trimestre**: `IVA repercutido` (el devengado en el trimestre)
   menos `IVA soportado` (cuota de los gastos) menos las **compensaciones del REAGP** pagadas a los
   agricultores (**casilla 42**, «Compensaciones régimen especial A.G. y P.»), que salen aparte con la base
   de esas compras y no en el IVA deducible. `TotalADeducir` = IVA deducible + casilla 42. El
@@ -138,7 +159,7 @@ analítico por centro. Así el libro de IVA cuadra con el 303.
 anuales. Como los trimestrales, es **ayuda informativa** para la gestoría, no un envío a la AEAT.
 
 - **Modelo 390 (resumen anual de IVA)** — es la suma de los cuatro `303` del año: IVA repercutido
-  (facturas emitidas del ejercicio) menos IVA soportado (gastos del ejercicio) menos las compensaciones
+  (el devengado en el ejercicio) menos IVA soportado (gastos del ejercicio) menos las compensaciones
   del REAGP: **casilla 60**, compras que originan compensaciones (la base), y **casilla 61**, las
   compensaciones. El ERP no lleva prorrata, así que la 61 es la compensación entera.
 
@@ -170,6 +191,11 @@ facturas/gastos y el NIF de la empresa (titular). El **envío en vivo** (SOAP + 
 electrónico) es el paso posterior —igual que en VeriFactu— y solo requiere conectar el certificado
 sin rehacer esta generación. Descarga el fichero `application/xml`; requiere el permiso
 `datos.exportar`.
+
+### Libro de facturas expedidas
+
+El periodo es el mes en que se devenga el IVA. Si la operación fue otro día que la factura, el registro lleva `FechaOperacion`. Las
+facturas anuladas no se envían.
 
 ### Libro de facturas recibidas
 
@@ -462,6 +488,9 @@ Para que una empresa del grupo venda a otro precio no hace falta otra ficha: su 
   (facturas emitidas y recibidas del periodo, periodo fuera de rango); informes de gestión (ventas por
   cliente ordenadas, ventas por artículo con margen, compras por proveedor, comparativa mensual,
   rotación de stock, y aging + extracto con actualización del pendiente tras un cobro parcial).
+- **IVA por fecha de entrega (V1b2)**: unitarios `DevengoIvaTests` (Facturación), `ResumenesFiscalesTests`, `Modelo347CalculoTests`, `Modelo349Tests` y
+  `LibroIvaCsvTests`; integración `IvaPorFechaDeEntregaTests` (303, 130, libro, SII, VeriFactu, Facturae, 349, rectificativa y aviso fuera de
+  plazo); React `informes.test.tsx` y `Facturas.test.tsx`.
 - **Compensaciones del REAGP (T7d3b)**: unitarios `CompensacionesReagpTests` (9: qué gasto es una
   compensación, códigos del catálogo y desactivados, 303 con la casilla 42 y su CSV, libro y CSV de
   recibidas, SII F6/02 del recibo con la empresa como emisor, compra antigua sin recibo con el agricultor

@@ -634,6 +634,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("estado_envio_aeat");
 
+                    b.Property<DateOnly>("FechaDevengo")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_devengo");
+
                     b.Property<DateOnly>("FechaEmision")
                         .HasColumnType("date")
                         .HasColumnName("fecha_emision");

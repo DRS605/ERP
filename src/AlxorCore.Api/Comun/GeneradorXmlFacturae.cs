@@ -206,6 +206,11 @@ public static class GeneradorXmlFacturae
 
         Ini(w, "InvoiceIssueData");
         El(w, "IssueDate", factura.FechaEmision.ToString("yyyy-MM-dd", Inv));
+        if (factura.FechaOperacion != factura.FechaEmision)
+        {
+            El(w, "OperationDate", factura.FechaOperacion.ToString("yyyy-MM-dd", Inv));
+        }
+
         El(w, "InvoiceCurrencyCode", "EUR");
         El(w, "TaxCurrencyCode", "EUR");
         El(w, "LanguageName", "es");

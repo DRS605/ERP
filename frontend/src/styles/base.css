@@ -4036,3 +4036,33 @@ td .contacto-lote {
     padding: 0 0 12px 12px;
   }
 }
+/* Informes: a la izquierda el catálogo; en una pantalla estrecha se elige en una lista desplegable. */
+.pagina-informes {
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+.catalogo-informes {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px;
+  position: sticky;
+  top: 0;
+}
+.elige-informe {
+  display: none;
+}
+@media (max-width: 860px) {
+  .pagina-informes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .catalogo-informes {
+    display: none;
+  }
+  .elige-informe {
+    display: block;
+  }
+}

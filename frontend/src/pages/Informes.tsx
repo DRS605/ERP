@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
+import { eur, fecha } from "../lib/format";
 import { useConsulta } from "../lib/ruta";
 import { Modal } from "../components/Modal";
 import { esIgic, useImpuestos } from "../lib/impuestos";
@@ -30,6 +31,9 @@ interface DefInforme {
 
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const col = (clave: string, titulo: string, tipo?: ColumnaInforme["tipo"]): ColumnaInforme => ({ clave, titulo, tipo });
+/** Lo que se factura en un periodo va por la fecha en que se entregó, que consta si no es la de la factura. */
+const libroExpedidas = (cuota: string): ColumnaInforme[] => [col("fecha", "Fecha", "fecha"), col("fechaOperacion", "Operación", "fecha"), col("documento", "Documento"),
+  col("tercero", "Tercero"), col("nif", "NIF"), col("base", "Base", "moneda"), col("cuota", cuota, "moneda")];
 const lista = (dto: Resp, campo: string): Row[] => (Array.isArray(dto[campo]) ? (dto[campo] as Row[]) : []);
 const modelo347 = (d: Resp): Resp => ((d.modelo347 ?? {}) as Resp);
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
@@ -47,6 +51,17 @@ function avisos347(d: Resp): string[] {
   if (sinProvincia.length > 0) avisos.push(`${plural(sinProvincia.length, "tercero sin provincia", "terceros sin provincia")} (${sinProvincia.map((l) => String(l.nombre)).join(", ")}): completa el código postal en su ficha antes de presentar.`);
   const sinNif = [...lista(m, "clientes"), ...lista(m, "proveedores")].filter((l) => !l.nif);
   if (sinNif.length > 0) avisos.push(`${plural(sinNif.length, "tercero sin NIF no entra", "terceros sin NIF no entran")} en el fichero: ${sinNif.map((l) => String(l.nombre)).join(", ")}.`);
+  return avisos;
+}
+
+/** Las facturas cuya fecha y cuyo IVA caen en trimestres distintos: por ellas el 303 no coincide con sumar las facturas del trimestre. */
+function avisos303(d: Resp): string[] {
+  const m = (d.modelo303 ?? {}) as Row;
+  const deOtraFecha = Number(m.facturasDeOtraFecha ?? 0);
+  const deOtroTrimestre = Number(m.facturasDeOtroTrimestre ?? 0);
+  const avisos: string[] = [];
+  if (deOtraFecha > 0) avisos.push(`${plural(deOtraFecha, "factura con fecha de otro trimestre cuenta en este, que es cuando se entregó", "facturas con fecha de otro trimestre cuentan en este, que es cuando se entregaron")}: ${eur(Number(m.cuotaDeOtraFecha ?? 0))} de IVA.`);
+  if (deOtroTrimestre > 0) avisos.push(`${plural(deOtroTrimestre, "factura con fecha de este trimestre no cuenta en él: su entrega es de otro", "facturas con fecha de este trimestre no cuentan en él: sus entregas son de otro")} (${eur(Number(m.cuotaDeOtroTrimestre ?? 0))} de IVA).`);
   return avisos;
 }
 
@@ -113,12 +128,12 @@ const CATALOGO: DefInforme[] = [
 
   // ---------------------------------------------------------------- Fiscal / AEAT
   { clave: "libro-iva", etiqueta: "Libro registro de IVA", categoria: "Fiscal · AEAT", ruta: "/informes/libro-iva", filtro: "libroiva",
-    columnas: [col("fecha", "Fecha", "fecha"), col("documento", "Documento"), col("tercero", "Tercero"), col("nif", "NIF"), col("base", "Base", "moneda"), col("cuota", "Cuota IVA", "moneda")],
+    columnas: libroExpedidas("Cuota IVA"),
     // Recibidas: qué documento respalda el gasto y, aparte del IVA, la compensación pagada al agricultor del REAGP.
     columnasPara: (d) => d.tipo === "Soportado"
       ? [col("fecha", "Fecha", "fecha"), col("documento", "Documento"), col("tipoDocumento", "Tipo"), col("tercero", "Tercero"), col("nif", "NIF"),
         col("base", "Base", "moneda"), col("porcentaje", "%", "porcentaje"), col("cuota", "Cuota IVA", "moneda"), col("compensacion", "Compensación", "moneda")]
-      : [col("fecha", "Fecha", "fecha"), col("documento", "Documento"), col("tercero", "Tercero"), col("nif", "NIF"), col("base", "Base", "moneda"), col("cuota", "Cuota IVA", "moneda")],
+      : libroExpedidas("Cuota IVA"),
     extraer: (d) => lista(d, "asientos"),
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/libro-iva/csv", nombre: (f) => `libro-iva-${f.tipoLibro.toLowerCase()}.csv` } },
   { clave: "modelo-303", etiqueta: "Modelo 303 · IVA trimestral", categoria: "Fiscal · AEAT", ruta: "/informes/resumen-trimestral", filtro: "trimestre", totales: false,
@@ -129,6 +144,7 @@ const CATALOGO: DefInforme[] = [
       { concepto: "Compras a agricultores del REAGP · base", importe: m.comprasReagpBase },
       { concepto: "Compensaciones REAGP (casilla 42)", importe: m.compensacionesReagp }, { concepto: "Total a deducir", importe: m.totalADeducir },
       { concepto: "Resultado modelo 303", importe: m.resultado }, { concepto: "Pago fraccionado IRPF (modelo 130)", importe: p.resultado }]; },
+    avisos: avisos303,
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/modelo-303/csv", nombre: (f) => `modelo-303-${f.anio}-${f.trimestre}T.csv` } },
   { clave: "modelo-390", etiqueta: "Modelo 390 · IVA anual", categoria: "Fiscal · AEAT", ruta: "/informes/declaracion-anual", filtro: "anio-solo", totales: false,
     columnas: [col("concepto", "Concepto"), col("importe", "Importe", "moneda")],
@@ -140,7 +156,8 @@ const CATALOGO: DefInforme[] = [
       { concepto: "Resultado anual (390)", importe: m.resultado }]; },
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/modelo-390/csv", nombre: (f) => `modelo-390-${f.anio}.csv` } },
   { clave: "libro-igic", etiqueta: "Libro registro de IGIC", categoria: "Fiscal · Canarias", ruta: "/informes/libro-iva", filtro: "libroiva", igic: true, parametros: { impuesto: "IGIC" },
-    columnas: [col("fecha", "Fecha", "fecha"), col("documento", "Documento"), col("tercero", "Tercero"), col("nif", "NIF"), col("base", "Base", "moneda"), col("cuota", "Cuota IGIC", "moneda")],
+    columnas: libroExpedidas("Cuota IGIC"),
+    columnasPara: (d) => d.tipo === "Soportado" ? libroExpedidas("Cuota IGIC").filter((c) => c.clave !== "fechaOperacion") : libroExpedidas("Cuota IGIC"),
     extraer: (d) => lista(d, "asientos"),
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/libro-iva/csv", nombre: (f) => `libro-igic-${f.tipoLibro.toLowerCase()}.csv` } },
   { clave: "igic-trimestral", etiqueta: "IGIC trimestral (modelo 420)", categoria: "Fiscal · Canarias", ruta: "/informes/resumen-trimestral", filtro: "trimestre", totales: false, igic: true,
@@ -318,8 +335,8 @@ export function Informes() {
 
   const subtitulo = useMemo(() => {
     if (!dto) return "";
-    if (dto.desde && dto.hasta) return `Del ${dto.desde} al ${dto.hasta}`;
-    if (def.filtro === "dia") return `Día ${filtros.dia}`;
+    if (dto.desde && dto.hasta) return `Del ${fecha(dto.desde)} al ${fecha(dto.hasta)}`;
+    if (def.filtro === "dia") return `Día ${fecha(filtros.dia)}`;
     if (def.filtro === "anio") return `Ejercicio ${filtros.anio}`;
     return "";
   }, [dto, def, filtros]);
@@ -360,8 +377,14 @@ export function Informes() {
   const tercerosDisp = filtros.tipoTercero === "Proveedor" ? proveedores : clientes;
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "230px 1fr", gap: 20, alignItems: "start" }}>
-      <aside style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", padding: 10, position: "sticky", top: 0 }}>
+    <div className="pagina-informes">
+      <div className="elige-informe">
+        <label htmlFor="inf_cual">Informe</label>
+        <select id="inf_cual" value={claveSel} onChange={(e) => setClaveSel(e.target.value)}>
+          {categorias.map((cat) => <optgroup key={cat} label={cat}>{visibles.filter((d) => d.categoria === cat).map((d) => <option key={d.clave} value={d.clave}>{d.etiqueta}</option>)}</optgroup>)}
+        </select>
+      </div>
+      <aside className="catalogo-informes">
         <h2 style={{ fontSize: 14, margin: "4px 8px 10px", color: "var(--muted)" }}>Informes</h2>
         {categorias.map((cat) => (
           <div key={cat} style={{ marginBottom: 10 }}>

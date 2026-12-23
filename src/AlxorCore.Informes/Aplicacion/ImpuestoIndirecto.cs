@@ -28,7 +28,7 @@ internal static class ImpuestoIndirecto
     /// <summary>Null si en el periodo no hay ninguna operación con IGIC.</summary>
     public static ResumenIgicDto? Resumir(DateOnly desde, DateOnly hasta, IEnumerable<FacturaResumen> facturas, IEnumerable<GastoDto> gastos)
     {
-        var ventas = facturas.Where(f => LlevaIgic(f) && f.FechaEmision >= desde && f.FechaEmision <= hasta).ToList();
+        var ventas = facturas.Where(f => LlevaIgic(f) && f.FechaDevengo >= desde && f.FechaDevengo <= hasta).ToList();
         var compras = gastos.Where(g => EsIgic(g) && g.Fecha >= desde && g.Fecha <= hasta).ToList();
         if (ventas.Count == 0 && compras.Count == 0)
         {

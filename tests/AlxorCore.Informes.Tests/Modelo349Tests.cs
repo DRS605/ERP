@@ -146,6 +146,16 @@ public class Modelo349Tests
         new FakeEmpresas(EmpresaDeclarante()));
 
     [Fact]
+    public async Task Una_entrega_va_en_el_trimestre_en_que_se_devenga_y_no_en_el_de_la_factura()
+    {
+        var aleman = Cliente("DE-1", "DE", "DE111111111", "Kunde GmbH");
+        var caso = CasoCon([aleman], [FacturaDe(aleman, new DateOnly(2026, 7, 2), 700m) with { FechaOperacion = new DateOnly(2026, 5, 20), FechaDevengo = new DateOnly(2026, 6, 15) }]);
+
+        (await caso.EjecutarAsync(Empresa, 2026, 2)).Operadores.Should().ContainSingle().Which.BaseImponible.Should().Be(700m);
+        (await caso.EjecutarAsync(Empresa, 2026, 3)).Operadores.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Un_NIF_IVA_espanol_no_es_operador_intracomunitario()
     {
         var nacional = Cliente("B11111111", "ES", "ESB11111111");

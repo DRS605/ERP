@@ -264,5 +264,5 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
 
 ## Futuro (documentado)
 
-- V1b2: IVA por fecha de operación. V1b3: entregar pedidos en bloque. V1b4: una carta de porte para varios albaranes.
+- V1b3: entregar pedidos en bloque. V1b4: una carta de porte para varios albaranes.
 - Totales de presupuesto y pedido con el recargo de equivalencia del cliente (el albarán y la factura ya lo llevan).

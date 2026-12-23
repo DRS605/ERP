@@ -112,6 +112,22 @@ public class Modelo347CalculoTests
     }
 
     [Fact]
+    public async Task Cada_factura_va_en_el_trimestre_y_el_ejercicio_de_su_entrega()
+    {
+        FacturaResumen Entregada(DateOnly factura, DateOnly entrega, decimal total) =>
+            Factura(Nacional, factura, total, 0m, 0m, total) with { FechaOperacion = entrega, FechaDevengo = entrega };
+        var caso = new GenerarDeclaracionAnual(
+            new FakeFacturas([Entregada(new(2026, 4, 2), new(2026, 3, 31), 4000m), Entregada(new(2027, 1, 4), new(2026, 12, 30), 5000m), Entregada(new(2026, 1, 4), new(2025, 12, 30), 7000m)]),
+            new FakeGastos([]), new FakeClientes([Nacional]), new FakeProveedores([]), new FakeEmpresas(null));
+
+        var anual = await caso.EjecutarAsync(Empresa, 2026);
+
+        var linea = anual.Modelo347.Clientes.Should().ContainSingle().Subject;
+        (linea.T1, linea.T2, linea.T3, linea.T4, linea.ImporteAnual).Should().Be((4000m, 0m, 0m, 5000m, 9000m));
+        anual.Modelo390.IvaDevengadoBase.Should().Be(9000m);
+    }
+
+    [Fact]
     public async Task Fuera_las_facturas_de_clientes_marcados_en_su_ficha_y_se_cuentan()
     {
         var excluido = Cliente("Hospital Concertado SA", "A44444444", "46001", "Valencia") with { ExcluirModelo347 = true };

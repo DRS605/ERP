@@ -136,10 +136,10 @@ public sealed class GenerarDeclaracionAnual
         var clientes = await _clientes.ListarAsync(empresaId, true, ct: ct).ConfigureAwait(false);
         var proveedores = await _proveedores.ListarAsync(empresaId, true, ct: ct).ConfigureAwait(false);
 
-        // Solo cuentan las facturas realmente emitidas del ejercicio (se excluyen anuladas y ya
-        // rectificadas, cuya rectificativa aporta los importes corregidos).
+        // Solo cuentan las facturas realmente emitidas (se excluyen anuladas y ya rectificadas, cuya
+        // rectificativa aporta los importes corregidos) cuyo impuesto se devenga en el ejercicio.
         var emitidas = facturas
-            .Where(f => f.Estado == "Emitida" && f.FechaEmision >= desde && f.FechaEmision <= hasta)
+            .Where(f => f.Estado == "Emitida" && f.FechaDevengo >= desde && f.FechaDevengo <= hasta)
             .ToList();
         var gastosAnio = gastos.Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta).ToList();
 
@@ -213,7 +213,7 @@ public sealed class GenerarDeclaracionAnual
             {
                 var primera = g.First().Factura;
                 var ficha = g.Select(v => v.Ficha).FirstOrDefault(c => c is not null);
-                var (t1, t2, t3, t4) = PorTrimestre(g.Select(v => (v.Factura.FechaEmision, v.Factura.Total)));
+                var (t1, t2, t3, t4) = PorTrimestre(g.Select(v => (v.Factura.FechaDevengo, v.Factura.Total)));
                 return new Modelo347LineaDto(g.Key, primera.ClienteNombre, primera.ClienteNif, "Cliente", "B",
                     Redondeo.Dos(g.Sum(v => v.Factura.Total)), t1, t2, t3, t4,
                     ProvinciasAeat.Resolver(ficha?.CodigoPostal, ficha?.Provincia));

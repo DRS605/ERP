@@ -15,15 +15,17 @@ public class LibroIvaCsvTests
             new DateOnly(2026, 12, 31),
             [
                 new AsientoIva(new DateOnly(2026, 1, 15), "FA2026/000001", "Cliente SL", "B12345674", 200m, 42m),
+                new AsientoIva(new DateOnly(2026, 2, 2), "FA2026/000002", "Cliente SL", "B12345674", 100m, 21m, FechaOperacion: new DateOnly(2026, 1, 31)),
             ],
-            200m,
-            42m);
+            300m,
+            63m);
 
         var csv = ExportadorLibroIvaCsv.Generar(libro);
 
-        csv.Should().Contain("Fecha;Documento;Tercero;NIF;Base;Cuota IVA");
-        csv.Should().Contain("15/01/2026;FA2026/000001;Cliente SL;B12345674;200,00;42,00");
-        csv.Should().Contain("TOTALES;;;;200,00;42,00");
+        csv.Should().Contain("Fecha;Fecha de operación;Documento;Tercero;NIF;Base;Cuota IVA");
+        csv.Should().Contain("15/01/2026;;FA2026/000001;Cliente SL;B12345674;200,00;42,00");
+        csv.Should().Contain("02/02/2026;31/01/2026;FA2026/000002;Cliente SL;B12345674;100,00;21,00");
+        csv.Should().Contain("TOTALES;;;;;300,00;63,00");
     }
 
     [Fact]

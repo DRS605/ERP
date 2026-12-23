@@ -87,7 +87,8 @@ public sealed record FacturaDto(
     decimal ImporteComision = 0m,
     bool ComisionPorLinea = false,
     IReadOnlyList<AlxorCore.Nucleo.Aplicacion.ImporteCentroDto>? CentrosCoste = null,
-    string? MencionPlastico = null)
+    string? MencionPlastico = null,
+    DateOnly? FechaDevengo = null)
 {
     public static FacturaDto Desde(Factura f) => new(
         f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaOperacion, f.FechaVencimiento, f.ClienteId, f.ClienteNombre, f.ClienteNif,
@@ -110,7 +111,8 @@ public sealed record FacturaDto(
         Vencimientos: f.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList(),
         ImporteComision: f.ImporteComision, ComisionPorLinea: f.ComisionCongelada,
         CentrosCoste: AlxorCore.Nucleo.Aplicacion.RepartoCentros.Partes(f.CentroCosteId, f.RepartoCentros, f.BaseImponible),
-        MencionPlastico: f.MencionPlastico);
+        MencionPlastico: f.MencionPlastico,
+        FechaDevengo: f.FechaDevengo);
 
     /// <summary>
     /// DTO de una factura <b>retenida por aprobación</b>: todavía no existe la factura (no tiene número
@@ -148,6 +150,12 @@ public sealed record FacturaResumen(
     Guid? ClienteId, Guid? ActividadNegocioId = null, Guid? ComercialId = null, decimal ImporteComision = 0m, bool ComisionPorLinea = false,
     decimal BaseIgic = 0m, decimal CuotaIgic = 0m, bool SoloIgic = false)
 {
+    /// <summary>Cuándo se entregó. En los libros consta si no es la de la factura.</summary>
+    public DateOnly FechaOperacion { get; init; } = FechaEmision;
+
+    /// <summary>Cuándo se devenga su impuesto: decide en qué declaración va.</summary>
+    public DateOnly FechaDevengo { get; init; } = FechaEmision;
+
     /// <summary>Base de las líneas que no llevan IGIC.</summary>
     public decimal BaseSinIgic => BaseImponible - BaseIgic;
 

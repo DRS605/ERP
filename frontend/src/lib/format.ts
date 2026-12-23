@@ -15,6 +15,9 @@ export function eur(n: number | null | undefined): string {
   return `${negativo ? "−" : ""}${entera},${decimal} €`;
 }
 
+/** El trimestre de una fecha ISO: "2026-04-03" → "2T de 2026". */
+export const trimestre = (iso: string): string => `${Math.ceil(Number(iso.slice(5, 7)) / 3)}T de ${iso.slice(0, 4)}`;
+
 /**
  * Formatea un precio unitario en euros con 2 decimales como mínimo y hasta 4 si los tiene
  * (los precios se guardan con 4): 10.5 → "10,50 €", 0.1234 → "0,1234 €".

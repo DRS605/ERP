@@ -125,6 +125,14 @@ describe("Facturas (detalle con el contenido legal)", () => {
     get.mockImplementation((ruta: string) => (ruta === "/facturas/f1" ? Promise.resolve(RECTIFICATIVA) : respuesta(ruta)));
   });
 
+  it("dice en qué trimestre va su IVA si no es el de su fecha", async () => {
+    get.mockImplementation((ruta: string) => (ruta === "/facturas/f1"
+      ? Promise.resolve({ ...RECTIFICATIVA, tipo: "Ordinaria", numeroCompleto: "FA2026/000001", fechaEmision: "2026-04-03", fechaOperacion: "2026-03-31", fechaDevengo: "2026-03-31" }) : respuesta(ruta)));
+    montar();
+    fireEvent.click(await screen.findByText("FA2026/000001"));
+    expect(await screen.findByText("Su IVA va en el 1T de 2026")).toBeInTheDocument();
+  });
+
   it("muestra el domicilio, la factura rectificada, el motivo, el descuento y el recargo", async () => {
     montar();
     fireEvent.click(await screen.findByText("FA2026/000001"));
@@ -135,6 +143,7 @@ describe("Facturas (detalle con el contenido legal)", () => {
     expect(screen.getByText(/Rectifica a la factura FA2026\/000007 de/)).toBeInTheDocument();
     expect(screen.getByText("Motivo: Descuento no aplicado")).toBeInTheDocument();
     expect(screen.getByText(/Operación:/)).toBeInTheDocument();
+    expect(screen.queryByText(/Su IVA va en el/)).toBeNull();
     expect(screen.getByText("Dto.")).toBeInTheDocument();
     expect(screen.getByText("10 %")).toBeInTheDocument();
     expect(screen.getByText("Recargo de equivalencia")).toBeInTheDocument();

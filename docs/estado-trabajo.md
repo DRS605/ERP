@@ -1816,7 +1816,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   meses ni comerciales distintos. Una que falla no frena a las demás, y si algo ha cambiado desde que se enseñó no se emite. Varias facturas se **imprimen en un solo
   PDF** y se **envían por correo** a sus clientes, también desde la lista de facturas. Las periódicas también van cada una por su cuenta. Migración
   `FacturacionDelCliente`. Ver `docs/modulos/ventas.md`.
-- Siguiente: **V1b2** IVA por fecha de operación, **V1b3** entregar pedidos en bloque, **V1b4** una carta de porte para varios albaranes, y **V1c** cargos y abonos que
+- **V1b2 IVA por fecha de entrega** ✅ — el IVA de una venta va en el periodo en que se **entrega**, no en el de la factura: 303, 390, 347, 349, IGIC, libro de
+  expedidas (que enseña las dos fechas) y SII; el 130, por el día de la operación. Las entregas a otros países de la Unión se devengan con la factura o el 15
+  del mes siguiente, y las rectificativas cuando se hacen. El 303 explica qué facturas entran o salen del trimestre por su entrega, y al facturar algo de un
+  trimestre ya declarado se avisa. VeriFactu y Facturae llevan la fecha de operación, y el SII ya no envía facturas anuladas. Las facturas anteriores toman su
+  fecha al actualizar: los periodos pasados pueden dar otra cifra. Migración `FechaDeDevengo`. Ver `docs/modulos/informes.md`.
+- Siguiente: **V1b3** entregar pedidos en bloque, **V1b4** una carta de porte para varios albaranes, y **V1c** cargos y abonos que
   afectan al precio de la mercancía. Después, los documentos a página completa (V2) y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

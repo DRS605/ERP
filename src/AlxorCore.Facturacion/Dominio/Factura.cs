@@ -48,6 +48,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         NumeroCompleto = numero.Completo;
         FechaEmision = fechaEmision;
         FechaOperacion = fechaOperacion;
+        FechaDevengo = fechaOperacion;
         FechaVencimiento = fechaVencimiento;
         ClienteId = cliente.ClienteId;
         ClienteNombre = cliente.Nombre;
@@ -73,6 +74,9 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     // --- Fechas fiscales ---
     public DateOnly FechaEmision { get; private set; }
     public DateOnly FechaOperacion { get; private set; }
+
+    /// <summary>Cuándo se devenga su IVA: en la declaración de ese día va. Ver <see cref="DevengoIva"/>. Una rectificativa va por la fecha en que se hace.</summary>
+    public DateOnly FechaDevengo { get; private set; }
 
     /// <summary>Fecha de vencimiento del cobro (plazo de pago). Por defecto, la de emisión (contado).</summary>
     public DateOnly FechaVencimiento { get; private set; }
@@ -462,7 +466,8 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         IReadOnlyList<NuevaLinea> lineas,
         decimal porcentajeIrpf,
         IReloj reloj,
-        DateOnly? fechaVencimiento = null)
+        DateOnly? fechaVencimiento = null,
+        bool entregaIntracomunitaria = false)
     {
         ArgumentNullException.ThrowIfNull(numero);
         ArgumentNullException.ThrowIfNull(cliente);
@@ -498,7 +503,10 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
             }
         }
 
-        var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, fechaOperacion, fechaVencimiento ?? fechaEmision, cliente, porcentajeIrpf, reloj.AhoraUtc);
+        var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, fechaOperacion, fechaVencimiento ?? fechaEmision, cliente, porcentajeIrpf, reloj.AhoraUtc)
+        {
+            FechaDevengo = DevengoIva.Fecha(fechaEmision, fechaOperacion, entregaIntracomunitaria),
+        };
         foreach (var datos in lineas)
         {
             factura._lineas.Add(new LineaFactura(empresaId, factura._lineas.Count + 1, datos));

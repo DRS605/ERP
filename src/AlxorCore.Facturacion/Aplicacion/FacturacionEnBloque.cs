@@ -138,6 +138,11 @@ public sealed class PrepararFacturacion
                 avisos.Add(riesgo);
             }
 
+            if (prevista is { EsCorrecto: true, Valor.AvisoIva: { } iva })
+            {
+                avisos.Add(iva);
+            }
+
             if (PeriodosFactura.UltimoDia(g.Periodo.Hasta) is var limite && fecha > limite)
             {
                 avisos.Add($"Estas entregas había que facturarlas como muy tarde el {limite:dd/MM/yyyy}.");

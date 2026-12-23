@@ -109,7 +109,7 @@ public sealed class GenerarModelo349
             : null;
 
         var entregas = facturas
-            .Where(f => f.Estado == "Emitida" && f.FechaEmision >= desde && f.FechaEmision <= hasta)
+            .Where(f => f.Estado == "Emitida" && f.FechaDevengo >= desde && f.FechaDevengo <= hasta)
             .Select(f => (Factura: f, Operador: ClienteIntra(f)))
             .Where(x => x.Operador is not null)
             .GroupBy(x => x.Operador!.Value.NifIva!)

@@ -6,7 +6,7 @@ import { DescripcionLinea, type KitDeLinea } from "../components/DescripcionLine
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { useControlRiesgo } from "../components/ControlRiesgo";
-import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
+import { eur, fecha, cantidad, eurPrecio, trimestre } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
 import { FacturasJuntas } from "../components/FacturasJuntas";
 import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
@@ -38,6 +38,7 @@ interface LineaDetalle {
 }
 interface FacturaDetalle extends FacturaResumen {
   fechaOperacion: string;
+  fechaDevengo?: string | null;
   clienteCalle: string;
   clienteCodigoPostal: string;
   clientePoblacion: string;
@@ -359,6 +360,9 @@ export function Facturas() {
               <strong>{fecha(detalle.fechaEmision)}</strong>
               {detalle.fechaOperacion && detalle.fechaOperacion !== detalle.fechaEmision && (
                 <div>Operación: {fecha(detalle.fechaOperacion)}</div>
+              )}
+              {detalle.fechaDevengo && trimestre(detalle.fechaDevengo) !== trimestre(detalle.fechaEmision) && (
+                <div>Su IVA va en el {trimestre(detalle.fechaDevengo)}</div>
               )}
               <div style={{ marginTop: 4 }}>{estadoPill(detalle.estado)}</div>
             </div>

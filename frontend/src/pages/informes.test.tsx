@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ProveedorToast } from "../lib/toast";
 import { formatearCelda, totalesInforme, filasTexto, type ColumnaInforme } from "../components/ReportGrid";
 import { eur, cantidad } from "../lib/format";
@@ -61,7 +61,7 @@ describe("Informes: hub de reporting", () => {
     });
     post.mockResolvedValue({});
     montar();
-    fireEvent.click(screen.getByText("Aging de cartera"));
+    fireEvent.click(screen.getByRole("button", { name: "Aging de cartera" }));
     fireEvent.click(screen.getByText("Generar"));
     expect(await screen.findByText("Por vencer")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Guardar vista"));
@@ -78,7 +78,7 @@ describe("Informes: hub de reporting", () => {
       return Promise.resolve([]);
     });
     montar();
-    fireEvent.click(screen.getByText("Modelo 303 · IVA trimestral"));
+    fireEvent.click(screen.getByRole("button", { name: "Modelo 303 · IVA trimestral" }));
     fireEvent.click(screen.getByText("Generar"));
     expect(await screen.findByText("Resultado modelo 303")).toBeInTheDocument();
     expect(screen.getByText("IVA devengado · cuota")).toBeInTheDocument();
@@ -93,7 +93,7 @@ describe("Informes: hub de reporting", () => {
       return Promise.resolve([]);
     });
     montar();
-    fireEvent.click(screen.getByText("Modelo 303 · IVA trimestral"));
+    fireEvent.click(screen.getByRole("button", { name: "Modelo 303 · IVA trimestral" }));
     fireEvent.click(screen.getByText("Generar"));
     const fila = (await screen.findByText("Compensaciones REAGP (casilla 42)")).closest("tr")!;
     expect(fila.textContent).toContain(eur(120));
@@ -110,7 +110,7 @@ describe("Informes: hub de reporting", () => {
       return Promise.resolve([]);
     });
     montar();
-    fireEvent.click(screen.getByText("Modelo 390 · IVA anual"));
+    fireEvent.click(screen.getByRole("button", { name: "Modelo 390 · IVA anual" }));
     fireEvent.click(screen.getByText("Generar"));
     expect((await screen.findByText("Compras que originan compensaciones REAGP (casilla 60)")).closest("tr")!.textContent).toContain(eur(2000));
     expect(screen.getByText("Compensaciones REAGP (casilla 61)").closest("tr")!.textContent).toContain(eur(240));
@@ -128,7 +128,7 @@ describe("Informes: hub de reporting", () => {
       return Promise.resolve([]);
     });
     montar();
-    fireEvent.click(screen.getByText("Libro registro de IVA"));
+    fireEvent.click(screen.getByRole("button", { name: "Libro registro de IVA" }));
     fireEvent.change(screen.getByLabelText("Libro"), { target: { value: "Soportado" } });
     fireEvent.click(screen.getByText("Generar"));
     const recibo = (await screen.findByText("RC2026/000001")).closest("tr")!;
@@ -137,6 +137,15 @@ describe("Informes: hub de reporting", () => {
     expect(recibo.textContent).toContain("Recibo REAGP");
     expect(recibo.textContent).toContain("12 %");
     expect(recibo.textContent).toContain(eur(120));
+  });
+
+  it("en una pantalla estrecha el informe se elige en una lista", async () => {
+    get.mockResolvedValue([]);
+    montar();
+    const lista = screen.getByLabelText("Informe");
+    expect(within(lista).getByRole("group", { name: "Fiscal · AEAT" })).toBeInTheDocument();
+    fireEvent.change(lista, { target: { value: "modelo-390" } });
+    expect(await screen.findByRole("heading", { level: 1, name: "Modelo 390 · IVA anual" })).toBeInTheDocument();
   });
 
   it("el libro de expedidas no lleva las columnas de recibidas", async () => {
@@ -148,10 +157,33 @@ describe("Informes: hub de reporting", () => {
       return Promise.resolve([]);
     });
     montar();
-    fireEvent.click(screen.getByText("Libro registro de IVA"));
+    fireEvent.click(screen.getByRole("button", { name: "Libro registro de IVA" }));
     fireEvent.click(screen.getByText("Generar"));
     expect(await screen.findByText("FA2026/000001")).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Compensación" })).toBeNull();
+  });
+
+  it("el libro de expedidas enseña la fecha de entrega si no es la de la factura", async () => {
+    get.mockImplementation((r: string) => Promise.resolve(r.startsWith("/informes/libro-iva") ? { tipo: "Repercutido", totalBase: 300, totalCuota: 63, asientos: [
+      { fecha: "2026-04-03", fechaOperacion: "2026-03-31", documento: "FA2026/000001", tercero: "Cliente SL", nif: "B12345674", base: 100, cuota: 21 },
+      { fecha: "2026-03-10", fechaOperacion: null, documento: "FA2026/000002", tercero: "Cliente SL", nif: "B12345674", base: 200, cuota: 42 }] } : []));
+    montar();
+    fireEvent.click(screen.getByRole("button", { name: "Libro registro de IVA" }));
+    fireEvent.click(screen.getByText("Generar"));
+    const entregada = (await screen.findByText("FA2026/000001")).closest("tr")!;
+    expect(screen.getByRole("columnheader", { name: "Operación" })).toBeInTheDocument();
+    expect(within(entregada).getByText("31/03/2026")).toBeInTheDocument();
+    expect(screen.getByText("FA2026/000002").closest("tr")).not.toHaveTextContent(/undefined|null|Invalid/);
+  });
+
+  it("el 303 explica las facturas con fecha de un trimestre y entrega de otro", async () => {
+    get.mockImplementation((r: string) => Promise.resolve(r.startsWith("/informes/resumen-trimestral")
+      ? { modelo303: { ivaDevengadoBase: 1000, ivaDevengadoCuota: 210, facturasDeOtraFecha: 1, cuotaDeOtraFecha: 210, facturasDeOtroTrimestre: 2, cuotaDeOtroTrimestre: 42 }, modelo130: {} } : []));
+    montar();
+    fireEvent.click(screen.getByRole("button", { name: "Modelo 303 · IVA trimestral" }));
+    fireEvent.click(screen.getByText("Generar"));
+    expect(await screen.findByText(/^1 factura con fecha de otro trimestre cuenta en este, que es cuando se entregó: 210,00\s€ de IVA\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^2 facturas con fecha de este trimestre no cuentan en él: sus entregas son de otro \(42,00\s€ de IVA\)\.$/)).toBeInTheDocument();
   });
 
   it("Modelo 347 muestra los terceros con clave, provincia y trimestres, y avisa de lo excluido", async () => {
@@ -169,7 +201,7 @@ describe("Informes: hub de reporting", () => {
       return Promise.resolve([]);
     });
     montar();
-    fireEvent.click(screen.getByText(/Modelo 347/));
+    fireEvent.click(screen.getByRole("button", { name: /Modelo 347/ }));
     fireEvent.click(screen.getByText("Generar"));
     expect(await screen.findByText("Gran Cliente SL")).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/informes\/declaracion-anual\?anio=\d{4}$/));
@@ -190,7 +222,7 @@ describe("Informes: hub de reporting", () => {
       return Promise.resolve([]);
     });
     montar();
-    fireEvent.click(screen.getByText(/Modelo 349/));
+    fireEvent.click(screen.getByRole("button", { name: /Modelo 349/ }));
     fireEvent.click(screen.getByText("Generar"));
     expect(await screen.findByText("Vendite SRL")).toBeInTheDocument();
     expect(screen.getByText(/1 operador tiene base negativa en el trimestre \(Abono GmbH DE111111111\)/)).toBeInTheDocument();
@@ -206,7 +238,7 @@ describe("Informes: hub de reporting", () => {
     const clicEnlace = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     try {
       montar();
-      fireEvent.click(screen.getByText(/Modelo 347/));
+      fireEvent.click(screen.getByRole("button", { name: /Modelo 347/ }));
       fireEvent.click(await screen.findByText("Descargar fichero AEAT"));
       fireEvent.change(await screen.findByLabelText("Sustituye a la declaración nº"), { target: { value: "3472026000001" } });
       fireEvent.change(screen.getByLabelText("Persona de contacto"), { target: { value: "Ana Pérez" } });
@@ -230,7 +262,7 @@ describe("Informes: hub de reporting", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(problema, { status: 400, headers: { "Content-Type": "application/problem+json" } })));
     try {
       montar();
-      fireEvent.click(screen.getByText(/Modelo 190/));
+      fireEvent.click(screen.getByRole("button", { name: /Modelo 190/ }));
       fireEvent.click(await screen.findByText("Descargar fichero AEAT"));
       fireEvent.change(await screen.findByLabelText("Nº de justificante"), { target: { value: "123" } });
       fireEvent.click(screen.getByText("Descargar"));
@@ -280,11 +312,11 @@ describe("Informes del IGIC (Canarias)", () => {
   it("liquida el trimestre aparte del 303 y pide el libro con su impuesto", async () => {
     responder([{ codigo: "IGIC7", nombre: "IGIC general", porcentaje: 7, clase: "Igic" }]);
     montar();
-    fireEvent.click(await screen.findByText("IGIC trimestral (modelo 420)"));
+    fireEvent.click(await screen.findByRole("button", { name: "IGIC trimestral (modelo 420)" }));
     fireEvent.click(screen.getByText("Generar"));
     expect(await screen.findByText("IGIC devengado · cuota")).toBeInTheDocument();
     expect(screen.getByText(/^64,00/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Libro registro de IGIC"));
+    fireEvent.click(screen.getByRole("button", { name: "Libro registro de IGIC" }));
     fireEvent.click(screen.getByText("Generar"));
     await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/informes\/libro-iva\?impuesto=IGIC&tipo=Repercutido/)));
   });

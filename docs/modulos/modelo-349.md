@@ -18,7 +18,8 @@ Estado miembro**:
 - **Entregas (clave E)**: facturas emitidas cuyo cliente es operador intracomunitario. La ficha se
   busca por id y, si no, por el NIF fiscal congelado en la factura.
 - **Adquisiciones (clave A)**: gastos cuyo proveedor (por id) es operador intracomunitario.
-- Se agrupa por clave y NIF-IVA y se suma la **base imponible** del trimestre.
+- Se agrupa por clave y NIF-IVA y se suma la **base imponible** del trimestre. Una entrega va en el trimestre en que se devenga: el día de la
+  factura o, si se hace más tarde, el 15 del mes siguiente al del envío (ver [Informes](informes.md#a-qué-periodo-va-cada-venta-v1b2)).
 - Un operador con **base negativa** en el trimestre (abonos que superan las operaciones) no entra
   en el fichero. Se devuelve en `Rectificaciones` porque hay que declararlo como rectificación del
   periodo original, y la pantalla lo avisa.

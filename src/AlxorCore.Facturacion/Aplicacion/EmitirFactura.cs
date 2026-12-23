@@ -1,4 +1,5 @@
 using AlxorCore.Catalogo.Aplicacion;
+using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
@@ -53,8 +54,9 @@ internal sealed record OrigenFactura(decimal YaContado, Func<Factura, Resultado>
 
 /// <summary>Cómo saldría una factura si se emitiera ahora. No tiene número ni se guarda.</summary>
 /// <param name="Serie">Null = la de facturas de la empresa.</param>
+/// <param name="AvisoIva">Si su IVA es de un trimestre que ya se ha tenido que declarar.</param>
 public sealed record FacturaPrevista(string? Serie, decimal Base, decimal Iva, decimal Recargo, decimal Retencion, decimal Total, string? FormaPago,
-    IReadOnlyList<VencimientoFacturaDto> Vencimientos, string? AvisoRiesgo);
+    IReadOnlyList<VencimientoFacturaDto> Vencimientos, string? AvisoRiesgo, string? AvisoIva = null);
 
 /// <summary>
 /// Datos para emitir una factura. <c>DiasVencimiento</c> es el plazo de pago (0 = contado).
@@ -128,6 +130,7 @@ public sealed class EmitirFactura
     private readonly IRepositorioSolicitudFactura _solicitudesFactura;
     private readonly IIvaPorClase _ivaPorClase;
     private readonly ControlBloqueosTercero _bloqueos;
+    private readonly IAvisosPeticion _avisos;
     private readonly IReloj _reloj;
 
     /// <summary>Código de tipo de documento usado en las reglas de aprobación de facturas de venta.</summary>
@@ -163,6 +166,7 @@ public sealed class EmitirFactura
         IRepositorioSolicitudFactura solicitudesFactura,
         IIvaPorClase ivaPorClase,
         ControlBloqueosTercero bloqueos,
+        IAvisosPeticion avisos,
         IReloj reloj,
         AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? familias = null,
         AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
@@ -171,6 +175,7 @@ public sealed class EmitirFactura
         _familias = familias;
         _ivaPorClase = ivaPorClase;
         _bloqueos = bloqueos;
+        _avisos = avisos;
         _control = control;
         _cargosDefecto = cargosDefecto;
         _aprobaciones = aprobaciones;
@@ -269,7 +274,13 @@ public sealed class EmitirFactura
         var cobro = riesgo.Valor.Cobro;
         cobro.GenerarVencimientos(f);
         return Resultado.Ok(new FacturaPrevista(p.Serie, f.BaseImponible, f.CuotaIva, f.RecargoTotal, f.RetencionIrpf, f.Total, cobro.FormaPagoNombre,
-            f.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList(), riesgo.Valor.Aviso));
+            f.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList(), riesgo.Valor.Aviso, AvisoIva(f)));
+    }
+
+    private string? AvisoIva(Factura f)
+    {
+        var igic = f.Lineas.Where(l => Impuesto.EsIgic(l.CodigoIva)).Sum(l => l.CuotaIva);
+        return DevengoIva.AvisoFueraDePlazo(f.FechaDevengo, f.CuotaIva - igic, igic, _reloj.Hoy);
     }
 
     /// <summary>Cuándo y cómo se cobra.</summary>
@@ -282,14 +293,14 @@ public sealed class EmitirFactura
     /// <summary>Una factura con todo resuelto y comprobado, a falta de su número.</summary>
     private sealed record FacturaPreparada(EmitirFacturaComando Comando, ClienteDto Cliente, AlxorCore.Terceros.Dominio.Comercial? Comercial, ClienteFacturado Facturado,
         List<NuevaLinea> Lineas, IReadOnlyList<(decimal PrecioUnitario, decimal PorcentajeDescuento)> Precios, decimal ProntoPago, string? MencionPlastico, string? MencionFiscal,
-        DateOnly FechaEmision, DateOnly FechaOperacion, decimal PorcentajeIrpf, string? Serie, FormaPagoDto? FormaPago, CobroFactura Cobro)
+        DateOnly FechaEmision, DateOnly FechaOperacion, decimal PorcentajeIrpf, string? Serie, FormaPagoDto? FormaPago, CobroFactura Cobro, bool EntregaIntracomunitaria)
     {
         /// <summary>La factura con el número 0: para saber lo que suma antes de gastar un número.</summary>
         public Resultado<Factura> Provisional(Guid empresaId, IReloj reloj) => ConNumero(empresaId,
             new NumeroFactura(string.IsNullOrWhiteSpace(Serie) ? SerieNumeracion.PrefijoFacturaPorDefecto : Serie!, FechaEmision.Year, 0), Cobro, reloj);
 
         public Resultado<Factura> ConNumero(Guid empresaId, NumeroFactura numero, CobroFactura cobro, IReloj reloj) =>
-            Factura.Emitir(empresaId, numero, FechaEmision, FechaOperacion, Facturado, Lineas, PorcentajeIrpf, reloj, cobro.Plazos.UltimoVencimiento(FechaEmision));
+            Factura.Emitir(empresaId, numero, FechaEmision, FechaOperacion, Facturado, Lineas, PorcentajeIrpf, reloj, cobro.Plazos.UltimoVencimiento(FechaEmision), EntregaIntracomunitaria);
     }
 
     /// <summary>
@@ -526,8 +537,9 @@ public sealed class EmitirFactura
             serie = await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.Factura, cliente.Id, ct).ConfigureAwait(false);
         }
 
+        var intracomunitaria = await ResolucionLineasFactura.EsEntregaIntracomunitariaAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false);
         return Resultado.Ok(new FacturaPreparada(comando, cliente, comercial, clienteFacturado, lineas, precios, prontoPago, conPlastico.Mencion, mencionFiscal,
-            fechaEmision, fechaOperacion, porcentajeIrpf, serie, formaPago, cobro));
+            fechaEmision, fechaOperacion, porcentajeIrpf, serie, formaPago, cobro, intracomunitaria));
     }
 
     private async Task<Resultado<FacturaDto>> EmitirAsync(Guid empresaId, EmitirFacturaComando peticion, Guid solicitanteUsuarioId, OrigenFactura? origen, CancellationToken ct)
@@ -676,6 +688,11 @@ public sealed class EmitirFactura
         if (p.FormaPago?.RegistrarPagoAutomatico == true)
         {
             await _pagos.RegistrarCobroTotalAsync(empresaId, f.Id, f.Total, f.FechaEmision, MetodoPagoAutomatico(p.FormaPago), ct).ConfigureAwait(false);
+        }
+
+        if (AvisoIva(f) is { } avisoIva)
+        {
+            _avisos.Avisar(avisoIva);
         }
 
         return Resultado.Ok(FacturaDto.Desde(f) with { AvisoRiesgo = avisoRiesgo });
@@ -839,6 +856,20 @@ internal static class ResolucionLineasFactura
         }
 
         return menciones.Count == 0 ? null : string.Join(" · ", menciones);
+    }
+
+    /// <summary>Si lleva alguna entrega exenta a otro país de la Unión: su IVA se devenga con otra regla.</summary>
+    public static async Task<bool> EsEntregaIntracomunitariaAsync(Guid empresaId, IEnumerable<NuevaLinea> lineas, IResolverIvaEmpresa resolverIva, CancellationToken ct)
+    {
+        foreach (var codigo in lineas.Select(l => l.CodigoIva).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if ((await resolverIva.ResolverAsync(empresaId, codigo, ct).ConfigureAwait(false))?.Clase == ClaseIva.Intracomunitario)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
 

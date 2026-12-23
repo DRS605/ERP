@@ -99,6 +99,28 @@ public class ResumenesFiscalesTests
     }
 
     [Fact]
+    public async Task Lo_entregado_en_un_trimestre_y_facturado_en_el_siguiente_va_en_el_de_la_entrega()
+    {
+        var caso = Caso(
+            [
+                Factura(new DateOnly(2026, 4, 3), 1000m, 210m, retencion: 150m) with { FechaOperacion = new DateOnly(2026, 3, 31), FechaDevengo = new DateOnly(2026, 3, 31) },
+                Factura(new DateOnly(2026, 2, 10), 100m, 21m),
+                Factura(new DateOnly(2026, 5, 10), 500m, 105m),
+            ],
+            []);
+
+        var t1 = await caso.EjecutarAsync(Empresa, 2026, 1);
+        var t2 = await caso.EjecutarAsync(Empresa, 2026, 2);
+
+        (t1.Modelo303.IvaDevengadoBase, t1.Modelo303.IvaDevengadoCuota).Should().Be((1100m, 231m));
+        (t1.Modelo303.FacturasDeOtraFecha, t1.Modelo303.CuotaDeOtraFecha, t1.Modelo303.FacturasDeOtroTrimestre).Should().Be((1, 210m, 0));
+        (t1.Modelo130.IngresosAcumulados, t1.Modelo130.RetencionesAcumuladas).Should().Be((1100m, 150m));
+
+        (t2.Modelo303.IvaDevengadoBase, t2.Modelo303.IvaDevengadoCuota).Should().Be((500m, 105m));
+        (t2.Modelo303.FacturasDeOtraFecha, t2.Modelo303.FacturasDeOtroTrimestre, t2.Modelo303.CuotaDeOtroTrimestre).Should().Be((0, 1, 210m));
+    }
+
+    [Fact]
     public async Task El_130_aplica_el_20_por_ciento_al_rendimiento_menos_retenciones()
     {
         var caso = Caso(

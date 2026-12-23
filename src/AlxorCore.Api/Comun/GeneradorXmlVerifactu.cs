@@ -41,6 +41,11 @@ public static class GeneradorXmlVerifactu
 
         w.WriteElementString("NombreRazonEmisor", emisor.RazonSocial);
         w.WriteElementString("TipoFactura", Verifactu.TipoCodigo(TipoFacturaDe(factura.Tipo)));
+        if (factura.FechaOperacion != factura.FechaEmision)
+        {
+            w.WriteElementString("FechaOperacion", factura.FechaOperacion.ToString("dd-MM-yyyy", Inv));
+        }
+
         w.WriteElementString("DescripcionOperacion", DescripcionOperacion(factura));
 
         // Destinatario (salvo tickets sin cliente identificado).

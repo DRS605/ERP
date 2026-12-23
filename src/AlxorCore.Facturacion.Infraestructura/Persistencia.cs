@@ -83,6 +83,7 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
 
         builder.Property(f => f.FechaEmision).HasColumnName("fecha_emision").IsRequired();
         builder.Property(f => f.FechaOperacion).HasColumnName("fecha_operacion").IsRequired();
+        builder.Property(f => f.FechaDevengo).HasColumnName("fecha_devengo").IsRequired();
         builder.Property(f => f.FechaVencimiento).HasColumnName("fecha_vencimiento").IsRequired();
 
         builder.Property(f => f.ClienteId).HasColumnName("cliente_id");
@@ -400,7 +401,11 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
         return new FacturaResumen(
             f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaVencimiento, f.ClienteNombre, f.ClienteNif, f.BaseImponible, f.CuotaIva, f.RetencionIrpf, f.Total,
             f.Estado.ToString(), f.TipoFactura.ToString(), f.ClienteId, f.ActividadNegocioId, f.ComercialId, f.ImporteComision, f.ComisionCongelada,
-            igic.Sum(l => l.Base), igic.Sum(l => l.CuotaIva), igic.Count > 0 && igic.Count == f.Lineas.Count);
+            igic.Sum(l => l.Base), igic.Sum(l => l.CuotaIva), igic.Count > 0 && igic.Count == f.Lineas.Count)
+        {
+            FechaOperacion = f.FechaOperacion,
+            FechaDevengo = f.FechaDevengo,
+        };
     }
 
     public async Task<IReadOnlyList<FacturaResumen>> ListarAsync(Guid empresaId, CancellationToken ct = default)
