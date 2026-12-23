@@ -10,10 +10,12 @@ namespace AlxorCore.Facturacion.Aplicacion;
 
 /// <summary>Con qué se empieza una factura de un cliente.</summary>
 /// <param name="Propuesta">La cabecera que se le pone si no sale de ningún documento.</param>
-/// <param name="Documentos">Sus albaranes sin facturar, sus pedidos con algo por servir y sus presupuestos abiertos; de cada clase, los más antiguos primero.</param>
+/// <param name="Documentos">Los albaranes sin facturar, los pedidos con algo por servir y los presupuestos abiertos que se le facturan, también los de lo que recibe otro cliente; de cada clase,
+/// los más antiguos primero.</param>
+/// <param name="FacturarA">El cliente al que se factura lo suyo, si es otro: la factura habrá que hacérsela a él.</param>
 /// <param name="Facturas">Cómo quiere sus facturas.</param>
 public sealed record ParaFacturaDto(PropuestaCabecera Propuesta, IReadOnlyList<DocumentoRecuperable> Documentos, AgrupacionFactura Facturas, Guid? ActividadNegocioId, decimal PorcentajeIrpf,
-    decimal DescuentoProntoPago, bool RecargoEquivalencia);
+    decimal DescuentoProntoPago, bool RecargoEquivalencia, ClientePagador? FacturarA = null);
 
 /// <summary>
 /// La factura que se escribe a mano: con líneas nuevas y con las que se recuperan de los albaranes, los pedidos y los presupuestos del cliente. Lo entregado
@@ -28,13 +30,14 @@ public sealed class NuevaFactura
     private readonly IRepositorioPresupuestos _presupuestos;
     private readonly CalculoPendienteFacturar _pendiente;
     private readonly CabecerasDeVenta _cabeceras;
+    private readonly PagadoresDeVenta _pagadores;
     private readonly EmitirFactura _emitir;
     private readonly IReservasStock _reservas;
     private readonly IAvisosPeticion _avisos;
     private readonly IReloj _reloj;
 
     public NuevaFactura(EmpezarAlbaran porServir, IConsultaClientes clientes, IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos,
-        CalculoPendienteFacturar pendiente, CabecerasDeVenta cabeceras, EmitirFactura emitir, IReservasStock reservas, IAvisosPeticion avisos, IReloj reloj)
+        CalculoPendienteFacturar pendiente, CabecerasDeVenta cabeceras, PagadoresDeVenta pagadores, EmitirFactura emitir, IReservasStock reservas, IAvisosPeticion avisos, IReloj reloj)
     {
         _porServir = porServir;
         _clientes = clientes;
@@ -43,6 +46,7 @@ public sealed class NuevaFactura
         _presupuestos = presupuestos;
         _pendiente = pendiente;
         _cabeceras = cabeceras;
+        _pagadores = pagadores;
         _emitir = emitir;
         _reservas = reservas;
         _avisos = avisos;
@@ -52,17 +56,17 @@ public sealed class NuevaFactura
     /// <summary>Lo habitual en el cliente y todo lo que se le puede facturar.</summary>
     public async Task<Resultado<ParaFacturaDto>> EmpezarAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
     {
-        var porServir = await _porServir.EjecutarAsync(empresaId, clienteId, ct).ConfigureAwait(false);
+        var porServir = await _porServir.ParaFacturarAsync(empresaId, clienteId, ct).ConfigureAwait(false);
         if (porServir.EsFallo)
         {
             return Resultado.Fallo<ParaFacturaDto>(porServir.Error);
         }
 
         var cliente = (await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false))!;
-        var albaranes = await _albaranes.ListarPendientesAsync(empresaId, clienteId, ct).ConfigureAwait(false);
+        var albaranes = await _albaranes.ListarPendientesAsync(empresaId, clienteId, PapelCliente.Paga, ct).ConfigureAwait(false);
         var pedidos = (await _pedidos.ListarPorIdsAsync(empresaId, albaranes.SelectMany(a => a.PedidoIds).Distinct().ToList(), ct).ConfigureAwait(false)).ToDictionary(p => p.Id);
         return Resultado.Ok(new ParaFacturaDto(porServir.Valor.Propuesta, [.. albaranes.Select(a => Recuperable(a, pedidos)).Where(d => d.Lineas.Count > 0), .. porServir.Valor.Documentos], cliente.AgrupacionFactura,
-            cliente.ActividadNegocioId, cliente.PorcentajeIrpfDefecto, cliente.DescuentoProntoPago, cliente.RecargoEquivalencia));
+            cliente.ActividadNegocioId, cliente.PorcentajeIrpfDefecto, cliente.DescuentoProntoPago, cliente.RecargoEquivalencia, porServir.Valor.Propuesta.FacturarA));
     }
 
     private static DocumentoRecuperable Recuperable(AlbaranVenta a, Dictionary<Guid, PedidoVenta> pedidos)
@@ -81,6 +85,8 @@ public sealed class NuevaFactura
             Referencia: a.Referencia, FormaPagoId: a.FormaPagoId)
         {
             NotasInternas = a.NotasInternas,
+            Cliente = new ClientePagador(a.ClienteId, a.ClienteNombre),
+            FacturarA = DocumentoRecuperable.OtroPagador(a),
             Impedimento = a.PuedeFacturarse() is { EsFallo: true, Error: var error } ? error.Mensaje : null,
         };
     }
@@ -168,7 +174,9 @@ public sealed class NuevaFactura
         }
 
         // Lo que estos documentos ya sumaban en el riesgo del cliente deja de estar pendiente: no se cuenta dos veces.
-        var origen = new OrigenFactura(await _pendiente.ImporteAsync(empresaId, documentos.YaEntregado(), ct).ConfigureAwait(false), f => documentos.Anotar(f.Id), Cargos: documentos.Cargos())
+        var cliente = documentos.Pagadores().Any(id => id != comando.ClienteId) ? await _clientes.ObtenerAsync(comando.ClienteId, ct).ConfigureAwait(false) : null;
+        var conOtroIva = cliente is null ? null : await _pagadores.ConOtroIvaAsync(cliente, documentos.Pagadores(), ct).ConfigureAwait(false);
+        var origen = new OrigenFactura(await _pendiente.ImporteAsync(empresaId, documentos.YaEntregado(), ct).ConfigureAwait(false), f => documentos.Anotar(f.Id), Cargos: documentos.Cargos(conOtroIva))
         {
             YaPedido = await _pendiente.ImporteAsync(empresaId, documentos.YaPedido(), ct).ConfigureAwait(false),
             Acordados = r.Acordados,
@@ -215,9 +223,9 @@ public sealed class NuevaFactura
                 return No(ObtenerAlbaranVenta.NoExiste());
             }
 
-            if (a.ClienteId != comando.ClienteId)
+            if (a.PagadorId != comando.ClienteId)
             {
-                return No(DeOtroCliente("albarán", a.NumeroCompleto, a.ClienteNombre));
+                return No(DeOtroCliente("albarán", a.NumeroCompleto, a));
             }
 
             if (a.PuedeFacturarse() is { EsFallo: true } no)
@@ -233,9 +241,9 @@ public sealed class NuevaFactura
                 return No(Error.NoEncontrado("pedidoventa.no_encontrado", "No se encontró el pedido."));
             }
 
-            if (p.ClienteId != comando.ClienteId)
+            if (p.PagadorId != comando.ClienteId)
             {
-                return No(DeOtroCliente("pedido", p.NumeroCompleto, p.ClienteNombre));
+                return No(DeOtroCliente("pedido", p.NumeroCompleto, p));
             }
 
             if (p.PuedeFacturarseSinEntregar() is { EsFallo: true } no)
@@ -251,9 +259,9 @@ public sealed class NuevaFactura
                 return No(DecidirPresupuesto.NoExiste());
             }
 
-            if (p.ClienteId != comando.ClienteId)
+            if (p.PagadorId != comando.ClienteId)
             {
-                return No(DeOtroCliente("presupuesto", p.NumeroCompleto, p.ClienteNombre));
+                return No(DeOtroCliente("presupuesto", p.NumeroCompleto, p));
             }
 
             if (p.PuedePedirse() is { EsFallo: true } no)
@@ -267,13 +275,15 @@ public sealed class NuevaFactura
             ? No(Error.Validacion("albaranventa.fecha_factura", $"El albarán {ultimo.NumeroCompleto} es del {ultimo.Fecha:dd/MM/yyyy}: la factura no puede tener una fecha anterior."))
             : Resultado.Ok(new DocumentosCargados(albaranes, pedidos, presupuestos));
 
-        static Error DeOtroCliente(string documento, string numero, string cliente) =>
-            Error.Validacion("factura.otro_cliente", $"El {documento} {numero} es de {cliente}: cada factura va a un solo cliente.");
+        static Error DeOtroCliente(string documento, string numero, IDocumentoConPagador deQuien) => Error.Validacion("factura.otro_cliente", deQuien.FacturarAId is null
+            ? $"El {documento} {numero} es de {deQuien.ClienteNombre}: cada factura va a un solo cliente."
+            : $"El {documento} {numero} es de {deQuien.ClienteNombre} y se factura a {deQuien.PagadorNombre}: haz la factura a ese cliente.");
     }
 
     /// <summary>Lo que dice la cabecera de un documento que se factura.</summary>
     /// <param name="Cual">«El albarán A2026/3».</param>
-    private sealed record CabeceraDeOrigen(string Cual, Guid? ComercialId, Guid? AlmacenId, string? DireccionEnvio, string? Incoterm, Guid? TransportistaId, PortesFactura Portes, Guid? CentroCosteId,
+    /// <param name="ClienteId">El que lo recibe.</param>
+    private sealed record CabeceraDeOrigen(string Cual, Guid ClienteId, Guid? ComercialId, Guid? AlmacenId, string? DireccionEnvio, string? Incoterm, Guid? TransportistaId, PortesFactura Portes, Guid? CentroCosteId,
         string? Observaciones, Guid? FormaPagoId, string? FormaPagoNombre);
 
     private sealed record Recuperadas(List<LineaComando> Lineas, List<EntregaAFacturar> Entregas, List<PedidoAFacturar> Directas, List<PresupuestoAFacturar> Ofrecidas, List<PrecioAcordado> Acordados,
@@ -314,7 +324,7 @@ public sealed class NuevaFactura
                 }
 
                 var suya = ConLoSuyo(l, linea.Descripcion, linea.PrecioUnitario, linea.PorcentajeDescuento, linea.CodigoIva, linea.ProductoId, linea.Instantanea(),
-                    new OrigenDeLinea(null, new PedidoDeLinea(pedido.Id, pedido.NumeroCompleto), pedido.Referencia));
+                    new OrigenDeLinea(null, new PedidoDeLinea(pedido.Id, pedido.NumeroCompleto), pedido.Referencia, Entregado: ReceptorDeLinea.De(pedido)));
                 r.Directas.Add(new PedidoAFacturar(pedido, linea, l.Cantidad, linea.ParaCargos(l.Cantidad) with { Precio = suya.PrecioUnitario, Descuento = suya.PorcentajeDescuento ?? 0m }));
                 r.Lineas.Add(suya);
                 Acordar(linea.ProductoId, linea.PrecioUnitario, linea.PorcentajeDescuento);
@@ -328,7 +338,7 @@ public sealed class NuevaFactura
                 }
 
                 var suya = ConLoSuyo(l, linea.Descripcion, linea.PrecioUnitario, linea.PorcentajeDescuento, linea.CodigoIva, linea.ProductoId, linea.Instantanea(),
-                    new OrigenDeLinea(null, null, presupuesto.Cabecera?.Referencia, new PresupuestoDeLinea(presupuesto.Id, presupuesto.NumeroCompleto, linea.Id)));
+                    new OrigenDeLinea(null, null, presupuesto.Cabecera?.Referencia, new PresupuestoDeLinea(presupuesto.Id, presupuesto.NumeroCompleto, linea.Id), ReceptorDeLinea.De(presupuesto)));
                 r.Ofrecidas.Add(new PresupuestoAFacturar(presupuesto, linea, l.Cantidad, linea.ParaCargos(l.Cantidad) with { Precio = suya.PrecioUnitario, Descuento = suya.PorcentajeDescuento ?? 0m }));
                 r.Lineas.Add(suya);
                 Acordar(linea.ProductoId, linea.PrecioUnitario, linea.PorcentajeDescuento);
@@ -352,12 +362,12 @@ public sealed class NuevaFactura
             return No(deMas);
         }
 
-        r.Cabeceras.AddRange(r.Entregas.Select(e => e.Albaran).Distinct().Select(a => new CabeceraDeOrigen($"El albarán {a.NumeroCompleto}", a.ComercialId, a.AlmacenId, a.DireccionEnvio, a.Incoterm, a.TransportistaId, a.Portes,
+        r.Cabeceras.AddRange(r.Entregas.Select(e => e.Albaran).Distinct().Select(a => new CabeceraDeOrigen($"El albarán {a.NumeroCompleto}", a.ClienteId, a.ComercialId, a.AlmacenId, a.DireccionEnvio, a.Incoterm, a.TransportistaId, a.Portes,
             a.CentroCosteId, a.Observaciones, a.FormaPagoId, a.FormaPagoNombre)));
-        r.Cabeceras.AddRange(r.Directas.Select(d => d.Pedido).Distinct().Select(p => new CabeceraDeOrigen($"El pedido {p.NumeroCompleto}", p.ComercialId, p.AlmacenId, p.DireccionEnvio, p.Incoterm, p.TransportistaId, p.Portes,
+        r.Cabeceras.AddRange(r.Directas.Select(d => d.Pedido).Distinct().Select(p => new CabeceraDeOrigen($"El pedido {p.NumeroCompleto}", p.ClienteId, p.ComercialId, p.AlmacenId, p.DireccionEnvio, p.Incoterm, p.TransportistaId, p.Portes,
             p.CentroCosteId, p.Observaciones, p.FormaPagoId, p.FormaPagoNombre)));
         r.Cabeceras.AddRange(r.Ofrecidas.Select(o => o.Presupuesto).Distinct().Where(p => p.Cabecera is not null).Select(p => (p, c: p.Cabecera!)).Select(x => new CabeceraDeOrigen($"El presupuesto {x.p.NumeroCompleto}",
-            x.c.ComercialId, x.c.AlmacenId, x.c.DireccionEnvio, x.c.Incoterm, x.c.TransportistaId, x.c.Portes, x.c.CentroCosteId, x.c.Observaciones, x.c.FormaPagoId, x.c.FormaPagoNombre)));
+            x.p.ClienteId, x.c.ComercialId, x.c.AlmacenId, x.c.DireccionEnvio, x.c.Incoterm, x.c.TransportistaId, x.c.Portes, x.c.CentroCosteId, x.c.Observaciones, x.c.FormaPagoId, x.c.FormaPagoNombre)));
         return Resultado.Ok(r);
 
         void Acordar(Guid? productoId, decimal precio, decimal descuento)
@@ -416,6 +426,9 @@ public sealed class NuevaFactura
 
         var primera = suyas[0];
         bool Igual<T>(Func<CabeceraDeOrigen, T> dato) => suyas.TrueForAll(c => EqualityComparer<T>.Default.Equals(dato(c), dato(primera)));
+
+        // De lo que recibe otro cliente, el comercial y el transportista del que paga no tienen que ver.
+        Guid? ninguno = suyas.Exists(c => c.ClienteId != comando.ClienteId) ? Guid.Empty : null;
         var referencias = r.Lineas.Select(l => l.Origen?.SuReferencia).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return Resultado.Ok(comando with
         {
@@ -424,11 +437,11 @@ public sealed class NuevaFactura
             FormaPagoId = formaPago.Valor,
             Referencia = comando.Referencia ?? (referencias is [{ } unica] ? unica : null),
             Observaciones = comando.Observaciones ?? string.Join("\n", suyas.Select(c => c.Observaciones).OfType<string>().Distinct(StringComparer.Ordinal)),
-            ComercialId = comando.ComercialId ?? (Igual(c => c.ComercialId) ? primera.ComercialId : null),
+            ComercialId = comando.ComercialId ?? (Igual(c => c.ComercialId) ? primera.ComercialId : null) ?? ninguno,
             AlmacenId = comando.AlmacenId ?? (Igual(c => c.AlmacenId) ? primera.AlmacenId : null),
-            DireccionEnvio = comando.DireccionEnvio ?? (Igual(c => c.DireccionEnvio) ? primera.DireccionEnvio : null),
+            DireccionEnvio = comando.DireccionEnvio ?? (Igual(c => (c.ClienteId, c.DireccionEnvio)) ? primera.DireccionEnvio : null),
             Incoterm = comando.Incoterm ?? (Igual(c => c.Incoterm) ? primera.Incoterm ?? string.Empty : null),
-            TransportistaId = comando.TransportistaId ?? (Igual(c => c.TransportistaId) ? primera.TransportistaId : null),
+            TransportistaId = comando.TransportistaId ?? (Igual(c => c.TransportistaId) ? primera.TransportistaId : null) ?? ninguno,
             Portes = comando.Portes ?? (Igual(c => c.Portes) ? primera.Portes : null),
             CentroCosteId = comando.CentroCosteId ?? (Igual(c => c.CentroCosteId) ? primera.CentroCosteId : null),
         });

@@ -1,4 +1,5 @@
 import { useMemo, type Dispatch, type SetStateAction } from "react";
+import { NINGUNO } from "../lib/cabeceraVenta";
 import { vanAparte, type ControlCargos, type LineaPorCalcular } from "../lib/cargosVenta";
 import { cantidad, eur, fecha as fechaCorta } from "../lib/format";
 import type { IvaRegimen } from "../lib/regimenIva";
@@ -163,7 +164,8 @@ interface Props {
 }
 
 export function EditorLineasVenta({ value, onChange, productos, impuestos, clienteId, fecha = "", ivaRegimen, conRecargo, periodica, oferta, cargos }: Props) {
-  usePreciosVenta(value, onChange, clienteId, fecha);
+  // Las facturas periódicas van siempre a su cliente, aunque lo que compra se facture a otro.
+  usePreciosVenta(value, onChange, clienteId, fecha, clienteId ? NINGUNO : undefined);
   const totales = useMemo(() => totalesLineas(value, impuestos, ivaRegimen, conRecargo ? productos : undefined, oferta), [value, impuestos, ivaRegimen, conRecargo, productos, oferta]);
   const deVenta = useMemo(() => impuestosDeVenta(impuestos), [impuestos]);
   const impuesto = nombreImpuesto([...lineasUtiles(value).map((l) => l.codigoIva), ...vanAparte(cargos?.lista).map((c) => c.codigoIva)].map((codigo) => codigoIvaEfectivo(codigo, impuestos, ivaRegimen)));

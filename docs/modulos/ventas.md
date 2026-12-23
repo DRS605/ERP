@@ -223,6 +223,35 @@ permiso de leer ventas.
 - Migraciones `AlbaranesPorPedido` (Terceros) y `TrazaPedidoEnFactura` (Facturación). Las facturas de antes no se tocan: están emitidas. Su traza sale igual por sus
   albaranes y pedidos; lo que no llevan es el número del pedido impreso en cada línea.
 
+### Se entrega a uno y se factura a otro (V2d1)
+
+Las tiendas de una cadena, las delegaciones o los socios reciben, y paga la central. En la ficha del cliente que recibe, pestaña **Comercial**, **«Se factura a»** dice quién (`Cliente.FacturarAId`);
+en la del que paga sale la lista de los que se le facturan. No se encadenan: a quien ya se factura a otro no se le puede facturar nada de un tercero.
+
+El presupuesto, el pedido y el albarán salen con el que diga la ficha, y se puede cambiar en cada uno (`FacturarAId`, `FacturarANombre`), también para facturar al mismo que recibe.
+Lo que se recupera de otro documento trae el suyo.
+
+| De quien **recibe** | De quien **paga** |
+|---|---|
+| Precios, tarifa, sus referencias y sus lotes | NIF y domicilio de la factura |
+| Dirección, transportista, portes, Incoterm y almacén | IVA, recargo de equivalencia, IRPF e impuesto de los envases |
+| Comercial y su comisión | Forma de pago, días de pago, pronto pago y cuenta de cobro |
+| Cargos que van dentro del precio o al coste | Cargos «aparte» que se añaden al facturar |
+| Serie del pedido y del albarán, y cómo quiere sus albaranes | Serie de la factura, cada cuánto y cómo se agrupa |
+| Movimientos del almacén, reservas y carta de porte | Riesgo, cartera, vencimientos y correo de la factura |
+
+- **Hasta cuándo se cambia**: en el presupuesto, mientras es borrador; en el pedido, mientras no se haya entregado ni facturado nada (`pedidoventa.pagador_con_entregas`); en el albarán,
+  mientras no se haya facturado nada (`albaranventa.pagador_facturado`).
+- **Si el IVA de los dos no es el mismo** (uno de fuera, exento, con inversión del sujeto pasivo…), al cambiar de pagador se vuelve a poner el IVA de las líneas que nadie había tocado, y se avisa.
+- **Facturar**: los albaranes se juntan por quien paga, así que en una factura caben los de varias tiendas. Cada línea guarda quién la recibió (`LineaFactura.EntregadoAId`,
+  `EntregadoANombre`), y sale en la factura junto al albarán y al pedido. Los de pagadores distintos no se juntan (`albaranventa.varios_pagadores`).
+- **Factura a mano** de un cliente que se factura a otro: la pantalla lo dice y ofrece hacerla a nombre del que paga. No se cambia sola: quien la escribe puede quererla así.
+- **Quien paga está de baja, bloqueado o es potencial**: no se puede poner en un documento nuevo. Se puede dar de baja aunque pague lo de otros; el siguiente documento lo dirá.
+- **Impresos**: el presupuesto, el pedido y el albarán llevan «Cliente» y «Se factura a», cada uno con su domicilio.
+- **Portal**: el que recibe ve sus presupuestos, pedidos y albaranes; el que paga, las facturas.
+- Migraciones `ClienteSeFacturaA` (Terceros) y `FacturarAOtroCliente` (Facturación). En lo que ya había nadie paga lo de otro.
+- **Todavía no**: la rectificativa no dice en cada línea quién la recibió, y las ventas de los informes van por quien paga.
+
 ### Entregar pedidos en bloque (V1b3)
 
 **Ventas › Entregar pedidos en bloque** (`/entregas-bloque`, y el botón «Entregar en bloque» de Pedidos) hace de una vez los

@@ -31,6 +31,8 @@ export interface FacturaEnLista {
   enviadaEn: string | null;
   pedidos: string[];
   albaranes: string[];
+  /** Los clientes que lo recibieron, si no es al que se factura. */
+  entregadoA?: string[];
   /** Los que se facturaron sin pasar por un pedido ni por un albarán. */
   presupuestos?: string[];
 }
@@ -94,6 +96,9 @@ export interface LineaFactura {
   base: number;
   kit?: KitDeLinea | null;
   referenciaCliente?: string | null;
+  /** El cliente que lo recibió, si no es al que se factura. */
+  entregadoAId?: string | null;
+  entregadoANombre?: string | null;
   plastico?: PlasticoDeLinea[] | null;
   /** La línea del impuesto de los envases de plástico, que pone el servidor. */
   esImpuestoPlastico?: boolean;
@@ -134,6 +139,8 @@ export interface Factura {
   fechaVencimiento: string;
   clienteId?: string | null;
   clienteNombre: string;
+  /** Quién lo recibió, si todo es de un mismo cliente que no es al que se factura. */
+  entregadoA?: string | null;
   clienteNif?: string | null;
   clienteCalle?: string;
   clienteCodigoPostal?: string;

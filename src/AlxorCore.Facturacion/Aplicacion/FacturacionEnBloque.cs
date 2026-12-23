@@ -11,6 +11,9 @@ namespace AlxorCore.Facturacion.Aplicacion;
 
 /// <summary>Qué albaranes se quieren facturar a la vez y cómo.</summary>
 /// <param name="Hasta">Null = hasta la fecha de las facturas.</param>
+/// <param name="ClienteId">Lo que se le ha entregado y lo que se le factura, aunque lo recibiera otro.</param>
+/// <param name="TipoCliente">El de aquel al que se factura.</param>
+/// <param name="ZonaId">La del que lo recibió.</param>
 /// <param name="Periodicidad">Solo los clientes que se facturan así.</param>
 /// <param name="Agrupacion">Null = la de la ficha de cada cliente.</param>
 /// <param name="FechaEmision">Null = hoy.</param>
@@ -25,7 +28,8 @@ public sealed record PrepararFacturacionComando(DateOnly? Desde = null, DateOnly
 /// <summary>Un albarán que entra en una factura.</summary>
 /// <param name="Base">Lo que aporta a la factura, sin IVA.</param>
 /// <param name="Parte">Le queda algo que va en otra factura.</param>
-public sealed record AlbaranPropuesto(Guid Id, string NumeroCompleto, DateOnly Fecha, string? Referencia, decimal Base, bool Parte);
+/// <param name="EntregadoA">El cliente que lo recibió, si no es al que se factura.</param>
+public sealed record AlbaranPropuesto(Guid Id, string NumeroCompleto, DateOnly Fecha, string? Referencia, decimal Base, bool Parte, string? EntregadoA = null);
 
 /// <summary>Una factura que se propone.</summary>
 /// <param name="Detalle">Qué la distingue de las demás del cliente: su dirección, su pedido, su referencia o su comercial.</param>
@@ -37,8 +41,10 @@ public sealed record FacturaPropuesta(string Clave, Guid ClienteId, string Clien
     IReadOnlyList<AlbaranPropuesto> Albaranes, FacturaPrevista? Factura, string? Impedimento, string? CodigoImpedimento, IReadOnlyList<string> Avisos, FacturarAlbaranesComando? Peticion);
 
 /// <summary>Un albarán que no entra en ninguna factura, y por qué.</summary>
+/// <param name="ClienteNombre">Aquel al que se factura.</param>
 /// <param name="Elegido">Se ha dejado fuera a propósito.</param>
-public sealed record AlbaranFuera(Guid Id, string NumeroCompleto, DateOnly Fecha, string ClienteNombre, string Motivo, bool Elegido);
+/// <param name="EntregadoA">El cliente que lo recibió, si es otro.</param>
+public sealed record AlbaranFuera(Guid Id, string NumeroCompleto, DateOnly Fecha, string ClienteNombre, string Motivo, bool Elegido, string? EntregadoA = null);
 
 /// <param name="SinPreparar">Cuántas facturas más saldrían después de estas: se preparan cuando estas estén emitidas.</param>
 /// <param name="Avisos">Lo que afecta a todas.</param>
@@ -78,6 +84,7 @@ public sealed class PrepararFacturacion
     }
 
     /// <summary>Unas líneas que van en la misma factura.</summary>
+    /// <param name="Cliente">Aquel al que se factura.</param>
     private sealed record Grupo(ClienteDto Cliente, (DateOnly Desde, DateOnly Hasta) Periodo, AgrupacionFactura Agrupacion, List<(AlbaranVenta Albaran, LineaAlbaranVenta Linea)> Lineas)
     {
         public List<AlbaranVenta> Albaranes { get; } = Lineas.Select(l => l.Albaran).Distinct().ToList();
@@ -99,7 +106,7 @@ public sealed class PrepararFacturacion
         var solo = comando.AlbaranIds?.ToHashSet();
         var fuera = new List<AlbaranFuera>();
         var elegidos = new List<(AlbaranVenta Albaran, ClienteDto Cliente)>();
-        foreach (var a in await _albaranes.ListarPendientesAsync(empresaId, comando.ClienteId, ct).ConfigureAwait(false))
+        foreach (var a in await _albaranes.ListarPendientesAsync(empresaId, comando.ClienteId, PapelCliente.Cualquiera, ct).ConfigureAwait(false))
         {
             if (solo?.Contains(a.Id) == false)
             {
@@ -108,22 +115,22 @@ public sealed class PrepararFacturacion
 
             if (solo is not null && a.Fecha > hasta)
             {
-                fuera.Add(new AlbaranFuera(a.Id, a.NumeroCompleto, a.Fecha, a.ClienteNombre, "Se entregó después de la fecha de las facturas.", false));
+                fuera.Add(Fuera(a, "Se entregó después de la fecha de las facturas."));
                 continue;
             }
 
-            if (a.Fecha > hasta || a.Fecha < comando.Desde || !clientes.TryGetValue(a.ClienteId, out var cliente) || !Entra(comando, a, cliente))
+            if (a.Fecha > hasta || a.Fecha < comando.Desde || !clientes.TryGetValue(a.PagadorId, out var cliente) || !Entra(comando, a, cliente, clientes.GetValueOrDefault(a.ClienteId)))
             {
                 continue;
             }
 
             if (dejados.Contains(a.Id))
             {
-                fuera.Add(new AlbaranFuera(a.Id, a.NumeroCompleto, a.Fecha, a.ClienteNombre, "Lo has dejado fuera.", true));
+                fuera.Add(Fuera(a, "Lo has dejado fuera.", elegido: true));
             }
             else if (a.PuedeFacturarse() is { EsFallo: true })
             {
-                fuera.Add(new AlbaranFuera(a.Id, a.NumeroCompleto, a.Fecha, a.ClienteNombre, "Tiene líneas sin precio.", false));
+                fuera.Add(Fuera(a, "Tiene líneas sin precio."));
             }
             else
             {
@@ -166,12 +173,13 @@ public sealed class PrepararFacturacion
                 avisos.Add($"Estas entregas había que facturarlas como muy tarde el {limite:dd/MM/yyyy}.");
             }
 
-            facturas.Add(new FacturaPropuesta(Clave(g), g.Cliente.Id, g.Albaranes[0].ClienteNombre, Detalle(g, pedidos, variosComerciales.Contains((g.Cliente.Id, g.Periodo)), variasFormas.Contains((g.Cliente.Id, g.Periodo))),
+            facturas.Add(new FacturaPropuesta(Clave(g), g.Cliente.Id, g.Albaranes[0].PagadorNombre, Detalle(g, pedidos, variosComerciales.Contains((g.Cliente.Id, g.Periodo)), variasFormas.Contains((g.Cliente.Id, g.Periodo))),
                 g.Periodo.Desde, g.Periodo.Hasta, g.Periodo.Hasta <= hasta,
                 g.Albaranes.ConvertAll(a =>
                 {
                     var suyas = g.Lineas.Where(l => l.Albaran == a).Select(l => l.Linea).ToList();
-                    return new AlbaranPropuesto(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, Redondeo.Dos(suyas.Sum(l => l.BaseDe(l.PendienteFacturar))), a.Lineas.Any(l => l.PendienteFacturar > 0m && !suyas.Contains(l)));
+                    return new AlbaranPropuesto(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, Redondeo.Dos(suyas.Sum(l => l.BaseDe(l.PendienteFacturar))), a.Lineas.Any(l => l.PendienteFacturar > 0m && !suyas.Contains(l)),
+                        a.FacturarAId is null ? null : a.ClienteNombre);
                 }),
                 prevista.EsCorrecto ? prevista.Valor : null, prevista.EsFallo ? prevista.Error.Mensaje : null, prevista.EsFallo ? prevista.Error.Codigo : null, avisos,
                 prevista.EsCorrecto ? peticion with { TotalPrevisto = prevista.Valor.Total } : null));
@@ -179,6 +187,9 @@ public sealed class PrepararFacturacion
 
         return Resultado.Ok(new PropuestaFacturacion(fecha, facturas, fuera.OrderBy(a => a.ClienteNombre, StringComparer.CurrentCultureIgnoreCase).ThenBy(a => a.Fecha).ToList(),
             Math.Max(0, grupos.Count - Maximo), await AvisosAsync(empresaId, fecha, facturas, ct).ConfigureAwait(false)));
+
+        static AlbaranFuera Fuera(AlbaranVenta a, string motivo, bool elegido = false) =>
+            new(a.Id, a.NumeroCompleto, a.Fecha, a.PagadorNombre, motivo, elegido, a.FacturarAId is null ? null : a.ClienteNombre);
 
         Guid? Forma(Grupo g) => g.Albaranes[0].FormaPagoId ?? (habituales!.TryGetValue(g.Cliente.Id, out var suya) ? suya : null);
     }
@@ -215,10 +226,12 @@ public sealed class PrepararFacturacion
         return Resultado.Ok<IReadOnlyList<FacturaCalculada>>(enOrden);
     }
 
-    private static bool Entra(PrepararFacturacionComando c, AlbaranVenta a, ClienteDto cliente) =>
+    /// <param name="cliente">Aquel al que se factura.</param>
+    /// <param name="recibe">El que lo recibió.</param>
+    private static bool Entra(PrepararFacturacionComando c, AlbaranVenta a, ClienteDto cliente, ClienteDto? recibe) =>
         (c.AlmacenId is null || a.AlmacenId == c.AlmacenId)
         && (c.ComercialId is null || a.ComercialId == c.ComercialId)
-        && (c.ZonaId is null || cliente.ZonaRepartoId == c.ZonaId)
+        && (c.ZonaId is null || recibe?.ZonaRepartoId == c.ZonaId)
         && (c.Periodicidad is null || cliente.PeriodicidadFactura == c.Periodicidad)
         && (string.IsNullOrWhiteSpace(c.TipoCliente) || string.Equals(cliente.Tipo?.Trim(), c.TipoCliente.Trim(), StringComparison.OrdinalIgnoreCase));
 
@@ -232,7 +245,7 @@ public sealed class PrepararFacturacion
             var como = agrupacion ?? x.Cliente.AgrupacionFactura;
             var separa = como switch
             {
-                AgrupacionFactura.PorDireccion => Texto(x.Albaran.DireccionEnvio),
+                AgrupacionFactura.PorDireccion => $"{x.Albaran.ClienteId:N}{Texto(x.Albaran.DireccionEnvio)}",
                 AgrupacionFactura.PorPedido => (x.Linea.PedidoId ?? x.Albaran.Id).ToString("N"),
                 AgrupacionFactura.PorReferencia => Texto(SuReferencia(x.Albaran, x.Linea, pedidos)),
                 AgrupacionFactura.PorAlbaran => x.Albaran.Id.ToString("N"),
@@ -243,7 +256,7 @@ public sealed class PrepararFacturacion
         })
         .Select(g => new Grupo(g.First().Cliente, g.Key.Periodo, g.Key.como,
             g.OrderBy(x => x.Albaran.Fecha).ThenBy(x => x.Albaran.Numero).ThenBy(x => x.Linea.Orden).Select(x => (x.Albaran, x.Linea)).ToList()))
-        .OrderBy(g => g.Albaranes[0].ClienteNombre, StringComparer.CurrentCultureIgnoreCase).ThenBy(g => g.Cliente.Id).ThenBy(g => g.Periodo.Desde)
+        .OrderBy(g => g.Albaranes[0].PagadorNombre, StringComparer.CurrentCultureIgnoreCase).ThenBy(g => g.Cliente.Id).ThenBy(g => g.Periodo.Desde)
         .ThenBy(g => g.Albaranes[0].Fecha).ThenBy(g => g.Albaranes[0].Numero)
         .ToList();
 
@@ -266,7 +279,8 @@ public sealed class PrepararFacturacion
             AgrupacionFactura.PorReferencia => SuReferencia(a, g.Lineas[0].Linea, pedidos) is { Length: > 0 } suya ? $"Referencia {suya}" : "Sin referencia",
             _ => null,
         };
-        var detalle = string.Join(" · ", new[] { distingue, conComercial ? a.ComercialNombre ?? "Sin comercial" : null, conForma ? a.FormaPagoNombre ?? "Forma de pago del cliente" : null }.OfType<string>());
+        var recibe = g.Albaranes.Exists(x => x.FacturarAId is not null) && g.Albaranes.TrueForAll(x => x.ClienteId == a.ClienteId) ? $"Entregado a {a.ClienteNombre}" : null;
+        var detalle = string.Join(" · ", new[] { recibe, distingue, conComercial ? a.ComercialNombre ?? "Sin comercial" : null, conForma ? a.FormaPagoNombre ?? "Forma de pago del cliente" : null }.OfType<string>());
         return detalle.Length == 0 ? null : detalle;
     }
 

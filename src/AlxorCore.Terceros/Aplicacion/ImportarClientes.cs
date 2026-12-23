@@ -7,7 +7,8 @@ using AlxorCore.Terceros.Dominio;
 namespace AlxorCore.Terceros.Aplicacion;
 
 /// <summary>Una fila de la importación de clientes, con su número de línea en el CSV.</summary>
-public sealed record FilaImportacionCliente(int Fila, DatosCliente Datos);
+/// <param name="FacturarA">El código o el NIF del cliente al que se factura lo suyo, esté ya dado de alta o en el mismo fichero.</param>
+public sealed record FilaImportacionCliente(int Fila, DatosCliente Datos, string? FacturarA = null);
 
 /// <summary>
 /// Caso de uso: importar clientes por lotes (desde CSV). Valida cada fila con las mismas reglas que el
@@ -41,7 +42,7 @@ public sealed class ImportarClientes
         ArgumentNullException.ThrowIfNull(filas);
 
         var errores = new List<ErrorFila>();
-        var validos = new List<(Cliente Cliente, DatosCliente Datos, string? Codigo)>();
+        var validos = new List<FilaValida>();
         var codigosDelLote = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var fila in filas)
@@ -93,15 +94,18 @@ public sealed class ImportarClientes
                 continue;
             }
 
-            validos.Add((cliente.Valor, d, codigo));
+            validos.Add(new FilaValida(fila, cliente.Valor, codigo));
         }
+
+        await PonerAQuienSeFacturaAsync(grupoId, validos, errores, ct).ConfigureAwait(false);
 
         if (!previsualizar && validos.Count > 0)
         {
             // Un sujeto con dos filas en el lote toma la cuenta de la primera.
             var conCuenta = new HashSet<Guid>();
-            foreach (var (cliente, d, codigo) in validos)
+            foreach (var (fila, cliente, codigo) in validos)
             {
+                var d = fila.Datos;
                 cliente.EstablecerNombreComercial(d.NombreComercial);
                 var identidad = await _identidad.AsignarAsync(cliente, esAlta: true, null, cliente.NifIva, cliente.Direccion.Pais, ct).ConfigureAwait(false);
                 if (identidad.EsFallo)
@@ -125,6 +129,57 @@ public sealed class ImportarClientes
             await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         }
 
-        return new ResultadoImportacion(filas.Count, validos.Count, previsualizar ? 0 : validos.Count, previsualizar, errores);
+        return new ResultadoImportacion(filas.Count, validos.Count, previsualizar ? 0 : validos.Count, previsualizar, errores.OrderBy(e => e.Fila).ToList());
+    }
+
+    private sealed record FilaValida(FilaImportacionCliente Fila, Cliente Cliente, string? Codigo);
+
+    /// <summary>
+    /// Busca, por su código o su NIF, el cliente al que se factura lo de cada fila: uno dado de alta o uno del mismo fichero. Las filas que dicen uno que no
+    /// existe, o al que no se le puede facturar lo de otro, no se importan.
+    /// </summary>
+    private async Task PonerAQuienSeFacturaAsync(Guid grupoId, List<FilaValida> validos, List<ErrorFila> errores, CancellationToken ct)
+    {
+        var buscados = validos.Select(v => (Valida: v, Paga: ReferenciaACliente.De(v.Fila.FacturarA)!)).Where(v => v.Paga is not null).ToList();
+        if (buscados.Count == 0)
+        {
+            return;
+        }
+
+        var deAlta = await _clientes.PorCodigoONifAsync(grupoId, buscados.Select(v => v.Paga).Distinct().ToList(), ct).ConfigureAwait(false);
+        foreach (var (v, paga) in buscados)
+        {
+            var delFichero = paga.En(validos, x => x.Cliente.NifFiscal, x => x.Codigo);
+            if (delFichero == v)
+            {
+                continue; // a él mismo
+            }
+
+            var otro = delFichero?.Cliente ?? paga.En(deAlta, c => c.NifFiscal, c => c.Codigo);
+            var error = otro switch
+            {
+                null => $"No hay ningún cliente con el código o el NIF «{v.Fila.FacturarA!.Trim()}» al que facturar lo suyo.",
+                { Activo: false } => $"«{otro.Nombre}» está dado de baja: no se le puede facturar lo de otro cliente.",
+                { EsPotencial: true } => $"«{otro.Nombre}» es un cliente potencial: no se le puede facturar lo de otro cliente.",
+                _ when otro.FacturarAId is not null || (delFichero is not null && ReferenciaACliente.De(delFichero.Fila.FacturarA) is { } suya && !suya.EsSuNif(otro.NifFiscal) && !suya.EsSuCodigo(delFichero.Codigo)) =>
+                    $"Lo de «{otro.Nombre}» se factura a su vez a otro cliente: indica aquel al que se factura.",
+                _ => null,
+            };
+            if (error is null)
+            {
+                v.Cliente.EstablecerFacturarA(otro!.Id);
+                continue;
+            }
+
+            errores.Add(new ErrorFila(v.Fila.Fila, error));
+            validos.Remove(v);
+        }
+
+        // Los que se facturaban a una fila que al final no entra tampoco pueden entrar.
+        while (validos.Find(v => v.Cliente.FacturarAId is { } suyo && !deAlta.Any(c => c.Id == suyo) && !validos.Exists(x => x.Cliente.Id == suyo)) is { } huerfano)
+        {
+            errores.Add(new ErrorFila(huerfano.Fila.Fila, $"El cliente «{huerfano.Fila.FacturarA!.Trim()}», al que se factura lo suyo, tiene un error en su fila."));
+            validos.Remove(huerfano);
+        }
     }
 }

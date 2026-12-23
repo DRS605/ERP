@@ -94,6 +94,9 @@ export interface Cliente {
   /** Por lo que hace con los envases, los que fabrica la empresa no llevan el impuesto; con la fecha de su declaración. */
   exencionPlastico?: RegimenPlastico | null;
   declaracionPlastico?: string | null;
+  /** Lo que se le vende se factura a otro cliente, que es quien lo paga. */
+  facturarAId?: string | null;
+  facturarANombre?: string | null;
 }
 
 /** Régimen de IVA del cliente (mismos valores que RegimenIvaCliente del servidor). */
@@ -286,6 +289,8 @@ export interface PedidoRiesgo {
   estado: string;
   servidoSinFacturar: number;
   sinServir: number;
+  /** El cliente que lo recibe, si es otro. */
+  entregadoA?: string | null;
 }
 
 /** GET /clientes/{id}/riesgo: el riesgo del cliente con su desglose y los documentos que lo forman. */

@@ -204,6 +204,9 @@ Se puede abrir con algo puesto: `?cliente=`, `?albaran=` (uno o varios, separado
 los artículos; si la copiada está **anulada**, recupera sus líneas de los mismos documentos, que vuelven a estar por facturar. Desde **Facturar** en un albarán,
 «Añadir algo más a la factura» trae aquí lo elegido.
 
+Lo que recibe un cliente y paga otro se factura al que paga, y en cada línea consta quién lo recibió. En la factura nueva, el diálogo de recuperar deja ver solo lo de una tienda.
+Ver «Se entrega a uno y se factura a otro» en `ventas.md`.
+
 ### Lo que se puede cambiar de una factura emitida
 
 Lo que se declara no se toca: para eso está la rectificativa. Sí se cambia lo que solo afecta a cobrarla o a encontrarla (`GestionFacturas`):

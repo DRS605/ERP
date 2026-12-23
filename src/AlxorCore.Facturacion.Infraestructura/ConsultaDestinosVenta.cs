@@ -19,13 +19,24 @@ internal sealed class ConsultaDestinosVenta : IConsultaDestinosVenta
         if (numeros.Count > 0)
         {
             var facturas = (await _ctx.Facturas.AsNoTracking().Where(f => f.EmpresaId == empresaId && numeros.Contains(f.NumeroCompleto))
-                    .Select(f => new { f.Id, f.NumeroCompleto, f.FechaEmision, f.TipoFactura, f.ClienteId, f.ClienteNombre, f.DireccionEnvio }).ToListAsync(ct).ConfigureAwait(false))
+                    .Select(f => new
+                    {
+                        f.Id, f.NumeroCompleto, f.FechaEmision, f.TipoFactura, f.ClienteId, f.ClienteNombre, f.DireccionEnvio,
+                        Reciben = f.Lineas.Where(l => l.ProductoId != null && l.AlbaranId == null).Select(l => new { Id = l.EntregadoAId, Nombre = l.EntregadoANombre }).ToList(),
+                    }).ToListAsync(ct).ConfigureAwait(false))
                 .GroupBy(f => f.NumeroCompleto).ToDictionary(g => g.Key, g => g.First());
             foreach (var salida in salidas.Where(s => !s.ConAlbaran))
             {
                 if (facturas.GetValueOrDefault(salida.Numero) is { } f)
                 {
-                    resultado[salida] = new DestinoVenta(f.TipoFactura == TipoFactura.Simplificada ? "Ticket" : "Factura", f.Id, f.NumeroCompleto, f.FechaEmision, f.ClienteId, f.ClienteNombre, f.DireccionEnvio);
+                    // Quien la recibe puede no ser quien la paga. Si salió para varios, se avisa al que la pagó y se dice a quiénes fue.
+                    var (clienteId, cliente) = f.Reciben.Distinct().ToList() switch
+                    {
+                        [] or [{ Id: null }] => (f.ClienteId, f.ClienteNombre),
+                        [var uno] => (uno.Id, uno.Nombre ?? f.ClienteNombre),
+                        var varios => (f.ClienteId, $"{string.Join(", ", varios.Select(r => r.Nombre ?? f.ClienteNombre).Order(StringComparer.CurrentCultureIgnoreCase))} (se facturó a {f.ClienteNombre})"),
+                    };
+                    resultado[salida] = new DestinoVenta(f.TipoFactura == TipoFactura.Simplificada ? "Ticket" : "Factura", f.Id, f.NumeroCompleto, f.FechaEmision, clienteId, cliente, f.DireccionEnvio);
                 }
             }
         }

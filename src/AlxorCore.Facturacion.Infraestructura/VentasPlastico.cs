@@ -43,10 +43,23 @@ internal sealed class VentasPlastico : IVentasPlastico
                 p, l.Cantidad, albaran.ClienteNombre, ficha?.NifIva ?? ficha?.NifFiscal, ficha?.Pais))));
         }
 
+        // Lo que sale con una factura puede ir a otro cliente que el que la paga: cuenta a dónde va.
         var facturas = await FacturasConPlastico(empresaId)
-            .Where(f => f.FechaOperacion >= desde && f.FechaOperacion <= hasta && f.TipoFactura != TipoFactura.Rectificativa && (!soloFuera || (f.Pais != "ES" && f.Pais != "")))
+            .Where(f => f.FechaOperacion >= desde && f.FechaOperacion <= hasta && f.TipoFactura != TipoFactura.Rectificativa
+                && (!soloFuera || (f.Pais != "ES" && f.Pais != "") || f.Lineas.Any(l => l.EntregadoAId != null)))
             .AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
-        resultado.AddRange(facturas.SelectMany(f => f.Lineas.Where(l => l.CantidadQueMueveStock > 0m).SelectMany(l => l.Plastico.Select(p => DeFactura(f, p, l.CantidadQueMueveStock)))));
+        var directas = facturas.SelectMany(f => f.Lineas.Where(l => l.CantidadQueMueveStock > 0m && l.Plastico.Count > 0).Select(l => (Factura: f, Linea: l))).ToList();
+        var reciben = new Dictionary<Guid, ClienteDto?>();
+        foreach (var id in directas.Select(d => d.Linea.EntregadoAId).OfType<Guid>().Distinct())
+        {
+            reciben[id] = fichas.GetValueOrDefault(id) ?? await _clientes.ObtenerAsync(id, ct).ConfigureAwait(false);
+        }
+
+        resultado.AddRange(directas.SelectMany(d => d.Linea.Plastico.Select(p => d.Linea.EntregadoAId is { } id
+                ? De(DocumentoPlastico.Factura, d.Factura.Id, d.Factura.NumeroCompleto, d.Factura.FechaOperacion, p, d.Linea.CantidadQueMueveStock, d.Linea.EntregadoANombre,
+                    reciben[id]?.NifIva ?? reciben[id]?.NifFiscal, reciben[id]?.Pais ?? d.Factura.Pais)
+                : DeFactura(d.Factura, p, d.Linea.CantidadQueMueveStock)))
+            .Where(o => !soloFuera || o.FueraDeEspana));
 
         // Una rectificativa sustituye a la original: si vende más, lo de más se entrega con ella.
         foreach (var (rectificativa, original) in await RectificativasAsync(empresaId, desde, hasta, ct).ConfigureAwait(false))

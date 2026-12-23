@@ -22,6 +22,7 @@ import { faltaPorRepartir, type Factura } from "../lib/facturas";
 import { eur } from "../lib/format";
 import { useImpuestos } from "../lib/impuestos";
 import { conRecuperadas, ivaDeLinea, lineaRecuperada, lineasPorCalcular, type LineaEnAlbaran } from "../lib/lineasAlbaran";
+import type { ClientePagador } from "../lib/pagadorVenta";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import { useSeriesDeFactura } from "../lib/series";
 import type { Actividad, Cliente } from "../lib/tipos";
@@ -47,6 +48,8 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
   const [copiada, setCopiada] = useState<{ numero: string; recuperada: boolean } | null>(null);
   const [error, setError] = useState("");
   const [recuperando, setRecuperando] = useState(false);
+  /** El cliente del que se venía, si lo suyo se factura a este otro. */
+  const [recibe, setRecibe] = useState("");
   const [actividades, setActividades] = useState<Actividad[]>([]);
   const maestros = useMaestrosVenta(true);
   const series = useSeriesDeFactura(form.fechaEmision);
@@ -91,7 +94,9 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
     async function abrir() {
       const de = (Object.keys(DE_DONDE) as (keyof typeof DE_DONDE)[]).find((k) => consulta.get(k));
       const cuales = de ? consulta.get(de)!.split(",") : [];
-      const suCliente = de ? (await api.get<{ clienteId: string }>(`${DE_DONDE[de]}/${cuales[0]}`)).clienteId : consulta.get("cliente");
+      // La factura va a quien lo paga, que puede no ser quien lo recibe.
+      const suyoDe = de && await api.get<{ clienteId: string; facturarAId?: string | null }>(`${DE_DONDE[de]}/${cuales[0]}`);
+      const suCliente = suyoDe ? suyoDe.facturarAId ?? suyoDe.clienteId : consulta.get("cliente");
       if (!suCliente) return;
       const c = await api.get<Cliente>(`/clientes/${suCliente}`);
       if (de !== "copia") return void (await empezar(c, cuales));
@@ -111,9 +116,17 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
   }, []);
   /** Lo que salía de sus documentos se quita; los artículos sueltos se quedan, con los precios del otro cliente. */
   function otroCliente() {
+    setRecibe("");
     setCliente(null);
     setPara(null);
     setForm((f) => ({ ...f, plazos: null, cuentaId: null, actividadId: "", sinCargosFijosDe: [], lineas: f.lineas.filter((l) => !l.origen).map((l) => (l.aMano ? l : { ...l, tarifa: undefined })) }));
+  }
+
+  /** Lo de este cliente se le factura a otro: la factura se hace para él, y sus documentos incluyen los de este. */
+  async function alQueLoPaga(quien: ClientePagador, delQueVengo: string) {
+    const c = await api.get<Cliente>(`/clientes/${quien.id}`);
+    otroCliente();
+    if (await empezar(c)) setRecibe(delQueVengo);
   }
 
   // La cabecera propuesta cambia con los documentos que se recuperan: se pone donde no se haya escrito otra cosa.
@@ -176,6 +189,12 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
                 ) : (
                   <div className="rejilla"><Campo etiqueta="Cliente" id="fn_cliente" ancho={4}><BuscadorCliente id="fn_cliente" autoFocus onElegir={(c) => void empezar(c)} /></Campo></div>
                 )}
+                {cliente && para?.facturarA && (
+                  <p className="aviso" role="note">
+                    <span>Lo que se entrega a {cliente.nombre} se factura a {para.facturarA.nombre}.</span>
+                    <button type="button" className="btn small secondary" onClick={() => void alQueLoPaga(para.facturarA!, cliente.id).catch((e: Error) => setError(e.message))}>Facturar a {para.facturarA.nombre}</button>
+                  </p>
+                )}
                 {cliente && (
                   <>
                     <EnCurso uno="Tiene un albarán sin facturar" varios="albaranes sin facturar" ruta="/albaranes" documentos={sinTraer.map((d) => ({ ...d, referencia: d.referencia ?? null }))} detalle={(d) => `: ${eur(d.total)}`} />
@@ -216,7 +235,7 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
           { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} poner={poner} salen="en la factura" /> },
         ]} />
       {recuperando && (
-        <RecuperarLineas para="factura" documentos={documentos} puestas={form.lineas} onCerrar={() => setRecuperando(false)} onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperando(false); }} />
+        <RecuperarLineas para="factura" recibe={recibe} documentos={documentos} puestas={form.lineas} onCerrar={() => setRecuperando(false)} onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperando(false); }} />
       )}
       {riesgo.dialogo}
     </>

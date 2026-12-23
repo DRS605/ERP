@@ -23,7 +23,8 @@ public sealed record LineaAlbaranComando(decimal Cantidad, Guid? Id = null, Guid
     Guid? LineaPresupuestoId = null, bool SinPrecio = false);
 
 /// <summary>Las líneas de un albarán ya resueltas, sus cargos y abonos, y los documentos de los que salen, para anotar en ellos lo entregado.</summary>
-internal sealed record LineasPreparadas(IReadOnlyList<LineaDeAlbaran> Lineas, IReadOnlyList<PedidoVenta> Pedidos, IReadOnlyList<Presupuesto> Presupuestos, IReadOnlyList<DatosCargo> Cargos)
+/// <param name="Pagador">A quién se factura.</param>
+internal sealed record LineasPreparadas(Pagador Pagador, IReadOnlyList<LineaDeAlbaran> Lineas, IReadOnlyList<PedidoVenta> Pedidos, IReadOnlyList<Presupuesto> Presupuestos, IReadOnlyList<DatosCargo> Cargos)
 {
     /// <summary>Los pedidos de los que sale alguna línea, en su orden.</summary>
     public IReadOnlyList<PedidoVenta> PedidosQueQuedan =>
@@ -52,6 +53,7 @@ public sealed class PreparacionAlbaranes
 {
     private readonly IRepositorioPedidosVenta _pedidos;
     private readonly IRepositorioPresupuestos _presupuestos;
+    private readonly PagadoresDeVenta _pagadores;
     private readonly IConsultaProductos _productos;
     private readonly LineasDeVenta _lineasDeVenta;
     private readonly IIvaPorClase _ivaPorClase;
@@ -63,12 +65,13 @@ public sealed class PreparacionAlbaranes
     private readonly ControlRiesgoVenta _riesgo;
     private readonly CargosDeVenta _cargos;
 
-    public PreparacionAlbaranes(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IConsultaProductos productos, LineasDeVenta lineasDeVenta, IIvaPorClase ivaPorClase,
+    public PreparacionAlbaranes(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, PagadoresDeVenta pagadores, IConsultaProductos productos, LineasDeVenta lineasDeVenta, IIvaPorClase ivaPorClase,
         ControlBloqueosTercero bloqueos, IStockVentas stock, IReservasStock reservas,
         IStockParaEntregar paraEntregar, CalculoPendienteFacturar pendiente, ControlRiesgoVenta riesgo, CargosDeVenta cargos)
     {
         _pedidos = pedidos;
         _presupuestos = presupuestos;
+        _pagadores = pagadores;
         _productos = productos;
         _lineasDeVenta = lineasDeVenta;
         _ivaPorClase = ivaPorClase;
@@ -84,10 +87,11 @@ public sealed class PreparacionAlbaranes
     // ------------------------------------------------------------------------- Las líneas
 
     /// <param name="cliente">Null si ya no existe: solo se le puede servir lo que pidió.</param>
+    /// <param name="elegido">A quién se quiere facturar. Null = no se dice.</param>
     /// <param name="cargos">Los cargos y abonos del albarán. Null = los que tenga.</param>
     /// <param name="actual">El albarán que se cambia. Null si es nuevo.</param>
     /// <param name="deSiempre">Con los que la empresa mete siempre en el precio o en el coste.</param>
-    internal async Task<Resultado<LineasPreparadas>> LineasAsync(Guid empresaId, Guid clienteId, ClienteDto? cliente, DateOnly fecha, IReadOnlyList<LineaAlbaranComando> pedidas,
+    internal async Task<Resultado<LineasPreparadas>> LineasAsync(Guid empresaId, Guid clienteId, ClienteDto? cliente, Guid? elegido, DateOnly fecha, IReadOnlyList<LineaAlbaranComando> pedidas,
         IReadOnlyList<CargoComando>? cargos, AlbaranVenta? actual, bool deSiempre, CancellationToken ct = default)
     {
         var suyas = actual?.Lineas.ToDictionary(l => l.Id) ?? [];
@@ -109,6 +113,22 @@ public sealed class PreparacionAlbaranes
             return Resultado.Fallo<LineasPreparadas>(noSeVende);
         }
 
+        // El IVA es el de quien lo paga. Si no es el mismo para el que se pidió, puede no ir igual: exento, intracomunitario...
+        var deNuevas = nuevas.Select(l => l.LineaPedidoId is not null ? pedidos[l.PedidoId!.Value] : l.LineaPresupuestoId is not null ? (IDocumentoConPagador)presupuestos[l.PresupuestoId!.Value] : null)
+            .OfType<IDocumentoConPagador>().Distinct().ToList();
+        var aQuien = await _pagadores.ResolverAsync(DocumentoConCabecera.Albaran, clienteId, cliente, elegido, actual is not null ? [actual] : deNuevas, ct).ConfigureAwait(false);
+        if (aQuien.EsFallo)
+        {
+            return Resultado.Fallo<LineasPreparadas>(aQuien.Error);
+        }
+
+        var pagador = aQuien.Valor;
+        if (actual?.PuedeFacturarseA(pagador.Id) is { EsFallo: true } yaFacturado)
+        {
+            return Resultado.Fallo<LineasPreparadas>(yaFacturado.Error);
+        }
+
+        var conOtroIva = await _pagadores.ConOtroIvaAsync(pagador.Ficha, deNuevas.Select(d => d.PagadorId).Concat(actual is null ? [] : [actual.PagadorId]), ct).ConfigureAwait(false);
         var datos = new List<LineaDeAlbaran>();
         var porResolver = new List<(int I, LineaComando Linea)>();
         var acordados = new List<PrecioAcordado>();
@@ -127,6 +147,13 @@ public sealed class PreparacionAlbaranes
                 acordados.Add(new PrecioAcordado(articulo, suyo, de.PorcentajeDescuento));
             }
 
+            // Con el IVA de otro cliente se le pone de nuevo, salvo que se diga cuál.
+            if (de is not null && string.Equals(linea.CodigoIva, de.CodigoIva, StringComparison.OrdinalIgnoreCase)
+                && conOtroIva.Contains(l.Id is not null ? actual!.PagadorId : l.LineaPedidoId is not null ? pedidos[l.PedidoId!.Value].PagadorId : presupuestos[l.PresupuestoId!.Value].PagadorId))
+            {
+                linea = linea with { CodigoIva = string.Empty };
+            }
+
             // Lo que no cambia no se vuelve a calcular. Lo de un presupuesto sí: su IVA no miraba el régimen del cliente.
             if (de is null || l is { Id: null, LineaPresupuestoId: not null } || Cambia(linea, de))
             {
@@ -137,7 +164,7 @@ public sealed class PreparacionAlbaranes
             datos.Add(new LineaDeAlbaran(l.Id, linea));
         }
 
-        var regimen = await RegimenAsync(empresaId, cliente, ct).ConfigureAwait(false);
+        var regimen = await RegimenAsync(empresaId, pagador.Ficha, ct).ConfigureAwait(false);
         if (regimen.EsFallo)
         {
             return Resultado.Fallo<LineasPreparadas>(regimen.Error);
@@ -150,7 +177,7 @@ public sealed class PreparacionAlbaranes
             return Resultado.Fallo<LineasPreparadas>(noVale);
         }
 
-        var conCargos = await PonerCargosAsync(empresaId, cliente, datos, cargos, actual, deSiempre, regimen.Valor, ct).ConfigureAwait(false);
+        var conCargos = await PonerCargosAsync(empresaId, cliente, datos, cargos, actual, deSiempre, actual is not null && conOtroIva.Contains(actual.PagadorId), regimen.Valor, ct).ConfigureAwait(false);
         if (conCargos.EsFallo)
         {
             return Resultado.Fallo<LineasPreparadas>(conCargos.Error);
@@ -171,23 +198,29 @@ public sealed class PreparacionAlbaranes
             }
         }
 
-        return Resultado.Ok(new LineasPreparadas(datos, [.. pedidos.Values], [.. presupuestos.Values], conCargos.Valor));
+        return Resultado.Ok(new LineasPreparadas(pagador, datos, [.. pedidos.Values], [.. presupuestos.Values], conCargos.Valor));
     }
 
-    /// <summary>Cómo se le factura el IVA al cliente. Null si ya no existe o va con el de cada artículo.</summary>
-    private async Task<Resultado<IvaResuelto?>> RegimenAsync(Guid empresaId, ClienteDto? cliente, CancellationToken ct) =>
-        cliente is null ? Resultado.Ok<IvaResuelto?>(null) : await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
+    /// <summary>Cómo va el IVA de quien lo paga. Null si ya no existe o va con el de cada artículo.</summary>
+    private async Task<Resultado<IvaResuelto?>> RegimenAsync(Guid empresaId, ClienteDto? pagador, CancellationToken ct) =>
+        pagador is null ? Resultado.Ok<IvaResuelto?>(null) : await RegimenIvaVenta.ResolverAsync(empresaId, pagador, _ivaPorClase, ct).ConfigureAwait(false);
 
     /// <summary>
     /// Reparte entre las líneas, que llegan sin ellos, los cargos y abonos del albarán que entran en su precio o en su coste. Con algo ya facturado no se
     /// reparten de nuevo: cada línea se queda con los suyos, y las que se añaden, sin ninguno.
     /// </summary>
+    /// <param name="otroIva">Ahora lo paga un cliente al que no le va igual el IVA: hay que ponérselo de nuevo.</param>
     /// <returns>Los cargos y abonos con los que queda el albarán.</returns>
     private async Task<Resultado<IReadOnlyList<DatosCargo>>> PonerCargosAsync(Guid empresaId, ClienteDto? cliente, List<LineaDeAlbaran> datos, IReadOnlyList<CargoComando>? cargos, AlbaranVenta? actual,
-        bool deSiempre, IvaResuelto? regimen, CancellationToken ct)
+        bool deSiempre, bool otroIva, IvaResuelto? regimen, CancellationToken ct)
     {
         IReadOnlyList<DatosCargo> tenia = actual?.Cargos.Select(c => c.Datos()).ToList() ?? [];
-        var cambian = actual is null || (cargos is not null && !cargos.Select(c => c.Datos() is { EsCorrecto: true, Valor: var suyo } ? suyo : null).SequenceEqual(tenia));
+        if (otroIva)
+        {
+            cargos = CargosDeVenta.SinIva(cargos ?? tenia.Select(CargoComando.De), tenia);
+        }
+
+        var cambian = otroIva || actual is null || (cargos is not null && !cargos.Select(c => c.Datos() is { EsCorrecto: true, Valor: var suyo } ? suyo : null).SequenceEqual(tenia));
         if (actual is { ConAlgoFacturado: true })
         {
             if (cambian)
@@ -429,6 +462,7 @@ public sealed class PreparacionAlbaranes
     // ------------------------------------------------------------------------- La cabecera
 
     /// <summary>El cliente al que se le entrega algo que no pidió antes ha de estar de alta y no ser potencial, y no tener bloqueados los albaranes.</summary>
+    /// <param name="soloLoPedido">Todo sale de sus pedidos: ya se comprobó al hacerlos.</param>
     internal async Task<Error?> ClienteNoValidoAsync(Guid clienteId, ClienteDto? cliente, bool soloLoPedido, DateOnly fecha, CancellationToken ct)
     {
         if (!soloLoPedido)
@@ -514,26 +548,27 @@ public sealed class PreparacionAlbaranes
     private static Dictionary<Guid, decimal> PorArticulo(LineasPreparadas preparadas) =>
         Mercancia(preparadas.Lineas.Select(l => l.Datos)).GroupBy(l => l.ProductoId).ToDictionary(g => g.Key, g => g.Sum(l => l.Cantidad));
 
-    /// <summary>Comprueba el límite de riesgo del cliente con lo que el albarán le añade: lo que no sale de un pedido, que ya contaba.</summary>
+    /// <summary>Comprueba el límite de riesgo de quien lo paga con lo que el albarán le añade: lo que no sale de un pedido suyo, que ya contaba.</summary>
     /// <param name="antes">Lo que ya sumaba, si se está cambiando.</param>
     /// <returns>El aviso, si lo hay.</returns>
-    internal async Task<Resultado<string?>> RiesgoAsync(ClienteDto? cliente, AlbaranVenta albaran, decimal antes, CancellationToken ct)
+    internal async Task<Resultado<string?>> RiesgoAsync(Pagador pagador, AlbaranVenta albaran, decimal antes, CancellationToken ct)
     {
         var importe = await SinPedidoAsync(albaran, ct).ConfigureAwait(false);
-        if (cliente is null || importe <= antes)
+        if (pagador.Ficha is not { } ficha || importe <= antes)
         {
             return Resultado.Ok<string?>(null);
         }
 
-        var decision = await _riesgo.ComprobarAsync(albaran.EmpresaId, cliente.Id, cliente.LimiteRiesgo, importe, null, DocumentoRiesgo.Albaran, antes, ct: ct).ConfigureAwait(false);
+        var decision = await _riesgo.ComprobarAsync(albaran.EmpresaId, ficha.Id, ficha.LimiteRiesgo, importe, null, DocumentoRiesgo.Albaran, antes, pagador: pagador.OtroNombre, ct: ct).ConfigureAwait(false);
         return decision.EsFallo ? Resultado.Fallo<string?>(decision.Error) : Resultado.Ok(decision.Valor.Aviso);
     }
 
-    /// <summary>Lo que el albarán suma con IVA de lo que no sale de un pedido y aún no se ha facturado, con sus cargos y abonos.</summary>
+    /// <summary>Lo que el albarán suma con IVA de lo que no sale de un pedido del mismo pagador y aún no se ha facturado, con sus cargos y abonos.</summary>
     internal async Task<decimal> SinPedidoAsync(AlbaranVenta albaran, CancellationToken ct)
     {
+        var pedidos = await _pedidos.ListarPorIdsAsync(albaran.EmpresaId, albaran.PedidoIds, ct).ConfigureAwait(false);
         var presupuestos = await _presupuestos.ListarPorIdsAsync(albaran.EmpresaId, albaran.PresupuestoIds, ct).ConfigureAwait(false);
-        return await _pendiente.ImporteAsync(albaran.EmpresaId, PendienteVentas.SinPedido(albaran, new DocumentosDeEntregas([], presupuestos)), ct).ConfigureAwait(false);
+        return await _pendiente.ImporteAsync(albaran.EmpresaId, PendienteVentas.SinPedido(albaran, new DocumentosDeEntregas(pedidos, presupuestos)), ct).ConfigureAwait(false);
     }
 
     // ------------------------------------------------------------------------- Lo que sale y lo que vuelve al almacén

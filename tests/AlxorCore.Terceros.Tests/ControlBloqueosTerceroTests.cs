@@ -157,6 +157,8 @@ public class ControlBloqueosTerceroTests
 
         public Task<PaginaResultado<ClienteDto>> BuscarAsync(Guid grupoId, FiltroTerceros filtro, Paginacion paginacion, CancellationToken ct = default) =>
             throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ClienteFacturadoAOtro>> FacturadosAAsync(Guid clienteId, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     private sealed class ProveedoresFalsos : IConsultaProveedores

@@ -71,6 +71,31 @@ public sealed class ImportacionCsvEndpointsTests : IClassFixture<FabricaApiPrueb
     }
 
     [Fact]
+    public async Task Los_clientes_traen_a_quien_se_factura_lo_suyo_por_su_codigo_o_su_nif()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        const string Cabecera = "codigo;nombre;nif;Se factura a\n";
+        async Task<ResultadoImportacion> Importar(string filas) =>
+            (await (await cliente.PostAsJsonAsync("/clientes/importar", new { Contenido = Cabecera + filas, Previsualizar = false })).Content.ReadFromJsonAsync<ResultadoImportacion>())!;
+
+        // La central va en el mismo fichero, detrás de una de sus tiendas; decirse a sí mismo es no decir nada. Los códigos se dicen con ceros delante o sin ellos.
+        (await Importar("11;Tienda Uno;;0010\n10;Central SA;B12345674;C-10\n12;Tienda Dos;;b-12345674")).Should().BeEquivalentTo(new { Importadas = 3, Errores = Array.Empty<ErrorFila>() });
+        // Y luego ya está de alta. Ni uno que no existe, ni uno cuyas compras paga otro.
+        var r = await Importar("13;Tienda Tres;;10\n14;Tienda Cuatro;;999\n15;Tienda Cinco;;11\n16;Tienda Seis;;14\n17;Tienda Siete;;B00000010");
+        r.Importadas.Should().Be(1);
+        r.Errores.Select(e => e.Fila).Should().Equal(3, 4, 5, 6);
+        r.Errores[0].Mensaje.Should().Contain("«999»");
+        r.Errores[1].Mensaje.Should().Contain("Tienda Uno").And.Contain("a su vez a otro cliente");
+        r.Errores[3].Mensaje.Should().Contain("«B00000010»", "un NIF que no se conoce no es el código 10");
+
+        var lista = (await cliente.GetFromJsonAsync<List<ClientePagadoPorOtro>>("/clientes"))!;
+        lista.OrderBy(c => c.Nombre).Select(c => (c.Nombre, c.FacturarANombre)).Should().Equal(
+            ("Central SA", null), ("Tienda Dos", "Central SA"), ("Tienda Tres", "Central SA"), ("Tienda Uno", "Central SA"));
+    }
+
+    private sealed record ClientePagadoPorOtro(string Nombre, string? FacturarANombre);
+
+    [Fact]
     public async Task Los_clientes_traen_como_se_les_factura()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);

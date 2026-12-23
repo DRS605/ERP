@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode, type SetStateAction } from "react";
 import { Confirmacion } from "../components/BajaTercero";
 import { CamposEnvio, CamposNotas, nombreIncoterm, useMaestrosVenta } from "../components/CabeceraVenta";
+import { ClienteDocumento } from "../components/ClienteDocumento";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { DarPorServido } from "../components/DarPorServido";
 import { CamposPedido, usePersonas } from "../components/DatosPedido";
@@ -21,10 +22,11 @@ import { cantidad, fecha } from "../lib/format";
 import { useImpuestos } from "../lib/impuestos";
 import { conRecuperadas, ivaDeLinea, lineasPorCalcular, type DocumentoRecuperable, type LineaEnAlbaran } from "../lib/lineasAlbaran";
 import { descargarListado } from "../lib/listadoTerceros";
+import { aQuienSeFactura, avisoOtrosPagadores, useCambioDePagador, usePagador } from "../lib/pagadorVenta";
 import {
   conEntregas, cuerpoPedido, faltaEnPedido, formularioDePedido, nombreVia, porServir, situacionDe, textoCarga, useCargosDePresupuestos, type FormularioPedido, type LineaPedido, type ParaPedido, type PedidoVenta,
 } from "../lib/pedidosVenta";
-import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
+import { useTiposIvaEmpresa } from "../lib/regimenIva";
 import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import type { Cliente } from "../lib/tipos";
@@ -69,7 +71,8 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
   const maestros = useMaestrosVenta(edita);
   const { impuestos } = useImpuestos(edita);
   const tiposIva = useTiposIvaEmpresa(edita);
-  const ivaRegimen = useMemo(() => ivaDelRegimen(cliente?.regimenIva, tiposIva), [cliente, tiposIva]);
+  const pagador = usePagador(edita ? form.facturarAId : "", cliente, tiposIva, { otro: p.facturarAId ? { id: p.facturarAId, nombre: p.facturarANombre ?? "" } : null, formaPago: p.formaPagoCliente });
+  const { ivaRegimen } = pagador;
   const direcciones = useDireccionesEnvio(edita ? cliente?.sujetoId : null);
   const personas = usePersonas(edita ? cliente?.sujetoId : null);
   useEffect(() => {
@@ -80,7 +83,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
   // Con algo ya entregado, los cargos y abonos no se reparten de nuevo.
   const cerrados = !!p.conMovimiento;
-  const cargos = useCargosDocumento({ clienteId: p.puedeCambiarse ? p.clienteId : "", lineas: edita ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha, repartidos: cerrados });
+  const cargos = useCargosDocumento({ clienteId: p.puedeCambiarse ? p.clienteId : "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: edita ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha, repartidos: cerrados });
   const { empezar } = cargos;
   useCargosDePresupuestos(cargos, form.lineas, documentos, cerrados);
   useEffect(() => {
@@ -90,6 +93,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
 
   const poner = (cambio: Partial<FormularioPedido>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
+  const cambiarPagador = useCambioDePagador({ form, poner, setLineas, cargos, cliente, actual: pagador, tiposIva, impuestos });
   const cuerpo = () => ({ ...cuerpoPedido(form, suIva), cargos: cerrados ? null : cargos.cuerpo().cargos });
   const guardado = () => ({ ...cuerpoPedido(formularioDePedido(p), suIva), cargos: cerrados ? null : (p.cargos ?? []).map((c) => cuerpoCargo(cargoEscrito(c))) });
   const cambiado = edita && JSON.stringify(cuerpo()) !== JSON.stringify(guardado());
@@ -130,12 +134,13 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
   const falta = porServir(p);
   const entregado = conEntregas(p);
   const situacion = situacionDe(p);
+  const otrosPagadores = avisoOtrosPagadores(form.lineas, documentos, form.facturarAId);
   const centro = maestros.centros.find((c) => c.id === p.centroCosteId);
   const carga = cambiado ? "" : textoCarga(p.carga, cantidad);
   const reservado = p.lineas.reduce((t, l) => t + (l.reservado ?? 0), 0);
   const suyos: [string, ReactNode][] = [
-    ["Cliente", <Enlace a={`/clientes/${p.clienteId}`}>{p.clienteNombre}</Enlace>],
     ...(edita ? [] : [
+      ["Cliente", <Enlace a={`/clientes/${p.clienteId}`}>{p.clienteNombre}</Enlace>], ["Se factura a", p.facturarAId && <Enlace a={`/clientes/${p.facturarAId}`}>{p.facturarANombre}</Enlace>],
       ["Fecha", fecha(p.fecha)], ["Fecha de entrega", p.fechaEntrega && fecha(p.fechaEntrega)], ["Su número de pedido", p.referencia], ["Solicitado por", p.solicitadoPor], ["Ha llegado por", nombreVia(p.via)],
       ["Almacén", p.almacenId && <Enlace a={`/almacenes/${p.almacenId}`}>{p.almacenNombre ?? "Almacén"}</Enlace>], ["Comercial", p.comercialNombre], ["Forma de pago", p.formaPagoNombre ?? p.formaPagoCliente],
       ["Centro de coste", centro && textoCentro(centro)],
@@ -173,12 +178,15 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
             contenido: (
               <>
                 {p.estado === "Cancelado" && <p className="aviso error" role="note">Este pedido está cancelado.</p>}
+                {/* Con algo ya entregado, no cambia a quién se factura. */}
+                {edita && <ClienteDocumento cliente={{ id: p.clienteId, nombre: p.clienteNombre, codigo: cliente?.codigo }} pagador={pagador} onPagador={cerrados ? undefined : cambiarPagador} />}
                 <DatosDocumento datos={suyos} />
-                {edita && <CamposPedido form={form} poner={poner} maestros={maestros} formaPagoCliente={p.formaPagoCliente} personas={personas} suAlmacen={p.almacenId ?? ""} fechaFija={cerrados} />}
+                {edita && <CamposPedido form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={personas} suAlmacen={p.almacenId ?? ""} fechaFija={cerrados} />}
                 <h3 className="seccion-ficha">Lo que se {p.estado === "Cancelado" ? "pidió" : "pide"}</h3>
+                {edita && otrosPagadores && <p className="aviso" role="note">{otrosPagadores}</p>}
                 {edita ? (
-                  <LineasVenta documento="pedido" lineas={form.lineas} onCambio={setLineas} clienteId={p.clienteId} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
-                    conRecargo={!!cliente?.recargoEquivalencia} pedidas={p.lineas} cargos={cargos} cargosCerrados={cerrados ? p.cargos ?? [] : undefined} onRecuperar={avisando(recuperar)} textoRecuperar="Recuperar de sus presupuestos" />
+                  <LineasVenta documento="pedido" lineas={form.lineas} onCambio={setLineas} clienteId={p.clienteId} facturarAId={aQuienSeFactura(form.facturarAId)} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
+                    conRecargo={pagador.conRecargo} pedidas={p.lineas} cargos={cargos} cargosCerrados={cerrados ? p.cargos ?? [] : undefined} onRecuperar={avisando(recuperar)} textoRecuperar="Recuperar de sus presupuestos" />
                 ) : <>{leidas}<TotalesLeidos totales={p.totales} lineas={p.lineas} cargos={p.cargos} enLaFactura={cargos.enLaFactura} /></>}
                 {falta && !cambiado && reservado > 0 && ir && <p className="nota-totales">Tiene mercancía reservada en el almacén. <Enlace a={`/reservas?texto=${encodeURIComponent(p.numeroCompleto)}`}>Ver sus reservas</Enlace></p>}
                 {p.mencionPlastico && <p className="mencion-documento">{p.mencionPlastico}</p>}

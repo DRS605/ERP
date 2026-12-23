@@ -19,9 +19,14 @@ public static class ReferenciasRegistros
             [TiposRegistro.Cliente] =
             [
                 ("facturacion.factura.cliente_id", "facturas"),
+                ("facturacion.linea_factura.entregado_a_id", "facturas de lo que se le ha entregado"),
                 ("facturacion.albaran_venta.cliente_id", "albaranes de venta"),
+                ("facturacion.albaran_venta.facturar_a_id", "albaranes de otros clientes que se le facturan"),
                 ("facturacion.pedido_venta.cliente_id", "pedidos de venta"),
+                ("facturacion.pedido_venta.facturar_a_id", "pedidos de otros clientes que se le facturan"),
                 ("facturacion.presupuesto.cliente_id", "presupuestos"),
+                ("facturacion.presupuesto.facturar_a_id", "presupuestos de otros clientes que se le facturan"),
+                ("terceros.cliente.facturar_a_id", "clientes que se facturan a su nombre"),
                 ("facturacion.factura_recurrente.cliente_id", "facturas periódicas"),
                 ("facturacion.envio_carta_porte.destinatario_cliente_id", "cartas de porte"),
                 ("facturacion.cargo_abono_defecto.cliente_destino_id", "cargos y abonos que se le ponen solos"),

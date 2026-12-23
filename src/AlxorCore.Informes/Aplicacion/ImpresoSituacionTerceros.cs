@@ -74,14 +74,14 @@ public static class ImpresoSituacionTerceros
 
         secciones.Add(new FichaPdfSeccion("Pedidos abiertos",
             [Col("Pedido"), Col("Fecha"), Col("Estado"), Num("Servido sin facturar"), Num("Sin servir"), Num("Pendiente")],
-            r.Pedidos.Select(p => Fila(p.AlbaranId is null ? p.NumeroCompleto : $"Albarán {p.NumeroCompleto}", Fecha(p.Fecha), p.AlbaranId is null ? EstadoPedidoVenta(p.Estado) : ImpresosAlbaranes.Estado(p.Estado), Importe(p.ServidoSinFacturar), Importe(p.SinServir),
+            r.Pedidos.Select(p => Fila(Para(p.AlbaranId is null ? p.NumeroCompleto : $"Albarán {p.NumeroCompleto}", p.EntregadoA), Fecha(p.Fecha), p.AlbaranId is null ? EstadoPedidoVenta(p.Estado) : ImpresosAlbaranes.Estado(p.Estado), Importe(p.ServidoSinFacturar), Importe(p.SinServir),
                 Importe(p.ServidoSinFacturar + p.SinServir))).ToList(),
             r.Pedidos.Count == 0 ? null : ["Total", "", "", Importe(r.ServidoSinFacturar), Importe(r.PedidoSinServir), Importe(r.ServidoSinFacturar + r.PedidoSinServir)],
             "Sin pedidos abiertos.", "Importes con IVA de lo que falta por facturar de cada pedido."));
 
         secciones.Add(new FichaPdfSeccion("Albaranes pendientes de facturar",
             [Col("Albarán"), Col("Fecha"), Col("Pedido"), Col("Referencia"), Col("Situación"), Num("Base"), Num("Importe")],
-            s.Albaranes.Select(a => Fila(a.NumeroCompleto, Fecha(a.Fecha), a.PedidoNumero ?? "", a.Referencia ?? "", ImpresosAlbaranes.Estado(a.Estado), Importe(a.Base), Importe(a.Importe))).ToList(),
+            s.Albaranes.Select(a => Fila(Para(a.NumeroCompleto, a.EntregadoA), Fecha(a.Fecha), a.PedidoNumero ?? "", a.Referencia ?? "", ImpresosAlbaranes.Estado(a.Estado), Importe(a.Base), Importe(a.Importe))).ToList(),
             s.Albaranes.Count == 0 ? null : ["Total", "", "", "", "", Importe(s.Albaranes.Sum(a => a.Base)), Importe(s.TotalAlbaranes)],
             "Sin albaranes pendientes de facturar.",
             "Al precio de cada albarán. Importe con IVA."));
@@ -261,6 +261,9 @@ public static class ImpresoSituacionTerceros
 
         return partes.Count == 0 ? null : string.Join(" · ", partes);
     }
+
+    /// <summary>El número y, si la mercancía va a otro cliente, a cuál.</summary>
+    private static string Para(string numero, string? entregadoA) => entregadoA is null ? numero : $"{numero} · {entregadoA}";
 
     private static string Contar(int n, string uno, string varios) => $"{n.ToString(Es)} {(n == 1 ? uno : varios)}";
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { impedimentoFacturar, numeroDe, type AlbaranVenta, type LineaAlbaran, type ResumenAlbaran } from "../lib/albaranesVenta";
+import { impedimentoFacturar, numeroDe, pagadorDe, type AlbaranVenta, type LineaAlbaran, type ResumenAlbaran } from "../lib/albaranesVenta";
 import { CABECERA_FORZAR_RIESGO } from "../lib/api";
 import { api } from "../lib/cliente";
 import { AGRUPACIONES_FACTURA, DE_CADA_VEZ, type AgrupacionFactura, type FacturaDeBloque, type FacturaPropuesta, type PropuestaFacturacion } from "../lib/facturacionBloque";
@@ -15,7 +15,7 @@ import { PERMISO_FORZAR_RIESGO, type useControlRiesgo } from "./ControlRiesgo";
 import { Campo } from "./Ficha";
 import { Modal } from "./Modal";
 
-type AFacturar = Pick<ResumenAlbaran, "id" | "numeroCompleto" | "fecha" | "clienteId" | "clienteNombre" | "estado" | "basePendiente" | "referencia" | "pedidos" | "formaPagoNombre">;
+type AFacturar = Pick<ResumenAlbaran, "id" | "numeroCompleto" | "fecha" | "clienteId" | "clienteNombre" | "facturarAId" | "facturarANombre" | "estado" | "basePendiente" | "referencia" | "pedidos" | "formaPagoNombre">;
 export interface FacturaHecha { id: string; numeroCompleto: string; total: number }
 
 interface Props {
@@ -30,7 +30,7 @@ interface Props {
 export const facturasEmitidas = (hechas: FacturaHecha[]) => hechas.length === 1 ? `Factura ${hechas[0].numeroCompleto} emitida: ${eur(hechas[0].total)}.`
   : `${hechas.length} facturas emitidas, de la ${hechas[0].numeroCompleto} a la ${hechas.slice(-1)[0].numeroCompleto}: ${eur(hechas.reduce((t, f) => t + f.total, 0))}.`;
 
-/** Factura lo que queda de uno o varios albaranes del mismo cliente, o una parte: todo junto o en las facturas que él quiera (una por pedido, por referencia…), que se ven antes de emitirlas. */
+/** Factura lo que queda de uno o varios albaranes que paga el mismo cliente, o una parte: todo junto o en las facturas que él quiera (una por pedido, por referencia…), que se ven antes de emitirlas. */
 export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Props) {
   const enOrden = useMemo(() => [...albaranes].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.numeroCompleto.localeCompare(b.numeroCompleto)), [albaranes]);
   const [dia, setDia] = useState(hoyIso);
@@ -49,7 +49,8 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
   const [hechas, setHechas] = useState<FacturaHecha[]>([]);
   const ids = enOrden.map((a) => a.id).join(",");
   const ir = useIr();
-  const clienteId = enOrden[0].clienteId;
+  const clienteId = pagadorDe(enOrden[0]);
+  const conOtros = enOrden.some((a) => a.facturarAId);
   // Con un solo albarán de un solo pedido no hay nada que repartir.
   const cabenVarias = enOrden.length > 1 || enOrden[0].pedidos.length > 1;
   const repartidas = agrupacion !== "TodoJunto" && !parte;
@@ -141,7 +142,7 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
   return (
     <Modal titulo={enOrden.length === 1 ? `Facturar ${enOrden[0].numeroCompleto}` : `Facturar ${enOrden.length} albaranes`} textoGuardar={repartidas && salen.length > 1 ? `Emitir ${salen.filter((f) => f.peticion !== null).length} facturas` : "Emitir factura"} ancho={860} onGuardar={facturar}
       onCerrar={() => (hechas.length > 0 ? onHechas(hechas) : onCerrar())}>
-      <p><strong>{enOrden[0].clienteNombre}</strong></p>
+      <p><strong>{enOrden[0].facturarANombre ?? enOrden[0].clienteNombre}</strong></p>
       <div className="rejilla">
         <Campo etiqueta="Fecha de la factura" id="fa_fecha" obligatorio><input id="fa_fecha" type="date" value={dia} onChange={(e) => setDia(e.target.value)} /></Campo>
         <Campo etiqueta="Forma de pago" id="fa_forma" ancho={deFactura.length > 1 ? 2 : 4}>
@@ -183,7 +184,7 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
             <tbody>
               {lineas.map(({ albaran, linea: l }) => (
                 <tr key={l.id}>
-                  <td data-titulo="Albarán" className="mono entero">{albaran.numeroCompleto}</td>
+                  <td data-titulo="Albarán"><div><span className="mono entero">{albaran.numeroCompleto}</span>{conOtros && <span className="dato-menor">{albaran.clienteNombre}</span>}</div></td>
                   <td data-titulo="Artículo">{l.descripcion}</td>
                   <td data-titulo="Por facturar" className="num">{cantidad(l.pendienteFacturar)}</td>
                   <td data-titulo="Se factura" className="num">
@@ -199,12 +200,12 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
           </table>
         ) : (
           <table className="tabla-ficha" aria-label="Albaranes que se facturan">
-            <thead><tr><th>Albarán</th><th>Fecha</th><th>Referencia</th><th className="num">Por facturar</th></tr></thead>
+            <thead><tr><th>Albarán</th><th>Fecha</th>{conOtros && <th>Entregado a</th>}<th>Referencia</th><th className="num">Por facturar</th></tr></thead>
             <tbody>
               {enOrden.map((a) => (
-                <tr key={a.id}><td data-titulo="Albarán" className="mono">{a.numeroCompleto}</td><td data-titulo="Fecha">{fecha(a.fecha)}</td><td data-titulo="Referencia">{a.referencia}</td><td data-titulo="Por facturar" className="num">{eur(a.basePendiente)}</td></tr>
+                <tr key={a.id}><td data-titulo="Albarán" className="mono">{a.numeroCompleto}</td><td data-titulo="Fecha">{fecha(a.fecha)}</td>{conOtros && <td data-titulo="Entregado a">{a.clienteNombre}</td>}<td data-titulo="Referencia">{a.referencia}</td><td data-titulo="Por facturar" className="num">{eur(a.basePendiente)}</td></tr>
               ))}
-              <tr className="fila-total"><td colSpan={3}>Base imponible</td><td className="num">{eur(base)}</td></tr>
+              <tr className="fila-total"><td colSpan={conOtros ? 4 : 3}>Base imponible</td><td className="num">{eur(base)}</td></tr>
             </tbody>
           </table>
         )}

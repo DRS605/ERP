@@ -135,6 +135,11 @@ public sealed class CargosDeVenta
             : Resultado.Ok<IReadOnlyList<CargoConIva>>(datos.Zip(conIva.Valor, (c, l) => new CargoConIva(c with { CodigoIva = l.CodigoIva }, l.PorcentajeIva)).ToList());
     }
 
+    /// <summary>Los mismos, para ponerles otra vez el IVA: ahora lo paga un cliente al que no le va igual. Aquellos a los que se les ha puesto otro a mano se quedan con él.</summary>
+    /// <param name="antes">Con el IVA que llevaban.</param>
+    internal static List<CargoComando> SinIva(IEnumerable<CargoComando> cargos, IReadOnlyCollection<DatosCargo> antes) =>
+        cargos.Select(c => antes.Any(a => string.Equals(a.CodigoIva, c.CodigoIva, StringComparison.OrdinalIgnoreCase)) ? c with { CodigoIva = null } : c).ToList();
+
     /// <summary>Reparte entre las líneas los que entran en su precio o en su coste, y comprueba que los que van aparte se pueden calcular.</summary>
     internal static Resultado<RepartoDeCargos> Repartir(IReadOnlyList<LineaParaCargos> lineas, IReadOnlyList<CargoConIva> cargos)
     {

@@ -50,7 +50,8 @@ public sealed class PlasticoEnVentas
         IReadOnlyDictionary<Guid, IReadOnlyList<PlasticoDeLinea>>? deAntes = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lineas);
-        var suyo = await DeLineasAsync(lineas.ConvertAll(l => (l.ProductoId, l.Instantanea?.Kit)), cliente, fecha, deAntes, ct).ConfigureAwait(false);
+        var paises = await PaisesAsync(lineas.Select(l => l.Origen?.Entregado?.Id), cliente, ct).ConfigureAwait(false);
+        var suyo = await DeLineasAsync(lineas.ConvertAll(l => (l.ProductoId, l.Instantanea?.Kit, l.Origen?.Entregado is { } otro ? paises[otro.Id] : cliente?.Pais)), cliente, fecha, deAntes, ct).ConfigureAwait(false);
         if (suyo.All(p => p.Count == 0))
         {
             return new LineasConPlastico(lineas, null);
@@ -63,12 +64,14 @@ public sealed class PlasticoEnVentas
     }
 
     /// <summary>El plástico de un albarán, línea a línea, y lo que dice de él: aún no se cobra, pero la entrega es la que tributa.</summary>
+    /// <param name="cliente">Aquel al que se factura.</param>
     /// <returns>Si el precio lleva el impuesto dentro.</returns>
     public async Task<bool> FijarEnAlbaranAsync(AlbaranVenta albaran, ClienteDto? cliente, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(albaran);
         var lineas = albaran.Lineas;
-        var suyo = await DeLineasAsync(lineas.Select(l => (l.ProductoId, l.Kit)).ToList(), cliente, albaran.Fecha, null, ct).ConfigureAwait(false);
+        var pais = await PaisAsync(albaran.FacturarAId is null ? null : albaran.ClienteId, cliente, ct).ConfigureAwait(false);
+        var suyo = await DeLineasAsync(lineas.Select(l => (l.ProductoId, l.Kit, pais)).ToList(), cliente, albaran.Fecha, null, ct).ConfigureAwait(false);
         if (suyo.All(p => p.Count == 0))
         {
             // Si se ha cambiado, puede que antes lo llevara.
@@ -93,11 +96,14 @@ public sealed class PlasticoEnVentas
     /// Lo que un presupuesto o un pedido avisan del impuesto: sus importes son sin él si va aparte en la factura. Null si no lleva plástico
     /// que fabrique la empresa.
     /// </summary>
-    public async Task<string?> EnOfertaAsync(Guid empresaId, Guid clienteId, DateOnly fecha, IEnumerable<(Guid? ProductoId, decimal Cantidad, KitDeLinea? Kit)> lineas, CancellationToken ct = default)
+    /// <param name="clienteId">Aquel al que se factura.</param>
+    /// <param name="recibeId">El que lo recibe.</param>
+    public async Task<string?> EnOfertaAsync(Guid empresaId, Guid clienteId, Guid recibeId, DateOnly fecha, IEnumerable<(Guid? ProductoId, decimal Cantidad, KitDeLinea? Kit)> lineas, CancellationToken ct = default)
     {
         var suyas = lineas.ToList();
         var cliente = await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false);
-        var plasticos = await DeLineasAsync(suyas.ConvertAll(l => (l.ProductoId, l.Kit)), cliente, fecha, null, ct).ConfigureAwait(false);
+        var pais = await PaisAsync(recibeId == clienteId ? null : recibeId, cliente, ct).ConfigureAwait(false);
+        var plasticos = await DeLineasAsync(suyas.ConvertAll(l => (l.ProductoId, l.Kit, pais)), cliente, fecha, null, ct).ConfigureAwait(false);
         return plasticos.All(p => p.Count == 0) ? null
             : PlasticoDocumento.Mencion(suyas.Zip(plasticos, (l, p) => (l.Cantidad, (IReadOnlyList<PlasticoDeLinea>?)p)), informar: false,
                 await AparteAsync(empresaId, ct).ConfigureAwait(false) ? EnLaFactura : Incluido);
@@ -107,13 +113,16 @@ public sealed class PlasticoEnVentas
     /// Los kilos de plástico por los que la factura de ese cliente añadirá el impuesto en cada unidad de esos artículos, para enseñarlo antes
     /// de emitirla. Sin los que no lo llevan, y vacío si la empresa lo tiene dentro del precio.
     /// </summary>
-    public async Task<IReadOnlyDictionary<Guid, decimal>> KgAparteAsync(Guid empresaId, Guid? clienteId, DateOnly fecha, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
+    /// <param name="clienteId">El que lo recibe.</param>
+    /// <param name="facturarAId">Aquel al que se factura. Null = a quien diga la ficha del que lo recibe; vacío, a él mismo.</param>
+    public async Task<IReadOnlyDictionary<Guid, decimal>> KgAparteAsync(Guid empresaId, Guid? clienteId, Guid? facturarAId, DateOnly fecha, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(productoIds);
         var kits = await _productos.KitsAsync(productoIds, ct).ConfigureAwait(false);
         var ids = productoIds.Distinct().ToList();
-        var cliente = clienteId is { } id ? await _clientes.ObtenerAsync(id, ct).ConfigureAwait(false) : null;
-        var plasticos = await DeLineasAsync(ids.ConvertAll(p => ((Guid?)p, kits.TryGetValue(p, out var kit) ? ResolucionLineasFactura.DeCatalogo(kit) : null)), cliente, fecha, null, ct).ConfigureAwait(false);
+        var recibe = clienteId is { } id ? await _clientes.ObtenerAsync(id, ct).ConfigureAwait(false) : null;
+        var cliente = (facturarAId ?? recibe?.FacturarAId) is { } otro && otro != Guid.Empty && otro != clienteId ? await _clientes.ObtenerAsync(otro, ct).ConfigureAwait(false) ?? recibe : recibe;
+        var plasticos = await DeLineasAsync(ids.ConvertAll(p => ((Guid?)p, kits.TryGetValue(p, out var kit) ? ResolucionLineasFactura.DeCatalogo(kit) : null, recibe?.Pais)), cliente, fecha, null, ct).ConfigureAwait(false);
         var kg = ids.Zip(plasticos, (p, suyo) => (p, Kg: PlasticoDocumento.KgRepercutidos(suyo))).Where(x => x.Kg > 0m).ToDictionary(x => x.p, x => x.Kg);
         return kg.Count > 0 && await AparteAsync(empresaId, ct).ConfigureAwait(false) ? kg : new Dictionary<Guid, decimal>();
     }
@@ -128,7 +137,25 @@ public sealed class PlasticoEnVentas
         return await _ajustes.ObtenerBooleanoAsync(empresa?.GrupoId ?? Guid.Empty, empresaId, CatalogoAjustes.VentasImpuestoPlasticoAparte, ct).ConfigureAwait(false);
     }
 
-    private async Task<List<IReadOnlyList<PlasticoDeLinea>>> DeLineasAsync(IReadOnlyList<(Guid? ProductoId, KitDeLinea? Kit)> lineas, ClienteDto? cliente, DateOnly fecha,
+    /// <summary>A qué país va lo que recibe otro cliente distinto del que lo paga. Si ya no existe, al del que lo paga.</summary>
+    /// <param name="recibeId">Null = el mismo que lo paga.</param>
+    private async Task<string?> PaisAsync(Guid? recibeId, ClienteDto? cliente, CancellationToken ct) =>
+        recibeId is { } id && await _clientes.ObtenerAsync(id, ct).ConfigureAwait(false) is { } recibe ? recibe.Pais : cliente?.Pais;
+
+    private async Task<Dictionary<Guid, string?>> PaisesAsync(IEnumerable<Guid?> reciben, ClienteDto? cliente, CancellationToken ct)
+    {
+        var paises = new Dictionary<Guid, string?>();
+        foreach (var id in reciben.OfType<Guid>().Distinct().ToList())
+        {
+            paises[id] = await PaisAsync(id, cliente, ct).ConfigureAwait(false);
+        }
+
+        return paises;
+    }
+
+    /// <param name="lineas">Con el país al que va cada una.</param>
+    /// <param name="cliente">El que lo compra: de él es la exención, si la tiene.</param>
+    private async Task<List<IReadOnlyList<PlasticoDeLinea>>> DeLineasAsync(IReadOnlyList<(Guid? ProductoId, KitDeLinea? Kit, string? Pais)> lineas, ClienteDto? cliente, DateOnly fecha,
         IReadOnlyDictionary<Guid, IReadOnlyList<PlasticoDeLinea>>? deAntes, CancellationToken ct)
     {
         var ids = lineas.Where(l => l.ProductoId is not null && fecha >= ImpuestoPlastico.EnVigorDesde).SelectMany(l => (l.Kit?.Componentes ?? []).Select(c => c.ProductoId).Prepend(l.ProductoId!.Value)).Distinct().ToList();
@@ -137,29 +164,29 @@ public sealed class PlasticoEnVentas
             : deAntes is not null && deAntes.TryGetValue(id, out var suyo) ? suyo
             : (l.Kit?.Componentes ?? []).Select(c => (c.ProductoId, c.Cantidad)).Prepend((ProductoId: id, Cantidad: 1m))
                 .Where(x => plasticos.ContainsKey(x.ProductoId))
-                .Select(x => EnLinea(plasticos[x.ProductoId], x.Cantidad, cliente, fecha))
+                .Select(x => EnLinea(plasticos[x.ProductoId], x.Cantidad, cliente, l.Pais, fecha))
                 .ToList()).ToList();
     }
 
-    private static PlasticoDeLinea EnLinea(PlasticoDeArticulo articulo, decimal unidades, ClienteDto? cliente, DateOnly fecha)
+    private static PlasticoDeLinea EnLinea(PlasticoDeArticulo articulo, decimal unidades, ClienteDto? cliente, string? pais, DateOnly fecha)
     {
         var p = articulo.Plastico;
         return new PlasticoDeLinea(articulo.ProductoId, articulo.Nombre, p.Clave, Math.Round(p.Kg * unidades, 6, MidpointRounding.AwayFromZero),
-            Math.Round(p.KgNoReciclado * unidades, 6, MidpointRounding.AwayFromZero), Regimen(p, cliente, fecha), p.Fabricado);
+            Math.Round(p.KgNoReciclado * unidades, 6, MidpointRounding.AwayFromZero), Regimen(p, cliente, pais, fecha), p.Fabricado);
     }
 
     /// <summary>
-    /// Cómo tributa ese plástico para ese cliente. Lo que cambia con él solo cuenta en lo que fabrica la empresa: por lo comprado ya se pagó el
+    /// Cómo tributa ese plástico para ese cliente, según a qué país va. Lo que cambia con él solo cuenta en lo que fabrica la empresa: por lo comprado ya se pagó el
     /// impuesto, y quien puede pedir que se lo devuelvan es quien lo soportó.
     /// </summary>
-    private static RegimenPlastico Regimen(DatosPlastico p, ClienteDto? cliente, DateOnly fecha)
+    private static RegimenPlastico Regimen(DatosPlastico p, ClienteDto? cliente, string? destino, DateOnly fecha)
     {
         if (!p.Fabricado || p.Regimen != RegimenPlastico.Sujeto || cliente is null)
         {
             return p.Regimen;
         }
 
-        if (PaisesUe.Normalizar(cliente.Pais) is { Length: > 0 } pais && pais != "ES")
+        if (PaisesUe.Normalizar(destino) is { Length: > 0 } pais && pais != "ES")
         {
             return RegimenPlastico.EnviadoFuera;
         }

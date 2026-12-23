@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { BuscadorCliente } from "../components/BuscadorCliente";
+import { ClienteDocumento } from "../components/ClienteDocumento";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { CamposNotas, useMaestrosVenta } from "../components/CabeceraVenta";
 import { CamposAlbaran, CamposEnvio } from "../components/DatosAlbaran";
 import { useDireccionesEnvio } from "../components/DireccionEnvio";
-import { Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { LineasVenta } from "../components/LineasVenta";
 import { RecuperarLineas } from "../components/RecuperarLineas";
@@ -14,7 +14,8 @@ import { useCargosDocumento } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
 import { useImpuestos } from "../lib/impuestos";
 import { avisoVariosPedidos, conRecuperadas, faltaEnLineas, ivaDeLinea, lineaRecuperada, lineasPorCalcular, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
-import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
+import { aQuienSeFactura, avisoOtrosPagadores, useCambioDePagador, usePagador } from "../lib/pagadorVenta";
+import { useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
 
 interface Props {
@@ -35,14 +36,17 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
   const maestros = useMaestrosVenta(true);
   const { impuestos } = useImpuestos(true);
   const tiposIva = useTiposIvaEmpresa(true);
-  const ivaRegimen = useMemo(() => ivaDelRegimen(cliente?.regimenIva, tiposIva), [cliente, tiposIva]);
+  const pagador = usePagador(form.facturarAId, cliente, tiposIva, para && { otro: para.propuesta.facturarA, formaPago: para.propuesta.formaPago?.nombre });
+  const { ivaRegimen } = pagador;
   const direcciones = useDireccionesEnvio(cliente?.sujetoId);
 
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
-  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", lineas: lineasPorCalcular(form.lineas, suIva), fecha: form.fecha });
+  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: lineasPorCalcular(form.lineas, suIva), fecha: form.fecha });
 
   const poner = (cambio: Partial<FormularioAlbaran>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
+
+  const cambiarPagador = useCambioDePagador({ form, poner, setLineas, cargos, cliente, actual: pagador, tiposIva, impuestos });
 
   /** Con el cliente llegan su cabecera habitual y lo que tiene por servir. */
   async function empezar(c: Cliente, documento?: string) {
@@ -96,6 +100,7 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
 
   const porRecuperar = para?.documentos.length ?? 0;
   const varios = avisoVariosPedidos(para?.albaranes, form.lineas);
+  const otrosPagadores = avisoOtrosPagadores(form.lineas, para?.documentos ?? [], form.facturarAId);
   // Quien quiere todo en un albarán lo sabe al hacerlo de uno de sus pedidos.
   const puestos = new Set(form.lineas.map((l) => l.origen?.id));
   const otros = para?.albaranes === "Juntos" && form.lineas.some((l) => l.origen?.tipo === "Pedido") ? para.documentos.filter((d) => d.tipo === "Pedido" && !puestos.has(d.id)) : [];
@@ -108,26 +113,21 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
             contenido: (
               <>
                 {error && <p className="aviso error" role="alert">{error}</p>}
-                {cliente ? (
-                  <p className="elegido-documento">
-                    <span>Cliente</span> <strong><Enlace a={`/clientes/${cliente.id}`}>{cliente.nombre}</Enlace></strong> <span className="mono">{cliente.codigo}</span>
-                    <button type="button" className="btn small ghost" onClick={otroCliente}>Cambiar</button>
-                  </p>
-                ) : (
+                {cliente ? <ClienteDocumento cliente={cliente} onOtroCliente={otroCliente} pagador={pagador} onPagador={cambiarPagador} /> : (
                   <div className="rejilla"><Campo etiqueta="Cliente" id="av_cliente" ancho={4}><BuscadorCliente id="av_cliente" autoFocus onElegir={(c) => void empezar(c)} /></Campo></div>
                 )}
                 {cliente && (
                   <>
-                    <CamposAlbaran form={form} poner={poner} maestros={maestros} formaPagoCliente={para?.propuesta.formaPago?.nombre} />
+                    <CamposAlbaran form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} />
                     <h3 className="seccion-ficha">Lo que se entrega</h3>
-                    {varios && <p className="aviso" role="note">{varios}</p>}
+                    {[varios, otrosPagadores].filter(Boolean).map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
                     {otros.length > 0 && (
                       <p className="aviso" role="note">
                         Este cliente quiere sus pedidos en un solo albarán, y {otros.length === 1 ? `le falta el ${otros[0].numeroCompleto}` : `le faltan otros ${otros.length}`}.{" "}
                         <button type="button" className="enlace" onClick={() => setLineas((antes) => otros.reduce((ls, d) => conRecuperadas(ls, d.lineas.map((l) => lineaRecuperada(d, l))), antes))}>{otros.length === 1 ? "Añadirlo" : "Añadirlos"}</button>
                       </p>
                     )}
-                    <LineasVenta lineas={form.lineas} onCambio={setLineas} clienteId={cliente.id} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen} conRecargo={!!cliente.recargoEquivalencia} cargos={cargos}
+                    <LineasVenta lineas={form.lineas} onCambio={setLineas} clienteId={cliente.id} facturarAId={aQuienSeFactura(form.facturarAId)} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen} conRecargo={pagador.conRecargo} cargos={cargos}
                       onRecuperar={porRecuperar > 0 ? () => setRecuperando(true) : undefined} textoRecuperar={`Recuperar de sus pedidos y presupuestos (${porRecuperar})`} />
                   </>
                 )}

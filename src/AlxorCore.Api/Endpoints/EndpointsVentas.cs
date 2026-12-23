@@ -110,6 +110,13 @@ public static class EndpointsVentas
             .WithSummary("De dónde viene un documento de venta y en qué ha acabado: presupuestos, pedidos, albaranes, cartas de porte, facturas y rectificativas.")
             .RequierePermiso(Permisos.FacturaLeer);
 
+        rutas.MapGet("/ventas/forma-pago/{clienteId:guid}", async (Guid clienteId, IContextoEmpresa c, CabecerasDeVenta cabeceras, CancellationToken ct) =>
+                c.EmpresaId is not { } e ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
+                    : Results.Ok(new { FormaPago = await cabeceras.HabitualAsync(e, clienteId, ct).ConfigureAwait(false) }))
+            .WithTags("Ventas")
+            .WithSummary("Cómo paga un cliente si el documento no lo dice. Hace falta al elegir a otro para facturárselo.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
         var cargos = rutas.MapGroup("/ventas/cargos").WithTags("Ventas");
         cargos.MapGet("/cliente/{id:guid}", async (Guid id, IContextoEmpresa c, PreverCargos caso, CancellationToken ct) =>
                 c.EmpresaId is not { } e ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))

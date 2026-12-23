@@ -69,7 +69,15 @@ public sealed record PresupuestoDto(
     /// <summary>Quién lo lleva, dónde se entregaría, cómo se pagaría y lo que se le dice al cliente.</summary>
     public CabeceraPresupuesto? Cabecera { get; init; }
 
-    /// <summary>Cómo paga el cliente si el presupuesto no lo dice. Solo al consultar uno.</summary>
+    /// <summary>El cliente al que se facturaría, si no es el que lo recibe.</summary>
+    public Guid? FacturarAId { get; init; }
+
+    public string? FacturarANombre { get; init; }
+
+    /// <summary>A quien se facturaría: al otro cliente o, si no lo hay, al que lo recibe.</summary>
+    public Guid PagadorId => FacturarAId ?? ClienteId;
+
+    /// <summary>Cómo paga el cliente al que se facturaría si el presupuesto no lo dice. Solo al consultar uno.</summary>
     public string? FormaPagoCliente { get; init; }
 
     public DateTimeOffset? EnviadoEn { get; init; }
@@ -111,6 +119,8 @@ public sealed record PresupuestoDto(
             Abierto = p.Abierto,
             Version = p.Version,
             Cabecera = p.Cabecera,
+            FacturarAId = p.FacturarAId,
+            FacturarANombre = p.FacturarANombre,
             EnviadoEn = p.EnviadoEn,
             EnviadoA = p.EnviadoA,
             RechazadoEn = p.RechazadoEn,
@@ -152,6 +162,9 @@ public sealed record PresupuestoResumen(
 
     public string? FormaPagoNombre { get; init; }
 
+    /// <summary>El cliente al que se facturaría, si no es el que lo recibe.</summary>
+    public string? FacturarANombre { get; init; }
+
     public int Lineas { get; init; }
 
     /// <summary>Lo que suma, sin impuestos.</summary>
@@ -177,6 +190,7 @@ public sealed record PresupuestoResumen(
             AtencionDe = p.Cabecera?.AtencionDe,
             ComercialNombre = p.Cabecera?.ComercialNombre,
             FormaPagoNombre = p.Cabecera?.FormaPagoNombre,
+            FacturarANombre = p.FacturarANombre,
             Lineas = p.Lineas.Count,
             Base = p.BaseImponible,
             EnviadoEn = p.EnviadoEn,
@@ -209,6 +223,7 @@ public enum PresupuestosBuscados
 }
 
 /// <summary>Qué presupuestos se buscan.</summary>
+/// <param name="ClienteId">Los que se le hacen a ese cliente y los que se le facturarían.</param>
 /// <param name="CaducaHasta">Los que siguen abiertos y dejan de valer ese día o antes.</param>
 /// <param name="Situacion">Null = todos menos las versiones que ya se sustituyeron por otra.</param>
 /// <param name="Texto">En el número, la referencia, el cliente, a quién se dirige y los artículos.</param>
@@ -230,7 +245,8 @@ public interface IRepositorioPresupuestos
     Task<IReadOnlyList<Presupuesto>> ListarPorIdsAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
 
     /// <summary>Los de un cliente con algo que se puede pasar a un pedido o a un albarán, del más antiguo al más reciente, solo para leer.</summary>
-    Task<IReadOnlyList<Presupuesto>> ListarRecuperablesAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default);
+    /// <param name="papel">Los que se le hicieron a ese cliente o los que se le facturan.</param>
+    Task<IReadOnlyList<Presupuesto>> ListarRecuperablesAsync(Guid empresaId, Guid clienteId, PapelCliente papel, CancellationToken ct = default);
 
     void Agregar(Presupuesto presupuesto);
 
@@ -303,8 +319,8 @@ public sealed class ObtenerPresupuesto
         return Resultado.Ok(p with
         {
             Cabecera = cabecera,
-            MencionPlastico = await _plastico.EnOfertaAsync(empresaId, p.ClienteId, p.Fecha, p.Lineas.Select(l => (l.ProductoId, l.Cantidad, l.Kit)), ct).ConfigureAwait(false),
-            FormaPagoCliente = cabecera.FormaPagoId is null ? await _cabeceras.NombreHabitualAsync(empresaId, p.ClienteId, ct).ConfigureAwait(false) : null,
+            MencionPlastico = await _plastico.EnOfertaAsync(empresaId, p.PagadorId, p.ClienteId, p.Fecha, p.Lineas.Select(l => (l.ProductoId, l.Cantidad, l.Kit)), ct).ConfigureAwait(false),
+            FormaPagoCliente = cabecera.FormaPagoId is null ? await _cabeceras.NombreHabitualAsync(empresaId, p.PagadorId, ct).ConfigureAwait(false) : null,
             Versiones = await _consulta.VersionesAsync(id, ct).ConfigureAwait(false),
         });
     }
@@ -462,13 +478,13 @@ public sealed class AceptarPresupuesto
             .Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.PrecioUnitario, l.CodigoIva, l.PorcentajeDescuento, l.ProductoId)
             {
                 Instantanea = l.Instantanea(),
-                Origen = new OrigenDeLinea(null, null, presupuesto.Cabecera?.Referencia, new PresupuestoDeLinea(presupuesto.Id, presupuesto.NumeroCompleto, l.Id)),
+                Origen = new OrigenDeLinea(null, null, presupuesto.Cabecera?.Referencia, new PresupuestoDeLinea(presupuesto.Id, presupuesto.NumeroCompleto, l.Id), ReceptorDeLinea.De(presupuesto)),
             })
             .ToList();
 
         // Los que entran en el precio ya están en el de cada línea.
         var cargos = presupuesto.Cargos.Where(x => x.Destino == DestinoCargo.Aparte).Select(x => CargoComando.De(x.Datos())).ToList();
-        var factura = new EmitirFacturaComando(presupuesto.ClienteId, lineas, comando.FechaEmision, Serie: comando.Serie, DiasVencimiento: comando.DiasVencimiento, Cargos: cargos);
+        var factura = new EmitirFacturaComando(presupuesto.PagadorId, lineas, comando.FechaEmision, Serie: comando.Serie, DiasVencimiento: comando.DiasVencimiento, Cargos: cargos);
         var c = await _cabeceras.CompletarAsync(presupuesto, ct).ConfigureAwait(false);
         factura = factura with
         {

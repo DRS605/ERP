@@ -250,7 +250,14 @@ public sealed class CartaDesdeDocumentos
 
         // Con artículos, lo demás que lleve la factura son conceptos que se cobran: portes, descuentos…
         var mercancia = suyas.Exists(l => l.ProductoId is not null) ? suyas.Where(l => l.ProductoId is not null) : suyas;
-        return Resultado.Ok<Entrega?>(new Entrega(f.Id, f.NumeroCompleto, $"La factura {f.NumeroCompleto}", f.ClienteId, f.ClienteNombre, f.ClienteNif,
+        var reciben = mercancia.DistinctBy(l => l.EntregadoAId).ToList();
+        if (reciben.Count > 1)
+        {
+            return No("factura_varios_clientes", $"Lo de la factura {f.NumeroCompleto} lo reciben varios clientes ({string.Join(", ", reciben.Select(l => l.EntregadoANombre ?? f.ClienteNombre))}): haz la carta con un envío para cada uno.");
+        }
+
+        var recibe = reciben is [{ EntregadoAId: not null } otro] ? otro : null;
+        return Resultado.Ok<Entrega?>(new Entrega(f.Id, f.NumeroCompleto, $"La factura {f.NumeroCompleto}", recibe?.EntregadoAId ?? f.ClienteId, recibe?.EntregadoANombre ?? f.ClienteNombre, f.ClienteNif,
             ResolutorCartaPorte.Domicilio(f.ClienteCalle, f.ClienteCodigoPostal, f.ClientePoblacion, f.ClienteProvincia, f.ClientePais), f.DireccionEnvio, f.FechaOperacion, null, null,
             f.Portes, f.TransportistaId, f.TransportistaNombre, null, null, f.Referencia ?? DeTodos(suyas.Select(l => l.SuReferencia)), f.AlmacenId,
             mercancia.Select(l => new LineaAlbaranVentaDto(null, l.ProductoId, l.Descripcion, l.Cantidad, l.Kit)).ToList(),

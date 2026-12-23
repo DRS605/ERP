@@ -259,21 +259,31 @@ internal static class PlantillaImpreso
             }
         });
 
-    /// <summary>El cliente y, si se envía a otro sitio, adónde.</summary>
-    public static void EscribirCliente(ColumnDescriptor col, DestinatarioImpreso cliente, string? envio) =>
+    /// <summary>El cliente y, si no es él, a quién se le factura, quién lo recibe y adónde se envía.</summary>
+    /// <param name="facturarA">En un pedido, un albarán o un presupuesto, el cliente al que se factura.</param>
+    /// <param name="recibe">En una factura, el nombre del cliente al que se ha entregado.</param>
+    public static void EscribirCliente(ColumnDescriptor col, DestinatarioImpreso cliente, string? envio, DestinatarioImpreso? facturarA = null, string? recibe = null) =>
         col.Item().Row(fila =>
         {
-            fila.RelativeItem().Element(c => EscribirParte(c, "Cliente", cliente.Nombre, [string.IsNullOrWhiteSpace(cliente.Nif) ? null : $"NIF {cliente.Nif}", .. cliente.Domicilio]));
-            fila.ConstantItem(20);
-            if (string.IsNullOrWhiteSpace(envio))
+            fila.Spacing(20);
+            fila.RelativeItem().Element(c => EscribirDestinatario(c, "Cliente", cliente));
+            if (facturarA is not null)
+            {
+                fila.RelativeItem().Element(c => EscribirDestinatario(c, "Se factura a", facturarA));
+            }
+
+            if (!string.IsNullOrWhiteSpace(envio) || recibe is not null)
+            {
+                fila.RelativeItem().Element(c => EscribirParte(c, recibe is null ? "Se envía a" : "Entregado a", recibe, envio?.Split('\n') ?? []));
+            }
+            else if (facturarA is null)
             {
                 fila.RelativeItem();
             }
-            else
-            {
-                fila.RelativeItem().Element(c => EscribirParte(c, "Se envía a", null, envio.Split('\n')));
-            }
         });
+
+    private static void EscribirDestinatario(IContainer hueco, string rotulo, DestinatarioImpreso quien) =>
+        EscribirParte(hueco, rotulo, quien.Nombre, [string.IsNullOrWhiteSpace(quien.Nif) ? null : $"NIF {quien.Nif}", .. quien.Domicilio]);
 
     /// <summary>Un recuadro con su rótulo, para los documentos de muchas casillas (carta de porte, recibo, mandato).</summary>
     public static void Caja(IContainer hueco, string rotulo, Action<ColumnDescriptor> contenido) =>
@@ -538,7 +548,8 @@ internal static class PlantillaImpreso
         });
 
     /// <summary>De dónde sale lo de una línea: «Albarán ALB2026/00012 del 03/12/2026 · Pedido PV2026/00031 · Su ref.: 4500123». Null = de ningún documento.</summary>
-    public static string? Origen(LineaFacturaDto l)
+    /// <param name="conReceptor">Con el cliente que lo recibió, cuando la factura lleva lo de varios.</param>
+    public static string? Origen(LineaFacturaDto l, bool conReceptor)
     {
         if (l is { AlbaranNumero: null, PedidoNumero: null, PresupuestoNumero: null })
         {
@@ -551,6 +562,7 @@ internal static class PlantillaImpreso
             l.PedidoNumero is null ? null : $"Pedido {l.PedidoNumero}",
             l.PresupuestoNumero is null ? null : $"Presupuesto {l.PresupuestoNumero}",
             SuReferencia(l.SuReferencia),
+            conReceptor && l.EntregadoANombre is { } recibe ? $"Entregado a {recibe}" : null,
         };
         return string.Join(" · ", partes.OfType<string>());
     }

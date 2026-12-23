@@ -28,7 +28,9 @@ internal static class ComisionesFactura
             articulos[productoId] = await DatosDeAsync(productoId, productos, familias, ct).ConfigureAwait(false);
         }
 
-        factura.FijarComisiones(l => Comision(comercial, factura.ClienteId, l.ProductoId, articulos));
+        // La regla de un cliente es la del que recibe lo vendido, aunque se facture a otro. Los cargos van con lo demás si todo es para el mismo.
+        var recibe = factura.Lineas.Select(l => l.EntregadoAId).OfType<Guid>().Distinct().ToList() is [var uno] ? uno : factura.ClienteId;
+        factura.FijarComisiones(l => Comision(comercial, l.EntregadoAId ?? (l.ProductoId is null ? recibe : factura.ClienteId), l.ProductoId, articulos));
     }
 
     private static decimal Comision(Comercial comercial, Guid? clienteId, Guid? productoId, Dictionary<Guid, DatosComision> articulos)

@@ -4,6 +4,7 @@ import { conPropuesta, escrito as o, type CabeceraVenta, type PropuestaCabecera 
 import type { CargoDeLinea, CargoVenta, TotalesVenta } from "./cargosVenta";
 import { hoyIso, masDias } from "./hoy";
 import { cuerpoLineaAlbaran, type LineaEnAlbaran } from "./lineasAlbaran";
+import { aQuienSeFactura } from "./pagadorVenta";
 import type { CargaDeVenta } from "./pedidosVenta";
 import type { CondicionPortes } from "./tipos";
 
@@ -76,6 +77,9 @@ export interface Presupuesto {
   numeroCompleto: string;
   clienteId: string;
   clienteNombre: string;
+  /** El cliente al que se facturará, si es otro. */
+  facturarAId?: string | null;
+  facturarANombre?: string | null;
   fecha: string;
   validez: string;
   estado: "Borrador" | "Enviado" | "Aceptado" | "Rechazado" | "Sustituido";
@@ -125,6 +129,8 @@ export interface ResumenPresupuesto {
   motivoRechazo: string | null;
   /** «Pedidos PV2026/000004, PV2026/000007» */
   acaboEn: string | null;
+  /** El cliente al que se facturará, si es otro. */
+  facturarANombre?: string | null;
 }
 export interface ListaPresupuestos { presupuestos: ResumenPresupuesto[]; hayMas: boolean }
 
@@ -175,7 +181,7 @@ export interface FormularioPresupuesto extends CabeceraVenta {
   lineas: LineaEnAlbaran[];
 }
 export const formularioPresupuestoVacio = (): FormularioPresupuesto => ({
-  fecha: hoyIso(), validez: "", atencionDe: "", plazoEntrega: "", almacenId: "", referencia: "", comercialId: "", centroCosteId: "", formaPagoId: "", observaciones: "", notasInternas: "",
+  fecha: hoyIso(), validez: "", atencionDe: "", plazoEntrega: "", almacenId: "", referencia: "", comercialId: "", centroCosteId: "", formaPagoId: "", facturarAId: "", observaciones: "", notasInternas: "",
   direccionEnvio: "", incoterm: "", transportistaId: "", portes: "NoAplica", lineas: [],
 });
 
@@ -197,7 +203,7 @@ export const formularioDePresupuesto = (p: Presupuesto): FormularioPresupuesto =
   const c = p.cabecera;
   return {
     fecha: p.fecha, validez: p.validez, atencionDe: c?.atencionDe ?? "", plazoEntrega: c?.plazoEntrega ?? "", almacenId: c?.almacenId ?? "", referencia: c?.referencia ?? "", comercialId: c?.comercialId ?? "",
-    centroCosteId: c?.centroCosteId ?? "", formaPagoId: c?.formaPagoId ?? "", observaciones: c?.observaciones ?? "", notasInternas: c?.notasInternas ?? "", direccionEnvio: c?.direccionEnvio ?? "",
+    centroCosteId: c?.centroCosteId ?? "", formaPagoId: c?.formaPagoId ?? "", facturarAId: p.facturarAId ?? "", observaciones: c?.observaciones ?? "", notasInternas: c?.notasInternas ?? "", direccionEnvio: c?.direccionEnvio ?? "",
     incoterm: c?.incoterm ?? "", transportistaId: c?.transportistaId ?? "", portes: c?.portes ?? "NoAplica", lineas: p.lineas.map(lineaDePresupuesto),
   };
 };
@@ -208,7 +214,7 @@ function cuerpoLinea(l: LineaEnAlbaran, iva: (l: LineaEnAlbaran) => string) {
 }
 /** El cuerpo de POST y PUT /presupuestos: el presupuesto entero. Lo que está vacío es que no lo lleva; sin fecha de validez, vale los días de siempre. */
 export const cuerpoPresupuesto = (clienteId: string, f: FormularioPresupuesto, iva: (l: LineaEnAlbaran) => string) => ({
-  clienteId, fecha: o(f.fecha), validez: o(f.validez), lineas: f.lineas.map((l) => cuerpoLinea(l, iva)),
+  clienteId, facturarAId: aQuienSeFactura(f.facturarAId), fecha: o(f.fecha), validez: o(f.validez), lineas: f.lineas.map((l) => cuerpoLinea(l, iva)),
   cabecera: {
     referencia: o(f.referencia), atencionDe: o(f.atencionDe), plazoEntrega: o(f.plazoEntrega), comercialId: o(f.comercialId), almacenId: o(f.almacenId), direccionEnvio: o(f.direccionEnvio), incoterm: o(f.incoterm),
     transportistaId: o(f.transportistaId), portes: f.portes, centroCosteId: o(f.centroCosteId), formaPagoId: o(f.formaPagoId), observaciones: o(f.observaciones), notasInternas: o(f.notasInternas),
@@ -238,10 +244,10 @@ export function conFecha(f: Pick<FormularioPresupuesto, "fecha" | "validez">, fe
 
 // ---------------------------------------------------------------------------- Lo que se propone
 
-type Propuesta = Pick<FormularioPresupuesto, "comercialId" | "transportistaId" | "portes" | "incoterm" | "direccionEnvio" | "observaciones">;
-export const SIN_PROPUESTA_PRESUPUESTO: Propuesta = { comercialId: "", transportistaId: "", portes: "NoAplica", incoterm: "", direccionEnvio: "", observaciones: "" };
+type Propuesta = Pick<FormularioPresupuesto, "comercialId" | "transportistaId" | "portes" | "incoterm" | "direccionEnvio" | "observaciones" | "facturarAId">;
+export const SIN_PROPUESTA_PRESUPUESTO: Propuesta = { comercialId: "", transportistaId: "", portes: "NoAplica", incoterm: "", direccionEnvio: "", observaciones: "", facturarAId: "" };
 /** Lo habitual del cliente: quién le vende, quién se lo lleva, adónde y en qué condiciones. */
 export const propuestaDePresupuesto = ({ propuesta: p }: ParaPresupuesto, direccionHabitual: string): Propuesta => ({
-  comercialId: p.comercialId ?? "", transportistaId: p.transportistaId ?? "", portes: p.portes, incoterm: p.incoterm ?? "", direccionEnvio: direccionHabitual, observaciones: p.observaciones ?? "",
+  comercialId: p.comercialId ?? "", transportistaId: p.transportistaId ?? "", portes: p.portes, incoterm: p.incoterm ?? "", direccionEnvio: direccionHabitual, observaciones: p.observaciones ?? "", facturarAId: p.facturarA?.id ?? "",
 });
 export const conPropuestaDePresupuesto = (f: FormularioPresupuesto, antes: Propuesta, ahora: Propuesta) => conPropuesta<FormularioPresupuesto, Propuesta>(f, antes, ahora);

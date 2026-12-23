@@ -79,6 +79,10 @@ public static class EndpointsTerceros
             .WithSummary("Riesgo del cliente: desglose, disponible, descubierto sobre avales y documentos que lo forman.")
             .RequierePermiso(Permisos.ClienteLeer);
 
+        clientes.MapGet("/{id:guid}/facturados", async (Guid id, ListarFacturadosACliente caso, CancellationToken ct) => Results.Ok(await caso.EjecutarAsync(id, ct).ConfigureAwait(false)))
+            .WithSummary("Los clientes cuyas entregas se facturan a este.")
+            .RequierePermiso(Permisos.ClienteLeer);
+
         clientes.MapGet("/actividad", async (IContextoEmpresa contexto, ConsultarActividadTerceros caso, CancellationToken ct, int? ejercicio = null) =>
                 contexto.EmpresaId is null
                     ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
@@ -944,7 +948,7 @@ public static class EndpointsTerceros
                 AgrupacionAlbaran: ImportacionCsv.AgrupacionAlbaran(fila.Campo("albaranes por pedido", "agrupacion albaran", "agrupacion albaranes", "agrupar albaranes")),
                 AgrupacionFactura: ImportacionCsv.AgrupacionFactura(fila.Campo("agrupacion factura", "agrupacion facturas", "agrupar facturas", "agrupacion")),
                 PeriodicidadFactura: ImportacionCsv.PeriodicidadFactura(fila.Campo("periodicidad factura", "periodicidad facturas", "periodicidad")));
-            filas.Add(new FilaImportacionCliente(fila.Numero, datos));
+            filas.Add(new FilaImportacionCliente(fila.Numero, datos, fila.Campo("se factura a", "facturar a", "cliente factura", "codigo cliente factura")));
         }
 
         var resultado = await caso.EjecutarAsync(contexto.GrupoId.Value, filas, peticion.Previsualizar, ct).ConfigureAwait(false);

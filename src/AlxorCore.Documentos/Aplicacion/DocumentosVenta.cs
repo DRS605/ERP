@@ -1,4 +1,5 @@
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
@@ -9,7 +10,8 @@ namespace AlxorCore.Documentos.Aplicacion;
 /// <summary>Puerto de generación del PDF de un pedido de venta (confirmación de pedido).</summary>
 public interface IGeneradorPdfPedidoVenta
 {
-    byte[] Generar(PedidoVentaDto pedido, DestinatarioImpreso cliente, EmpresaDto emisor);
+    /// <param name="facturarA">El cliente al que se factura, si no es el que lo recibe.</param>
+    byte[] Generar(PedidoVentaDto pedido, DestinatarioImpreso cliente, DestinatarioImpreso? facturarA, EmpresaDto emisor);
 }
 
 /// <summary>A quién va un documento, tal como se imprime.</summary>
@@ -18,18 +20,15 @@ public sealed record DestinatarioImpreso(string Nombre, string? Nif, IReadOnlyLi
     /// <summary>El cliente de un documento de venta: el nombre que se guardó en él y el NIF y el domicilio de su ficha.</summary>
     public static DestinatarioImpreso De(string nombre, ClienteDto? ficha)
     {
-        if (ficha is null)
-        {
-            return new(nombre, null, []);
-        }
+        return ficha is null ? new(nombre, null, [])
+            : new(nombre, ficha.NifIva ?? ficha.NifFiscal, DomicilioEnLineas.De(ficha.Calle, ficha.CodigoPostal, ficha.Poblacion, ficha.Provincia, ficha.Pais));
+    }
 
-        var localidad = string.Join(" ", new[] { ficha.CodigoPostal, ficha.Poblacion }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        if (!string.IsNullOrWhiteSpace(ficha.Provincia) && !string.Equals(ficha.Provincia.Trim(), ficha.Poblacion?.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            localidad = localidad.Length == 0 ? ficha.Provincia : $"{localidad} ({ficha.Provincia})";
-        }
-
-        return new(nombre, ficha.NifIva ?? ficha.NifFiscal, new[] { ficha.Calle, localidad }.Where(s => !string.IsNullOrWhiteSpace(s)).ToList());
+    /// <summary>El cliente al que se factura un documento de venta. Null si es el mismo que lo recibe.</summary>
+    public static async Task<DestinatarioImpreso?> DelPagadorAsync(Guid? facturarAId, string? nombre, IConsultaClientes clientes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(clientes);
+        return facturarAId is { } id ? De(nombre ?? string.Empty, await clientes.ObtenerAsync(id, ct).ConfigureAwait(false)) : null;
     }
 }
 
@@ -41,7 +40,8 @@ public interface IGeneradorPdfAlbaranVenta
 }
 
 /// <param name="Valorado">Con precios y totales.</param>
-public sealed record AlbaranImpreso(AlbaranVentaDto Albaran, DestinatarioImpreso Cliente, bool Valorado);
+/// <param name="FacturarA">El cliente al que se factura, si no es el que lo recibe.</param>
+public sealed record AlbaranImpreso(AlbaranVentaDto Albaran, DestinatarioImpreso Cliente, bool Valorado, DestinatarioImpreso? FacturarA = null);
 
 /// <summary>Caso de uso: generar el PDF de un pedido de venta.</summary>
 public sealed class GenerarPdfPedidoVenta
@@ -74,7 +74,8 @@ public sealed class GenerarPdfPedidoVenta
         }
 
         var cliente = await _clientes.ObtenerAsync(pedido.ClienteId, ct).ConfigureAwait(false);
-        var bytes = _generador.Generar(pedido, DestinatarioImpreso.De(pedido.ClienteNombre, cliente), empresa);
+        var facturarA = await DestinatarioImpreso.DelPagadorAsync(pedido.FacturarAId, pedido.FacturarANombre, _clientes, ct).ConfigureAwait(false);
+        var bytes = _generador.Generar(pedido, DestinatarioImpreso.De(pedido.ClienteNombre, cliente), facturarA, empresa);
         return Resultado.Ok(new DocumentoPdf($"pedido-{pedido.NumeroCompleto.Replace('/', '-')}.pdf", bytes, $"Pedido {pedido.NumeroCompleto}"));
     }
 }
@@ -134,7 +135,8 @@ public sealed class GenerarPdfAlbaranVenta
                 clientes[a.ClienteId] = cliente = await _clientes.ObtenerAsync(a.ClienteId, ct).ConfigureAwait(false);
             }
 
-            albaranes.Add(new AlbaranImpreso(a, DestinatarioImpreso.De(a.ClienteNombre, cliente), valorado ?? cliente?.AlbaranValorado ?? false));
+            albaranes.Add(new AlbaranImpreso(a, DestinatarioImpreso.De(a.ClienteNombre, cliente), valorado ?? cliente?.AlbaranValorado ?? false,
+                await DestinatarioImpreso.DelPagadorAsync(a.FacturarAId, a.FacturarANombre, _clientes, ct).ConfigureAwait(false)));
         }
 
         return Resultado.Ok(new DocumentoPdf(albaranes.Count == 1 ? $"albaran-{albaranes[0].Albaran.NumeroCompleto.Replace('/', '-')}.pdf" : $"albaranes-{albaranes.Count}.pdf", _generador.Generar(albaranes, empresa),

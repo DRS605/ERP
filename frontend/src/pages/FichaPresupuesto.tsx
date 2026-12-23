@@ -111,7 +111,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
   const centro = maestros.centros.find((x) => x.id === c?.centroCosteId);
   const enviado = p.enviadoEn && <>{fechaHora(p.enviadoEn)}{p.enviadoA && ` a ${p.enviadoA}`}</>;
   const datos: [string, ReactNode][] = [
-    ["Cliente", !edita && <Enlace a={`/clientes/${p.clienteId}`}>{p.clienteNombre}</Enlace>], ["Enviado", enviado],
+    ["Cliente", !edita && <Enlace a={`/clientes/${p.clienteId}`}>{p.clienteNombre}</Enlace>], ["Se factura a", !edita && p.facturarAId && <Enlace a={`/clientes/${p.facturarAId}`}>{p.facturarANombre}</Enlace>], ["Enviado", enviado],
     ...(edita ? [] : [
       ["Fecha", fecha(p.fecha)], ["Vale hasta", !(puede && p.abierto) && fecha(p.validez)], ["Su referencia", c?.referencia], ["A la atención de", c?.atencionDe], ["Plazo de entrega", c?.plazoEntrega],
       ["Almacén", c?.almacenId && <Enlace a={`/almacenes/${c.almacenId}`}>{c.almacenNombre ?? "Almacén"}</Enlace>], ["Comercial", c?.comercialNombre], ["Forma de pago", c?.formaPagoNombre ?? p.formaPagoCliente],
@@ -120,7 +120,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
     ["Lleva", !cambiado && textoCarga(p.carga, cantidad)],
   ];
 
-  const editables = edita ? pestanasEditables(edicion, { formaPagoCliente: p.formaPagoCliente, suAlmacen: c?.almacenId ?? "" }) : null;
+  const editables = edita ? pestanasEditables(edicion, { suAlmacen: c?.almacenId ?? "" }) : null;
   const documentos: Pestana = { id: "documentos", titulo: "Documentos relacionados", contenido: <TrazaDocumento tipo="Presupuesto" id={p.id} version={`${p.situacion}${p.lineas.reduce((t, l) => t + (l.cantidadServida ?? 0) + (l.cantidadPedida ?? 0), 0)}`} /> };
   const avance: { titulo: string; valor: (l: LineaPresupuesto) => number | undefined }[] = [
     ...(pedido ? [{ titulo: "En pedidos", valor: (l: LineaPresupuesto) => l.cantidadPedida }] : []), ...(entregado ? [{ titulo: "Entregado", valor: (l: LineaPresupuesto) => l.cantidadServida }] : []),

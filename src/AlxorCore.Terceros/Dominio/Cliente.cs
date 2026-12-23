@@ -118,6 +118,9 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
     /// <summary>Transportista habitual para las entregas al cliente (maestro de transportistas). Null = sin asignar.</summary>
     public Guid? TransportistaHabitualId { get; private set; }
 
+    /// <summary>El cliente al que se factura lo que se le entrega a este. Null = a él mismo.</summary>
+    public Guid? FacturarAId { get; private set; }
+
     /// <summary>
     /// Sujeto (persona física/jurídica) del que este cliente es un <i>rol</i>. Permite que un mismo NIF
     /// sea a la vez cliente y proveedor sin duplicar su identidad. Null en clientes aún no vinculados.
@@ -327,6 +330,9 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
 
     /// <summary>Asigna el transportista habitual del cliente (Guid.Empty o null = sin asignar).</summary>
     public void EstablecerTransportistaHabitual(Guid? transportistaId) => TransportistaHabitualId = transportistaId is { } t && t != Guid.Empty ? t : null;
+
+    /// <summary>Fija a qué cliente se factura lo que se le entrega (Guid.Empty, null o él mismo = a él).</summary>
+    public void EstablecerFacturarA(Guid? clienteId) => FacturarAId = clienteId is { } c && c != Guid.Empty && c != Id ? c : null;
 
     /// <summary>Fija el nombre comercial (vacío = sin nombre comercial).</summary>
     public void EstablecerNombreComercial(string? nombreComercial)

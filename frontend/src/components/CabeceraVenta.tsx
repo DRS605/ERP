@@ -59,9 +59,9 @@ export function CampoComercial({ form, poner, maestros: { comerciales } }: Props
   return <Campo etiqueta="Comercial" id="dv_comercial"><SelectorMaestro id="dv_comercial" valor={form.comercialId} opciones={comerciales} onCambio={(comercialId) => poner({ comercialId })} vacioTexto="Sin comercial" /></Campo>;
 }
 
-/** Cómo se paga. Sin decirlo, como paga el cliente siempre. */
+/** Cómo se paga. Sin decirlo, como paga siempre el cliente al que se factura. */
 export function CampoFormaPago({ form, poner, maestros: { formasPago }, delCliente }: PropsCabecera & { delCliente?: string | null }) {
-  return <Campo etiqueta="Forma de pago" id="dv_pago"><SelectorMaestro id="dv_pago" valor={form.formaPagoId} opciones={formasPago} onCambio={(formaPagoId) => poner({ formaPagoId })} vacioTexto={laDelCliente(delCliente)} /></Campo>;
+  return <Campo etiqueta="Forma de pago" id="dv_pago"><SelectorMaestro id="dv_pago" valor={form.formaPagoId} opciones={formasPago} onCambio={(formaPagoId) => poner({ formaPagoId })} vacioTexto={laDelCliente(delCliente, !!form.facturarAId)} /></Campo>;
 }
 
 export function CampoCentro({ form, poner, maestros: { centros } }: PropsCabecera) {

@@ -51,7 +51,8 @@ public sealed record DatosCliente(
     bool AlbaranValorado = false,
     AgrupacionFactura AgrupacionFactura = AgrupacionFactura.TodoJunto,
     PeriodicidadFactura PeriodicidadFactura = PeriodicidadFactura.Mensual,
-    AgrupacionAlbaran AgrupacionAlbaran = AgrupacionAlbaran.Indiferente);
+    AgrupacionAlbaran AgrupacionAlbaran = AgrupacionAlbaran.Indiferente,
+    Guid? FacturarAId = null);
 
 /// <summary>Caso de uso: crear un cliente en la empresa activa.</summary>
 public sealed class CrearCliente
@@ -110,6 +111,11 @@ public sealed class CrearCliente
         cliente.Valor.EstablecerZonaReparto(datos.ZonaRepartoId);
         cliente.Valor.EstablecerTransportistaHabitual(datos.TransportistaHabitualId);
         cliente.Valor.EstablecerNombreComercial(datos.NombreComercial);
+        if (await AQuienSeFactura.EstablecerAsync(_clientes, cliente.Valor, datos.FacturarAId, ct).ConfigureAwait(false) is { } noSeLeFactura)
+        {
+            return Resultado.Fallo<ClienteDto>(noSeLeFactura);
+        }
+
         var notas = AplicarComercialYFiscal(cliente.Valor, datos);
         if (notas.EsFallo)
         {
@@ -258,6 +264,11 @@ public sealed class ActualizarCliente
         cliente.EstablecerZonaReparto(datos.ZonaRepartoId);
         cliente.EstablecerTransportistaHabitual(datos.TransportistaHabitualId);
         cliente.EstablecerNombreComercial(datos.NombreComercial);
+        if (await AQuienSeFactura.EstablecerAsync(_clientes, cliente, datos.FacturarAId, ct).ConfigureAwait(false) is { } noSeLeFactura)
+        {
+            return Resultado.Fallo<ClienteDto>(noSeLeFactura);
+        }
+
         var notas = CrearCliente.AplicarComercialYFiscal(cliente, datos);
         if (notas.EsFallo)
         {
@@ -292,6 +303,56 @@ public sealed class ActualizarCliente
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(ClienteDto.Desde(cliente, iban.Valor.Iban, mandato.Valor));
     }
+}
+
+/// <summary>
+/// A qué cliente se factura lo que se entrega a otro: una central de compras a la que pertenece, la matriz de sus tiendas... Ha de ser un cliente al que
+/// se le pueda vender y que se facture a sí mismo: con una cadena no se sabría a quién mirar el riesgo ni el IVA.
+/// </summary>
+internal static class AQuienSeFactura
+{
+    public static async Task<Error?> EstablecerAsync(IRepositorioClientes clientes, Cliente cliente, Guid? facturarAId, CancellationToken ct)
+    {
+        if (facturarAId is not { } id || id == Guid.Empty || id == cliente.Id)
+        {
+            cliente.EstablecerFacturarA(null);
+            return null;
+        }
+
+        if (id == cliente.FacturarAId)
+        {
+            return null; // el que ya tenía se respeta, aunque ahora esté de baja
+        }
+
+        var suyos = await clientes.FacturadosAAsync(cliente.GrupoId, cliente.Id, ct).ConfigureAwait(false);
+        var otro = await clientes.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
+        var error = otro switch
+        {
+            null => Error.Validacion("cliente.facturar_a", "No existe el cliente al que se le quiere facturar."),
+            { Activo: false } => Error.Validacion("cliente.facturar_a_de_baja", $"«{otro.Nombre}» está dado de baja: no se le puede facturar lo de otro cliente."),
+            { EsPotencial: true } => Error.Validacion("cliente.facturar_a_potencial", $"«{otro.Nombre}» es un cliente potencial: no se le puede facturar lo de otro cliente."),
+            { FacturarAId: not null } => Error.Validacion("cliente.facturar_a_en_cadena", $"Lo de «{otro.Nombre}» se factura a su vez a otro cliente: elige aquel al que se factura."),
+            _ when suyos.Count > 0 => Error.Validacion("cliente.facturar_a_en_cadena",
+                $"A este cliente se le factura lo de {(suyos.Count == 1 ? $"«{suyos[0].Nombre}»" : $"{suyos.Count} clientes")}: no puede facturarse lo suyo a otro."),
+            _ => null,
+        };
+        if (error is null)
+        {
+            cliente.EstablecerFacturarA(id);
+        }
+
+        return error;
+    }
+}
+
+/// <summary>Caso de uso: los clientes cuyas entregas se facturan a uno.</summary>
+public sealed class ListarFacturadosACliente
+{
+    private readonly IConsultaClientes _consulta;
+
+    public ListarFacturadosACliente(IConsultaClientes consulta) => _consulta = consulta;
+
+    public Task<IReadOnlyList<ClienteFacturadoAOtro>> EjecutarAsync(Guid clienteId, CancellationToken ct = default) => _consulta.FacturadosAAsync(clienteId, ct);
 }
 
 /// <summary>Caso de uso: listar los clientes de la empresa activa.</summary>

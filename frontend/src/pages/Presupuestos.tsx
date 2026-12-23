@@ -52,7 +52,8 @@ export function Presupuestos() {
   const columnas = useMemo<Columna<ResumenPresupuesto>[]>(() => [
     { clave: "fecha", titulo: "Fecha", valor: (p) => p.fecha, render: (p) => fecha(p.fecha) },
     { clave: "numero", titulo: "Número", valor: (p) => p.numeroCompleto, render: (p) => <><strong className="mono entero">{p.numeroCompleto}</strong>{p.referencia && <span className="dato-menor entero">{p.referencia}</span>}</> },
-    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (p) => p.clienteNombre, render: (p) => <>{p.clienteNombre}{p.atencionDe && <span className="dato-menor">{p.atencionDe}</span>}</> },
+    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (p) => p.clienteNombre, render: (p) => <>{p.clienteNombre}{p.atencionDe && <span className="dato-menor">{p.atencionDe}</span>}{p.facturarANombre && <span className="dato-menor">Se factura a {p.facturarANombre}</span>}</> },
+    { clave: "paga", titulo: "Se factura a", soloExportar: true, valor: (p) => p.facturarANombre ?? "", render: () => null },
     { clave: "validez", titulo: "Vale hasta", valor: (p) => p.validez, render: (p) => <>{fecha(p.validez)}{caducaPronto(p) && <span className="dato-menor mal">{caducaPronto(p)}</span>}</> },
     {
       clave: "estado", titulo: "Estado", filtro: "opciones", valor: (p) => situacionPresupuesto(p).nombre,

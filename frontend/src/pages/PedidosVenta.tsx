@@ -59,7 +59,8 @@ export function PedidosVenta() {
   const columnas = useMemo<Columna<ResumenPedido>[]>(() => [
     { clave: "fecha", titulo: "Fecha", valor: (p) => p.fecha, render: (p) => fecha(p.fecha) },
     { clave: "numero", titulo: "Número", valor: (p) => p.numeroCompleto, render: (p) => <><strong className="mono entero">{p.numeroCompleto}</strong>{p.referencia && <span className="dato-menor entero">{p.referencia}</span>}</> },
-    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (p) => p.clienteNombre, render: (p) => <>{p.clienteNombre}{p.direccionEnvio && <span className="dato-menor dos-lineas" title={p.direccionEnvio}>{p.direccionEnvio}</span>}</> },
+    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (p) => p.clienteNombre, render: (p) => <>{p.clienteNombre}{p.direccionEnvio && <span className="dato-menor dos-lineas" title={p.direccionEnvio}>{p.direccionEnvio}</span>}{p.facturarANombre && <span className="dato-menor">Se factura a {p.facturarANombre}</span>}</> },
+    { clave: "paga", titulo: "Se factura a", soloExportar: true, valor: (p) => p.facturarANombre ?? "", render: () => null },
     { clave: "entrega", titulo: "Entrega", valor: (p) => p.fechaEntrega ?? "", render: (p) => (p.fechaEntrega ? <>{fecha(p.fechaEntrega)}{conRetraso(p) && <span className="dato-menor mal">Con retraso</span>}</> : "") },
     {
       clave: "estado", titulo: "Estado", filtro: "opciones", valor: (p) => situacionDe(p).nombre,

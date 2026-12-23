@@ -56,8 +56,9 @@ export const conPrecios = <L extends PrecioDeLinea>(lineas: L[], pedidas: LineaP
 /**
  * Pone a cada línea con artículo su precio y su descuento, y los vuelve a pedir cuando cambian el artículo, la cantidad, el cliente
  * o la fecha.
+ * @param facturarAId Quién lo paga: de él depende que el impuesto de los envases vaya aparte.
  */
-export function usePreciosVenta<L extends PrecioDeLinea>(lineas: L[], cambiar: Dispatch<SetStateAction<L[]>>, clienteId: string, fecha: string) {
+export function usePreciosVenta<L extends PrecioDeLinea>(lineas: L[], cambiar: Dispatch<SetStateAction<L[]>>, clienteId: string, fecha: string, facturarAId?: string) {
   const toast = useToast();
   const clave = JSON.stringify(lineas.filter((l) => l.productoId && !l.fijado && Number(l.cantidad) > 0).map((l) => ({ productoId: l.productoId, cantidad: Number(l.cantidad) })));
   useEffect(() => {
@@ -65,10 +66,10 @@ export function usePreciosVenta<L extends PrecioDeLinea>(lineas: L[], cambiar: D
     if (pedidas.length === 0) return;
     let vigente = true;
     const espera = setTimeout(() => {
-      api.post<PrecioResuelto[]>("/precios-venta", { clienteId: clienteId || null, fecha: fecha || null, lineas: pedidas })
+      api.post<PrecioResuelto[]>("/precios-venta", { clienteId: clienteId || null, facturarAId, fecha: fecha || null, lineas: pedidas })
         .then((precios) => { if (vigente) cambiar((ls) => conPrecios(ls, pedidas, precios)); })
         .catch((e: Error) => { if (vigente) toast(`No se han podido leer los precios del cliente: ${e.message}`, "err"); });
     }, 150);
     return () => { vigente = false; clearTimeout(espera); };
-  }, [clave, clienteId, fecha, cambiar, toast]);
+  }, [clave, clienteId, fecha, facturarAId, cambiar, toast]);
 }

@@ -51,33 +51,7 @@ public static class ContenidoLegalFactura
     public static IReadOnlyList<string> DomicilioDestinatario(FacturaDto factura)
     {
         ArgumentNullException.ThrowIfNull(factura);
-        var lineas = new List<string>();
-        if (!string.IsNullOrWhiteSpace(factura.ClienteCalle))
-        {
-            lineas.Add(factura.ClienteCalle.Trim());
-        }
-
-        var localidad = string.Join(" ", new[] { factura.ClienteCodigoPostal, factura.ClientePoblacion }
-            .Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()));
-        var provincia = factura.ClienteProvincia?.Trim();
-        if (!string.IsNullOrWhiteSpace(provincia)
-            && !string.Equals(provincia, factura.ClientePoblacion?.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            localidad = string.IsNullOrEmpty(localidad) ? provincia : $"{localidad} ({provincia})";
-        }
-
-        if (!string.IsNullOrWhiteSpace(localidad))
-        {
-            lineas.Add(localidad);
-        }
-
-        var pais = factura.ClientePais?.Trim();
-        if (!string.IsNullOrWhiteSpace(pais) && !EsEspana(pais))
-        {
-            lineas.Add(pais.ToUpperInvariant());
-        }
-
-        return lineas;
+        return DomicilioEnLineas.De(factura.ClienteCalle, factura.ClienteCodigoPostal, factura.ClientePoblacion, factura.ClienteProvincia, factura.ClientePais);
     }
 
     /// <summary>True si la fecha de la operación es distinta de la de expedición (entonces debe constar).</summary>
@@ -161,10 +135,4 @@ public static class ContenidoLegalFactura
     public static string Porcentaje(decimal valor) => valor.ToString("0.##", FormatoEspanol) + "%";
 
     private static readonly NumberFormatInfo FormatoEspanol = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
-
-    private static bool EsEspana(string pais) =>
-        pais.Equals("ES", StringComparison.OrdinalIgnoreCase)
-        || pais.Equals("ESP", StringComparison.OrdinalIgnoreCase)
-        || pais.Equals("España", StringComparison.OrdinalIgnoreCase)
-        || pais.Equals("Espana", StringComparison.OrdinalIgnoreCase);
 }

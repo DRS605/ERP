@@ -17,7 +17,9 @@ public sealed record LineaPorCalcular(decimal Cantidad, string? Descripcion = nu
 
 /// <summary>Lo que se lleva escrito de un documento de venta.</summary>
 /// <param name="RecargoEquivalencia">Se le factura con recargo aunque no lo diga su ficha.</param>
-public sealed record PreverCargosComando(Guid ClienteId, IReadOnlyList<LineaPorCalcular>? Lineas, IReadOnlyList<CargoComando>? Cargos = null, DateOnly? Fecha = null, bool RecargoEquivalencia = false);
+/// <param name="FacturarAId">A quién se le facturará. Null = a quien diga la ficha del cliente; vacío, a él mismo.</param>
+public sealed record PreverCargosComando(Guid ClienteId, IReadOnlyList<LineaPorCalcular>? Lineas, IReadOnlyList<CargoComando>? Cargos = null, DateOnly? Fecha = null, bool RecargoEquivalencia = false,
+    Guid? FacturarAId = null);
 
 /// <summary>Cómo queda una línea.</summary>
 /// <param name="PrecioUnitario">Con los cargos y abonos que entran en el precio. Null = por fijar.</param>
@@ -62,13 +64,14 @@ public sealed class PreverCargos
             return Resultado.Fallo<CargosPrevistos>(NoExiste());
         }
 
-        var regimen = await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
+        var pagador = (d.FacturarAId ?? cliente.FacturarAId) is { } otro && otro != Guid.Empty && otro != cliente.Id ? await _clientes.ObtenerAsync(otro, ct).ConfigureAwait(false) ?? cliente : cliente;
+        var regimen = await RegimenIvaVenta.ResolverAsync(empresaId, pagador, _ivaPorClase, ct).ConfigureAwait(false);
         if (regimen.EsFallo)
         {
             return Resultado.Fallo<CargosPrevistos>(regimen.Error);
         }
 
-        var conRecargo = cliente.RecargoEquivalencia || d.RecargoEquivalencia;
+        var conRecargo = pagador.RecargoEquivalencia || d.RecargoEquivalencia;
 
         // Si un precio se puede cambiar o no se comprueba al guardar el documento: aquí solo se calcula.
         var pedidas = d.Lineas ?? [];

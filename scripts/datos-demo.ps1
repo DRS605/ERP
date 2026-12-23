@@ -1006,6 +1006,27 @@ $null = Pedir 2 $oficina @{ [string]$papel = 25 } "Oficina tecnica"
 $null = Call POST "/presupuestos/$($oficina.id)/cerrar" @{ motivo = "El resto lo compran el ano que viene" }
 Paso "2 presupuestos aceptados en parte: del $($cursoAula.numeroCompleto) falta casi todo (pedido $($mitad.numeroCompleto)) y del $($oficina.numeroCompleto) no se espera nada mas"
 
+# Lo que recibe uno y paga otro: dos librerias piden y reciben cada una lo suyo, y todo se factura a la central. Un reparto ya va en una factura de la
+# central, con lo de cada tienda; otro albaran espera la siguiente y queda un pedido por entregar.
+$central = (Call POST "/clientes" @{ nombre = "Librerias del Bajo Aragon SL"; nifFiscal = "B44182731"; email = "facturas@libreriasbajoaragon.example"; calle = "Calle Mayor 3"; codigoPostal = "44580"; poblacion = "Valderrobres"
+    provincia = "Teruel"; formaPagoDefectoId = $formas.transferencia30 }).id
+$libreria = @{}
+foreach ($t in @(@("Calaceite", "Plaza Mayor 6", "44610"), @("Beceite", "Calle Villanueva 12", "44588"))) {
+    $libreria[$t[0]] = (Call POST "/clientes" @{ nombre = "Libreria $($t[0])"; calle = $t[1]; codigoPostal = $t[2]; poblacion = $t[0]; provincia = "Teruel"; facturarAId = $central }).id
+}
+function Repartir([string]$tiendaLibros, $lineasTienda, [bool]$entrega = $true) {
+    $dia = (Get-Date).AddDays(-[Math]::Min(1, (Get-Date).Day - 1)).ToString("yyyy-MM-dd")
+    $p = Call POST "/pedidos-venta" @{ clienteId = $libreria[$tiendaLibros]; fecha = $dia; confirmar = $true; lineas = @($lineasTienda) }
+    if (-not $entrega) { return $p }
+    Call POST "/pedidos-venta/$($p.id)/entregar" @{ fecha = $dia; lineas = @($p.lineas | ForEach-Object { @{ lineaPedidoId = $_.id; cantidad = $_.cantidad } }) }
+}
+$deCalaceite = Repartir "Calaceite" @(@{ productoId = $productos["LIBRO"]; cantidad = 3 })
+$deBeceite = Repartir "Beceite" @(@{ productoId = $productos["LIBRO"]; cantidad = 2 }, @{ productoId = $papel; cantidad = 1 })
+$deLaCentral = Call POST "/albaranes-venta/facturar" @{ albaranIds = @($deCalaceite.id, $deBeceite.id) }
+$espera = Repartir "Calaceite" @(@{ productoId = $papel; cantidad = 2 })
+$null = Repartir "Beceite" @(@{ productoId = $productos["LIBRO"]; cantidad = 1 }) $false
+Paso "2 librerias que reciben y su central, que paga: lo de las dos en la factura $($deLaCentral.numeroCompleto), y el albaran $($espera.numeroCompleto) para la siguiente"
+
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.
 Write-Host "Facturacion periodica"

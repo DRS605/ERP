@@ -33,10 +33,10 @@ export function NuevoPresupuesto({ consulta, onHecho, onCerrar }: Props) {
     original.then(async (p) => {
       await empezar(await api.get<Cliente>(`/clientes/${p?.clienteId ?? suCliente}`));
       if (!p) return;
-      const { atencionDe, plazoEntrega, almacenId, centroCosteId, formaPagoId, notasInternas } = formularioDePresupuesto(p);
+      const { atencionDe, plazoEntrega, almacenId, centroCosteId, formaPagoId, facturarAId, notasInternas } = formularioDePresupuesto(p);
       setCopiado(p);
       cargos.empezar(p.clienteId, p.cargos);
-      poner({ atencionDe, plazoEntrega, almacenId, centroCosteId, formaPagoId, notasInternas, lineas: copiaDeLineas(p) });
+      poner({ atencionDe, plazoEntrega, almacenId, centroCosteId, formaPagoId, facturarAId, notasInternas, lineas: copiaDeLineas(p) });
     }).catch((e: Error) => setError(e.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

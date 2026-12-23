@@ -204,6 +204,9 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Property(l => l.PresupuestoNumero).HasColumnName("presupuesto_numero").HasMaxLength(CartaPorte.LongitudMaximaAlbaran);
             linea.Property(l => l.LineaPresupuestoId).HasColumnName("linea_presupuesto_id");
             linea.Property(l => l.SuReferencia).HasColumnName("su_referencia").HasMaxLength(AlbaranVenta.LongitudMaximaReferencia);
+            linea.Property(l => l.EntregadoAId).HasColumnName("entregado_a_id");
+            linea.Property(l => l.EntregadoANombre).HasColumnName("entregado_a_nombre").HasMaxLength(200);
+            linea.HasIndex(l => l.EntregadoAId).HasDatabaseName("ix_linea_factura_entregado_a").HasFilter("entregado_a_id IS NOT NULL");
             linea.HasIndex(l => l.AlbaranId).HasDatabaseName("ix_linea_factura_albaran").HasFilter("albaran_id IS NOT NULL");
             linea.HasIndex(l => l.PedidoId).HasDatabaseName("ix_linea_factura_pedido").HasFilter("pedido_id IS NOT NULL");
             linea.HasIndex(l => l.PresupuestoId).HasDatabaseName("ix_linea_factura_presupuesto").HasFilter("presupuesto_id IS NOT NULL");
@@ -519,11 +522,12 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
     public async Task<IReadOnlyList<SugerenciaVentaDto>> ArticulosFrecuentesDeClienteAsync(Guid empresaId, Guid clienteId, int limite, CancellationToken ct = default)
     {
         var facturas = await _contexto.Facturas.AsNoTracking()
-            .Where(f => f.EmpresaId == empresaId && f.ClienteId == clienteId && f.Estado == EstadoFactura.Emitida)
+            .Where(f => f.EmpresaId == empresaId && (f.ClienteId == clienteId || f.Lineas.Any(l => l.EntregadoAId == clienteId)) && f.Estado == EstadoFactura.Emitida)
             .ToListAsync(ct).ConfigureAwait(false);
 
+        // Lo que recibe él, se le facture a él o a otro.
         var filas = facturas.SelectMany(f => f.Lineas
-            .Where(l => l.Cantidad > 0m && !string.IsNullOrWhiteSpace(l.Descripcion))
+            .Where(l => (l.EntregadoAId ?? f.ClienteId) == clienteId && l.Cantidad > 0m && !string.IsNullOrWhiteSpace(l.Descripcion))
             .Select(l => new { l.ProductoId, Descripcion = l.Descripcion.Trim(), Precio = AlxorCore.Nucleo.Comun.Redondeo.Dos(l.Base / l.Cantidad), f.FechaEmision }));
 
         return filas
@@ -587,6 +591,11 @@ internal sealed class ConfiguracionPresupuesto : IEntityTypeConfiguration<Presup
         builder.Property(p => p.NumeroCompleto).HasColumnName("numero_completo").HasMaxLength(30).IsRequired();
         builder.Property(p => p.ClienteId).HasColumnName("cliente_id").IsRequired();
         builder.Property(p => p.ClienteNombre).HasColumnName("cliente_nombre").HasMaxLength(200).IsRequired();
+        builder.Property(p => p.FacturarAId).HasColumnName("facturar_a_id");
+        builder.Property(p => p.FacturarANombre).HasColumnName("facturar_a_nombre").HasMaxLength(200);
+        builder.Ignore(p => p.PagadorId);
+        builder.Ignore(p => p.PagadorNombre);
+        builder.HasIndex(p => p.FacturarAId).HasDatabaseName("ix_presupuesto_facturar_a").HasFilter("facturar_a_id IS NOT NULL");
         builder.Property(p => p.Fecha).HasColumnName("fecha").IsRequired();
         builder.Property(p => p.Validez).HasColumnName("validez").IsRequired();
         builder.Property(p => p.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
@@ -685,10 +694,14 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
     public async Task<IReadOnlyList<Presupuesto>> ListarPorIdsAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
         ids.Count == 0 ? [] : await _contexto.Presupuestos.Where(p => p.EmpresaId == empresaId && ids.Contains(p.Id)).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
-    public async Task<IReadOnlyList<Presupuesto>> ListarRecuperablesAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default) =>
-        await ConAlgoPendiente(_contexto.Presupuestos.AsNoTracking().Where(p => p.EmpresaId == empresaId && p.ClienteId == clienteId
+    public async Task<IReadOnlyList<Presupuesto>> ListarRecuperablesAsync(Guid empresaId, Guid clienteId, PapelCliente papel, CancellationToken ct = default)
+    {
+        var (recibe, paga) = (papel != PapelCliente.Paga, papel != PapelCliente.Recibe);
+        return await ConAlgoPendiente(_contexto.Presupuestos.AsNoTracking().Where(p => p.EmpresaId == empresaId
+                && ((recibe && p.ClienteId == clienteId) || (paga && (p.FacturarAId == clienteId || (p.FacturarAId == null && p.ClienteId == clienteId))))
                 && (p.Estado == EstadoPresupuesto.Borrador || p.Estado == EstadoPresupuesto.Enviado || p.Estado == EstadoPresupuesto.Aceptado)))
             .OrderBy(p => p.Fecha).ThenBy(p => p.NumeroCompleto).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+    }
 
     /// <summary>Los que tienen algo que ni se ha pedido, ni se ha entregado, ni se ha dado por cerrado.</summary>
     internal static IQueryable<Presupuesto> ConAlgoPendiente(IQueryable<Presupuesto> consulta) =>
@@ -742,7 +755,7 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
         var consulta = _contexto.Presupuestos.AsNoTracking().Where(p => p.EmpresaId == empresaId
             && (filtro.Desde == null || p.Fecha >= filtro.Desde)
             && (filtro.Hasta == null || p.Fecha <= filtro.Hasta)
-            && (filtro.ClienteId == null || p.ClienteId == filtro.ClienteId)
+            && (filtro.ClienteId == null || p.ClienteId == filtro.ClienteId || p.FacturarAId == filtro.ClienteId)
             && (filtro.ComercialId == null || p.Cabecera!.ComercialId == filtro.ComercialId));
         consulta = filtro.Situacion switch
         {
@@ -765,6 +778,7 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
         {
             var patron = $"%{RepositorioPedidosVenta.Literal(filtro.Texto.Trim())}%";
             consulta = consulta.Where(p => EF.Functions.ILike(p.ClienteNombre, patron, "\\")
+                || (p.FacturarANombre != null && EF.Functions.ILike(p.FacturarANombre, patron, "\\"))
                 || EF.Functions.ILike(p.NumeroCompleto, patron, "\\")
                 || (p.Cabecera!.Referencia != null && EF.Functions.ILike(p.Cabecera.Referencia, patron, "\\"))
                 || (p.Cabecera!.AtencionDe != null && EF.Functions.ILike(p.Cabecera.AtencionDe, patron, "\\"))

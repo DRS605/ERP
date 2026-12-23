@@ -28,6 +28,10 @@ igualmente un campo **Tipo** (categoría para elegir la cuenta de gasto).
 | `PUT` | `/clientes/{id}` | permiso `cliente.gestionar` | Actualiza un cliente. |
 | `POST` | `/clientes/importar` | permiso `cliente.gestionar` | Importa clientes desde CSV. |
 
+**Se factura a** (`Cliente.FacturarAId`): el cliente que paga lo que recibe este; vacío, él mismo. No puede estar de baja ni ser potencial al ponerlo, ni facturarse a su vez a otro
+(`cliente.facturar_a_en_cadena`). `GET /clientes/{id}/facturados` da los clientes cuyas entregas se le facturan. Qué toma cada documento de uno y de otro está en «Se entrega a uno y se
+factura a otro» de `ventas.md`.
+
 ## Importación CSV
 
 `POST /clientes/importar` con `{ contenido, previsualizar }` da de alta clientes por lotes. El lector
@@ -1006,7 +1010,7 @@ existían no se emiten mientras el cliente sea potencial.
   Se envía lo que queda en el formulario, también lo que se ha vaciado a propósito.
 - **Importación CSV** (`POST /clientes/importar`): admite las columnas `potencial` (sí/no), `incoterm`,
   `portes` (pagados/debidos), `pronto pago`, `observaciones`, `observaciones documentos`, `periodicidad factura` (mensual,
-  quincenal, semanal, diaria), `agrupación factura` (todo, dirección, pedido, referencia, albarán), `albaranes por pedido` (sí, no o juntos) y `albaranes con precios`. Un Incoterm
+  quincenal, semanal, diaria), `agrupación factura` (todo, dirección, pedido, referencia, albarán), `albaranes por pedido` (sí, no o juntos), `albaranes con precios` y `se factura a` (el código o el NIF de quien paga, que puede venir en el mismo fichero; `0012`, `C-12` y `12` son el mismo código). Un Incoterm
   erróneo marca la fila con su error, también al previsualizar.
 
 ### Persistencia y tests

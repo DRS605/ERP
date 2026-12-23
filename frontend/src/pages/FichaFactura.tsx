@@ -93,8 +93,10 @@ function Emitida({ factura: f, cobro, onCerrar, onCambio, onAbrir }: { factura: 
   const pendiente = cobro?.pendiente ?? 0;
   const conEntrega = f.almacenNombre || f.direccionEnvio || f.transportistaNombre || f.incoterm || (f.portes && f.portes !== "NoAplica");
 
+  const recibe = f.lineas.find((l) => l.entregadoANombre === f.entregadoA)?.entregadoAId;
   const datos: [string, ReactNode][] = [
     ["Cliente", <>{f.clienteId ? <Enlace a={`/clientes/${f.clienteId}`}>{f.clienteNombre}</Enlace> : f.clienteNombre}{[f.clienteNif, ...domicilioDestinatario(f)].filter(Boolean).map((l) => <span key={l} className="dato-menor">{l}</span>)}</>],
+    ["Entregado a", f.entregadoA && <>{recibe ? <Enlace a={`/clientes/${recibe}`}>{f.entregadoA}</Enlace> : f.entregadoA}</>],
     ["Emisión", fecha(f.fechaEmision)],
     ["Operación", f.fechaOperacion && f.fechaOperacion !== f.fechaEmision && fecha(f.fechaOperacion)],
     ["IVA", f.fechaDevengo && trimestre(f.fechaDevengo) !== trimestre(f.fechaEmision) && `Va en el ${trimestre(f.fechaDevengo)}`],
@@ -208,7 +210,7 @@ function Lineas({ factura: f }: { factura: Factura }) {
         <tbody>
           {f.lineas.map((l, i) => (
             <Fragment key={i}>
-              {(l.albaranId || l.pedidoId || l.presupuestoId) && !mismoOrigen(l, f.lineas[i - 1]) && <tr className="origen-lineas"><td colSpan={conDto ? 6 : 5}><Origen linea={l} /></td></tr>}
+              {(l.albaranId || l.pedidoId || l.presupuestoId) && !mismoOrigen(l, f.lineas[i - 1]) && <tr className="origen-lineas"><td colSpan={conDto ? 6 : 5}><Origen linea={l} conReceptor={!f.entregadoA} /></td></tr>}
               <tr>
                 <td data-titulo="Descripción"><DescripcionLinea linea={l} a={l.productoId ? `/productos/${l.productoId}` : null} /></td>
                 <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
@@ -225,13 +227,15 @@ function Lineas({ factura: f }: { factura: Factura }) {
   );
 }
 
-function Origen({ linea: l }: { linea: LineaFactura }) {
+/** @param conReceptor Lo recibieron varios clientes: se dice cuál en cada parte. */
+function Origen({ linea: l, conReceptor }: { linea: LineaFactura; conReceptor: boolean }) {
   return (
     <>
       {l.albaranId && <>Albarán <Enlace a={`/albaranes/${l.albaranId}`} className="mono">{l.albaranNumero}</Enlace>{l.albaranFecha && ` del ${fecha(l.albaranFecha)}`}</>}
       {l.pedidoId && <>{l.albaranId && " · "}Pedido <Enlace a={`/pedidos-venta/${l.pedidoId}`} className="mono">{l.pedidoNumero}</Enlace></>}
       {l.presupuestoId && <>{(l.albaranId || l.pedidoId) && " · "}Presupuesto <Enlace a={`/presupuestos/${l.presupuestoId}`} className="mono">{l.presupuestoNumero}</Enlace></>}
       {l.suReferencia && ` · Su ref. ${l.suReferencia}`}
+      {conReceptor && l.entregadoANombre && ` · Entregado a ${l.entregadoANombre}`}
     </>
   );
 }

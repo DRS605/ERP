@@ -36,13 +36,15 @@ interface Props {
   lineas: LineaEnAlbaran[];
   onCambio: Dispatch<SetStateAction<LineaEnAlbaran[]>>;
   clienteId: string;
+  /** Quién lo paga, como se manda. */
+  facturarAId?: string;
   /** El día de los precios. */
   fecha: string;
   /** De dónde sale; vacío: de donde lo haya. */
   almacenId: string;
   impuestos: Impuesto[];
   ivaRegimen: IvaRegimen | null;
-  /** El cliente está en recargo de equivalencia. */
+  /** Quien lo paga está en recargo de equivalencia. */
   conRecargo: boolean;
   /** Las líneas con las que se guardó el albarán, y si sigue saliendo del mismo almacén: lo que se llevaron se puede volver a servir. */
   guardadas?: LineaAlbaran[];
@@ -63,8 +65,8 @@ interface Props {
 }
 
 /** Las líneas de un documento de venta que se está haciendo o cambiando: qué artículos, cuántos, a qué precio y si los hay en el almacén. */
-export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId, fecha, almacenId, impuestos, ivaRegimen, conRecargo, guardadas, mismoAlmacen = true, pedidas, soloPrecios, cargos, cargosCerrados, onRecuperar, textoRecuperar = "Recuperar de pedidos y presupuestos", pie }: Props) {
-  usePreciosVenta(lineas, onCambio, clienteId, fecha);
+export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId, facturarAId, fecha, almacenId, impuestos, ivaRegimen, conRecargo, guardadas, mismoAlmacen = true, pedidas, soloPrecios, cargos, cargosCerrados, onRecuperar, textoRecuperar = "Recuperar de pedidos y presupuestos", pie }: Props) {
+  usePreciosVenta(lineas, onCambio, clienteId, fecha, facturarAId);
   const [esPedido, esAlbaran, esFactura] = [documento === "pedido", documento === "albaran", documento === "factura"];
   // Lo que se factura de un albarán ya salió del almacén.
   const porSalir = useMemo(() => lineas.filter((l) => l.origen?.tipo !== "Albarán"), [lineas]);
@@ -147,7 +149,7 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
               const notas = [
                 l.origen && (
                   <span key="origen" className={seExcede ? "mal" : undefined}>
-                    Del {l.origen.tipo.toLowerCase()} <span className="mono">{l.origen.numero}</span>{l.origen.pedido && <>, pedido <span className="mono">{l.origen.pedido}</span></>}
+                    Del {l.origen.tipo.toLowerCase()} <span className="mono">{l.origen.numero}</span>{l.origen.pedido && <>, pedido <span className="mono">{l.origen.pedido}</span></>}{esFactura && l.origen.recibe && ` de ${l.origen.recibe}`}
                     {deMas && (seExcede ? `, al que solo le faltan ${cantidadCon(l.origen.pendiente!, articulo?.unidad)}${esFactura ? ` ${LE_FALTAN[l.origen.tipo]}` : ""}` : `, donde quedaban ${cantidadCon(l.origen.pendiente!, articulo?.unidad)}: el resto va al mismo precio`)}
                   </span>
                 ),

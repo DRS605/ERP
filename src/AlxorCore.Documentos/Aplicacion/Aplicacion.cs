@@ -28,7 +28,8 @@ public interface IGeneradorPdfFactura
 public interface IGeneradorPdfPresupuesto
 {
     /// <summary>Genera el PDF del presupuesto con los datos del emisor (la empresa).</summary>
-    byte[] Generar(PresupuestoDto presupuesto, DestinatarioImpreso cliente, EmpresaDto emisor);
+    /// <param name="facturarA">El cliente al que se facturaría, si no es el que lo recibe.</param>
+    byte[] Generar(PresupuestoDto presupuesto, DestinatarioImpreso cliente, DestinatarioImpreso? facturarA, EmpresaDto emisor);
 }
 
 /// <summary>Puerto de generación del impreso de un mandato SEPA (la orden de domiciliación que firma el deudor).</summary>
@@ -246,7 +247,8 @@ public sealed class GenerarPdfPresupuesto
         }
 
         var cliente = await _clientes.ObtenerAsync(presupuesto.ClienteId, ct).ConfigureAwait(false);
-        var bytes = _generador.Generar(presupuesto, DestinatarioImpreso.De(presupuesto.ClienteNombre, cliente), empresa);
+        var facturarA = await DestinatarioImpreso.DelPagadorAsync(presupuesto.FacturarAId, presupuesto.FacturarANombre, _clientes, ct).ConfigureAwait(false);
+        var bytes = _generador.Generar(presupuesto, DestinatarioImpreso.De(presupuesto.ClienteNombre, cliente), facturarA, empresa);
         return Resultado.Ok(new DocumentoPdf($"{presupuesto.NumeroCompleto.Replace('/', '-')}.pdf", bytes, $"Presupuesto {presupuesto.NumeroCompleto}"));
     }
 }

@@ -34,6 +34,8 @@ export interface AlbaranVentaPendiente {
   estado?: EstadoAlbaranVenta;
   base: number;
   importe: number;
+  /** El cliente que lo recibió, si es otro. */
+  entregadoA?: string | null;
 }
 
 export interface PresupuestoAbierto {

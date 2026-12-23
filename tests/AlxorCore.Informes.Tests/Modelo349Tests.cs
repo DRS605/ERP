@@ -41,6 +41,7 @@ public class Modelo349Tests
         public Task<ClienteDto?> ObtenerAsync(Guid id, CancellationToken ct = default) => Task.FromResult<ClienteDto?>(null);
         public Task<IReadOnlyList<ClienteDto>> ListarAsync(Guid e, bool inc = false, IReadOnlyCollection<Guid>? act = null, CancellationToken ct = default) => Task.FromResult(l);
         public Task<PaginaResultado<ClienteDto>> BuscarAsync(Guid e, FiltroTerceros f, Paginacion p, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<ClienteFacturadoAOtro>> FacturadosAAsync(Guid c, CancellationToken ct = default) => throw new NotImplementedException();
     }
 
     private sealed class FakeProveedores(IReadOnlyList<ProveedorDto> l) : IConsultaProveedores

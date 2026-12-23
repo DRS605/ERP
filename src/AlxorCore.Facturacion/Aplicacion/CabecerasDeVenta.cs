@@ -17,8 +17,11 @@ public sealed record FormaPagoHabitual(Guid Id, string Nombre);
 /// <summary>Lo habitual en un cliente: lo que llevan sus documentos si no se dice otra cosa.</summary>
 public sealed record PropuestaCabecera(Guid? ComercialId, string? ComercialNombre, Guid? TransportistaId, string? TransportistaNombre, string? Incoterm, PortesFactura Portes, string? Observaciones)
 {
-    /// <summary>Cómo paga si el documento no dice otra cosa. Null = su ficha no lo dice.</summary>
+    /// <summary>Cómo paga aquel al que se le factura si el documento no dice otra cosa. Null = su ficha no lo dice.</summary>
     public FormaPagoHabitual? FormaPago { get; init; }
+
+    /// <summary>El otro cliente al que se factura lo suyo. Null = a él mismo.</summary>
+    public ClientePagador? FacturarA { get; init; }
 
     /// <summary>El próximo día en que sale su ruta. Null si no tiene o no sale en días fijos.</summary>
     public DateOnly? ProximoReparto { get; init; }
@@ -66,10 +69,12 @@ public sealed class CabecerasDeVenta
         var comercial = cliente.ComercialId is { } id ? await _comerciales.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) : null;
         comercial = comercial is { Activo: true } ? comercial : null;
         var transportista = await _propuestaTransportista.ParaClienteAsync(cliente, ct).ConfigureAwait(false);
+        var otro = cliente.FacturarAId is { } pagadorId ? await _clientes.ObtenerAsync(pagadorId, ct).ConfigureAwait(false) : null;
         var zona = cliente.ZonaRepartoId is { } suya ? await _zonas.ObtenerPorIdAsync(suya, ct).ConfigureAwait(false) : null;
         return new PropuestaCabecera(comercial?.Id, comercial?.Nombre, transportista?.Id, transportista?.Nombre, cliente.Incoterm, CondicionesVentaCliente.Portes(cliente), cliente.ObservacionesDocumentos)
         {
-            FormaPago = await HabitualAsync(empresaId, cliente, ct).ConfigureAwait(false),
+            FormaPago = await HabitualAsync(empresaId, otro ?? cliente, ct).ConfigureAwait(false),
+            FacturarA = otro is null ? null : new ClientePagador(otro.Id, otro.Nombre),
             ProximoReparto = zona is { Activa: true } ? zona.ProximoReparto(_reloj.Hoy) : null,
         };
     }
@@ -94,9 +99,11 @@ public sealed class CabecerasDeVenta
             ? new FormaPagoHabitual(forma.Id, forma.Nombre) : null;
     }
 
-    /// <summary>El nombre de la forma de pago habitual de un cliente. Null si no la tiene.</summary>
-    internal async Task<string?> NombreHabitualAsync(Guid empresaId, Guid clienteId, CancellationToken ct) =>
-        await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false) is { } cliente ? (await HabitualAsync(empresaId, cliente, ct).ConfigureAwait(false))?.Nombre : null;
+    /// <summary>La forma de pago habitual de un cliente. Null si no la tiene.</summary>
+    public async Task<FormaPagoHabitual?> HabitualAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default) =>
+        await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false) is { } cliente ? await HabitualAsync(empresaId, cliente, ct).ConfigureAwait(false) : null;
+
+    internal async Task<string?> NombreHabitualAsync(Guid empresaId, Guid clienteId, CancellationToken ct) => (await HabitualAsync(empresaId, clienteId, ct).ConfigureAwait(false))?.Nombre;
 
     /// <summary>La forma de pago habitual de cada uno de esos clientes. Los que no tienen no están.</summary>
     internal async Task<IReadOnlyDictionary<Guid, Guid>> HabitualesAsync(Guid empresaId, IReadOnlyCollection<ClienteDto> clientes, CancellationToken ct)
@@ -167,7 +174,7 @@ public sealed class CabecerasDeVenta
             return Resultado.Ok(primero.FormaPagoId);
         }
 
-        var habitual = await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false) is { } cliente ? await HabitualAsync(empresaId, cliente, ct).ConfigureAwait(false) : null;
+        var habitual = await HabitualAsync(empresaId, clienteId, ct).ConfigureAwait(false);
         foreach (var otro in documentos.Where(d => (d.FormaPagoId ?? habitual?.Id) != (primero.FormaPagoId ?? habitual?.Id)))
         {
             var suyo = $"{char.ToLowerInvariant(otro.Cual[0])}{otro.Cual[1..]}";

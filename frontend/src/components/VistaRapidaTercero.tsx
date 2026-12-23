@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Enlace } from "./Enlace";
 import { api } from "../lib/cliente";
 import { eur, fecha } from "../lib/format";
 import { INCOTERMS, PORTES, PORTES_COMPRA } from "../lib/comercioExterior";
@@ -360,6 +361,7 @@ export function VistaRapidaCliente({ cliente: c, riesgo, bloqueos, maestros, mar
       <Seccion titulo="Condiciones">
         <Datos
           filas={[
+            ["Se factura a", c.facturarAId ? <Enlace a={`/clientes/${c.facturarAId}`}>{c.facturarANombre}</Enlace> : null],
             ["Forma de pago", nombreDe(formasPago, c.formaPagoDefectoId) ?? "La de la empresa"],
             ["Comercial", nombreDe(comerciales, c.comercialId) ?? "Sin comercial"],
             ["Tarifa", nombreDe(tarifas, c.tarifaId)],

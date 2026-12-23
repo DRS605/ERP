@@ -24,8 +24,9 @@ public sealed class PresupuestosEnPedidos
 
     /// <summary>Lo que se puede recuperar de los presupuestos de un cliente, los más antiguos primero.</summary>
     /// <param name="habitual">Lo que propone uno anterior a que llevaran cabecera.</param>
-    internal async Task<IReadOnlyList<DocumentoRecuperable>> RecuperablesAsync(Guid empresaId, Guid clienteId, PropuestaCabecera habitual, CancellationToken ct) =>
-        (await _presupuestos.ListarRecuperablesAsync(empresaId, clienteId, ct).ConfigureAwait(false)).Select(p =>
+    /// <param name="papel">Los que se le hicieron a él, o los que se le facturan.</param>
+    internal async Task<IReadOnlyList<DocumentoRecuperable>> RecuperablesAsync(Guid empresaId, Guid clienteId, PapelCliente papel, PropuestaCabecera habitual, CancellationToken ct) =>
+        (await _presupuestos.ListarRecuperablesAsync(empresaId, clienteId, papel, ct).ConfigureAwait(false)).Select(p =>
         {
             var c = p.Cabecera ?? EdicionPresupuestos.DeSuFicha(habitual);
             return new DocumentoRecuperable(p.Id, "Presupuesto", p.NumeroCompleto, p.Fecha, p.Validez, p.Total, c.ComercialId, c.AlmacenId, c.DireccionEnvio, c.Incoterm, c.TransportistaId, c.Portes,
@@ -34,6 +35,8 @@ public sealed class PresupuestosEnPedidos
             {
                 AtencionDe = c.AtencionDe,
                 NotasInternas = c.NotasInternas,
+                Cliente = new ClientePagador(p.ClienteId, p.ClienteNombre),
+                FacturarA = DocumentoRecuperable.OtroPagador(p),
                 Cargos = CargoVentaDto.De(p.Cargos.Where(x => PorPasar(p).Contains(x.Datos())).Select(x => (x.Id, x.Orden, x.Datos(), x.PorcentajeIva)), [], []),
             };
         }).ToList();
@@ -157,23 +160,26 @@ public sealed class PresupuestosEnPedidos
 }
 
 /// <summary>Las líneas de un pedido como han de quedar, sus cargos y abonos y los presupuestos de los que sale.</summary>
+/// <param name="Pagador">A quién se factura.</param>
 /// <param name="Cargos">Null = los que tiene.</param>
 /// <param name="Presupuestos">Los de las líneas que se recuperan ahora y los de las que ya tenía.</param>
-internal sealed record PedidoPreparado(IReadOnlyList<LineaDePedido> Lineas, IReadOnlyList<DatosCargo>? Cargos, IReadOnlyList<Presupuesto> Presupuestos);
+internal sealed record PedidoPreparado(Pagador Pagador, IReadOnlyList<LineaDePedido> Lineas, IReadOnlyList<DatosCargo>? Cargos, IReadOnlyList<Presupuesto> Presupuestos);
 
 /// <summary>Las líneas de un pedido nuevo o cambiado, con su precio, su IVA y los cargos y abonos que van dentro.</summary>
 public sealed class PreparacionPedidos
 {
     private readonly PresupuestosEnPedidos _presupuestos;
+    private readonly PagadoresDeVenta _pagadores;
     private readonly IConsultaProductos _productos;
     private readonly IIvaPorClase _ivaPorClase;
     private readonly LineasDeVenta _lineasDeVenta;
     private readonly CargosDeVenta _cargos;
     private readonly IAvisosPeticion _avisos;
 
-    public PreparacionPedidos(PresupuestosEnPedidos presupuestos, IConsultaProductos productos, IIvaPorClase ivaPorClase, LineasDeVenta lineasDeVenta, CargosDeVenta cargos, IAvisosPeticion avisos)
+    public PreparacionPedidos(PresupuestosEnPedidos presupuestos, PagadoresDeVenta pagadores, IConsultaProductos productos, IIvaPorClase ivaPorClase, LineasDeVenta lineasDeVenta, CargosDeVenta cargos, IAvisosPeticion avisos)
     {
         _presupuestos = presupuestos;
+        _pagadores = pagadores;
         _productos = productos;
         _ivaPorClase = ivaPorClase;
         _lineasDeVenta = lineasDeVenta;
@@ -185,10 +191,11 @@ public sealed class PreparacionPedidos
     private sealed record LineaSuya(Guid? ProductoId, string Descripcion, decimal Precio, decimal Descuento, string CodigoIva, InstantaneaDeLinea Instantanea);
 
     /// <param name="cliente">Null si ya no existe: solo puede ser el de un pedido que ya estaba.</param>
+    /// <param name="elegido">A quién se quiere facturar. Null = no se dice.</param>
     /// <param name="cargos">Null = los que tiene. En los dos casos, con los de los presupuestos que se recuperan ahora.</param>
     /// <param name="actual">El pedido que se cambia. Null si es nuevo.</param>
     /// <param name="deSiempre">Con los que la empresa mete siempre en el precio o en el coste. Solo en uno nuevo.</param>
-    internal async Task<Resultado<PedidoPreparado>> LineasAsync(Guid empresaId, Guid clienteId, ClienteDto? cliente, DateOnly fecha, IReadOnlyList<LineaPedidoVentaComando> pedidas,
+    internal async Task<Resultado<PedidoPreparado>> LineasAsync(Guid empresaId, Guid clienteId, ClienteDto? cliente, Guid? elegido, DateOnly fecha, IReadOnlyList<LineaPedidoVentaComando> pedidas,
         IReadOnlyList<CargoComando>? cargos, PedidoVenta? actual, bool deSiempre, CancellationToken ct)
     {
         var suyas = actual?.Lineas.ToDictionary(l => l.Id) ?? [];
@@ -230,7 +237,22 @@ public sealed class PreparacionPedidos
             return Fallo(noSeVende);
         }
 
-        var regimen = cliente is null ? Resultado.Ok<IvaResuelto?>(null) : await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
+        // El IVA es el de quien lo paga. Si no es el mismo para el que se hizo, puede no ir igual: exento, intracomunitario...
+        var recuperados = pedidas.Select((l, i) => recuperadas[i] is null ? null : l.PresupuestoId).OfType<Guid>().Distinct().Select(id => presupuestos[id]).ToList();
+        var aQuien = await _pagadores.ResolverAsync(DocumentoConCabecera.Pedido, clienteId, cliente, elegido, actual is not null ? [actual] : recuperados, ct).ConfigureAwait(false);
+        if (aQuien.EsFallo)
+        {
+            return Fallo(aQuien.Error);
+        }
+
+        var pagador = aQuien.Valor;
+        if (actual?.PuedeFacturarseA(pagador.Id) is { EsFallo: true } yaEntregado)
+        {
+            return Fallo(yaEntregado.Error);
+        }
+
+        var conOtroIva = await _pagadores.ConOtroIvaAsync(pagador.Ficha, recuperados.Select(p => p.PagadorId).Concat(actual is null ? [] : [actual.PagadorId]), ct).ConfigureAwait(false);
+        var regimen = pagador.Ficha is null ? Resultado.Ok<IvaResuelto?>(null) : await RegimenIvaVenta.ResolverAsync(empresaId, pagador.Ficha, _ivaPorClase, ct).ConfigureAwait(false);
         if (regimen.EsFallo)
         {
             return Fallo(regimen.Error);
@@ -244,6 +266,11 @@ public sealed class PreparacionPedidos
             var x = anteriores[i] is { } suya ? new LineaSuya(suya.ProductoId, suya.Descripcion, suya.PrecioSinCargos, suya.PorcentajeDescuento, suya.CodigoIva, suya.SinSusCargos())
                 : recuperadas[i] is { } ofrecida ? new LineaSuya(ofrecida.ProductoId, ofrecida.Descripcion, ofrecida.PrecioUnitario, ofrecida.PorcentajeDescuento, ofrecida.CodigoIva, ofrecida.Instantanea()) : null;
             var iva = Limpio(l.CodigoIva) ?? x?.CodigoIva;
+            if (x is not null && string.Equals(iva, x.CodigoIva, StringComparison.OrdinalIgnoreCase) && conOtroIva.Contains(anteriores[i] is null ? presupuestos[l.PresupuestoId!.Value].PagadorId : actual!.PagadorId))
+            {
+                iva = null;
+            }
+
             var (precio, descuento) = l.PrecioUnitario is { } puesto ? (puesto, l.PorcentajeDescuento ?? 0m) : (x?.Precio, l.PorcentajeDescuento ?? x?.Descuento);
             var cambiaElPrecio = x is not null && Redondeo.PrecioLinea(precio!.Value) != Redondeo.PrecioLinea(x.Precio);
             var instantanea = cambiaElPrecio ? x!.Instantanea.ConOtroPrecio() : x?.Instantanea;
@@ -282,8 +309,14 @@ public sealed class PreparacionPedidos
         var delPresupuesto = pedidas.Select((l, i) => recuperadas[i] is null ? null : l.PresupuestoId).OfType<Guid>().Distinct().SelectMany(id => PresupuestosEnPedidos.PorPasar(presupuestos[id])).Distinct().ToList();
         var deAqui = lineas.Select((_, i) => recuperadas[i] is null && (anteriores[i]?.PresupuestoId is null
             || anteriores[i]!.CargosPropios.Any(c => c.Orden >= 1 && c.Orden <= tenia.Count && tenia[c.Orden - 1].PorDefecto))).ToList();
-        var conCargos = actual is null ? await PonerCargosAsync(empresaId, cliente!, lineas, deAqui, cargos ?? delPresupuesto.ConvertAll(CargoComando.De), deSiempre, regimen.Valor, ct).ConfigureAwait(false)
-            : await CambiarCargosAsync(empresaId, actual, cliente, lineas, anteriores, deAqui, tenia, cargos, delPresupuesto, regimen.Valor, ct).ConfigureAwait(false);
+        if (actual is null)
+        {
+            var conElOtroIva = recuperados.Where(p => conOtroIva.Contains(p.PagadorId)).SelectMany(p => p.Cargos).Select(c => c.Datos()).ToList();
+            cargos = CargosDeVenta.SinIva(cargos ?? delPresupuesto.ConvertAll(CargoComando.De), conElOtroIva);
+        }
+
+        var conCargos = actual is null ? await PonerCargosAsync(empresaId, cliente!, lineas, deAqui, cargos!, deSiempre, regimen.Valor, ct).ConfigureAwait(false)
+            : await CambiarCargosAsync(empresaId, actual, cliente, lineas, anteriores, deAqui, tenia, cargos, delPresupuesto, conOtroIva.Contains(actual.PagadorId), regimen.Valor, ct).ConfigureAwait(false);
         if (conCargos.EsFallo)
         {
             return Fallo(conCargos.Error);
@@ -291,7 +324,7 @@ public sealed class PreparacionPedidos
 
         var toman = PresupuestosEnPedidos.Repartir(pedidas.Select((l, i) => recuperadas[i] is { } de ? new LineaDePresupuesto(l.PresupuestoId!.Value, de.Id, l.Cantidad)
             : anteriores[i] is { PresupuestoId: { } suyo, LineaPresupuestoId: { } linea } ? new LineaDePresupuesto(suyo, linea, l.Cantidad) : null).ToList(), actual, presupuestos);
-        return Resultado.Ok(new PedidoPreparado(conCargos.Valor.Lineas.Select((l, i) =>
+        return Resultado.Ok(new PedidoPreparado(pagador, conCargos.Valor.Lineas.Select((l, i) =>
             new LineaDePedido(pedidas[i].Id, l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.Instantanea, toman[i])).ToList(), conCargos.Valor.Cargos, [.. presupuestos.Values]));
 
         static string? Limpio(string? texto) => string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
@@ -312,8 +345,9 @@ public sealed class PreparacionPedidos
     /// de nuevo, porque lo que salió lleva los suyos: cada línea se queda con los que tenía, y las que se añaden, sin ninguno.
     /// </summary>
     /// <param name="deAqui">Las líneas en las que entran los cargos que la empresa aplica siempre: en las que vinieron de un presupuesto ya se pusieron allí.</param>
+    /// <param name="otroIva">Ahora lo paga un cliente al que no le va igual el IVA: hay que ponérselo de nuevo.</param>
     private async Task<Resultado<(List<NuevaLinea> Lineas, IReadOnlyList<DatosCargo>? Cargos)>> CambiarCargosAsync(Guid empresaId, PedidoVenta pedido, ClienteDto? cliente, List<NuevaLinea> lineas,
-        List<LineaPedidoVenta?> anteriores, List<bool> deAqui, List<DatosCargo> tenia, IReadOnlyList<CargoComando>? cargos, List<DatosCargo> delPresupuesto, IvaResuelto? regimen, CancellationToken ct)
+        List<LineaPedidoVenta?> anteriores, List<bool> deAqui, List<DatosCargo> tenia, IReadOnlyList<CargoComando>? cargos, List<DatosCargo> delPresupuesto, bool otroIva, IvaResuelto? regimen, CancellationToken ct)
     {
         var otros = delPresupuesto.FindAll(c => !tenia.Contains(c));
         if (cargos is null && otros.Count > 0)
@@ -328,7 +362,12 @@ public sealed class PreparacionPedidos
             }
         }
 
-        var cambian = cargos is not null && !cargos.Select(c => c.Datos() is { EsCorrecto: true, Valor: var suyo } ? suyo : null).SequenceEqual(tenia);
+        if (otroIva)
+        {
+            cargos = CargosDeVenta.SinIva(cargos ?? tenia.ConvertAll(CargoComando.De), tenia);
+        }
+
+        var cambian = otroIva || (cargos is not null && !cargos.Select(c => c.Datos() is { EsCorrecto: true, Valor: var suyo } ? suyo : null).SequenceEqual(tenia));
         if (pedido.ConMovimiento)
         {
             return cambian ? Resultado.Fallo<(List<NuevaLinea>, IReadOnlyList<DatosCargo>?)>(PedidoVenta.CargosYaEntregados())

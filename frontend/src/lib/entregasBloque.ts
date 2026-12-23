@@ -28,6 +28,8 @@ export interface EntregaPropuesta {
   clave: string;
   clienteId: string;
   clienteNombre: string;
+  /** El cliente al que se factura, si es otro. */
+  facturarANombre?: string | null;
   destino: string | null;
   almacen: string | null;
   transportista: string | null;

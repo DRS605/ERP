@@ -84,12 +84,12 @@ public sealed record PendienteVentas(IReadOnlyList<AlbaranSinFacturar> Albaranes
         return bases.Bases();
     }
 
-    /// <summary>Lo que suma un albarán de lo que no estaba en un pedido: lo entregado sin él y sus propios cargos y abonos.</summary>
+    /// <summary>Lo que suma un albarán de lo que no estaba en un pedido del cliente al que se factura: lo entregado sin él, lo de un pedido que se iba a facturar a otro y sus propios cargos y abonos.</summary>
     public static IReadOnlyList<BasePorIva> SinPedido(AlbaranVenta albaran, DocumentosDeEntregas documentos)
     {
         ArgumentNullException.ThrowIfNull(albaran);
         ArgumentNullException.ThrowIfNull(documentos);
-        var bases = Bases(albaran.Lineas.Where(l => l.PedidoId is null && l.PendienteFacturar > 0m).Select(l => new EntregaAFacturar(albaran, l, l.PendienteFacturar)).ToList(), documentos, _ => true);
+        var bases = Bases(albaran.Lineas.Where(l => l.PendienteFacturar > 0m && (l.PedidoId is null || (documentos.Pedido(l) is { } suyo && suyo.PagadorId != albaran.PagadorId))).Select(l => new EntregaAFacturar(albaran, l, l.PendienteFacturar)).ToList(), documentos, _ => true);
         bases.Sumar(albaran.CargosDe(albaran.ParaCargosPendientes()));
         return bases.Bases();
     }

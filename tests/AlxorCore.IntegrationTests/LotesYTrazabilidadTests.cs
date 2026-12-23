@@ -314,6 +314,30 @@ public sealed class LotesYTrazabilidadTests : IClassFixture<FabricaApiPruebas>
         (await BloquearAsync(lector, "Bloqueado", "No puedo", null, lote)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    [Fact]
+    public async Task Al_retirar_un_lote_se_avisa_a_quien_lo_recibio_aunque_lo_pagara_otro()
+    {
+        var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var almacen = await AlmacenAsync(c, "CENTRAL");
+        var zumo = await ArticuloAsync(c, "Zumo");
+        await EntrarAsync(c, zumo, almacen, 100m, "Z-9");
+        var (paga, norte, sur) = (await ClienteAsync(c, "Supermercados Levante SA", "A46103834"), await ClienteAsync(c, "Tienda Norte SL", "B12345674"), await ClienteAsync(c, "Tienda Sur SL", "B98765431"));
+
+        async Task<object> PedidoAsync(Guid cliente, decimal cantidad)
+        {
+            var p = await LeerAsync<PedidoResp>(c.PostAsJsonAsync("/pedidos-venta", new { ClienteId = cliente, FacturarAId = paga, Confirmar = true, Lineas = new[] { new { ProductoId = zumo, Cantidad = cantidad } } }));
+            return new { PedidoId = p.Id, LineaPedidoId = p.Lineas[0].Id, Cantidad = cantidad };
+        }
+
+        // Una, con lo de una tienda; otra, con lo de las dos y algo que se queda quien paga.
+        await LeerAsync<object>(c.PostAsJsonAsync("/facturas", new { ClienteId = paga, Lineas = new[] { await PedidoAsync(norte, 5m) } }));
+        await LeerAsync<object>(c.PostAsJsonAsync("/facturas", new { ClienteId = paga, Lineas = new[] { await PedidoAsync(norte, 2m), await PedidoAsync(sur, 3m), new { ProductoId = zumo, Cantidad = 1m } } }));
+
+        var traza = (await c.GetFromJsonAsync<TrazaResp>($"/inventario/lotes/{await LoteAsync(c, "Z-9")}/trazabilidad"))!;
+        traza.Ventas.Select(v => (v.ClienteId, v.Cliente, v.Cantidad)).Distinct().Should().BeEquivalentTo(
+            [((Guid?)norte, "Tienda Norte SL", 5m), (paga, "Supermercados Levante SA, Tienda Norte SL, Tienda Sur SL (se facturó a Supermercados Levante SA)", 6m)]);
+    }
+
     private static async Task EntrarComoAsync(HttpClient c, string ruta, object datos) =>
         c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await LeerAsync<JsonElement>(c.PostAsJsonAsync(ruta, datos))).GetProperty("token").GetString());
 }

@@ -225,6 +225,7 @@ function FilaEntrega({ e, marcada, abierta, todo, onMarcar, onAbrir, onDejar, on
         <td data-titulo="Cliente"><div>
           <strong>{e.clienteNombre}</strong>
           {e.destino && <span className="dato-menor">{e.destino}</span>}
+          {e.facturarANombre && <span className="dato-menor">Se factura a {e.facturarANombre}</span>}
           {e.avisos.map((a) => <span key={a} className="dato-menor mal">{a}</span>)}
         </div></td>
         <td data-titulo="Pedidos"><div><button type="button" className="enlace" aria-expanded={abierta} onClick={onAbrir}>{e.pedidos.length === 1 ? `Pedido ${e.pedidos[0].numeroCompleto}` : `${e.pedidos.length} pedidos`}</button>{e.pedidos.length === 1 && e.pedidos[0].referencia && <span className="dato-menor">Su ref. {e.pedidos[0].referencia}</span>}</div></td>

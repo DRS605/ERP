@@ -188,7 +188,7 @@ export function PestanaSituacionCliente({ clienteId }: { clienteId: string }) {
             <tbody>
               {r.pedidos.map((p) => (
                 <tr key={p.pedidoId ?? p.albaranId}>
-                  <td><Enlace a={p.pedidoId ? `/pedidos-venta/${p.pedidoId}` : `/albaranes/${p.albaranId}`} className="mono">{p.numeroCompleto}</Enlace></td>
+                  <td><Enlace a={p.pedidoId ? `/pedidos-venta/${p.pedidoId}` : `/albaranes/${p.albaranId}`} className="mono">{p.numeroCompleto}</Enlace>{p.entregadoA && <span className="dato-menor">{p.entregadoA}</span>}</td>
                   <td>{fecha(p.fecha)}</td>
                   <td>{p.pedidoId ? nombreEstadoPedidoVenta(p.estado) : "Albarán sin pedido"}</td>
                   <td className="num">{eur(p.servidoSinFacturar)}</td>
@@ -226,7 +226,7 @@ export function PestanaSituacionCliente({ clienteId }: { clienteId: string }) {
             <tbody>
               {s.albaranes.map((a) => (
                 <tr key={a.albaranId}>
-                  <td><Enlace a={`/albaranes/${a.albaranId}`} className="mono">{a.numeroCompleto}</Enlace>{a.estado === "PendienteValorar" && <span className="pill warn">Sin precio</span>}</td>
+                  <td><Enlace a={`/albaranes/${a.albaranId}`} className="mono">{a.numeroCompleto}</Enlace>{a.estado === "PendienteValorar" && <span className="pill warn">Sin precio</span>}{a.entregadoA && <span className="dato-menor">{a.entregadoA}</span>}</td>
                   <td>{fecha(a.fecha)}</td>
                   <td className="mono">{a.pedidoId ? <Enlace a={`/pedidos-venta/${a.pedidoId}`}>{a.pedidoNumero}</Enlace> : a.pedidoNumero ?? "—"}</td>
                   <td className="texto">{a.referencia ?? "—"}</td>

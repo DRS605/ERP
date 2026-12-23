@@ -74,7 +74,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                 col.Spacing(14);
 
                 // Destinatario: nombre, NIF y domicilio (art. 6.1 d y e del RD 1619/2012).
-                PlantillaImpreso.EscribirCliente(col, new DestinatarioImpreso(factura.ClienteNombre, factura.ClienteNif, ContenidoLegalFactura.DomicilioDestinatario(factura)), factura.DireccionEnvio);
+                PlantillaImpreso.EscribirCliente(col, new DestinatarioImpreso(factura.ClienteNombre, factura.ClienteNif, ContenidoLegalFactura.DomicilioDestinatario(factura)), factura.DireccionEnvio, recibe: factura.EntregadoA);
 
                 PlantillaImpreso.EscribirDatos(col, color,
                 [
@@ -125,7 +125,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                             ContenidoLegalFactura.Porcentaje(l.PorcentajeIva),
                             Redondeo.Formatear(l.Base),
                         ],
-                        PlantillaImpreso.Origen(l))));
+                        PlantillaImpreso.Origen(l, factura.EntregadoA is null))));
 
                 // Cuadro de impuestos: base y cuota de cada tipo (art. 6.2).
                 PlantillaImpreso.EscribirCierre(col, color, ContenidoLegalFactura.CuadroImpuestos(factura),

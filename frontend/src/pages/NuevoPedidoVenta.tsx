@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { BuscadorCliente } from "../components/BuscadorCliente";
 import { CamposEnvio, CamposNotas, useMaestrosVenta } from "../components/CabeceraVenta";
+import { ClienteDocumento } from "../components/ClienteDocumento";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { CamposPedido, usePersonas } from "../components/DatosPedido";
 import { useDireccionesEnvio } from "../components/DireccionEnvio";
@@ -18,7 +19,8 @@ import {
   conCargosDePresupuestos, conPropuestaDePedido, copiaDeLineas, cuerpoPedidoNuevo, faltaEnPedido, formularioPedidoVacio, propuestaDePedido, SIN_PROPUESTA_PEDIDO, situacionDe, useCargosDePresupuestos,
   type FormularioPedido, type ParaPedido, type PedidoVenta,
 } from "../lib/pedidosVenta";
-import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
+import { aQuienSeFactura, avisoOtrosPagadores, useCambioDePagador, usePagador } from "../lib/pagadorVenta";
+import { useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
 
 interface Props {
@@ -40,15 +42,18 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
   const maestros = useMaestrosVenta(true);
   const { impuestos } = useImpuestos(true);
   const tiposIva = useTiposIvaEmpresa(true);
-  const ivaRegimen = useMemo(() => ivaDelRegimen(cliente?.regimenIva, tiposIva), [cliente, tiposIva]);
+  const pagador = usePagador(form.facturarAId, cliente, tiposIva, para && { otro: para.propuesta.facturarA, formaPago: para.propuesta.formaPago?.nombre });
+  const { ivaRegimen } = pagador;
   const direcciones = useDireccionesEnvio(cliente?.sujetoId);
   const personas = usePersonas(cliente?.sujetoId);
 
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
-  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", lineas: lineasPorCalcular(form.lineas, suIva), fecha: form.fecha });
+  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: lineasPorCalcular(form.lineas, suIva), fecha: form.fecha });
 
   const poner = (cambio: Partial<FormularioPedido>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
+
+  const cambiarPagador = useCambioDePagador({ form, poner, setLineas, cargos, cliente, actual: pagador, tiposIva, impuestos });
 
   const documentos = useMemo(() => para?.documentos ?? [], [para]);
   useCargosDePresupuestos(cargos, form.lineas, documentos);
@@ -81,7 +86,7 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
       if (!p) return;
       setCopiado(p);
       cargos.empezar(p.clienteId, p.cargos);
-      poner({ solicitadoPor: p.solicitadoPor ?? "", via: p.via ?? "", almacenId: p.almacenId ?? "", centroCosteId: p.centroCosteId ?? "", formaPagoId: p.formaPagoId ?? "", lineas: copiaDeLineas(p) });
+      poner({ solicitadoPor: p.solicitadoPor ?? "", via: p.via ?? "", almacenId: p.almacenId ?? "", centroCosteId: p.centroCosteId ?? "", formaPagoId: p.formaPagoId ?? "", facturarAId: p.facturarAId ?? "", lineas: copiaDeLineas(p) });
     }).catch((e: Error) => setError(e.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -111,6 +116,7 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
   }
 
   const abiertos = para?.abiertos ?? [];
+  const otrosPagadores = avisoOtrosPagadores(form.lineas, documentos, form.facturarAId);
   const repetido = form.referencia.trim() ? abiertos.find((p) => p.referencia?.trim().toLowerCase() === form.referencia.trim().toLowerCase()) : undefined;
   return (
     <>
@@ -122,24 +128,20 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
             contenido: (
               <>
                 {error && <p className="aviso error" role="alert">{error}</p>}
-                {cliente ? (
-                  <p className="elegido-documento">
-                    <span>Cliente</span> <strong><Enlace a={`/clientes/${cliente.id}`}>{cliente.nombre}</Enlace></strong> <span className="mono">{cliente.codigo}</span>
-                    <button type="button" className="btn small ghost" onClick={otroCliente}>Cambiar</button>
-                  </p>
-                ) : (
+                {cliente ? <ClienteDocumento cliente={cliente} onOtroCliente={otroCliente} pagador={pagador} onPagador={cambiarPagador} /> : (
                   <div className="rejilla"><Campo etiqueta="Cliente" id="pv_cliente" ancho={4}><BuscadorCliente id="pv_cliente" autoFocus onElegir={(c) => void empezar(c)} /></Campo></div>
                 )}
                 {cliente && (
                   <>
                     <EnCurso uno="Ya tiene un pedido por entregar" varios="pedidos por entregar" ruta="/pedidos-venta" documentos={abiertos}
                       detalle={(p) => `${p.fechaEntrega ? `, para el ${fecha(p.fechaEntrega)}` : ""}: ${eur(p.base)}, ${situacionDe(p).nombre.toLowerCase()}`} />
-                    <CamposPedido form={form} poner={poner} maestros={maestros} formaPagoCliente={para?.propuesta.formaPago?.nombre} personas={personas} />
+                    <CamposPedido form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={personas} />
                     {repetido && <p className="aviso error" role="alert">Su número {repetido.referencia} ya está en el pedido <Enlace a={`/pedidos-venta/${repetido.id}`} className="mono">{repetido.numeroCompleto}</Enlace>: comprueba que no esté repetido.</p>}
                     <h3 className="seccion-ficha">Lo que se pide</h3>
+                    {otrosPagadores && <p className="aviso" role="note">{otrosPagadores}</p>}
                     {copiado && <p className="aviso" role="note">Es lo mismo que el {copiado.numeroCompleto}, con los precios de hoy.</p>}
-                    <LineasVenta documento="pedido" lineas={form.lineas} onCambio={setLineas} clienteId={cliente.id} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
-                      conRecargo={!!cliente.recargoEquivalencia} cargos={cargos} onRecuperar={documentos.length > 0 ? () => setRecuperando(true) : undefined} textoRecuperar={`Recuperar de sus presupuestos (${documentos.length})`} />
+                    <LineasVenta documento="pedido" lineas={form.lineas} onCambio={setLineas} clienteId={cliente.id} facturarAId={aQuienSeFactura(form.facturarAId)} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
+                      conRecargo={pagador.conRecargo} cargos={cargos} onRecuperar={documentos.length > 0 ? () => setRecuperando(true) : undefined} textoRecuperar={`Recuperar de sus presupuestos (${documentos.length})`} />
                   </>
                 )}
               </>

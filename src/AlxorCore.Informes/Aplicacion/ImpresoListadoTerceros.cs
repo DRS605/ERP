@@ -312,6 +312,7 @@ public static class ImpresoListadoTerceros
             new("Portes", Portes(c.Portes)),
             new("Incoterm", c.Incoterm ?? "—"),
             new("Dto. pronto pago", c.DescuentoProntoPago > 0m ? Porcentaje(c.DescuentoProntoPago) : "—"),
+            .. c.FacturarANombre is { } otro ? [new FichaPdfDato("Se factura a", otro)] : Array.Empty<FichaPdfDato>(),
             new("Se le factura", Facturacion(c)),
             new("Albaranes", (c.AlbaranValorado ? "Con precios" : "Sin precios") + c.AgrupacionAlbaran switch
             {

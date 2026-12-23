@@ -8,6 +8,7 @@ import { CUENTA_DE_LA_EMPRESA, type CuentaCobro, type Factura, type ImpuestoFact
 import { cantidad } from "./format";
 import { hoyIso } from "./hoy";
 import { cuerpoLineaAlbaran, lineaRecuperada, quedaPorEntregar, type DocumentoRecuperable, type LineaEnAlbaran, type LineaRecuperable, type TipoOrigen } from "./lineasAlbaran";
+import type { ClientePagador } from "./pagadorVenta";
 import { redondear } from "./redondeo";
 
 /** GET /facturas/nueva: con qué se empieza una factura de un cliente. */
@@ -20,6 +21,8 @@ export interface ParaFactura {
   porcentajeIrpf: number;
   descuentoProntoPago: number;
   recargoEquivalencia: boolean;
+  /** Lo que se le vende se factura a otro cliente. */
+  facturarA?: ClientePagador | null;
 }
 
 export interface FormularioNueva extends CabeceraVenta {
@@ -41,7 +44,7 @@ export interface FormularioNueva extends CabeceraVenta {
 }
 export const formularioNuevaVacio = (): FormularioNueva => ({
   fechaEmision: hoyIso(), fechaOperacion: hoyIso(), serie: "", actividadId: "", irpf: "0", prontoPago: "0", recargo: false, cuentaId: null, plazos: null, sinCargosFijosDe: [], almacenId: "", referencia: "", comercialId: "",
-  centroCosteId: "", formaPagoId: "", direccionEnvio: "", incoterm: "", transportistaId: "", portes: "NoAplica", observaciones: "", notasInternas: "", lineas: [],
+  centroCosteId: "", formaPagoId: "", facturarAId: "", direccionEnvio: "", incoterm: "", transportistaId: "", portes: "NoAplica", observaciones: "", notasInternas: "", lineas: [],
 });
 
 // ---------------------------------------------------------------------------- Lo que se propone

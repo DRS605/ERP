@@ -17,9 +17,10 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <param name="OmitirCargosDefecto">Al crearlo: sin los que la empresa mete siempre en el precio o en el coste.</param>
 /// <param name="Fecha">Null = hoy al crearlo; al cambiarlo, la que tiene.</param>
 /// <param name="Validez">Hasta qué día vale. Null = lo que digan los días o, sin ellos, los de siempre en la empresa; al cambiarlo, hasta el que valía.</param>
+/// <param name="FacturarAId">A quién se facturaría. Null = a quien diga la ficha del cliente al crearlo; al cambiarlo, a quien se iba a facturar. Vacío = al que lo recibe.</param>
 /// <param name="Cabecera">Lo que se deja sin decir en ella queda sin decir. Null = la habitual del cliente al crearlo; al cambiarlo, la que tiene. Los nombres los pone el programa.</param>
 public sealed record DatosPresupuesto(Guid ClienteId, IReadOnlyList<LineaComando> Lineas, int? DiasValidez = null, IReadOnlyList<CargoComando>? Cargos = null, bool OmitirCargosDefecto = false,
-    DateOnly? Fecha = null, DateOnly? Validez = null, CabeceraPresupuesto? Cabecera = null);
+    DateOnly? Fecha = null, DateOnly? Validez = null, CabeceraPresupuesto? Cabecera = null, Guid? FacturarAId = null);
 
 /// <summary>Con qué se empieza un presupuesto de un cliente.</summary>
 /// <param name="DiasValidez">Los que valen los presupuestos de la empresa si no se dice otra cosa.</param>
@@ -42,6 +43,7 @@ public sealed class EdicionPresupuestos
     private readonly LineasDeVenta _lineasDeVenta;
     private readonly IIvaPorClase _ivaPorClase;
     private readonly ControlBloqueosTercero _bloqueos;
+    private readonly PagadoresDeVenta _pagadores;
     private readonly CargosDeVenta _cargos;
     private readonly CabecerasDeVenta _cabeceras;
     private readonly ImputacionCentros _centros;
@@ -50,7 +52,7 @@ public sealed class EdicionPresupuestos
 
     public EdicionPresupuestos(IConsultaClientes clientes, IConsultaProductos productos, IConsultaEmpresas empresas, IAjustes ajustes, IRepositorioPresupuestos presupuestos, IConsultaPresupuestos consulta,
         IRepositorioAlbaranesVenta albaranes, IUnidadDeTrabajoFacturacion unidad, IResolverSerie series, IConsultaAlmacenes almacenes, LineasDeVenta lineasDeVenta, IIvaPorClase ivaPorClase,
-        ControlBloqueosTercero bloqueos, CargosDeVenta cargos, CabecerasDeVenta cabeceras, ImputacionCentros centros, TotalesDeVenta totales, IReloj reloj)
+        ControlBloqueosTercero bloqueos, PagadoresDeVenta pagadores, CargosDeVenta cargos, CabecerasDeVenta cabeceras, ImputacionCentros centros, TotalesDeVenta totales, IReloj reloj)
     {
         _clientes = clientes;
         _productos = productos;
@@ -65,6 +67,7 @@ public sealed class EdicionPresupuestos
         _lineasDeVenta = lineasDeVenta;
         _ivaPorClase = ivaPorClase;
         _bloqueos = bloqueos;
+        _pagadores = pagadores;
         _cargos = cargos;
         _cabeceras = cabeceras;
         _centros = centros;
@@ -106,6 +109,7 @@ public sealed class EdicionPresupuestos
         }
 
         presupuesto.Valor.EstablecerCabecera(p.Cabecera);
+        presupuesto.Valor.EstablecerFacturarA(p.Pagador.Id, p.Pagador.Nombre);
         await SumarAsync(presupuesto.Valor, ct).ConfigureAwait(false);
         _presupuestos.Agregar(presupuesto.Valor);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
@@ -143,6 +147,7 @@ public sealed class EdicionPresupuestos
         }
 
         presupuesto.EstablecerCabecera(p.Cabecera);
+        presupuesto.EstablecerFacturarA(p.Pagador.Id, p.Pagador.Nombre);
         await SumarAsync(presupuesto, ct).ConfigureAwait(false);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(PresupuestoDto.Desde(presupuesto, _reloj.Hoy));
@@ -183,7 +188,7 @@ public sealed class EdicionPresupuestos
         Observaciones = p.Observaciones,
     };
 
-    private sealed record Preparado(ClienteDto Cliente, CabeceraPresupuesto Cabecera, LineasConCargos Lineas);
+    private sealed record Preparado(ClienteDto Cliente, Pagador Pagador, CabeceraPresupuesto Cabecera, LineasConCargos Lineas);
 
     /// <summary>Lo que se comprueba y se resuelve igual al hacerlo y al cambiarlo: el cliente, la cabecera, las líneas y sus cargos y abonos.</summary>
     /// <param name="actual">El que se cambia. Null si es nuevo.</param>
@@ -205,21 +210,42 @@ public sealed class EdicionPresupuestos
             return Resultado.Fallo<Preparado>(bloqueo);
         }
 
+        var aQuien = await _pagadores.ResolverAsync(DocumentoConCabecera.Presupuesto, cliente.Id, cliente, datos.FacturarAId, esSuyo ? [actual!] : [], ct).ConfigureAwait(false);
+        if (aQuien.EsFallo)
+        {
+            return Resultado.Fallo<Preparado>(aQuien.Error);
+        }
+
+        var pagador = aQuien.Valor;
+        if (await _pagadores.NoValidoAsync(pagador, cliente, cliente.Nombre, ProcesoBloqueado.Presupuestos, null, soloLoPedido: esSuyo && actual!.PagadorId == pagador.Id, ct).ConfigureAwait(false) is { } noSeLeFactura)
+        {
+            return Resultado.Fallo<Preparado>(noSeLeFactura);
+        }
+
         var cabecera = await CabeceraAsync(empresaId, cliente, datos.Cabecera, esSuyo ? actual!.Cabecera : null, ct).ConfigureAwait(false);
         if (cabecera.EsFallo)
         {
             return Resultado.Fallo<Preparado>(cabecera.Error);
         }
 
-        // Mismo IVA que tendrá la factura: catálogo de la empresa y régimen de IVA de la ficha del cliente.
-        var regimen = await RegimenIvaVenta.ResolverAsync(empresaId, cliente, _ivaPorClase, ct).ConfigureAwait(false);
+        // Mismo IVA que tendrá la factura: catálogo de la empresa y régimen de IVA de la ficha del cliente al que se le hará.
+        var regimen = pagador.Ficha is null ? Resultado.Ok<IvaResuelto?>(null) : await RegimenIvaVenta.ResolverAsync(empresaId, pagador.Ficha, _ivaPorClase, ct).ConfigureAwait(false);
         if (regimen.EsFallo)
         {
             return Resultado.Fallo<Preparado>(regimen.Error);
         }
 
+        // Si antes se iba a facturar a otro al que no le va igual el IVA, a lo que no se haya puesto a mano se le pone de nuevo.
+        var otroIva = actual is not null && (await _pagadores.ConOtroIvaAsync(pagador.Ficha, [actual.PagadorId], ct).ConfigureAwait(false)).Count > 0;
+
         // Un borrador se sigue construyendo: lo que se le pone ha de poder venderse.
         var pedidas = datos.Lineas ?? [];
+        if (otroIva)
+        {
+            var tenian = actual!.Lineas.Select(l => l.CodigoIva).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            pedidas = pedidas.Select(l => l.CodigoIva is { } suyo && tenian.Contains(suyo) ? l with { CodigoIva = null } : l).ToList();
+        }
+
         if (await ArticuloEnDocumento.ComprobarVentaAsync(_productos, pedidas.Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
         {
             return Resultado.Fallo<Preparado>(articulo);
@@ -234,9 +260,14 @@ public sealed class EdicionPresupuestos
         }
 
         var cargos = datos.Cargos ?? actual?.Cargos.Select(c => CargoComando.De(c.Datos())).ToList();
+        if (otroIva && cargos is not null)
+        {
+            cargos = CargosDeVenta.SinIva(cargos, actual!.Cargos.Select(c => c.Datos()).ToList());
+        }
+
         var conCargos = await _cargos.PonerAsync(empresaId, cliente, lineas.Valor, lineas.Valor.ConvertAll(_ => true), cargos, deSiempre: actual is null && !datos.OmitirCargosDefecto, esFactura: false,
             regimen.Valor, ct).ConfigureAwait(false);
-        return conCargos.EsFallo ? Resultado.Fallo<Preparado>(conCargos.Error) : Resultado.Ok(new Preparado(cliente, cabecera.Valor, conCargos.Valor));
+        return conCargos.EsFallo ? Resultado.Fallo<Preparado>(conCargos.Error) : Resultado.Ok(new Preparado(cliente, pagador, cabecera.Valor, conCargos.Valor));
     }
 
     /// <param name="actual">La que tiene, si sigue siendo del mismo cliente: lo que ya llevaba se respeta aunque ahora esté de baja.</param>

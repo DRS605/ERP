@@ -168,7 +168,7 @@ describe("Albaranes de venta", () => {
     const elegir = (n: number) => fireEvent.click(screen.getByLabelText(`Elegir ALB2026/00000${n}`));
     elegir(1);
     elegir(3);
-    expect(screen.getByText("Son de varios clientes: cada factura va a uno solo.")).toBeInTheDocument();
+    expect(screen.getByText("Se facturan a varios clientes: cada factura va a uno solo.")).toBeInTheDocument();
     expect(within(screen.getByRole("toolbar")).getByText("Facturar")).toBeDisabled();
     elegir(3);
     elegir(4);

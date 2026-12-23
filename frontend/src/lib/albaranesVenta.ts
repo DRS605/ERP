@@ -4,6 +4,7 @@ import { conPropuesta as ponerPropuesta, escrito as o, NINGUNO, type CabeceraVen
 import type { CargoDeLinea, CargoVenta, TotalesVenta } from "./cargosVenta";
 import { hoyIso } from "./hoy";
 import { cuerpoLineaAlbaran, lineaDeAlbaran, type LineaEnAlbaran, type ParaAlbaran } from "./lineasAlbaran";
+import { aQuienSeFactura } from "./pagadorVenta";
 import type { CondicionPortes } from "./tipos";
 
 export type EstadoAlbaranVenta = "PendienteValorar" | "PendienteFacturar" | "FacturadoParcial" | "Facturado" | "SinFactura" | "Anulado";
@@ -57,6 +58,9 @@ export interface AlbaranVenta {
   estado: EstadoAlbaranVenta;
   clienteId: string;
   clienteNombre: string;
+  /** El cliente al que se factura, si es otro. */
+  facturarAId?: string | null;
+  facturarANombre?: string | null;
   fecha: string;
   referencia: string | null;
   comercialId: string | null;
@@ -124,6 +128,9 @@ export interface ResumenAlbaran {
   basePendiente: number;
   pedidos: DocumentoVinculado[];
   facturas: DocumentoVinculado[];
+  /** El cliente al que se factura, si es otro. */
+  facturarAId?: string | null;
+  facturarANombre?: string | null;
 }
 export interface ListaAlbaranes { albaranes: ResumenAlbaran[]; hayMas: boolean }
 
@@ -140,12 +147,14 @@ export const filtrosDeConsulta = (q: URLSearchParams): FiltrosAlbaranes => {
 /** Los filtros como los entiende la API. */
 export const filtrosApi = ({ estado, ...resto }: FiltrosAlbaranes) => ({ ...resto, ...(estado === "pendientes" ? { pendientes: "true" } : { estado }) });
 
+/** El cliente al que se factura. */
+export const pagadorDe = (a: Pick<ResumenAlbaran, "clienteId" | "facturarAId">) => a.facturarAId ?? a.clienteId;
 /** Por qué no se pueden facturar juntos; null si se puede. */
-export function impedimentoFacturar(albaranes: Pick<ResumenAlbaran, "clienteId" | "estado" | "numeroCompleto">[]): string | null {
+export function impedimentoFacturar(albaranes: Pick<ResumenAlbaran, "clienteId" | "facturarAId" | "estado" | "numeroCompleto">[]): string | null {
   if (albaranes.length === 0) return "Elige qué albaranes se facturan.";
   const sinPrecio = albaranes.filter((a) => a.estado === "PendienteValorar");
   if (sinPrecio.length > 0) return `${sinPrecio.map((a) => a.numeroCompleto).join(", ")} ${sinPrecio.length === 1 ? "tiene" : "tienen"} líneas sin precio.`;
-  if (new Set(albaranes.map((a) => a.clienteId)).size > 1) return "Son de varios clientes: cada factura va a uno solo.";
+  if (new Set(albaranes.map(pagadorDe)).size > 1) return "Se facturan a varios clientes: cada factura va a uno solo.";
   return null;
 }
 
@@ -166,11 +175,11 @@ export interface FormularioAlbaran extends CabeceraVenta {
   lineas: LineaEnAlbaran[];
 }
 export const formularioAlbaranVacio = (): FormularioAlbaran => ({
-  fecha: hoyIso(), almacenId: "", referencia: "", comercialId: "", centroCosteId: "", formaPagoId: "", observaciones: "", notasInternas: "", direccionEnvio: "", incoterm: "", transportistaId: "", portes: "NoAplica",
+  fecha: hoyIso(), almacenId: "", referencia: "", comercialId: "", centroCosteId: "", formaPagoId: "", facturarAId: "", observaciones: "", notasInternas: "", direccionEnvio: "", incoterm: "", transportistaId: "", portes: "NoAplica",
   matricula: "", conductor: "", fechaSalida: "", fechaLlegada: "", bultos: "", pesoKg: "", lineas: [],
 });
 export const formularioDeAlbaran = (a: AlbaranVenta): FormularioAlbaran => ({
-  fecha: a.fecha, almacenId: a.almacenId ?? "", referencia: a.referencia ?? "", comercialId: a.comercialId ?? "", centroCosteId: a.centroCosteId ?? "", formaPagoId: a.formaPagoId ?? "", observaciones: a.observaciones ?? "",
+  fecha: a.fecha, almacenId: a.almacenId ?? "", referencia: a.referencia ?? "", comercialId: a.comercialId ?? "", centroCosteId: a.centroCosteId ?? "", formaPagoId: a.formaPagoId ?? "", facturarAId: a.facturarAId ?? "", observaciones: a.observaciones ?? "",
   notasInternas: a.notasInternas ?? "", direccionEnvio: a.direccionEnvio ?? "", incoterm: a.incoterm ?? "", transportistaId: a.transportistaId ?? "", portes: a.portes, matricula: a.matricula ?? "",
   conductor: a.conductor ?? "", fechaSalida: a.fechaSalida ?? "", fechaLlegada: a.fechaLlegada ?? "", bultos: texto(a.bultos), pesoKg: texto(a.pesoKg), lineas: a.lineas.map((l) => lineaDeAlbaran(l, a, conAlgoFacturado(a))),
 });
@@ -181,7 +190,7 @@ const envio = (f: FormularioAlbaran) => ({
 
 /** El cuerpo de PUT /albaranes-venta/{id}: el albarán entero. */
 export const cuerpoAlbaran = (f: FormularioAlbaran, iva: (l: LineaEnAlbaran) => string) => ({
-  fecha: o(f.fecha), almacenId: o(f.almacenId), referencia: o(f.referencia), comercialId: o(f.comercialId), centroCosteId: o(f.centroCosteId), formaPagoId: o(f.formaPagoId), observaciones: o(f.observaciones), notasInternas: o(f.notasInternas),
+  facturarAId: aQuienSeFactura(f.facturarAId), fecha: o(f.fecha), almacenId: o(f.almacenId), referencia: o(f.referencia), comercialId: o(f.comercialId), centroCosteId: o(f.centroCosteId), formaPagoId: o(f.formaPagoId), observaciones: o(f.observaciones), notasInternas: o(f.notasInternas),
   direccionEnvio: o(f.direccionEnvio), incoterm: o(f.incoterm), transportistaId: o(f.transportistaId), ...envio(f), lineas: f.lineas.map((l) => cuerpoLineaAlbaran(l, iva(l))),
 });
 
@@ -190,27 +199,30 @@ export const cuerpoAlbaran = (f: FormularioAlbaran, iva: (l: LineaEnAlbaran) => 
  * Menos el almacén: vacío, de donde lo haya.
  */
 export const cuerpoAlbaranNuevo = (clienteId: string, f: FormularioAlbaran, iva: (l: LineaEnAlbaran) => string) => ({
-  clienteId, fecha: o(f.fecha), almacenId: o(f.almacenId), referencia: f.referencia.trim(), notasInternas: o(f.notasInternas), comercialId: f.comercialId || NINGUNO, centroCosteId: f.centroCosteId || NINGUNO,
+  clienteId, facturarAId: aQuienSeFactura(f.facturarAId), fecha: o(f.fecha), almacenId: o(f.almacenId), referencia: f.referencia.trim(), notasInternas: o(f.notasInternas), comercialId: f.comercialId || NINGUNO, centroCosteId: f.centroCosteId || NINGUNO,
   transportistaId: f.transportistaId || NINGUNO, formaPagoId: f.formaPagoId || NINGUNO, observaciones: f.observaciones.trim(), direccionEnvio: f.direccionEnvio.trim(), incoterm: f.incoterm, ...envio(f), lineas: f.lineas.map((l) => cuerpoLineaAlbaran(l, iva(l))),
 });
 
 // ---------------------------------------------------------------------------- Lo que se propone en un albarán nuevo
 
-type Propuesta = Pick<FormularioAlbaran, "comercialId" | "transportistaId" | "portes" | "incoterm" | "direccionEnvio" | "observaciones" | "centroCosteId" | "formaPagoId" | "almacenId" | "referencia">;
-export const SIN_PROPUESTA: Propuesta = { comercialId: "", transportistaId: "", portes: "NoAplica", incoterm: "", direccionEnvio: "", observaciones: "", centroCosteId: "", formaPagoId: "", almacenId: "", referencia: "" };
+type Propuesta = Pick<FormularioAlbaran, "comercialId" | "transportistaId" | "portes" | "incoterm" | "direccionEnvio" | "observaciones" | "centroCosteId" | "formaPagoId" | "facturarAId" | "almacenId" | "referencia">;
+export const SIN_PROPUESTA: Propuesta = { comercialId: "", transportistaId: "", portes: "NoAplica", incoterm: "", direccionEnvio: "", observaciones: "", centroCosteId: "", formaPagoId: "", facturarAId: "", almacenId: "", referencia: "" };
 
 /** La cabecera que le corresponde, como la pone el servidor: la de sus pedidos (el primero que lo diga) o, si no sale de ninguno, lo habitual del cliente y su dirección de envío. */
 export function propuestaDeAlbaran(para: ParaAlbaran, lineas: LineaEnAlbaran[], direccionHabitual: string): Propuesta {
-  const pedidos = [...new Set(lineas.map((l) => l.origen?.id))].map((id) => para.documentos.find((d) => d.id === id && d.tipo === "Pedido")).filter((d) => d !== undefined);
+  const suyos = [...new Set(lineas.map((l) => l.origen?.id))].flatMap((id) => para.documentos.find((d) => d.id === id) ?? []);
+  const pedidos = suyos.filter((d) => d.tipo === "Pedido");
+  // A quién se factura lo dice cualquiera de los documentos de los que sale, también un presupuesto.
+  const facturarAId = (suyos.length > 0 ? suyos[0] : para.propuesta).facturarA?.id ?? "";
   const primero = <K extends keyof (typeof pedidos)[number]>(campo: K) => pedidos.map((p) => p[campo]).find((v) => v !== null && v !== "NoAplica");
   const p = para.propuesta;
   return pedidos.length > 0
     ? {
       comercialId: primero("comercialId") ?? "", transportistaId: primero("transportistaId") ?? "", portes: primero("portes") ?? "NoAplica", incoterm: primero("incoterm") ?? "",
       direccionEnvio: primero("direccionEnvio") ?? direccionHabitual, observaciones: primero("observaciones") ?? "", centroCosteId: primero("centroCosteId") ?? "", formaPagoId: primero("formaPagoId") ?? "", almacenId: primero("almacenId") ?? "",
-      referencia: [...new Set(pedidos.map((d) => d.referencia).filter((r) => !!r))].join(", "),
+      referencia: [...new Set(pedidos.map((d) => d.referencia).filter((r) => !!r))].join(", "), facturarAId,
     }
-    : { ...SIN_PROPUESTA, comercialId: p.comercialId ?? "", transportistaId: p.transportistaId ?? "", portes: p.portes, incoterm: p.incoterm ?? "", direccionEnvio: direccionHabitual, observaciones: p.observaciones ?? "" };
+    : { ...SIN_PROPUESTA, comercialId: p.comercialId ?? "", transportistaId: p.transportistaId ?? "", portes: p.portes, incoterm: p.incoterm ?? "", direccionEnvio: direccionHabitual, observaciones: p.observaciones ?? "", facturarAId };
 }
 
 export const conPropuesta = (f: FormularioAlbaran, antes: Propuesta, ahora: Propuesta) => ponerPropuesta<FormularioAlbaran, Propuesta>(f, antes, ahora);

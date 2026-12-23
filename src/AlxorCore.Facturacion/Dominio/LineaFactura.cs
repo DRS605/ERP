@@ -52,6 +52,8 @@ public sealed class LineaFactura : EntidadBase<Guid>
         PresupuestoId = datos.Origen?.Presupuesto?.Id;
         PresupuestoNumero = datos.Origen?.Presupuesto?.Numero;
         LineaPresupuestoId = datos.Origen?.Presupuesto?.LineaId;
+        EntregadoAId = datos.Origen?.Entregado?.Id;
+        EntregadoANombre = datos.Origen?.Entregado?.Nombre;
         SuReferencia = string.IsNullOrWhiteSpace(datos.Origen?.SuReferencia) ? null : datos.Origen.SuReferencia.Trim();
 
         if (datos.PreciosConIvaIncluido)
@@ -136,6 +138,11 @@ public sealed class LineaFactura : EntidadBase<Guid>
 
     /// <summary>Con lo que lo identifica el cliente: el número de su pedido o la referencia del albarán.</summary>
     public string? SuReferencia { get; private set; }
+
+    /// <summary>El cliente que lo recibió, si se factura a otro. Null = el de la factura.</summary>
+    public Guid? EntregadoAId { get; private set; }
+
+    public string? EntregadoANombre { get; private set; }
 
     /// <summary>
     /// Cantidad que esta línea mueve en el almacén: la vendida que no se había entregado ya. Las líneas sin

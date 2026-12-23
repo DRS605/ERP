@@ -38,6 +38,7 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                 || EF.Functions.ILike(f.ClienteNombre, patron, "\\")
                 || (f.ClienteNif != null && EF.Functions.ILike(f.ClienteNif, patron, "\\"))
                 || (f.Referencia != null && EF.Functions.ILike(f.Referencia, patron, "\\"))
+                || f.Lineas.Any(l => l.EntregadoAId != null && EF.Functions.ILike(l.EntregadoANombre!, patron, "\\"))
                 || f.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\")
                     || (l.PedidoNumero != null && EF.Functions.ILike(l.PedidoNumero, patron, "\\"))
                     || (l.AlbaranNumero != null && EF.Functions.ILike(l.AlbaranNumero, patron, "\\"))
@@ -75,7 +76,7 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                 x.Factura.Referencia, x.Factura.EnviadaEn, x.Cobrado,
                 Vencimientos = x.Factura.Vencimientos.Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList(),
                 Origenes = x.Factura.Lineas.Where(l => l.PedidoNumero != null || l.AlbaranNumero != null || l.PresupuestoNumero != null).OrderBy(l => l.Orden)
-                    .Select(l => new { l.PedidoNumero, l.AlbaranNumero, l.PresupuestoNumero }).ToList(),
+                    .Select(l => new { l.PedidoNumero, l.AlbaranNumero, l.PresupuestoNumero, l.EntregadoANombre }).ToList(),
             })
             .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
@@ -93,6 +94,7 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                 f.Origenes.Select(o => o.AlbaranNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList())
             {
                 Presupuestos = f.Origenes.Select(o => o.PresupuestoNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
+                EntregadoA = f.Origenes.Select(o => o.EntregadoANombre).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
             };
         }).ToList(), elegidas.Count > FiltroListaFacturas.Maximo);
     }

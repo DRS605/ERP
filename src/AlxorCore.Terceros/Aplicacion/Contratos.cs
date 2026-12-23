@@ -68,8 +68,12 @@ public sealed record ClienteDto(
     bool AlbaranValorado = false,
     AgrupacionFactura AgrupacionFactura = AgrupacionFactura.TodoJunto,
     PeriodicidadFactura PeriodicidadFactura = PeriodicidadFactura.Mensual,
-    AgrupacionAlbaran AgrupacionAlbaran = AgrupacionAlbaran.Indiferente)
+    AgrupacionAlbaran AgrupacionAlbaran = AgrupacionAlbaran.Indiferente,
+    Guid? FacturarAId = null)
 {
+    /// <summary>Cómo se llama el cliente al que se factura lo suyo. Null = a él mismo.</summary>
+    public string? FacturarANombre { get; init; }
+
     /// <summary>¿Tiene los tres centros DIR3 necesarios para enviar la Facturae por FACe?</summary>
     public bool CentrosDir3Completos =>
         EsAdministracionPublica
@@ -89,7 +93,7 @@ public sealed record ClienteDto(
         c.NombreComercial, c.CreadoEn, c.ActualizadoEn,
         c.EsPotencial, c.Observaciones, c.ObservacionesDocumentos, c.DescuentoProntoPago, c.Portes, c.Incoterm,
         c.RegimenIva, c.ExcluirModelo347, c.FechaBaja, c.InformarPlastico, c.ExencionPlastico, c.DeclaracionPlastico, c.AlbaranValorado,
-        c.AgrupacionFactura, c.PeriodicidadFactura, c.AgrupacionAlbaran);
+        c.AgrupacionFactura, c.PeriodicidadFactura, c.AgrupacionAlbaran, c.FacturarAId);
 }
 
 /// <summary>Repositorio de clientes (escritura).</summary>
@@ -110,7 +114,16 @@ public interface IRepositorioClientes
 
     /// <summary>¿Ya existe ese código de cliente en el grupo (excluyendo opcionalmente un cliente)?</summary>
     Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default);
+
+    /// <summary>Los clientes cuyas entregas se facturan a este, por su nombre. Espera su turno: nadie más cambia a quién se factura mientras tanto.</summary>
+    Task<IReadOnlyList<Cliente>> FacturadosAAsync(Guid grupoId, Guid clienteId, CancellationToken ct = default);
+
+    /// <summary>Los clientes a los que se refiere alguna de esas referencias, por su código o su NIF.</summary>
+    Task<IReadOnlyList<Cliente>> PorCodigoONifAsync(Guid grupoId, IReadOnlyCollection<ReferenciaACliente> referencias, CancellationToken ct = default);
 }
+
+/// <summary>Un cliente cuyas entregas se facturan a otro.</summary>
+public sealed record ClienteFacturadoAOtro(Guid Id, string? Codigo, string Nombre, string? Poblacion, bool Activo);
 
 /// <summary>Consultas de lectura de clientes (las usan la propia API y otros módulos como Facturación).</summary>
 public interface IConsultaClientes
@@ -118,6 +131,9 @@ public interface IConsultaClientes
     Task<ClienteDto?> ObtenerAsync(Guid clienteId, CancellationToken ct = default);
 
     Task<IReadOnlyList<ClienteDto>> ListarAsync(Guid grupoId, bool incluirInactivos = false, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default);
+
+    /// <summary>Los clientes cuyas entregas se facturan a este, también los que ya están de baja.</summary>
+    Task<IReadOnlyList<ClienteFacturadoAOtro>> FacturadosAAsync(Guid clienteId, CancellationToken ct = default);
 
     /// <summary>Búsqueda paginada y filtrada de clientes (el filtrado ocurre en la base de datos).</summary>
     Task<PaginaResultado<ClienteDto>> BuscarAsync(Guid grupoId, FiltroTerceros filtro, Paginacion paginacion, CancellationToken ct = default);

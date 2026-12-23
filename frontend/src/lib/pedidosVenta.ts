@@ -5,6 +5,7 @@ import { conPropuesta, escrito as o, NINGUNO, type CabeceraVenta, type Propuesta
 import { cargoEscrito, cuerpoCargo, sumanAlPrecio, type CargoDeLinea, type CargoEscrito, type CargoVenta, type ControlCargos, type TotalesVenta } from "./cargosVenta";
 import { hoyIso } from "./hoy";
 import { cuerpoLineaAlbaran, type DocumentoRecuperable, type LineaEnAlbaran } from "./lineasAlbaran";
+import { aQuienSeFactura } from "./pagadorVenta";
 import type { CondicionPortes } from "./tipos";
 
 export type SituacionPedido = "Borrador" | "Confirmado" | "ServidoParcial" | "FacturadoParcial" | "Servido" | "Facturado" | "Cancelado";
@@ -69,6 +70,9 @@ export interface PedidoVenta {
   numeroCompleto: string;
   clienteId: string;
   clienteNombre: string;
+  /** El cliente al que se factura, si es otro. */
+  facturarAId?: string | null;
+  facturarANombre?: string | null;
   fecha: string;
   fechaEntrega?: string | null;
   referencia?: string | null;
@@ -131,6 +135,8 @@ export interface ResumenPedido {
   base: number;
   porServir: number;
   porFacturar: number;
+  /** El cliente al que se factura, si es otro. */
+  facturarANombre?: string | null;
 }
 export interface ListaPedidos { pedidos: ResumenPedido[]; hayMas: boolean }
 
@@ -177,7 +183,7 @@ export interface FormularioPedido extends CabeceraVenta {
   lineas: LineaEnAlbaran[];
 }
 export const formularioPedidoVacio = (): FormularioPedido => ({
-  fecha: hoyIso(), fechaEntrega: "", almacenId: "", referencia: "", comercialId: "", centroCosteId: "", formaPagoId: "", solicitadoPor: "", via: "", urgente: false, observaciones: "", notasInternas: "",
+  fecha: hoyIso(), fechaEntrega: "", almacenId: "", referencia: "", comercialId: "", centroCosteId: "", formaPagoId: "", facturarAId: "", solicitadoPor: "", via: "", urgente: false, observaciones: "", notasInternas: "",
   direccionEnvio: "", incoterm: "", transportistaId: "", portes: "NoAplica", lineas: [],
 });
 
@@ -193,7 +199,7 @@ export const lineaDePedido = (l: LineaPedido, p: Pick<PedidoVenta, "conMovimient
 
 export const formularioDePedido = (p: PedidoVenta): FormularioPedido => ({
   fecha: p.fecha, fechaEntrega: p.fechaEntrega ?? "", almacenId: p.almacenId ?? "", referencia: p.referencia ?? "", comercialId: p.comercialId ?? "", centroCosteId: p.centroCosteId ?? "",
-  formaPagoId: p.formaPagoId ?? "", solicitadoPor: p.solicitadoPor ?? "", via: p.via ?? "", urgente: !!p.urgente, observaciones: p.observaciones ?? "", notasInternas: p.notasInternas ?? "",
+  formaPagoId: p.formaPagoId ?? "", facturarAId: p.facturarAId ?? "", solicitadoPor: p.solicitadoPor ?? "", via: p.via ?? "", urgente: !!p.urgente, observaciones: p.observaciones ?? "", notasInternas: p.notasInternas ?? "",
   direccionEnvio: p.direccionEnvio ?? "", incoterm: p.incoterm ?? "", transportistaId: p.transportistaId ?? "", portes: p.portes ?? "NoAplica", lineas: p.lineas.map((l) => lineaDePedido(l, p)),
 });
 
@@ -205,12 +211,12 @@ const comun = (f: FormularioPedido, iva: (l: LineaEnAlbaran) => string) =>
   ({ fecha: o(f.fecha), fechaEntrega: o(f.fechaEntrega), portes: f.portes, via: f.via || null, urgente: f.urgente, lineas: f.lineas.map((l) => cuerpoLinea(l, iva)) });
 /** El cuerpo de PUT /pedidos-venta/{id}: el pedido entero. */
 export const cuerpoPedido = (f: FormularioPedido, iva: (l: LineaEnAlbaran) => string) => ({
-  ...comun(f, iva), referencia: o(f.referencia), almacenId: o(f.almacenId), direccionEnvio: o(f.direccionEnvio), centroCosteId: o(f.centroCosteId), formaPagoId: o(f.formaPagoId), solicitadoPor: o(f.solicitadoPor),
+  ...comun(f, iva), facturarAId: aQuienSeFactura(f.facturarAId), referencia: o(f.referencia), almacenId: o(f.almacenId), direccionEnvio: o(f.direccionEnvio), centroCosteId: o(f.centroCosteId), formaPagoId: o(f.formaPagoId), solicitadoPor: o(f.solicitadoPor),
   notasInternas: o(f.notasInternas), comercialId: o(f.comercialId), transportistaId: o(f.transportistaId), incoterm: o(f.incoterm), observaciones: o(f.observaciones),
 });
 /** El cuerpo de POST /pedidos-venta. Lo que se deja sin decir lo propone el servidor, pero aquí ya se ve lo propuesto: lo que está vacío es que no lleva. */
 export const cuerpoPedidoNuevo = (clienteId: string, f: FormularioPedido, iva: (l: LineaEnAlbaran) => string) => ({
-  clienteId, ...comun(f, iva), comercialId: f.comercialId || NINGUNO, transportistaId: f.transportistaId || NINGUNO, almacenId: f.almacenId || NINGUNO, centroCosteId: f.centroCosteId || NINGUNO,
+  clienteId, facturarAId: aQuienSeFactura(f.facturarAId), ...comun(f, iva), comercialId: f.comercialId || NINGUNO, transportistaId: f.transportistaId || NINGUNO, almacenId: f.almacenId || NINGUNO, centroCosteId: f.centroCosteId || NINGUNO,
   formaPagoId: f.formaPagoId || NINGUNO, incoterm: f.incoterm, referencia: f.referencia.trim(), direccionEnvio: f.direccionEnvio.trim(), solicitadoPor: f.solicitadoPor.trim(), notasInternas: f.notasInternas.trim(),
   observaciones: f.observaciones.trim(),
 });
@@ -228,9 +234,9 @@ export function faltaEnPedido(lineas: LineaEnAlbaran[]): string | null {
 
 // ---------------------------------------------------------------------------- Lo que se propone en un pedido nuevo
 
-type Propuesta = Pick<FormularioPedido, "comercialId" | "transportistaId" | "portes" | "incoterm" | "direccionEnvio" | "observaciones" | "fechaEntrega" | "referencia" | "solicitadoPor" | "almacenId" | "centroCosteId" | "formaPagoId" | "notasInternas">;
+type Propuesta = Pick<FormularioPedido, "comercialId" | "transportistaId" | "portes" | "incoterm" | "direccionEnvio" | "observaciones" | "fechaEntrega" | "referencia" | "solicitadoPor" | "almacenId" | "centroCosteId" | "formaPagoId" | "facturarAId" | "notasInternas">;
 export const SIN_PROPUESTA_PEDIDO: Propuesta = {
-  comercialId: "", transportistaId: "", portes: "NoAplica", incoterm: "", direccionEnvio: "", observaciones: "", fechaEntrega: "", referencia: "", solicitadoPor: "", almacenId: "", centroCosteId: "", formaPagoId: "", notasInternas: "",
+  comercialId: "", transportistaId: "", portes: "NoAplica", incoterm: "", direccionEnvio: "", observaciones: "", fechaEntrega: "", referencia: "", solicitadoPor: "", almacenId: "", centroCosteId: "", formaPagoId: "", facturarAId: "", notasInternas: "",
 };
 /** Lo que cabe en «Su número de pedido». */
 const LARGO_REFERENCIA = 60;
@@ -242,7 +248,7 @@ export function propuestaDePedido({ propuesta: p, documentos = [] }: ParaPedido,
   const fechaEntrega = p.proximoReparto ?? "";
   const suyos = presupuestosDe(lineas, documentos);
   if (suyos.length === 0) {
-    return { ...SIN_PROPUESTA_PEDIDO, comercialId: p.comercialId ?? "", transportistaId: p.transportistaId ?? "", portes: p.portes, incoterm: p.incoterm ?? "", direccionEnvio: direccionHabitual, observaciones: p.observaciones ?? "", fechaEntrega };
+    return { ...SIN_PROPUESTA_PEDIDO, comercialId: p.comercialId ?? "", transportistaId: p.transportistaId ?? "", portes: p.portes, incoterm: p.incoterm ?? "", direccionEnvio: direccionHabitual, observaciones: p.observaciones ?? "", facturarAId: p.facturarA?.id ?? "", fechaEntrega };
   }
   const primero = (que: (d: DocumentoRecuperable) => string | null | undefined) => suyos.map(que).find((v) => !!v) ?? "";
   const referencias = [...new Set(suyos.map((d) => d.referencia).filter((r) => !!r))].join(", ");
@@ -250,7 +256,7 @@ export function propuestaDePedido({ propuesta: p, documentos = [] }: ParaPedido,
     comercialId: primero((d) => d.comercialId), transportistaId: primero((d) => d.transportistaId), portes: suyos.map((d) => d.portes).find((v) => v !== "NoAplica") ?? "NoAplica", incoterm: primero((d) => d.incoterm),
     direccionEnvio: primero((d) => d.direccionEnvio), observaciones: primero((d) => d.observaciones), referencia: referencias.length <= LARGO_REFERENCIA ? referencias : primero((d) => d.referencia),
     solicitadoPor: primero((d) => d.atencionDe), almacenId: primero((d) => d.almacenId), centroCosteId: primero((d) => d.centroCosteId), formaPagoId: primero((d) => d.formaPagoId), notasInternas: primero((d) => d.notasInternas),
-    fechaEntrega,
+    facturarAId: suyos[0].facturarA?.id ?? "", fechaEntrega,
   };
 }
 const presupuestosDe = (lineas: Pick<LineaEnAlbaran, "origen">[], documentos: DocumentoRecuperable[]) =>

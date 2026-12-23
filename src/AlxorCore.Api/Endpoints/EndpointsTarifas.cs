@@ -30,7 +30,8 @@ public static class EndpointsTarifas
     public sealed record ArticuloVendido(Guid ProductoId, decimal Cantidad = 1m);
 
     /// <summary>Los artículos de un documento de venta, para saber sus precios.</summary>
-    public sealed record PreciosDeDocumento(IReadOnlyList<ArticuloVendido>? Lineas, Guid? ClienteId = null, DateOnly? Fecha = null);
+    /// <param name="FacturarAId">A quién se factura: cuenta en el impuesto del plástico. Null = a quien diga la ficha del cliente; vacío, a él mismo.</param>
+    public sealed record PreciosDeDocumento(IReadOnlyList<ArticuloVendido>? Lineas, Guid? ClienteId = null, DateOnly? Fecha = null, Guid? FacturarAId = null);
 
     /// <summary>El fichero con los precios de una tarifa y cómo leerlo.</summary>
     /// <param name="Mapa">En qué columna está cada dato (empezando en 0). Null = las que se reconozcan por su nombre.</param>
@@ -247,7 +248,7 @@ public static class EndpointsTarifas
 
         var libro = await precios.DeClienteAsync(empresaId, peticion.ClienteId, peticion.Fecha, articulos.Values, ct).ConfigureAwait(false);
         var suyas = await referencias.DelDiaAsync(empresaId, peticion.ClienteId, peticion.Fecha, articulos.Keys, ct).ConfigureAwait(false);
-        var kgPlastico = await plastico.KgAparteAsync(empresaId, peticion.ClienteId, peticion.Fecha ?? reloj.Hoy, articulos.Keys, ct).ConfigureAwait(false);
+        var kgPlastico = await plastico.KgAparteAsync(empresaId, peticion.ClienteId, peticion.FacturarAId, peticion.Fecha ?? reloj.Hoy, articulos.Keys, ct).ConfigureAwait(false);
         return Results.Ok((peticion.Lineas ?? []).Select(l => PrecioResueltoDto.Desde(libro.Precio(articulos[l.ProductoId], l.Cantidad), suyas.GetValueOrDefault(l.ProductoId),
             kgPlastico.TryGetValue(l.ProductoId, out var kg) ? kg : null)).ToList());
     }

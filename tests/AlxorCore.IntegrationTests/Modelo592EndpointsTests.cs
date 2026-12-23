@@ -418,4 +418,27 @@ public sealed class Modelo592EndpointsTests : IClassFixture<FabricaApiPruebas>
         (await lee.PostAsJsonAsync("/impuesto-plastico/apuntes", new { })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await lee.PostAsJsonAsync("/impuesto-plastico/presentadas", new { })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
+
+    [Fact]
+    public async Task Lo_reenviado_a_otro_pais_lo_dice_quien_lo_recibe_y_no_quien_lo_paga()
+    {
+        var (c, hoy) = await EmpresaAsync();
+        var film = await ArticuloAsync(c, "Film alimentario 500 m", 0.5m);
+        var (portugues, espanol) = (await ClienteAsync(c, "PT501964843"), await ClienteAsync(c));
+        await FacturaProveedorAsync(c, await RecibirAsync(c, film, 200m, "2030-01-08"), "2030-01-18");
+        hoy.Es(5, 3);
+
+        // 40 rollos van a Portugal y los paga el español; 10 se quedan en España y los paga el portugués.
+        foreach (var (recibe, paga, cantidad) in new[] { (portugues, espanol, 40m), (espanol, portugues, 10m) })
+        {
+            var pedido = await CrearAsync(c, "/pedidos-venta", new { ClienteId = recibe, FacturarAId = paga, Confirmar = true, Lineas = new[] { new { ProductoId = film, Cantidad = cantidad } } });
+            await CrearAsync(c, "/facturas", new { ClienteId = paga, Lineas = new[] { new { PedidoId = Id(pedido), LineaPedidoId = Id(Lista(pedido, "lineas")[0]), Cantidad = cantidad } } });
+        }
+
+        // De los 100 kg solo salieron 20.
+        hoy.Es(10, 4);
+        var primero = await PeriodoAsync(c, "Adquirente", "1T");
+        Casillas(primero).Should().Be((80m, 80m, 36m, 0m, 0m, 36m));
+        Lista(primero, "libro").Select(a => (Texto(a, "regimen"), Numero(a, "kg"))).Should().Equal(("Sujeto", 80m), ("ReenviadoFuera", 20m));
+    }
 }

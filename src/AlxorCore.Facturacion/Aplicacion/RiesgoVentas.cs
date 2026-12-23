@@ -7,11 +7,13 @@ using AlxorCore.Organizacion.Aplicacion.Puertos;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
-/// <summary>Lo que un pedido, o un albarán que no sale de ninguno, aporta al riesgo de su cliente, con IVA.</summary>
+/// <summary>Lo que un pedido, o un albarán que no sale de ninguno, aporta al riesgo del cliente al que se factura, con IVA.</summary>
+/// <param name="ClienteId">Al que se factura.</param>
 /// <param name="AlbaranId">Null si es un pedido.</param>
+/// <param name="EntregadoA">El cliente que lo recibe, si es otro.</param>
 public sealed record PendienteFacturarPedidoDto(
     Guid? PedidoId, string NumeroCompleto, DateOnly Fecha, Guid ClienteId, string ClienteNombre, string Estado,
-    decimal ServidoSinFacturar, decimal SinServir, Guid? AlbaranId = null);
+    decimal ServidoSinFacturar, decimal SinServir, Guid? AlbaranId = null, string? EntregadoA = null);
 
 /// <summary>
 /// Un albarán de venta con mercancía entregada y aún sin facturar: lo que le queda pendiente sin IVA
@@ -19,10 +21,12 @@ public sealed record PendienteFacturarPedidoDto(
 /// </summary>
 /// <param name="PedidoId">Null si es de varios pedidos o de ninguno.</param>
 /// <param name="PedidoNumero">Los números de sus pedidos. Null si no sale de ninguno.</param>
+/// <param name="ClienteId">Al que se factura.</param>
 /// <param name="Estado">Si le falta algún precio, lo dice aquí.</param>
+/// <param name="EntregadoA">El cliente que lo recibió, si es otro.</param>
 public sealed record AlbaranPendienteFacturarDto(
     Guid AlbaranId, string NumeroCompleto, DateOnly Fecha, string? Referencia, Guid? PedidoId, string? PedidoNumero,
-    Guid ClienteId, string ClienteNombre, decimal Base, decimal Importe, string Estado = nameof(EstadoAlbaranVenta.PendienteFacturar));
+    Guid ClienteId, string ClienteNombre, decimal Base, decimal Importe, string Estado = nameof(EstadoAlbaranVenta.PendienteFacturar), string? EntregadoA = null);
 
 /// <summary>
 /// Calcula lo vendido que aún no es una factura: lo entregado con albarán, al precio del albarán, y lo pedido sin servir, con el IVA de cada base
@@ -43,7 +47,7 @@ public sealed class CalculoPendienteFacturar
         _resolverIva = resolverIva;
     }
 
-    /// <summary>Albaranes (de un cliente o de todos) con algo entregado y aún sin facturar, del más antiguo al más reciente.</summary>
+    /// <summary>Albaranes con algo entregado y aún sin facturar, los que se facturan a un cliente o todos, del más antiguo al más reciente.</summary>
     public async Task<IReadOnlyList<AlbaranPendienteFacturarDto>> AlbaranesAsync(Guid empresaId, Guid? clienteId, CancellationToken ct = default)
     {
         var (pendiente, pedidos) = await CargarAsync(empresaId, clienteId, ct).ConfigureAwait(false);
@@ -60,13 +64,13 @@ public sealed class CalculoPendienteFacturar
 
             var numeros = a.PedidoIds.Select(id => pedidos.GetValueOrDefault(id)?.NumeroCompleto).OfType<string>().ToList();
             resultado.Add(new AlbaranPendienteFacturarDto(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, a.PedidoId, numeros.Count == 0 ? null : string.Join(", ", numeros),
-                a.ClienteId, a.ClienteNombre, Redondeo.Dos(grupo.SelectMany(p => p.Bases).Sum(b => b.Base)), Redondeo.Dos(importe), a.Estado.ToString()));
+                a.PagadorId, a.PagadorNombre, Redondeo.Dos(grupo.SelectMany(p => p.Bases).Sum(b => b.Base)), Redondeo.Dos(importe), a.Estado.ToString(), a.FacturarAId is null ? null : a.ClienteNombre));
         }
 
         return resultado;
     }
 
-    /// <summary>Los pedidos, y los albaranes que no salen de ninguno, con algo pendiente de facturar, de un cliente o de todos.</summary>
+    /// <summary>Los pedidos, y los albaranes que no salen de ninguno o se facturan a otro que su pedido, con algo pendiente de facturar a un cliente o a todos.</summary>
     public async Task<IReadOnlyList<PendienteFacturarPedidoDto>> PedidosAsync(Guid empresaId, Guid? clienteId, CancellationToken ct = default)
     {
         var (pendiente, pedidos) = await CargarAsync(empresaId, clienteId, ct).ConfigureAwait(false);
@@ -76,13 +80,14 @@ public sealed class CalculoPendienteFacturar
         foreach (var x in pendiente.Albaranes)
         {
             var importe = await ConIvaAsync(empresaId, x.Bases, porcentajes, ct).ConfigureAwait(false);
-            if (x.PedidoId is { } id && pedidos.ContainsKey(id))
+            if (x.PedidoId is { } id && pedidos.TryGetValue(id, out var suPedido) && suPedido.PagadorId == x.Albaran.PagadorId)
             {
                 servido[id] = servido.GetValueOrDefault(id) + importe;
             }
             else if (importe != 0m)
             {
-                sueltos.Add(new PendienteFacturarPedidoDto(null, x.Albaran.NumeroCompleto, x.Albaran.Fecha, x.Albaran.ClienteId, x.Albaran.ClienteNombre, x.Albaran.Estado.ToString(), importe, 0m, x.Albaran.Id));
+                sueltos.Add(new PendienteFacturarPedidoDto(null, x.Albaran.NumeroCompleto, x.Albaran.Fecha, x.Albaran.PagadorId, x.Albaran.PagadorNombre, x.Albaran.Estado.ToString(), importe, 0m, x.Albaran.Id,
+                    x.Albaran.FacturarAId is null ? null : x.Albaran.ClienteNombre));
             }
         }
 
@@ -92,9 +97,9 @@ public sealed class CalculoPendienteFacturar
             sinServir[x.Pedido.Id] = await ConIvaAsync(empresaId, x.Bases, porcentajes, ct).ConfigureAwait(false);
         }
 
-        return pedidos.Values
-            .Select(p => new PendienteFacturarPedidoDto(p.Id, p.NumeroCompleto, p.Fecha, p.ClienteId, p.ClienteNombre, p.Estado.ToString(),
-                Redondeo.Dos(servido.GetValueOrDefault(p.Id)), sinServir.GetValueOrDefault(p.Id)))
+        return pedidos.Values.Where(p => clienteId is null || p.PagadorId == clienteId)
+            .Select(p => new PendienteFacturarPedidoDto(p.Id, p.NumeroCompleto, p.Fecha, p.PagadorId, p.PagadorNombre, p.Estado.ToString(),
+                Redondeo.Dos(servido.GetValueOrDefault(p.Id)), sinServir.GetValueOrDefault(p.Id), EntregadoA: p.FacturarAId is null ? null : p.ClienteNombre))
             .Where(p => p.ServidoSinFacturar != 0m || p.SinServir != 0m)
             .Concat(sueltos)
             .OrderBy(p => p.Fecha).ThenBy(p => p.NumeroCompleto, StringComparer.Ordinal).ToList();
@@ -114,8 +119,8 @@ public sealed class CalculoPendienteFacturar
     /// <summary>Los albaranes sin facturar y los pedidos: los abiertos y los de esos albaranes, aunque estén cancelados.</summary>
     private async Task<(PendienteVentas Pendiente, IReadOnlyDictionary<Guid, PedidoVenta> Pedidos)> CargarAsync(Guid empresaId, Guid? clienteId, CancellationToken ct)
     {
-        var albaranes = await _albaranes.ListarPendientesAsync(empresaId, clienteId, ct).ConfigureAwait(false);
-        var pedidos = (await _pedidos.ListarAbiertosAsync(empresaId, clienteId, ct).ConfigureAwait(false)).ToDictionary(p => p.Id);
+        var albaranes = await _albaranes.ListarPendientesAsync(empresaId, clienteId, PapelCliente.Paga, ct).ConfigureAwait(false);
+        var pedidos = (await _pedidos.ListarAbiertosAsync(empresaId, clienteId, PapelCliente.Paga, ct).ConfigureAwait(false)).ToDictionary(p => p.Id);
         var faltan = albaranes.SelectMany(a => a.PedidoIds).Where(id => !pedidos.ContainsKey(id)).Distinct().ToList();
         foreach (var p in await _pedidos.ListarPorIdsAsync(empresaId, faltan, ct).ConfigureAwait(false))
         {
@@ -185,8 +190,10 @@ public sealed class ControlRiesgoVenta
 
     /// <param name="yaContado">Lo que esta venta ya sumaba en lo servido sin facturar: si la empresa lo cuenta, no se suma dos veces.</param>
     /// <param name="yaPedido">Lo que ya sumaba en lo pedido sin servir, si se está cambiando.</param>
+    /// <param name="pagador">El nombre del cliente al que se factura, si no es el que lo recibe.</param>
     public async Task<Resultado<DecisionRiesgo>> ComprobarAsync(
-        Guid empresaId, Guid clienteId, decimal? limite, decimal importe, Guid? excluirPedidoId, DocumentoRiesgo documento, decimal yaContado = 0m, decimal yaPedido = 0m, CancellationToken ct = default)
+        Guid empresaId, Guid clienteId, decimal? limite, decimal importe, Guid? excluirPedidoId, DocumentoRiesgo documento, decimal yaContado = 0m, decimal yaPedido = 0m, string? pagador = null,
+        CancellationToken ct = default)
     {
         if (limite is not > 0m)
         {
@@ -218,7 +225,7 @@ public sealed class ControlRiesgoVenta
             _ => "esta factura",
         };
         var politica = empresa?.ControlRiesgo ?? ControlRiesgo.Aviso;
-        var supera = $"El cliente supera su límite de riesgo ({Redondeo.Formatear(limite.Value)} €): riesgo actual {Redondeo.Formatear(riesgo)} € + {este} {Redondeo.Formatear(importe)} € = {Redondeo.Formatear(tras)} €.";
+        var supera = $"{(pagador is null ? "El cliente" : $"{pagador}, a quien se factura,")} supera su límite de riesgo ({Redondeo.Formatear(limite.Value)} €): riesgo actual {Redondeo.Formatear(riesgo)} € + {este} {Redondeo.Formatear(importe)} € = {Redondeo.Formatear(tras)} €.";
 
         if (politica == ControlRiesgo.Bloqueo)
         {

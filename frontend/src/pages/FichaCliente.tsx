@@ -12,6 +12,7 @@ import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados,
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { MarcaBloqueo, PestanaBloqueos, useBloqueos } from "../components/BloqueosTercero";
 import { PestanaCondicionesEmpresa, useCondicionesEmpresa } from "../components/CondicionesEmpresa";
+import { FacturadosAEl, SeFacturaA, useFacturadosA } from "../components/SeFacturaA";
 import { PreciosEspeciales } from "../components/PreciosEspeciales";
 import { ReferenciasDelCliente } from "../components/ReferenciasCliente";
 import { sesion } from "../lib/sesion";
@@ -19,6 +20,7 @@ import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { EXENCIONES_CLIENTE, type RegimenPlastico } from "../lib/plastico";
 import { AGRUPACIONES_ALBARAN, AGRUPACIONES_FACTURA, PERIODICIDADES_FACTURA, type AgrupacionAlbaran, type AgrupacionFactura, type PeriodicidadFactura } from "../lib/facturacionBloque";
+import type { ClientePagador } from "../lib/pagadorVenta";
 import { REGIMENES_IVA } from "../lib/regimenIva";
 import { fecha } from "../lib/format";
 import type { Cliente, CondicionPortes, Opcion, RegimenIvaCliente } from "../lib/tipos";
@@ -64,6 +66,8 @@ interface Formulario {
   informarPlastico: boolean;
   exencionPlastico: RegimenPlastico | "";
   declaracionPlastico: string;
+  /** El otro cliente al que se factura lo suyo. */
+  facturarA: ClientePagador | null;
 }
 
 const vacio: Formulario = {
@@ -73,7 +77,7 @@ const vacio: Formulario = {
   porcentajeIrpfDefecto: "0", recargoEquivalencia: false, esAdministracionPublica: false,
   dir3OficinaContable: "", dir3OrganoGestor: "", dir3UnidadTramitadora: "",
   esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", albaranValorado: false, agrupacionFactura: "TodoJunto", agrupacionAlbaran: "Indiferente", periodicidadFactura: "Mensual", observaciones: "", observacionesDocumentos: "",
-  regimenIva: "General", excluirModelo347: false, informarPlastico: false, exencionPlastico: "", declaracionPlastico: "",
+  regimenIva: "General", excluirModelo347: false, informarPlastico: false, exencionPlastico: "", declaracionPlastico: "", facturarA: null,
 };
 
 function desde(c: Cliente): Formulario {
@@ -117,6 +121,7 @@ function desde(c: Cliente): Formulario {
     informarPlastico: !!c.informarPlastico,
     exencionPlastico: c.exencionPlastico ?? "",
     declaracionPlastico: c.declaracionPlastico ?? "",
+    facturarA: c.facturarAId ? { id: c.facturarAId, nombre: c.facturarANombre ?? "" } : null,
   };
 }
 
@@ -170,6 +175,7 @@ function cuerpo(f: Formulario) {
     informarPlastico: f.informarPlastico,
     exencionPlastico: f.exencionPlastico || null,
     declaracionPlastico: f.exencionPlastico ? ref(f.declaracionPlastico) : null,
+    facturarAId: f.facturarA?.id ?? null,
   };
 }
 
@@ -237,6 +243,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
     onEliminado: (mensaje) => onGuardado(undefined, mensaje),
     onCambio,
   });
+  const facturados = useFacturadosA(editando?.id);
   const bloqueos = useBloqueos(editando?.sujetoId);
   const condiciones = useCondicionesEmpresa("cliente", editando?.id, bancos.filas);
   const [especiales, setEspeciales] = useState(0);
@@ -457,6 +464,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
       id: "comercial",
       titulo: "Comercial",
       contenido: (
+        <>
         <div className="rejilla">
           <Campo etiqueta="Agente comercial" id="c_comercial" ancho={3}>
             <SelectorMaestro id="c_comercial" valor={form.comercialId} opciones={maestros.comerciales} onCambio={(v) => set("comercialId", v)} />
@@ -506,6 +514,8 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
               {AGRUPACIONES_FACTURA.map((a) => (<option key={a.valor} value={a.valor}>{a.nombre}</option>))}
             </select>
           </Campo>
+          {/* Si se le factura lo de otros, lo suyo no puede ir a un tercero. */}
+          {facturados.length === 0 && <SeFacturaA clienteId={editando?.id} otro={form.facturarA} onCambio={(otro) => set("facturarA", otro)} />}
           <div className="campo ancho-6">
             <label className="casilla" htmlFor="c_alb_valorado">
               <input id="c_alb_valorado" type="checkbox" checked={form.albaranValorado} onChange={(e) => set("albaranValorado", e.target.checked)} />
@@ -513,6 +523,8 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
             </label>
           </div>
         </div>
+        <FacturadosAEl clientes={facturados} />
+        </>
       ),
     },
     ...(editando && puedeVerPrecios

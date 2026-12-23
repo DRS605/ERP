@@ -68,7 +68,7 @@ internal static class DocumentoContableVenta
             ? null
             : new DocumentoContabilizable(
                 SentidoContable.Venta, OrigenesContabilizacion.AlbaranVenta, albaran.ContableId, albaran.NumeroCompleto,
-                albaran.ClienteId, albaran.ClienteNombre, albaran.Fecha, total, lineas[0].Linea.CodigoIva, 0m, 0m, 0m, total, TipoTercero: tipoCliente,
+                albaran.PagadorId, albaran.PagadorNombre, albaran.Fecha, total, lineas[0].Linea.CodigoIva, 0m, 0m, 0m, total, TipoTercero: tipoCliente,
                 Lineas: RepartoContable.Agrupar(lineas.SelectMany(l => SinImpuesto(l.Linea.ProductoId, l.Importe, 0m, l.Impuesto, 0m))));
     }
 

@@ -212,7 +212,7 @@ public sealed class FacturacionAlbaranVenta
 /// Albarán de venta: lo que se ha entregado a un cliente, a qué precio y qué falta por facturar. Es la salida real del almacén
 /// —la factura que se haga de él ya no lo descuenta— y de él, solo o con otros del mismo cliente, sale la factura.
 /// </summary>
-public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
+public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos, IDocumentoConPagador
 {
     private readonly List<LineaAlbaranVenta> _lineas = new();
     private readonly List<LineaCargoVenta> _cargos = new();
@@ -243,6 +243,14 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
     public Guid ClienteId { get; private set; }
 
     public string ClienteNombre { get; private set; }
+
+    public Guid? FacturarAId { get; private set; }
+
+    public string? FacturarANombre { get; private set; }
+
+    public Guid PagadorId => FacturarAId ?? ClienteId;
+
+    public string PagadorNombre => FacturarANombre ?? ClienteNombre;
 
     public int Numero { get; private set; }
 
@@ -412,6 +420,26 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
     public Guid? FormaPagoId { get; private set; }
 
     public string? FormaPagoNombre { get; private set; }
+
+    /// <summary>Dice a quién se factura. Null, vacío o el propio cliente = al que lo recibe. Con algo facturado ya no cambia.</summary>
+    public Resultado EstablecerFacturarA(Guid? pagadorId, string? nombre)
+    {
+        var otro = OtroPagador.De(ClienteId, pagadorId, nombre);
+        if (PuedeFacturarseA(otro.Id ?? ClienteId) is { EsFallo: true } no)
+        {
+            return no;
+        }
+
+        if (otro.Id != FacturarAId)
+        {
+            (FacturarAId, FacturarANombre) = otro;
+        }
+
+        return Resultado.Ok();
+    }
+
+    public Resultado PuedeFacturarseA(Guid pagadorId) => pagadorId == PagadorId || !ConAlgoFacturado ? Resultado.Ok()
+        : Resultado.Fallo(Error.Conflicto("albaranventa.pagador_facturado", $"El albarán {NumeroCompleto} ya tiene algo facturado: el resto se sigue facturando a {PagadorNombre}."));
 
     /// <summary>Fija cómo se cobra lo entregado. Null/vacío = como diga la ficha del cliente.</summary>
     public void EstablecerFormaPago(Guid? formaPagoId, string? nombre) =>

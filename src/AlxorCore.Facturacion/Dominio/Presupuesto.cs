@@ -238,7 +238,7 @@ public sealed class LineaPresupuesto : EntidadBase<Guid>
 /// cuando el cliente ya lo tiene, lo que se le ofrece de más o de menos va en una versión nueva con el mismo número. Al aceptarlo se factura entero, o pasa a
 /// pedidos o se entrega con albaranes, de una vez o por partes.
 /// </summary>
-public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
+public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos, IDocumentoConPagador
 {
     private readonly List<LineaPresupuesto> _lineas = [];
     private readonly List<LineaCargoVenta> _cargos = [];
@@ -317,6 +317,17 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     public Guid ClienteId { get; private set; }
 
     public string ClienteNombre { get; private set; }
+
+    public Guid? FacturarAId { get; private set; }
+
+    public string? FacturarANombre { get; private set; }
+
+    public Guid PagadorId => FacturarAId ?? ClienteId;
+
+    public string PagadorNombre => FacturarANombre ?? ClienteNombre;
+
+    /// <summary>Dice a quién se facturaría. Null, vacío o el propio cliente = al que lo recibe.</summary>
+    public void EstablecerFacturarA(Guid? pagadorId, string? nombre) => (FacturarAId, FacturarANombre) = OtroPagador.De(ClienteId, pagadorId, nombre);
 
     public DateOnly Fecha { get; private set; }
 
@@ -552,6 +563,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
         (nueva.Valor.Version, nueva.Valor.OriginalId) = (version, OriginalId ?? Id);
         nueva.Valor.EstablecerCabecera(Cabecera ?? new CabeceraPresupuesto());
+        nueva.Valor.EstablecerFacturarA(FacturarAId, FacturarANombre);
         if (Impuestos.Count > 0)
         {
             nueva.Valor.EstablecerImpuestos(Impuestos);

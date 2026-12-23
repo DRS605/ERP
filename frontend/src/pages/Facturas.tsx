@@ -82,7 +82,8 @@ export function Facturas() {
     { clave: "fecha", titulo: "Emisión", valor: (f) => f.fechaEmision, render: (f) => fecha(f.fechaEmision) },
     { clave: "num", titulo: "Número", valor: (f) => f.numeroCompleto, render: (f) => <><strong className="mono entero">{f.numeroCompleto}</strong>{f.tipo !== "Ordinaria" && <span className="dato-menor">{nombreTipoFactura(f.tipo)}</span>}</> },
     { clave: "tipo", titulo: "Tipo", soloExportar: true, valor: (f) => nombreTipoFactura(f.tipo), render: () => null }, // Se busca arriba.
-    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (f) => f.clienteNombre, render: (f) => f.clienteNombre },
+    { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (f) => f.clienteNombre, render: (f) => <>{f.clienteNombre}{!!f.entregadoA?.length && <span className="dato-menor">Entregado a {f.entregadoA.length > 2 ? `${f.entregadoA.length} clientes` : f.entregadoA.join(" y ")}</span>}</> },
+    { clave: "recibe", titulo: "Entregado a", soloExportar: true, valor: (f) => (f.entregadoA ?? []).join(", "), render: () => null },
     { clave: "nif", titulo: "NIF", soloExportar: true, valor: (f) => f.clienteNif ?? "", render: () => null },
     ...(conPedido ? [{
       clave: "pedidos", titulo: "Pedido", valor: (f: FacturaEnLista) => [...(f.pedidos ?? []), f.referencia ?? ""].filter(Boolean).join(" "),

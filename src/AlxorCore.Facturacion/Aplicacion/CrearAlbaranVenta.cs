@@ -19,11 +19,12 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <param name="Cargos">Los cargos y abonos propios del albarán. Los de sus pedidos y presupuestos no hace falta repetirlos.</param>
 /// <param name="OmitirCargosDefecto">Sin los que la empresa mete siempre en el precio o en el coste.</param>
 /// <param name="FormaPagoId">Cómo se cobra. Null = como digan sus pedidos. Un identificador vacío = como diga la ficha del cliente.</param>
+/// <param name="FacturarAId">A quién se facturará. Null = a quien digan sus pedidos y presupuestos o, si no sale de ninguno, la ficha del cliente; vacío, a él mismo.</param>
 public sealed record CrearAlbaranVentaComando(Guid ClienteId, IReadOnlyList<LineaAlbaranComando> Lineas, DateOnly? Fecha = null, string? Referencia = null, Guid? ComercialId = null,
     Guid? AlmacenId = null, string? DireccionEnvio = null, string? Incoterm = null, Guid? TransportistaId = null, PortesFactura? Portes = null,
     string? Matricula = null, string? Conductor = null, DateOnly? FechaSalida = null, DateOnly? FechaLlegada = null,
     Guid? CentroCosteId = null, string? Observaciones = null, string? NotasInternas = null, int? Bultos = null, decimal? PesoKg = null, bool SoloSiHay = false,
-    IReadOnlyList<CargoComando>? Cargos = null, bool OmitirCargosDefecto = false, Guid? FormaPagoId = null);
+    IReadOnlyList<CargoComando>? Cargos = null, bool OmitirCargosDefecto = false, Guid? FormaPagoId = null, Guid? FacturarAId = null);
 
 public sealed record EntregaLineaComando(Guid LineaPedidoId, decimal Cantidad);
 
@@ -42,6 +43,7 @@ public sealed class CrearAlbaranVenta
     private readonly IRepositorioAlbaranesVenta _albaranes;
     private readonly IRepositorioPedidosVenta _pedidos;
     private readonly PreparacionAlbaranes _preparacion;
+    private readonly PagadoresDeVenta _pagadores;
     private readonly CabecerasDeVenta _cabeceras;
     private readonly IConsultaClientes _clientes;
     private readonly ImputacionCentros _centros;
@@ -55,12 +57,13 @@ public sealed class CrearAlbaranVenta
     private readonly ObtenerAlbaranVenta _obtener;
     private readonly IReloj _reloj;
 
-    public CrearAlbaranVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, PreparacionAlbaranes preparacion, CabecerasDeVenta cabeceras, IConsultaClientes clientes, ImputacionCentros centros, IConsultaAlmacenes almacenes, IStockVentas stock, IResolverSerie series, PlasticoEnVentas plastico,
+    public CrearAlbaranVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, PreparacionAlbaranes preparacion, PagadoresDeVenta pagadores, CabecerasDeVenta cabeceras, IConsultaClientes clientes, ImputacionCentros centros, IConsultaAlmacenes almacenes, IStockVentas stock, IResolverSerie series, PlasticoEnVentas plastico,
         IUnidadDeTrabajoFacturacion unidad, EncolarSalida encolar, DespacharSalida despachar, ObtenerAlbaranVenta obtener, IReloj reloj)
     {
         _albaranes = albaranes;
         _pedidos = pedidos;
         _preparacion = preparacion;
+        _pagadores = pagadores;
         _cabeceras = cabeceras;
         _clientes = clientes;
         _centros = centros;
@@ -110,15 +113,24 @@ public sealed class CrearAlbaranVenta
 
         var fecha = d.Fecha ?? _reloj.Hoy;
         var cliente = await _clientes.ObtenerAsync(d.ClienteId, ct).ConfigureAwait(false);
-        if (await _preparacion.ClienteNoValidoAsync(d.ClienteId, cliente, pedidas.All(l => l.LineaPedidoId is not null), fecha, ct).ConfigureAwait(false) is { } noVale)
+        var soloLoPedido = pedidas.All(l => l.LineaPedidoId is not null);
+        if (await _preparacion.ClienteNoValidoAsync(d.ClienteId, cliente, soloLoPedido, fecha, ct).ConfigureAwait(false) is { } noVale)
         {
             return No(noVale);
         }
 
-        var preparadas = await _preparacion.LineasAsync(empresaId, d.ClienteId, cliente, fecha, pedidas, d.Cargos, null, !d.OmitirCargosDefecto, ct).ConfigureAwait(false);
+        var preparadas = await _preparacion.LineasAsync(empresaId, d.ClienteId, cliente, d.FacturarAId, fecha, pedidas, d.Cargos, null, !d.OmitirCargosDefecto, ct).ConfigureAwait(false);
         if (preparadas.EsFallo)
         {
             return No(preparadas.Error);
+        }
+
+        // A quién se factura lo de sus pedidos ya se comprobó al pedirlo; si ahora se elige a otro, no.
+        var pagador = preparadas.Valor.Pagador;
+        var elDeSiempre = soloLoPedido && preparadas.Valor.PedidosQueQuedan.All(p => p.PagadorId == pagador.Id);
+        if (await _pagadores.NoValidoAsync(pagador, cliente, cliente?.Nombre ?? preparadas.Valor.PedidosQueQuedan[0].ClienteNombre, ProcesoBloqueado.AlbaranesVenta, fecha, elDeSiempre, ct).ConfigureAwait(false) is { } noSeLeFactura)
+        {
+            return No(noSeLeFactura);
         }
 
         var cabecera = await CabeceraAsync(empresaId, d, cliente, preparadas.Valor, ct).ConfigureAwait(false);
@@ -161,13 +173,18 @@ public sealed class CrearAlbaranVenta
             return No(sinCargos.Error);
         }
 
-        var riesgo = await _preparacion.RiesgoAsync(cliente, albaran, 0m, ct).ConfigureAwait(false);
+        if (albaran.EstablecerFacturarA(pagador.Id, pagador.Nombre) is { EsFallo: true } noAOtro)
+        {
+            return No(noAOtro.Error);
+        }
+
+        var riesgo = await _preparacion.RiesgoAsync(pagador, albaran, 0m, ct).ConfigureAwait(false);
         if (riesgo.EsFallo)
         {
             return No(riesgo.Error);
         }
 
-        var plasticoIncluido = await _plastico.FijarEnAlbaranAsync(albaran, cliente, ct).ConfigureAwait(false);
+        var plasticoIncluido = await _plastico.FijarEnAlbaranAsync(albaran, pagador.Ficha, ct).ConfigureAwait(false);
         albaran.EstablecerComercial(c.Comercial.Id, c.Comercial.Nombre);
         albaran.EstablecerEnvio(c.Almacen?.Id, c.Almacen?.Nombre, c.DireccionEnvio);
         albaran.EstablecerExpedicion(c.Incoterm, c.Transportista.Id, c.Transportista.Nombre, c.Portes);
@@ -180,7 +197,7 @@ public sealed class CrearAlbaranVenta
         _albaranes.Agregar(albaran);
 
         // Se encola siempre, en la misma transacción que el albarán: Contabilidad decide si lo contabiliza según el ajuste de la empresa.
-        if (DocumentoContableVenta.DeAlbaran(albaran, plasticoIncluido, cliente?.Tipo) is { } contable)
+        if (DocumentoContableVenta.DeAlbaran(albaran, plasticoIncluido, pagador.Ficha?.Tipo) is { } contable)
         {
             _encolar.Contabilizacion(empresaId, contable);
         }
@@ -260,13 +277,16 @@ public sealed class CrearAlbaranVenta
         preparadas.PedidosQueQuedan.Select(p => p.Referencia).Concat(preparadas.Presupuestos.Select(p => p.Cabecera?.Referencia)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList()
             is { Count: > 0 } suyas ? string.Join(", ", suyas) : null;
 
-    /// <summary>Las cabeceras de los pedidos y presupuestos que se entregan. Un presupuesto anterior a que la llevara no propone nada.</summary>
+    /// <summary>
+    /// Las cabeceras de los pedidos y presupuestos que se entregan. Un presupuesto anterior a que la llevara no propone nada, y de los que se iban a facturar a
+    /// otro cliente no vale cómo se paga.
+    /// </summary>
     private static List<Cabecera> DeSusDocumentos(LineasPreparadas preparadas) => preparadas.PedidosQueQuedan
         .Select(p => new Cabecera((p.ComercialId, p.ComercialNombre), (p.TransportistaId, p.TransportistaNombre), Almacen(p.AlmacenId, p.AlmacenNombre), p.DireccionEnvio, p.Incoterm, p.Portes, p.CentroCosteId,
-            p.Observaciones, (p.FormaPagoId, p.FormaPagoNombre)))
-        .Concat(preparadas.Presupuestos.Select(p => p.Cabecera).OfType<CabeceraPresupuesto>()
-            .Select(c => new Cabecera((c.ComercialId, c.ComercialNombre), (c.TransportistaId, c.TransportistaNombre), Almacen(c.AlmacenId, c.AlmacenNombre), c.DireccionEnvio, c.Incoterm, c.Portes, c.CentroCosteId,
-                c.Observaciones, (c.FormaPagoId, c.FormaPagoNombre))))
+            p.Observaciones, p.PagadorId == preparadas.Pagador.Id ? (p.FormaPagoId, p.FormaPagoNombre) : default))
+        .Concat(preparadas.Presupuestos.Where(p => p.Cabecera is not null).Select(p => (EsSuyo: p.PagadorId == preparadas.Pagador.Id, c: p.Cabecera!))
+            .Select(x => new Cabecera((x.c.ComercialId, x.c.ComercialNombre), (x.c.TransportistaId, x.c.TransportistaNombre), Almacen(x.c.AlmacenId, x.c.AlmacenNombre), x.c.DireccionEnvio, x.c.Incoterm,
+                x.c.Portes, x.c.CentroCosteId, x.c.Observaciones, x.EsSuyo ? (x.c.FormaPagoId, x.c.FormaPagoNombre) : default)))
         .ToList();
 
     private static (Guid Id, string Nombre)? Almacen(Guid? id, string? nombre) => id is { } suyo ? (suyo, nombre ?? string.Empty) : null;
@@ -323,6 +343,14 @@ public sealed record DocumentoRecuperable(Guid Id, string Tipo, string NumeroCom
 
     /// <summary>Por qué no se puede facturar todavía un albarán.</summary>
     public string? Impedimento { get; init; }
+
+    /// <summary>El cliente que lo recibe.</summary>
+    public ClientePagador? Cliente { get; init; }
+
+    /// <summary>El cliente al que se factura, si es otro.</summary>
+    public ClientePagador? FacturarA { get; init; }
+
+    internal static ClientePagador? OtroPagador(IDocumentoConPagador d) => d.FacturarAId is { } id ? new ClientePagador(id, d.PagadorNombre) : null;
 }
 
 /// <summary>Con qué se empieza un albarán de un cliente.</summary>
@@ -349,7 +377,12 @@ public sealed class EmpezarAlbaran
         _reservas = reservas;
     }
 
-    public async Task<Resultado<ParaAlbaranDto>> EjecutarAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
+    public Task<Resultado<ParaAlbaranDto>> EjecutarAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default) => EjecutarAsync(empresaId, clienteId, PapelCliente.Recibe, ct);
+
+    /// <summary>Lo que se le puede facturar de sus pedidos y presupuestos y de los de los clientes que se facturan a él.</summary>
+    internal Task<Resultado<ParaAlbaranDto>> ParaFacturarAsync(Guid empresaId, Guid clienteId, CancellationToken ct) => EjecutarAsync(empresaId, clienteId, PapelCliente.Paga, ct);
+
+    private async Task<Resultado<ParaAlbaranDto>> EjecutarAsync(Guid empresaId, Guid clienteId, PapelCliente papel, CancellationToken ct)
     {
         if (await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false) is not { } cliente)
         {
@@ -357,7 +390,7 @@ public sealed class EmpezarAlbaran
         }
 
         var documentos = new List<DocumentoRecuperable>();
-        foreach (var p in await _pedidos.ListarAbiertosAsync(empresaId, clienteId, ct).ConfigureAwait(false))
+        foreach (var p in await _pedidos.ListarAbiertosAsync(empresaId, clienteId, papel, ct).ConfigureAwait(false))
         {
             var lineas = p.Lineas.Where(l => l.PendienteServir > 0m).Select(l => new LineaRecuperable(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, l.CantidadServida, l.PendienteServir, l.PrecioUnitario,
                 l.PorcentajeDescuento, l.CodigoIva, l.ReferenciaCliente, l.Kit is not null)).ToList();
@@ -369,11 +402,21 @@ public sealed class EmpezarAlbaran
             // Si no dice de qué almacén, del que lo tiene reservado.
             var almacen = p.AlmacenId ?? (await _reservas.AlmacenesReservadosAsync(empresaId, DecidirPedidoVenta.OrigenReserva, p.Id, ct).ConfigureAwait(false) is [var unico] ? unico : null);
             documentos.Add(new DocumentoRecuperable(p.Id, "Pedido", p.NumeroCompleto, p.Fecha, null, p.Total, p.ComercialId, almacen, p.DireccionEnvio, p.Incoterm, p.TransportistaId, p.Portes,
-                p.CentroCosteId, p.Observaciones, lineas, p.FechaEntrega, p.Referencia, p.FormaPagoId));
+                p.CentroCosteId, p.Observaciones, lineas, p.FechaEntrega, p.Referencia, p.FormaPagoId)
+            {
+                Cliente = new ClientePagador(p.ClienteId, p.ClienteNombre),
+                FacturarA = DocumentoRecuperable.OtroPagador(p),
+            });
         }
 
         var habitual = await _cabeceras.DelClienteAsync(empresaId, cliente, ct).ConfigureAwait(false);
-        documentos.AddRange(await _presupuestos.RecuperablesAsync(empresaId, clienteId, habitual, ct).ConfigureAwait(false));
+        if (papel == PapelCliente.Paga && habitual.FacturarA is not null)
+        {
+            // Si aun así se le factura a él, como paga él.
+            habitual = habitual with { FormaPago = await _cabeceras.HabitualAsync(empresaId, cliente, ct).ConfigureAwait(false) };
+        }
+
+        documentos.AddRange(await _presupuestos.RecuperablesAsync(empresaId, clienteId, papel, habitual, ct).ConfigureAwait(false));
         return Resultado.Ok(new ParaAlbaranDto(habitual, documentos, cliente.AgrupacionAlbaran));
     }
 }

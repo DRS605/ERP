@@ -3,6 +3,7 @@ import { cantidad, eur, eurPrecio, fecha } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
 import type { AgrupacionAlbaran } from "../lib/facturacionBloque";
 import { avisoVariosPedidos, lineaRecuperada, quedaPorEntregar, type DocumentoRecuperable, type LineaEnAlbaran } from "../lib/lineasAlbaran";
+import { Campo } from "./Ficha";
 import { MarcaFilas, marcarFilas } from "./MarcaFilas";
 import { Modal } from "./Modal";
 
@@ -33,15 +34,21 @@ interface Props {
   guardadas?: LineaEnAlbaran[];
   /** Cómo quiere el cliente sus albaranes. */
   albaranes?: AgrupacionAlbaran;
+  /** Uno de los clientes que lo reciben: se empieza por lo suyo. */
+  recibe?: string;
   onRecuperar: (lineas: LineaEnAlbaran[]) => void;
   onCerrar: () => void;
 }
 
 /** Lo que el cliente tiene por servir en sus pedidos y lo que se le ha presupuestado: se elige qué se entrega o se pide y cuánto. */
-export function RecuperarLineas({ para = "albaran", documentos, puestas, guardadas = [], albaranes, onRecuperar, onCerrar }: Props) {
+export function RecuperarLineas({ para = "albaran", documentos, puestas, guardadas = [], albaranes, recibe = "", onRecuperar, onCerrar }: Props) {
   const textos = TEXTOS[para];
   const deMas = para === "pedido";
-  const quedan = documentos.map((d) => ({ d, lineas: d.lineas.map((l) => ({ l, queda: quedaPorEntregar(l, puestas, guardadas) })).filter((x) => x.queda > 0) })).filter((x) => x.lineas.length > 0);
+  const [deQuien, setDeQuien] = useState(recibe);
+  // En una factura puede haber lo de varios clientes que paga el mismo.
+  const reciben = [...new Map(documentos.flatMap((d) => (para === "factura" && d.cliente ? [[d.cliente.id, d.cliente.nombre] as const] : [])))].sort((a, b) => a[1].localeCompare(b[1]));
+  const suyos = deQuien && reciben.some(([id]) => id === deQuien) ? documentos.filter((d) => d.cliente?.id === deQuien) : documentos;
+  const quedan = suyos.map((d) => ({ d, lineas: d.lineas.map((l) => ({ l, queda: quedaPorEntregar(l, puestas, guardadas) })).filter((x) => x.queda > 0) })).filter((x) => x.lineas.length > 0);
   const [elegidas, setElegidas] = useState<Set<string>>(new Set());
   const [escritas, setEscritas] = useState<Record<string, string>>({});
   const marcar = (claves: string[], marcado: boolean) => setElegidas((antes) => marcarFilas(antes, claves, marcado));
@@ -65,6 +72,16 @@ export function RecuperarLineas({ para = "albaran", documentos, puestas, guardad
 
   return (
     <Modal titulo={textos.titulo} ancho={860} textoGuardar={textos.anadir} onCerrar={onCerrar} onGuardar={quedan.length > 0 ? recuperar : undefined}>
+      {reciben.length > 1 && (
+        <div className="rejilla">
+          <Campo etiqueta="Entregado a" id="rl_recibe" ancho={3}>
+            <select id="rl_recibe" value={reciben.some(([id]) => id === deQuien) ? deQuien : ""} onChange={(e) => { setDeQuien(e.target.value); setElegidas(new Set()); }}>
+              <option value="">Todos los que paga</option>
+              {reciben.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
+            </select>
+          </Campo>
+        </div>
+      )}
       {quedan.length === 0 && <p className="vacio-ficha">{textos.nada}</p>}
       {quedan.map(({ d, lineas }) => {
         const claves = d.impedimento ? [] : lineas.map((x) => x.l.id);
@@ -75,6 +92,7 @@ export function RecuperarLineas({ para = "albaran", documentos, puestas, guardad
             <h3>
               {!d.impedimento && <MarcaFilas claves={claves} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir todo lo del ${d.tipo.toLowerCase()} ${d.numeroCompleto}`} />}
               <span>{d.tipo} <span className="mono">{d.numeroCompleto}</span></span>
+              {d.facturarA && <span className="dato">{para === "factura" ? d.cliente?.nombre : `Se factura a ${d.facturarA.nombre}`}</span>}
               {d.referencia && <span className="dato">Su ref. {d.referencia}</span>}
               <span className="dato">{fecha(d.fecha)}</span>
               {d.fechaEntrega && <span className={d.fechaEntrega < hoyIso() ? "dato mal" : "dato"}>Para el {fecha(d.fechaEntrega)}</span>}

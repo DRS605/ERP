@@ -26,6 +26,9 @@ public sealed record FacturaEnLista(Guid Id, string NumeroCompleto, string Tipo,
 {
     /// <summary>Los que se facturaron sin pasar por un pedido ni por un albarán.</summary>
     public IReadOnlyList<string> Presupuestos { get; init; } = [];
+
+    /// <summary>Los clientes que lo recibieron, si no son al que se factura.</summary>
+    public IReadOnlyList<string> EntregadoA { get; init; } = [];
 }
 
 /// <param name="HayMas">Hay más de las que se enseñan: conviene acotar la búsqueda.</param>

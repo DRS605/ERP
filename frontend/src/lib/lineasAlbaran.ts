@@ -8,6 +8,7 @@ import type { ArticuloLeido } from "./codigosBarras";
 import { fecha } from "./format";
 import type { Impuesto } from "./impuestos";
 import type { DisponibilidadArticulo } from "./movimientosStock";
+import type { ClientePagador } from "./pagadorVenta";
 import type { PrecioDeLinea } from "./preciosVenta";
 import { redondear } from "./redondeo";
 import type { IvaRegimen } from "./regimenIva";
@@ -30,6 +31,8 @@ export interface OrigenLinea {
   tomaba?: number;
   /** De lo entregado, el pedido del que salió. */
   pedido?: string | null;
+  /** El cliente que lo recibe, si lo paga otro. */
+  recibe?: string;
 }
 
 export interface LineaEnAlbaran extends PrecioDeLinea {
@@ -39,6 +42,8 @@ export interface LineaEnAlbaran extends PrecioDeLinea {
   origen?: OrigenLinea;
   descripcion: string;
   codigoIva: string;
+  /** Lo paga un cliente al que no le va igual el IVA: el que traía ya no vale y le toca el de su régimen. */
+  ivaDeNuevo?: boolean;
   /** Vacío: el que toque. */
   lote: string;
   esKit: boolean;
@@ -136,6 +141,9 @@ export interface DocumentoRecuperable {
   cargos?: CargoVenta[];
   /** Por qué aún no se puede facturar un albarán. */
   impedimento?: string | null;
+  /** El que lo recibe y, si es otro, el que lo paga. */
+  cliente?: ClientePagador | null;
+  facturarA?: ClientePagador | null;
 }
 
 /** GET /albaranes-venta/nuevo: con qué se empieza un albarán de un cliente. */
@@ -146,9 +154,9 @@ export interface ParaAlbaran {
   albaranes?: AgrupacionAlbaran;
 }
 
-export const lineaRecuperada = (d: Pick<DocumentoRecuperable, "id" | "tipo" | "numeroCompleto">, l: LineaRecuperable, cantidad = l.pendienteServir): LineaEnAlbaran => ({
+export const lineaRecuperada = (d: Pick<DocumentoRecuperable, "id" | "tipo" | "numeroCompleto" | "cliente" | "facturarA">, l: LineaRecuperable, cantidad = l.pendienteServir): LineaEnAlbaran => ({
   ...SUELTA, clave: clave(), productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad, precioUnitario: l.precioUnitario, descuento: l.porcentajeDescuento, codigoIva: l.codigoIva, fijado: true,
-  esKit: l.esKit, referenciaCliente: l.referenciaCliente, origen: { tipo: d.tipo, id: d.id, lineaId: l.id, numero: d.numeroCompleto, pendiente: l.pendienteServir, ...(l.pedidoNumero && { pedido: l.pedidoNumero }) },
+  esKit: l.esKit, referenciaCliente: l.referenciaCliente, origen: { tipo: d.tipo, id: d.id, lineaId: l.id, numero: d.numeroCompleto, pendiente: l.pendienteServir, ...(l.pedidoNumero && { pedido: l.pedidoNumero }), ...(d.facturarA && d.cliente && { recibe: d.cliente.nombre }) },
 });
 
 /** El cliente quiere un albarán por pedido y aquí van varios. Null si no hay nada que decir. */
@@ -270,9 +278,9 @@ export const seCobran = (l: Pick<LineaEnAlbaran, "cantidad" | "anulada">) => red
 export const baseDeLinea = (l: Pick<LineaEnAlbaran, "cantidad" | "anulada" | "precioUnitario" | "descuento" | "suman">): number | null =>
   l.precioUnitario === null ? null : redondear(seCobran(l) * precioConLosSuyos(l)! * (1 - (Number(l.descuento) || 0) / 100));
 
-/** El IVA con el que se guarda una línea: el del régimen del cliente, salvo en las que ya lo traían resuelto, de su pedido o del propio documento. */
+/** El IVA con el que se guarda una línea: el del régimen de quien lo paga, salvo en las que ya lo traían resuelto, de su pedido o del propio documento. */
 export const ivaDeLinea = (l: LineaEnAlbaran, impuestos: readonly Impuesto[], ivaRegimen?: IvaRegimen | null) =>
-  l.fijado && (!!l.id || l.origen?.tipo !== "Presupuesto") ? l.codigoIva : codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen);
+  l.fijado && !l.ivaDeNuevo && (!!l.id || l.origen?.tipo !== "Presupuesto") ? l.codigoIva : codigoIvaEfectivo(l.codigoIva, impuestos, ivaRegimen);
 
 /** La que sigue a la tarifa va sin precio: lo pone el servidor, que es quien lo sabe aunque la pantalla aún lo esté pidiendo. */
 export function cuerpoLineaAlbaran(l: LineaEnAlbaran, codigoIva = l.codigoIva) {

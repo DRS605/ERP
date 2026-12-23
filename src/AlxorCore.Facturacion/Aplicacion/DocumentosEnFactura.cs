@@ -1,4 +1,5 @@
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 
 namespace AlxorCore.Facturacion.Aplicacion;
@@ -81,11 +82,17 @@ internal sealed class DocumentosEnFactura
     /// Los cargos y abonos que van aparte de los pedidos, de los presupuestos que no pasaron por un pedido y de los propios albaranes, cada uno sobre lo suyo.
     /// Los de importe fijo solo van en la primera factura; los demás, en todas. Si la factura lleva algo más, dicen de qué documento son.
     /// </summary>
-    public IReadOnlyList<CargoAparte> Cargos() => Fuentes().SelectMany(f =>
+    /// <param name="conOtroIva">Los clientes a los que se iba a facturar alguno y que no llevan el IVA como el de la factura: a los cargos de esos documentos se les pone de nuevo.</param>
+    public IReadOnlyList<CargoAparte> Cargos(IReadOnlySet<Guid>? conOtroIva = null) => Fuentes().SelectMany(f =>
     {
+        var deNuevo = f.Documento is IDocumentoConPagador { PagadorId: var suyo } && conOtroIva?.Contains(suyo) == true;
         var deQuien = f.Lineas.Count == _lineas ? string.Empty : $" ({Tipo(f.Documento)} {f.Documento.NumeroCompleto})";
-        return f.Documento.CargosDe(f.Lineas, _conFijos.Contains(f.Documento.Id)).Select(c => c with { Cargo = c.Cargo with { Concepto = c.Cargo.Concepto + deQuien } });
+        return f.Documento.CargosDe(f.Lineas, _conFijos.Contains(f.Documento.Id))
+            .Select(c => c with { Cargo = c.Cargo with { Concepto = c.Cargo.Concepto + deQuien, CodigoIva = deNuevo ? Impuesto.IvaGeneral.Codigo : c.Cargo.CodigoIva } });
     }).ToList();
+
+    /// <summary>Los clientes a los que se iban a facturar los pedidos, los presupuestos y los albaranes de los que sale.</summary>
+    public IEnumerable<Guid> Pagadores() => Todos().OfType<IDocumentoConPagador>().Select(d => d.PagadorId);
 
     /// <summary>Los documentos con cargos de importe fijo por cobrar, y si se cobran en esta factura.</summary>
     public IReadOnlyList<CargosFijosDeDocumento> CargosFijos() => Todos().Where(d => d.CargosFijosPendientes()).Select(d =>
@@ -143,6 +150,6 @@ internal sealed class DocumentosEnFactura
         {
             Instantanea = e.Linea.Instantanea(),
             Origen = new OrigenDeLinea(new AlbaranDeLinea(e.Albaran.Id, e.Albaran.NumeroCompleto, e.Albaran.Fecha), pedido is null ? null : new PedidoDeLinea(pedido.Id, pedido.NumeroCompleto),
-                FacturarAlbaranesVenta.SuReferencia(e.Albaran, pedido)),
+                FacturarAlbaranesVenta.SuReferencia(e.Albaran, pedido), Entregado: ReceptorDeLinea.De(e.Albaran)),
         };
 }

@@ -16,10 +16,11 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <param name="FormaPagoId">Null = como diga la ficha del cliente.</param>
 /// <param name="Cargos">Null = los cargos y abonos que tiene, con los de los presupuestos que se recuperan.</param>
 /// <param name="Confirmar">Si está en borrador, queda ya confirmado y con la mercancía reservada. Si no se puede confirmar, no se guarda.</param>
+/// <param name="FacturarAId">A quién se factura. Null = a quien se iba a facturar; vacío, al cliente que lo recibe. Con algo entregado ya no cambia.</param>
 public sealed record ModificarPedidoVentaComando(DateOnly? Fecha = null, DateOnly? FechaEntrega = null, string? Referencia = null, Guid? ComercialId = null, Guid? TransportistaId = null,
     Guid? AlmacenId = null, string? DireccionEnvio = null, string? Incoterm = null, PortesFactura Portes = PortesFactura.NoAplica, Guid? CentroCosteId = null, Guid? FormaPagoId = null,
     string? SolicitadoPor = null, ViaPedido? Via = null, bool Urgente = false, string? Observaciones = null, string? NotasInternas = null, IReadOnlyList<LineaPedidoVentaComando>? Lineas = null,
-    IReadOnlyList<CargoComando>? Cargos = null, bool Confirmar = false);
+    IReadOnlyList<CargoComando>? Cargos = null, bool Confirmar = false, Guid? FacturarAId = null);
 
 /// <summary>Con qué se empieza un pedido de un cliente: lo habitual en él.</summary>
 /// <param name="Abiertos">Sus pedidos en curso, los últimos primero: para no repetir uno que ya está.</param>
@@ -36,6 +37,7 @@ public sealed class EdicionPedidosVenta
     private readonly IConsultaAlmacenes _almacenes;
     private readonly PreparacionPedidos _preparacion;
     private readonly PresupuestosEnPedidos _enPresupuestos;
+    private readonly PagadoresDeVenta _pagadores;
     private readonly CabecerasDeVenta _cabeceras;
     private readonly ImputacionCentros _centros;
     private readonly ControlBloqueosTercero _bloqueos;
@@ -43,7 +45,7 @@ public sealed class EdicionPedidosVenta
     private readonly IAvisosPeticion _avisos;
 
     public EdicionPedidosVenta(IRepositorioPedidosVenta pedidos, IRepositorioAlbaranesVenta albaranes, IUnidadDeTrabajoFacturacion unidad, IConsultaClientes clientes,
-        IConsultaAlmacenes almacenes, PreparacionPedidos preparacion, PresupuestosEnPedidos enPresupuestos, CabecerasDeVenta cabeceras, ImputacionCentros centros, ControlBloqueosTercero bloqueos,
+        IConsultaAlmacenes almacenes, PreparacionPedidos preparacion, PresupuestosEnPedidos enPresupuestos, PagadoresDeVenta pagadores, CabecerasDeVenta cabeceras, ImputacionCentros centros, ControlBloqueosTercero bloqueos,
         DecidirPedidoVenta decidir, IAvisosPeticion avisos)
     {
         _pedidos = pedidos;
@@ -53,6 +55,7 @@ public sealed class EdicionPedidosVenta
         _almacenes = almacenes;
         _preparacion = preparacion;
         _enPresupuestos = enPresupuestos;
+        _pagadores = pagadores;
         _cabeceras = cabeceras;
         _centros = centros;
         _bloqueos = bloqueos;
@@ -69,8 +72,8 @@ public sealed class EdicionPedidosVenta
 
         var habitual = await _cabeceras.DelClienteAsync(empresaId, cliente, ct).ConfigureAwait(false);
         return Resultado.Ok(new ParaPedidoDto(habitual,
-            (await _pedidos.ListarAbiertosAsync(empresaId, clienteId, ct).ConfigureAwait(false)).Where(p => !p.ServidoCompleto).Reverse().Select(PedidoVentaResumen.De).ToList(),
-            await _enPresupuestos.RecuperablesAsync(empresaId, clienteId, habitual, ct).ConfigureAwait(false)));
+            (await _pedidos.ListarAbiertosAsync(empresaId, clienteId, PapelCliente.Recibe, ct).ConfigureAwait(false)).Where(p => !p.ServidoCompleto).Reverse().Select(PedidoVentaResumen.De).ToList(),
+            await _enPresupuestos.RecuperablesAsync(empresaId, clienteId, PapelCliente.Recibe, habitual, ct).ConfigureAwait(false)));
     }
 
     public async Task<Resultado<PedidoVentaDto>> ModificarAsync(Guid empresaId, Guid id, ModificarPedidoVentaComando d, CancellationToken ct = default)
@@ -118,9 +121,9 @@ public sealed class EdicionPedidosVenta
 
         var cliente = await _clientes.ObtenerAsync(pedido.ClienteId, ct).ConfigureAwait(false);
         PedidoPreparado? lineas = null;
-        if (d.Lineas is not null || d.Cargos is not null)
+        if (d.Lineas is not null || d.Cargos is not null || d.FacturarAId is not null)
         {
-            var preparadas = await _preparacion.LineasAsync(empresaId, pedido.ClienteId, cliente, fecha, d.Lineas ?? pedido.Lineas.Select(l => new LineaPedidoVentaComando(null, l.Cantidad, Id: l.Id)).ToList(),
+            var preparadas = await _preparacion.LineasAsync(empresaId, pedido.ClienteId, cliente, d.FacturarAId, fecha, d.Lineas ?? pedido.Lineas.Select(l => new LineaPedidoVentaComando(null, l.Cantidad, Id: l.Id)).ToList(),
                 d.Cargos, pedido, deSiempre: false, ct).ConfigureAwait(false);
             if (preparadas.EsFallo)
             {
@@ -132,14 +135,22 @@ public sealed class EdicionPedidosVenta
 
         // Pedirle algo más es como hacerle otro pedido.
         var antes = pedido.Lineas.ToDictionary(l => l.Id, l => l.Cantidad);
-        if (lineas?.Lineas.Any(l => l.LineaId is not { } suya || l.Cantidad > antes[suya]) == true && await ClienteNoValidoAsync(cliente, pedido.ClienteId, fecha, ct).ConfigureAwait(false) is { } noVale)
+        var pideMas = lineas?.Lineas.Any(l => l.LineaId is not { } suya || l.Cantidad > antes[suya]) == true;
+        if (pideMas && await ClienteNoValidoAsync(cliente, pedido.ClienteId, fecha, ct).ConfigureAwait(false) is { } noVale)
         {
             return No(noVale);
         }
 
-        // Lo que ya sumaba al riesgo, lo que tenía por entregar y lo que tomaba de los presupuestos, antes de tocarlo.
+        var otroPagador = lineas is not null && lineas.Pagador.Id != pedido.PagadorId;
+        if ((pideMas || otroPagador)
+            && await _pagadores.NoValidoAsync(lineas!.Pagador, cliente, pedido.ClienteNombre, ProcesoBloqueado.PedidosVenta, fecha, soloLoPedido: !otroPagador, ct).ConfigureAwait(false) is { } noSeLeFactura)
+        {
+            return No(noSeLeFactura);
+        }
+
+        // Lo que ya sumaba al riesgo de quien lo paga, lo que tenía por entregar y lo que tomaba de los presupuestos, antes de tocarlo.
         var enBorrador = pedido.Estado is EstadoPedidoVenta.Borrador;
-        var sumaba = enBorrador ? 0m : await _decidir.ImporteAsync(pedido, ct).ConfigureAwait(false);
+        var sumaba = enBorrador || otroPagador ? 0m : await _decidir.ImporteAsync(pedido, ct).ConfigureAwait(false);
         var faltaba = DecidirPedidoVenta.Pendiente(pedido);
         var tomaba = pedido.Tomado();
         if (Cambiar(pedido, d, fecha, lineas) is { EsFallo: true } no)
@@ -197,6 +208,7 @@ public sealed class EdicionPedidosVenta
         pedido.CambiarFecha(fecha) is { EsFallo: true } otraFecha ? otraFecha
         : lineas is not null && pedido.CambiarLineas(lineas.Lineas) is { EsFallo: true } otrasLineas ? otrasLineas
         : lineas?.Cargos is { } cargos && pedido.EstablecerCargos(cargos) is { EsFallo: true } otrosCargos ? otrosCargos
+        : lineas is not null && pedido.EstablecerFacturarA(lineas.Pagador.Id, lineas.Pagador.Nombre) is { EsFallo: true } otroPagador ? otroPagador
         : pedido.EstablecerFechaEntrega(d.FechaEntrega) is { EsFallo: true } otraEntrega ? otraEntrega
         : pedido.EstablecerReferencia(d.Referencia);
 

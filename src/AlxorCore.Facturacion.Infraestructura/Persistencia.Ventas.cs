@@ -17,6 +17,11 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
         builder.Property(p => p.EmpresaId).HasColumnName("empresa_id").IsRequired();
         builder.Property(p => p.ClienteId).HasColumnName("cliente_id").IsRequired();
         builder.Property(p => p.ClienteNombre).HasColumnName("cliente_nombre").HasMaxLength(PedidoVenta.LongitudMaximaTexto).IsRequired();
+        builder.Property(p => p.FacturarAId).HasColumnName("facturar_a_id");
+        builder.Property(p => p.FacturarANombre).HasColumnName("facturar_a_nombre").HasMaxLength(200);
+        builder.Ignore(p => p.PagadorId);
+        builder.Ignore(p => p.PagadorNombre);
+        builder.HasIndex(p => p.FacturarAId).HasDatabaseName("ix_pedido_venta_facturar_a").HasFilter("facturar_a_id IS NOT NULL");
         builder.Property(p => p.Fecha).HasColumnName("fecha").IsRequired();
         builder.Property(p => p.FechaEntrega).HasColumnName("fecha_entrega");
         builder.Property(p => p.Referencia).HasColumnName("referencia").HasMaxLength(PedidoVenta.LongitudMaximaReferencia);
@@ -116,6 +121,11 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
         builder.Property(a => a.PedidoId).HasColumnName("pedido_id");
         builder.Property(a => a.ClienteId).HasColumnName("cliente_id").IsRequired();
         builder.Property(a => a.ClienteNombre).HasColumnName("cliente_nombre").HasMaxLength(200).IsRequired();
+        builder.Property(a => a.FacturarAId).HasColumnName("facturar_a_id");
+        builder.Property(a => a.FacturarANombre).HasColumnName("facturar_a_nombre").HasMaxLength(200);
+        builder.Ignore(a => a.PagadorId);
+        builder.Ignore(a => a.PagadorNombre);
+        builder.HasIndex(a => a.FacturarAId).HasDatabaseName("ix_albaran_venta_facturar_a").HasFilter("facturar_a_id IS NOT NULL");
         builder.Property(a => a.Numero).HasColumnName("numero").IsRequired();
         builder.Property(a => a.Fecha).HasColumnName("fecha").IsRequired();
         builder.Property(a => a.Serie).HasColumnName("serie").HasMaxLength(10);
@@ -241,7 +251,7 @@ internal sealed class RepositorioPedidosVenta : IRepositorioPedidosVenta, IConsu
             && (filtro.Desde == null || p.Fecha >= filtro.Desde)
             && (filtro.Hasta == null || p.Fecha <= filtro.Hasta)
             && (filtro.EntregaHasta == null || (p.FechaEntrega ?? p.Fecha) <= filtro.EntregaHasta)
-            && (filtro.ClienteId == null || p.ClienteId == filtro.ClienteId)
+            && (filtro.ClienteId == null || p.ClienteId == filtro.ClienteId || p.FacturarAId == filtro.ClienteId)
             && (filtro.Estado == null || p.Estado == filtro.Estado)
             && (!filtro.Urgentes || p.Urgente)
             && (filtro.AlmacenId == null || p.AlmacenId == filtro.AlmacenId)
@@ -261,6 +271,7 @@ internal sealed class RepositorioPedidosVenta : IRepositorioPedidosVenta, IConsu
         {
             var patron = $"%{Literal(filtro.Texto.Trim())}%";
             consulta = consulta.Where(p => EF.Functions.ILike(p.ClienteNombre, patron, "\\")
+                || (p.FacturarANombre != null && EF.Functions.ILike(p.FacturarANombre, patron, "\\"))
                 || (p.Referencia != null && EF.Functions.ILike(p.Referencia, patron, "\\"))
                 || (p.SolicitadoPor != null && EF.Functions.ILike(p.SolicitadoPor, patron, "\\"))
                 || EF.Functions.ILike(p.Serie == null ? p.Numero.ToString() : p.Serie + p.Ejercicio.ToString() + "/" + p.Numero.ToString().PadLeft(5, '0'), patron, "\\")
@@ -286,11 +297,14 @@ internal sealed class RepositorioPedidosVenta : IRepositorioPedidosVenta, IConsu
     internal static string Literal(string texto) =>
         texto.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 
-    public async Task<IReadOnlyList<PedidoVenta>> ListarAbiertosAsync(Guid empresaId, Guid? clienteId, CancellationToken ct = default) =>
-        await _contexto.PedidosVenta.AsNoTracking()
+    public async Task<IReadOnlyList<PedidoVenta>> ListarAbiertosAsync(Guid empresaId, Guid? clienteId, PapelCliente papel, CancellationToken ct = default)
+    {
+        var (recibe, paga) = (papel != PapelCliente.Paga, papel != PapelCliente.Recibe);
+        return await _contexto.PedidosVenta.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && (p.Estado == EstadoPedidoVenta.Confirmado || p.Estado == EstadoPedidoVenta.Servido)
-                        && (clienteId == null || p.ClienteId == clienteId))
+                        && (clienteId == null || (recibe && p.ClienteId == clienteId) || (paga && (p.FacturarAId == clienteId || (p.FacturarAId == null && p.ClienteId == clienteId)))))
             .OrderBy(p => p.Fecha).ThenBy(p => p.Numero).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+    }
 
     public async Task<PedidoVentaDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default)
     {
@@ -345,9 +359,13 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
         await _contexto.AlbaranesVenta.Where(a => a.EmpresaId == empresaId && a.Facturaciones.Any(f => f.FacturaId == facturaId))
             .OrderBy(a => a.Fecha).ThenBy(a => a.Numero).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
-    public async Task<IReadOnlyList<AlbaranVenta>> ListarPendientesAsync(Guid empresaId, Guid? clienteId, CancellationToken ct = default) =>
-        await Pendientes(_contexto.AlbaranesVenta.AsNoTracking().Where(a => a.EmpresaId == empresaId && (clienteId == null || a.ClienteId == clienteId)))
+    public async Task<IReadOnlyList<AlbaranVenta>> ListarPendientesAsync(Guid empresaId, Guid? clienteId, PapelCliente papel, CancellationToken ct = default)
+    {
+        var (recibe, paga) = (papel != PapelCliente.Paga, papel != PapelCliente.Recibe);
+        return await Pendientes(_contexto.AlbaranesVenta.AsNoTracking().Where(a => a.EmpresaId == empresaId
+                && (clienteId == null || (recibe && a.ClienteId == clienteId) || (paga && (a.FacturarAId == clienteId || (a.FacturarAId == null && a.ClienteId == clienteId))))))
             .OrderBy(a => a.Fecha).ThenBy(a => a.Numero).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+    }
 
     private static IQueryable<AlbaranVenta> Pendientes(IQueryable<AlbaranVenta> albaranes) => albaranes.Where(a =>
         a.Estado == EstadoAlbaranVenta.PendienteValorar || a.Estado == EstadoAlbaranVenta.PendienteFacturar || a.Estado == EstadoAlbaranVenta.FacturadoParcial);
@@ -373,7 +391,7 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
         var consulta = _contexto.AlbaranesVenta.AsNoTracking().Where(a => a.EmpresaId == empresaId
             && (filtro.Desde == null || a.Fecha >= filtro.Desde)
             && (filtro.Hasta == null || a.Fecha <= filtro.Hasta)
-            && (filtro.ClienteId == null || a.ClienteId == filtro.ClienteId)
+            && (filtro.ClienteId == null || a.ClienteId == filtro.ClienteId || a.FacturarAId == filtro.ClienteId)
             && (filtro.Estado == null || a.Estado == filtro.Estado)
             && (filtro.AlmacenId == null || a.AlmacenId == filtro.AlmacenId)
             && (filtro.ComercialId == null || a.ComercialId == filtro.ComercialId)
@@ -392,6 +410,7 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
         {
             var patron = $"%{RepositorioPedidosVenta.Literal(filtro.Texto.Trim())}%";
             consulta = consulta.Where(a => EF.Functions.ILike(a.ClienteNombre, patron, "\\")
+                || (a.FacturarANombre != null && EF.Functions.ILike(a.FacturarANombre, patron, "\\"))
                 || (a.Referencia != null && EF.Functions.ILike(a.Referencia, patron, "\\"))
                 || EF.Functions.ILike(a.Serie == null ? a.Numero.ToString() : a.Serie + a.Fecha.Year.ToString() + "/" + a.Numero.ToString().PadLeft(5, '0'), patron, "\\")
                 || a.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\")));
@@ -403,7 +422,7 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
         var dtos = await ConVinculosAsync(hayMas ? albaranes[..FiltroAlbaranesVenta.Maximo] : albaranes, ct).ConfigureAwait(false);
         return new ListaAlbaranesVenta(dtos.Select(a => new AlbaranVentaResumen(a.Id, a.NumeroCompleto, a.Fecha, a.ClienteId, a.ClienteNombre, a.Referencia, a.Estado,
             a.ComercialNombre, a.AlmacenNombre, a.TransportistaNombre, a.DireccionEnvio, a.Lineas.Count, a.Lineas.Count(l => l.PrecioUnitario is null), a.Base, a.BasePendiente,
-            a.Pedidos, a.Facturas, a.FormaPagoNombre)).ToList(), hayMas);
+            a.Pedidos, a.Facturas, a.FormaPagoNombre, a.FacturarAId, a.FacturarANombre)).ToList(), hayMas);
     }
 
     /// <summary>Con sus pedidos y sus facturas.</summary>
@@ -664,10 +683,12 @@ internal sealed class RepositorioCartasPorte : IRepositorioCartasPorte, IConsult
         var facturas = await _contexto.Facturas.AsNoTracking()
             .Where(f => f.EmpresaId == empresaId && f.FechaOperacion >= desde && f.TipoFactura == TipoFactura.Ordinaria && f.Estado != EstadoFactura.Anulada
                 && f.Lineas.Any(l => l.ProductoId != null && l.AlbaranId == null && l.Cantidad > 0m) && !emitidas.Any(c => c.Envios.Any(e => e.FacturaId == f.Id)))
-            .Select(f => new { f.Id, f.NumeroCompleto, f.FechaOperacion, f.Referencia, f.ClienteNombre, f.DireccionEnvio, f.TransportistaNombre, Lineas = f.Lineas.Count(l => l.ProductoId != null && l.AlbaranId == null) })
+            .Select(f => new { f.Id, f.NumeroCompleto, f.FechaOperacion, f.Referencia, f.ClienteNombre, f.DireccionEnvio, f.TransportistaNombre, Lineas = f.Lineas.Count(l => l.ProductoId != null && l.AlbaranId == null),
+                Reciben = f.Lineas.Where(l => l.ProductoId != null && l.AlbaranId == null).Select(l => l.EntregadoANombre).ToList() })
             .ToListAsync(ct).ConfigureAwait(false);
         return albaranes.Select(a => new EntregaSinCarta(a.Id, DocumentoVenta.Albaran, a.NumeroCompleto, a.Fecha, a.Referencia, a.ClienteNombre, a.DireccionEnvio, a.TransportistaNombre, a.Lineas.Count))
-            .Concat(facturas.Select(f => new EntregaSinCarta(f.Id, DocumentoVenta.Factura, f.NumeroCompleto, f.FechaOperacion, f.Referencia, f.ClienteNombre, f.DireccionEnvio, f.TransportistaNombre, f.Lineas)))
+            .Concat(facturas.Select(f => new EntregaSinCarta(f.Id, DocumentoVenta.Factura, f.NumeroCompleto, f.FechaOperacion, f.Referencia,
+                string.Join(", ", f.Reciben.Select(r => r ?? f.ClienteNombre).Distinct(StringComparer.Ordinal)), f.DireccionEnvio, f.TransportistaNombre, f.Lineas)))
             .OrderByDescending(e => e.Fecha).ThenBy(e => e.Tipo).ThenByDescending(e => e.NumeroCompleto, StringComparer.Ordinal).ToList();
     }
 }

@@ -274,7 +274,7 @@ export function PestanaRiesgo({ riesgo, prefijo, esAlta }: PropsPestana) {
                     ))}
                     {d.pedidos.map((p) => (
                       <tr key={p.pedidoId ?? p.albaranId}>
-                        <td>{p.pedidoId ? "Pedido" : "Albarán"} <Enlace a={p.pedidoId ? `/pedidos-venta/${p.pedidoId}` : `/albaranes/${p.albaranId}`} className="mono">{p.numeroCompleto}</Enlace></td>
+                        <td>{p.pedidoId ? "Pedido" : "Albarán"} <Enlace a={p.pedidoId ? `/pedidos-venta/${p.pedidoId}` : `/albaranes/${p.albaranId}`} className="mono">{p.numeroCompleto}</Enlace>{p.entregadoA && <span className="dato-menor">{p.entregadoA}</span>}</td>
                         <td>{fecha(p.fecha)}</td>
                         <td>{p.servidoSinFacturar > 0 ? `servido ${eur(p.servidoSinFacturar)}` : "sin servir"}</td>
                         <td className="num">{eur(p.servidoSinFacturar + p.sinServir)}</td>

@@ -1088,6 +1088,25 @@ def main():
     llamar("POST", f"/presupuestos/{oficina['id']}/cerrar", {"motivo": "El resto lo compran el año que viene"})
     paso(f"2 presupuestos aceptados en parte: del {curso['numeroCompleto']} falta casi todo (pedido {mitad['numeroCompleto']}) y del {oficina['numeroCompleto']} no se espera nada más")
 
+    # Lo que recibe uno y paga otro: dos librerías piden y reciben cada una lo suyo, y todo se factura a la central. Un reparto ya va en una factura de la
+    # central, con lo de cada tienda; otro albarán espera la siguiente y queda un pedido por entregar.
+    central = llamar("POST", "/clientes", {"nombre": "Librerías del Bajo Aragón SL", "nifFiscal": "B44182731", "email": "facturas@libreriasbajoaragon.example", "calle": "Calle Mayor 3", "codigoPostal": "44580", "poblacion": "Valderrobres",
+                                           "provincia": "Teruel", "formaPagoDefectoId": formas["transferencia30"]})["id"]
+    libreria = {}
+    for pueblo, calle, cp in [("Calaceite", "Plaza de España 6", "44610"), ("Beceite", "Calle Villanueva 12", "44588")]:
+        libreria[pueblo] = llamar("POST", "/clientes", {"nombre": f"Librería {pueblo}", "calle": calle, "codigoPostal": cp, "poblacion": pueblo, "provincia": "Teruel", "facturarAId": central})["id"]
+
+    def repartir(tienda_libros, lineas, entrega=True):
+        dia = HOY - timedelta(days=min(1, HOY.day - 1))
+        p = llamar("POST", "/pedidos-venta", {"clienteId": libreria[tienda_libros], "fecha": dia.isoformat(), "confirmar": True, "lineas": [{"productoId": a, "cantidad": n} for a, n in lineas]})
+        return p if not entrega else llamar("POST", f"/pedidos-venta/{p['id']}/entregar", {"fecha": dia.isoformat(), "lineas": [{"lineaPedidoId": l["id"], "cantidad": l["cantidad"]} for l in p["lineas"]]})
+
+    juntas = [repartir("Calaceite", [(productos["LIBRO"], 3)]), repartir("Beceite", [(productos["LIBRO"], 2), (papel, 1)])]
+    de_la_central = llamar("POST", "/albaranes-venta/facturar", {"albaranIds": [a["id"] for a in juntas]})
+    espera = repartir("Calaceite", [(papel, 2)])
+    repartir("Beceite", [(productos["LIBRO"], 1)], entrega=False)
+    paso(f"2 librerías que reciben y su central, que paga: lo de las dos en la factura {de_la_central['numeroCompleto']}, y el albarán {espera['numeroCompleto']} para la siguiente")
+
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima
     #    (y no la emita al vuelo el proceso automático en segundo plano).

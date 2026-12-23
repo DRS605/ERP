@@ -1,4 +1,5 @@
 // La cabecera que comparten los documentos de venta: quién lo vende, cómo se envía y cómo se paga.
+import type { ClientePagador } from "./pagadorVenta";
 import type { CondicionPortes } from "./tipos";
 
 export interface CabeceraVenta {
@@ -7,8 +8,10 @@ export interface CabeceraVenta {
   referencia: string;
   comercialId: string;
   centroCosteId: string;
-  /** Vacía: la del cliente cuando se facture. */
+  /** Vacía: la de quien lo paga cuando se facture. */
   formaPagoId: string;
+  /** Vacío: al mismo cliente. */
+  facturarAId: string;
   direccionEnvio: string;
   incoterm: string;
   transportistaId: string;
@@ -25,6 +28,8 @@ export interface PropuestaCabecera {
   portes: CondicionPortes;
   observaciones: string | null;
   formaPago?: { id: string; nombre: string } | null;
+  /** El otro cliente al que se factura lo suyo. */
+  facturarA?: ClientePagador | null;
   /** El próximo día en que sale su ruta. */
   proximoReparto?: string | null;
 }
@@ -38,5 +43,11 @@ export const escrito = (v: string) => v.trim() || null;
 export const conPropuesta = <F extends object, P extends Partial<F>>(f: F, antes: P, ahora: P): F =>
   ({ ...f, ...Object.fromEntries((Object.keys(ahora) as (keyof P & keyof F)[]).filter((k) => (f[k] as unknown) === antes[k]).map((k) => [k, ahora[k]])) });
 
-/** «La del cliente · Giro 30 días» */
-export const laDelCliente = (nombre: string | null | undefined) => (nombre ? `La del cliente · ${nombre}` : "La del cliente");
+/**
+ * «La del cliente · Giro 30 días»
+ * @param pagaOtro Se factura a otro cliente, y es él quien la dice.
+ */
+export function laDelCliente(nombre: string | null | undefined, pagaOtro = false): string {
+  const cual = pagaOtro ? "La de quien lo paga" : "La del cliente";
+  return nombre ? `${cual} · ${nombre}` : cual;
+}

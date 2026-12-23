@@ -3942,6 +3942,15 @@ td .contacto-lote {
   gap: 8px;
   margin-bottom: 14px;
 }
+.elegido .botones-lineas {
+  margin-bottom: 0;
+}
+.elegido + .nota-campo {
+  margin-top: 6px;
+}
+.seccion-ficha + .lista-enlaces {
+  margin-top: 8px;
+}
 .lineas-albaran .de-donde {
   width: 100%;
   min-width: 11em;
@@ -3987,6 +3996,9 @@ td .contacto-lote {
 .direccion-envio {
   display: grid;
   gap: 8px;
+}
+.rejilla + .documento-recuperable {
+  margin-top: 14px;
 }
 .documento-recuperable + .documento-recuperable {
   margin-top: 22px;

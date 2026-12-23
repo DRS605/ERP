@@ -440,7 +440,7 @@ public sealed class EmitirFactura
             return Resultado.Ok<(string?, CobroFactura)>((null, p.Cobro));
         }
 
-        var decision = await _controlRiesgo.ComprobarAsync(empresaId, p.Cliente.Id, p.Cliente.LimiteRiesgo, total, origen?.PedidoId, DocumentoRiesgo.Factura, origen?.YaContado ?? 0m, origen?.YaPedido ?? 0m, ct)
+        var decision = await _controlRiesgo.ComprobarAsync(empresaId, p.Cliente.Id, p.Cliente.LimiteRiesgo, total, origen?.PedidoId, DocumentoRiesgo.Factura, origen?.YaContado ?? 0m, origen?.YaPedido ?? 0m, ct: ct)
             .ConfigureAwait(false);
         if (decision.EsFallo)
         {
@@ -681,6 +681,13 @@ public sealed class EmitirFactura
             fechaEmision, fechaOperacion, porcentajeIrpf, serie, formaPago, cobro, condiciones?.CuentaBancariaEmpresaId, cuentaElegida, transportista, intracomunitaria));
     }
 
+    /// <summary>Dónde está el cliente que lo ha recibido, si se factura a otro. Null si es el mismo o si son varios.</summary>
+    private async Task<string?> DomicilioDelReceptorAsync(Factura factura, CancellationToken ct) =>
+        factura.Lineas.Where(l => l.AlbaranId is not null || l.PedidoId is not null || l.PresupuestoId is not null).Select(l => l.EntregadoAId).Distinct().ToList() is [{ } id]
+            && await _clientes.ObtenerAsync(id, ct).ConfigureAwait(false) is { } recibe
+            && DomicilioEnLineas.De(recibe.Calle, recibe.CodigoPostal, recibe.Poblacion, recibe.Provincia, recibe.Pais) is { Count: > 0 } domicilio
+            ? string.Join('\n', domicilio) : null;
+
     private async Task<Resultado<FacturaDto>> EmitirAsync(Guid empresaId, EmitirFacturaComando peticion, Guid solicitanteUsuarioId, OrigenFactura? origen, CancellationToken ct)
     {
         var preparada = await PrepararAsync(empresaId, peticion, solicitanteUsuarioId, origen, ct).ConfigureAwait(false);
@@ -773,7 +780,8 @@ public sealed class EmitirFactura
 
         // Almacén de salida, con su nombre congelado, y dirección de envío.
         var nombreAlmacen = comando.AlmacenId is { } suyo ? await _almacenes.NombreAsync(suyo, ct).ConfigureAwait(false) : null;
-        factura.Valor.EstablecerEnvio(nombreAlmacen is null ? null : comando.AlmacenId, nombreAlmacen, comando.DireccionEnvio);
+        factura.Valor.EstablecerEnvio(nombreAlmacen is null ? null : comando.AlmacenId, nombreAlmacen,
+            string.IsNullOrWhiteSpace(comando.DireccionEnvio) ? await DomicilioDelReceptorAsync(factura.Valor, ct).ConfigureAwait(false) : comando.DireccionEnvio);
 
         // Condición de entrega: Incoterm, transportista de la expedición (se congela su nombre) y condición de portes; lo que el
         // comando no indica lo pone la ficha del cliente.

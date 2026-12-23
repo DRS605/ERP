@@ -40,7 +40,7 @@ export interface FacturaPrevista {
   vencimientos: { numero: number; fecha: string; importe: number }[];
   avisoRiesgo: string | null;
 }
-export interface AlbaranPropuesto { id: string; numeroCompleto: string; fecha: string; referencia: string | null; base: number; parte: boolean }
+export interface AlbaranPropuesto { id: string; numeroCompleto: string; fecha: string; referencia: string | null; base: number; parte: boolean; /** El cliente que lo recibió, si no es al que se factura. */ entregadoA?: string | null }
 export interface FacturaPropuesta {
   clave: string;
   clienteId: string;
@@ -59,7 +59,7 @@ export interface FacturaPropuesta {
   /** Lo que se envía tal cual para emitirla. */
   peticion: unknown;
 }
-export interface AlbaranFuera { id: string; numeroCompleto: string; fecha: string; clienteNombre: string; motivo: string; elegido: boolean }
+export interface AlbaranFuera { id: string; numeroCompleto: string; fecha: string; clienteNombre: string; motivo: string; elegido: boolean; entregadoA?: string | null }
 export interface PropuestaFacturacion { fechaEmision: string; facturas: FacturaPropuesta[]; fuera: AlbaranFuera[]; sinPreparar: number; avisos: string[] }
 
 /** Cómo ha ido una de las facturas de un bloque. */

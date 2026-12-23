@@ -89,10 +89,22 @@ public sealed record NuevaLinea(
 /// <param name="Pedido">Null si no se pidió con un pedido.</param>
 /// <param name="SuReferencia">Con la que lo identifica el cliente: el número de su pedido o, si no lo dijo, la referencia del albarán.</param>
 /// <param name="Presupuesto">El que se factura sin haber pasado por un pedido ni por un albarán.</param>
-public sealed record OrigenDeLinea(AlbaranDeLinea? Albaran, PedidoDeLinea? Pedido, string? SuReferencia, PresupuestoDeLinea? Presupuesto = null)
+/// <param name="Entregado">El cliente que lo recibe, si se factura a otro.</param>
+public sealed record OrigenDeLinea(AlbaranDeLinea? Albaran, PedidoDeLinea? Pedido, string? SuReferencia, PresupuestoDeLinea? Presupuesto = null, ReceptorDeLinea? Entregado = null)
 {
     /// <summary>Ya se comprobó al pedirlo o al entregarlo: se factura aunque después se haya dado de baja el cliente, el artículo…</summary>
     public bool YaVendido => Albaran is not null || Pedido is not null;
+}
+
+/// <summary>El cliente que recibe lo que se factura a otro.</summary>
+public sealed record ReceptorDeLinea(Guid Id, string Nombre)
+{
+    /// <summary>Quién recibe lo de un documento, si no es el mismo que lo paga.</summary>
+    public static ReceptorDeLinea? De(IDocumentoConPagador documento)
+    {
+        ArgumentNullException.ThrowIfNull(documento);
+        return documento.FacturarAId is null ? null : new ReceptorDeLinea(documento.ClienteId, documento.ClienteNombre);
+    }
 }
 
 /// <summary>El albarán con el que se entregó lo que factura una línea.</summary>

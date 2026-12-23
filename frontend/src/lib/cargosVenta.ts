@@ -1,5 +1,6 @@
 // Los cargos y abonos de un documento de venta (portes, seguro, envases, comisión, descuento de campaña…): cómo se escriben, qué se manda y cómo queda con ellos el documento.
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { NINGUNO } from "./cabeceraVenta";
 import { api } from "./cliente";
 import { cantidad, eur, eurPrecio, tantoPorCiento } from "./format";
 import { redondear } from "./redondeo";
@@ -143,6 +144,8 @@ export interface ControlCargos {
 
 interface Opciones {
   clienteId: string;
+  /** Quién lo paga: de él son el IVA, el recargo y los cargos que se añaden al facturar. */
+  facturarAId?: string;
   /** Las líneas como se mandan. */
   lineas: LineaPorCalcular[];
   /** El día de los precios; vacío: hoy. */
@@ -166,8 +169,11 @@ export function useCargosDeSiempre(clienteId: string): DatosCargo[] | null {
   return suyos && suyos.de === clienteId ? suyos.lista : null;
 }
 
-export function useCargosDocumento({ clienteId, lineas, fecha = "", esFactura = false, recargoEquivalencia = false, repartidos = false }: Opciones): ControlCargos {
+export function useCargosDocumento({ clienteId, facturarAId, lineas, fecha = "", esFactura = false, recargoEquivalencia = false, repartidos = false }: Opciones): ControlCargos {
   const deSiempre = useCargosDeSiempre(clienteId);
+  // Los que se añaden al facturar son los de quien paga.
+  const otroPaga = clienteId && facturarAId && facturarAId !== NINGUNO && facturarAId !== clienteId ? facturarAId : "";
+  const delOtro = useCargosDeSiempre(otroPaga);
   const [puestos, setPuestos] = useState<Puestos>({ de: "", lista: [] });
   const [calculo, setCalculo] = useState<Calculo>(SIN_CALCULAR);
 
@@ -180,7 +186,7 @@ export function useCargosDocumento({ clienteId, lineas, fecha = "", esFactura = 
   const utiles = puestos.lista.filter((c) => !enBlanco(c) && !(repartidos && c.destino !== "Aparte"));
   const suyas = lineas.map((l, i) => ({ l, i })).filter(({ l }) => l.cantidad > 0 && (l.productoId || l.descripcion));
   const pedido = clienteId && utiles.length > 0 && suyas.length > 0
-    ? JSON.stringify({ clienteId, fecha: fecha || null, recargoEquivalencia, lineas: suyas.map(({ l }) => l), cargos: utiles.map((c) => ({ ...cuerpoCargo(c), concepto: c.concepto.trim() || "Sin nombre" })) }) : "";
+    ? JSON.stringify({ clienteId, facturarAId, fecha: fecha || null, recargoEquivalencia, lineas: suyas.map(({ l }) => l), cargos: utiles.map((c) => ({ ...cuerpoCargo(c), concepto: c.concepto.trim() || "Sin nombre" })) }) : "";
   const [numeros, claves] = [suyas.map(({ i }) => i).join(), utiles.map((c) => c.clave).join()];
   useEffect(() => {
     if (!pedido) { setCalculo(SIN_CALCULAR); return; }
@@ -196,7 +202,7 @@ export function useCargosDocumento({ clienteId, lineas, fecha = "", esFactura = 
 
   const cambiar = useCallback((cambio: (antes: CargoEscrito[]) => CargoEscrito[]) => setPuestos((p) => ({ ...p, lista: cambio(p.lista) })), []);
   const empezar = useCallback((de = "", guardados: CargoVenta[] = []) => { setPuestos({ de, lista: guardados.map(cargoEscrito) }); setCalculo(SIN_CALCULAR); }, []);
-  const enLaFactura = useMemo(() => (esFactura ? [] : vanAparte(deSiempre)), [deSiempre, esFactura]);
+  const enLaFactura = useMemo(() => (esFactura ? [] : vanAparte(otroPaga ? delOtro : deSiempre)), [deSiempre, delOtro, otroPaga, esFactura]);
   const { previstos } = calculo;
   return {
     lista: puestos.lista, cambiar, enLaFactura, previstos: pedido ? previstos : null, error: pedido ? calculo.error : "", alDia: calculo.pedido === pedido, empezar,

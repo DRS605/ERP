@@ -251,7 +251,7 @@ public sealed class FacturacionPedidoVenta
 /// factura (generando una factura real con toda su maquinaria fiscal). Congela el nombre del cliente.
 /// Segundo eslabón de la cadena de ventas (presupuesto → pedido → albarán → factura).
 /// </summary>
-public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
+public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos, IDocumentoConPagador
 {
     public const int LongitudMaximaTexto = 200;
     private readonly List<LineaPedidoVenta> _lineas = new();
@@ -281,6 +281,14 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     public Guid ClienteId { get; private set; }
 
     public string ClienteNombre { get; private set; }
+
+    public Guid? FacturarAId { get; private set; }
+
+    public string? FacturarANombre { get; private set; }
+
+    public Guid PagadorId => FacturarAId ?? ClienteId;
+
+    public string PagadorNombre => FacturarANombre ?? ClienteNombre;
 
     public DateOnly Fecha { get; private set; }
 
@@ -481,6 +489,26 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         Observaciones = Recortar(observaciones, LongitudMaximaObservaciones);
 
     public void EstablecerNotasInternas(string? notas) => NotasInternas = Recortar(notas, LongitudMaximaObservaciones);
+
+    /// <summary>Dice a quién se factura. Null, vacío o el propio cliente = al que lo recibe. Con algo entregado o facturado ya no cambia.</summary>
+    public Resultado EstablecerFacturarA(Guid? pagadorId, string? nombre)
+    {
+        var otro = OtroPagador.De(ClienteId, pagadorId, nombre);
+        if (PuedeFacturarseA(otro.Id ?? ClienteId) is { EsFallo: true } no)
+        {
+            return no;
+        }
+
+        if (otro.Id != FacturarAId)
+        {
+            (FacturarAId, FacturarANombre) = otro;
+        }
+
+        return Resultado.Ok();
+    }
+
+    public Resultado PuedeFacturarseA(Guid pagadorId) => pagadorId == PagadorId || !ConMovimiento ? Resultado.Ok()
+        : Resultado.Fallo(Error.Conflicto("pedidoventa.pagador_con_entregas", $"El pedido {NumeroCompleto} ya tiene algo entregado o facturado: se sigue facturando a {PagadorNombre}."));
 
     /// <summary>Fija cómo paga este pedido. Null/vacío = como diga la ficha del cliente.</summary>
     public void EstablecerFormaPago(Guid? formaPagoId, string? nombre) =>

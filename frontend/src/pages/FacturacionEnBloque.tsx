@@ -192,7 +192,7 @@ export function FacturacionEnBloque() {
                   <tr key={a.id}>
                     <td data-titulo="Albarán"><Enlace a={`/albaranes/${a.id}`} className="mono entero">{a.numeroCompleto}</Enlace></td>
                     <td data-titulo="Fecha">{fecha(a.fecha)}</td>
-                    <td data-titulo="Cliente">{a.clienteNombre}</td>
+                    <td data-titulo="Cliente"><div>{a.clienteNombre}{a.entregadoA && <span className="dato-menor">Entregado a {a.entregadoA}</span>}</div></td>
                     <td data-titulo="Motivo">{a.motivo}</td>
                     <td className="num">{a.elegido && <button type="button" className="btn small terciario" onClick={() => setFuera((antes) => antes.filter((x) => x !== a.id))}>Volver a incluir</button>}</td>
                   </tr>
@@ -216,6 +216,7 @@ export function FacturacionEnBloque() {
 function FilaPropuesta({ f, marcada, abierta, onMarcar, onAbrir, onDejar }: { f: FacturaPropuesta; marcada: boolean; abierta: boolean; onMarcar: (si: boolean) => void; onAbrir: () => void; onDejar: (id: string) => void }) {
   const nombre = f.detalle ? `${f.clienteNombre}, ${f.detalle}` : f.clienteNombre;
   const vencimientos = f.factura?.vencimientos ?? [];
+  const reciben = [...new Set(f.albaranes.flatMap((a) => a.entregadoA ?? []))];
   return (
     <Fragment>
       <tr className={marcada ? undefined : "fila-apagada"}>
@@ -223,6 +224,7 @@ function FilaPropuesta({ f, marcada, abierta, onMarcar, onAbrir, onDejar }: { f:
         <td data-titulo="Cliente"><div>
           <strong>{f.clienteNombre}</strong>
           {f.detalle && <span className="dato-menor">{f.detalle}</span>}
+          {reciben.length > 0 && <span className="dato-menor">{reciben.length === 1 ? `Entregado a ${reciben[0]}` : `Entregado a ${reciben.length} clientes`}</span>}
           {f.impedimento && <span className="dato-menor impide">{f.impedimento}</span>}
           {f.avisos.map((a) => <span key={a} className="dato-menor mal">{a}</span>)}
         </div></td>
@@ -240,6 +242,7 @@ function FilaPropuesta({ f, marcada, abierta, onMarcar, onAbrir, onDejar }: { f:
                 {f.albaranes.map((a) => (
                   <tr key={a.id}>
                     <td data-titulo="Albarán"><Enlace a={`/albaranes/${a.id}`} className="mono entero">{a.numeroCompleto}</Enlace>{a.parte && <span className="dato-menor">Solo una parte</span>}</td>
+                    {reciben.length > 0 && <td data-titulo="Entregado a">{a.entregadoA ?? f.clienteNombre}</td>}
                     <td data-titulo="Fecha">{fecha(a.fecha)}</td>
                     <td data-titulo="Referencia">{a.referencia}</td>
                     <td data-titulo="Base" className="num">{eur(a.base)}</td>

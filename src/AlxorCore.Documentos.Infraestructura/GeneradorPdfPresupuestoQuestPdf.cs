@@ -13,7 +13,7 @@ namespace AlxorCore.Documentos.Infraestructura;
 /// </summary>
 internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
 {
-    public byte[] Generar(PresupuestoDto presupuesto, DestinatarioImpreso cliente, EmpresaDto emisor)
+    public byte[] Generar(PresupuestoDto presupuesto, DestinatarioImpreso cliente, DestinatarioImpreso? facturarA, EmpresaDto emisor)
     {
         ArgumentNullException.ThrowIfNull(presupuesto);
         ArgumentNullException.ThrowIfNull(cliente);
@@ -38,7 +38,7 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
             pagina.Content().PaddingTop(16).Column(col =>
             {
                 col.Spacing(14);
-                PlantillaImpreso.EscribirCliente(col, cliente, cabecera?.DireccionEnvio);
+                PlantillaImpreso.EscribirCliente(col, cliente, cabecera?.DireccionEnvio, facturarA);
                 PlantillaImpreso.EscribirDatos(col, color,
                 [
                     ("A la atención de", cabecera?.AtencionDe),

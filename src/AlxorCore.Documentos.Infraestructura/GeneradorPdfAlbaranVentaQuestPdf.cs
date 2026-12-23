@@ -26,7 +26,7 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
 
     private static Document Documento(AlbaranImpreso impreso, EmpresaDto emisor)
     {
-        var (albaran, cliente, valorado) = impreso;
+        var (albaran, cliente, valorado, facturarA) = impreso;
         var color = PlantillaImpreso.ColorMarca(emisor);
         var hayDescuentos = valorado && albaran.Lineas.Any(l => l.PorcentajeDescuento != 0m);
         var porcentajes = albaran.Totales?.Desglose.GroupBy(d => d.CodigoIva, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Porcentaje, StringComparer.OrdinalIgnoreCase) ?? [];
@@ -43,7 +43,7 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
             pagina.Content().PaddingTop(16).Column(col =>
             {
                 col.Spacing(14);
-                PlantillaImpreso.EscribirCliente(col, cliente, albaran.DireccionEnvio);
+                PlantillaImpreso.EscribirCliente(col, cliente, albaran.DireccionEnvio, facturarA);
                 PlantillaImpreso.EscribirDatos(col, color, Datos(albaran));
 
                 // Con lo de varios pedidos, lo de cada uno debajo de su número.

@@ -56,6 +56,8 @@ Lo calcula `CalculoRiesgoClientes` (Tesorería), todo con IVA:
 - Lo servido sin facturar y lo pedido sin servir **se ven siempre**, pero **solo suman si la empresa lo
   decide** (`Empresa.RiesgoIncluyeServidoSinFacturar` y `RiesgoIncluyePedidosSinServir`, ambos activos por
   defecto).
+- Lo que recibe un cliente y **paga otro** suma al riesgo del que paga (ver «Se entrega a uno y se factura a otro» en `ventas.md`). En su desglose, cada pedido y albarán dice a quién se
+  entregó, y al confirmar un pedido, hacer un albarán directo o facturar se mira el límite de quien paga.
 - El riesgo nunca es negativo. Estado frente al límite: **Sin límite**, **Holgado**, **Cerca del límite**
   (desde el 80 %) o **Superado**.
 - Quedan para Tesorería: efectos descontados, anticipos y el límite de la aseguradora de crédito.

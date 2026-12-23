@@ -40,7 +40,11 @@ public sealed record LineaAEntregar(Guid PedidoId, Guid LineaPedidoId, Guid? Pro
 /// <param name="SinPeso">Lleva algo cuya ficha no dice lo que pesa.</param>
 /// <param name="Peticion">Lo que hay que enviar para hacerlo.</param>
 public sealed record EntregaPropuesta(string Clave, Guid ClienteId, string ClienteNombre, string? Destino, string? Almacen, string? Transportista, IReadOnlyList<PedidoAEntregar> Pedidos,
-    IReadOnlyList<LineaAEntregar> Lineas, decimal Base, decimal? Kilos, bool SinPeso, IReadOnlyList<string> Avisos, CrearAlbaranVentaComando Peticion);
+    IReadOnlyList<LineaAEntregar> Lineas, decimal Base, decimal? Kilos, bool SinPeso, IReadOnlyList<string> Avisos, CrearAlbaranVentaComando Peticion)
+{
+    /// <summary>El cliente al que se factura, si no es el que lo recibe.</summary>
+    public string? FacturarANombre { get; init; }
+}
 
 /// <summary>Un pedido del que no se entrega nada, y por qué.</summary>
 /// <param name="Elegido">Se ha dejado fuera a propósito.</param>
@@ -98,7 +102,7 @@ public sealed class PrepararEntregas
         }
 
         var clientes = (await _clientes.ListarAsync(grupoId, incluirInactivos: true, ct: ct).ConfigureAwait(false)).ToDictionary(c => c.Id);
-        var pendientes = (await _pedidos.ListarAbiertosAsync(empresaId, comando.ClienteId, ct).ConfigureAwait(false))
+        var pendientes = (await _pedidos.ListarAbiertosAsync(empresaId, comando.ClienteId, PapelCliente.Recibe, ct).ConfigureAwait(false))
             .Where(p => p.Lineas.Any(l => l.PendienteServir > 0m) && Entra(comando, p, clientes.GetValueOrDefault(p.ClienteId))).ToList();
         var tocan = pendientes.Where(p => p.ParaCuando <= hasta).OrderBy(p => p.Urgente ? 0 : 1).ThenBy(p => p.ParaCuando).ThenBy(p => p.Fecha).ThenBy(p => p.Ejercicio).ThenBy(p => p.Numero).ToList();
         var fuera = new List<PedidoFuera>();
@@ -127,7 +131,7 @@ public sealed class PrepararEntregas
         }
 
         var habituales = servidos.TrueForAll(s => s.Pedido.FormaPagoId is null) ? new Dictionary<Guid, Guid>()
-            : await _cabeceras.HabitualesAsync(empresaId, servidos.Select(s => clientes.GetValueOrDefault(s.Pedido.ClienteId)).OfType<ClienteDto>().ToList(), ct).ConfigureAwait(false);
+            : await _cabeceras.HabitualesAsync(empresaId, servidos.Select(s => clientes.GetValueOrDefault(s.Pedido.PagadorId)).OfType<ClienteDto>().ToList(), ct).ConfigureAwait(false);
         var grupos = servidos.GroupBy(s => SeJuntan(comando, clientes.GetValueOrDefault(s.Pedido.ClienteId)) ? Junta(s, habituales) : s.Pedido.Id.ToString("N"), StringComparer.Ordinal).Select(g => g.ToList()).ToList();
         var salen = grupos.Take(Maximo).ToList();
         var pesos = await PesosAsync(salen, ct).ConfigureAwait(false);
@@ -196,8 +200,8 @@ public sealed class PrepararEntregas
 
     /// <summary>Lo que ha de coincidir para que dos pedidos vayan en el mismo albarán.</summary>
     /// <param name="habituales">Cómo paga cada cliente: es lo mismo que el pedido lo diga o no.</param>
-    private static string Junta(Servido s, IReadOnlyDictionary<Guid, Guid> habituales) => string.Join('|', s.Pedido.ClienteId, (s.Pedido.DireccionEnvio ?? string.Empty).Trim().ToUpperInvariant(), s.AlmacenId, s.Pedido.TransportistaId, s.Pedido.ComercialId,
-        s.Pedido.Incoterm, s.Pedido.Portes, s.Pedido.CentroCosteId, s.Pedido.FormaPagoId ?? (habituales.TryGetValue(s.Pedido.ClienteId, out var suya) ? suya : null));
+    private static string Junta(Servido s, IReadOnlyDictionary<Guid, Guid> habituales) => string.Join('|', s.Pedido.ClienteId, s.Pedido.PagadorId, (s.Pedido.DireccionEnvio ?? string.Empty).Trim().ToUpperInvariant(), s.AlmacenId, s.Pedido.TransportistaId, s.Pedido.ComercialId,
+        s.Pedido.Incoterm, s.Pedido.Portes, s.Pedido.CentroCosteId, s.Pedido.FormaPagoId ?? (habituales.TryGetValue(s.Pedido.PagadorId, out var suya) ? suya : null));
 
     /// <summary>Los kilos de cada línea. Un kit sin peso, los de sus componentes. Null = no se sabe.</summary>
     private async Task<Dictionary<Guid, decimal?>> PesosAsync(List<List<Servido>> grupos, CancellationToken ct)
@@ -239,7 +243,10 @@ public sealed class PrepararEntregas
             Redondeo.Dos(lineas.Sum(l => l.Reparto.Linea.BaseDe(l.Reparto.Cantidad))), pesan.Exists(p => p is not null) ? pesan.Sum(p => p ?? 0m) : null, pesan.Exists(p => p is null), propios,
             new CrearAlbaranVentaComando(primero.Pedido.ClienteId,
                 lineas.Where(l => l.Reparto.Cantidad > 0m).Select(l => new LineaAlbaranComando(l.Reparto.Cantidad, PedidoId: l.Pedido.Id, LineaPedidoId: l.Reparto.Linea.Id)).ToList(), fecha,
-                AlmacenId: primero.AlmacenId, Observaciones: observaciones.Count > 1 ? Recortar(string.Join('\n', observaciones)) : null, SoloSiHay: que != QueSeEntrega.Todo));
+                AlmacenId: primero.AlmacenId, Observaciones: observaciones.Count > 1 ? Recortar(string.Join('\n', observaciones)) : null, SoloSiHay: que != QueSeEntrega.Todo))
+        {
+            FacturarANombre = primero.Pedido.FacturarANombre,
+        };
     }
 
     private static string? NombreDe(Servido s, StockParaEntregar stock) => s.AlmacenId switch

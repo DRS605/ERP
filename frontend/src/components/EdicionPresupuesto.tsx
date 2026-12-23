@@ -4,18 +4,19 @@ import { api } from "../lib/cliente";
 import { eur } from "../lib/format";
 import { useImpuestos } from "../lib/impuestos";
 import { ivaDeLinea, lineasPorCalcular, type LineaEnAlbaran } from "../lib/lineasAlbaran";
+import { aQuienSeFactura, useCambioDePagador, usePagador } from "../lib/pagadorVenta";
 import {
-  conPropuestaDePresupuesto, cuerpoPresupuesto, faltaEnPresupuesto, lineasParaOtroCliente, propuestaDePresupuesto, SIN_PROPUESTA_PRESUPUESTO, situacionPresupuesto, type FormularioPresupuesto, type ParaPresupuesto,
+  conPropuestaDePresupuesto, cuerpoPresupuesto, faltaEnPresupuesto, lineasParaOtroCliente, propuestaDePresupuesto, SIN_PROPUESTA_PRESUPUESTO, situacionPresupuesto, type FormularioPresupuesto, type ParaPresupuesto, type Presupuesto,
 } from "../lib/presupuestos";
-import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
+import { useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
 import { BuscadorCliente } from "./BuscadorCliente";
 import { CamposEnvio, CamposNotas, useMaestrosVenta } from "./CabeceraVenta";
+import { ClienteDocumento } from "./ClienteDocumento";
 import { CamposPresupuesto } from "./DatosPresupuesto";
 import { useDireccionesEnvio } from "./DireccionEnvio";
 import { usePersonas } from "./DatosPedido";
 import { EnCurso } from "./DocumentoLeido";
-import { Enlace } from "./Enlace";
 import { Campo, ErrorFicha, type Pestana } from "./Ficha";
 import { LineasVenta } from "./LineasVenta";
 
@@ -26,7 +27,7 @@ const leerPara = (clienteId: string) => api.get<ParaPresupuesto>(`/presupuestos/
  * @param activo Se puede cambiar: se leen los maestros en los que se elige.
  * @param suyo El presupuesto guardado y de quién es. Lo que propone la ficha de su cliente solo se pone si se cambia de cliente.
  */
-export function useEdicionPresupuesto(activo: boolean, inicial: () => FormularioPresupuesto, suyo?: { id: string; clienteId: string }) {
+export function useEdicionPresupuesto(activo: boolean, inicial: () => FormularioPresupuesto, suyo?: Pick<Presupuesto, "id" | "clienteId" | "facturarAId" | "facturarANombre" | "formaPagoCliente">) {
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [para, setPara] = useState<ParaPresupuesto | null>(null);
   const [form, setForm] = useState<FormularioPresupuesto>(inicial);
@@ -35,15 +36,19 @@ export function useEdicionPresupuesto(activo: boolean, inicial: () => Formulario
   const maestros = useMaestrosVenta(activo);
   const { impuestos } = useImpuestos(activo);
   const tiposIva = useTiposIvaEmpresa(activo);
-  const ivaRegimen = useMemo(() => ivaDelRegimen(cliente?.regimenIva, tiposIva), [cliente, tiposIva]);
+  const pagador = usePagador(activo ? form.facturarAId : "", cliente, tiposIva, para ? { otro: para.propuesta.facturarA, formaPago: para.propuesta.formaPago?.nombre }
+    : suyo ? { otro: suyo.facturarAId ? { id: suyo.facturarAId, nombre: suyo.facturarANombre ?? "" } : null, formaPago: suyo.formaPagoCliente } : null);
+  const { ivaRegimen } = pagador;
   const direcciones = useDireccionesEnvio(activo ? cliente?.sujetoId : null);
   const personas = usePersonas(activo ? cliente?.sujetoId : null);
 
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
-  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", lineas: activo ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha });
+  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: activo ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha });
 
   const poner = (cambio: Partial<FormularioPresupuesto>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
+
+  const cambiarPagador = useCambioDePagador({ form, poner, setLineas, cargos, cliente, actual: pagador, tiposIva, impuestos });
 
   /** Lo propuesto se pone donde seguía lo que se proponía antes. En uno guardado, nada hasta que se cambia de cliente. */
   const seAplica = useRef(!suyo);
@@ -84,19 +89,17 @@ export function useEdicionPresupuesto(activo: boolean, inicial: () => Formulario
     return { ...cuerpoPresupuesto(cliente.id, form, suIva), ...cargos.cuerpo() };
   }
 
-  return { suyo, cliente, setCliente, para, setPara, form, setForm, poner, setLineas, eligiendo, error, setError, maestros, impuestos, ivaRegimen, direcciones, personas, suIva, cargos, empezar, otroCliente, cuerpo };
+  return { suyo, cliente, setCliente, para, setPara, form, setForm, poner, setLineas, eligiendo, error, setError, maestros, impuestos, pagador, cambiarPagador, direcciones, personas, suIva, cargos, empezar, otroCliente, cuerpo };
 }
 export type EdicionDePresupuesto = ReturnType<typeof useEdicionPresupuesto>;
 
 /** Las pestañas en las que se escribe: lo que se ofrece, el envío y las notas. */
-export function pestanasEditables(e: EdicionDePresupuesto, { aviso, formaPagoCliente, suAlmacen }: {
+export function pestanasEditables(e: EdicionDePresupuesto, { aviso, suAlmacen }: {
   /** Lo que hay que saber antes de cambiarlo. */
   aviso?: string;
-  formaPagoCliente?: string | null;
   suAlmacen?: string;
 }): Record<"presupuesto" | "envio" | "notas", Pestana> {
-  const { cliente, form, poner, maestros } = e;
-  const suya = e.para?.propuesta.formaPago?.nombre ?? formaPagoCliente;
+  const { cliente, form, poner, maestros, pagador } = e;
   const otros = e.para?.abiertos.filter((p) => p.id !== e.suyo?.id) ?? [];
   return {
     presupuesto: {
@@ -106,21 +109,16 @@ export function pestanasEditables(e: EdicionDePresupuesto, { aviso, formaPagoCli
           {e.error && <p className="aviso error" role="alert">{e.error}</p>}
           {e.eligiendo ? (
             <div className="rejilla"><Campo etiqueta="Cliente" id="pr_cliente" ancho={4}><BuscadorCliente id="pr_cliente" autoFocus onElegir={(c) => void e.empezar(c)} /></Campo></div>
-          ) : cliente && (
-            <p className="elegido-documento">
-              <span>Cliente</span> <strong><Enlace a={`/clientes/${cliente.id}`}>{cliente.nombre}</Enlace></strong> <span className="mono">{cliente.codigo}</span>
-              <button type="button" className="btn small ghost" onClick={e.otroCliente}>Cambiar</button>
-            </p>
-          )}
+          ) : cliente && <ClienteDocumento cliente={cliente} onOtroCliente={e.otroCliente} pagador={pagador} onPagador={e.cambiarPagador} />}
           {cliente && (
             <>
               <EnCurso uno="Ya tiene un presupuesto sin contestar" varios="presupuestos sin contestar" ruta="/presupuestos" documentos={otros}
                 detalle={(p) => `: ${eur(p.base)}, ${situacionPresupuesto(p).nombre.toLowerCase()}`} />
-              <CamposPresupuesto form={form} poner={poner} maestros={maestros} formaPagoCliente={suya} personas={e.personas} suAlmacen={suAlmacen} />
+              <CamposPresupuesto form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={e.personas} suAlmacen={suAlmacen} />
               <h3 className="seccion-ficha">Lo que se ofrece</h3>
               {aviso && <p className="aviso" role="note">{aviso}</p>}
-              <LineasVenta documento="presupuesto" lineas={form.lineas} onCambio={e.setLineas} clienteId={cliente.id} fecha={form.fecha} almacenId={form.almacenId} impuestos={e.impuestos} ivaRegimen={e.ivaRegimen}
-                conRecargo={!!cliente.recargoEquivalencia} cargos={e.cargos} />
+              <LineasVenta documento="presupuesto" lineas={form.lineas} onCambio={e.setLineas} clienteId={cliente.id} facturarAId={aQuienSeFactura(form.facturarAId)} fecha={form.fecha} almacenId={form.almacenId} impuestos={e.impuestos} ivaRegimen={pagador.ivaRegimen}
+                conRecargo={pagador.conRecargo} cargos={e.cargos} />
             </>
           )}
         </>

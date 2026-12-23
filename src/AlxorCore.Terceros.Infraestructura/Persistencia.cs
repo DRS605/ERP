@@ -94,6 +94,7 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.TarifaId).HasColumnName("tarifa_id");
         builder.Property(c => c.ZonaRepartoId).HasColumnName("zona_reparto_id");
         builder.Property(c => c.TransportistaHabitualId).HasColumnName("transportista_habitual_id");
+        builder.Property(c => c.FacturarAId).HasColumnName("facturar_a_id");
         builder.Property(c => c.SujetoId).HasColumnName("sujeto_id");
         builder.Property(c => c.Activo).HasColumnName("activo").IsRequired();
         builder.Property(c => c.FechaBaja).HasColumnName("fecha_baja");
@@ -146,6 +147,7 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
 
         builder.HasIndex(c => new { c.GrupoId, c.Nombre }).HasDatabaseName("ix_cliente_grupo_nombre");
         builder.HasIndex(c => new { c.GrupoId, c.Codigo }).IsUnique().HasDatabaseName("ux_cliente_grupo_codigo");
+        builder.HasIndex(c => c.FacturarAId).HasFilter("facturar_a_id IS NOT NULL").HasDatabaseName("ix_cliente_facturar_a");
         builder.Ignore(c => c.EventosDominio);
         builder.Ignore(c => c.CentrosDir3Completos);
     }
@@ -196,6 +198,23 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
         await _contexto.BloquearAsync(Turnos.De("cliente", grupoId), ct).ConfigureAwait(false);
         return await _contexto.Clientes.AnyAsync(c => c.Codigo == codigo && (exceptoId == null || c.Id != exceptoId), ct).ConfigureAwait(false);
     }
+
+    async Task<IReadOnlyList<Cliente>> IRepositorioClientes.FacturadosAAsync(Guid grupoId, Guid clienteId, CancellationToken ct)
+    {
+        await _contexto.BloquearAsync(Turnos.De("cliente", grupoId), ct).ConfigureAwait(false);
+        return await _contexto.Clientes.Where(c => c.FacturarAId == clienteId).OrderBy(c => c.Nombre).ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Cliente>> PorCodigoONifAsync(Guid grupoId, IReadOnlyCollection<ReferenciaACliente> referencias, CancellationToken ct = default)
+    {
+        var suyos = await _contexto.Clientes.AsNoTracking().Where(c => c.Codigo != null || c.NifFiscal != null).Select(c => new { c.Id, c.Codigo, c.NifFiscal }).ToListAsync(ct).ConfigureAwait(false);
+        var ids = suyos.Where(c => referencias.Any(r => r.EsSuNif(c.NifFiscal) || r.EsSuCodigo(c.Codigo))).Select(c => c.Id).ToList();
+        return await _contexto.Clientes.Where(c => ids.Contains(c.Id)).ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    async Task<IReadOnlyList<ClienteFacturadoAOtro>> IConsultaClientes.FacturadosAAsync(Guid clienteId, CancellationToken ct) =>
+        await _contexto.Clientes.AsNoTracking().Where(c => c.FacturarAId == clienteId).OrderBy(c => c.Nombre)
+            .Select(c => new ClienteFacturadoAOtro(c.Id, c.Codigo, c.Nombre, c.Direccion.Poblacion, c.Activo)).ToListAsync(ct).ConfigureAwait(false);
 
     public async Task<ClienteDto?> ObtenerAsync(Guid clienteId, CancellationToken ct = default)
     {
@@ -1889,9 +1908,11 @@ internal static class VistasClientes
     public static async Task<IReadOnlyList<ClienteDto>> DeAsync(TercerosDbContext c, IReadOnlyList<Cliente> clientes, CancellationToken ct)
     {
         var ids = clientes.Where(x => x.SujetoId is not null).Select(x => x.SujetoId!.Value).Distinct().ToList();
+        var seFacturanA = clientes.Select(x => x.FacturarAId).OfType<Guid>().Distinct().ToList();
+        var nombres = seFacturanA.Count == 0 ? [] : await c.Clientes.AsNoTracking().Where(x => seFacturanA.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Nombre, ct).ConfigureAwait(false);
         if (ids.Count == 0)
         {
-            return clientes.Select(x => ClienteDto.Desde(x)).ToList();
+            return clientes.Select(x => ClienteDto.Desde(x) with { FacturarANombre = SeFacturaA(x) }).ToList();
         }
 
         var cuentas = (await CuentasPredeterminadas.Consulta(c, ids, UsoCuentaBancaria.Cobros).AsNoTracking()
@@ -1904,8 +1925,10 @@ internal static class VistasClientes
         {
             var cuenta = x.SujetoId is { } s && cuentas.TryGetValue(s, out var cc) ? cc : null;
             var mandato = x.SujetoId is { } s2 && mandatos.TryGetValue(s2, out var m) && m is not null ? new MandatoFicha(m.Referencia, m.FechaFirma) : null;
-            return ClienteDto.Desde(x, cuenta?.Iban, mandato);
+            return ClienteDto.Desde(x, cuenta?.Iban, mandato) with { FacturarANombre = SeFacturaA(x) };
         }).ToList();
+
+        string? SeFacturaA(Cliente x) => x.FacturarAId is { } suyo ? nombres.GetValueOrDefault(suyo) : null;
     }
 }
 

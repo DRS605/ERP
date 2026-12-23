@@ -383,6 +383,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(30)")
                         .HasColumnName("exencion_plastico");
 
+                    b.Property<Guid?>("FacturarAId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("facturar_a_id");
+
                     b.Property<DateTimeOffset?>("FechaBaja")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("fecha_baja");
@@ -491,6 +495,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("zona_reparto_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FacturarAId")
+                        .HasDatabaseName("ix_cliente_facturar_a")
+                        .HasFilter("facturar_a_id IS NOT NULL");
 
                     b.HasIndex("GrupoId", "Codigo")
                         .IsUnique()

@@ -1871,7 +1871,10 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   Lleva toda la cabecera, los **vencimientos a mano**, la cuenta de cobro, el envío y los cargos, y enseña a cada cambio cómo quedará: totales, impuestos, serie, avisos y lo que impide emitirla.
   Un presupuesto se puede facturar por partes. Copiar una factura anulada recupera sus líneas de los mismos documentos. Sustituye a la ventana de antes. Migración
   `LineasFacturaDePresupuesto`. Ver «Hacer una factura nueva» en `docs/modulos/facturacion.md`.
-- Siguiente: facturar a otro cliente que el de la entrega, con divisa e idioma en los documentos de venta (V2d), y el diseñador de impresos.
+- **V2d1 Se entrega a uno y se factura a otro** ✅ — en la ficha del cliente se dice a quién **se factura** lo que recibe (la central de una cadena, por ejemplo), y se puede cambiar en cada
+  presupuesto, pedido y albarán. Los precios y la entrega son del que recibe; el IVA, la forma de pago y el riesgo, del que paga. En una factura caben los albaranes de varias tiendas, y cada
+  línea dice cuál la recibió. Se importa con los clientes. Migraciones `ClienteSeFacturaA` y `FacturarAOtroCliente`. Ver `docs/modulos/ventas.md`.
+- Siguiente: divisa e idioma en los documentos de venta (V2d2 y V2d3), y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

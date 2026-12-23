@@ -32,6 +32,11 @@ public sealed record LineaFacturaDto(
 
     /// <summary>El número de pedido del cliente o la referencia del albarán.</summary>
     public string? SuReferencia { get; init; }
+
+    /// <summary>El cliente que lo recibió, si se factura a otro.</summary>
+    public Guid? EntregadoAId { get; init; }
+
+    public string? EntregadoANombre { get; init; }
 }
 
 /// <summary>
@@ -120,6 +125,10 @@ public sealed record FacturaDto(
 
     public Guid? ActividadNegocioId { get; init; }
 
+    /// <summary>El cliente que ha recibido todo lo entregado, si se factura a otro. Null si es el mismo o si son varios: lo dice cada línea.</summary>
+    public string? EntregadoA => Lineas.Where(l => l.AlbaranId is not null || l.PedidoId is not null || l.PresupuestoId is not null).DistinctBy(l => l.EntregadoAId).ToList() is [var uno]
+        ? uno.EntregadoANombre : null;
+
     /// <summary>Lo que suma cada tipo de impuesto.</summary>
     public IReadOnlyList<LineaCuadroImpuestos> Impuestos => ContenidoLegalFactura.CuadroImpuestos(this);
 
@@ -137,6 +146,7 @@ public sealed record FacturaDto(
         {
             AlbaranId = l.AlbaranId, AlbaranNumero = l.AlbaranNumero, AlbaranFecha = l.AlbaranFecha, PedidoId = l.PedidoId, PedidoNumero = l.PedidoNumero,
             PresupuestoId = l.PresupuestoId, PresupuestoNumero = l.PresupuestoNumero, SuReferencia = l.SuReferencia,
+            EntregadoAId = l.EntregadoAId, EntregadoANombre = l.EntregadoANombre,
         }).ToList(),
         MencionFiscal: f.MencionFiscal, CentroCosteId: f.CentroCosteId, Referencia: f.Referencia, Observaciones: f.Observaciones,
         ComercialId: f.ComercialId, ComercialNombre: f.ComercialNombre,
