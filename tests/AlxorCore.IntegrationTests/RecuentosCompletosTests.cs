@@ -88,7 +88,7 @@ public sealed class RecuentosCompletosTests : IClassFixture<FabricaApiPruebas>
         (r.Numero, r.Estado, r.Alcance, r.SinVerTeorico, r.Lineas).Should().Be(($"REC{Ayudas.Hoy.Year}/000001", "Abierto", null, true, 2));
         r.CreadoPorNombre.Should().NotBeNull();
         r.Detalle!.Should().OnlyContain(l => l.StockTeorico == null && l.StockActual == null && l.CosteUnitario == null, "quien cuenta no ve lo que dice el programa");
-        (await TextoAsync(c, $"/inventario/recuentos/{r.Id}/hoja.pdf?teorico=true")).Should().Contain("HOJA DE RECUENTO").And.Contain("Todo el almacén").And.NotContain("10 ud");
+        (await TextoAsync(c, $"/inventario/recuentos/{r.Id}/hoja.pdf?teorico=true")).Should().Contain("Hoja de recuento").And.Contain("Todo el almacén").And.NotContain("10 ud");
 
         r = await ContarAsync(c, r, ("CAJA", null, 7m), ("ZUMO", "V", 8m));
         (r.Contadas, r.ConDiferencia, r.DiferenciaNeta, r.Falta).Should().Be((2, 0, 0m, 0m), "a ciegas tampoco se dice que no cuadra");

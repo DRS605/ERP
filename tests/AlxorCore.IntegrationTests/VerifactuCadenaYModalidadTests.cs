@@ -226,9 +226,9 @@ public sealed class VerifactuCadenaYModalidadTests : IClassFixture<FabricaApiPru
         await ModalidadAsync(c, "Verifactu");
         var (textoVf, imagenesVf) = await PdfAsync(c, await TicketAsync(c));
 
-        imagenesNo.Should().Be(2, "emblema + QR de cotejo");
+        imagenesNo.Should().Be(1, "el QR de cotejo; el emblema es un dibujo");
         textoNo.Should().NotContain("VERI*FACTU");
-        imagenesVf.Should().Be(2);
+        imagenesVf.Should().Be(1);
         textoVf.Should().Contain("VERI*FACTU").And.Contain("Facturaverificableenlasedeelectrónica");
     }
 
@@ -240,7 +240,7 @@ public sealed class VerifactuCadenaYModalidadTests : IClassFixture<FabricaApiPru
 
         var (texto, imagenes) = await PdfAsync(c, await TicketAsync(c));
 
-        imagenes.Should().Be(1, "solo el emblema");
+        imagenes.Should().Be(0);
         texto.Should().NotContain("VERI*FACTU");
     }
 

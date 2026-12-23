@@ -34,6 +34,51 @@ describe("Configuración de empresa", () => {
     await waitFor(() => expect(put).toHaveBeenCalledWith("/empresas/actual/plantilla", expect.objectContaining({ calle: "Calle Nueva 2" })));
   });
 
+  it("Los impresos salen sin color si no se elige uno, y se le puede poner y quitar", async () => {
+    get.mockResolvedValue({ ...EMP, colorPrincipal: null });
+    put.mockResolvedValue(EMP);
+    montar(Empresa);
+    const conColor = await screen.findByLabelText("Imprimir con el color de la empresa") as HTMLInputElement;
+    expect(conColor.checked).toBe(false);
+    expect(screen.queryByLabelText("Color de la empresa")).toBeNull();
+    fireEvent.click(conColor);
+    fireEvent.change(screen.getByLabelText("Color de la empresa"), { target: { value: "#2f5d3a" } });
+    fireEvent.click(screen.getByText("Guardar datos"));
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith("/empresas/actual/plantilla", expect.objectContaining({ colorPrincipal: "#2f5d3a", logoPngBase64: null })));
+
+  });
+
+  it("Quitar el color de la empresa devuelve los impresos al negro", async () => {
+    get.mockResolvedValue({ ...EMP, colorPrincipal: "#2f5d3a" });
+    put.mockResolvedValue(EMP);
+    montar(Empresa);
+    expect((await screen.findByLabelText("Color de la empresa") as HTMLInputElement).value).toBe("#2f5d3a");
+    fireEvent.click(screen.getByLabelText("Imprimir con el color de la empresa"));
+    expect(screen.getByText("Los documentos salen en negro y grises.")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Guardar datos"));
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith("/empresas/actual/plantilla", expect.objectContaining({ colorPrincipal: null })));
+  });
+
+  it("El logotipo se elige, se ve antes de guardar y se quita", async () => {
+    get.mockResolvedValue({ ...EMP, logoPng: "QUJD" });
+    put.mockResolvedValue(EMP);
+    montar(Empresa);
+    const imagen = () => screen.getByAltText("Logotipo de la empresa") as HTMLImageElement;
+    expect((await screen.findByAltText("Logotipo de la empresa") as HTMLImageElement).src).toBe("data:image/png;base64,QUJD");
+
+    const archivo = screen.getByLabelText("Archivo del logotipo");
+    fireEvent.change(archivo, { target: { files: [new File(["x"], "logo.jpg", { type: "image/jpeg" })] } });
+    expect(await screen.findByText("El logotipo tiene que ser una imagen PNG.")).toBeInTheDocument();
+    expect(imagen().src).toBe("data:image/png;base64,QUJD");
+
+    fireEvent.change(archivo, { target: { files: [new File(["png"], "logo.png", { type: "image/png" })] } });
+    await waitFor(() => expect(imagen().src).toBe("data:image/png;base64,cG5n"));
+    fireEvent.click(screen.getByText("Quitar"));
+    expect(screen.queryByAltText("Logotipo de la empresa")).toBeNull();
+    fireEvent.click(screen.getByText("Guardar datos"));
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith("/empresas/actual/plantilla", expect.objectContaining({ logoPngBase64: "" })));
+  });
+
   it("Empresa cambia el método de valoración con un PUT inmediato", async () => {
     get.mockResolvedValue(EMP);
     put.mockResolvedValue(EMP);

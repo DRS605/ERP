@@ -26,7 +26,7 @@ public static class ImpresosRecuento
             Cifra("Contado"), Col("Observaciones", 1.8f)];
         var filas = lineas.Select(l => (string[])[Cantidad(l.Orden), l.UbicacionCodigo ?? "", l.Codigo ?? "", l.Articulo, .. lotes ? [l.Lote ?? ""] : Array.Empty<string>(), .. teorico ? [Con(l.StockTeorico ?? 0m, l)] : Array.Empty<string>(),
             l.CantidadContada is { } contado ? Con(contado, l) : ParaEscribir, l.Observaciones ?? ParaAnotar]).ToList();
-        return new FichaPdf("HOJA DE RECUENTO", r.Numero, Datos(r), [], [new(pendientes ? "Lo que falta por contar" : "Lo que hay que contar", columnas, filas, SinDatos: "Está todo contado.")],
+        return new FichaPdf("Hoja de recuento", r.Numero, Datos(r), [], [new(pendientes ? "Lo que falta por contar" : "Lo que hay que contar", columnas, filas, SinDatos: "Está todo contado.")],
             [], $"hoja-{Archivo(r)}.pdf") { Texto = r.Descripcion, Firmas = ["Contado por", "Revisado por"] };
     }
 

@@ -98,7 +98,7 @@ public sealed class PreciosVentaEndpointsTests : IClassFixture<FabricaApiPruebas
         (despues.Referencia, despues.Anterior, despues.Variacion).Should().Be(("FOL", 21.4463m, 15.41m));
 
         var texto = await TextoPdfAsync(c, $"tarifa={tarifa}");
-        texto.Should().Contain("TARIFA DE PRECIOS").And.Contain("Mayorista").And.Contain("IVA incluido").And.Contain("25,95").And.Contain("Consultar").And.NotContain("INT");
+        texto.Should().Contain("Tarifa de precios").And.Contain("Mayorista").And.Contain("IVA incluido").And.Contain("25,95").And.Contain("Consultar").And.NotContain("INT");
     }
 
     [Fact]

@@ -104,7 +104,7 @@ public static class ImpresoPreciosVenta
             }
         }
 
-        return new InformePdf("TARIFA DE PRECIOS", Subtitulo(datos), columnas, filas, null, estilos, Vertical: true);
+        return new InformePdf("Tarifa de precios", Subtitulo(datos), columnas, filas, null, estilos, Vertical: true);
     }
 
     public static string Csv(PreciosVentaDto datos)

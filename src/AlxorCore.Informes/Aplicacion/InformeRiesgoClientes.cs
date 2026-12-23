@@ -309,7 +309,7 @@ public static class ImpresoInformeRiesgo
         var conComercial = informe.Agrupacion != AgrupacionRiesgo.Comercial;
         var conZona = informe.Agrupacion != AgrupacionRiesgo.Zona;
 
-        var columnas = new List<InformePdfColumna> { new("Código", false, 0.7f), new("Cliente", false, 3f) };
+        var columnas = new List<InformePdfColumna> { new("Código", false, 0.9f), new("Cliente", false, 3f) };
         if (conComercial)
         {
             columnas.Add(new("Comercial", false, 1.8f));
@@ -324,7 +324,7 @@ public static class ImpresoInformeRiesgo
             new("Límite", true), new("Vencido", true), new("Días", true, 0.55f), new("Por vencer", true),
             new(informe.IncluyeServidoSinFacturar ? "Servido sin fact." : "Servido sin fact.*", true),
             new(informe.IncluyePedidosSinServir ? "Pedido sin servir" : "Pedido sin servir*", true),
-            new("Riesgo", true), new("Disponible", true), new("% cons.", true, 0.8f), new("Estado", false, 1.7f),
+            new("Riesgo", true), new("Disponible", true), new("% cons.", true, 0.95f), new("Estado", false, 1.7f),
         ]);
 
         var filas = new List<IReadOnlyList<string>>();
@@ -379,7 +379,7 @@ public static class ImpresoInformeRiesgo
             subtitulo.Append(" · (*) no suma al riesgo");
         }
 
-        return new InformePdf("RIESGO DE CLIENTES", subtitulo.ToString(), columnas, filas,
+        return new InformePdf("Riesgo de clientes", subtitulo.ToString(), columnas, filas,
             Totales(columnas.Count, conComercial, conZona, "Total", informe.Totales), estilos);
     }
 

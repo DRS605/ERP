@@ -97,7 +97,7 @@ public sealed class Empresa : RaizAgregado<Guid>
     /// <summary>Correo de contacto que se imprime en los documentos. Opcional.</summary>
     public string? EmailContacto { get; private set; }
 
-    /// <summary>Color corporativo (hex «#RRGGBB») para títulos y líneas de los documentos. Opcional.</summary>
+    /// <summary>Color (hex «#RRGGBB») con el que se destacan el nombre, el número y el total de los impresos. Null = salen en negro y grises.</summary>
     public string? ColorPrincipal { get; private set; }
 
     /// <summary>Texto de pie de página (condiciones, forma de pago, agradecimiento…). Opcional.</summary>
@@ -172,7 +172,7 @@ public sealed class Empresa : RaizAgregado<Guid>
         var color = string.IsNullOrWhiteSpace(colorPrincipal) ? null : colorPrincipal.Trim();
         if (color is not null && !EsColorHexValido(color))
         {
-            return Resultado.Fallo(Error.Validacion("empresa.color_invalido", "El color debe ser un hex «#RRGGBB» (p. ej. #0EA5B7)."));
+            return Resultado.Fallo(Error.Validacion("empresa.color_invalido", "El color debe ser un hex «#RRGGBB» (p. ej. #2F5D3A)."));
         }
 
         var pie = Recortar(textoPie, LongitudMaximaTexto);

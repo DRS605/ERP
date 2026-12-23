@@ -33,6 +33,19 @@ public static class EndpointsDocumentos
             .WithTags("Documentos").WithSummary("Descarga el PDF de una factura.")
             .RequierePermiso(Permisos.FacturaLeer);
 
+        rutas.MapGet("/facturas/{id:guid}/qr", async (Guid id, IContextoEmpresa contexto, GenerarPdfFactura caso, CancellationToken ct) =>
+            {
+                if (contexto.EmpresaId is not { } empresaId)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                var qr = await caso.QrAsync(empresaId, id, ct).ConfigureAwait(false);
+                return qr.EsFallo ? ResultadosHttp.AProblema(qr.Error) : qr.Valor is null ? Results.NoContent() : Results.Ok(qr.Valor);
+            })
+            .WithTags("Documentos").WithSummary("El QR tributario de una factura (PNG en Base64) con su rótulo y su leyenda, para imprimirla sin su PDF. 204 si no lo lleva.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
         rutas.MapPost("/facturas/impresion", async (ImprimirFacturasPeticion peticion, IContextoEmpresa contexto, GenerarPdfFactura caso, CancellationToken ct) =>
             {
                 if (contexto.EmpresaId is not { } empresaId)

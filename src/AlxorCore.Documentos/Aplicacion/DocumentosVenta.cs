@@ -9,11 +9,29 @@ namespace AlxorCore.Documentos.Aplicacion;
 /// <summary>Puerto de generación del PDF de un pedido de venta (confirmación de pedido).</summary>
 public interface IGeneradorPdfPedidoVenta
 {
-    byte[] Generar(PedidoVentaDto pedido, EmpresaDto emisor);
+    byte[] Generar(PedidoVentaDto pedido, DestinatarioImpreso cliente, EmpresaDto emisor);
 }
 
 /// <summary>A quién va un documento, tal como se imprime.</summary>
-public sealed record DestinatarioImpreso(string Nombre, string? Nif, IReadOnlyList<string> Domicilio);
+public sealed record DestinatarioImpreso(string Nombre, string? Nif, IReadOnlyList<string> Domicilio)
+{
+    /// <summary>El cliente de un documento de venta: el nombre que se guardó en él y el NIF y el domicilio de su ficha.</summary>
+    public static DestinatarioImpreso De(string nombre, ClienteDto? ficha)
+    {
+        if (ficha is null)
+        {
+            return new(nombre, null, []);
+        }
+
+        var localidad = string.Join(" ", new[] { ficha.CodigoPostal, ficha.Poblacion }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        if (!string.IsNullOrWhiteSpace(ficha.Provincia) && !string.Equals(ficha.Provincia.Trim(), ficha.Poblacion?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            localidad = localidad.Length == 0 ? ficha.Provincia : $"{localidad} ({ficha.Provincia})";
+        }
+
+        return new(nombre, ficha.NifIva ?? ficha.NifFiscal, new[] { ficha.Calle, localidad }.Where(s => !string.IsNullOrWhiteSpace(s)).ToList());
+    }
+}
 
 /// <summary>Puerto de generación del PDF de un albarán de venta (nota de entrega).</summary>
 public interface IGeneradorPdfAlbaranVenta
@@ -29,12 +47,14 @@ public sealed record AlbaranImpreso(AlbaranVentaDto Albaran, DestinatarioImpreso
 public sealed class GenerarPdfPedidoVenta
 {
     private readonly ObtenerPedidoVenta _pedidos;
+    private readonly IConsultaClientes _clientes;
     private readonly IConsultaEmpresas _empresas;
     private readonly IGeneradorPdfPedidoVenta _generador;
 
-    public GenerarPdfPedidoVenta(ObtenerPedidoVenta pedidos, IConsultaEmpresas empresas, IGeneradorPdfPedidoVenta generador)
+    public GenerarPdfPedidoVenta(ObtenerPedidoVenta pedidos, IConsultaClientes clientes, IConsultaEmpresas empresas, IGeneradorPdfPedidoVenta generador)
     {
         _pedidos = pedidos;
+        _clientes = clientes;
         _empresas = empresas;
         _generador = generador;
     }
@@ -53,7 +73,8 @@ public sealed class GenerarPdfPedidoVenta
             return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
         }
 
-        var bytes = _generador.Generar(pedido, empresa);
+        var cliente = await _clientes.ObtenerAsync(pedido.ClienteId, ct).ConfigureAwait(false);
+        var bytes = _generador.Generar(pedido, DestinatarioImpreso.De(pedido.ClienteNombre, cliente), empresa);
         return Resultado.Ok(new DocumentoPdf($"pedido-{pedido.NumeroCompleto.Replace('/', '-')}.pdf", bytes));
     }
 }
@@ -113,26 +134,10 @@ public sealed class GenerarPdfAlbaranVenta
                 clientes[a.ClienteId] = cliente = await _clientes.ObtenerAsync(a.ClienteId, ct).ConfigureAwait(false);
             }
 
-            albaranes.Add(new AlbaranImpreso(a, new DestinatarioImpreso(a.ClienteNombre, cliente?.NifIva ?? cliente?.NifFiscal, Domicilio(cliente)), valorado ?? cliente?.AlbaranValorado ?? false));
+            albaranes.Add(new AlbaranImpreso(a, DestinatarioImpreso.De(a.ClienteNombre, cliente), valorado ?? cliente?.AlbaranValorado ?? false));
         }
 
         return Resultado.Ok(new DocumentoPdf(albaranes.Count == 1 ? $"albaran-{albaranes[0].Albaran.NumeroCompleto.Replace('/', '-')}.pdf" : $"albaranes-{albaranes.Count}.pdf", _generador.Generar(albaranes, empresa)));
-    }
-
-    private static List<string> Domicilio(ClienteDto? c)
-    {
-        if (c is null)
-        {
-            return [];
-        }
-
-        var localidad = string.Join(" ", new[] { c.CodigoPostal, c.Poblacion }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        if (!string.IsNullOrWhiteSpace(c.Provincia) && !string.Equals(c.Provincia.Trim(), c.Poblacion?.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            localidad = localidad.Length == 0 ? c.Provincia : $"{localidad} ({c.Provincia})";
-        }
-
-        return new[] { c.Calle, localidad }.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
     }
 }
 

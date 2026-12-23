@@ -128,7 +128,7 @@ public sealed class CambiosPrecioEndpointsTests : IClassFixture<FabricaApiPrueba
         var pdf = await c.GetAsync(new Uri($"/informes/cambios-precio/pdf?de=Tarifa&id={tarifa}", UriKind.Relative));
         pdf.IsSuccessStatusCode.Should().BeTrue(await pdf.Content.ReadAsStringAsync());
         using var leido = PdfDocument.Open(await pdf.Content.ReadAsByteArrayAsync());
-        string.Join(' ', leido.GetPage(1).GetWords().Select(w => w.Text)).Should().Contain("CAMBIOS DE PRECIO").And.Contain("Tarifa PVP").And.Contain("Quitado").And.Contain("90,00");
+        string.Join(' ', leido.GetPage(1).GetWords().Select(w => w.Text)).Should().Contain("Cambios de precio").And.Contain("Tarifa PVP").And.Contain("Quitado").And.Contain("90,00");
         var csv = await c.GetAsync(new Uri("/informes/cambios-precio/csv", UriKind.Relative));
         csv.IsSuccessStatusCode.Should().BeTrue(await csv.Content.ReadAsStringAsync());
         (await csv.Content.ReadAsStringAsync()).TrimEnd('\n').Split('\n').Should().HaveCount(5);

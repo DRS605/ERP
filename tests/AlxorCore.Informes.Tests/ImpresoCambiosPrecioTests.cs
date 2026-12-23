@@ -39,7 +39,7 @@ public class ImpresoCambiosPrecioTests
             Cambio(Precio(12m, por: 1000m, unidad: "ud"), null, divisa: "USD"),
         ], filtros: ["Familia: Papelería"]));
 
-        pdf.Titulo.Should().Be("CAMBIOS DE PRECIO");
+        pdf.Titulo.Should().Be("Cambios de precio");
         pdf.Subtitulo.Should().Be("Del 01/12/2026 al 22/12/2026 · Familia: Papelería · 3 cambios: 1 suben, 1 nuevos, 1 quitados");
         pdf.Columnas.Select(c => c.Titulo).Should().Equal("Hora", "Quién", "Código", "Artículo", "Precio de", "Vale", "Antes", "Ahora", "Variación", "Cómo");
         pdf.Filas[0][0].Should().Be("22/12/2026");

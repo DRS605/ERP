@@ -4264,3 +4264,45 @@ section > .seccion-ficha:first-child:has(+ .tarjeta-lista) {
     display: block;
   }
 }
+
+/* Color y logotipo de los impresos, en la ficha de la empresa. */
+.marca-impresos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 16px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.marca-impresos input[type="color"] {
+  width: 72px;
+  height: 36px;
+  padding: 3px;
+}
+.marca-impresos img {
+  display: block;
+  max-width: 220px;
+  max-height: 64px;
+  margin-bottom: 8px;
+}
+.marca-impresos .rotulo {
+  display: block;
+  margin: 14px 0 6px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.marca-impresos .botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.marca-impresos p {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+@media (max-width: 720px) {
+  .marca-impresos {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

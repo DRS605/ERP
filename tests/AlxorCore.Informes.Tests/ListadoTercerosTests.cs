@@ -193,7 +193,7 @@ public class ListadoTercerosTests
     public void El_impreso_quita_las_columnas_del_grupo_y_cabecea_cada_grupo_con_su_numero()
     {
         var sinAgrupar = ImpresoListadoTerceros.Pdf(Componer(new FiltroListadoTerceros()));
-        sinAgrupar.Titulo.Should().Be("LISTADO DE CLIENTES");
+        sinAgrupar.Titulo.Should().Be("Listado de clientes");
         sinAgrupar.Columnas.Select(c => c.Titulo).Should().Equal(
             "Código", "Cliente", "NIF", "Domicilio", "Teléfonos", "Email", "Contacto", "Comercial", "Zona", "Tipo", "Situación");
         sinAgrupar.Filas.Should().HaveCount(4);
@@ -257,7 +257,7 @@ public class ListadoTercerosTests
 
         var libro = ImpresoListadoTerceros.Detalle(listado, [detalle], unaPorPagina: true);
 
-        libro.Titulo.Should().Be("DETALLE DE CLIENTES");
+        libro.Titulo.Should().Be("Detalle de clientes");
         libro.UnaPorPagina.Should().BeTrue();
         libro.NombreArchivo.Should().Be("detalle-clientes-20261221.pdf");
         libro.Subtitulo.Should().Contain("Con «Frutas»");

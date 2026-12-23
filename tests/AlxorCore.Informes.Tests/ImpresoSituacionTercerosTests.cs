@@ -45,7 +45,7 @@ public class ImpresoSituacionTercerosTests
     {
         var ficha = ImpresoSituacionTerceros.Cliente(Cliente());
 
-        ficha.Titulo.Should().Be("SITUACIÓN DE CLIENTE");
+        ficha.Titulo.Should().Be("Situación de cliente");
         ficha.Subtitulo.Should().Be("43 · Frutas del Guadiana, S.L. · a 21/12/2026");
         ficha.NombreArchivo.Should().Be("situacion-cliente-43-frutas-del-guadiana-s-l-20261221.pdf");
         ficha.Datos.Should().Contain(new FichaPdfDato("Teléfono", "924 000 111 · 600 111 222"));
@@ -102,7 +102,7 @@ public class ImpresoSituacionTercerosTests
 
         var ficha = ImpresoSituacionTerceros.Proveedor(s);
 
-        ficha.Titulo.Should().Be("SITUACIÓN DE ACREEDOR");
+        ficha.Titulo.Should().Be("Situación de acreedor");
         ficha.NombreArchivo.Should().StartWith("situacion-acreedor-43-frutas-del-guadiana-s-l-");
         ficha.Datos.Should().Contain(new FichaPdfDato("Forma de pago", "Recibo a 30 días"));
         ficha.Datos.Should().NotContain(d => d.Etiqueta == "Comercial");

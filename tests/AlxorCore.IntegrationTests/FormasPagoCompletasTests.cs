@@ -201,7 +201,7 @@ public sealed class FormasPagoCompletasTests : IClassFixture<FabricaApiPruebas>
         using (var pdf = PdfDocument.Open(await resp.Content.ReadAsByteArrayAsync()))
         {
             var texto = new string(string.Concat(pdf.GetPages().Select(p => p.Text)).Where(c => !char.IsWhiteSpace(c)).ToArray());
-            texto.Should().Contain("Formadepago:Anticipo30%");
+            texto.Should().Contain("FormadepagoAnticipo30%");
             texto.Should().Contain("Vencimientos").And.Contain("10/03/2026").And.Contain("09/05/2026");
         }
 

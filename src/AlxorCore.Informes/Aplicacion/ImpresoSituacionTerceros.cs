@@ -102,7 +102,7 @@ public static class ImpresoSituacionTerceros
 
         secciones.Add(UltimasFacturas(s.Actividad, "Últimas facturas emitidas"));
 
-        return new FichaPdf("SITUACIÓN DE CLIENTE", Subtitulo(c, s.ALaFecha), DatosCabecera(c, true), cifras, secciones, avisos,
+        return new FichaPdf("Situación de cliente", Subtitulo(c, s.ALaFecha), DatosCabecera(c, true), cifras, secciones, avisos,
             $"situacion-cliente-{GenerarPdfFicha.Slug($"{c.Codigo} {c.Nombre}")}-{s.ALaFecha:yyyyMMdd}.pdf");
     }
 
@@ -168,7 +168,7 @@ public static class ImpresoSituacionTerceros
             UltimasFacturas(s.Actividad, "Últimas facturas recibidas"),
         };
 
-        return new FichaPdf($"SITUACIÓN DE {rol.ToUpperInvariant()}", Subtitulo(p, s.ALaFecha), DatosCabecera(p, false), cifras, secciones, avisos,
+        return new FichaPdf($"Situación de {rol.ToLowerInvariant()}", Subtitulo(p, s.ALaFecha), DatosCabecera(p, false), cifras, secciones, avisos,
             $"situacion-{rol}-{GenerarPdfFicha.Slug($"{p.Codigo} {p.Nombre}")}-{s.ALaFecha:yyyyMMdd}.pdf");
     }
 

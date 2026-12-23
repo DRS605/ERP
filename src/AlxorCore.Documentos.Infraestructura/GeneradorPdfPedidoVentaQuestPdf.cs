@@ -1,111 +1,77 @@
 using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using QuestPDF.Fluent;
-using QuestPDF.Helpers;
 
 namespace AlxorCore.Documentos.Infraestructura;
 
 /// <summary>
-/// Genera el PDF de un pedido de venta (confirmación de pedido) con QuestPDF. No es un documento fiscal:
-/// muestra importes base; el IVA se liquida al facturar.
+/// Genera el PDF de un pedido de venta (confirmación de pedido) con QuestPDF. No es un documento fiscal: los importes van sin IVA, que
+/// se liquida al facturar.
 /// </summary>
 internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
 {
-    public byte[] Generar(PedidoVentaDto pedido, EmpresaDto emisor)
+    public byte[] Generar(PedidoVentaDto pedido, DestinatarioImpreso cliente, EmpresaDto emisor)
     {
         ArgumentNullException.ThrowIfNull(pedido);
+        ArgumentNullException.ThrowIfNull(cliente);
         ArgumentNullException.ThrowIfNull(emisor);
 
-        var documento = Document.Create(contenedor =>
+        var color = PlantillaImpreso.ColorMarca(emisor);
+        var hayDescuentos = pedido.Lineas.Any(l => l.PorcentajeDescuento != 0m);
+        return Document.Create(contenedor => contenedor.Page(pagina =>
         {
-            contenedor.Page(pagina =>
+            PlantillaImpreso.Hoja(pagina);
+            pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, color, new TituloImpreso("Pedido", pedido.NumeroCompleto, $"{pedido.Fecha:dd/MM/yyyy}")
             {
-                pagina.Size(PageSizes.A4);
-                pagina.Margin(40);
-                pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(10));
+                Anulado = pedido.Estado == nameof(EstadoPedidoVenta.Cancelado) ? "Cancelado" : null,
+                Notas = pedido.Estado == nameof(EstadoPedidoVenta.Borrador) ? ["Borrador, sin confirmar"] : [],
+            }));
 
-                var color = PlantillaImpreso.ColorMarca(emisor);
-                pagina.Header().Row(fila =>
-                {
-                    fila.RelativeItem().Column(col => PlantillaImpreso.EscribirEmisor(col, emisor, color));
-                    fila.ConstantItem(200).AlignRight().Column(col =>
-                    {
-                        col.Item().Text("PEDIDO").Bold().FontSize(16).FontColor(color);
-                        col.Item().Text(pedido.NumeroCompleto);
-                        col.Item().Text($"Fecha: {pedido.Fecha:dd/MM/yyyy}");
-                        if (PlantillaImpreso.SuReferencia(pedido.Referencia) is { } suya)
-                        {
-                            col.Item().Text(suya).SemiBold();
-                        }
+            pagina.Content().PaddingTop(16).Column(col =>
+            {
+                col.Spacing(14);
+                PlantillaImpreso.EscribirCliente(col, cliente, pedido.DireccionEnvio);
+                PlantillaImpreso.EscribirDatos(col, color,
+                [
+                    ("Entrega", PlantillaImpreso.Dia(pedido.FechaEntrega)),
+                    ("Su referencia", pedido.Referencia),
+                    ("Comercial", pedido.ComercialNombre),
+                    ("Almacén", pedido.AlmacenNombre),
+                    ("Transportista", pedido.TransportistaNombre),
+                    ("Incoterm", pedido.Incoterm),
+                    ("Portes", PlantillaImpreso.EscribirPortes(pedido.Portes)),
+                ]);
 
-                        if (pedido.FechaEntrega is { } entrega)
-                        {
-                            col.Item().Text($"Entrega: {entrega:dd/MM/yyyy}").SemiBold();
-                        }
+                LineasImpreso.Escribir(col.Item(),
+                    [new("Cantidad", 60), new("Precio", 70), .. hayDescuentos ? [new ColumnaImpresa("Dto.", 44)] : Array.Empty<ColumnaImpresa>(), new("Base", 76)],
+                    pedido.Lineas.Select(l => new LineaImpresa(
+                        c => PlantillaImpreso.EscribirDescripcion(c, l.Descripcion, l.ReferenciaCliente, l.Kit, l.Cantidad),
+                        [
+                            Redondeo.Formatear(l.Cantidad), Redondeo.FormatearPrecio(l.PrecioUnitario),
+                            .. hayDescuentos ? [PlantillaImpreso.Descuento(l.PorcentajeDescuento)] : Array.Empty<string>(),
+                            Redondeo.Formatear(l.Base),
+                        ])));
 
-                        col.Item().Text($"Estado: {pedido.Estado}").FontColor(Colors.Grey.Darken1);
-                    });
-                });
+                // Cada cargo y abono, con lo que suma o resta: sin ellos, el total no sale de las líneas.
+                PlantillaImpreso.EscribirCierre(col, color, null,
+                    pedido.Cargos.Count == 0
+                        ? []
+                        :
+                        [
+                            ("Suma de las líneas", pedido.Total - pedido.TotalCargos),
+                            .. pedido.Cargos.Select(c => (c.Porcentaje ? $"{c.Concepto} ({ContenidoLegalFactura.Porcentaje(c.Valor)})" : c.Concepto, c.Importe)),
+                        ],
+                    "Total sin IVA", pedido.Total);
 
-                pagina.Content().PaddingVertical(15).Column(col =>
-                {
-                    col.Item().PaddingBottom(10).Column(cliente =>
-                    {
-                        cliente.Item().Text("Cliente").Bold();
-                        cliente.Item().Text(pedido.ClienteNombre);
-                    });
-
-                    col.Item().Table(tabla =>
-                    {
-                        tabla.ColumnsDefinition(columnas =>
-                        {
-                            columnas.RelativeColumn(4);
-                            columnas.RelativeColumn(1);
-                            columnas.RelativeColumn(1);
-                            columnas.RelativeColumn(1);
-                            columnas.RelativeColumn(1);
-                        });
-
-                        tabla.Header(encabezado =>
-                        {
-                            static QuestPDF.Infrastructure.IContainer Celda(QuestPDF.Infrastructure.IContainer c, QuestPDF.Infrastructure.Color color) => c.BorderBottom(1.5f).BorderColor(color).PaddingBottom(3);
-                            Celda(encabezado.Cell(), color).Text("Descripción").Bold().FontColor(color);
-                            Celda(encabezado.Cell(), color).AlignRight().Text("Cantidad").Bold().FontColor(color);
-                            Celda(encabezado.Cell(), color).AlignRight().Text("Precio").Bold().FontColor(color);
-                            Celda(encabezado.Cell(), color).AlignRight().Text("Dto.").Bold().FontColor(color);
-                            Celda(encabezado.Cell(), color).AlignRight().Text("Base").Bold().FontColor(color);
-                        });
-
-                        foreach (var linea in pedido.Lineas)
-                        {
-                            PlantillaImpreso.EscribirDescripcion(tabla.Cell(), linea.Descripcion, linea.ReferenciaCliente, linea.Kit, linea.Cantidad);
-                            tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.Cantidad));
-                            tabla.Cell().AlignRight().Text(Redondeo.FormatearPrecio(linea.PrecioUnitario));
-                            tabla.Cell().AlignRight().Text(linea.PorcentajeDescuento != 0m ? ContenidoLegalFactura.Porcentaje(linea.PorcentajeDescuento) : string.Empty);
-                            tabla.Cell().AlignRight().Text(Redondeo.Formatear(linea.Base));
-                        }
-                    });
-
-                    col.Item().AlignRight().PaddingTop(15).Column(totales =>
-                    {
-                        totales.Item().Text($"TOTAL (base): {Redondeo.Formatear(pedido.Total)} €").Bold().FontSize(13).FontColor(color);
-                    });
-
-                    if (!string.IsNullOrWhiteSpace(pedido.MencionPlastico))
-                    {
-                        col.Item().PaddingTop(12).Text(pedido.MencionPlastico).FontSize(8).Italic();
-                    }
-
-                    col.Item().PaddingTop(24).Text("Confirmación de pedido. Los importes son base imponible; el IVA se aplicará en la factura.")
-                        .FontSize(8).FontColor(Colors.Grey.Darken1);
-                });
-
-                pagina.Footer().AlignCenter().Text(texto => PlantillaImpreso.EscribirPie(texto, emisor));
+                PlantillaImpreso.EscribirNota(col, "Observaciones", pedido.Observaciones);
+                PlantillaImpreso.EscribirMencion(col, pedido.MencionPlastico);
+                PlantillaImpreso.EscribirMencion(col, "Confirmación de pedido. Los importes son base imponible; el IVA se aplicará en la factura.");
             });
-        });
 
-        return documento.GeneratePdf();
+            pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor));
+        })).GeneratePdf();
     }
 }

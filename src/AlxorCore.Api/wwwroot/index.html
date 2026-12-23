@@ -2330,12 +2330,12 @@
       }catch(e){ toast(e.message,"err"); } }
     async function abrirPdfFactura(id, imprimir){ try{ await abrirPdfRuta(`/facturas/${id}/pdf`, imprimir); }
       catch(e){ toast(e.message,"err"); } }
-    // Impresión DIRECTA del ticket: construye el ticket como HTML (80 mm, todo en negro, sin QR)
+    // Impresión DIRECTA del ticket: construye el ticket como HTML (80 mm, todo en negro, con su QR tributario)
     // y lo manda a la impresora sin pasar por el visor de PDF (Adobe).
     const escTk=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
     // Emblema por defecto (cesta de la compra, negro) cuando la empresa no tiene logo subido.
     const EMBLEMA_CESTA='<svg width="46" height="46" viewBox="0 0 64 64"><g fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 26 h36 l-4 26 h-28 z"/><path d="M20 26 a12 11 0 0 1 24 0"/><line x1="24" y1="31" x2="22" y2="47"/><line x1="32" y1="31" x2="32" y2="47"/><line x1="40" y1="31" x2="42" y2="47"/></g></svg>';
-    function ticketHtml(f, emp){
+    function ticketHtml(f, emp, qr){
       const e=emp||{};
       const dir=[e.calle,[e.codigoPostal,e.poblacion].filter(Boolean).join(" "),e.provincia].filter(Boolean).join(" · ");
       const contacto=[e.telefono,e.web,e.emailContacto].filter(Boolean).join(" · ");
@@ -2346,6 +2346,9 @@
       const pie=(e.textoPie&&e.textoPie.trim())?escTk(e.textoPie):"Gracias por su compra";
       const fecha=fdate(f.fechaEmision);
       const cab=[e.nif?("NIF "+escTk(e.nif)):"",dir?escTk(dir):""].filter(Boolean).join(" · ");
+      const impuesto=nombreImpuesto((f.lineas||[]).map(l=>l.codigoIva));
+      // Lo primero del ticket, como en su PDF: entre 30 y 40 mm sin contar el margen blanco.
+      const codigo=qr?`<div class="c s">${escTk(qr.encima)}</div><div class="c" style="margin:6px 0"><img src="data:image/png;base64,${qr.imagen}" alt="" style="width:32mm;height:32mm;image-rendering:pixelated"/></div>${qr.destacado?`<div class="c b">${escTk(qr.destacado)}</div><div class="c s">${escTk(qr.debajo)}</div>`:""}<div class="dot"></div>`:"";
       return `<!doctype html><html><head><meta charset="utf-8"><style>
         @page{size:72mm auto;margin:0}
         html,body{margin:0;padding:0}
@@ -2359,7 +2362,7 @@
         .name{font-size:15px;font-weight:800;margin-top:4px}
         .it{margin-top:6px}
       </style></head><body>
-        <div class="c">${icono}</div>
+        ${codigo}<div class="c">${icono}</div>
         <div class="c name">${escTk(e.razonSocial||"")}</div>
         ${cab?`<div class="c s">${cab}</div>`:""}
         ${contacto?`<div class="c s">${contacto}</div>`:""}
@@ -2370,11 +2373,11 @@
         ${lineas}
         <div class="dot"></div>
         <div class="row s"><span>Base imponible</span><span>${eur(f.baseImponible)}</span></div>
-        <div class="row s"><span>Cuota IVA</span><span>${eur(f.cuotaIva)}</span></div>
+        <div class="row s"><span>Cuota ${impuesto}</span><span>${eur(f.cuotaIva)}</span></div>
         ${f.recargoTotal>0?`<div class="row s"><span>Recargo de equivalencia</span><span>${eur(f.recargoTotal)}</span></div>`:""}
         <div class="dbl"></div>
         <div class="row big"><span>TOTAL</span><span>${eur(f.total)}</span></div>
-        <div class="c s">IVA incluido</div>
+        <div class="c s">${impuesto} incluido${impuesto==="Impuestos"?"s":""}</div>
         ${mencion}
         <div class="dot"></div>
         <div class="c b" style="font-size:13px">${pie}</div>
@@ -2384,7 +2387,7 @@
     async function imprimirTicket(id){ try{
         const f=await api(`/facturas/${id}`);
         const emp=await api("/empresas/actual").catch(()=>null);
-        const html=ticketHtml(f,emp);
+        const html=ticketHtml(f,emp,await api(`/facturas/${id}/qr`));
         let ifr=document.getElementById("ticketPrint"); if(ifr) ifr.remove();
         ifr=document.createElement("iframe"); ifr.id="ticketPrint";
         // Fuera de pantalla pero con tamaño real (más fiable que 0×0 para que renderice e imprima).
@@ -6062,7 +6065,7 @@
     async function panelPlantillaHtml(){
       const e=await api("/empresas/actual");
       _logoPlantillaB64=null;
-      const color=e.colorPrincipal||"#0EA5B7";
+      const color=e.colorPrincipal||"#1d55c0";
       const logoImg=e.logoPng?`<img id="pl_logo_prev" src="data:image/png;base64,${e.logoPng}" alt="logo" style="max-height:60px;max-width:200px;border:1px solid var(--line);border-radius:8px;padding:6px;background:#fff"/>`
         :`<img id="pl_logo_prev" alt="" style="display:none;max-height:60px;max-width:200px;border:1px solid var(--line);border-radius:8px;padding:6px;background:#fff"/>`;
       const cuerpo=`
@@ -6070,7 +6073,7 @@
         <div class="grid2" style="margin-top:10px"><div><label>Dirección</label><input id="pl_calle" value="${(e.calle||'').replace(/"/g,'&quot;')}"/></div><div><label>Código postal</label><input id="pl_cp" value="${e.codigoPostal||''}"/></div></div>
         <div class="grid2" style="margin-top:10px"><div><label>Población</label><input id="pl_pob" value="${(e.poblacion||'').replace(/"/g,'&quot;')}"/></div><div><label>Provincia</label><input id="pl_prov" value="${(e.provincia||'').replace(/"/g,'&quot;')}"/></div></div>
         <div class="grid2" style="margin-top:10px"><div><label>Teléfono</label><input id="pl_tel" value="${e.telefono||''}"/></div><div><label>Web</label><input id="pl_web" value="${e.web||''}"/></div></div>
-        <div class="grid2" style="margin-top:10px"><div><label>Correo de contacto</label><input id="pl_email" value="${e.emailContacto||''}"/></div><div><label>Color corporativo</label><input id="pl_color" type="color" value="${color}" style="height:38px;padding:4px"/></div></div>
+        <div class="grid2" style="margin-top:10px"><div><label>Correo de contacto</label><input id="pl_email" value="${e.emailContacto||''}"/></div><div><label style="display:flex;align-items:center;gap:8px"><input id="pl_con_color" type="checkbox" ${e.colorPrincipal?"checked":""} style="width:auto" onchange="document.getElementById('pl_color').style.display=this.checked?'':'none'"/>Imprimir con el color de la empresa</label><input id="pl_color" type="color" aria-label="Color de la empresa" value="${color}" style="height:38px;padding:4px${e.colorPrincipal?"":";display:none"}"/></div></div>
         <label style="margin-top:12px">Texto de pie (condiciones, forma de pago, agradecimiento…)</label><textarea id="pl_pie" rows="2" style="width:100%">${(e.textoPie||'').replace(/</g,'&lt;')}</textarea>
         <label style="margin-top:12px">Logotipo (PNG, máx. 512 KB)</label>
         <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">${logoImg}
@@ -6090,7 +6093,7 @@
     function quitarLogo(){ _logoPlantillaB64=""; const img=document.getElementById("pl_logo_prev"); if(img){ img.removeAttribute("src"); img.style.display="none"; } toast("El logo se quitará al guardar.","wait"); }
     async function guardarPlantilla(){
       const body={ razonSocial:val("pl_razon")||null, calle:val("pl_calle")||null, codigoPostal:val("pl_cp")||null, poblacion:val("pl_pob")||null, provincia:val("pl_prov")||null,
-        telefono:val("pl_tel")||null, web:val("pl_web")||null, email:val("pl_email")||null, colorPrincipal:val("pl_color")||null, textoPie:val("pl_pie")||null, logoPngBase64:_logoPlantillaB64 };
+        telefono:val("pl_tel")||null, web:val("pl_web")||null, email:val("pl_email")||null, colorPrincipal:document.getElementById("pl_con_color").checked?val("pl_color"):null, textoPie:val("pl_pie")||null, logoPngBase64:_logoPlantillaB64 };
       try{ await api("/empresas/actual/plantilla",{method:"PUT",body:JSON.stringify(body)}); recordarZona((await api("/empresas/actual")).zona); toast("Plantilla guardada. Se aplicará en los próximos PDF.","ok"); vAjustes(); }
       catch(e){ toast(e.message,"err"); }
     }

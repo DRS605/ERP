@@ -3,8 +3,13 @@ using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Organizacion.Dominio;
+using AlxorCore.Terceros.Aplicacion;
 
 namespace AlxorCore.Documentos.Aplicacion;
+
+/// <summary>Un código QR impreso, con lo que se lee encima y debajo.</summary>
+/// <param name="Imagen">PNG sin margen blanco: el margen lo da el papel.</param>
+public sealed record QrImpreso(byte[] Imagen, string Encima, string? Destacado = null, string? Debajo = null);
 
 /// <summary>Puerto de generación del PDF de una factura.</summary>
 public interface IGeneradorPdfFactura
@@ -14,13 +19,16 @@ public interface IGeneradorPdfFactura
 
     /// <summary>Un solo PDF con esas facturas, una detrás de otra. Cada una numera sus propias páginas.</summary>
     byte[] GenerarVarias(IReadOnlyList<FacturaDto> facturas, EmpresaDto emisor);
+
+    /// <summary>El QR tributario de la factura con su rótulo y, en VERI*FACTU, su leyenda. Null si no lo lleva (empresa del SII).</summary>
+    QrImpreso? Qr(FacturaDto factura, EmpresaDto emisor);
 }
 
 /// <summary>Puerto de generación del PDF de un presupuesto.</summary>
 public interface IGeneradorPdfPresupuesto
 {
     /// <summary>Genera el PDF del presupuesto con los datos del emisor (la empresa).</summary>
-    byte[] Generar(PresupuestoDto presupuesto, EmpresaDto emisor);
+    byte[] Generar(PresupuestoDto presupuesto, DestinatarioImpreso cliente, EmpresaDto emisor);
 }
 
 /// <summary>Puerto de generación del impreso de un mandato SEPA (la orden de domiciliación que firma el deudor).</summary>
@@ -143,20 +151,29 @@ public sealed class GenerarPdfFactura
 
     public async Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default)
     {
-        var factura = await _facturas.ObtenerAsync(facturaId, ct).ConfigureAwait(false);
-        if (factura is null)
+        var datos = await DatosAsync(empresaId, facturaId, ct).ConfigureAwait(false);
+        return datos.EsFallo
+            ? Resultado.Fallo<DocumentoPdf>(datos.Error)
+            : Resultado.Ok(new DocumentoPdf($"{datos.Valor.Factura.NumeroCompleto.Replace('/', '-')}.pdf", _generador.Generar(datos.Valor.Factura, datos.Valor.Empresa)));
+    }
+
+    /// <summary>El QR tributario de una factura, para quien la imprime sin su PDF (el ticket de la caja). Null dentro del resultado = no lleva.</summary>
+    public async Task<Resultado<QrImpreso?>> QrAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default)
+    {
+        var datos = await DatosAsync(empresaId, facturaId, ct).ConfigureAwait(false);
+        return datos.EsFallo ? Resultado.Fallo<QrImpreso?>(datos.Error) : Resultado.Ok(_generador.Qr(datos.Valor.Factura, datos.Valor.Empresa));
+    }
+
+    private async Task<Resultado<(FacturaDto Factura, EmpresaDto Empresa)>> DatosAsync(Guid empresaId, Guid facturaId, CancellationToken ct)
+    {
+        if (await _facturas.ObtenerAsync(facturaId, ct).ConfigureAwait(false) is not { } factura)
         {
-            return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("factura.no_encontrada", "La factura no existe."));
+            return Resultado.Fallo<(FacturaDto, EmpresaDto)>(Error.NoEncontrado("factura.no_encontrada", "La factura no existe."));
         }
 
-        var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
-        if (empresa is null)
-        {
-            return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
-        }
-
-        var bytes = _generador.Generar(factura, empresa);
-        return Resultado.Ok(new DocumentoPdf($"{factura.NumeroCompleto.Replace('/', '-')}.pdf", bytes));
+        return await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false) is { } empresa
+            ? Resultado.Ok((factura, empresa))
+            : Resultado.Fallo<(FacturaDto, EmpresaDto)>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
     }
 
     /// <summary>Cuántas facturas caben en un solo PDF.</summary>
@@ -199,12 +216,14 @@ public sealed record DocumentoPdf(string NombreArchivo, byte[] Contenido);
 public sealed class GenerarPdfPresupuesto
 {
     private readonly ObtenerPresupuesto _presupuestos;
+    private readonly IConsultaClientes _clientes;
     private readonly IConsultaEmpresas _empresas;
     private readonly IGeneradorPdfPresupuesto _generador;
 
-    public GenerarPdfPresupuesto(ObtenerPresupuesto presupuestos, IConsultaEmpresas empresas, IGeneradorPdfPresupuesto generador)
+    public GenerarPdfPresupuesto(ObtenerPresupuesto presupuestos, IConsultaClientes clientes, IConsultaEmpresas empresas, IGeneradorPdfPresupuesto generador)
     {
         _presupuestos = presupuestos;
+        _clientes = clientes;
         _empresas = empresas;
         _generador = generador;
     }
@@ -225,7 +244,8 @@ public sealed class GenerarPdfPresupuesto
             return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
         }
 
-        var bytes = _generador.Generar(presupuesto, empresa);
+        var cliente = await _clientes.ObtenerAsync(presupuesto.ClienteId, ct).ConfigureAwait(false);
+        var bytes = _generador.Generar(presupuesto, DestinatarioImpreso.De(presupuesto.ClienteNombre, cliente), empresa);
         return Resultado.Ok(new DocumentoPdf($"{presupuesto.NumeroCompleto.Replace('/', '-')}.pdf", bytes));
     }
 }

@@ -17,7 +17,11 @@ public sealed record LineaPedidoVentaDto(Guid Id, Guid? ProductoId, string Descr
     public decimal CantidadSinFactura { get; init; }
 }
 
-public sealed record LineaCargoVentaDto(Guid Id, string Concepto, decimal Valor, string CodigoIva, bool Porcentaje, bool EsAbono);
+public sealed record LineaCargoVentaDto(Guid Id, string Concepto, decimal Valor, string CodigoIva, bool Porcentaje, bool EsAbono)
+{
+    /// <summary>Lo que suma al documento, o lo que resta con signo menos si es un abono.</summary>
+    public decimal Importe { get; init; }
+}
 
 public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int Numero, string NumeroCompleto, Guid ClienteId, string ClienteNombre,
     DateOnly Fecha, Guid? PresupuestoOrigenId, Guid? FacturaId, decimal Total, bool ServidoCompleto,
@@ -40,7 +44,7 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
         p.ComercialId, p.ComercialNombre, p.AlmacenId, p.AlmacenNombre, p.DireccionEnvio,
         p.Incoterm, p.TransportistaId, p.TransportistaNombre, p.Portes,
         p.CentroCosteId, p.Observaciones, p.TotalCargos,
-        p.Cargos.Select(c => new LineaCargoVentaDto(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.Porcentaje, c.EsAbono)).ToList(),
+        p.Cargos.Select(c => new LineaCargoVentaDto(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.Porcentaje, c.EsAbono) { Importe = c.Importe(p.NetoLineas) }).ToList(),
         p.Lineas.Select(l => new LineaPedidoVentaDto(l.Id, l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento,
             l.CodigoIva, l.Base, l.CantidadServida, l.CantidadFacturada, l.PendienteServir, l.Kit, l.ReferenciaCliente) { CantidadSinFactura = l.CantidadSinFactura }).ToList(),
         p.FacturaIds,

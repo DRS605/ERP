@@ -11,7 +11,9 @@ Community). El importe se formatea en español (coma decimal) sin depender de la
 La factura A4 lleva el contenido obligatorio del RD 1619/2012, que calcula
 `Facturacion/Aplicacion/ContenidoLegalFactura.cs`:
 
-- título según el tipo («FACTURA», «FACTURA RECTIFICATIVA»); «ANULADA» y su motivo si se anuló;
+- título según el tipo («Factura», «Factura rectificativa»); «ANULADA» y su motivo si se anuló;
+- el **QR tributario** arriba y en el centro, antes que el contenido, de 32 mm sin contar su margen blanco (la Orden HAC/1177/2024 pide
+  entre 30 y 40), y solo en la primera página;
 - número, fecha de expedición y, si difiere, **fecha de la operación**;
 - emisor y destinatario con NIF y **domicilio** (calle; CP, población y provincia; país si no es España);
 - en la rectificativa, la **factura que rectifica** (número y fecha), el **motivo** y la modalidad;
@@ -22,26 +24,44 @@ La factura A4 lleva el contenido obligatorio del RD 1619/2012, que calcula
 Ningún PDF usa ligaduras tipográficas (`PlantillaImpreso.Legible`): así el texto que se copia o se
 lee del PDF sale entero. `FacturaImpresaLegalTests` comprueba el texto del PDF real.
 
-## Plantilla de documentos (marca configurable por el usuario)
+## Aspecto de los impresos
 
-El aspecto de facturas, tickets y presupuestos es **configurable por el propio usuario** desde
-*Ajustes → Plantilla de documentos*, sin tocar código. La empresa guarda: **logotipo** (PNG, máx.
-512 KB), **color corporativo** (hex, aplicado a títulos, línea de cabecera de la tabla y total),
-**dirección** y **datos de contacto** (teléfono, web, correo) que encabezan el documento, y un
-**texto de pie** libre (condiciones, forma de pago, agradecimiento). Todo es opcional: cuando falta un
-dato, el generador cae al comportamiento por defecto (razón social + NIF, cian de ALXOR, pie «ALXOR
-Core»). La lógica común de pintado vive en `PlantillaImpreso` y la comparten los tres generadores.
+Todos comparten el mismo aspecto, que vive en `PlantillaImpreso` (y la tabla de líneas de los documentos de venta, en `LineasImpreso`):
+presupuesto, pedido, albarán, factura, recibo de compensación y autofactura, carta de porte y DeCA, liquidación de comisiones, mandato
+SEPA, listados, fichas y catálogo.
+
+- **Negro y grises.** El color solo sale si la empresa ha elegido uno, y solo en su nombre, el número del documento, las rayas
+  principales y el total. Uno demasiado claro para leerse en papel blanco se oscurece lo justo (contraste de 3 a 1).
+- **Cabecera**: la empresa a la izquierda, el documento a la derecha con su número destacado y, en la factura y el DeCA, el código QR en
+  el centro. De la segunda página en adelante, un renglón con la empresa y el documento.
+- **Partes** (cliente, dirección de envío…) con su rótulo encima, y un **recuadro de datos** con lo demás: fechas, forma de pago,
+  referencia, comercial, almacén, transporte. Lo que no se ha rellenado no sale.
+- **Líneas**: el documento del que sale cada grupo va con su primera línea, nunca solo al pie de una página, y una línea de varios
+  renglones no se parte.
+- **Final**: el cuadro de impuestos a la izquierda y las sumas a la derecha, siempre en la misma página.
+- **Pie**: el texto de la empresa y el número de página. Al imprimir varios documentos en un PDF, cada uno numera las suyas.
+
+El ticket (rollo de 80 mm) va entero en negro, que es lo que imprime bien una impresora térmica. Empieza por el QR tributario y, si la
+empresa no tiene logotipo, lleva una cesta. La caja de la interfaz clásica lo manda a la impresora sin pasar por el PDF: pide el código a
+`GET /facturas/{id}/qr` (la imagen, su rótulo y su leyenda; 204 si la empresa está en el SII) y, si no llega, avisa y no imprime un
+ticket sin él.
+
+### Lo que elige la empresa
+
+En la ficha de la empresa: **logotipo** (PNG de 512 KB como mucho), **color** (sin marcar la casilla, ninguno), razón social,
+**dirección** y **contacto** (teléfono, web, correo), y un **texto de pie** (condiciones, agradecimiento). Sin texto de pie sale «Core
+Evolution» y la razón social. La migración `ImpresosSinColorImpuesto` quita a las empresas el azul que la pantalla clásica guardaba
+aunque no se hubiera elegido.
 
 Se configura con `PUT /empresas/actual/plantilla` (permiso `empresa.ajustes`); el logotipo viaja en
 Base64 (cadena vacía = quitarlo, ausente = no tocarlo) y se valida que sea PNG y no exceda el tamaño.
 El validador del dominio (`Empresa.EstablecerPlantillaDocumento`) rechaza colores mal formados y logos
-que no sean PNG. Los datos se exponen en `EmpresaDto` (que ahora incluye dirección, contacto, color,
+que no sean PNG. Los datos se exponen en `EmpresaDto` (con dirección, contacto, color,
 pie y logo) y `GET /empresas/actual` los devuelve para previsualizar.
 
 Además de la factura, se generan e imprimen/envían el **presupuesto**, la **carta de porte**, el
 **pedido de venta** (confirmación de pedido, importes base; el IVA se liquida al facturar) y el
-**albarán de venta** (nota de entrega, sin importes, con hueco de «recibí conforme»). El cliente del
-albarán se toma de su pedido de origen.
+**albarán de venta** (nota de entrega, con hueco de «recibí conforme»).
 
 ### Cabecera de gestión en el pedido de venta y herencia (Inc ALB2)
 
@@ -170,6 +190,7 @@ Implementado con `System.Net.Mail` (sin dependencias externas).
 
 - **Integración**: descarga del PDF (200, `application/pdf`, cabecera `%PDF`) y envío por correo (204);
   guardar y releer la plantilla con logo, color inválido rechazado, y generación del PDF con la
-  plantilla aplicada.
+  plantilla aplicada. `ImpresosTests` mira el PDF real: que sin color elegido no haya ninguna letra en color, dónde y de qué tamaño va el
+  QR, la segunda página, los datos del cliente y los cargos del pedido, y la numeración al imprimir varios.
 - **Unitarios** (Organización): validación de la plantilla en el dominio (color hex, logo PNG, tamaño
   máximo, quitar logo con array vacío, null no toca el logo existente).

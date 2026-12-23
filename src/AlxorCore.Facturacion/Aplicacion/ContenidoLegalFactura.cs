@@ -30,18 +30,18 @@ public static class ContenidoLegalFactura
         return string.Equals(factura.Estado, "Anulada", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Título del documento: «FACTURA RECTIFICATIVA», «FACTURA SIMPLIFICADA» o «FACTURA».</summary>
+    /// <summary>Título del documento: «Factura rectificativa», «Factura simplificada» o «Factura».</summary>
     public static string Titulo(FacturaDto factura)
     {
         ArgumentNullException.ThrowIfNull(factura);
         if (EsRectificativa(factura))
         {
-            return "FACTURA RECTIFICATIVA";
+            return "Factura rectificativa";
         }
 
         return string.Equals(factura.Tipo, "Simplificada", StringComparison.OrdinalIgnoreCase)
-            ? "FACTURA SIMPLIFICADA"
-            : "FACTURA";
+            ? "Factura simplificada"
+            : "Factura";
     }
 
     /// <summary>

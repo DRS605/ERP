@@ -379,7 +379,7 @@ public sealed class EntregasEnBloqueEndpointsTests : IClassFixture<FabricaApiPru
         (await c.GetFromJsonAsync<List<PedidoDto>>("/pedidos-venta"))!.Single().FechaEntrega.Should().Be(Ayudas.Hoy.AddDays(4));
         using (var pdf = PdfDocument.Open(await c.GetByteArrayAsync($"/pedidos-venta/{pedido.Id}/pdf")))
         {
-            string.Join(' ', pdf.GetPages().Select(p => p.Text)).Should().Contain($"Entrega: {Ayudas.Hoy.AddDays(4):dd/MM/yyyy}");
+            string.Join(' ', pdf.GetPages().Select(p => p.Text)).Should().Contain($"Entrega{Ayudas.Hoy.AddDays(4):dd/MM/yyyy}");
         }
 
         await ProblemaAsync(await c.PutAsJsonAsync($"/pedidos-venta/{pedido.Id}/fecha-entrega", new { Fecha = Hace(1) }), HttpStatusCode.BadRequest, "pedidoventa.fecha_entrega");
@@ -407,7 +407,7 @@ public sealed class EntregasEnBloqueEndpointsTests : IClassFixture<FabricaApiPru
         r.StatusCode.Should().Be(HttpStatusCode.OK, "{0}", await r.Content.ReadAsStringAsync());
         using var pdf = PdfDocument.Open(await r.Content.ReadAsByteArrayAsync());
         pdf.GetPages().Select(p => p.Text).Should().SatisfyRespectively(
-            p => p.Should().Contain(hechos[2].NumeroCompleto).And.Contain("Cliente 3").And.Contain("TOTAL"),
+            p => p.Should().Contain(hechos[2].NumeroCompleto).And.Contain("Cliente 3").And.Contain("Total"),
             p => p.Should().Contain(hechos[0].NumeroCompleto).And.Contain("Cliente 1"));
         await ProblemaAsync(await c.PostAsJsonAsync("/albaranes-venta/impresion", new { Ids = Array.Empty<Guid>() }), HttpStatusCode.BadRequest, "albaranventa.cuantos_imprimir");
         await ProblemaAsync(await c.PostAsJsonAsync("/albaranes-venta/impresion", new { Ids = new[] { Guid.NewGuid() } }), HttpStatusCode.NotFound, "albaranventa.no_encontrado");

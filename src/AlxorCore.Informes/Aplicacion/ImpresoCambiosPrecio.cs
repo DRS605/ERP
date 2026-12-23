@@ -66,7 +66,7 @@ public static class ImpresoCambiosPrecio
         var cuenta = string.Join(", ", new[] { (r.Suben, "suben"), (r.Bajan, "bajan"), (r.Nuevos, "nuevos"), (r.Quitados, "quitados"), (r.Otros, "otros") }.Where(x => x.Item1 > 0).Select(x => $"{x.Item1} {x.Item2}"));
         string?[] partes = [datos.DeNombre, datos.Articulo, datos.Desde == datos.Hasta ? $"El {Fecha(datos.Desde)}" : $"Del {Fecha(datos.Desde)} al {Fecha(datos.Hasta)}", .. datos.Filtros,
             (datos.Total == 1 ? "1 cambio" : $"{datos.Total} cambios") + (datos.Total == r.Cambios && datos.Total > 1 ? $": {cuenta}" : "")];
-        return new InformePdf("CAMBIOS DE PRECIO", string.Join(" · ", partes.OfType<string>()), columnas.Select(c => c.Columna).ToList(), filas, null, estilos);
+        return new InformePdf("Cambios de precio", string.Join(" · ", partes.OfType<string>()), columnas.Select(c => c.Columna).ToList(), filas, null, estilos);
     }
 
     public static string Csv(CambiosPrecioDto datos)

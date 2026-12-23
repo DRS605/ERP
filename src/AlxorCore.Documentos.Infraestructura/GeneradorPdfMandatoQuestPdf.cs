@@ -4,7 +4,6 @@ using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Terceros.Aplicacion;
 using AlxorCore.Terceros.Dominio;
 using QuestPDF.Fluent;
-using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 
 namespace AlxorCore.Documentos.Infraestructura;
@@ -50,29 +49,19 @@ internal sealed class GeneradorPdfMandatoQuestPdf : IGeneradorPdfMandato
         {
             contenedor.Page(pagina =>
             {
-                pagina.Size(PageSizes.A4);
-                pagina.Margin(40);
-                pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(10));
-
-                pagina.Header().Row(fila =>
+                PlantillaImpreso.Hoja(pagina, letra: 10);
+                pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, acreedor, color, new TituloImpreso(b2b ? "Orden de domiciliación de adeudo directo SEPA B2B" : "Orden de domiciliación de adeudo directo SEPA")
                 {
-                    fila.RelativeItem().Column(col => PlantillaImpreso.EscribirEmisor(col, acreedor, color));
-                    fila.ConstantItem(250).AlignRight().Column(col =>
-                    {
-                        col.Item().AlignRight().Text(b2b ? "Orden de domiciliación de adeudo directo SEPA B2B" : "Orden de domiciliación de adeudo directo SEPA")
-                            .Bold().FontSize(13).FontColor(color);
-                        col.Item().AlignRight().Text(b2b ? "SEPA Business-to-Business Direct Debit Mandate" : "SEPA Direct Debit Mandate")
-                            .Italic().FontSize(9).FontColor(Colors.Grey.Darken1);
-                    });
-                });
+                    Notas = [b2b ? "SEPA Business-to-Business Direct Debit Mandate" : "SEPA Direct Debit Mandate"],
+                }));
 
-                pagina.Content().PaddingVertical(14).Column(col =>
+                pagina.Content().PaddingTop(14).Column(col =>
                 {
                     col.Spacing(10);
                     Campo(col.Item(), "Referencia de la orden de domiciliación", m.Referencia, destacado: true);
 
-                    col.Item().Text("Datos del acreedor").Bold().FontColor(color);
-                    col.Item().Border(1).BorderColor(Colors.Grey.Lighten2).Padding(8).Column(c =>
+                    col.Item().Text("Datos del acreedor").Bold();
+                    col.Item().Border(0.75f).BorderColor(PlantillaImpreso.Raya).Padding(8).Column(c =>
                     {
                         c.Spacing(4);
                         Campo(c.Item(), "Identificador del acreedor", acreedor.IdentificadorAcreedor ?? string.Empty);
@@ -84,8 +73,8 @@ internal sealed class GeneradorPdfMandatoQuestPdf : IGeneradorPdfMandato
 
                     col.Item().Text(b2b ? TextoB2B : TextoCore).FontSize(9).LineHeight(1.3f);
 
-                    col.Item().Text("Datos del deudor").Bold().FontColor(color);
-                    col.Item().Border(1).BorderColor(Colors.Grey.Lighten2).Padding(8).Column(c =>
+                    col.Item().Text("Datos del deudor").Bold();
+                    col.Item().Border(0.75f).BorderColor(PlantillaImpreso.Raya).Padding(8).Column(c =>
                     {
                         c.Spacing(4);
                         Campo(c.Item(), "Nombre del deudor", impreso.Deudor);
@@ -106,7 +95,7 @@ internal sealed class GeneradorPdfMandatoQuestPdf : IGeneradorPdfMandato
                         Campo(c.Item(), "Número de cuenta - IBAN", m.IbanFormateado ?? string.Empty, destacado: true);
                         c.Item().PaddingTop(4).Row(r =>
                         {
-                            r.ConstantItem(150).Text("Tipo de pago").FontSize(9).FontColor(Colors.Grey.Darken2);
+                            r.ConstantItem(150).Text("Tipo de pago").FontSize(9).FontColor(PlantillaImpreso.Gris);
                             r.RelativeItem().Text(t =>
                             {
                                 t.Span(m.Tipo == TipoMandato.Recurrente ? "[X] " : "[  ] ").Bold();
@@ -121,22 +110,22 @@ internal sealed class GeneradorPdfMandatoQuestPdf : IGeneradorPdfMandato
                     {
                         fila.RelativeItem().Column(c =>
                         {
-                            c.Item().Text("Fecha – Localidad").FontSize(9).FontColor(Colors.Grey.Darken2);
-                            c.Item().PaddingTop(4).BorderBottom(1).BorderColor(Colors.Grey.Medium).Height(22)
+                            c.Item().Text("Fecha – Localidad").FontSize(9).FontColor(PlantillaImpreso.Gris);
+                            c.Item().PaddingTop(4).BorderBottom(1).BorderColor(PlantillaImpreso.Gris).Height(22)
                                 .Text(m.FechaFirma is { } f ? $"{f:dd/MM/yyyy}" : string.Empty);
                         });
                         fila.ConstantItem(24);
                         fila.RelativeItem().Column(c =>
                         {
-                            c.Item().Text("Firma del deudor").FontSize(9).FontColor(Colors.Grey.Darken2);
-                            c.Item().PaddingTop(4).BorderBottom(1).BorderColor(Colors.Grey.Medium).Height(60);
+                            c.Item().Text("Firma del deudor").FontSize(9).FontColor(PlantillaImpreso.Gris);
+                            c.Item().PaddingTop(4).BorderBottom(1).BorderColor(PlantillaImpreso.Gris).Height(60);
                         });
                     });
 
                     col.Item().PaddingTop(8).Text(b2b ? PieB2B : PieCore).FontSize(8).Bold();
                 });
 
-                pagina.Footer().AlignCenter().Text(t => PlantillaImpreso.EscribirPie(t, acreedor));
+                pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, acreedor));
             });
         });
 
@@ -146,8 +135,8 @@ internal sealed class GeneradorPdfMandatoQuestPdf : IGeneradorPdfMandato
     private static void Campo(IContainer contenedor, string etiqueta, string valor, bool destacado = false) =>
         contenedor.Row(r =>
         {
-            r.ConstantItem(150).Text(etiqueta).FontSize(9).FontColor(Colors.Grey.Darken2);
-            var texto = r.RelativeItem().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten1).PaddingBottom(2).Text(valor);
+            r.ConstantItem(150).Text(etiqueta).FontSize(9).FontColor(PlantillaImpreso.Gris);
+            var texto = r.RelativeItem().BorderBottom(0.5f).BorderColor(PlantillaImpreso.Raya).PaddingBottom(2).Text(valor);
             if (destacado)
             {
                 texto.SemiBold();

@@ -68,7 +68,7 @@ public static class ImpresoPreciosCompra
             }
         }
 
-        return new InformePdf("PRECIOS DE COMPRA", Subtitulo(datos), columnas, filas, null, estilos);
+        return new InformePdf("Precios de compra", Subtitulo(datos), columnas, filas, null, estilos);
     }
 
     public static string Csv(PreciosCompraDto datos)

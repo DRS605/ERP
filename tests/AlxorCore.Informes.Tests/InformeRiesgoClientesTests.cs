@@ -134,7 +134,7 @@ public class InformeRiesgoClientesTests
     {
         var pdf = ImpresoInformeRiesgo.Pdf(Informe(new FiltroInformeRiesgo(Agrupar: AgrupacionRiesgo.Comercial), filtros: "Con vencido"));
 
-        pdf.Titulo.Should().Be("RIESGO DE CLIENTES");
+        pdf.Titulo.Should().Be("Riesgo de clientes");
         pdf.Subtitulo.Should().Be("A 21/12/2026 · Con vencido · (*) no suma al riesgo");
         pdf.Columnas.Select(c => c.Titulo).Should().Equal(
             "Código", "Cliente", "Zona", "Límite", "Vencido", "Días", "Por vencer", "Servido sin fact.", "Pedido sin servir*",

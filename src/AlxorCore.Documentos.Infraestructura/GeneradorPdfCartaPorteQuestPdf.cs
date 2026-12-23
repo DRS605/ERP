@@ -50,7 +50,7 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                 col.Spacing(8);
                 col.Item().Text("La dirección de descarga funciona").Bold().FontSize(18);
                 col.Item().Text("Si has abierto este PDF desde un móvil con la wifi quitada, cualquiera que lea el código QR de un DeCA podrá descargarlo.");
-                col.Item().Text("Es una prueba: no es un documento de control.").FontColor(Colors.Grey.Darken2);
+                col.Item().Text("Es una prueba: no es un documento de control.").FontColor(PlantillaImpreso.Gris);
             });
         })).GeneratePdf();
 
@@ -60,7 +60,6 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
         ArgumentNullException.ThrowIfNull(emisor);
 
         var deca = carta.Deca;
-        var qr = deca is null ? null : CodigoQr(deca.Url);
         var color = PlantillaImpreso.ColorMarca(emisor);
         var anulada = carta.Estado == EstadoCartaPorte.Anulada;
         var deControl = carta.Modalidad == ModalidadTransporte.Carretera && carta.ExencionDeca == ExencionDeca.Ninguna;
@@ -69,84 +68,41 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
         {
             contenedor.Page(pagina =>
             {
-                pagina.Size(PageSizes.A4);
-                pagina.Margin(36);
-                pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(9.5f));
+                PlantillaImpreso.Hoja(pagina, 36);
 
-                pagina.Header().Row(fila =>
-                {
-                    fila.RelativeItem().Column(col => PlantillaImpreso.EscribirEmisor(col, emisor, color));
-                    fila.ConstantItem(deca is null ? 240 : 190).AlignRight().Column(col =>
+                pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, color,
+                    new TituloImpreso(deca is null ? "Carta de porte" : "DeCA", carta.NumeroCompleto, $"{carta.FechaExpedicion:dd/MM/yyyy}")
                     {
-                        col.Item().AlignRight().Text(deca is null ? "CARTA DE PORTE" : "DeCA").Bold().FontSize(16).FontColor(color);
-                        if (Subtitulo(carta) is { } subtitulo)
-                        {
-                            col.Item().AlignRight().Text(subtitulo).FontSize(7.5f).FontColor(Colors.Grey.Darken2);
-                        }
+                        Anulado = anulada ? deca is null ? "Anulada" : "Anulado" : null,
+                        Notas = Notas(carta, unico),
+                    },
+                    deca is null ? null : new QrImpreso(CodigoQr(deca.Url), "Código de control")));
 
-                        col.Item().AlignRight().Text($"{(deca is null ? string.Empty : "Carta de porte ")}Nº {carta.NumeroCompleto}").SemiBold();
-                        col.Item().AlignRight().Text($"Expedición: {carta.FechaExpedicion:dd/MM/yyyy}");
-                        if (unico is not null)
-                        {
-                            foreach (var documento in Documentos(unico))
-                            {
-                                col.Item().AlignRight().Text(documento);
-                            }
-                        }
-                        else
-                        {
-                            col.Item().AlignRight().Text($"{carta.Envios.Count} envíos").SemiBold();
-                        }
-
-                        if (deca is not null)
-                        {
-                            col.Item().AlignRight().Text($"Emitido: {Momento(deca.EmitidoEn)}").FontSize(8.5f);
-                            if (deca.ModificadoEn is { } modificado)
-                            {
-                                col.Item().AlignRight().Text($"Modificado: {Momento(modificado)}").FontSize(8.5f);
-                            }
-                        }
-
-                        if (anulada)
-                        {
-                            col.Item().AlignRight().Text(deca is null ? "ANULADA" : "ANULADO").Bold().FontSize(12).FontColor(Colors.Red.Darken2);
-                        }
-                    });
-                    if (qr is not null)
-                    {
-                        fila.ConstantItem(8);
-                        fila.ConstantItem(32, Unit.Millimetre).Image(qr);
-                    }
-                });
-
-                pagina.Content().PaddingVertical(10).Column(col =>
+                pagina.Content().PaddingTop(12).Column(col =>
                 {
                     col.Spacing(8);
 
                     if (anulada)
                     {
-                        col.Item().Border(1).BorderColor(Colors.Red.Lighten2).Background(Colors.Red.Lighten5).Padding(6).Text(t =>
+                        PlantillaImpreso.EscribirAviso(col, PlantillaImpreso.Rojo, t =>
                         {
-                            t.Span($"Anulad{(deca is null ? "a" : "o")}{(carta.AnuladaEn is { } en ? $" el {_reloj.Zona.Dia(en):dd/MM/yyyy}" : string.Empty)}. ").Bold().FontColor(Colors.Red.Darken2);
+                            t.Span($"Anulad{(deca is null ? "a" : "o")}{(carta.AnuladaEn is { } en ? $" el {_reloj.Zona.Dia(en):dd/MM/yyyy}" : string.Empty)}. ").Bold().FontColor(PlantillaImpreso.Rojo);
                             t.Span($"Motivo: {carta.MotivoAnulacion?.TrimEnd('.', ' ')}. No ampara ningún transporte.");
                         });
                     }
                     else if (carta.DatosPendientes.Count > 0 || carta.EstadoDeca == EstadoDeca.Pendiente)
                     {
-                        col.Item().Border(1).BorderColor(Colors.Orange.Lighten2).Background(Colors.Orange.Lighten5).Padding(6).Column(c =>
+                        PlantillaImpreso.EscribirAviso(col, Colors.Orange.Darken2, t =>
                         {
                             if (carta.EstadoDeca == EstadoDeca.Pendiente)
                             {
-                                c.Item().Text("Sin DeCA emitido: esta copia no vale como documento de control del transporte.").Bold();
+                                t.Line("Sin DeCA emitido: esta copia no vale como documento de control del transporte.").Bold();
                             }
 
                             if (carta.DatosPendientes.Count > 0)
                             {
-                                c.Item().Text(t =>
-                                {
-                                    t.Span("Datos pendientes: ").Bold();
-                                    t.Span(string.Join(", ", carta.DatosPendientes) + ".");
-                                });
+                                t.Span("Datos pendientes: ").Bold();
+                                t.Span(string.Join(", ", carta.DatosPendientes) + ".");
                             }
                         });
                     }
@@ -154,26 +110,26 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                     // Partes del transporte.
                     col.Item().Row(fila =>
                     {
-                        Caja(fila.RelativeItem(), deControl ? "Cargador contractual" : "Cargador", color, c =>
+                        PlantillaImpreso.Caja(fila.RelativeItem(), deControl ? "Cargador contractual" : "Cargador", c =>
                         {
                             c.Item().Text(carta.RemitenteNombre).SemiBold();
-                            Dato(c, "NIF", carta.RemitenteNif);
-                            Linea(c, carta.RemitenteDomicilio);
+                            PlantillaImpreso.Dato(c, "NIF", carta.RemitenteNif);
+                            PlantillaImpreso.Renglon(c, carta.RemitenteDomicilio);
                         });
                         fila.ConstantItem(8);
                         if (unico is not null)
                         {
-                            Caja(fila.RelativeItem(), "Destinatario", color, c => Destinatario(c, unico));
+                            PlantillaImpreso.Caja(fila.RelativeItem(), "Destinatario", c => Destinatario(c, unico));
                             fila.ConstantItem(8);
                         }
 
-                        Caja(fila.RelativeItem(), carta.Modalidad == ModalidadTransporte.Agencia ? "Agencia de transporte" : deControl ? "Transportista efectivo" : "Transportista", color, c =>
+                        PlantillaImpreso.Caja(fila.RelativeItem(), carta.Modalidad == ModalidadTransporte.Agencia ? "Agencia de transporte" : deControl ? "Transportista efectivo" : "Transportista", c =>
                         {
                             c.Item().Text(Texto(carta.TransportistaNombre)).SemiBold();
-                            Dato(c, "NIF", carta.TransportistaNif);
-                            Linea(c, carta.TransportistaDomicilio);
-                            Dato(c, "Autorización", carta.TransportistaAutorizacion);
-                            Linea(c, carta.Modalidad switch
+                            PlantillaImpreso.Dato(c, "NIF", carta.TransportistaNif);
+                            PlantillaImpreso.Renglon(c, carta.TransportistaDomicilio);
+                            PlantillaImpreso.Dato(c, "Autorización", carta.TransportistaAutorizacion);
+                            PlantillaImpreso.Renglon(c, carta.Modalidad switch
                             {
                                 ModalidadTransporte.Agencia => "Contrata con el transportista efectivo y hace su documento de control",
                                 ModalidadTransporte.MediosPropios => "Medios propios (transporte privado complementario)",
@@ -185,80 +141,73 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                     // Vehículo, semirremolque y conductor.
                     col.Item().Row(fila =>
                     {
-                        Caja(fila.RelativeItem(), "Vehículo (matrícula)", color, c =>
+                        PlantillaImpreso.Caja(fila.RelativeItem(), "Vehículo (matrícula)", c =>
                         {
                             c.Item().Text(Texto(carta.Matricula)).SemiBold().FontSize(11);
-                            Linea(c, carta.VehiculoDescripcion);
-                            Dato(c, "Autorización especial", carta.AutorizacionEspecial);
+                            PlantillaImpreso.Renglon(c, carta.VehiculoDescripcion);
+                            PlantillaImpreso.Dato(c, "Autorización especial", carta.AutorizacionEspecial);
                         });
                         fila.ConstantItem(8);
-                        Caja(fila.RelativeItem(), "Semirremolque o remolque", color, c =>
+                        PlantillaImpreso.Caja(fila.RelativeItem(), "Semirremolque o remolque", c =>
                         {
                             c.Item().Text(Texto(carta.MatriculaRemolque)).SemiBold().FontSize(11);
-                            Linea(c, carta.RemolqueDescripcion);
+                            PlantillaImpreso.Renglon(c, carta.RemolqueDescripcion);
                         });
                         fila.ConstantItem(8);
-                        Caja(fila.RelativeItem(), "Conductor", color, c =>
+                        PlantillaImpreso.Caja(fila.RelativeItem(), "Conductor", c =>
                         {
                             c.Item().Text(Texto(carta.ConductorNombre)).SemiBold();
-                            Dato(c, "DNI/NIE", carta.ConductorDocumento);
-                            Dato(c, "Certificado ADR hasta", carta.Adr is null ? null : carta.ConductorAdrHasta?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
+                            PlantillaImpreso.Dato(c, "DNI/NIE", carta.ConductorDocumento);
+                            PlantillaImpreso.Dato(c, "Certificado ADR hasta", carta.Adr is null ? null : carta.ConductorAdrHasta?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
                         });
                     });
 
                     // Ruta y condiciones.
                     col.Item().Row(fila =>
                     {
-                        Caja(fila.RelativeItem(), "Lugar de origen (carga)", color, c =>
+                        PlantillaImpreso.Caja(fila.RelativeItem(), "Lugar de origen (carga)", c =>
                         {
                             c.Item().Text(Texto(carta.LugarOrigen));
-                            Linea(c, unico is null && carta.Envios.Any(e => e.LugarOrigen is not null) ? "Salvo los envíos que dicen otro" : null);
+                            PlantillaImpreso.Renglon(c, unico is null && carta.Envios.Any(e => e.LugarOrigen is not null) ? "Salvo los envíos que dicen otro" : null);
                         });
                         fila.ConstantItem(8);
-                        Caja(fila.RelativeItem(), "Lugar de destino (entrega)", color, c => c.Item().Text(unico is null ? "El de cada envío" : Texto(unico.LugarDestino)));
+                        PlantillaImpreso.Caja(fila.RelativeItem(), "Lugar de destino (entrega)", c => c.Item().Text(unico is null ? "El de cada envío" : Texto(unico.LugarDestino)));
                         fila.ConstantItem(8);
-                        Caja(fila.RelativeItem(), "Fechas y condiciones", color, c =>
+                        PlantillaImpreso.Caja(fila.RelativeItem(), "Fechas y condiciones", c =>
                         {
-                            Dato(c, "Carga", carta.FechaCarga?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
-                            Dato(c, "Entrega", carta.FechaEntrega?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
-                            Dato(c, "Portes", Portes(carta.Portes));
-                            Dato(c, "Temperatura", carta.Temperatura);
+                            PlantillaImpreso.Dato(c, "Carga", carta.FechaCarga?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
+                            PlantillaImpreso.Dato(c, "Entrega", carta.FechaEntrega?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
+                            PlantillaImpreso.Dato(c, "Portes", Portes(carta.Portes));
+                            PlantillaImpreso.Dato(c, "Temperatura", carta.Temperatura);
                         });
                     });
 
                     // Naturaleza y peso de la mercancía.
                     if (unico is not null)
                     {
-                        Mercancias(col.Item(), unico.Lineas, carta.TotalBultos, carta.TotalPesoKg, carta.TotalVolumenM3, "Total", color);
+                        Mercancias(col.Item(), unico.Lineas, carta.TotalBultos, carta.TotalPesoKg, carta.TotalVolumenM3, "Total");
                     }
                     else
                     {
                         foreach (var (envio, i) in carta.Envios.Select((e, i) => (e, i)))
                         {
-                            Envio(col.Item(), envio, $"Envío {i + 1} de {carta.Envios.Count}", color);
+                            Envio(col.Item(), envio, $"Envío {i + 1} de {carta.Envios.Count}");
                         }
 
-                        col.Item().ShowEntire().Background(Colors.Grey.Lighten4).Padding(6).AlignRight()
+                        col.Item().ShowEntire().Background(PlantillaImpreso.Banda).Padding(6).AlignRight()
                             .Text($"Total del transporte: {Bultos(carta.TotalBultos)} · {Peso(carta.TotalPesoKg)} kg{(carta.TotalVolumenM3 is { } m3 ? $" · {Peso(m3)} m³" : string.Empty)}").Bold();
                     }
 
                     if (carta.Adr is { } adr && (adr.Categorias.Count > 0 || adr.KilosLimitada > 0))
                     {
-                        Caja(col.Item().ShowEntire(), "Mercancías peligrosas (ADR)", color, c => Peligrosas(c, adr));
+                        PlantillaImpreso.Caja(col.Item().ShowEntire(), "Mercancías peligrosas (ADR)", c => Peligrosas(c, adr));
                     }
 
-                    if (!string.IsNullOrWhiteSpace(carta.Observaciones))
-                    {
-                        col.Item().Column(c =>
-                        {
-                            c.Item().Text("Observaciones").Bold().FontColor(color);
-                            c.Item().Text(carta.Observaciones!);
-                        });
-                    }
+                    PlantillaImpreso.EscribirNota(col, "Observaciones", carta.Observaciones);
 
                     if (deca is { Cambios.Count: > 0 })
                     {
-                        Caja(col.Item(), "Modificaciones después de emitirlo", color, c => Modificaciones(c, deca));
+                        PlantillaImpreso.Caja(col.Item(), "Modificaciones después de emitirlo", c => Modificaciones(c, deca));
                     }
 
                     col.Item().PaddingTop(14).ShowEntire().Row(fila =>
@@ -266,9 +215,9 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                         // El DeCA no se firma: vale sin firma (apartado cuarto de la resolución).
                         if (deca is null)
                         {
-                            Firma(fila.RelativeItem(), "Firma del cargador");
+                            PlantillaImpreso.EscribirFirma(fila.RelativeItem(), "Firma del cargador");
                             fila.ConstantItem(20);
-                            Firma(fila.RelativeItem(), "Firma del transportista");
+                            PlantillaImpreso.EscribirFirma(fila.RelativeItem(), "Firma del transportista");
                         }
                         else
                         {
@@ -279,7 +228,7 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                         if (unico is not null)
                         {
                             fila.ConstantItem(20);
-                            Firma(fila.RelativeItem(), "Recibí del destinatario (fecha y hora)");
+                            PlantillaImpreso.EscribirFirma(fila.RelativeItem(), "Recibí del destinatario (fecha y hora)");
                         }
                     });
                 });
@@ -288,9 +237,9 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                 {
                     if (deca is not null)
                     {
-                        c.Item().AlignCenter().Text(t =>
+                        c.Item().Text(t =>
                         {
-                            t.DefaultTextStyle(x => x.FontSize(7.5f).FontColor(Colors.Grey.Darken1));
+                            t.DefaultTextStyle(x => x.FontSize(8).FontColor(PlantillaImpreso.Gris));
                             t.Span("Se descarga en ");
                             t.Hyperlink(deca.Url, deca.Url);
                             t.Span($" hasta el {deca.DescargaHasta:dd/MM/yyyy}. El conductor lo lleva en el móvil o impreso, con su código QR.");
@@ -298,11 +247,10 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                     }
                     else if (deControl)
                     {
-                        c.Item().AlignCenter().Text("Un ejemplar para el cargador y otro para el transportista. Se conserva durante un año desde la fecha del transporte.")
-                            .FontSize(7.5f).FontColor(Colors.Grey.Darken1);
+                        c.Item().Text("Un ejemplar para el cargador y otro para el transportista. Se conserva durante un año desde la fecha del transporte.").FontSize(8).FontColor(PlantillaImpreso.Gris);
                     }
 
-                    c.Item().AlignCenter().Text(txt => PlantillaImpreso.EscribirPie(txt, emisor));
+                    c.Item().Element(p => PlantillaImpreso.EscribirPie(p, emisor));
                 });
             });
         });
@@ -316,6 +264,28 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
             CreationDate = _reloj.Zona.Hora(deca.EmitidoEn),
             ModifiedDate = _reloj.Zona.Hora(deca.ModificadoEn ?? deca.EmitidoEn),
         })).GeneratePdf();
+    }
+
+    /// <summary>Lo que va debajo del número: qué documento es ante la ley, con qué se entrega y cuándo se emitió.</summary>
+    private List<string> Notas(CartaPorteDto carta, EnvioCartaDto? unico)
+    {
+        var notas = new List<string>();
+        if (Subtitulo(carta) is { } subtitulo)
+        {
+            notas.Add(subtitulo);
+        }
+
+        notas.AddRange(unico is null ? [$"{carta.Envios.Count} envíos"] : Documentos(unico));
+        if (carta.Deca is { } deca)
+        {
+            notas.Add($"Emitido: {Momento(deca.EmitidoEn)}");
+            if (deca.ModificadoEn is { } modificado)
+            {
+                notas.Add($"Modificado: {Momento(modificado)}");
+            }
+        }
+
+        return notas;
     }
 
     private static string? Subtitulo(CartaPorteDto carta) => carta switch
@@ -349,11 +319,11 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                 c.Item().PaddingLeft(8).Text(t =>
                 {
                     t.DefaultTextStyle(s => s.FontSize(8.5f));
-                    t.Span($"{x.Dato}: ").FontColor(Colors.Grey.Darken2);
+                    t.Span($"{x.Dato}: ").FontColor(PlantillaImpreso.Gris);
                     if (x.Antes is not null)
                     {
                         t.Span(x.Antes).Strikethrough();
-                        t.Span(" (ya no es válido)").FontColor(Colors.Red.Darken2);
+                        t.Span(" (ya no es válido)").FontColor(PlantillaImpreso.Rojo);
                     }
                     else
                     {
@@ -375,8 +345,8 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
     private static void Destinatario(ColumnDescriptor c, EnvioCartaDto envio)
     {
         c.Item().Text(envio.DestinatarioNombre).SemiBold();
-        Dato(c, "NIF", envio.DestinatarioNif);
-        Linea(c, envio.DestinatarioDomicilio);
+        PlantillaImpreso.Dato(c, "NIF", envio.DestinatarioNif);
+        PlantillaImpreso.Renglon(c, envio.DestinatarioDomicilio);
     }
 
     private static string? Portes(PortesFactura? portes) => portes switch
@@ -388,12 +358,12 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
 
     /// <summary>Un envío de los varios que lleva el vehículo, con el recibí de su destinatario.</summary>
     // Entero en una página si cabe. El que ocupa más dice en cada una qué envío es.
-    private static void Envio(IContainer contenedor, EnvioCartaDto envio, string titulo, Color color) =>
-        contenedor.EnsureSpace(AltoParaEmpezarEnvio).Border(1).BorderColor(Colors.Grey.Lighten1).Decoration(caja =>
+    private static void Envio(IContainer contenedor, EnvioCartaDto envio, string titulo) =>
+        contenedor.EnsureSpace(AltoParaEmpezarEnvio).Border(1).BorderColor(PlantillaImpreso.Raya).Decoration(caja =>
         {
-            caja.Before().Background(Colors.Grey.Lighten4).PaddingVertical(4).PaddingHorizontal(6).Row(fila =>
+            caja.Before().Background(PlantillaImpreso.Banda).PaddingVertical(4).PaddingHorizontal(6).Row(fila =>
             {
-                fila.ConstantItem(90).Text(titulo).Bold().FontColor(color);
+                fila.ConstantItem(90).Text(titulo).Bold();
                 fila.RelativeItem().AlignRight().Text(string.Join(" · ", Documentos(envio)));
             });
             caja.Content().Column(c =>
@@ -402,37 +372,35 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
                 {
                     fila.RelativeItem().Column(d =>
                     {
-                        Rotulo(d, "Destinatario", color);
+                        PlantillaImpreso.Rotulo(d, "Destinatario");
                         Destinatario(d, envio);
                     });
                     fila.ConstantItem(8);
                     fila.RelativeItem().Column(d =>
                     {
-                        Rotulo(d, "Lugar de destino (entrega)", color);
+                        PlantillaImpreso.Rotulo(d, "Lugar de destino (entrega)");
                         d.Item().Text(Texto(envio.LugarDestino));
-                        Dato(d, "Se carga en", envio.LugarOrigen);
-                        Dato(d, "Entrega", envio.FechaEntrega?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
-                        Dato(d, "Portes", envio.Portes is null ? null : Portes(envio.Portes) ?? "sin indicar");
+                        PlantillaImpreso.Dato(d, "Se carga en", envio.LugarOrigen);
+                        PlantillaImpreso.Dato(d, "Entrega", envio.FechaEntrega?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
+                        PlantillaImpreso.Dato(d, "Portes", envio.Portes is null ? null : Portes(envio.Portes) ?? "sin indicar");
                     });
                     fila.ConstantItem(8);
                     fila.ConstantItem(120).Column(d =>
                     {
-                        Rotulo(d, "Recibí (fecha y hora)", color);
-                        d.Item().PaddingTop(26).LineHorizontal(1).LineColor(Colors.Grey.Lighten1);
+                        PlantillaImpreso.Rotulo(d, "Recibí (fecha y hora)");
+                        d.Item().PaddingTop(26).LineHorizontal(1).LineColor(PlantillaImpreso.Raya);
                     });
                 });
-                Mercancias(c.Item().PaddingHorizontal(6).PaddingTop(4).PaddingBottom(2), envio.Lineas, envio.TotalBultos, envio.TotalPesoKg, envio.TotalVolumenM3, "Suma del envío", color);
+                Mercancias(c.Item().PaddingHorizontal(6).PaddingTop(4).PaddingBottom(2), envio.Lineas, envio.TotalBultos, envio.TotalPesoKg, envio.TotalVolumenM3, "Suma del envío");
             });
         });
 
     private const float AltoParaEmpezarEnvio = 300;
 
-    private static void Rotulo(ColumnDescriptor c, string titulo, Color color) => c.Item().Text(titulo).Bold().FontSize(8.5f).FontColor(color);
-
     private static string Bultos(int n) => $"{n.ToString("N0", Es)} {(n == 1 ? "bulto" : "bultos")}";
 
     /// <summary>Naturaleza y peso de la mercancía.</summary>
-    private static void Mercancias(IContainer contenedor, IReadOnlyList<LineaCartaPorteDto> lineas, int bultos, decimal kilos, decimal? volumen, string total, Color color) =>
+    private static void Mercancias(IContainer contenedor, IReadOnlyList<LineaCartaPorteDto> lineas, int bultos, decimal kilos, decimal? volumen, string total) =>
         contenedor.Table(tabla =>
         {
             var conVolumen = volumen is not null;
@@ -451,27 +419,27 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
 
             tabla.Header(h =>
             {
-                Cabecera(h.Cell(), color).Text("Mercancía").Bold();
-                Cabecera(h.Cell(), color).Text("Lote").Bold();
-                Cabecera(h.Cell(), color).Text("Embalaje").Bold();
-                Cabecera(h.Cell(), color).AlignRight().Text("Bultos").Bold();
-                Cabecera(h.Cell(), color).AlignRight().Text("Peso (kg)").Bold();
+                PlantillaImpreso.CeldaTitulo(h.Cell(), 4).Text("Mercancía");
+                PlantillaImpreso.CeldaTitulo(h.Cell(), 4).Text("Lote");
+                PlantillaImpreso.CeldaTitulo(h.Cell(), 4).Text("Embalaje");
+                PlantillaImpreso.CeldaTitulo(h.Cell(), 4).AlignRight().Text("Bultos");
+                PlantillaImpreso.CeldaTitulo(h.Cell(), 4).AlignRight().Text("Peso (kg)");
                 if (conVolumen)
                 {
-                    Cabecera(h.Cell(), color).AlignRight().Text("Vol. (m³)").Bold();
+                    PlantillaImpreso.CeldaTitulo(h.Cell(), 4).AlignRight().Text("Vol. (m³)");
                 }
             });
 
             foreach (var l in lineas)
             {
-                Celda(tabla.Cell()).ShowEntire().Column(c => Mercancia(c, l));
-                Celda(tabla.Cell()).Text(l.Lote ?? string.Empty);
-                Celda(tabla.Cell()).Text(l.Embalaje ?? string.Empty);
-                Celda(tabla.Cell()).AlignRight().Text(l.Bultos.ToString("N0", Es));
-                Celda(tabla.Cell()).AlignRight().Text(Peso(l.PesoKg));
+                PlantillaImpreso.Celda(tabla.Cell(), 4).ShowEntire().Column(c => Mercancia(c, l));
+                PlantillaImpreso.Celda(tabla.Cell(), 4).Text(l.Lote ?? string.Empty);
+                PlantillaImpreso.Celda(tabla.Cell(), 4).Text(l.Embalaje ?? string.Empty);
+                PlantillaImpreso.Celda(tabla.Cell(), 4).AlignRight().Text(l.Bultos.ToString("N0", Es));
+                PlantillaImpreso.Celda(tabla.Cell(), 4).AlignRight().Text(Peso(l.PesoKg));
                 if (conVolumen)
                 {
-                    Celda(tabla.Cell()).AlignRight().Text(l.VolumenM3 is { } v ? Peso(v) : string.Empty);
+                    PlantillaImpreso.Celda(tabla.Cell(), 4).AlignRight().Text(l.VolumenM3 is { } v ? Peso(v) : string.Empty);
                 }
             }
 
@@ -489,7 +457,7 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
         c.Item().Text(l.Descripcion);
         if (l.Cantidad is { } cantidad && l.Unidad is not null)
         {
-            c.Item().Text($"{Numero(cantidad)} {CantidadEscrita.Unidad(cantidad, l.Unidad)}").FontSize(8.5f).FontColor(Colors.Grey.Darken2);
+            c.Item().Text($"{Numero(cantidad)} {CantidadEscrita.Unidad(cantidad, l.Unidad)}").FontSize(8.5f).FontColor(PlantillaImpreso.Gris);
         }
 
         if (l.Adr is not { } adr)
@@ -536,46 +504,7 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
 
     private static string Numero(decimal n) => n.ToString("#,##0.####", Es);
 
-    private static void Caja(IContainer contenedor, string titulo, Color color, Action<ColumnDescriptor> contenido) =>
-        contenedor.Border(1).BorderColor(Colors.Grey.Lighten2).Padding(6).Column(c =>
-        {
-            c.Spacing(1);
-            c.Item().Text(titulo).Bold().FontSize(8.5f).FontColor(color);
-            contenido(c);
-        });
-
-    private static void Dato(ColumnDescriptor c, string etiqueta, string? valor)
-    {
-        if (!string.IsNullOrWhiteSpace(valor))
-        {
-            c.Item().Text(t =>
-            {
-                t.Span($"{etiqueta}: ").FontColor(Colors.Grey.Darken2);
-                t.Span(valor);
-            });
-        }
-    }
-
-    private static void Linea(ColumnDescriptor c, string? valor)
-    {
-        if (!string.IsNullOrWhiteSpace(valor))
-        {
-            c.Item().Text(valor);
-        }
-    }
-
     private static string Texto(string? valor) => string.IsNullOrWhiteSpace(valor) ? "—" : valor;
 
     private static string Peso(decimal kg) => kg.ToString("#,##0.###", Es);
-
-    private static IContainer Cabecera(IContainer celda, Color color) => celda.BorderBottom(1).BorderColor(color).Padding(4);
-
-    private static IContainer Celda(IContainer celda) => celda.BorderBottom(1).BorderColor(Colors.Grey.Lighten3).Padding(4);
-
-    private static void Firma(IContainer contenedor, string texto) =>
-        contenedor.Column(c =>
-        {
-            c.Item().Text(texto).FontColor(Colors.Grey.Darken1);
-            c.Item().PaddingTop(30).LineHorizontal(1).LineColor(Colors.Grey.Lighten1);
-        });
 }

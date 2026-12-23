@@ -241,7 +241,7 @@ public sealed class TrazaVentasEndpointsTests : IClassFixture<FabricaApiPruebas>
         var factura = await FacturarAsync(c, [albaran.Id]);
         (factura.Referencia, factura.Lineas.Single().SuReferencia).Should().Be(("PO-88", "PO-88"));
         await ProblemaAsync(await CambiarAsync("PO-89"), HttpStatusCode.Conflict, "pedidoventa.cerrado");
-        (await TextoPdfAsync(c, $"/pedidos-venta/{pedido.Id}/pdf")).Should().Contain("Su ref.: PO-88");
+        (await TextoPdfAsync(c, $"/pedidos-venta/{pedido.Id}/pdf")).Should().Contain("Su referencia").And.Contain("PO-88");
     }
 
     [Fact]

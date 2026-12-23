@@ -1,4 +1,3 @@
-using System.Globalization;
 using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
@@ -41,7 +40,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
         {
             if (libro.Fichas.Count == 0)
             {
-                col.Item().Text(string.IsNullOrWhiteSpace(libro.SinDatos) ? "No hay nada que imprimir." : libro.SinDatos).FontColor(Colors.Grey.Darken1);
+                col.Item().Text(string.IsNullOrWhiteSpace(libro.SinDatos) ? "No hay nada que imprimir." : libro.SinDatos).FontColor(PlantillaImpreso.Gris);
                 return;
             }
 
@@ -56,7 +55,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
                     }
                     else
                     {
-                        col.Item().PaddingVertical(4).LineHorizontal(0.8f).LineColor(Colors.Grey.Lighten1);
+                        col.Item().PaddingVertical(4).LineHorizontal(0.75f).LineColor(PlantillaImpreso.Raya);
                     }
                 }
 
@@ -81,45 +80,19 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
         {
             contenedor.Page(pagina =>
             {
-                pagina.Size(PageSizes.A4);
-                pagina.Margin(34);
-                pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(8.5f));
-
-                var color = PlantillaImpreso.ColorMarca(emisor);
-
-                pagina.Header().Row(fila =>
+                PlantillaImpreso.Hoja(pagina, 34, 8.5f);
+                pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, PlantillaImpreso.ColorMarca(emisor), new TituloImpreso(titulo)
                 {
-                    fila.RelativeItem().Column(col => PlantillaImpreso.EscribirEmisor(col, emisor, color));
-                    fila.ConstantItem(250).AlignRight().Column(col =>
-                    {
-                        col.Item().AlignRight().Text(titulo).Bold().FontSize(14).FontColor(color);
-                        if (!string.IsNullOrWhiteSpace(subtitulo))
-                        {
-                            col.Item().AlignRight().Text(subtitulo).FontSize(9.5f).SemiBold();
-                        }
+                    Notas = PlantillaImpreso.Generado(subtitulo, _reloj),
+                }));
 
-                        col.Item().AlignRight().Text(string.Create(CultureInfo.InvariantCulture, $"Generado: {_reloj.Ahora:dd/MM/yyyy HH:mm}")).FontSize(8).FontColor(Colors.Grey.Darken1);
-                    });
-                });
-
-                pagina.Content().PaddingVertical(12).Column(col =>
+                pagina.Content().PaddingTop(12).Column(col =>
                 {
                     col.Spacing(10);
                     contenido(col);
                 });
 
-                pagina.Footer().Row(fila =>
-                {
-                    fila.RelativeItem().Text(texto => PlantillaImpreso.EscribirPie(texto, emisor));
-                    fila.ConstantItem(90).AlignRight().Text(texto =>
-                    {
-                        texto.DefaultTextStyle(x => x.FontSize(8).FontColor(Colors.Grey.Darken1));
-                        texto.Span("Pág. ");
-                        texto.CurrentPageNumber();
-                        texto.Span(" / ");
-                        texto.TotalPages();
-                    });
-                });
+                pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor));
             });
         });
 
@@ -128,7 +101,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
     {
         if (datos.Datos.Count > 0)
         {
-            col.Item().Border(1).BorderColor(Colors.Grey.Lighten2).Padding(8).Table(tabla =>
+            col.Item().BorderTop(1.2f).BorderColor(color).PaddingTop(6).Table(tabla =>
             {
                 tabla.ColumnsDefinition(def =>
                 {
@@ -140,7 +113,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
 
                 foreach (var d in datos.Datos)
                 {
-                    tabla.Cell().PaddingVertical(1.5f).Text(d.Etiqueta).FontColor(Colors.Grey.Darken2);
+                    tabla.Cell().PaddingVertical(1.5f).Text(d.Etiqueta).FontColor(PlantillaImpreso.Gris);
                     tabla.Cell().PaddingVertical(1.5f).PaddingRight(8).Text(d.Valor).SemiBold();
                 }
             });
@@ -149,7 +122,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
         foreach (var aviso in datos.Avisos ?? [])
         {
             var tono = ColorTono(aviso.Tono, color);
-            col.Item().BorderLeft(3).BorderColor(tono).Background(Colors.Grey.Lighten4).PaddingVertical(4).PaddingHorizontal(8)
+            col.Item().BorderLeft(2.5f).BorderColor(tono).PaddingVertical(2).PaddingLeft(8)
                 .Text(aviso.Texto).FontColor(tono).SemiBold();
         }
 
@@ -161,15 +134,15 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
                 fila.Spacing(8);
                 foreach (var c in grupo)
                 {
-                    var tono = ColorTono(c.Tono, Colors.Black);
-                    fila.RelativeItem().Border(1).BorderColor(c.Tono == TonoFichaPdf.Normal ? Colors.Grey.Lighten2 : tono)
+                    var tono = ColorTono(c.Tono, PlantillaImpreso.Tinta);
+                    fila.RelativeItem().Border(0.75f).BorderColor(c.Tono == TonoFichaPdf.Normal ? PlantillaImpreso.Raya : tono)
                         .Padding(6).Column(caja =>
                         {
-                            caja.Item().Text(c.Etiqueta).FontSize(7.5f).FontColor(Colors.Grey.Darken2);
+                            caja.Item().Text(c.Etiqueta).FontSize(7.5f).FontColor(PlantillaImpreso.Gris);
                             caja.Item().Text(c.Valor).Bold().FontSize(12).FontColor(tono);
                             if (!string.IsNullOrWhiteSpace(c.Nota))
                             {
-                                caja.Item().Text(c.Nota).FontSize(7.5f).FontColor(Colors.Grey.Darken1);
+                                caja.Item().Text(c.Nota).FontSize(7.5f).FontColor(PlantillaImpreso.Gris);
                             }
                         });
                 }
@@ -190,7 +163,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
         {
             col.Item().Column(texto =>
             {
-                texto.Item().PaddingBottom(3).Text("Observaciones").Bold().FontSize(10).FontColor(color);
+                texto.Item().PaddingBottom(3).Text("Observaciones").Bold().FontSize(10);
                 texto.Item().Text(datos.Texto);
             });
         }
@@ -202,7 +175,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
                 fila.Spacing(12);
                 foreach (var firma in firmas)
                 {
-                    fila.RelativeItem().Border(1).BorderColor(Colors.Grey.Lighten1).Height(74).Padding(6).Text(firma).FontSize(7.5f).FontColor(Colors.Grey.Darken2);
+                    fila.RelativeItem().Border(0.75f).BorderColor(PlantillaImpreso.Raya).Height(74).Padding(6).Text(firma).FontSize(7.5f).FontColor(PlantillaImpreso.Gris);
                 }
             });
         }
@@ -212,11 +185,11 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
     {
         contenedor.Column(col =>
         {
-            col.Item().PaddingBottom(3).Text(s.Titulo).Bold().FontSize(10).FontColor(color);
+            col.Item().PaddingBottom(4).Text(s.Titulo).Bold().FontSize(10);
             var filas = s.Filas ?? [];
             if (filas.Count == 0)
             {
-                col.Item().Text(string.IsNullOrWhiteSpace(s.SinDatos) ? "Nada pendiente." : s.SinDatos).FontColor(Colors.Grey.Darken1);
+                col.Item().Text(string.IsNullOrWhiteSpace(s.SinDatos) ? "Nada pendiente." : s.SinDatos).FontColor(PlantillaImpreso.Gris);
             }
             else
             {
@@ -234,19 +207,18 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
                     {
                         foreach (var c in s.Columnas)
                         {
-                            var celda = encabezado.Cell().BorderBottom(1.2f).BorderColor(color).PaddingVertical(2.5f).PaddingHorizontal(2);
-                            (c.Numerica ? celda.AlignRight() : celda.AlignLeft()).Text(c.Titulo).Bold().FontSize(8).FontColor(color);
+                            var celda = PlantillaImpreso.CeldaTitulo(encabezado.Cell(), 3);
+                            (c.Numerica ? celda.AlignRight() : celda.AlignLeft()).Text(c.Titulo).FontSize(8);
                         }
                     });
 
                     for (var f = 0; f < filas.Count; f++)
                     {
                         var r = filas[f];
-                        var fondo = f % 2 == 1 ? Colors.Grey.Lighten4 : Colors.White;
                         for (var i = 0; i < s.Columnas.Count; i++)
                         {
                             var valor = i < r.Count ? (r[i] ?? string.Empty) : string.Empty;
-                            var celda = tabla.Cell().Background(fondo).PaddingVertical(2).PaddingHorizontal(2);
+                            var celda = tabla.Cell().BorderBottom(0.5f).BorderColor(PlantillaImpreso.RayaFina).PaddingVertical(2.5f).PaddingHorizontal(3);
                             (s.Columnas[i].Numerica ? celda.AlignRight() : celda.AlignLeft()).Text(valor);
                         }
                     }
@@ -256,7 +228,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
                         for (var i = 0; i < s.Columnas.Count; i++)
                         {
                             var valor = i < totales.Count ? (totales[i] ?? string.Empty) : string.Empty;
-                            var celda = tabla.Cell().BorderTop(1.2f).BorderColor(color).PaddingVertical(2.5f).PaddingHorizontal(2);
+                            var celda = tabla.Cell().BorderTop(1).BorderColor(color).PaddingVertical(3).PaddingHorizontal(3);
                             (s.Columnas[i].Numerica ? celda.AlignRight() : celda.AlignLeft()).Text(valor).Bold();
                         }
                     }
@@ -265,7 +237,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
 
             if (!string.IsNullOrWhiteSpace(s.Nota))
             {
-                col.Item().PaddingTop(2).Text(s.Nota).FontSize(7.5f).FontColor(Colors.Grey.Darken1);
+                col.Item().PaddingTop(2).Text(s.Nota).FontSize(7.5f).FontColor(PlantillaImpreso.Gris);
             }
         });
     }
@@ -274,7 +246,7 @@ internal sealed class GeneradorPdfFichaQuestPdf : IGeneradorPdfFicha
     {
         TonoFichaPdf.Bien => Colors.Green.Darken3,
         TonoFichaPdf.Aviso => Colors.Orange.Darken3,
-        TonoFichaPdf.Alerta => Colors.Red.Darken2,
+        TonoFichaPdf.Alerta => PlantillaImpreso.Rojo,
         _ => porDefecto,
     };
 }

@@ -1,14 +1,13 @@
 using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using QuestPDF.Fluent;
-using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 
 namespace AlxorCore.Documentos.Infraestructura;
 
 /// <summary>
-/// Genera el catálogo con QuestPDF: en fichas de dos en dos o de tres en tres, o uno por línea, con la foto, los datos y el precio, los
-/// colores y el pie de la empresa y, si se quiere, una portada.
+/// Genera el catálogo con QuestPDF: en fichas de dos en dos o de tres en tres, o uno por línea, con la foto, los datos y el precio, el
+/// aspecto común de los impresos y, si se quiere, una portada.
 /// </summary>
 internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
 {
@@ -33,9 +32,7 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
             {
                 contenedor.Page(pagina =>
                 {
-                    pagina.Size(PageSizes.A4);
-                    pagina.Margin(Margen);
-                    pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(9f));
+                    PlantillaImpreso.Hoja(pagina, Margen, 9f);
                     pagina.Header().PaddingBottom(10).BorderBottom(1.2f).BorderColor(color).PaddingBottom(5).Row(fila =>
                     {
                         fila.RelativeItem().AlignBottom().Column(c =>
@@ -43,7 +40,7 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
                             c.Item().Text(catalogo.Titulo).Bold().FontSize(13).FontColor(color);
                             if (!string.IsNullOrWhiteSpace(catalogo.Subtitulo))
                             {
-                                c.Item().Text(catalogo.Subtitulo).FontSize(8).FontColor(Colors.Grey.Darken1);
+                                c.Item().Text(catalogo.Subtitulo).FontSize(8).FontColor(PlantillaImpreso.Gris);
                             }
                         });
                         if (emisor.LogoPng is { Length: > 0 } logo)
@@ -63,19 +60,7 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
                             Grupo(col, g, catalogo.Formato, color);
                         }
                     });
-                    pagina.Footer().PaddingTop(6).Row(fila =>
-                    {
-                        fila.RelativeItem().Text(t =>
-                        {
-                            t.DefaultTextStyle(x => x.FontSize(7.5f));
-                            PlantillaImpreso.EscribirPie(t, emisor);
-                        });
-                        fila.ConstantItem(60).AlignRight().Text(t =>
-                        {
-                            t.DefaultTextStyle(x => x.FontSize(8).FontColor(Colors.Grey.Darken1));
-                            t.CurrentPageNumber();
-                        });
-                    });
+                    pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor));
                 });
             }
         }).GeneratePdf();
@@ -83,12 +68,10 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
 
     private static void Portada(PageDescriptor pagina, CatalogoPdf catalogo, EmpresaDto emisor, Color color)
     {
-        pagina.Size(PageSizes.A4);
-        pagina.Margin(0);
-        pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(11f));
+        PlantillaImpreso.Hoja(pagina, 0, 11f);
         pagina.Content().Column(col =>
         {
-            col.Item().Height(26).Background(color);
+            col.Item().Height(12).Background(color);
             col.Item().PaddingHorizontal(60).PaddingTop(150).Column(c =>
             {
                 if (emisor.LogoPng is { Length: > 0 } logo)
@@ -103,7 +86,7 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
                 c.Item().PaddingTop(60).Text(catalogo.Titulo).Bold().FontSize(40).FontColor(color).LineHeight(1.05f);
                 if (!string.IsNullOrWhiteSpace(catalogo.Subtitulo))
                 {
-                    c.Item().PaddingTop(12).Text(catalogo.Subtitulo).FontSize(13).FontColor(Colors.Grey.Darken2);
+                    c.Item().PaddingTop(12).Text(catalogo.Subtitulo).FontSize(13).FontColor(PlantillaImpreso.Gris);
                 }
 
                 var familias = catalogo.Grupos.Where(g => g.Nombre.Length > 0).Select(g => g.Nombre).ToList();
@@ -115,12 +98,12 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
                         i.Spacing(3);
                         foreach (var nombre in familias.Take(14))
                         {
-                            i.Item().Text(nombre).FontSize(11).FontColor(Colors.Grey.Darken2);
+                            i.Item().Text(nombre).FontSize(11).FontColor(PlantillaImpreso.Gris);
                         }
 
                         if (familias.Count > 14)
                         {
-                            i.Item().Text($"y {familias.Count - 14} familias más").FontSize(11).FontColor(Colors.Grey.Darken1);
+                            i.Item().Text($"y {familias.Count - 14} familias más").FontSize(11).FontColor(PlantillaImpreso.Gris);
                         }
                     });
                 }
@@ -131,7 +114,7 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
             c.Item().Text(emisor.RazonSocial).SemiBold();
             foreach (var linea in new[] { PlantillaImpreso.LineaDireccion(emisor), PlantillaImpreso.LineaContacto(emisor) }.OfType<string>())
             {
-                c.Item().Text(linea).FontSize(10).FontColor(Colors.Grey.Darken1);
+                c.Item().Text(linea).FontSize(10).FontColor(PlantillaImpreso.Gris);
             }
         });
     }
@@ -140,6 +123,7 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
     {
         var columnas = formato switch { FormatoCatalogo.DosColumnas => 2, FormatoCatalogo.TresColumnas => 3, _ => 1 };
         var filas = g.Articulos.Chunk(columnas).ToList();
+        var conFotos = g.Articulos.Any(a => a.Foto is { Length: > 0 });
         for (var i = 0; i < filas.Count; i++)
         {
             // El nombre de la familia va con sus primeros artículos: nunca solo al pie de una página.
@@ -148,15 +132,17 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
             {
                 if (conTitulo)
                 {
-                    fila.Item().PaddingBottom(8).Background(color).PaddingVertical(4).PaddingHorizontal(8).Text(g.Nombre).Bold().FontSize(11).FontColor(Colors.White);
+                    fila.Item().PaddingBottom(8).Background(PlantillaImpreso.Banda).PaddingVertical(5).PaddingHorizontal(8).Text(g.Nombre).Bold().FontSize(11);
                 }
 
                 if (columnas == 1)
                 {
-                    Linea(fila.Item(), articulos[0], color);
+                    Linea(fila.Item(), articulos[0], conFotos, color);
                     return;
                 }
 
+                // Si ninguno de la fila tiene foto, no se le guarda sitio.
+                var altoFoto = articulos.All(a => a.Foto is not { Length: > 0 }) ? 0f : columnas == 2 ? 150f : 105f;
                 fila.Item().Row(r =>
                 {
                     r.Spacing(Separacion);
@@ -165,7 +151,7 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
                         var hueco = r.RelativeItem();
                         if (c < articulos.Length)
                         {
-                            Ficha(hueco, articulos[c], columnas == 2 ? 150f : 105f, color);
+                            Ficha(hueco, articulos[c], altoFoto, color);
                         }
                     }
                 });
@@ -174,19 +160,27 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
     }
 
     private static void Ficha(IContainer hueco, ArticuloCatalogoPdf a, float altoFoto, Color color) =>
-        hueco.Border(0.7f).BorderColor(Colors.Grey.Lighten1).Padding(8).Column(col =>
+        hueco.Border(0.75f).BorderColor(PlantillaImpreso.Raya).Padding(8).Column(col =>
         {
-            Foto(col.Item().Height(altoFoto), a.Foto);
-            col.Item().PaddingTop(6).Element(c => Textos(c, a, 10.5f));
+            if (altoFoto > 0)
+            {
+                Foto(col.Item().Height(altoFoto), a.Foto);
+            }
+
+            col.Item().PaddingTop(altoFoto > 0 ? 6 : 0).Element(c => Textos(c, a, 10.5f));
             Precios(col.Item().PaddingTop(5).AlignRight(), a, color, 15f);
             Barras(col.Item(), a.Barras);
         });
 
-    private static void Linea(IContainer hueco, ArticuloCatalogoPdf a, Color color) =>
-        hueco.BorderBottom(0.7f).BorderColor(Colors.Grey.Lighten1).PaddingBottom(8).Row(fila =>
+    private static void Linea(IContainer hueco, ArticuloCatalogoPdf a, bool conFotos, Color color) =>
+        hueco.BorderBottom(0.75f).BorderColor(PlantillaImpreso.Raya).PaddingBottom(8).Row(fila =>
         {
             fila.Spacing(12);
-            Foto(fila.ConstantItem(78).Height(64), a.Foto);
+            if (conFotos)
+            {
+                Foto(fila.ConstantItem(78).Height(64), a.Foto);
+            }
+
             fila.RelativeItem().Element(c => Textos(c, a, 10.5f));
             fila.ConstantItem(150).Column(col =>
             {
@@ -195,16 +189,12 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
             });
         });
 
-    // Sin foto queda el hueco: las fichas de la fila siguen alineadas.
+    // Sin foto queda el hueco en blanco: las fichas de la fila siguen alineadas.
     private static void Foto(IContainer hueco, byte[]? foto)
     {
         if (foto is { Length: > 0 })
         {
             hueco.AlignCenter().AlignMiddle().Image(foto).FitArea();
-        }
-        else
-        {
-            hueco.Background(Colors.Grey.Lighten4);
         }
     }
 
@@ -214,13 +204,13 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
             col.Spacing(1.5f);
             if (a.Marca is { Length: > 0 } marca)
             {
-                col.Item().Text(marca).FontSize(8).FontColor(Colors.Grey.Darken1);
+                col.Item().Text(marca).FontSize(8).FontColor(PlantillaImpreso.Gris);
             }
 
             col.Item().Text(a.Nombre).SemiBold().FontSize(letra);
             if (a.Codigo is { Length: > 0 } codigo)
             {
-                col.Item().Text(codigo).FontSize(8).FontColor(Colors.Grey.Darken2);
+                col.Item().Text(codigo).FontSize(8).FontColor(PlantillaImpreso.Gris);
             }
 
             if (a.Descripcion is { Length: > 0 } descripcion)
@@ -230,7 +220,7 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
 
             foreach (var dato in a.Datos)
             {
-                col.Item().Text(dato).FontSize(8).FontColor(Colors.Grey.Darken2);
+                col.Item().Text(dato).FontSize(8).FontColor(PlantillaImpreso.Gris);
             }
         });
 
@@ -250,7 +240,7 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
                 {
                     if (p.Desde is { Length: > 0 } desde)
                     {
-                        t.Span(desde + "  ").FontSize(8).FontColor(Colors.Grey.Darken2);
+                        t.Span(desde + "  ").FontSize(8).FontColor(PlantillaImpreso.Gris);
                     }
 
                     var precio = t.Span(p.Precio).Bold().FontSize(grande ? letra : 10f);
@@ -261,7 +251,7 @@ internal sealed class GeneradorPdfCatalogoQuestPdf : IGeneradorPdfCatalogo
 
                     if (p.Por is { Length: > 0 } por)
                     {
-                        t.Span(" " + por).FontSize(8).FontColor(Colors.Grey.Darken2);
+                        t.Span(" " + por).FontSize(8).FontColor(PlantillaImpreso.Gris);
                     }
                 });
             }

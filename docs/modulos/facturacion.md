@@ -127,8 +127,8 @@ Orden HAC/1177/2024):
   | `Verifactu` | Sí, servicio `ValidarQR` | Sí («Factura verificable en la sede electrónica de la AEAT · VERI\*FACTU») |
   | `Sii` | No (fuera del reglamento de sistemas de facturación) | No |
 
-  El QR mide 30 mm en el ticket. Antes se imprimían QR y leyenda VERI\*FACTU siempre, también sin
-  enviar nada a la AEAT y en empresas del SII.
+  El QR mide 32 mm sin contar su margen blanco (la Orden pide entre 30 y 40) y va arriba, antes que el contenido, con el rótulo «QR
+  tributario:» encima.
 - Campos en `factura`: `huella`, `huella_anterior`, `id_registro`, `fecha_hora_gen_registro`,
   `estado_envio_aeat` (`Registrado` = generado y almacenado localmente), `huella_anulacion`,
   `huella_anterior_anulacion` y `fecha_hora_anulacion`. El DTO de la factura los expone y la ficha de

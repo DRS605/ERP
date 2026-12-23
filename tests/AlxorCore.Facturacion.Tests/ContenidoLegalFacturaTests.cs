@@ -27,9 +27,9 @@ public class ContenidoLegalFacturaTests
             RectificaNumero: rectificaNumero, RectificaFecha: rectificaFecha);
 
     [Theory]
-    [InlineData("Ordinaria", "FACTURA")]
-    [InlineData("Rectificativa", "FACTURA RECTIFICATIVA")]
-    [InlineData("Simplificada", "FACTURA SIMPLIFICADA")]
+    [InlineData("Ordinaria", "Factura")]
+    [InlineData("Rectificativa", "Factura rectificativa")]
+    [InlineData("Simplificada", "Factura simplificada")]
     public void El_titulo_depende_del_tipo_de_factura(string tipo, string esperado) =>
         ContenidoLegalFactura.Titulo(Factura(tipo)).Should().Be(esperado);
 

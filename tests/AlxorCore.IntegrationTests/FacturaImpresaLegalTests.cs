@@ -66,10 +66,10 @@ public sealed class FacturaImpresaLegalTests : IClassFixture<FabricaApiPruebas>
         var texto = await TextoPdfAsync(cliente, factura.Id);
 
         texto.Should().Contain(Compactar("Hortalizas del Poniente SL"));
-        texto.Should().Contain(Compactar("NIF: B04123451"));
+        texto.Should().Contain(Compactar("NIF B04123451"));
         texto.Should().Contain(Compactar("Avda. del Mediterráneo 12"));
         texto.Should().Contain(Compactar("04700 El Ejido (Almería)"));
-        texto.Should().NotContain("RECTIFICATIVA");
+        texto.Should().NotContain("rectificativa");
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public sealed class FacturaImpresaLegalTests : IClassFixture<FabricaApiPruebas>
 
         var texto = await TextoPdfAsync(cliente, rect.Id);
 
-        texto.Should().Contain("FACTURARECTIFICATIVA");
+        texto.Should().Contain("Facturarectificativa");
         texto.Should().Contain(Compactar($"Rectifica a la factura {original.NumeroCompleto} de {original.FechaEmision:dd/MM/yyyy}"));
         texto.Should().Contain(Compactar("Motivo: Descuento no aplicado"));
         texto.Should().Contain(Compactar("Rectificación por sustitución"));
@@ -171,7 +171,7 @@ public sealed class FacturaImpresaLegalTests : IClassFixture<FabricaApiPruebas>
 
         var texto = await TextoPdfAsync(cliente, factura.Id);
 
-        texto.Should().Contain(Compactar($"Fecha de la operación: {operacion:dd/MM/yyyy}"));
+        texto.Should().Contain(Compactar($"Fecha de la operación {operacion:dd/MM/yyyy}"));
     }
 
     [Fact]

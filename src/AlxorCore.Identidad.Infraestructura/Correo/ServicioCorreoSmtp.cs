@@ -66,12 +66,12 @@ internal sealed class ServicioCorreoSmtp : IServicioVerificacionEmail
 
     private static string Cuerpo(string titulo, string texto, string cta, string enlace) =>
         $"""
-        <div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:auto;color:#0b2a4a">
-          <h2 style="color:#0b6ea4">Core Evolution</h2>
+        <div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:auto;color:#121a26">
+          <h2>Core Evolution</h2>
           <h3>{titulo}</h3>
           <p>{texto}</p>
-          <p style="margin:24px 0"><a href="{enlace}" style="background:#0d94ba;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold">{cta}</a></p>
-          <p style="font-size:12px;color:#5c7186">Si no esperabas este correo, puedes ignorarlo. Enlace: {enlace}</p>
+          <p style="margin:24px 0"><a href="{enlace}" style="background:#121a26;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:bold">{cta}</a></p>
+          <p style="font-size:12px;color:#5c6572">Si no esperabas este correo, puedes ignorarlo. Enlace: {enlace}</p>
         </div>
         """;
 }

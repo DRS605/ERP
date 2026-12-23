@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { leerImagen } from "../lib/articulos";
 import { api } from "../lib/cliente";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
@@ -27,6 +28,10 @@ const MODALIDADES: Record<string, { nombre: string; texto: string }> = {
   Sii: { nombre: "Acogida al SII", texto: "La empresa lleva sus libros en el SII y queda fuera del reglamento de sistemas de facturación: la factura no lleva QR ni leyenda." },
 };
 
+/** El color con el que se empieza al pedir uno propio; se cambia en la paleta. */
+const COLOR_INICIAL = "#1d55c0";
+const MAXIMO_LOGO = 512 * 1024;
+
 const seccionEstilo = { background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", padding: 16, marginBottom: 16 } as const;
 
 export function Empresa() {
@@ -35,6 +40,9 @@ export function Empresa() {
   const [error, setError] = useState("");
   // formularios por sección
   const [plantilla, setPlantilla] = useState({ razonSocial: "", calle: "", codigoPostal: "", poblacion: "", provincia: "", telefono: "", web: "", email: "", colorPrincipal: "", textoPie: "" });
+  // null = sin tocar; "" = quitarlo; lo demás, el PNG nuevo
+  const [logo, setLogo] = useState<string | null>(null);
+  const eligeLogo = useRef<HTMLInputElement>(null);
   const [cobro, setCobro] = useState({ iban: "", identificadorAcreedor: "" });
   const [valoracion, setValoracion] = useState("Estandar");
   const [riesgo, setRiesgo] = useState<AlcanceRiesgo>({ control: "Aviso", servido: true, pedidos: true });
@@ -45,6 +53,7 @@ export function Empresa() {
   const cargar = useCallback(() => {
     api.get<EmpresaDto>("/empresas/actual").then((e) => {
       setEmp(e);
+      setLogo(null);
       sesion.ponerZona(e.zona);
       setPlantilla({ razonSocial: e.razonSocial, calle: e.calle, codigoPostal: e.codigoPostal, poblacion: e.poblacion, provincia: e.provincia, telefono: e.telefono ?? "", web: e.web ?? "", email: e.emailContacto ?? "", colorPrincipal: e.colorPrincipal ?? "", textoPie: e.textoPie ?? "" });
       setCobro({ iban: e.iban ?? "", identificadorAcreedor: e.identificadorAcreedor ?? "" });
@@ -58,7 +67,14 @@ export function Empresa() {
       razonSocial: plantilla.razonSocial.trim(), calle: plantilla.calle.trim(), codigoPostal: plantilla.codigoPostal.trim(),
       poblacion: plantilla.poblacion.trim(), provincia: plantilla.provincia.trim(), telefono: plantilla.telefono.trim() || null,
       web: plantilla.web.trim() || null, email: plantilla.email.trim() || null, colorPrincipal: plantilla.colorPrincipal.trim() || null, textoPie: plantilla.textoPie.trim() || null,
+      logoPngBase64: logo,
     }).then(() => { toast("Datos guardados.", "ok"); cargar(); }).catch((e: Error) => toast(e.message, "err"));
+  }
+  async function elegirLogo(fichero: File | undefined) {
+    if (!fichero) return;
+    if (fichero.type !== "image/png") { toast("El logotipo tiene que ser una imagen PNG.", "err"); return; }
+    if (fichero.size > MAXIMO_LOGO) { toast("El logotipo no puede pasar de 512 KB.", "err"); return; }
+    setLogo(await leerImagen(fichero));
   }
   async function guardarCobro() {
     await api.put("/empresas/actual/cobro", { iban: cobro.iban.trim() || null, identificadorAcreedor: cobro.identificadorAcreedor.trim() || null })
@@ -79,6 +95,8 @@ export function Empresa() {
 
   if (error) return <div><h1>Empresa</h1><p style={{ color: "var(--neg)" }}>{error}</p></div>;
   if (!emp) return <div><h1>Empresa</h1><p className="muted">Cargando…</p></div>;
+
+  const logoActual = logo ?? (emp.logoPng ? `data:image/png;base64,${emp.logoPng}` : "");
 
   return (
     <div>
@@ -107,9 +125,27 @@ export function Empresa() {
           <div><label htmlFor="em_web">Web</label><input id="em_web" value={plantilla.web} onChange={(e) => setPlantilla({ ...plantilla, web: e.target.value })} /></div>
           <div><label htmlFor="em_email">Email</label><input id="em_email" value={plantilla.email} onChange={(e) => setPlantilla({ ...plantilla, email: e.target.value })} /></div>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "160px 1fr", gap: 12, alignItems: "end" }}>
-          <div><label htmlFor="em_color">Color principal</label><input id="em_color" type="color" value={plantilla.colorPrincipal || "#34d399"} onChange={(e) => setPlantilla({ ...plantilla, colorPrincipal: e.target.value })} style={{ height: 38, padding: 2 }} /></div>
-          <div><label htmlFor="em_pie">Texto de pie de documento</label><input id="em_pie" value={plantilla.textoPie} onChange={(e) => setPlantilla({ ...plantilla, textoPie: e.target.value })} /></div>
+        <label htmlFor="em_pie">Texto de pie de documento</label>
+        <input id="em_pie" value={plantilla.textoPie} onChange={(e) => setPlantilla({ ...plantilla, textoPie: e.target.value })} />
+        <div className="marca-impresos">
+          <div>
+            <label className="casilla" htmlFor="em_con_color">
+              <input id="em_con_color" type="checkbox" checked={plantilla.colorPrincipal !== ""} onChange={(e) => setPlantilla({ ...plantilla, colorPrincipal: e.target.checked ? COLOR_INICIAL : "" })} />
+              Imprimir con el color de la empresa
+            </label>
+            {plantilla.colorPrincipal !== "" && <input id="em_color" type="color" aria-label="Color de la empresa" value={plantilla.colorPrincipal} onChange={(e) => setPlantilla({ ...plantilla, colorPrincipal: e.target.value })} />}
+            <p>{plantilla.colorPrincipal ? "Sale en el nombre de la empresa, el número del documento, las rayas principales y el total. Lo demás, en negro y grises." : "Los documentos salen en negro y grises."}</p>
+          </div>
+          <div>
+            <span className="rotulo">Logotipo</span>
+            {logoActual !== "" && <img src={logoActual} alt="Logotipo de la empresa" />}
+            <div className="botones">
+              <button type="button" className="btn small secondary" onClick={() => eligeLogo.current?.click()}>{logoActual === "" ? "Elegir logotipo" : "Cambiar logotipo"}</button>
+              {logoActual !== "" && <button type="button" className="btn small secondary" onClick={() => setLogo("")}>Quitar</button>}
+              <input ref={eligeLogo} type="file" accept="image/png" aria-label="Archivo del logotipo" hidden onChange={(e) => { void elegirLogo(e.target.files?.[0]); e.target.value = ""; }} />
+            </div>
+            <p>PNG de 512 KB como mucho. Encabeza todos los documentos.</p>
+          </div>
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}><button className="btn" onClick={guardarPlantilla}>Guardar datos</button></div>
       </div>

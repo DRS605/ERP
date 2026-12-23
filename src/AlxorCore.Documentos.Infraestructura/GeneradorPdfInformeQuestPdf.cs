@@ -1,17 +1,14 @@
-using System.Globalization;
 using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using QuestPDF.Fluent;
-using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 
 namespace AlxorCore.Documentos.Infraestructura;
 
 /// <summary>
-/// Genera el PDF de un <b>informe tabular genérico</b> con QuestPDF (A4 apaisado o vertical), reutilizando la
-/// plantilla de la empresa (logotipo, color, dirección y pie). Las columnas numéricas se alinean a la
-/// derecha; se pinta una fila de totales si viene, y cada página numerada al pie.
+/// Genera el PDF de un <b>informe tabular genérico</b> con QuestPDF (A4 apaisado o vertical), con el aspecto común de los
+/// impresos. Las columnas numéricas se alinean a la derecha y se pinta una fila de totales si viene.
 /// </summary>
 internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
 {
@@ -34,28 +31,15 @@ internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
         {
             contenedor.Page(pagina =>
             {
-                pagina.Size(datos.Vertical ? PageSizes.A4 : PageSizes.A4.Landscape());
-                pagina.Margin(32);
-                pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(8.5f));
-
+                PlantillaImpreso.Hoja(pagina, 32, 8.5f, apaisada: !datos.Vertical);
                 var color = PlantillaImpreso.ColorMarca(emisor);
 
-                pagina.Header().Row(fila =>
+                pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, color, new TituloImpreso(datos.Titulo)
                 {
-                    fila.RelativeItem().Column(col => PlantillaImpreso.EscribirEmisor(col, emisor, color));
-                    fila.ConstantItem(260).AlignRight().Column(col =>
-                    {
-                        col.Item().Text(datos.Titulo).Bold().FontSize(15).FontColor(color);
-                        if (!string.IsNullOrWhiteSpace(datos.Subtitulo))
-                        {
-                            col.Item().Text(datos.Subtitulo).FontSize(9).FontColor(Colors.Grey.Darken1);
-                        }
+                    Notas = PlantillaImpreso.Generado(datos.Subtitulo, _reloj),
+                }));
 
-                        col.Item().Text(string.Create(CultureInfo.InvariantCulture, $"Generado: {_reloj.Ahora:dd/MM/yyyy HH:mm}")).FontSize(8).FontColor(Colors.Grey.Darken1);
-                    });
-                });
-
-                pagina.Content().PaddingVertical(12).Table(tabla =>
+                pagina.Content().PaddingTop(12).Table(tabla =>
                 {
                     tabla.ColumnsDefinition(def =>
                     {
@@ -71,14 +55,13 @@ internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
                         for (var i = 0; i < columnas.Count; i++)
                         {
                             var c = columnas[i];
-                            var celda = encabezado.Cell().BorderBottom(1.3f).BorderColor(color).PaddingVertical(3).PaddingHorizontal(2);
-                            (c.Numerica ? celda.AlignRight() : celda.AlignLeft()).Text(c.Titulo).Bold().FontColor(color);
+                            var celda = PlantillaImpreso.CeldaTitulo(encabezado.Cell(), 3);
+                            (c.Numerica ? celda.AlignRight() : celda.AlignLeft()).Text(c.Titulo);
                         }
                     });
 
                     var filas = datos.Filas ?? Array.Empty<IReadOnlyList<string>>();
                     var estilos = datos.Estilos;
-                    var cebra = 0;
                     for (var f = 0; f < filas.Count; f++)
                     {
                         var r = filas[f];
@@ -86,11 +69,10 @@ internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
 
                         if (estilo == EstiloFilaInforme.Grupo)
                         {
-                            cebra = 0;
                             var etiqueta = r.Count > 0 ? (r[0] ?? string.Empty) : string.Empty;
                             tabla.Cell().ColumnSpan((uint)columnas.Count)
-                                .Background(color).PaddingVertical(3).PaddingHorizontal(2)
-                                .Text(etiqueta).Bold().FontColor(Colors.White);
+                                .BorderBottom(0.75f).BorderColor(PlantillaImpreso.Gris).PaddingTop(8).PaddingBottom(3).PaddingHorizontal(3)
+                                .Text(etiqueta).Bold().FontSize(9.5f);
                             continue;
                         }
 
@@ -99,18 +81,17 @@ internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
                             for (var i = 0; i < columnas.Count; i++)
                             {
                                 var valor = i < r.Count ? (r[i] ?? string.Empty) : string.Empty;
-                                var celda = tabla.Cell().EnsureSpace(AltoFila).BorderTop(1).BorderColor(color).PaddingVertical(2.5f).PaddingHorizontal(2);
-                                (columnas[i].Numerica ? celda.AlignRight() : celda.AlignLeft()).Text(valor).SemiBold();
+                                var celda = tabla.Cell().EnsureSpace(AltoFila).PaddingTop(3).PaddingBottom(4).PaddingHorizontal(3);
+                                (columnas[i].Numerica ? celda.AlignRight() : celda.AlignLeft()).Text(valor).Bold();
                             }
 
                             continue;
                         }
 
-                        var fondo = (cebra++ % 2 == 1) ? Colors.Grey.Lighten4 : Colors.White;
                         for (var i = 0; i < columnas.Count; i++)
                         {
                             var valor = i < r.Count ? (r[i] ?? string.Empty) : string.Empty;
-                            var celda = tabla.Cell().EnsureSpace(AltoFila).Background(fondo).PaddingVertical(2.5f).PaddingHorizontal(2);
+                            var celda = tabla.Cell().EnsureSpace(AltoFila).BorderBottom(0.5f).BorderColor(PlantillaImpreso.RayaFina).PaddingVertical(2.5f).PaddingHorizontal(3);
                             (columnas[i].Numerica ? celda.AlignRight() : celda.AlignLeft()).Text(valor);
                         }
                     }
@@ -120,24 +101,13 @@ internal sealed class GeneradorPdfInformeQuestPdf : IGeneradorPdfInforme
                         for (var i = 0; i < columnas.Count; i++)
                         {
                             var valor = i < totales.Count ? (totales[i] ?? string.Empty) : string.Empty;
-                            var celda = tabla.Cell().EnsureSpace(AltoFila).BorderTop(1.3f).BorderColor(color).PaddingVertical(3).PaddingHorizontal(2);
+                            var celda = tabla.Cell().EnsureSpace(AltoFila).BorderTop(1.2f).BorderColor(color).PaddingVertical(4).PaddingHorizontal(3);
                             (columnas[i].Numerica ? celda.AlignRight() : celda.AlignLeft()).Text(valor).Bold();
                         }
                     }
                 });
 
-                pagina.Footer().Row(fila =>
-                {
-                    fila.RelativeItem().Text(texto => PlantillaImpreso.EscribirPie(texto, emisor));
-                    fila.ConstantItem(90).AlignRight().Text(texto =>
-                    {
-                        texto.DefaultTextStyle(x => x.FontSize(8).FontColor(Colors.Grey.Darken1));
-                        texto.Span("Pág. ");
-                        texto.CurrentPageNumber();
-                        texto.Span(" / ");
-                        texto.TotalPages();
-                    });
-                });
+                pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor));
             });
         });
 

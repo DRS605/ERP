@@ -342,9 +342,9 @@ public sealed class AlbaranesVentaEndpointsTests : IClassFixture<FabricaApiPrueb
 
         var sin = await TextoPdfAsync(c, $"/albaranes-venta/{normal.Id}/pdf");
         sin.Should().Contain("Frutas del Turia SL").And.Contain("Calle Mayor 3").And.Contain("46001 Valencia").And.Contain("Dejar en recepción").And.Contain("Bultos").And.Contain("Naranja");
-        sin.Should().NotContain("1.234,50").And.NotContain("TOTAL").And.NotContain("Paga mal");
+        sin.Should().NotContain("1.234,50").And.NotContain("Total").And.NotContain("Paga mal");
         (await TextoPdfAsync(c, $"/albaranes-venta/{normal.Id}/pdf?valorado=true")).Should().Contain("1.234,50").And.Contain("12.345,00").And.Contain("14.937,45");
-        (await TextoPdfAsync(c, $"/albaranes-venta/{conPrecios.Id}/pdf")).Should().Contain("77,77").And.Contain("73,88").And.Contain("TOTAL");
+        (await TextoPdfAsync(c, $"/albaranes-venta/{conPrecios.Id}/pdf")).Should().Contain("77,77").And.Contain("73,88").And.Contain("Total");
         (await TextoPdfAsync(c, $"/albaranes-venta/{conPrecios.Id}/pdf?valorado=false")).Should().NotContain("77,77");
     }
 

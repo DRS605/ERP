@@ -3,7 +3,6 @@ using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using QuestPDF.Fluent;
-using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 
 namespace AlxorCore.Documentos.Infraestructura;
@@ -29,61 +28,30 @@ internal sealed class GeneradorPdfLiquidacionComisionesQuestPdf : IGeneradorPdfL
         {
             contenedor.Page(pagina =>
             {
-                pagina.Size(PageSizes.A4);
-                pagina.Margin(40);
-                pagina.DefaultTextStyle(x => PlantillaImpreso.Legible(x).FontSize(10));
-
-                pagina.Header().Row(fila =>
+                PlantillaImpreso.Hoja(pagina);
+                pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, color, new TituloImpreso("Liquidación de comisiones", l.Numero, $"{l.Fecha:dd/MM/yyyy}")
                 {
-                    fila.RelativeItem().Column(col => PlantillaImpreso.EscribirEmisor(col, emisor, color));
-                    fila.ConstantItem(230).AlignRight().Column(col =>
-                    {
-                        col.Item().AlignRight().Text("LIQUIDACIÓN DE COMISIONES").Bold().FontSize(14).FontColor(color);
-                        col.Item().AlignRight().Text(l.Numero);
-                        col.Item().AlignRight().Text($"Fecha: {l.Fecha:dd/MM/yyyy}");
-                        col.Item().AlignRight().Text($"Periodo: {l.Desde:dd/MM/yyyy} a {l.Hasta:dd/MM/yyyy}");
-                        if (anulada)
-                        {
-                            col.Item().AlignRight().Text("ANULADA").Bold().FontColor(Colors.Red.Darken2);
-                        }
-                    });
-                });
+                    Anulado = anulada ? "Anulada" : null,
+                    Notas = [$"Periodo: {l.Desde:dd/MM/yyyy} a {l.Hasta:dd/MM/yyyy}"],
+                }));
 
-                pagina.Content().PaddingVertical(12).Column(col =>
+                pagina.Content().PaddingTop(16).Column(col =>
                 {
-                    col.Spacing(10);
+                    col.Spacing(14);
 
                     col.Item().Row(fila =>
                     {
-                        fila.RelativeItem().Border(1).BorderColor(Colors.Grey.Lighten2).Padding(8).Column(c =>
-                        {
-                            c.Item().Text(l.Agente ? "Agente comercial" : "Comercial").Bold().FontColor(color);
-                            c.Item().Text(string.IsNullOrWhiteSpace(l.ComercialCodigo) ? comercial.Nombre : $"{comercial.Nombre} ({l.ComercialCodigo})");
-                            if (!string.IsNullOrWhiteSpace(comercial.Nif))
-                            {
-                                c.Item().Text($"NIF: {comercial.Nif}");
-                            }
-
-                            if (!string.IsNullOrWhiteSpace(comercial.Domicilio))
-                            {
-                                c.Item().Text(comercial.Domicilio!);
-                            }
-
-                            if (!string.IsNullOrWhiteSpace(comercial.Email))
-                            {
-                                c.Item().Text(comercial.Email!).FontColor(Colors.Grey.Darken1);
-                            }
-                        });
-                        fila.ConstantItem(12);
-                        fila.RelativeItem().Border(1).BorderColor(Colors.Grey.Lighten2).Padding(8).Column(c =>
-                        {
-                            c.Item().Text("Cómo se calcula").Bold().FontColor(color);
-                            c.Item().Text(alCobrar
+                        fila.RelativeItem().Element(c => PlantillaImpreso.EscribirParte(c, l.Agente ? "Agente comercial" : "Comercial",
+                            string.IsNullOrWhiteSpace(l.ComercialCodigo) ? comercial.Nombre : $"{comercial.Nombre} ({l.ComercialCodigo})",
+                            [string.IsNullOrWhiteSpace(comercial.Nif) ? null : $"NIF {comercial.Nif}", comercial.Domicilio, comercial.Email]));
+                        fila.ConstantItem(20);
+                        fila.RelativeItem().Element(c => PlantillaImpreso.EscribirParte(c, "Cómo se calcula", null,
+                        [
+                            alCobrar
                                 ? "La comisión se gana al cobrar: de cada factura emitida hasta el fin del periodo, la parte cobrada hasta ese día."
-                                : "La comisión se gana al facturar: las facturas emitidas en el periodo, con toda su comisión.");
-                            c.Item().PaddingTop(2).Text("Se descuenta lo ya liquidado en liquidaciones anteriores; una factura anulada o rectificada después de liquidarse resta su comisión.")
-                                .FontSize(8).FontColor(Colors.Grey.Darken1);
-                        });
+                                : "La comisión se gana al facturar: las facturas emitidas en el periodo, con toda su comisión.",
+                            "Se descuenta lo ya liquidado en liquidaciones anteriores; una factura anulada o rectificada después de liquidarse resta su comisión.",
+                        ]));
                     });
 
                     col.Item().Table(tabla =>
@@ -108,8 +76,8 @@ internal sealed class GeneradorPdfLiquidacionComisionesQuestPdf : IGeneradorPdfL
                         {
                             void Cab(string texto, bool derecha = false)
                             {
-                                var celda = h.Cell().BorderBottom(1).BorderColor(color).Padding(3);
-                                (derecha ? celda.AlignRight() : celda).Text(texto).Bold().FontSize(8);
+                                var celda = PlantillaImpreso.CeldaTitulo(h.Cell(), 3);
+                                (derecha ? celda.AlignRight() : celda).Text(texto).FontSize(8);
                             }
 
                             Cab("Factura");
@@ -128,7 +96,7 @@ internal sealed class GeneradorPdfLiquidacionComisionesQuestPdf : IGeneradorPdfL
 
                         foreach (var x in l.Lineas)
                         {
-                            IContainer Celda() => tabla.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten3).Padding(3);
+                            IContainer Celda() => PlantillaImpreso.Celda(tabla.Cell(), 3);
                             Celda().Text(x.Factura).FontSize(8);
                             Celda().Text($"{x.Fecha:dd/MM/yyyy}").FontSize(8);
                             Celda().Text(x.Cliente ?? "—").FontSize(8);
@@ -144,50 +112,43 @@ internal sealed class GeneradorPdfLiquidacionComisionesQuestPdf : IGeneradorPdfL
                         }
                     });
 
-                    col.Item().AlignRight().Column(t =>
+                    // Sin importes que sumar: cuántas facturas entran y de cuánta venta, y lo que se paga.
+                    col.Item().ShowEntire().Row(fila =>
                     {
-                        t.Item().AlignRight().Text($"Facturas: {l.NumFacturas} · Base de venta: {Redondeo.Formatear(l.BaseVenta)} €");
-                        t.Item().AlignRight().Text(l.Importe >= 0m
-                                ? $"IMPORTE A LIQUIDAR: {Redondeo.Formatear(l.Importe)} €"
-                                : $"A FAVOR DE LA EMPRESA: {Redondeo.Formatear(-l.Importe)} €")
-                            .Bold().FontSize(13).FontColor(color);
+                        fila.RelativeItem().Text($"Facturas: {l.NumFacturas} · Base de venta: {Redondeo.Formatear(l.BaseVenta)} €");
+                        fila.ConstantItem(26);
+                        fila.RelativeItem().Element(c => PlantillaImpreso.EscribirTotales(c, color, [], l.Importe >= 0m ? "Importe a liquidar" : "A favor de la empresa", Math.Abs(l.Importe)));
                     });
 
                     if (l.FacturaAgente is { } fa)
                     {
-                        col.Item().Border(1).BorderColor(Colors.Grey.Lighten2).Padding(8).Column(c =>
-                        {
-                            c.Item().Text("Factura del agente").Bold().FontColor(color);
-                            c.Item().Text($"Nº {fa.Numero ?? "—"} · {fa.Fecha:dd/MM/yyyy}{(fa.Estado == "Anulado" ? " · ANULADA" : string.Empty)}");
-                            c.Item().Text($"Base: {Redondeo.Formatear(fa.BaseImponible)} € · {Impuesto.NombreDe([fa.CodigoIva])} ({fa.CodigoIva}): {Redondeo.Formatear(fa.CuotaIva)} €"
-                                + (fa.RetencionIrpf != 0m ? $" · Retención IRPF ({Redondeo.Formatear(fa.PorcentajeIrpf)} %): -{Redondeo.Formatear(fa.RetencionIrpf)} €" : string.Empty));
-                            c.Item().Text($"Total a pagar: {Redondeo.Formatear(fa.Total)} €").SemiBold();
-                        });
+                        PlantillaImpreso.EscribirDatos(col, color,
+                        [
+                            ("Factura del agente", $"{fa.Numero ?? "—"}{(fa.Estado == "Anulado" ? " · Anulada" : string.Empty)}"),
+                            ("Fecha", PlantillaImpreso.Dia(fa.Fecha)),
+                            ("Base", $"{Redondeo.Formatear(fa.BaseImponible)} €"),
+                            ($"{Impuesto.NombreDe([fa.CodigoIva])} ({fa.CodigoIva})", $"{Redondeo.Formatear(fa.CuotaIva)} €"),
+                            ($"Retención IRPF ({Redondeo.Formatear(fa.PorcentajeIrpf)} %)", fa.RetencionIrpf != 0m ? $"-{Redondeo.Formatear(fa.RetencionIrpf)} €" : null),
+                            ("Total a pagar", $"{Redondeo.Formatear(fa.Total)} €"),
+                        ]);
                     }
 
-                    if (!string.IsNullOrWhiteSpace(l.Observaciones))
-                    {
-                        col.Item().Column(c =>
-                        {
-                            c.Item().Text("Observaciones").Bold();
-                            c.Item().Text(l.Observaciones!);
-                        });
-                    }
+                    PlantillaImpreso.EscribirNota(col, "Observaciones", l.Observaciones);
 
                     if (anulada && !string.IsNullOrWhiteSpace(l.MotivoAnulacion))
                     {
-                        col.Item().Text($"Anulada: {l.MotivoAnulacion}").FontColor(Colors.Red.Darken2);
+                        col.Item().Text($"Anulada: {l.MotivoAnulacion}").FontColor(PlantillaImpreso.Rojo);
                     }
 
                     col.Item().PaddingTop(20).Row(fila =>
                     {
-                        fila.RelativeItem().Column(c => { c.Item().Text("Por la empresa").FontColor(Colors.Grey.Darken1); c.Item().PaddingTop(28).LineHorizontal(1).LineColor(Colors.Grey.Lighten1); });
+                        fila.RelativeItem().Element(c => PlantillaImpreso.EscribirFirma(c, "Por la empresa"));
                         fila.ConstantItem(24);
-                        fila.RelativeItem().Column(c => { c.Item().Text("Conforme, el comercial").FontColor(Colors.Grey.Darken1); c.Item().PaddingTop(28).LineHorizontal(1).LineColor(Colors.Grey.Lighten1); });
+                        fila.RelativeItem().Element(c => PlantillaImpreso.EscribirFirma(c, "Conforme, el comercial"));
                     });
                 });
 
-                pagina.Footer().AlignCenter().Text(txt => PlantillaImpreso.EscribirPie(txt, emisor));
+                pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor));
             });
         });
 

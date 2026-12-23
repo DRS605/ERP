@@ -26,8 +26,8 @@ public static class ImpresoListadoTerceros
 
         var columnas = new List<InformePdfColumna>
         {
-            new("Código", false, 0.7f), new(Singular(listado.Clase, true), false, 2.6f), new("NIF", false, 1.05f), new("Domicilio", false, 2.6f),
-            new("Teléfonos", false, 1.2f), new("Email", false, 2.5f), new("Contacto", false, 1.6f),
+            new("Código", false, 0.9f), new(Singular(listado.Clase, true), false, 2.4f), new("NIF", false, 1.3f), new("Domicilio", false, 2.4f),
+            new("Teléfonos", false, 1.45f), new("Email", false, 3f), new("Contacto", false, 1.6f),
         };
         if (conComercial)
         {
@@ -41,7 +41,7 @@ public static class ImpresoListadoTerceros
 
         if (conTipo)
         {
-            columnas.Add(new("Tipo", false, 1.3f));
+            columnas.Add(new("Tipo", false, 1.5f));
         }
 
         columnas.Add(new("Situación", false, 1.05f));
@@ -87,7 +87,7 @@ public static class ImpresoListadoTerceros
 
         var total = Vacia(columnas.Count, string.Empty);
         total[1] = $"Total · {Contar(listado.Resumen.Total, listado.Clase)}";
-        return new InformePdf(listado.Titulo.ToUpperInvariant(), Subtitulo(listado), columnas, filas, total, estilos);
+        return new InformePdf(listado.Titulo, Subtitulo(listado), columnas, filas, total, estilos);
     }
 
     /// <summary>
@@ -98,7 +98,7 @@ public static class ImpresoListadoTerceros
     {
         ArgumentNullException.ThrowIfNull(listado);
         ArgumentNullException.ThrowIfNull(detalles);
-        var titulo = $"DETALLE DE {ConsultarListadoTerceros.Plural(listado.Clase).ToUpperInvariant()}";
+        var titulo = $"Detalle de {ConsultarListadoTerceros.Plural(listado.Clase).ToLowerInvariant()}";
         return new LibroFichasPdf(titulo, Subtitulo(listado), detalles.Select(Ficha).ToList(), unaPorPagina,
             NombreArchivo(listado, "pdf", "detalle"), $"Ningún {Singular(listado.Clase, false)} cumple los filtros.");
     }

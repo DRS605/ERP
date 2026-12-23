@@ -1835,8 +1835,14 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   entrega en bloque o la factura; los envíos se ordenan, se quitan y se añaden. Si los documentos llevan transportistas, vehículos o conductores distintos,
   avisa. El lugar de carga es el **almacén** del que salió, y el peso y el ADR se suman de todo el vehículo. Lo que va en una carta no se anula sin sacarlo de
   ella. Migración `EnviosCartaPorte`. Ver `docs/carta-de-porte.md`.
-- Siguiente: los **impresos** sin color impuesto y con el QR arriba, y **V1c** cargos y abonos que
-  afectan al precio de la mercancía. Después, los documentos a página completa (V2) y el diseñador de impresos.
+- **Impresos sin el azul** ✅ — todos los impresos comparten un aspecto sobrio, en negro y grises, y solo llevan color si la empresa lo elige (en su nombre, el
+  número, las rayas principales y el total). El **QR tributario** va arriba y en el centro, con la medida que pide la Orden. Las páginas van numeradas y desde la
+  segunda la cabecera es un renglón. El presupuesto y el pedido llevan el NIF y el domicilio del cliente, y el pedido sus cargos y abonos uno a uno (antes el total
+  los sumaba sin decirlos). El logotipo se elige también en la pantalla nueva de la empresa. El ticket que la caja manda directo a la
+  impresora salía sin el QR tributario, obligatorio: ahora lo lleva, igual que su PDF. Migración `ImpresosSinColorImpuesto`. Ver
+  `docs/modulos/documentos.md`.
+- Siguiente: **V1c** cargos y abonos que afectan al precio de la mercancía. Después, los documentos a página completa (V2) y el diseñador
+  de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 
