@@ -36,6 +36,12 @@ public sealed class ContabilidadDbContext : DbContextEmpresaBase, IUnidadDeTraba
 
     public DbSet<RegularizacionExistencias> RegularizacionesExistencias => Set<RegularizacionExistencias>();
 
+    public DbSet<Dominio.Plastico.ConfiguracionPlastico> ConfiguracionesPlastico => Set<Dominio.Plastico.ConfiguracionPlastico>();
+
+    public DbSet<Dominio.Plastico.ApuntePlastico> ApuntesPlastico => Set<Dominio.Plastico.ApuntePlastico>();
+
+    public DbSet<Dominio.Plastico.LiquidacionPlastico> LiquidacionesPlastico => Set<Dominio.Plastico.LiquidacionPlastico>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);

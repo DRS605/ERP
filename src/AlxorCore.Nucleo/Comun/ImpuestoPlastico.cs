@@ -36,6 +36,23 @@ public enum RegimenPlastico
 
     /// <summary>No sujeto: el fabricante lo envía fuera de España (art. 73.b). Lo pone la venta, no la ficha.</summary>
     EnviadoFuera = 7,
+
+    // Los que siguen dependen de lo que pasa con el producto: los pone la declaración del impuesto, no la ficha ni la venta.
+
+    /// <summary>No sujeto: se estropeó o se destruyó antes de entregarlo (art. 73.a).</summary>
+    PerdidoAntesDeEntregar = 8,
+
+    /// <summary>Exento: envase que llegó de otro país de la UE con medicamentos o productos sanitarios dentro (art. 75.b).</summary>
+    TraidoConSanitarios = 9,
+
+    /// <summary>Exento: traído de la UE y enviado fuera antes de acabar el plazo de su declaración (art. 75.d).</summary>
+    ReenviadoFuera = 10,
+
+    /// <summary>Exento: traído de la UE y estropeado o destruido antes de acabar el plazo de su declaración (art. 75.e).</summary>
+    DestruidoEnPlazo = 11,
+
+    /// <summary>Exento: los envases traídos de la UE ese mes no pasan de 5 kg de plástico no reciclado (art. 75.f).</summary>
+    HastaCincoKilos = 12,
 }
 
 /// <summary>
@@ -69,13 +86,14 @@ public static class ImpuestoPlastico
 
     /// <summary>¿Puede ponerlo la ficha de un artículo de esa clase? El otro destino no es para envases, y el envío fuera depende de la venta.</summary>
     public static bool ValeParaFicha(RegimenPlastico regimen, ClavePlastico clave) =>
-        Enum.IsDefined(regimen) && regimen != RegimenPlastico.EnviadoFuera && (regimen != RegimenPlastico.OtroDestino || clave != ClavePlastico.Envase);
+        regimen is RegimenPlastico.Sujeto or RegimenPlastico.PinturasYAdhesivos or RegimenPlastico.NoSeEntregaConMercancia or RegimenPlastico.Sanitario or RegimenPlastico.Ensilado
+        || (regimen == RegimenPlastico.OtroDestino && clave != ClavePlastico.Envase);
 
     /// <summary>¿Puede declararlo un cliente porque lo destina a eso (art. 75.a y 75.g)?</summary>
     public static bool ValeParaCliente(RegimenPlastico regimen) => regimen is RegimenPlastico.Sanitario or RegimenPlastico.OtroDestino;
 
     public static bool EsNoSujeto(RegimenPlastico regimen) =>
-        regimen is RegimenPlastico.PinturasYAdhesivos or RegimenPlastico.NoSeEntregaConMercancia or RegimenPlastico.EnviadoFuera;
+        regimen is RegimenPlastico.PinturasYAdhesivos or RegimenPlastico.NoSeEntregaConMercancia or RegimenPlastico.EnviadoFuera or RegimenPlastico.PerdidoAntesDeEntregar;
 
     /// <summary>El artículo de la ley por el que no tributa, como se cita en la factura: «75.a).1.º». Null si tributa.</summary>
     public static string? ArticuloLey(RegimenPlastico regimen, ClavePlastico clave) => regimen switch
@@ -86,6 +104,11 @@ public static class ImpuestoPlastico
         RegimenPlastico.Sanitario => $"75.a).{(int)clave}.º",
         RegimenPlastico.Ensilado => "75.c)",
         RegimenPlastico.OtroDestino => clave == ClavePlastico.Cierre ? "75.g).2.º" : "75.g).1.º",
+        RegimenPlastico.PerdidoAntesDeEntregar => "73.a)",
+        RegimenPlastico.TraidoConSanitarios => "75.b)",
+        RegimenPlastico.ReenviadoFuera => "75.d)",
+        RegimenPlastico.DestruidoEnPlazo => "75.e)",
+        RegimenPlastico.HastaCincoKilos => "75.f)",
         _ => null,
     };
 }

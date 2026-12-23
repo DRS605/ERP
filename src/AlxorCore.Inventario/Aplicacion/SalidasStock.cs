@@ -208,7 +208,7 @@ public sealed class SalidasStock
     /// defecto, en la ubicación habitual del artículo. Los movimientos llevan la referencia de la venta original.
     /// </summary>
     public async Task DevolverVentaAsync(Guid empresaId, Guid productoId, decimal cantidad, string motivo,
-        string? referencia, Guid? almacenId = null, CancellationToken ct = default)
+        string? referencia, Guid? almacenId = null, DateOnly? fechaDevolucion = null, CancellationToken ct = default)
     {
         var restante = ReglaReparto.Redondear(cantidad);
         if (restante <= 0m)
@@ -216,7 +216,7 @@ public sealed class SalidasStock
             return;
         }
 
-        var fecha = Hoy();
+        var fecha = _reloj.NoFutura(fechaDevolucion);
         var refVenta = string.IsNullOrWhiteSpace(referencia) ? null : referencia.Trim();
         if (refVenta is not null)
         {

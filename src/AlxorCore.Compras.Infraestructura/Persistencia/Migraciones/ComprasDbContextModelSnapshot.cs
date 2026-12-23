@@ -345,6 +345,10 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("integer")
                                 .HasColumnName("orden");
 
+                            b1.Property<string>("Plastico")
+                                .HasColumnType("jsonb")
+                                .HasColumnName("plastico");
+
                             b1.Property<Guid?>("ProductoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");

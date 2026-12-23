@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -22,9 +23,14 @@ public enum PortesCompra
 /// <param name="LoteProveedor">El código que le da el proveedor, si aquí se usa otro.</param>
 public sealed record LoteAlbaran(string Codigo, decimal Cantidad, DateOnly? Caducidad = null, DateOnly? FechaFabricacion = null, string? LoteProveedor = null);
 
+/// <summary>El plástico de toda la cantidad recibida de una línea, según la ficha del artículo ese día: es lo que se declara si viene de otro país de la UE.</summary>
+/// <param name="Kg">Kilos de plástico; de ellos, <paramref name="KgNoReciclado"/> no son reciclados.</param>
+public sealed record PlasticoRecibido(string Articulo, ClavePlastico Clave, decimal Kg, decimal KgNoReciclado, RegimenPlastico Regimen);
+
 /// <summary>Lo recibido de una línea del pedido.</summary>
 /// <param name="Cantidad">En la unidad del pedido.</param>
-public sealed record LineaRecibida(Guid LineaPedidoId, Guid? ProductoId, string? Descripcion, decimal Cantidad, IReadOnlyList<LoteAlbaran>? Lotes = null);
+/// <param name="Plastico">El que lleva, si es un envase de los que pagan impuesto.</param>
+public sealed record LineaRecibida(Guid LineaPedidoId, Guid? ProductoId, string? Descripcion, decimal Cantidad, IReadOnlyList<LoteAlbaran>? Lotes = null, PlasticoRecibido? Plastico = null);
 
 /// <summary>Línea de un albarán de recepción (referencia a la línea del pedido).</summary>
 public sealed class LineaAlbaran
@@ -40,6 +46,7 @@ public sealed class LineaAlbaran
         Descripcion = datos.Descripcion?.Trim() ?? string.Empty;
         Cantidad = datos.Cantidad;
         Lotes = datos.Lotes ?? [];
+        Plastico = datos.Plastico;
     }
 
     public Guid Id { get; private set; }
@@ -57,6 +64,9 @@ public sealed class LineaAlbaran
 
     /// <summary>Con qué lotes o números de serie entró. Vacío si no va por lote.</summary>
     public IReadOnlyList<LoteAlbaran> Lotes { get; private set; } = [];
+
+    /// <summary>El plástico de lo recibido, para el impuesto sobre los envases. Null si no lleva.</summary>
+    public PlasticoRecibido? Plastico { get; private set; }
 }
 
 /// <summary>

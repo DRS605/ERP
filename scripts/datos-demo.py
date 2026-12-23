@@ -513,13 +513,21 @@ def main():
     film = llamar("POST", "/productos", {
         "nombre": "Film estirable 500 mm", "referencia": "FILM-500", "clase": "Envase", "precioUnitario": 9.8, "precioCompra": 6.4, "codigoIva": "IVA21", "unidad": "bobina", "pesoNeto": 2.4, "pesoBruto": 2.6,
         "controlarStock": True, "plastico": {"clave": "Envase", "kg": 2.4, "regimen": "Sujeto", "fabricado": False}})["id"]
-    for articulo, cantidad in ((productos["TARRINA"], 20000), (film, 60)):
+    bandeja = llamar("POST", "/productos", {
+        "nombre": "Bandeja para fruta", "referencia": "BANDEJA-F", "clase": "Envase", "precioUnitario": 0.11, "precioCompra": 0.05, "codigoIva": "IVA21", "pesoNeto": 0.012,
+        "controlarStock": True, "plastico": {"clave": "Envase", "kg": 0.012, "regimen": "Sujeto", "fabricado": False}})["id"]
+    for articulo, cantidad in ((film, 60), (bandeja, 5000)):
         llamar("POST", f"/productos/{articulo}/stock", {"tipo": "Entrada", "cantidad": cantidad, "motivo": "Existencias iniciales"})
+    # Lo que se fabrica entra en el almacén el día en que se fabrica: de ahí sale la contabilidad de los envases.
+    planta = llamar("GET", "/inventario/almacenes")[0]["id"]
+    for mes, dia, cantidad, orden in ((1, 10, 12000, "OF-0107"), (7, 2, 8000, "OF-0318")):
+        llamar("POST", "/inventario/entrada", {"productoId": productos["TARRINA"], "almacenId": planta, "cantidad": cantidad, "motivo": "Producción", "referencia": orden,
+                                               "fecha": min(date(HOY.year, mes, dia), HOY).isoformat()})
     # Papel que gasta la propia oficina: sale del almacén a su coste, para su centro de coste.
     for sitio in llamar("GET", f"/inventario/stock/producto/{papel}")[:1]:
         llamar("POST", "/inventario/consumo", {"productoId": papel, "almacenId": sitio["almacenId"], "ubicacionId": sitio["ubicacionId"], "lote": sitio["lote"],
                                                "cantidad": 2, "centroCosteId": centros["ADM"], "motivo": "Papel para la oficina"})
-    paso("17 artículos: servicios, mercadería con stock, uno con todo lo de su familia, una camiseta con 6 variantes de talla y color, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto, tres que son mercancía peligrosa, dos con plástico y uno de baja (papel y cajas, con sus cuentas contables), los libros con sus características y su histórico, y un consumo interno")
+    paso("18 artículos: servicios, mercadería con stock, uno con todo lo de su familia, una camiseta con 6 variantes de talla y color, papel por paquetes, cajas y palés con sus códigos de barras, envase que no se vende, lote compuesto, tres que son mercancía peligrosa, tres con plástico y uno de baja (papel y cajas, con sus cuentas contables), los libros con sus características y su histórico, y un consumo interno")
 
     anio = HOY.year
     mes_actual = HOY.month
@@ -827,6 +835,36 @@ def main():
     paso(f"presupuesto {presupuesto['numeroCompleto']} a Talleres Ebro, con sus precios")
     oferta = llamar("POST", "/presupuestos", {"clienteId": clientes[3], "diasValidez": 30, "lineas": [{"productoId": productos["TARRINA"], "cantidad": 5000}, {"productoId": film, "cantidad": 2}]})
     paso(f"presupuesto {oferta['numeroCompleto']} a Bar La Plaza: avisa del impuesto del plástico que se añadirá en la factura")
+    # Impuesto de los envases de plástico: film comprado en Francia, con parte reenviada a Portugal, y el trimestre anterior ya declarado y
+    # pagado; en este hay otra compra, unas tarrinas devueltas y otras rotas por apuntar, y bandejas compradas aquí y vendidas fuera (A22).
+    print("Impuesto de los envases de plástico")
+    llamar("PUT", "/impuesto-plastico/datos", {"cipFabricante": "ES00046FP001A", "cipAdquirente": "ES00046AP002B", "mensual": False, "contactoNombre": "Marina Soler",
+                                               "contactoTelefono": "963 410 000", "contactoEmail": "administracion@coreevolution.example"})
+    inicio = date(anio, (mes_actual - 1) // 3 * 3 + 1, 1)
+    anterior = date(inicio.year - 1, 10, 1) if inicio.month == 1 else date(inicio.year, inicio.month - 3, 1)
+    frances = llamar("POST", "/proveedores", {"nombre": "Films du Midi SARL", "nifIva": "FR12345678901", "pais": "FR", "poblacion": "Perpignan", "calle": "Avenue de l'Espace 12", "codigoPostal": "66000",
+                                              "regimenIva": "Intracomunitario"})["id"]
+    portugues = llamar("POST", "/clientes", {"nombre": "Embalagens do Douro Lda", "nifIva": "PT501964843", "pais": "PT", "poblacion": "Vila Nova de Gaia", "calle": "Rua do Cais 40", "codigoPostal": "4400-111"})["id"]
+    def comprar_film(cantidad, salida, referencia):
+        p = llamar("POST", "/compras/pedidos", {"proveedorId": frances, "fecha": salida.isoformat(), "lineas": [{"productoId": film, "descripcion": "Film estirable 500 mm", "cantidad": cantidad, "precioUnitario": 6.4}]})
+        llamar("POST", f"/compras/pedidos/{p['id']}/confirmar")
+        llamar("POST", f"/compras/pedidos/{p['id']}/recibir", {"referencia": referencia, "almacenId": general, "fechaSalida": salida.isoformat(), "lineas": [{"lineaPedidoId": p["lineas"][0]["id"], "cantidad": cantidad}]})
+        llamar("POST", f"/compras/pedidos/{p['id']}/facturar", {"numeroFacturaProveedor": referencia.replace("BL", "FA"), "fechaFactura": min(salida + timedelta(days=5), HOY).isoformat()})
+    def vender_fuera(articulo, cantidad, dia):
+        llamar("POST", "/facturas", {"clienteId": portugues, "fechaEmision": dia.isoformat(), "diasVencimiento": 60, "lineas": [{"productoId": articulo, "cantidad": cantidad}]})
+    comprar_film(60, anterior + timedelta(days=20), "BL-7741")
+    vender_fuera(film, 15, anterior + timedelta(days=72))
+    presentada = llamar("POST", "/impuesto-plastico/presentadas", {
+        "actividad": "Adquirente", "ejercicio": anterior.year, "periodo": f"{(anterior.month - 1) // 3 + 1}T", "fecha": min(inicio + timedelta(days=11), HOY).isoformat(), "destino": "Ingresar",
+        "justificante": "5921234567890"})
+    llamar("POST", f"/impuesto-plastico/presentadas/{presentada['id']}/pago", {"fecha": min(inicio + timedelta(days=18), HOY).isoformat()})
+    comprar_film(25, max(inicio, HOY - timedelta(days=12)), "BL-7902")
+    vender_fuera(bandeja, 3000, max(inicio, HOY - timedelta(days=3)))
+    tarrinas = llamar("POST", "/facturas", {"clienteId": clientes[3], "lineas": [{"productoId": productos["TARRINA"], "cantidad": 1000}]})
+    llamar("POST", f"/facturas/{tarrinas['id']}/rectificar", {"motivo": "Devuelve 200 tarrinas", "lineas": [{"productoId": productos["TARRINA"], "cantidad": 800}]})
+    llamar("POST", "/inventario/salida", {"productoId": productos["TARRINA"], "almacenId": general, "cantidad": 250, "motivo": "Rotas en la envasadora"})
+    paso(f"modelo 592 del trimestre anterior presentado y pagado ({presentada['resultado']:.2f} €) y, en este, otra compra en Francia, una devolución y unas roturas por apuntar, y una venta a Portugal para el A22"
+         .replace(".", ",", 1))
     # Y un pedido con más papel del que hay: en Reposición sale junto con lo que falta por sus niveles, en una sola compra.
     pedido = llamar("POST", "/pedidos-venta", {"clienteId": clientes[2], "lineas": [{"productoId": papel, "cantidad": 30}, {"productoId": productos["LIBRO"], "cantidad": 4}]})
     llamar("POST", f"/pedidos-venta/{pedido['id']}/confirmar")

@@ -21,6 +21,17 @@ public interface IReloj
     DateOnly Hoy => Zona.Dia(AhoraUtc);
 }
 
+public static class FechasDelReloj
+{
+    /// <summary>La fecha de algo que ya ha pasado: la que se dice, sin pasar de hoy; hoy si no se dice.</summary>
+    public static DateOnly NoFutura(this IReloj reloj, DateOnly? fecha)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        var hoy = reloj.Hoy;
+        return fecha is { } dia && dia < hoy ? dia : hoy;
+    }
+}
+
 /// <summary>
 /// Reloj del sistema con la hora peninsular, para lo que no pertenece a una empresa: los procesos en segundo plano que las recorren
 /// todas. Dentro de una empresa se usa <see cref="RelojEmpresa"/>.

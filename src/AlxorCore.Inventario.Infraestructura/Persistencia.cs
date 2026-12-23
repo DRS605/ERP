@@ -556,7 +556,7 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos
     }
 
     private static MovimientoDto Proyectar(MovimientoInventario m) =>
-        new(m.Id, m.ProductoId, m.AlmacenId, m.UbicacionId, m.Tipo.ToString(), m.Cantidad, m.Fecha, m.Motivo, m.Referencia, m.Lote);
+        new(m.Id, m.ProductoId, m.AlmacenId, m.UbicacionId, m.Tipo.ToString(), m.Cantidad, m.Fecha, m.Motivo, m.Referencia, m.Lote, m.CreadoEn);
 }
 
 /// <summary>Consumos internos: los movimientos de tipo Consumo y sus anulaciones.</summary>

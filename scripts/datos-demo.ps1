@@ -445,12 +445,22 @@ $productos["TARRINA"] = (Call POST "/productos" @{ nombre = "Tarrina de plastico
     plastico = @{ clave = "Envase"; kg = 0.018; kgReciclado = 0.0054; regimen = "Sujeto"; certificado = "UNE-EN 15343, certificado 2026/0148"; fabricado = $true } }).id
 $film = (Call POST "/productos" @{ nombre = "Film estirable 500 mm"; referencia = "FILM-500"; clase = "Envase"; precioUnitario = 9.8; precioCompra = 6.4; codigoIva = "IVA21"; unidad = "bobina"; pesoNeto = 2.4; pesoBruto = 2.6
     controlarStock = $true; plastico = @{ clave = "Envase"; kg = 2.4; regimen = "Sujeto"; fabricado = $false } }).id
-$null = Call POST "/productos/$($productos["TARRINA"])/stock" @{ tipo = "Entrada"; cantidad = 20000; motivo = "Existencias iniciales" }
+$bandeja = (Call POST "/productos" @{ nombre = "Bandeja para fruta"; referencia = "BANDEJA-F"; clase = "Envase"; precioUnitario = 0.11; precioCompra = 0.05; codigoIva = "IVA21"; pesoNeto = 0.012
+    controlarStock = $true; plastico = @{ clave = "Envase"; kg = 0.012; regimen = "Sujeto"; fabricado = $false } }).id
 $null = Call POST "/productos/$film/stock" @{ tipo = "Entrada"; cantidad = 60; motivo = "Existencias iniciales" }
+$null = Call POST "/productos/$bandeja/stock" @{ tipo = "Entrada"; cantidad = 5000; motivo = "Existencias iniciales" }
+# Lo que se fabrica entra en el almacen el dia en que se fabrica: de ahi sale la contabilidad de los envases.
+$planta = @(Call GET "/inventario/almacenes")[0].id
+$dia = (Get-Date).Date
+foreach ($p in @(@(1, 10, 12000, "OF-0107"), @(7, 2, 8000, "OF-0318"))) {
+    $fabricado = Get-Date -Year $dia.Year -Month $p[0] -Day $p[1]
+    if ($fabricado -gt $dia) { $fabricado = $dia }
+    $null = Call POST "/inventario/entrada" @{ productoId = $productos["TARRINA"]; almacenId = $planta; cantidad = $p[2]; motivo = "Produccion"; referencia = $p[3]; fecha = $fabricado.ToString("yyyy-MM-dd") }
+}
 # Papel que gasta la propia oficina: sale del almacen a su coste, para su centro de coste.
 $sitio = (Call GET "/inventario/stock/producto/$papel")[0]
 $null = Call POST "/inventario/consumo" @{ productoId = $papel; almacenId = $sitio.almacenId; ubicacionId = $sitio.ubicacionId; lote = $sitio.lote; cantidad = 2; centroCosteId = $centros["ADM"]; motivo = "Papel para la oficina" }
-Paso "17 articulos: servicios, mercaderia con stock, uno con todo lo de su familia, una camiseta con 6 variantes de talla y color, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto, tres que son mercancia peligrosa, dos con plastico y uno de baja (papel y cajas, con sus cuentas contables), los libros con sus caracteristicas y su historico, y un consumo interno"
+Paso "18 articulos: servicios, mercaderia con stock, uno con todo lo de su familia, una camiseta con 6 variantes de talla y color, papel por paquetes, cajas y pales con sus codigos de barras, envase que no se vende, lote compuesto, tres que son mercancia peligrosa, tres con plastico y uno de baja (papel y cajas, con sus cuentas contables), los libros con sus caracteristicas y su historico, y un consumo interno"
 
 $anio = (Get-Date).Year
 $mesActual = (Get-Date).Month
@@ -716,6 +726,43 @@ $presupuesto = Call POST "/presupuestos" @{ clienteId = $clientes[2]; diasValide
 Paso "presupuesto $($presupuesto.numeroCompleto) a Talleres Ebro, con sus precios"
 $oferta = Call POST "/presupuestos" @{ clienteId = $clientes[3]; diasValidez = 30; lineas = @(@{ productoId = $productos["TARRINA"]; cantidad = 5000 }, @{ productoId = $film; cantidad = 2 }) }
 Paso "presupuesto $($oferta.numeroCompleto) a Bar La Plaza: avisa del impuesto del plastico que se anadira en la factura"
+
+# Impuesto de los envases de plastico: film comprado en Francia, con parte reenviada a Portugal, y el trimestre anterior ya declarado y
+# pagado; en este hay otra compra, unas tarrinas devueltas y otras rotas por apuntar, y bandejas compradas aqui y vendidas fuera (A22).
+Write-Host "Impuesto de los envases de plastico"
+$null = Call PUT "/impuesto-plastico/datos" @{ cipFabricante = "ES00046FP001A"; cipAdquirente = "ES00046AP002B"; mensual = $false; contactoNombre = "Marina Soler"
+    contactoTelefono = "963 410 000"; contactoEmail = "administracion@coreevolution.example" }
+$dia = (Get-Date).Date
+$inicio = (Get-Date -Year $dia.Year -Month ([math]::Floor(($dia.Month - 1) / 3) * 3 + 1) -Day 1).Date
+$anterior = $inicio.AddMonths(-3)
+$trimestre = "$([int][math]::Floor(($anterior.Month - 1) / 3) + 1)T"
+function NoDespues($f) { if ($f -gt $dia) { $dia.ToString("yyyy-MM-dd") } else { $f.ToString("yyyy-MM-dd") } }
+function NoAntes($f) { if ($f -lt $inicio) { $inicio } else { $f } }
+$frances = (Call POST "/proveedores" @{ nombre = "Films du Midi SARL"; nifIva = "FR12345678901"; pais = "FR"; poblacion = "Perpignan"; calle = "Avenue de l'Espace 12"; codigoPostal = "66000"
+    regimenIva = "Intracomunitario" }).id
+$portugues = (Call POST "/clientes" @{ nombre = "Embalagens do Douro Lda"; nifIva = "PT501964843"; pais = "PT"; poblacion = "Vila Nova de Gaia"; calle = "Rua do Cais 40"; codigoPostal = "4400-111" }).id
+function ComprarFilm($cantidad, $salida, $referencia) {
+    $p = Call POST "/compras/pedidos" @{ proveedorId = $frances; fecha = $salida.ToString("yyyy-MM-dd")
+        lineas = @(@{ productoId = $film; descripcion = "Film estirable 500 mm"; cantidad = $cantidad; precioUnitario = 6.4 }) }
+    $null = Call POST "/compras/pedidos/$($p.id)/confirmar"
+    $null = Call POST "/compras/pedidos/$($p.id)/recibir" @{ referencia = $referencia; almacenId = $general; fechaSalida = $salida.ToString("yyyy-MM-dd")
+        lineas = @(@{ lineaPedidoId = $p.lineas[0].id; cantidad = $cantidad }) }
+    $null = Call POST "/compras/pedidos/$($p.id)/facturar" @{ numeroFacturaProveedor = $referencia.Replace("BL", "FA"); fechaFactura = (NoDespues ($salida.AddDays(5))) }
+}
+function VenderFuera($articulo, $cantidad, $cuando) {
+    $null = Call POST "/facturas" @{ clienteId = $portugues; fechaEmision = $cuando.ToString("yyyy-MM-dd"); diasVencimiento = 60; lineas = @(@{ productoId = $articulo; cantidad = $cantidad }) }
+}
+ComprarFilm 60 ($anterior.AddDays(20)) "BL-7741"
+VenderFuera $film 15 ($anterior.AddDays(72))
+$presentada = Call POST "/impuesto-plastico/presentadas" @{ actividad = "Adquirente"; ejercicio = $anterior.Year; periodo = $trimestre; fecha = (NoDespues ($inicio.AddDays(11))); destino = "Ingresar"
+    justificante = "5921234567890" }
+$null = Call POST "/impuesto-plastico/presentadas/$($presentada.id)/pago" @{ fecha = (NoDespues ($inicio.AddDays(18))) }
+ComprarFilm 25 (NoAntes ($dia.AddDays(-12))) "BL-7902"
+VenderFuera $bandeja 3000 (NoAntes ($dia.AddDays(-3)))
+$tarrinas = Call POST "/facturas" @{ clienteId = $clientes[3]; lineas = @(@{ productoId = $productos["TARRINA"]; cantidad = 1000 }) }
+$null = Call POST "/facturas/$($tarrinas.id)/rectificar" @{ motivo = "Devuelve 200 tarrinas"; lineas = @(@{ productoId = $productos["TARRINA"]; cantidad = 800 }) }
+$null = Call POST "/inventario/salida" @{ productoId = $productos["TARRINA"]; almacenId = $general; cantidad = 250; motivo = "Rotas en la envasadora" }
+Paso "modelo 592 del trimestre anterior presentado y pagado y, en este, otra compra en Francia, una devolucion y unas roturas por apuntar, y una venta a Portugal para el A22"
 # Y un pedido con mas papel del que hay: en Reposicion sale junto con lo que falta por sus niveles, en una sola compra.
 $pedidoVenta = Call POST "/pedidos-venta" @{ clienteId = $clientes[2]; lineas = @(
     @{ productoId = $papel; cantidad = 30 }, @{ productoId = $productos["LIBRO"]; cantidad = 4 }) }

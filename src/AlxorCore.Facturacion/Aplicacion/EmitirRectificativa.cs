@@ -249,13 +249,13 @@ public sealed class EmitirRectificativa
         // (almacén, ubicación, lote) del que salió la venta.
         if (salida.Count > 0)
         {
-            await _stock.DescontarVentaAsync(empresaId, salida, original.AlmacenId, original.NumeroCompleto, ct).ConfigureAwait(false);
+            await _stock.DescontarVentaAsync(empresaId, salida, original.AlmacenId, original.NumeroCompleto, r.FechaEmision, ct).ConfigureAwait(false);
         }
 
         if (devolucion.Count > 0)
         {
             await _stock.ReponerVentaAsync(empresaId, devolucion, $"Rectificativa {r.NumeroCompleto} de {original.NumeroCompleto}",
-                original.AlmacenId, original.NumeroCompleto, ct).ConfigureAwait(false);
+                original.AlmacenId, original.NumeroCompleto, r.FechaEmision, ct).ConfigureAwait(false);
         }
     }
 }

@@ -1,0 +1,154 @@
+using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
+using AlxorCore.Terceros.Aplicacion;
+using Microsoft.EntityFrameworkCore;
+
+namespace AlxorCore.Facturacion.Infraestructura;
+
+/// <summary>
+/// El plástico de lo que se vende, para la declaración del impuesto sobre los envases. Lo que tributa es la entrega: cuenta el día del albarán y,
+/// en lo que se factura sin él, el de la factura.
+/// </summary>
+internal sealed class VentasPlastico : IVentasPlastico
+{
+    private readonly FacturacionDbContext _contexto;
+    private readonly IConsultaClientes _clientes;
+
+    public VentasPlastico(FacturacionDbContext contexto, IConsultaClientes clientes)
+    {
+        _contexto = contexto;
+        _clientes = clientes;
+    }
+
+    public async Task<IReadOnlyList<OperacionPlastico>> EntregasAsync(Guid empresaId, DateOnly desde, DateOnly hasta, bool soloFuera = false, CancellationToken ct = default)
+    {
+        var resultado = new List<OperacionPlastico>();
+        var consulta = AlbaranesConPlastico(empresaId).Where(a => a.Fecha >= desde && a.Fecha <= hasta).AsNoTracking();
+        var fichas = new Dictionary<Guid, ClienteDto>();
+        foreach (var id in await consulta.Select(a => a.ClienteId).Distinct().ToListAsync(ct).ConfigureAwait(false))
+        {
+            if (await _clientes.ObtenerAsync(id, ct).ConfigureAwait(false) is { } ficha && (!soloFuera || EstaFuera(ficha.Pais)))
+            {
+                fichas[id] = ficha;
+            }
+        }
+
+        var clientes = fichas.Keys.ToList();
+        var albaranes = await consulta.Where(a => !soloFuera || clientes.Contains(a.ClienteId)).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var albaran in albaranes)
+        {
+            var ficha = fichas.GetValueOrDefault(albaran.ClienteId);
+            resultado.AddRange(albaran.Lineas.SelectMany(l => l.Plastico.Select(p => De(DocumentoPlastico.AlbaranVenta, albaran.PedidoId, $"Albarán {albaran.NumeroCompleto}", albaran.Fecha,
+                p, l.Cantidad, albaran.ClienteNombre, ficha?.NifIva ?? ficha?.NifFiscal, ficha?.Pais))));
+        }
+
+        var facturas = await FacturasConPlastico(empresaId)
+            .Where(f => f.FechaOperacion >= desde && f.FechaOperacion <= hasta && f.TipoFactura != TipoFactura.Rectificativa && (!soloFuera || (f.Pais != "ES" && f.Pais != "")))
+            .AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
+        resultado.AddRange(facturas.SelectMany(f => f.Lineas.Where(l => l.CantidadQueMueveStock > 0m).SelectMany(l => l.Plastico.Select(p => DeFactura(f, p, l.CantidadQueMueveStock)))));
+
+        // Una rectificativa sustituye a la original: si vende más, lo de más se entrega con ella.
+        foreach (var (rectificativa, original) in await RectificativasAsync(empresaId, desde, hasta, ct).ConfigureAwait(false))
+        {
+            resultado.AddRange(Diferencias(rectificativa, original).Where(d => d.Cantidad > 0m && (!soloFuera || EstaFuera(rectificativa.Pais))).Select(d => DeFactura(rectificativa, d.Plastico, d.Cantidad)));
+        }
+
+        await ConNifIvaAsync(resultado, facturas.Where(f => f.ClienteId is not null).ToDictionary(f => f.Id, f => f.ClienteId!.Value), ct).ConfigureAwait(false);
+        return resultado.OrderBy(o => o.Fecha).ThenBy(o => o.Documento, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>La factura guarda el NIF español; a un cliente de fuera sin él se le identifica con el NIF-IVA de su ficha.</summary>
+    private async Task ConNifIvaAsync(List<OperacionPlastico> operaciones, Dictionary<Guid, Guid> clientePorFactura, CancellationToken ct)
+    {
+        var fichas = new Dictionary<Guid, string?>();
+        for (var i = 0; i < operaciones.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(operaciones[i].Nif) && clientePorFactura.TryGetValue(operaciones[i].DocumentoId, out var cliente))
+            {
+                if (!fichas.TryGetValue(cliente, out var nif))
+                {
+                    var ficha = await _clientes.ObtenerAsync(cliente, ct).ConfigureAwait(false);
+                    fichas[cliente] = nif = ficha?.NifIva ?? ficha?.NifFiscal;
+                }
+
+                operaciones[i] = operaciones[i] with { Nif = nif };
+            }
+        }
+    }
+
+    public async Task<IReadOnlyList<RectificacionPlastico>> RectificacionesAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
+        (await RectificativasAsync(empresaId, desde, hasta, ct).ConfigureAwait(false))
+            .SelectMany(x => Diferencias(x.Rectificativa, x.Original).Where(d => d.Cantidad < 0m && d.Plastico.SeRepercute)
+                .GroupBy(d => d.Plastico.ProductoId)
+                .Select(g => new RectificacionPlastico(x.Rectificativa.Id, x.Rectificativa.NumeroCompleto, x.Rectificativa.FechaEmision, x.Original.NumeroCompleto,
+                    g.Key, g.First().Plastico.Articulo, g.First().Plastico.Clave, g.Sum(d => -d.Cantidad * d.Plastico.Kg), g.Sum(d => -d.Cantidad * d.Plastico.KgNoReciclado),
+                    x.Rectificativa.ClienteNombre, x.Rectificativa.ClienteNif)))
+            .OrderBy(r => r.Fecha).ThenBy(r => r.Documento, StringComparer.Ordinal).ToList();
+
+    private async Task<List<(Factura Rectificativa, Factura Original)>> RectificativasAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct)
+    {
+        // La que lo quita todo ya no lleva plástico: se buscan todas las del periodo y se miran las que corrigen una con él.
+        var rectificativas = await _contexto.Facturas.AsNoTracking()
+            .Where(f => f.EmpresaId == empresaId && f.TipoFactura == TipoFactura.Rectificativa && f.Estado != EstadoFactura.Anulada
+                && f.FechaEmision >= desde && f.FechaEmision <= hasta && f.RectificaFacturaId != null)
+            .ToListAsync(ct).ConfigureAwait(false);
+        if (rectificativas.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = rectificativas.ConvertAll(r => r.RectificaFacturaId!.Value);
+        var originales = await _contexto.Facturas.AsNoTracking().Where(f => f.EmpresaId == empresaId && ids.Contains(f.Id)).ToDictionaryAsync(f => f.Id, ct).ConfigureAwait(false);
+        return rectificativas.Where(r => originales.ContainsKey(r.RectificaFacturaId!.Value)).Select(r => (r, originales[r.RectificaFacturaId!.Value]))
+            .Where(x => ConPlastico(x.r) || ConPlastico(x.Item2)).ToList();
+
+        static bool ConPlastico(Factura f) => f.Lineas.Any(l => l.Plastico.Count > 0);
+    }
+
+    /// <summary>
+    /// Lo que cambia de cada artículo entre la rectificativa y la que corrige, con el plástico que lleva cada unidad. En un kit cuenta la línea: sus
+    /// envases van con ella.
+    /// </summary>
+    private static IEnumerable<(PlasticoDeLinea Plastico, decimal Cantidad)> Diferencias(Factura rectificativa, Factura original)
+    {
+        var nuevas = PorArticulo(rectificativa);
+        var antiguas = PorArticulo(original);
+        foreach (var id in nuevas.Keys.Union(antiguas.Keys))
+        {
+            var (cantidad, plastico) = nuevas.GetValueOrDefault(id);
+            var (antes, suyo) = antiguas.GetValueOrDefault(id);
+            foreach (var p in (suyo ?? plastico ?? []).Where(_ => cantidad != antes))
+            {
+                yield return (p, cantidad - antes);
+            }
+        }
+
+        static Dictionary<Guid, (decimal Cantidad, IReadOnlyList<PlasticoDeLinea>? Plastico)> PorArticulo(Factura f) => f.Lineas
+            .Where(l => l is { ProductoId: not null, EsVentaDeMercancia: true, Plastico.Count: > 0 })
+            .GroupBy(l => l.ProductoId!.Value)
+            .ToDictionary(g => g.Key, g => (g.Sum(l => l.Cantidad), (IReadOnlyList<PlasticoDeLinea>?)g.First().Plastico));
+    }
+
+    private static OperacionPlastico DeFactura(Factura f, PlasticoDeLinea p, decimal cantidad) =>
+        De(DocumentoPlastico.Factura, f.Id, f.NumeroCompleto, f.FechaOperacion, p, cantidad, f.ClienteNombre, f.ClienteNif, f.Pais);
+
+    private static OperacionPlastico De(DocumentoPlastico origen, Guid id, string numero, DateOnly fecha, PlasticoDeLinea p, decimal cantidad, string? cliente, string? nif, string? pais) =>
+        new(origen, id, numero, fecha, p.ProductoId, p.Articulo, p.Clave, cantidad * p.Kg, cantidad * p.KgNoReciclado, p.Regimen, cliente, nif, p.Fabricado,
+            FueraDeEspana: EstaFuera(pais));
+
+    private static bool EstaFuera(string? pais) => PaisesUe.Normalizar(pais) is { Length: > 0 } suyo && suyo != "ES";
+
+    // La columna jsonb no se puede comparar desde LINQ: se filtra en SQL para no leer todas las ventas.
+    private IQueryable<Factura> FacturasConPlastico(Guid empresaId) => _contexto.Facturas.FromSqlInterpolated($"""
+        SELECT f.* FROM facturacion.factura f
+        WHERE f.empresa_id = {empresaId} AND f.estado <> 'Anulada'
+          AND EXISTS (SELECT 1 FROM facturacion.linea_factura l WHERE l.factura_id = f.id AND l.plastico <> '[]'::jsonb)
+        """);
+
+    private IQueryable<AlbaranVenta> AlbaranesConPlastico(Guid empresaId) => _contexto.AlbaranesVenta.FromSqlInterpolated($"""
+        SELECT a.* FROM facturacion.albaran_venta a
+        WHERE a.empresa_id = {empresaId}
+          AND EXISTS (SELECT 1 FROM facturacion.linea_albaran_venta l WHERE l.albaran_venta_id = a.id AND l.plastico <> '[]'::jsonb)
+        """);
+}

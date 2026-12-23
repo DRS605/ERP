@@ -48,6 +48,7 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioSolicitudFactura, RepositorioSolicitudFactura>();
         servicios.AddScoped<LineasDeVenta>();
         servicios.AddScoped<PlasticoEnVentas>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IVentasPlastico, VentasPlastico>();
         servicios.AddScoped<EmitirFactura>();
         servicios.AddScoped<CalculoPendienteFacturar>();
         servicios.AddScoped<ControlRiesgoVenta>();

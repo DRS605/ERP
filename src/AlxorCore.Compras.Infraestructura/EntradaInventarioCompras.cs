@@ -51,7 +51,7 @@ internal sealed class EntradaInventarioCompras : IEntradaInventarioCompras
         // El precio del pedido es por su unidad; el coste por unidad base = precio / factor.
         var costeBase = Math.Round(costeUnitarioCompra / factorUnidad, 4, MidpointRounding.AwayFromZero);
         var entrada = await _movimientos.EntradaAsync(empresaId,
-            new MovimientoComando(productoId, almacenId, EnBase(cantidad, factorUnidad), null, fecha, "Recepción de compra", referencia, CosteUnitario: costeBase,
+            new MovimientoComando(productoId, almacenId, EnBase(cantidad, factorUnidad), null, fecha, AlxorCore.Inventario.Dominio.MotivosEntrada.Recepcion, referencia, CosteUnitario: costeBase,
                 Origen: origen, ProveedorId: proveedorId,
                 Lotes: lotes.Select(l => new LoteEntrada(l.Codigo, l.Cantidad, l.Caducidad, l.FechaFabricacion, l.LoteProveedor)).ToList()), ct).ConfigureAwait(false);
         return entrada.EsCorrecto ? Resultado.Ok(true) : Resultado.Fallo<bool>(entrada.Error);

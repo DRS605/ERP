@@ -625,13 +625,16 @@ public sealed class RecibirMercancia
 
     private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
     private readonly PreciosAlRecibirPedido? _precios;
+    private readonly AlxorCore.Catalogo.Aplicacion.IConsultaProductos? _productos;
 
     public RecibirMercancia(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad,
         EncolarSalidaCompras encolarSalida, DespacharSalidaCompras despacharSalida, ControlBloqueosTercero bloqueos, IConsultaProveedores proveedores,
         IReloj reloj, IEntradaInventarioCompras? inventario = null, IAsignacionVentas? asignacionVentas = null, ICondicionesTerceros? condiciones = null,
-        IRepositorioTransportistas? transportistas = null, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null, PreciosAlRecibirPedido? precios = null)
+        IRepositorioTransportistas? transportistas = null, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null, PreciosAlRecibirPedido? precios = null,
+        AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null)
     {
         _precios = precios;
+        _productos = productos;
         _centros = centros;
         _transportistas = transportistas;
         _proveedores = proveedores;
@@ -697,7 +700,9 @@ public sealed class RecibirMercancia
             return Resultado.Fallo<AlbaranDto>(lotes.Error);
         }
 
-        var lineasAlbaran = lineas.Select((l, i) => new LineaRecibida(l.Pedido.Id, l.Pedido.ProductoId, l.Pedido.Descripcion, l.Recibida.Cantidad, lotes.Valor[i])).ToList();
+        var plasticos = await PlasticosAsync(lineas.ConvertAll(l => l.Pedido), ct).ConfigureAwait(false);
+        var lineasAlbaran = lineas.Select((l, i) => new LineaRecibida(l.Pedido.Id, l.Pedido.ProductoId, l.Pedido.Descripcion, l.Recibida.Cantidad, lotes.Valor[i],
+            Plastico(l.Pedido, l.Recibida.Cantidad, plasticos))).ToList();
 
         var albaran = AlbaranCompra.Crear(empresaId, pedidoId, numero, fecha, comando.Referencia, lineasAlbaran, _reloj, serie);
         if (albaran.EsFallo)
@@ -785,6 +790,26 @@ public sealed class RecibirMercancia
         }
 
         return Resultado.Ok(AlbaranDto.Desde(albaran.Valor) with { Avisos = avisos.Count > 0 ? avisos : null });
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, AlxorCore.Catalogo.Aplicacion.PlasticoDeArticulo>> PlasticosAsync(IReadOnlyList<LineaPedido> lineas, CancellationToken ct)
+    {
+        var ids = lineas.Where(l => l.ProductoId is not null).Select(l => l.ProductoId!.Value).Distinct().ToList();
+        return _productos is null ? new Dictionary<Guid, AlxorCore.Catalogo.Aplicacion.PlasticoDeArticulo>() : await _productos.PlasticosAsync(ids, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>El plástico de lo recibido de esa línea: la ficha lo dice por unidad de stock y el pedido puede ir en cajas o palés.</summary>
+    private static PlasticoRecibido? Plastico(LineaPedido linea, decimal cantidad, IReadOnlyDictionary<Guid, AlxorCore.Catalogo.Aplicacion.PlasticoDeArticulo> plasticos)
+    {
+        if (linea.ProductoId is not { } id || !plasticos.TryGetValue(id, out var articulo))
+        {
+            return null;
+        }
+
+        var unidades = cantidad * linea.FactorUnidad;
+        var p = articulo.Plastico;
+        return new PlasticoRecibido(articulo.Nombre, p.Clave, Math.Round(unidades * p.Kg, 6, MidpointRounding.AwayFromZero),
+            Math.Round(unidades * p.KgNoReciclado, 6, MidpointRounding.AwayFromZero), p.Regimen);
     }
 
     /// <summary>Los lotes de cada línea, comprobados. Las líneas sin artículo no entran en el almacén.</summary>

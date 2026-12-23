@@ -704,7 +704,7 @@ internal sealed class ConsultaArticulosValorables : IConsultaArticulosValorables
     }
 }
 
-internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaProductos
+internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaProductos, IArticulosPlastico
 {
     private readonly CatalogoDbContext _contexto;
     private readonly ILibroExistencias _existencias;
@@ -825,12 +825,19 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
     {
         ArgumentNullException.ThrowIfNull(productoIds);
         var ids = productoIds.ToList();
-        var filas = ids.Count == 0 ? [] : await _contexto.Productos.AsNoTracking().Where(p => ids.Contains(p.Id) && p.PlasticoClave != null)
-            .Select(p => new { p.Id, p.Nombre, Clave = p.PlasticoClave!.Value, p.PlasticoKg, p.PlasticoKgReciclado, p.PlasticoRegimen, p.PlasticoCertificado, p.PlasticoFabricado })
-            .ToListAsync(ct).ConfigureAwait(false);
-        return filas.ToDictionary(f => f.Id, f => new PlasticoDeArticulo(f.Id, f.Nombre,
-            new DatosPlastico(f.Clave, f.PlasticoKg ?? 0m, f.PlasticoKgReciclado ?? 0m, f.PlasticoRegimen ?? RegimenPlastico.Sujeto, f.PlasticoCertificado, f.PlasticoFabricado)));
+        return ids.Count == 0 ? new Dictionary<Guid, PlasticoDeArticulo>()
+            : (await LeerPlasticoAsync(_contexto.Productos.Where(p => ids.Contains(p.Id)), ct).ConfigureAwait(false)).ToDictionary(e => e.Articulo.ProductoId, e => e.Articulo);
     }
+
+    public async Task<IReadOnlyList<EnvaseFabricado>> FabricadosAsync(CancellationToken ct = default) =>
+        await LeerPlasticoAsync(_contexto.Productos.Where(p => p.PlasticoFabricado), ct).ConfigureAwait(false);
+
+    private static async Task<List<EnvaseFabricado>> LeerPlasticoAsync(IQueryable<Producto> productos, CancellationToken ct) =>
+        (await productos.AsNoTracking().Where(p => p.PlasticoClave != null).OrderBy(p => p.Nombre)
+            .Select(p => new { p.Id, p.Nombre, Clave = p.PlasticoClave!.Value, p.PlasticoKg, p.PlasticoKgReciclado, p.PlasticoRegimen, p.PlasticoCertificado, p.PlasticoFabricado, p.ControlarStock })
+            .ToListAsync(ct).ConfigureAwait(false))
+        .ConvertAll(f => new EnvaseFabricado(new PlasticoDeArticulo(f.Id, f.Nombre,
+            new DatosPlastico(f.Clave, f.PlasticoKg ?? 0m, f.PlasticoKgReciclado ?? 0m, f.PlasticoRegimen ?? RegimenPlastico.Sujeto, f.PlasticoCertificado, f.PlasticoFabricado)), f.ControlarStock));
 
     public async Task<IReadOnlySet<Guid>> ConExistenciasAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
     {

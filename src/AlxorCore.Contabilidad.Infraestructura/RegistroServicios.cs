@@ -1,4 +1,5 @@
 using AlxorCore.Contabilidad.Aplicacion;
+using AlxorCore.Contabilidad.Aplicacion.Plastico;
 using AlxorCore.Persistencia;
 using AlxorCore.Recepcion.Aplicacion;
 using Microsoft.EntityFrameworkCore;
@@ -101,6 +102,11 @@ public static class RegistroServicios
         servicios.AddScoped<ContabilizarPendientes>();
         servicios.AddScoped<IRepositorioRegularizaciones, RepositorioRegularizaciones>();
         servicios.AddScoped<RegularizarExistencias>();
+        servicios.AddScoped<IRepositorioPlastico, RepositorioPlastico>();
+        servicios.AddScoped<FuentesPlastico>();
+        servicios.AddScoped<AsientosPlastico>();
+        servicios.AddScoped<DeclararPlastico>();
+        servicios.AddScoped<GestionApuntesPlastico>();
 
         // Sustituye al contabilizador por defecto (Recepción): ahora decide según el modo de la
         // empresa (Simple = solo gasto; Completo = gasto + asiento de partida doble).

@@ -43,7 +43,7 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
    almacén de entrada (`AlmacenId` + `AlmacenNombre`), expedición (`Incoterm` 2020, `TransportistaId` +
    `TransportistaNombre`, `Portes` = `NoAplica`/`Pagados`/`Debidos`), transporte físico (`Matricula`,
    `Conductor`, `FechaSalida`, `FechaLlegada`), `CentroCosteId` y `Observaciones`. Todos opcionales y
-   **informativos** (no alteran importes ni stock); se fijan en el propio comando de recepción con
+   **informativos** (no alteran importes ni stock; la `FechaSalida` de lo comprado en otro país de la UE decide en qué periodo tributa su [envase de plástico](modelo-592.md)); se fijan en el propio comando de recepción con
    `AlbaranCompra.EstablecerAlmacen` / `EstablecerExpedicion` / `EstablecerTransporte` /
    `EstablecerCentroCoste` / `EstablecerObservaciones`.
 4. **Factura** — facturar el pedido lo **contabiliza**: crea el gasto con IVA soportado (modo Simple)

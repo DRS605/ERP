@@ -121,7 +121,7 @@ export const AREAS: Area[] = [
     etiqueta: "Impuestos",
     grupos: [
       { titulo: "Configuración", entradas: [e("/tipos-iva", "Tipos de IVA"), e("/series", "Series de facturación")] },
-      { titulo: "Modelos", entradas: [e("/informes?categoria=fiscal", "Modelos oficiales")] },
+      { titulo: "Modelos", entradas: [e("/informes?categoria=fiscal", "Modelos oficiales"), e("/impuesto-plastico", "Envases de plástico (592)")] },
     ],
   },
   {

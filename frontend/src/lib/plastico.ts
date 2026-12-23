@@ -2,7 +2,9 @@
 import { redondear } from "./redondeo";
 
 export type ClavePlastico = "Envase" | "Semielaborado" | "Cierre";
-export type RegimenPlastico = "Sujeto" | "PinturasYAdhesivos" | "NoSeEntregaConMercancia" | "Sanitario" | "Ensilado" | "OtroDestino" | "EnviadoFuera";
+export type RegimenPlastico = "Sujeto" | "PinturasYAdhesivos" | "NoSeEntregaConMercancia" | "Sanitario" | "Ensilado" | "OtroDestino" | "EnviadoFuera"
+  // Estos los pone la declaración, según lo que pasa con el producto.
+  | "PerdidoAntesDeEntregar" | "TraidoConSanitarios" | "ReenviadoFuera" | "DestruidoEnPlazo" | "HastaCincoKilos";
 
 /** El plástico de una unidad base de un artículo. */
 export interface DatosPlastico {

@@ -64,6 +64,7 @@ import { Personalizacion } from "./pages/Personalizacion";
 import { Integraciones } from "./pages/Integraciones";
 import { Auditoria } from "./pages/Auditoria";
 import { Implantacion } from "./pages/Implantacion";
+import { ImpuestoPlastico } from "./pages/ImpuestoPlastico";
 import { Avisos } from "./pages/Avisos";
 import { FacturasRecurrentes } from "./pages/FacturasRecurrentes";
 import { Consolidacion } from "./pages/Consolidacion";
@@ -126,6 +127,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/precios-compra", element: <PreciosCompra /> },
   { path: "/precios-venta", element: <PreciosVenta /> },
   { path: "/cambios-precio", element: <CambiosPrecio /> },
+  { path: "/impuesto-plastico", element: <ImpuestoPlastico /> },
   { path: "/solicitudes-compra", element: <SolicitudesCompra /> },
   { path: "/reposicion", element: <Reposicion /> },
   { path: "/aprovisionamiento", element: <Navigate to="/reposicion" replace /> },

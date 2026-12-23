@@ -19,7 +19,10 @@ public sealed record UbicacionDto(Guid Id, Guid AlmacenId, string Codigo, string
 
 public sealed record ExistenciaDto(Guid ProductoId, Guid AlmacenId, string AlmacenNombre, Guid? UbicacionId, string? UbicacionCodigo, decimal Cantidad, string? Lote = null);
 
-public sealed record MovimientoDto(Guid Id, Guid ProductoId, Guid AlmacenId, Guid? UbicacionId, string Tipo, decimal Cantidad, DateOnly Fecha, string? Motivo, string? Referencia, string? Lote = null);
+/// <param name="Fecha">El día en que se movió la mercancía: el del documento.</param>
+/// <param name="CreadoEn">Cuándo se apuntó.</param>
+public sealed record MovimientoDto(Guid Id, Guid ProductoId, Guid AlmacenId, Guid? UbicacionId, string Tipo, decimal Cantidad, DateOnly Fecha, string? Motivo, string? Referencia, string? Lote = null,
+    DateTimeOffset CreadoEn = default);
 
 // ---------------------------------------------------------------------------- Puertos
 public interface IRepositorioAlmacenes

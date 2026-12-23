@@ -242,7 +242,7 @@ Está en «Caducidades y valoración» en React y en «Valoración» del Inventa
 
 Lo que entra sin coste (un recuento, una devolución, un montaje) lo hace al coste que lleva el artículo en ese momento y, si aún
 no tiene, al de la ficha. Los traspasos no cuentan: no cambian lo que hay en total. El stock a una fecha es el de hoy menos los
-movimientos posteriores.
+movimientos posteriores. Lo que se vende lleva la fecha de su documento (en una factura, la de la operación), aunque se haga después.
 
 **Cambia los importes** de quien ya valoraba por PMP o FIFO: antes el PMP promediaba todas las compras de la historia, aunque ya no
 quedara nada de ellas, y el FIFO valoraba todo el stock al coste de la entrada más antigua. El cálculo es puro y está en

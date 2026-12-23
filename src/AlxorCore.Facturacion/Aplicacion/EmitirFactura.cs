@@ -584,7 +584,7 @@ public sealed class EmitirFactura
         var lineasVenta = f.Lineas.SelectMany(l => l.MercanciaQueMueve).Select(m => new LineaVenta(m.ProductoId, m.Cantidad)).ToList();
         if (lineasVenta.Count > 0)
         {
-            await _stock.DescontarVentaAsync(empresaId, lineasVenta, f.AlmacenId, f.NumeroCompleto, ct).ConfigureAwait(false);
+            await _stock.DescontarVentaAsync(empresaId, lineasVenta, f.AlmacenId, f.NumeroCompleto, f.FechaOperacion, ct).ConfigureAwait(false);
         }
 
         // Si la forma de pago registra el pago automáticamente, se cobra el total en el acto (queda

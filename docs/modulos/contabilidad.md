@@ -156,6 +156,7 @@ el mismo para contabilizar y para la propuesta.
 El que se repercute al vender un envase que fabrica la empresa no es ingreso suyo: va al haber de la `4755` («H.P. acreedora por impuesto
 sobre los envases de plástico»), que se da de alta al usarla. Igual si va dentro del precio: se separa de la venta. El albarán
 contabilizado lo deja para la factura, y la rectificativa asienta la diferencia. El de los envases comprados es más coste de la compra.
+Cada trimestre se declara en la pantalla del [modelo 592](modelo-592.md), que propone su asiento, el del pago y el de su anulación.
 
 ## Reglas de contabilización (cuenta por familia / tipo)
 

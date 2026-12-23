@@ -90,6 +90,7 @@ public static class ReferenciasRegistros
                 ("compras.linea_pedido.producto_id", "pedidos de compra"),
                 ("compras.linea_albaran.producto_id", "albaranes de compra"),
                 ("contabilidad.documento_pendiente.producto_id", "documentos pendientes de contabilizar"),
+                ("contabilidad.apunte_plastico.producto_id", "apuntes del impuesto de los envases de plástico"),
                 ("inventario.movimiento_inventario.producto_id", "movimientos de almacén"),
                 ("inventario.existencia.producto_id", "existencias en almacén"),
                 ("inventario.lote.producto_id", "lotes"),

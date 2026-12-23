@@ -175,22 +175,24 @@ internal sealed class StockVentasInventario : IStockVentas
     private readonly SalidasStock _salidas;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IRepositorioMovimientos _movimientos;
+    private readonly IReloj _reloj;
 
-    public StockVentasInventario(IRepositorioProductos productos, SalidasStock salidas, IRepositorioMovimientos movimientos, IUnidadDeTrabajoInventario unidad)
+    public StockVentasInventario(IRepositorioProductos productos, SalidasStock salidas, IRepositorioMovimientos movimientos, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
+        _reloj = reloj;
         _productos = productos;
         _salidas = salidas;
         _movimientos = movimientos;
         _unidad = unidad;
     }
 
-    public async Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, Guid? almacenId = null, string? referencia = null, CancellationToken ct = default)
+    public async Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null, CancellationToken ct = default)
     {
         var movido = false;
         foreach (var (productoId, cantidad) in await ConStockAsync(lineas, ct).ConfigureAwait(false))
         {
             var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(productoId, cantidad, TipoMovimientoInventario.Venta,
-                "Venta", referencia, almacenId, SiFalta: SiFaltaStock.DejarEnNegativo), ct).ConfigureAwait(false);
+                "Venta", referencia, almacenId, SiFalta: SiFaltaStock.DejarEnNegativo, Fecha: _reloj.NoFutura(fecha)), ct).ConfigureAwait(false);
             movido |= salida.EsCorrecto;
         }
 
@@ -200,13 +202,13 @@ internal sealed class StockVentasInventario : IStockVentas
         }
     }
 
-    public async Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, CancellationToken ct = default)
+    public async Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null, CancellationToken ct = default)
     {
         var texto = string.IsNullOrWhiteSpace(motivo) ? "Devolución de venta" : motivo.Trim();
         var movido = false;
         foreach (var (productoId, cantidad) in await ConStockAsync(lineas, ct).ConfigureAwait(false))
         {
-            await _salidas.DevolverVentaAsync(empresaId, productoId, cantidad, texto, referencia, almacenId, ct).ConfigureAwait(false);
+            await _salidas.DevolverVentaAsync(empresaId, productoId, cantidad, texto, referencia, almacenId, fecha, ct).ConfigureAwait(false);
             movido = true;
         }
 
@@ -223,7 +225,7 @@ internal sealed class StockVentasInventario : IStockVentas
         foreach (var productoId in productoIds.Distinct())
         {
             var movimientos = await _movimientos.ListarVentasPorReferenciaAsync(empresaId, productoId, referencia, ct).ConfigureAwait(false);
-            lotes.AddRange(movimientos.Where(m => m.Lote is not null && m.Fecha >= dia && m.Fecha <= dia.AddDays(1)).GroupBy(m => m.Lote!).Select(g => new LoteVendido(productoId, g.Key, ReglaReparto.Redondear(-g.Sum(m => m.Cantidad)))).Where(l => l.Cantidad > 0m));
+            lotes.AddRange(movimientos.Where(m => m.Lote is not null && _reloj.Zona.Dia(m.CreadoEn) is var apuntado && apuntado >= dia && apuntado <= dia.AddDays(1)).GroupBy(m => m.Lote!).Select(g => new LoteVendido(productoId, g.Key, ReglaReparto.Redondear(-g.Sum(m => m.Cantidad)))).Where(l => l.Cantidad > 0m));
         }
 
         return lotes;

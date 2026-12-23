@@ -201,7 +201,7 @@ public static class EndpointsImportacionCompras
             {
                 var unidadesBase = Math.Round(l.Cantidad * l.Factor, 3, MidpointRounding.AwayFromZero);
                 var entrada = await stock.EjecutarAsync(empresaId, producto.Id,
-                    new DatosMovimientoStock(TipoMovimientoStock.Entrada, unidadesBase, "Importación factura proveedor", l.Lote, l.Caducidad), ct).ConfigureAwait(false);
+                    new DatosMovimientoStock(TipoMovimientoStock.Entrada, unidadesBase, AlxorCore.Inventario.Dominio.MotivosEntrada.Importacion, l.Lote, l.Caducidad), ct).ConfigureAwait(false);
                 if (entrada.EsFallo)
                 {
                     mensajes.Add($"Fila {l.Fila}: «{l.Descripcion}» no ha entrado en el almacén: {entrada.Error.Mensaje}");

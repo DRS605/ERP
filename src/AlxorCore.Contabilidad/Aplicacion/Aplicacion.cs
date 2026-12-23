@@ -148,6 +148,9 @@ public static class PlanBasico
     public const string CuentaClientesPendienteFacturar = "4309"; // Clientes, facturas pendientes de formalizar (albarán contabilizado)
     public const string CuentaTrabajadores = "465";   // Remuneraciones pendientes de pago (raíz de trabajadores)
 
+    public const string CuentaDevolucionImpuestos = "4709"; // Hacienda Pública, deudora por devolución de impuestos
+    public const string CuentaComprasEnvases = "602"; // Donde va el impuesto de los envases comprados si su artículo no dice otra
+    public const string CuentaOtrosTributos = "631";
     public const string CuentaImpuestoPlastico = "4755"; // Impuesto repercutido de los envases de plástico, pendiente de ingresar
     public const string NombreImpuestoPlastico = "H.P. acreedora por impuesto sobre los envases de plástico";
 

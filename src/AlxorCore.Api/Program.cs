@@ -301,6 +301,7 @@ app.MapearCartasPorte();
 app.MapearGastos();
 app.MapearRecepcion();
 app.MapearContabilidad();
+app.MapearImpuestoPlastico();
 app.MapearInmovilizado();
 app.MapearCompras();
 app.MapearInventario();

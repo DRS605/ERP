@@ -152,7 +152,15 @@ public static class PlanGeneralContable
         ["778"] = "Ingresos excepcionales",
     };
 
-    /// <summary>Todas las anteriores.</summary>
+    /// <summary>Las de Hacienda que se dan de alta al usarlas, con su nombre: no hace falta tenerlas en el plan si la empresa no paga ese impuesto.</summary>
+    public static IReadOnlyDictionary<string, string> CuentasDeHacienda { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["470"] = "H.P. deudora por diversos conceptos",
+        [PlanBasico.CuentaDevolucionImpuestos] = "H.P. deudora por devolución de impuestos",
+        [PlanBasico.CuentaImpuestoPlastico] = PlanBasico.NombreImpuestoPlastico,
+    };
+
+    /// <summary>Las que pueden ser de un proveedor, un artículo o una familia.</summary>
     public static IReadOnlyDictionary<string, string> Cuentas { get; } =
         CuentasGastoEInversion.Concat(CuentasExistenciasEIngresos).ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal);
 }

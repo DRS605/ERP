@@ -120,6 +120,13 @@ public interface IConsultaGastos
     Task<IReadOnlyList<TotalCentroGasto>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default);
 }
 
+/// <summary>Las fechas de unas facturas recibidas, sin leerlas enteras.</summary>
+public interface IConsultaFechasGasto
+{
+    /// <summary>La fecha de cada una; no salen las que no existen ni las anuladas.</summary>
+    Task<IReadOnlyDictionary<Guid, DateOnly>> FechasAsync(Guid empresaId, IReadOnlyCollection<Guid> gastoIds, CancellationToken ct = default);
+}
+
 /// <summary>
 /// Criterio único de qué gasto computa en impuestos (303, 390, 347, 349, 111/190, SII), libros de IVA
 /// e informes: solo el <b>registrado</b>. Un gasto anulado no existe a efectos fiscales y uno pendiente

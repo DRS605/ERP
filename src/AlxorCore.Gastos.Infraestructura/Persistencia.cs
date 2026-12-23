@@ -92,7 +92,7 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
     }
 }
 
-internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos
+internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos, IConsultaFechasGasto
 {
     private readonly GastosDbContext _contexto;
 
@@ -118,6 +118,15 @@ internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos
             .OrderByDescending(g => g.Fecha)
             .ToListAsync(ct).ConfigureAwait(false);
         return gastos.Select(GastoDto.Desde).ToList();
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, DateOnly>> FechasAsync(Guid empresaId, IReadOnlyCollection<Guid> gastoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(gastoIds);
+        var ids = gastoIds.ToList();
+        return ids.Count == 0 ? new Dictionary<Guid, DateOnly>()
+            : await _contexto.Gastos.AsNoTracking().Where(g => g.EmpresaId == empresaId && ids.Contains(g.Id) && g.Estado != EstadoGasto.Anulado)
+                .Select(g => new { g.Id, g.Fecha }).ToDictionaryAsync(g => g.Id, g => g.Fecha, ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<TotalCentroGasto>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)

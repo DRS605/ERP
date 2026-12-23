@@ -296,6 +296,16 @@ public interface IConsultaProductos
     Task<ProductoDto?> PorReferenciaAsync(string referencia, CancellationToken ct = default);
 }
 
+/// <summary>Los envases que fabrica la empresa, para la contabilidad del impuesto sobre los envases de plástico.</summary>
+public interface IArticulosPlastico
+{
+    /// <summary>Los artículos con plástico marcados como fabricados por la empresa, también los que están de baja.</summary>
+    Task<IReadOnlyList<EnvaseFabricado>> FabricadosAsync(CancellationToken ct = default);
+}
+
+/// <param name="ControlarStock">Lleva control de stock: sus entradas en el almacén dicen cuánto se fabrica.</param>
+public sealed record EnvaseFabricado(PlasticoDeArticulo Articulo, bool ControlarStock);
+
 /// <summary>Repositorio del histórico de precios (solo escritura: se añaden filas).</summary>
 public interface IRepositorioHistoricoPrecios
 {
@@ -361,18 +371,22 @@ public interface IStockVentas
 {
     /// <summary>
     /// Saca lo vendido del <paramref name="almacenId"/> del documento o, si no lo indica, de cualquier
-    /// almacén por FEFO. Los movimientos llevan la <paramref name="referencia"/> (nº de factura o ticket).
+    /// almacén por FEFO. Los movimientos llevan la <paramref name="referencia"/> (nº de factura o ticket) y la <paramref name="fecha"/> en que
+    /// salió, que es la del documento aunque se haga después: las existencias a fin de mes no cuentan lo ya vendido. Sin ella, o si es futura, hoy.
     /// </summary>
-    Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, Guid? almacenId = null, string? referencia = null, CancellationToken ct = default);
+    Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null, CancellationToken ct = default);
 
     /// <summary>
     /// Devuelve a existencias lo que una venta descontó (anulación de la factura o rectificativa que
     /// reduce cantidades): a la ubicación y el lote de donde salió con la <paramref name="referencia"/>
-    /// de la venta original y, lo que no se encuentre, al <paramref name="almacenId"/> o al por defecto.
+    /// de la venta original y, lo que no se encuentre, al <paramref name="almacenId"/> o al por defecto. Entra con la <paramref name="fecha"/> del documento.
     /// </summary>
-    Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, CancellationToken ct = default);
+    Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null, CancellationToken ct = default);
 
-    /// <summary>De qué lotes salió ese <paramref name="dia"/> lo vendido con esa <paramref name="referencia"/>. Hace falta el día porque un documento sin serie repite el número cada año.</summary>
+    /// <summary>
+    /// De qué lotes salió lo vendido con esa <paramref name="referencia"/>, apuntado ese <paramref name="dia"/>. Hace falta el día porque un documento sin
+    /// serie repite el número cada año.
+    /// </summary>
     Task<IReadOnlyList<LoteVendido>> LotesVendidosAsync(Guid empresaId, string referencia, DateOnly dia, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
 }
 

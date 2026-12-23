@@ -1744,7 +1744,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   el IVA de la mercancía), o va dentro del precio según el ajuste; presupuesto y pedido lo avisan. Lo exento y lo que sale de España lo dice la
   factura con su artículo de la ley. Se contabiliza en la 4755. Migraciones `PlasticoArticulo`, `ImpuestoPlasticoCliente` y
   `PlasticoEnVentas`. Ver `docs/modulos/catalogo.md` y `docs/modulos/facturacion.md`.
-- Siguiente: A7f2 modelo 592 · A8 informes y procesos masivos.
+- **A7f2 Modelo 592 y A22** ✅ — pantalla Impuestos → Envases de plástico: el 592 de quien fabrica y de quien compra en la UE, y la devolución
+  del A22, por trimestre o mes, con sus casillas, su libro (PDF y CSV), el cuadre con el almacén, lo que hay que decidir de las
+  rectificativas, el asiento y las declaraciones presentadas con su pago y su anulación. La recepción de compra guarda el plástico de lo que
+  entra. De paso, la salida del almacén de una venta lleva la **fecha del documento** (antes, la del día en que se hacía), así que las
+  existencias a una fecha ya no cuentan lo vendido. Migraciones `PlasticoRecibido` e `ImpuestoPlastico`. Falta contrastar el CSV del libro con
+  el diseño de la sede. Ver `docs/modulos/modelo-592.md`.
+- Siguiente: A8 informes y procesos masivos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

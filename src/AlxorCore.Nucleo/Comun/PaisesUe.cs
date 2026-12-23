@@ -23,6 +23,17 @@ public static class PaisesUe
     public static bool Contiene(string? pais) => Codigos.Contains(Normalizar(pais));
 
     /// <summary>
+    /// ¿Trae la mercancía de otro Estado miembro? Lo dice el prefijo de su NIF-IVA, si lo lleva, o su país. Sin ninguno se entiende España.
+    /// </summary>
+    public static bool EsDeOtroEstado(string? pais, string? nifIva)
+    {
+        var nif = nifIva?.Trim() ?? string.Empty;
+        var prefijo = Normalizar(nif.Length > 2 ? nif[..2] : null);
+        var suyo = Codigos.Contains(prefijo) ? prefijo : Normalizar(pais);
+        return suyo != "ES" && Codigos.Contains(suyo);
+    }
+
+    /// <summary>
     /// ¿Un domicilio está fuera del territorio de aplicación del IVA de la UE? Un país de fuera de la UE, o
     /// Canarias (CP 35 y 38), Ceuta (51) y Melilla (52). Sin país se entiende España.
     /// </summary>
