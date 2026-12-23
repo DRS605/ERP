@@ -205,8 +205,25 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                             Celda(encabezado.Cell(), color).AlignRight().Text("Base").Bold().FontColor(color);
                         });
 
+                        string? albaran = null;
                         foreach (var linea in factura.Lineas)
                         {
+                            // Lo entregado, debajo de su albarán; los cargos y el impuesto de los envases, que no son de ninguno, detrás de una raya.
+                            if (linea.AlbaranNumero != albaran)
+                            {
+                                var titulo = tabla.Cell().ColumnSpan(hayDescuentos ? 6u : 5u);
+                                if (linea.AlbaranNumero is null)
+                                {
+                                    titulo.PaddingVertical(4).LineHorizontal(0.5f).LineColor(Colors.Grey.Lighten1);
+                                }
+                                else
+                                {
+                                    titulo.PaddingTop(5).PaddingBottom(1).Text($"Albarán {linea.AlbaranNumero}{(linea.AlbaranFecha is { } dia ? $" del {dia:dd/MM/yyyy}" : "")}").SemiBold().FontSize(9);
+                                }
+
+                                albaran = linea.AlbaranNumero;
+                            }
+
                             PlantillaImpreso.EscribirDescripcion(tabla.Cell().PaddingVertical(2), linea.Descripcion, linea.ReferenciaCliente, linea.Kit, linea.Cantidad);
                             // Los kilos de plástico se declaran con tres decimales.
                             tabla.Cell().PaddingVertical(2).AlignRight().Text(linea.EsImpuestoPlastico ? linea.Cantidad.EnEspanol() : Redondeo.Formatear(linea.Cantidad));

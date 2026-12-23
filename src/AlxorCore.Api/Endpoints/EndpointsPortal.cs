@@ -231,7 +231,7 @@ public static class EndpointsPortal
     {
         if (!TryContexto(usuario, contexto, out var empresaId, out var clienteId)) return NoAutorizado();
         if (!await docs.AlbaranEsDelClienteAsync(empresaId, id, clienteId, ct).ConfigureAwait(false)) return NoEncontrado();
-        return await PdfAsync(caso.EjecutarAsync(empresaId, id, ct)).ConfigureAwait(false);
+        return await PdfAsync(caso.EjecutarAsync(empresaId, id, ct: ct)).ConfigureAwait(false);
     }
 
     private static async Task<IResult> PresupuestoPdfAsync(Guid id, ClaimsPrincipal usuario, IContextoEmpresa contexto,

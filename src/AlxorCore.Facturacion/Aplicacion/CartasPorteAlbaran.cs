@@ -128,6 +128,11 @@ public sealed class CartaDesdeAlbaran
             return Resultado.Fallo<CrearCartaPorteComando>(NoExiste());
         }
 
+        if (albaran.Estado == nameof(EstadoAlbaranVenta.Anulado))
+        {
+            return Resultado.Fallo<CrearCartaPorteComando>(Error.Validacion("cartaporte.albaran_anulado", $"El albarán {albaran.NumeroCompleto} está anulado."));
+        }
+
         if (c.Lineas is not { Count: > 0 })
         {
             var productos = albaran.Lineas.SelectMany(l => MercanciaDeLinea.De(l.ProductoId, l.Kit, l.Cantidad)).Select(m => m.ProductoId).Distinct().ToList();

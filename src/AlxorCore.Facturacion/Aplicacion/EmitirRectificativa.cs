@@ -45,7 +45,6 @@ public sealed class EmitirRectificativa
     private readonly DespacharSalida _despacharSalida;
     private readonly IStockVentas _stock;
     private readonly IReasignacionCobros _cobros;
-    private readonly IRepositorioPedidosVenta _pedidos;
     private readonly IRepositorioAlbaranesVenta _albaranes;
     private readonly IReloj _reloj;
     private readonly IRepositorioComerciales? _comerciales;
@@ -68,7 +67,6 @@ public sealed class EmitirRectificativa
         DespacharSalida despacharSalida,
         IStockVentas stock,
         IReasignacionCobros cobros,
-        IRepositorioPedidosVenta pedidos,
         IRepositorioAlbaranesVenta albaranes,
         IReloj reloj,
         IRepositorioComerciales? comerciales = null,
@@ -92,7 +90,6 @@ public sealed class EmitirRectificativa
         _despacharSalida = despacharSalida;
         _stock = stock;
         _cobros = cobros;
-        _pedidos = pedidos;
         _albaranes = albaranes;
         _reloj = reloj;
     }
@@ -276,11 +273,8 @@ public sealed class EmitirRectificativa
         var vistas = new HashSet<Guid>();
         for (var factura = original; factura is not null && vistas.Add(factura.Id);)
         {
-            foreach (var pedido in await _pedidos.ListarPorFacturaAsync(factura.Id, ct).ConfigureAwait(false))
-            {
-                entregas.AddRange((await _albaranes.ListarPorPedidoAsync(empresaId, pedido.Id, ct).ConfigureAwait(false))
-                    .Select(a => (a.CreadoEn, new EntregaAnterior(a.NumeroCompleto, _reloj.Zona.Dia(a.CreadoEn)))));
-            }
+            entregas.AddRange((await _albaranes.ListarPorFacturaAsync(empresaId, factura.Id, ct).ConfigureAwait(false))
+                .Select(a => (a.CreadoEn, new EntregaAnterior(a.NumeroCompleto, _reloj.Zona.Dia(a.CreadoEn)))));
 
             factura = factura.RectificaFacturaId is { } anterior ? await _facturas.ObtenerPorIdAsync(anterior, ct).ConfigureAwait(false) : null;
         }

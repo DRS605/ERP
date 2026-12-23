@@ -1,4 +1,6 @@
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Terceros.Aplicacion;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlxorCore.Facturacion.Infraestructura;
@@ -7,8 +9,15 @@ namespace AlxorCore.Facturacion.Infraestructura;
 internal sealed class ConsultaDocumentosCliente : IConsultaDocumentosCliente
 {
     private readonly FacturacionDbContext _contexto;
+    private readonly IConsultaClientes _clientes;
+    private readonly TotalesDeAlbaran _totales;
 
-    public ConsultaDocumentosCliente(FacturacionDbContext contexto) => _contexto = contexto;
+    public ConsultaDocumentosCliente(FacturacionDbContext contexto, IConsultaClientes clientes, TotalesDeAlbaran totales)
+    {
+        _contexto = contexto;
+        _clientes = clientes;
+        _totales = totales;
+    }
 
     public async Task<IReadOnlyList<FacturaClienteDto>> FacturasAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
     {
@@ -40,10 +49,20 @@ internal sealed class ConsultaDocumentosCliente : IConsultaDocumentosCliente
     public async Task<IReadOnlyList<DocumentoClienteDto>> AlbaranesAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
     {
         var albaranes = await _contexto.AlbaranesVenta.AsNoTracking()
-            .Where(a => a.EmpresaId == empresaId && a.ClienteId == clienteId)
+            .Where(a => a.EmpresaId == empresaId && a.ClienteId == clienteId && a.Estado != EstadoAlbaranVenta.Anulado)
             .OrderByDescending(a => a.Fecha).ThenByDescending(a => a.Numero)
             .ToListAsync(ct).ConfigureAwait(false);
-        return albaranes.Select(a => new DocumentoClienteDto(a.Id, "Albarán", a.NumeroCompleto, a.Fecha, 0m, "Entregado")).ToList();
+
+        // El importe solo se enseña a quien recibe sus albaranes con precios.
+        var valorados = (await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false))?.AlbaranValorado == true;
+        var documentos = new List<DocumentoClienteDto>();
+        foreach (var a in albaranes)
+        {
+            var total = valorados ? (await _totales.CalcularAsync(empresaId, AlbaranVentaDto.Desde(a), ct).ConfigureAwait(false)).Total : 0m;
+            documentos.Add(new DocumentoClienteDto(a.Id, "Albarán", a.NumeroCompleto, a.Fecha, total, a.Estado == EstadoAlbaranVenta.Facturado ? "Facturado" : "Entregado"));
+        }
+
+        return documentos;
     }
 
     public Task<bool> FacturaEsDelClienteAsync(Guid empresaId, Guid facturaId, Guid clienteId, CancellationToken ct = default) =>

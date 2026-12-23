@@ -80,6 +80,13 @@ public sealed class PlasticoEnVentas
         return !aparte;
     }
 
+    /// <summary>¿Va el impuesto dentro del precio de un albarán que ya tiene fijado su plástico?</summary>
+    public async Task<bool> VaEnElPrecioAsync(AlbaranVenta albaran, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(albaran);
+        return albaran.Lineas.Any(l => l.Plastico.Count > 0) && !await AparteAsync(albaran.EmpresaId, ct).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Lo que un presupuesto o un pedido avisan del impuesto: sus importes son sin él si va aparte en la factura. Null si no lleva plástico
     /// que fabrique la empresa.

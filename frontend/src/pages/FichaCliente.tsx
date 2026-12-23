@@ -52,6 +52,7 @@ interface Formulario {
   descuentoProntoPago: string;
   portes: CondicionPortes;
   incoterm: string;
+  albaranValorado: boolean;
   observaciones: string;
   observacionesDocumentos: string;
   regimenIva: RegimenIvaCliente;
@@ -67,7 +68,7 @@ const vacio: Formulario = {
   comercialId: "", tarifaId: "", zonaRepartoId: "", transportistaHabitualId: "", formaPagoDefectoId: "",
   porcentajeIrpfDefecto: "0", recargoEquivalencia: false, esAdministracionPublica: false,
   dir3OficinaContable: "", dir3OrganoGestor: "", dir3UnidadTramitadora: "",
-  esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", observaciones: "", observacionesDocumentos: "",
+  esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", albaranValorado: false, observaciones: "", observacionesDocumentos: "",
   regimenIva: "General", excluirModelo347: false, informarPlastico: false, exencionPlastico: "", declaracionPlastico: "",
 };
 
@@ -101,6 +102,7 @@ function desde(c: Cliente): Formulario {
     descuentoProntoPago: String(c.descuentoProntoPago ?? 0),
     portes: c.portes ?? "NoAplica",
     incoterm: c.incoterm ?? "",
+    albaranValorado: !!c.albaranValorado,
     observaciones: c.observaciones ?? "",
     observacionesDocumentos: c.observacionesDocumentos ?? "",
     regimenIva: c.regimenIva ?? "General",
@@ -150,6 +152,7 @@ function cuerpo(f: Formulario) {
     descuentoProntoPago: numero(f.descuentoProntoPago) || 0,
     portes: f.portes,
     incoterm: ref(f.incoterm),
+    albaranValorado: f.albaranValorado,
     observaciones: notas(f.observaciones),
     observacionesDocumentos: notas(f.observacionesDocumentos),
     regimenIva: f.regimenIva,
@@ -478,6 +481,12 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
               ))}
             </select>
           </Campo>
+          <div className="campo ancho-6">
+            <label className="casilla" htmlFor="c_alb_valorado">
+              <input id="c_alb_valorado" type="checkbox" checked={form.albaranValorado} onChange={(e) => set("albaranValorado", e.target.checked)} />
+              Quiere sus albaranes con precios
+            </label>
+          </div>
         </div>
       ),
     },

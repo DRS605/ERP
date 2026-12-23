@@ -152,14 +152,14 @@ public static class EndpointsDocumentos
         return resultado.ASinContenido();
     }
 
-    private static async Task<IResult> PdfAlbaranVentaAsync(Guid id, IContextoEmpresa contexto, GenerarPdfAlbaranVenta caso, CancellationToken ct)
+    private static async Task<IResult> PdfAlbaranVentaAsync(Guid id, bool? valorado, IContextoEmpresa contexto, GenerarPdfAlbaranVenta caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false);
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, valorado, ct).ConfigureAwait(false);
         return resultado.EsCorrecto
             ? Results.File(resultado.Valor.Contenido, "application/pdf", resultado.Valor.NombreArchivo)
             : ResultadosHttp.AProblema(resultado.Error);

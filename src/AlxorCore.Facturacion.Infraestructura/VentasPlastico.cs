@@ -39,7 +39,7 @@ internal sealed class VentasPlastico : IVentasPlastico
         foreach (var albaran in albaranes)
         {
             var ficha = fichas.GetValueOrDefault(albaran.ClienteId);
-            resultado.AddRange(albaran.Lineas.SelectMany(l => l.Plastico.Select(p => De(DocumentoPlastico.AlbaranVenta, albaran.PedidoId, $"Albarán {albaran.NumeroCompleto}", albaran.Fecha,
+            resultado.AddRange(albaran.Lineas.SelectMany(l => l.Plastico.Select(p => De(DocumentoPlastico.AlbaranVenta, albaran.Id, $"Albarán {albaran.NumeroCompleto}", albaran.Fecha,
                 p, l.Cantidad, albaran.ClienteNombre, ficha?.NifIva ?? ficha?.NifFiscal, ficha?.Pais))));
         }
 
@@ -148,7 +148,7 @@ internal sealed class VentasPlastico : IVentasPlastico
 
     private IQueryable<AlbaranVenta> AlbaranesConPlastico(Guid empresaId) => _contexto.AlbaranesVenta.FromSqlInterpolated($"""
         SELECT a.* FROM facturacion.albaran_venta a
-        WHERE a.empresa_id = {empresaId}
+        WHERE a.empresa_id = {empresaId} AND a.estado <> 'Anulado'
           AND EXISTS (SELECT 1 FROM facturacion.linea_albaran_venta l WHERE l.albaran_venta_id = a.id AND l.plastico <> '[]'::jsonb)
         """);
 }

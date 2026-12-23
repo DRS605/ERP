@@ -46,12 +46,12 @@ Lo calcula `CalculoRiesgoClientes` (Tesorería), todo con IVA:
 | **Por vencer** | El resto de lo pendiente de las facturas emitidas. |
 | **Abonos sin compensar** | Rectificativas con pendiente negativo: lo que se le debe al cliente resta. |
 | **Cartera inicial** | Partidas de apertura de cobro aún pendientes. |
-| **Servido sin facturar** | Lo entregado con albarán y no facturado de los pedidos confirmados o en curso. |
+| **Servido sin facturar** | Lo que queda por facturar de cada albarán, a su precio, salga o no de un pedido. |
 | **Pedido sin servir** | Lo confirmado y aún no entregado. |
 
-- Lo pendiente de facturar sale de `PedidoVenta.PendienteRiesgo()`: por línea, precio con su descuento ×
-  cantidad pendiente, separando lo servido de lo no servido; los cargos porcentuales se reparten en
-  ambos y los fijos aún no facturados van a lo pendiente. El IVA se aplica por tipo
+- Lo servido sale de los albaranes y lo que falta por servir, del pedido: por línea, precio con su descuento ×
+  cantidad pendiente; los cargos porcentuales se reparten en ambos y los fijos aún no facturados van a lo
+  pendiente. Un albarán cerrado sin factura ya no suma, y una línea sin precio cuenta cero hasta que se le ponga. El IVA se aplica por tipo
   (`CalculoPendienteFacturar`).
 - Lo servido sin facturar y lo pedido sin servir **se ven siempre**, pero **solo suman si la empresa lo
   decide** (`Empresa.RiesgoIncluyeServidoSinFacturar` y `RiesgoIncluyePedidosSinServir`, ambos activos por

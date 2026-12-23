@@ -36,11 +36,12 @@ const CLIENTE: SituacionCliente = {
     riesgo: 1210, disponible: -210, porcentajeConsumido: 121, descubierto: 210, estado: "Superado",
     facturas: [{ id: "f1", numero: "FV-2026/0007", tipo: "Ordinaria", fechaEmision: "2026-11-02", proximoVencimiento: "2026-12-02", total: 484, pendiente: 484, vencido: 484, diasVencido: 19 }],
     partidasCartera: [],
-    pedidos: [{ pedidoId: "p1", numeroCompleto: "PV-2026/0003", fecha: "2026-10-30", estado: "Servido", servidoSinFacturar: 363, sinServir: 363 }],
+    pedidos: [{ pedidoId: "p1", numeroCompleto: "PV-2026/0003", fecha: "2026-10-30", estado: "Servido", servidoSinFacturar: 363, sinServir: 363 },
+      { pedidoId: null, albaranId: "a9", numeroCompleto: "AV-2026/0012", fecha: "2026-12-11", estado: "PendienteFacturar", servidoSinFacturar: 0, sinServir: 0 }],
     avales: [],
     historial: [],
   },
-  albaranes: [{ albaranId: "a2", numeroCompleto: "AV-2026/0011", fecha: "2026-12-10", referencia: "SEGUNDA", pedidoId: "p1", pedidoNumero: "PV-2026/0003", base: 300, importe: 363 }],
+  albaranes: [{ albaranId: "a2", numeroCompleto: "AV-2026/0011", fecha: "2026-12-10", referencia: "SEGUNDA", pedidoId: "p1", pedidoNumero: "PV-2026/0003", estado: "PendienteValorar", base: 300, importe: 363 }],
   totalAlbaranes: 363,
   presupuestos: [
     { id: "q1", numeroCompleto: "PR-2026/0004", fecha: "2026-12-15", validez: "2027-01-14", total: 121, caducado: false },
@@ -122,7 +123,10 @@ describe("Pestaña Situación del cliente", () => {
     const pedidos = seccion("Pedidos abiertos");
     expect(within(pedidos).getByText("PV-2026/0003")).toBeTruthy();
     expect(within(pedidos).getByText("En curso")).toBeTruthy();
+    // Lo entregado sin pedido también forma el riesgo.
+    expect(within(pedidos).getByText("AV-2026/0012").closest("tr")!.textContent).toContain("Albarán sin pedido");
     const albaranes = seccion("Albaranes pendientes de facturar");
+    expect(within(albaranes).getByText("Sin precio").className).toBe("pill warn");
     expect(within(albaranes).getByText("SEGUNDA")).toBeTruthy();
     const total = within(albaranes).getByText("Total").closest("tr") as HTMLElement;
     expect(within(total).getByText(eur(300))).toBeTruthy();

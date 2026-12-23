@@ -1,3 +1,4 @@
+import { useTituloPestana } from "../components/PestanasTrabajo";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DescripcionLinea, type KitDeLinea } from "../components/DescripcionLinea";
 import { api } from "../lib/cliente";
@@ -5,9 +6,12 @@ import { useToast } from "../lib/toast";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { eur, fecha, cantidad, eurPrecio } from "../lib/format";
 import { DataTable, type Columna } from "../components/DataTable";
+import { Enlace } from "../components/Enlace";
 import { Modal } from "../components/Modal";
 import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
+import { ESTADOS_ALBARAN, type AlbaranVenta } from "../lib/albaranesVenta";
 import { useImpuestos } from "../lib/impuestos";
+import { RutaFicha } from "../lib/ruta";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
 
@@ -62,6 +66,7 @@ export function PedidosVenta() {
   const [error, setError] = useState("");
   const [detalle, setDetalle] = useState<Pedido | null>(null);
   const [facturas, setFacturas] = useState<FacturaEnlazada[]>([]);
+  const [albaranes, setAlbaranes] = useState<AlbaranVenta[]>([]);
   const [creando, setCreando] = useState(false);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [productos, setProductos] = useState<ProductoOpcion[]>([]);
@@ -97,10 +102,12 @@ export function PedidosVenta() {
     toast("Pedido creado.", "ok");
     cargar();
   }
-  async function abrir(p: Pedido) {
+  async function abrir(p: { id: string }) {
     try {
       const d = await api.get<Pedido>(`/pedidos-venta/${p.id}`);
       setDetalle(d);
+      setAlbaranes([]);
+      api.get<AlbaranVenta[]>(`/pedidos-venta/${p.id}/albaranes`).then((l) => setAlbaranes(Array.isArray(l) ? l : [])).catch(() => undefined);
       const fs = await Promise.all((d.facturaIds ?? []).map((id) => api.get<FacturaEnlazada>(`/facturas/${id}`).catch(() => null)));
       setFacturas(fs.filter((f): f is FacturaEnlazada => f !== null));
     } catch (e) {
@@ -137,8 +144,10 @@ export function PedidosVenta() {
   const hayDescuentos = !!detalle?.lineas.some((l) => l.porcentajeDescuento);
   const conEntregas = !!detalle && detalle.lineas.some((l) => l.cantidadServida > 0);
 
+  useTituloPestana(detalle ? `Pedido ${detalle.numeroCompleto}` : "");
   return (
     <div>
+      <RutaFicha base="/pedidos-venta" abierta={detalle?.id ?? null} alCambiarRuta={(id) => (!id ? setDetalle(null) : id === "nuevo" ? abrirNuevo() : id !== detalle?.id && void abrir({ id }))} />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <h1 style={{ margin: 0 }}>Pedidos de venta</h1>
         <button className="btn small" onClick={abrirNuevo}>+ Nuevo pedido</button>
@@ -185,12 +194,24 @@ export function PedidosVenta() {
             <TotalDocumento etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>
           {detalle.mencionPlastico && <p className="mencion-documento">{detalle.mencionPlastico}</p>}
+          {albaranes.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Albaranes del pedido</div>
+              {albaranes.map((a) => (
+                <div key={a.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderTop: "1px solid var(--line)", fontSize: 13 }}>
+                  <Enlace a={`/albaranes/${a.id}`} className="mono">{a.numeroCompleto}</Enlace>
+                  <span>{fecha(a.fecha)}</span>
+                  <span className={`pill ${ESTADOS_ALBARAN[a.estado].clase}`}>{ESTADOS_ALBARAN[a.estado].nombre}</span>
+                </div>
+              ))}
+            </div>
+          )}
           {facturas.length > 0 && (
             <div style={{ marginTop: 14 }}>
               <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Facturas del pedido</div>
               {facturas.map((f) => (
                 <div key={f.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderTop: "1px solid var(--line)", fontSize: 13 }}>
-                  <strong className="mono">{f.numeroCompleto}</strong>
+                  <Enlace a={`/facturas/${f.id}`} className="mono">{f.numeroCompleto}</Enlace>
                   <span>{fecha(f.fechaEmision)}</span>
                   <span>{f.estado === "Anulada" ? <span className="pill err">Anulada</span> : eur(f.total)}</span>
                 </div>

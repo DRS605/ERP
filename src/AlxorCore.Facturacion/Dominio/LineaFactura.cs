@@ -42,6 +42,9 @@ public sealed class LineaFactura : EntidadBase<Guid>
         (Kit, ReferenciaCliente) = datos.Instantanea ?? new InstantaneaDeLinea();
         Plastico = datos.Plastico ?? [];
         EsImpuestoPlastico = datos.ImpuestoPlastico;
+        AlbaranId = datos.Albaran?.Id;
+        AlbaranNumero = datos.Albaran?.Numero;
+        AlbaranFecha = datos.Albaran?.Fecha;
 
         if (datos.PreciosConIvaIncluido)
         {
@@ -103,6 +106,13 @@ public sealed class LineaFactura : EntidadBase<Guid>
     /// pedido servido). No vuelve a salir al emitir la factura ni vuelve al almacén si se anula.
     /// </summary>
     public decimal CantidadEntregada { get; private set; }
+
+    /// <summary>El albarán con el que se entregó, su número y su día. Null si la línea no viene de un albarán.</summary>
+    public Guid? AlbaranId { get; private set; }
+
+    public string? AlbaranNumero { get; private set; }
+
+    public DateOnly? AlbaranFecha { get; private set; }
 
     /// <summary>
     /// Cantidad que esta línea mueve en el almacén: la vendida que no se había entregado ya. Las líneas sin

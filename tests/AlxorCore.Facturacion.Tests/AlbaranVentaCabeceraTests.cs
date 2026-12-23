@@ -17,8 +17,8 @@ public class AlbaranVentaCabeceraTests
 
     private static AlbaranVenta Nuevo()
     {
-        var lineas = new[] { (Guid.NewGuid(), (Guid?)Guid.NewGuid(), "Cajas de tomate", 10m) };
-        var r = AlbaranVenta.Crear(Empresa, Guid.NewGuid(), Guid.NewGuid(), "Cliente SL", 1, new DateOnly(2026, 3, 1), null, lineas, Reloj, "A");
+        NuevaLineaAlbaran[] lineas = [new(Guid.NewGuid(), "Cajas de tomate", 10m, 1m, 0m, "IVA4")];
+        var r = AlbaranVenta.Crear(Empresa, Guid.NewGuid(), "Cliente SL", 1, new DateOnly(2026, 3, 1), null, lineas, Reloj, "A");
         r.EsCorrecto.Should().BeTrue();
         return r.Valor;
     }

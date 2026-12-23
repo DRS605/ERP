@@ -64,6 +64,9 @@ public sealed class LineaPedidoVenta
 
     public decimal CantidadFacturada { get; private set; }
 
+    /// <summary>Parte de lo servido que no se va a facturar: su albarán se cerró sin factura (muestras, garantía…).</summary>
+    public decimal CantidadSinFactura { get; private set; }
+
     /// <summary>Lo que llevaba el kit al pedirlo, si el artículo es un kit: es lo que se sirve.</summary>
     public KitDeLinea? Kit { get; private set; }
 
@@ -82,10 +85,15 @@ public sealed class LineaPedidoVenta
 
     public decimal PendienteServir => Cantidad - CantidadServida;
 
-    /// <summary>Lo que falta por facturar de la línea (pedido − facturado).</summary>
-    public decimal PendienteFacturar => Math.Max(0m, Cantidad - CantidadFacturada);
+    /// <summary>Lo que falta por facturar de la línea (pedido − facturado − lo que no se factura).</summary>
+    public decimal PendienteFacturar => Math.Max(0m, Cantidad - CantidadFacturada - CantidadSinFactura);
 
-    internal void Servir(decimal cantidad) => CantidadServida = Math.Round(CantidadServida + cantidad, 3, MidpointRounding.AwayFromZero);
+    /// <summary>Lo entregado con albarán que aún hay que facturar.</summary>
+    public decimal ServidoSinFacturar => Math.Max(0m, CantidadServida - CantidadFacturada - CantidadSinFactura);
+
+    internal void Servir(decimal cantidad) => CantidadServida = Math.Max(0m, Math.Round(CantidadServida + cantidad, 3, MidpointRounding.AwayFromZero));
+
+    internal void NoFacturar(decimal cantidad) => CantidadSinFactura = Math.Max(0m, Math.Round(CantidadSinFactura + cantidad, 3, MidpointRounding.AwayFromZero));
 
     internal void Facturar(decimal cantidad) => CantidadFacturada = Math.Round(CantidadFacturada + cantidad, 3, MidpointRounding.AwayFromZero);
 
@@ -102,17 +110,6 @@ public sealed record LineaAFacturarPedido(LineaPedidoVenta Linea, decimal Cantid
 
 /// <summary>Una base imponible con su código de IVA.</summary>
 public sealed record BasePorIva(string CodigoIva, decimal Base);
-
-/// <summary>
-/// Lo que un pedido aún aporta al riesgo de su cliente, en bases por código de IVA: lo <b>servido sin
-/// facturar</b> (entregado con albarán) y lo <b>pedido sin servir</b>.
-/// </summary>
-public sealed record PendienteRiesgoPedido(IReadOnlyList<BasePorIva> ServidoSinFacturar, IReadOnlyList<BasePorIva> SinServir)
-{
-    public static readonly PendienteRiesgoPedido Vacio = new([], []);
-
-    public bool EstaVacio => ServidoSinFacturar.Count == 0 && SinServir.Count == 0;
-}
 
 /// <summary>
 /// Lo que una factura del pedido facturó de una de sus líneas. Si la factura se anula, el pedido
@@ -249,7 +246,10 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
 
     public string? Serie { get; private set; }
 
-    public string NumeroCompleto => Serie is { Length: > 0 } ? $"{Serie}{Ejercicio}/{Numero:D5}" : Numero.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public string NumeroCompleto => NumeroDe(Serie, Ejercicio, Numero);
+
+    public static string NumeroDe(string? serie, int ejercicio, int numero) =>
+        serie is { Length: > 0 } ? $"{serie}{ejercicio}/{numero:D5}" : numero.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public Guid? PresupuestoOrigenId { get; private set; }
 
@@ -535,119 +535,86 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
     }
 
     /// <summary>
-    /// Lo que el pedido aún aporta al riesgo del cliente, sin IVA y agrupado por código de IVA. Solo cuentan
-    /// los pedidos confirmados o en curso. De cada línea, lo que falta por facturar se reparte entre lo ya
-    /// servido con albarán y lo que aún no se ha servido, a su precio con descuento. Los cargos y abonos
-    /// porcentuales se aplican sobre cada parte; los de importe fijo, si aún no se han facturado, van con lo
-    /// pendiente de servir (o con lo servido si ya no queda nada por servir).
+    /// Deshace lo entregado con un albarán que se anula: vuelve a estar pendiente de servir. Un pedido cancelado sigue cancelado.
     /// </summary>
-    public PendienteRiesgoPedido PendienteRiesgo()
+    /// <returns>Lo que vuelve a quedar por servir de cada línea, para reservarlo de nuevo. Nada si el pedido está cancelado.</returns>
+    public IReadOnlyList<(LineaPedidoVenta Linea, decimal Cantidad)> DeshacerEntrega(IReadOnlyList<(Guid LineaId, decimal Cantidad)> entregas)
+    {
+        ArgumentNullException.ThrowIfNull(entregas);
+        var vuelven = new List<(LineaPedidoVenta, decimal)>();
+        foreach (var (lineaId, cantidad) in entregas)
+        {
+            if (_lineas.SingleOrDefault(l => l.Id == lineaId) is { } linea)
+            {
+                linea.Servir(-cantidad);
+                vuelven.Add((linea, cantidad));
+            }
+        }
+
+        if (Estado is EstadoPedidoVenta.Cancelado)
+        {
+            return [];
+        }
+
+        RecalcularEstado();
+        return vuelven;
+    }
+
+    /// <summary>Anota lo entregado que no se va a facturar o, con cantidades negativas, lo que al final sí.</summary>
+    public void AnotarSinFactura(IReadOnlyList<(Guid LineaId, decimal Cantidad)> lineas)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        foreach (var (lineaId, cantidad) in lineas)
+        {
+            _lineas.SingleOrDefault(l => l.Id == lineaId)?.NoFacturar(cantidad);
+        }
+
+        if (Estado is not (EstadoPedidoVenta.Cancelado or EstadoPedidoVenta.Borrador))
+        {
+            RecalcularEstado();
+        }
+    }
+
+    /// <summary>
+    /// Lo pedido y aún sin servir, sin IVA y por código, a su precio con descuento. Solo cuentan los pedidos confirmados o en curso. Los
+    /// cargos y abonos porcentuales van sobre ello.
+    /// </summary>
+    /// <param name="conCargosFijos">Suma también los de importe fijo que aún no se han facturado. No, si van a ir en la factura de lo ya entregado.</param>
+    public IReadOnlyList<BasePorIva> PendienteDeServir(bool conCargosFijos = true)
     {
         if (Estado is not (EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido))
         {
-            return PendienteRiesgoPedido.Vacio;
+            return [];
         }
 
-        var servido = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-        var sinServir = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-        decimal netoServido = 0m, netoSinServir = 0m;
-        foreach (var l in _lineas.Where(l => l.Cantidad > 0m && l.PendienteFacturar > 0m))
+        var bases = new SumaPorIva();
+        foreach (var l in _lineas.Where(l => l.PendienteServir > 0m))
         {
-            var unitario = l.PrecioUnitario * (1m - l.PorcentajeDescuento / 100m);
-            var servidoSinFacturar = Math.Min(l.PendienteFacturar, Math.Max(0m, l.CantidadServida - l.CantidadFacturada));
-            var importeServido = Redondeo.Dos(servidoSinFacturar * unitario);
-            var importeSinServir = Redondeo.Dos((l.PendienteFacturar - servidoSinFacturar) * unitario);
-            Sumar(servido, l.CodigoIva, importeServido);
-            Sumar(sinServir, l.CodigoIva, importeSinServir);
-            netoServido += importeServido;
-            netoSinServir += importeSinServir;
+            bases.Sumar(l.CodigoIva, Redondeo.Dos(l.PendienteServir * l.PrecioUnitario * (1m - (l.PorcentajeDescuento / 100m))));
         }
 
-        var hayPendiente = netoServido != 0m || netoSinServir != 0m;
+        SumarCargos(bases, bases.Total, conCargosFijos && bases.Total != 0m);
+        return bases.Bases();
+    }
+
+    /// <summary>Suma los cargos y abonos del pedido que le tocan a una parte de él: los porcentuales y, si se piden y no se han facturado, los fijos.</summary>
+    internal void SumarCargos(SumaPorIva bases, decimal neto, bool conFijos)
+    {
         foreach (var c in Cargos)
         {
             if (c.Porcentaje)
             {
-                Sumar(servido, c.CodigoIva, c.Importe(netoServido));
-                Sumar(sinServir, c.CodigoIva, c.Importe(netoSinServir));
+                bases.Sumar(c.CodigoIva, c.Importe(neto));
             }
-            else if (CargosFijosPendientes && hayPendiente)
+            else if (conFijos && CargosFijosPendientes)
             {
-                Sumar(netoSinServir != 0m ? sinServir : servido, c.CodigoIva, c.Importe(0m));
-            }
-        }
-
-        return new PendienteRiesgoPedido(Bases(servido), Bases(sinServir));
-
-        static void Sumar(Dictionary<string, decimal> destino, string codigo, decimal importe)
-        {
-            if (importe != 0m)
-            {
-                destino[codigo] = destino.TryGetValue(codigo, out var previo) ? previo + importe : importe;
-            }
-        }
-
-        static IReadOnlyList<BasePorIva> Bases(Dictionary<string, decimal> origen) =>
-            origen.Where(kv => kv.Value != 0m).Select(kv => new BasePorIva(kv.Key, Redondeo.Dos(kv.Value))).ToList();
-    }
-
-    /// <summary>
-    /// Lo entregado con cada albarán y aún sin facturar, sin IVA y por código de IVA. Solo en los pedidos
-    /// confirmados o en curso. De cada línea, lo servido sin facturar se atribuye a sus albaranes más recientes
-    /// (ver <see cref="RepartoPendienteAlbaranes"/>) a su precio con descuento, y los cargos y abonos
-    /// porcentuales del pedido se aplican sobre el neto de cada albarán. Los de importe fijo no son de ningún
-    /// albarán: siguen en lo pendiente del pedido.
-    /// </summary>
-    public IReadOnlyDictionary<Guid, IReadOnlyList<BasePorIva>> PendienteAlbaranes(IEnumerable<AlbaranReparto> albaranes)
-    {
-        ArgumentNullException.ThrowIfNull(albaranes);
-        var resultado = new Dictionary<Guid, IReadOnlyList<BasePorIva>>();
-        if (Estado is not (EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido))
-        {
-            return resultado;
-        }
-
-        var sinFacturar = _lineas
-            .Where(l => l.Cantidad > 0m && l.PendienteFacturar > 0m)
-            .Select(l => (l.Id, Cantidad: Math.Min(l.PendienteFacturar, Math.Max(0m, l.CantidadServida - l.CantidadFacturada))))
-            .Where(x => x.Cantidad > 0m)
-            .ToDictionary(x => x.Id, x => x.Cantidad);
-        if (sinFacturar.Count == 0)
-        {
-            return resultado;
-        }
-
-        var lineas = _lineas.ToDictionary(l => l.Id);
-        foreach (var (albaranId, cantidades) in RepartoPendienteAlbaranes.Repartir(sinFacturar, albaranes))
-        {
-            var bases = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-            var neto = 0m;
-            foreach (var (lineaId, cantidad) in cantidades)
-            {
-                var l = lineas[lineaId];
-                var importe = Redondeo.Dos(cantidad * l.PrecioUnitario * (1m - l.PorcentajeDescuento / 100m));
-                SumarBase(bases, l.CodigoIva, importe);
-                neto += importe;
-            }
-
-            foreach (var c in _cargos.Where(c => c.Porcentaje))
-            {
-                SumarBase(bases, c.CodigoIva, c.Importe(neto));
-            }
-
-            resultado[albaranId] = bases.Where(kv => kv.Value != 0m).Select(kv => new BasePorIva(kv.Key, Redondeo.Dos(kv.Value))).ToList();
-        }
-
-        return resultado;
-
-        static void SumarBase(Dictionary<string, decimal> destino, string codigo, decimal importe)
-        {
-            if (importe != 0m)
-            {
-                destino[codigo] = destino.TryGetValue(codigo, out var previo) ? previo + importe : importe;
+                bases.Sumar(c.CodigoIva, c.Importe(0m));
             }
         }
     }
+
+    /// <summary>Se ha entregado algo: se factura lo entregado, no el pedido.</summary>
+    public bool HayEntregas => _lineas.Any(l => l.CantidadServida > 0m);
 
     /// <summary>
     /// Lo que se factura ahora del pedido. Si se entregó algo con albarán, se factura <b>lo entregado y
@@ -656,10 +623,10 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
     /// </summary>
     public IReadOnlyList<LineaAFacturarPedido> PendienteDeFacturar()
     {
-        var conAlbaranes = _lineas.Any(l => l.CantidadServida > 0m);
+        var conAlbaranes = HayEntregas;
         return Lineas
             .Select(l => conAlbaranes
-                ? new LineaAFacturarPedido(l, Math.Max(0m, l.CantidadServida - l.CantidadFacturada), Math.Max(0m, l.CantidadServida - l.CantidadFacturada))
+                ? new LineaAFacturarPedido(l, l.ServidoSinFacturar, l.ServidoSinFacturar)
                 : new LineaAFacturarPedido(l, l.PendienteFacturar, 0m))
             .Where(x => x.Cantidad > 0m)
             .ToList();
@@ -699,12 +666,13 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
     /// <summary>
     /// Registra la factura emitida con lo que facturó de cada línea. Lo que no tenía albarán (venta
     /// directa) queda servido por la propia factura. El pedido pasa a <c>Facturado</c> cuando ya no queda
-    /// nada por facturar.
+    /// nada por facturar. A uno cancelado solo se le factura lo que se llegó a entregar, y sigue cancelado.
     /// </summary>
     public Resultado Facturar(Guid facturaId, IReadOnlyList<LineaAFacturarPedido> lineas, bool conCargosFijos)
     {
         ArgumentNullException.ThrowIfNull(lineas);
-        if (Estado is EstadoPedidoVenta.Facturado or EstadoPedidoVenta.Cancelado or EstadoPedidoVenta.Borrador)
+        if (Estado is EstadoPedidoVenta.Facturado or EstadoPedidoVenta.Borrador
+            || (Estado is EstadoPedidoVenta.Cancelado && lineas.Any(l => l.CantidadEntregada < l.Cantidad)))
         {
             return Resultado.Fallo(Error.Conflicto("pedidoventa.estado", "El pedido no admite facturas en su estado actual."));
         }
@@ -738,7 +706,11 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
         }
 
         FacturaId = facturaId;
-        RecalcularEstado();
+        if (Estado is not EstadoPedidoVenta.Cancelado)
+        {
+            RecalcularEstado();
+        }
+
         return Resultado.Ok();
     }
 
@@ -791,7 +763,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>
 
     private void RecalcularEstado()
     {
-        if (_lineas.All(l => l.CantidadFacturada >= l.Cantidad))
+        if (_lineas.All(l => l.PendienteFacturar <= 0m) && _lineas.Any(l => l.CantidadFacturada > 0m))
         {
             Estado = EstadoPedidoVenta.Facturado;
         }

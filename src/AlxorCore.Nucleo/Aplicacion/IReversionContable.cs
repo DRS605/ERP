@@ -9,4 +9,7 @@ namespace AlxorCore.Nucleo.Aplicacion;
 public interface IReversionContable
 {
     Task RevertirAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
+
+    /// <summary>¿Tiene ya su asiento, y sigue en vigor? Falso si está pendiente, si se anuló o si no se contabiliza.</summary>
+    Task<bool> TieneAsientoAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
 }

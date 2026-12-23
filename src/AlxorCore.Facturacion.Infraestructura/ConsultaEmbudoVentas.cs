@@ -7,7 +7,7 @@ namespace AlxorCore.Facturacion.Infraestructura;
 /// <summary>
 /// Implementación del puerto <see cref="IConsultaEmbudoVentas"/>: cuenta e importa las etapas previas del
 /// embudo comercial en el periodo. Presupuestos: todos los del periodo (base imponible, columna). Pedidos:
-/// los no cancelados (importe = suma de bases de líneas, calculado en memoria). Albaranes: recuento.
+/// los no cancelados (importe = suma de bases de líneas, calculado en memoria). Albaranes: recuento de los no anulados.
 /// </summary>
 internal sealed class ConsultaEmbudoVentas : IConsultaEmbudoVentas
 {
@@ -27,7 +27,7 @@ internal sealed class ConsultaEmbudoVentas : IConsultaEmbudoVentas
             .ToListAsync(ct).ConfigureAwait(false);
 
         var albaranes = await _contexto.AlbaranesVenta.AsNoTracking()
-            .CountAsync(a => a.EmpresaId == empresaId && a.Fecha >= desde && a.Fecha <= hasta, ct).ConfigureAwait(false);
+            .CountAsync(a => a.EmpresaId == empresaId && a.Fecha >= desde && a.Fecha <= hasta && a.Estado != EstadoAlbaranVenta.Anulado, ct).ConfigureAwait(false);
 
         return new EmbudoPreviasDto(
             presupuestos.Count, Math.Round(presupuestos.Sum(), 2, MidpointRounding.AwayFromZero),

@@ -309,6 +309,7 @@ app.MapearPeligrosas();
 app.MapearTiposIva();
 app.MapearFacturacion();
 app.MapearVentas();
+app.MapearAlbaranesVenta();
 app.MapearCartasPorte();
 app.MapearGastos();
 app.MapearRecepcion();

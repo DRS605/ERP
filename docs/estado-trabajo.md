@@ -1801,7 +1801,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   regularización preparada. Lo **fabricado** entra a lo que cuestan sus componentes más los otros costes, y un almacén puede llevar su **cuenta de
   existencias**. Corregido: «Rotación de stock» de Informes podía salir vacío. Migraciones `CuentaDeAlmacen` y `CosteDeLoFabricado`. Ver
   `docs/modulos/inventario.md`. Con esto queda cerrado el módulo de **Almacén**.
-- Siguiente: **Ventas**, que empieza por recuperar líneas entre documentos y albaranar y facturar muchos a la vez (V1) y por el diseñador de impresos.
+- **V1a1 Albaranes de venta** ✅ — página **Albaranes** con su ficha: precio, descuento e IVA propios en cada línea, que se pueden cambiar mientras no se
+  facturen; estados (sin precio, sin facturar, facturado en parte, facturado, cerrado sin factura y anulado); anulación que devuelve la mercancía a su lote y
+  la vuelve a reservar para el pedido. **Una factura con varios albaranes** del mismo cliente, o con una parte de ellos, que dice con cuál se entregó cada
+  línea. Se imprimen y se envían con precios si el cliente los quiere así. Los albaranes, pedidos, facturas y cartas de porte se enlazan entre sí, y lo servido
+  sin facturar del riesgo es lo de cada albarán a su precio. Migraciones `AlbaranesConPrecioYEstado` y `AlbaranValoradoDelCliente`. Ver `docs/modulos/ventas.md`.
+- Siguiente: **V1a2**, el albarán directo o con líneas recuperadas de varios pedidos y presupuestos, y **V1b**, albaranar y facturar en bloque. Después, los
+  documentos a página completa (V2) y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

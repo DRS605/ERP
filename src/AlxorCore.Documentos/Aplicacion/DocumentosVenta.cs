@@ -2,6 +2,7 @@ using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
+using AlxorCore.Terceros.Aplicacion;
 
 namespace AlxorCore.Documentos.Aplicacion;
 
@@ -11,10 +12,14 @@ public interface IGeneradorPdfPedidoVenta
     byte[] Generar(PedidoVentaDto pedido, EmpresaDto emisor);
 }
 
+/// <summary>A quién va un documento, tal como se imprime.</summary>
+public sealed record DestinatarioImpreso(string Nombre, string? Nif, IReadOnlyList<string> Domicilio);
+
 /// <summary>Puerto de generación del PDF de un albarán de venta (nota de entrega).</summary>
 public interface IGeneradorPdfAlbaranVenta
 {
-    byte[] Generar(AlbaranVentaDto albaran, string clienteNombre, EmpresaDto emisor);
+    /// <param name="valorado">Con precios y totales.</param>
+    byte[] Generar(AlbaranVentaDto albaran, DestinatarioImpreso cliente, EmpresaDto emisor, bool valorado);
 }
 
 /// <summary>Caso de uso: generar el PDF de un pedido de venta.</summary>
@@ -50,28 +55,29 @@ public sealed class GenerarPdfPedidoVenta
     }
 }
 
-/// <summary>Caso de uso: generar el PDF de un albarán de venta.</summary>
+/// <summary>Caso de uso: generar el PDF de un albarán de venta, con precios o sin ellos.</summary>
 public sealed class GenerarPdfAlbaranVenta
 {
-    private readonly IConsultaAlbaranesVenta _albaranes;
-    private readonly IConsultaPedidosVenta _pedidos;
+    private readonly ObtenerAlbaranVenta _albaranes;
+    private readonly IConsultaClientes _clientes;
     private readonly IConsultaEmpresas _empresas;
     private readonly IGeneradorPdfAlbaranVenta _generador;
 
-    public GenerarPdfAlbaranVenta(IConsultaAlbaranesVenta albaranes, IConsultaPedidosVenta pedidos, IConsultaEmpresas empresas, IGeneradorPdfAlbaranVenta generador)
+    public GenerarPdfAlbaranVenta(ObtenerAlbaranVenta albaranes, IConsultaClientes clientes, IConsultaEmpresas empresas, IGeneradorPdfAlbaranVenta generador)
     {
         _albaranes = albaranes;
-        _pedidos = pedidos;
+        _clientes = clientes;
         _empresas = empresas;
         _generador = generador;
     }
 
-    public async Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default)
+    /// <param name="valorado">Con precios y totales. Null = como diga la ficha del cliente.</param>
+    public async Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid albaranId, bool? valorado = null, CancellationToken ct = default)
     {
-        var albaran = await _albaranes.ObtenerAsync(empresaId, albaranId, ct).ConfigureAwait(false);
-        if (albaran is null)
+        var albaran = await _albaranes.EjecutarAsync(empresaId, albaranId, ct).ConfigureAwait(false);
+        if (albaran.EsFallo)
         {
-            return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("albaranventa.no_encontrado", "El albarán no existe."));
+            return Resultado.Fallo<DocumentoPdf>(albaran.Error);
         }
 
         var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
@@ -80,12 +86,26 @@ public sealed class GenerarPdfAlbaranVenta
             return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
         }
 
-        // El cliente se toma del pedido de origen (el albarán no lo lleva embebido).
-        var pedido = await _pedidos.ObtenerAsync(albaran.PedidoId, ct).ConfigureAwait(false);
-        var clienteNombre = pedido?.ClienteNombre ?? "—";
+        var a = albaran.Valor;
+        var cliente = await _clientes.ObtenerAsync(a.ClienteId, ct).ConfigureAwait(false);
+        var bytes = _generador.Generar(a, new DestinatarioImpreso(a.ClienteNombre, cliente?.NifIva ?? cliente?.NifFiscal, Domicilio(cliente)), empresa, valorado ?? cliente?.AlbaranValorado ?? false);
+        return Resultado.Ok(new DocumentoPdf($"albaran-{a.NumeroCompleto.Replace('/', '-')}.pdf", bytes));
+    }
 
-        var bytes = _generador.Generar(albaran, clienteNombre, empresa);
-        return Resultado.Ok(new DocumentoPdf($"albaran-{albaran.NumeroCompleto.Replace('/', '-')}.pdf", bytes));
+    private static List<string> Domicilio(ClienteDto? c)
+    {
+        if (c is null)
+        {
+            return [];
+        }
+
+        var localidad = string.Join(" ", new[] { c.CodigoPostal, c.Poblacion }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        if (!string.IsNullOrWhiteSpace(c.Provincia) && !string.Equals(c.Provincia.Trim(), c.Poblacion?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            localidad = localidad.Length == 0 ? c.Provincia : $"{localidad} ({c.Provincia})";
+        }
+
+        return new[] { c.Calle, localidad }.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
     }
 }
 
@@ -155,7 +175,7 @@ public sealed class EnviarAlbaranVentaPorEmail
             return Resultado.Fallo(para.Error);
         }
 
-        var pdf = await _generarPdf.EjecutarAsync(empresaId, comando.AlbaranId, ct).ConfigureAwait(false);
+        var pdf = await _generarPdf.EjecutarAsync(empresaId, comando.AlbaranId, ct: ct).ConfigureAwait(false);
         if (pdf.EsFallo)
         {
             return Resultado.Fallo(pdf.Error);

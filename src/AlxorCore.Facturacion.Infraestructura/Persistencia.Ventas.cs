@@ -53,6 +53,7 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
             linea.Property(l => l.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(AlxorCore.Nucleo.Comun.Impuesto.LongitudMaximaCodigo).IsRequired();
             linea.Property(l => l.CantidadServida).HasColumnName("cantidad_servida").HasColumnType("numeric(14,3)").IsRequired();
             linea.Property(l => l.CantidadFacturada).HasColumnName("cantidad_facturada").HasColumnType("numeric(14,3)").IsRequired();
+            linea.Property(l => l.CantidadSinFactura).HasColumnName("cantidad_sin_factura").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
             linea.Property(l => l.Kit).HasColumnName("kit").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<KitDeLinea>());
             linea.Property(l => l.ReferenciaCliente).HasColumnName("referencia_cliente").HasMaxLength(InstantaneaDeLinea.LongitudMaximaReferenciaCliente);
         });
@@ -88,6 +89,7 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
         builder.Property(p => p.FacturaCargosId).HasColumnName("factura_cargos_id");
         builder.Ignore(p => p.FacturaIds);
         builder.Ignore(p => p.CargosFijosPendientes);
+        builder.Ignore(p => p.HayEntregas);
 
         builder.HasIndex(p => new { p.EmpresaId, p.Ejercicio, p.Numero }).IsUnique().HasDatabaseName("ux_pedido_venta_empresa_ejercicio_numero");
         builder.Ignore(p => p.EventosDominio);
@@ -103,13 +105,17 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
         builder.HasKey(a => a.Id);
         builder.Property(a => a.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(a => a.EmpresaId).HasColumnName("empresa_id").IsRequired();
-        builder.Property(a => a.PedidoId).HasColumnName("pedido_id").IsRequired();
+        builder.Property(a => a.PedidoId).HasColumnName("pedido_id");
         builder.Property(a => a.ClienteId).HasColumnName("cliente_id").IsRequired();
         builder.Property(a => a.ClienteNombre).HasColumnName("cliente_nombre").HasMaxLength(200).IsRequired();
         builder.Property(a => a.Numero).HasColumnName("numero").IsRequired();
         builder.Property(a => a.Fecha).HasColumnName("fecha").IsRequired();
         builder.Property(a => a.Serie).HasColumnName("serie").HasMaxLength(10);
-        builder.Property(a => a.Referencia).HasColumnName("referencia").HasMaxLength(200);
+        builder.Property(a => a.Referencia).HasColumnName("referencia").HasMaxLength(AlbaranVenta.LongitudMaximaReferencia);
+        builder.Property(a => a.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
+        builder.Property(a => a.MotivoCierre).HasColumnName("motivo_cierre").HasMaxLength(AlbaranVenta.LongitudMaximaMotivo);
+        builder.Property(a => a.CerradoEn).HasColumnName("cerrado_en");
+        builder.Property(a => a.ContableId).HasColumnName("contable_id").IsRequired();
         builder.Property(a => a.CreadoEn).HasColumnName("creado_en").IsRequired();
 
         // Cabecera de gestión y logística del albarán (todas opcionales).
@@ -128,6 +134,9 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
         builder.Property(a => a.FechaLlegada).HasColumnName("fecha_llegada");
         builder.Property(a => a.CentroCosteId).HasColumnName("centro_coste_id");
         builder.Property(a => a.Observaciones).HasColumnName("observaciones").HasMaxLength(AlbaranVenta.LongitudMaximaObservaciones);
+        builder.Property(a => a.NotasInternas).HasColumnName("notas_internas").HasMaxLength(AlbaranVenta.LongitudMaximaObservaciones);
+        builder.Property(a => a.Bultos).HasColumnName("bultos");
+        builder.Property(a => a.PesoKg).HasColumnName("peso_kg").HasColumnType("numeric(14,3)");
         builder.Property(a => a.MencionPlastico).HasColumnName("mencion_plastico").HasMaxLength(Factura.LongitudMaximaMencionPlastico);
 
         builder.OwnsMany(a => a.Lineas, linea =>
@@ -137,18 +146,45 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
             linea.HasKey(l => l.Id);
             linea.Property(l => l.Id).HasColumnName("id").ValueGeneratedNever();
             linea.Property(l => l.Orden).HasColumnName("orden").IsRequired();
-            linea.Property(l => l.LineaPedidoId).HasColumnName("linea_pedido_id").IsRequired();
+            linea.Property(l => l.PedidoId).HasColumnName("pedido_id");
+            linea.Property(l => l.LineaPedidoId).HasColumnName("linea_pedido_id");
             linea.Property(l => l.ProductoId).HasColumnName("producto_id");
             linea.Property(l => l.Descripcion).HasColumnName("descripcion").HasMaxLength(300).IsRequired();
             linea.Property(l => l.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
+            linea.Property(l => l.PrecioUnitario).HasColumnName("precio_unitario").HasColumnType("numeric(18,6)");
+            linea.Property(l => l.PorcentajeDescuento).HasColumnName("descuento").HasColumnType("numeric(5,2)").IsRequired();
+            linea.Property(l => l.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(AlxorCore.Nucleo.Comun.Impuesto.LongitudMaximaCodigo).IsRequired();
+            linea.Property(l => l.CosteUnitario).HasColumnName("coste_unitario").HasColumnType("numeric(14,4)");
+            linea.Property(l => l.CantidadFacturada).HasColumnName("cantidad_facturada").HasColumnType("numeric(14,3)").IsRequired();
             linea.Property(l => l.Kit).HasColumnName("kit").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<KitDeLinea>());
             linea.Property(l => l.ReferenciaCliente).HasColumnName("referencia_cliente").HasMaxLength(InstantaneaDeLinea.LongitudMaximaReferenciaCliente);
             linea.Property(l => l.Plastico).HasColumnName("plastico").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
                 .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<PlasticoDeLinea>(), AlxorCore.Persistencia.ConversionJson.ComparadorLista<PlasticoDeLinea>());
             linea.Ignore(l => l.Mercancia);
+            linea.HasIndex(l => l.PedidoId).HasDatabaseName("ix_linea_albaran_venta_pedido");
         });
 
+        // Lo que cada factura facturó de cada línea (para deshacerlo si se anula).
+        builder.OwnsMany(a => a.Facturaciones, f =>
+        {
+            f.ToTable("facturacion_albaran_venta");
+            f.WithOwner().HasForeignKey("albaran_venta_id");
+            f.HasKey(x => x.Id);
+            f.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            f.Property(x => x.Orden).HasColumnName("orden").IsRequired();
+            f.Property(x => x.FacturaId).HasColumnName("factura_id").IsRequired();
+            f.Property(x => x.LineaAlbaranId).HasColumnName("linea_albaran_id").IsRequired();
+            f.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
+            f.HasIndex(x => x.FacturaId).HasDatabaseName("ix_facturacion_albaran_venta_factura");
+        });
+        builder.Ignore(a => a.FacturaIds);
+        builder.Ignore(a => a.PedidoIds);
+        builder.Ignore(a => a.Base);
+        builder.Ignore(a => a.BasePendiente);
+        builder.Ignore(a => a.AdmiteFactura);
+
         builder.HasIndex(a => new { a.EmpresaId, a.PedidoId }).HasDatabaseName("ix_albaran_venta_empresa_pedido");
+        builder.HasIndex(a => new { a.EmpresaId, a.ClienteId, a.Estado }).HasDatabaseName("ix_albaran_venta_empresa_cliente_estado");
         builder.Ignore(a => a.EventosDominio);
     }
 }
@@ -165,6 +201,10 @@ internal sealed class RepositorioPedidosVenta : IRepositorioPedidosVenta, IConsu
     public async Task<IReadOnlyList<PedidoVenta>> ListarPorFacturaAsync(Guid facturaId, CancellationToken ct = default) =>
         await _contexto.PedidosVenta.Where(p => p.Facturaciones.Any(f => f.FacturaId == facturaId))
             .ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<PedidoVenta>> ListarPorIdsAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        ids.Count == 0 ? [] : await _contexto.PedidosVenta.Where(p => p.EmpresaId == empresaId && ids.Contains(p.Id))
+            .OrderBy(p => p.Fecha).ThenBy(p => p.Numero).ToListAsync(ct).ConfigureAwait(false);
 
     public void Agregar(PedidoVenta pedido) => _contexto.PedidosVenta.Add(pedido);
 
@@ -204,21 +244,107 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
 
     public RepositorioAlbaranesVenta(FacturacionDbContext contexto) => _contexto = contexto;
 
+    public async Task BloquearAsync(Guid empresaId, CancellationToken ct = default)
+    {
+        await _contexto.AbrirTransaccionAsync(ct).ConfigureAwait(false);
+        var clave = "albaranes:" + empresaId.ToString("N");
+        await _contexto.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({clave}, 0))", ct).ConfigureAwait(false);
+    }
+
     public void Agregar(AlbaranVenta albaran) => _contexto.AlbaranesVenta.Add(albaran);
+
+    public Task<AlbaranVenta?> ObtenerPorIdAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default) =>
+        _contexto.AlbaranesVenta.SingleOrDefaultAsync(a => a.EmpresaId == empresaId && a.Id == albaranId, ct);
+
+    public async Task<IReadOnlyList<AlbaranVenta>> ListarPorIdsAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        await _contexto.AlbaranesVenta.Where(a => a.EmpresaId == empresaId && ids.Contains(a.Id))
+            .OrderBy(a => a.Fecha).ThenBy(a => a.Numero).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<AlbaranVenta>> DePedidoAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default) =>
+        await _contexto.AlbaranesVenta.Where(a => a.EmpresaId == empresaId && a.Lineas.Any(l => l.PedidoId == pedidoId))
+            .OrderBy(a => a.Fecha).ThenBy(a => a.Numero).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<AlbaranVenta>> ListarPorFacturaAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default) =>
+        await _contexto.AlbaranesVenta.Where(a => a.EmpresaId == empresaId && a.Facturaciones.Any(f => f.FacturaId == facturaId))
+            .OrderBy(a => a.Fecha).ThenBy(a => a.Numero).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<AlbaranVenta>> ListarPendientesAsync(Guid empresaId, Guid? clienteId, CancellationToken ct = default) =>
+        await Pendientes(_contexto.AlbaranesVenta.AsNoTracking().Where(a => a.EmpresaId == empresaId && (clienteId == null || a.ClienteId == clienteId)))
+            .OrderBy(a => a.Fecha).ThenBy(a => a.Numero).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+
+    private static IQueryable<AlbaranVenta> Pendientes(IQueryable<AlbaranVenta> albaranes) => albaranes.Where(a =>
+        a.Estado == EstadoAlbaranVenta.PendienteValorar || a.Estado == EstadoAlbaranVenta.PendienteFacturar || a.Estado == EstadoAlbaranVenta.FacturadoParcial);
 
     public async Task<AlbaranVentaDto?> ObtenerAsync(Guid empresaId, Guid albaranId, CancellationToken ct = default)
     {
         var a = await _contexto.AlbaranesVenta.AsNoTracking()
             .SingleOrDefaultAsync(x => x.EmpresaId == empresaId && x.Id == albaranId, ct).ConfigureAwait(false);
-        return a is null ? null : AlbaranVentaDto.Desde(a);
+        return a is null ? null : (await ConVinculosAsync([a], ct).ConfigureAwait(false))[0];
     }
 
     public async Task<IReadOnlyList<AlbaranVentaDto>> ListarPorPedidoAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default)
     {
         var albaranes = await _contexto.AlbaranesVenta.AsNoTracking()
-            .Where(a => a.EmpresaId == empresaId && a.PedidoId == pedidoId)
+            .Where(a => a.EmpresaId == empresaId && a.Lineas.Any(l => l.PedidoId == pedidoId))
             .OrderBy(a => a.Numero).ToListAsync(ct).ConfigureAwait(false);
-        return albaranes.Select(AlbaranVentaDto.Desde).ToList();
+        return await ConVinculosAsync(albaranes, ct).ConfigureAwait(false);
+    }
+
+    public async Task<ListaAlbaranesVenta> ListarAsync(Guid empresaId, FiltroAlbaranesVenta filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var consulta = _contexto.AlbaranesVenta.AsNoTracking().Where(a => a.EmpresaId == empresaId
+            && (filtro.Desde == null || a.Fecha >= filtro.Desde)
+            && (filtro.Hasta == null || a.Fecha <= filtro.Hasta)
+            && (filtro.ClienteId == null || a.ClienteId == filtro.ClienteId)
+            && (filtro.Estado == null || a.Estado == filtro.Estado)
+            && (filtro.AlmacenId == null || a.AlmacenId == filtro.AlmacenId)
+            && (filtro.ComercialId == null || a.ComercialId == filtro.ComercialId)
+            && (filtro.TransportistaId == null || a.TransportistaId == filtro.TransportistaId));
+        if (filtro.PedidoId is { } pedido)
+        {
+            consulta = consulta.Where(a => a.Lineas.Any(l => l.PedidoId == pedido));
+        }
+
+        if (filtro.Pendientes)
+        {
+            consulta = Pendientes(consulta);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtro.Texto))
+        {
+            var patron = $"%{filtro.Texto.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal)}%";
+            consulta = consulta.Where(a => EF.Functions.ILike(a.ClienteNombre, patron, "\\")
+                || (a.Referencia != null && EF.Functions.ILike(a.Referencia, patron, "\\"))
+                || EF.Functions.ILike(a.Serie == null ? a.Numero.ToString() : a.Serie + a.Fecha.Year.ToString() + "/" + a.Numero.ToString().PadLeft(5, '0'), patron, "\\")
+                || a.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\")));
+        }
+
+        var albaranes = await consulta.OrderByDescending(a => a.Fecha).ThenByDescending(a => a.Numero).ThenBy(a => a.Id)
+            .Take(FiltroAlbaranesVenta.Maximo + 1).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+        var hayMas = albaranes.Count > FiltroAlbaranesVenta.Maximo;
+        var dtos = await ConVinculosAsync(hayMas ? albaranes[..FiltroAlbaranesVenta.Maximo] : albaranes, ct).ConfigureAwait(false);
+        return new ListaAlbaranesVenta(dtos.Select(a => new AlbaranVentaResumen(a.Id, a.NumeroCompleto, a.Fecha, a.ClienteId, a.ClienteNombre, a.Referencia, a.Estado,
+            a.ComercialNombre, a.AlmacenNombre, a.TransportistaNombre, a.DireccionEnvio, a.Lineas.Count, a.Lineas.Count(l => l.PrecioUnitario is null), a.Base, a.BasePendiente,
+            a.Pedidos, a.Facturas)).ToList(), hayMas);
+    }
+
+    /// <summary>Con sus pedidos y sus facturas.</summary>
+    private async Task<List<AlbaranVentaDto>> ConVinculosAsync(IReadOnlyList<AlbaranVenta> albaranes, CancellationToken ct)
+    {
+        var deLosPedidos = albaranes.SelectMany(a => a.PedidoIds).Distinct().ToList();
+        var pedidos = deLosPedidos.Count == 0 ? [] : (await _contexto.PedidosVenta.AsNoTracking().Where(p => deLosPedidos.Contains(p.Id))
+                .Select(p => new { p.Id, p.Serie, p.Ejercicio, p.Numero, p.Estado }).ToListAsync(ct).ConfigureAwait(false))
+            .ToDictionary(p => p.Id, p => new DocumentoVinculado(p.Id, PedidoVenta.NumeroDe(p.Serie, p.Ejercicio, p.Numero), p.Estado.ToString()));
+        var deLasFacturas = albaranes.SelectMany(a => a.FacturaIds).Distinct().ToList();
+        var facturas = deLasFacturas.Count == 0 ? [] : (await _contexto.Facturas.AsNoTracking().Where(f => deLasFacturas.Contains(f.Id))
+                .Select(f => new { f.Id, f.NumeroCompleto, f.Estado }).ToListAsync(ct).ConfigureAwait(false))
+            .ToDictionary(f => f.Id, f => new DocumentoVinculado(f.Id, f.NumeroCompleto, f.Estado.ToString()));
+        return albaranes.Select(a => AlbaranVentaDto.Desde(a) with
+        {
+            Pedidos = a.PedidoIds.Select(id => pedidos.GetValueOrDefault(id)).OfType<DocumentoVinculado>().ToList(),
+            Facturas = a.FacturaIds.Select(id => facturas.GetValueOrDefault(id)).OfType<DocumentoVinculado>().ToList(),
+        }).ToList();
     }
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
@@ -422,7 +548,7 @@ internal sealed class RepositorioCartasPorte : IRepositorioCartasPorte, IConsult
     public async Task<IReadOnlyList<AlbaranSinCarta>> AlbaranesSinCartaAsync(Guid empresaId, DateOnly desde, CancellationToken ct = default)
     {
         var albaranes = await _contexto.AlbaranesVenta.AsNoTracking()
-            .Where(a => a.EmpresaId == empresaId && a.Fecha >= desde && !_contexto.CartasPorte.Any(c => c.AlbaranId == a.Id && c.Estado == EstadoCartaPorte.Emitida))
+            .Where(a => a.EmpresaId == empresaId && a.Fecha >= desde && a.Estado != EstadoAlbaranVenta.Anulado && !_contexto.CartasPorte.Any(c => c.AlbaranId == a.Id && c.Estado == EstadoCartaPorte.Emitida))
             .OrderByDescending(a => a.Fecha).ThenByDescending(a => a.Numero)
             .ToListAsync(ct).ConfigureAwait(false);
         return albaranes.Select(a => new AlbaranSinCarta(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, a.ClienteNombre, a.DireccionEnvio, a.TransportistaNombre, a.Lineas.Count)).ToList();

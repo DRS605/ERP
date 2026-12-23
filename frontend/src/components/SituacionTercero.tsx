@@ -1,3 +1,4 @@
+import { Enlace } from "./Enlace";
 import { Cifra } from "./Cifra";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/cliente";
@@ -102,7 +103,7 @@ function CifraActividad({ que, a }: { que: string; a: ActividadTercero | null })
   return <Cifra titulo={`${que} ${a.ejercicio}`} valor={eur(a.base)} detalle={detalle} />;
 }
 
-function UltimasFacturas({ a, titulo }: { a: ActividadTercero | null; titulo: string }) {
+function UltimasFacturas({ a, titulo, base }: { a: ActividadTercero | null; titulo: string; /** Dónde se abre cada una. */ base?: string }) {
   const recientes = a?.recientes ?? [];
   return (
     <Seccion titulo={titulo} vacia={recientes.length === 0} sinDatos="Sin facturas." ancha>
@@ -113,7 +114,7 @@ function UltimasFacturas({ a, titulo }: { a: ActividadTercero | null; titulo: st
         <tbody>
           {recientes.map((d) => (
             <tr key={d.id}>
-              <td className="mono">{d.numero || "—"}</td>
+              <td className="mono">{base ? <Enlace a={`${base}/${d.id}`}>{d.numero}</Enlace> : d.numero || "—"}</td>
               <td>{fecha(d.fecha)}</td>
               <td className="texto">{d.concepto ?? "—"}</td>
               <td>{d.estado}</td>
@@ -168,9 +169,9 @@ export function PestanaSituacionCliente({ clienteId }: { clienteId: string }) {
             <tbody>
               {r.facturas.map((f) => (
                 <tr key={f.id}>
-                  <td><span className="mono">{f.numero}</span>{f.pendiente < 0 && <span className="pill">Abono</span>}</td>
+                  <td><Enlace a={`/facturas/${f.id}`} className="mono">{f.numero}</Enlace>{f.pendiente < 0 && <span className="pill">Abono</span>}</td>
                   <td>{fecha(f.fechaEmision)}</td>
-                  <td>{f.proximoVencimiento ? fecha(f.proximoVencimiento) : "—"}{f.vencido > 0 && <span className="pill err">{f.diasVencido} d</span>}</td>
+                  <td>{f.proximoVencimiento ? fecha(f.proximoVencimiento) : "—"}{f.vencido > 0 && <> <span className="pill err">{f.diasVencido} d</span></>}</td>
                   <td className="num">{eur(f.pendiente)}</td>
                   <td className="num">{f.vencido > 0 ? <span className="neg">{eur(f.vencido)}</span> : "—"}</td>
                 </tr>
@@ -186,10 +187,10 @@ export function PestanaSituacionCliente({ clienteId }: { clienteId: string }) {
             </thead>
             <tbody>
               {r.pedidos.map((p) => (
-                <tr key={p.pedidoId}>
-                  <td className="mono">{p.numeroCompleto}</td>
+                <tr key={p.pedidoId ?? p.albaranId}>
+                  <td><Enlace a={p.pedidoId ? `/pedidos-venta/${p.pedidoId}` : `/albaranes/${p.albaranId}`} className="mono">{p.numeroCompleto}</Enlace></td>
                   <td>{fecha(p.fecha)}</td>
-                  <td>{nombreEstadoPedidoVenta(p.estado)}</td>
+                  <td>{p.pedidoId ? nombreEstadoPedidoVenta(p.estado) : "Albarán sin pedido"}</td>
                   <td className="num">{eur(p.servidoSinFacturar)}</td>
                   <td className="num">{eur(p.sinServir)}</td>
                 </tr>
@@ -208,7 +209,7 @@ export function PestanaSituacionCliente({ clienteId }: { clienteId: string }) {
                 <tr key={p.id}>
                   <td className="mono">{p.numeroCompleto}</td>
                   <td>{fecha(p.fecha)}</td>
-                  <td>{fecha(p.validez)}{p.caducado && <span className="pill warn">Caducado</span>}</td>
+                  <td>{fecha(p.validez)}{p.caducado && <> <span className="pill warn">Caducado</span></>}</td>
                   <td className="num">{eur(p.total)}</td>
                 </tr>
               ))}
@@ -217,7 +218,7 @@ export function PestanaSituacionCliente({ clienteId }: { clienteId: string }) {
         </Seccion>
 
         <Seccion titulo="Albaranes pendientes de facturar" vacia={s.albaranes.length === 0} sinDatos="Sin albaranes pendientes de facturar." ancha
-          nota="Lo que falta por facturar de cada línea se atribuye a sus albaranes más recientes.">
+          nota="Al precio de cada albarán.">
           <table className="tabla-ficha">
             <thead>
               <tr><th>Albarán</th><th>Fecha</th><th>Pedido</th><th>Referencia</th><th className="num">Base</th><th className="num">Con IVA</th></tr>
@@ -225,9 +226,9 @@ export function PestanaSituacionCliente({ clienteId }: { clienteId: string }) {
             <tbody>
               {s.albaranes.map((a) => (
                 <tr key={a.albaranId}>
-                  <td className="mono">{a.numeroCompleto}</td>
+                  <td><Enlace a={`/albaranes/${a.albaranId}`} className="mono">{a.numeroCompleto}</Enlace>{a.estado === "PendienteValorar" && <span className="pill warn">Sin precio</span>}</td>
                   <td>{fecha(a.fecha)}</td>
-                  <td className="mono">{a.pedidoNumero}</td>
+                  <td className="mono">{a.pedidoId ? <Enlace a={`/pedidos-venta/${a.pedidoId}`}>{a.pedidoNumero}</Enlace> : a.pedidoNumero ?? "—"}</td>
                   <td className="texto">{a.referencia ?? "—"}</td>
                   <td className="num">{eur(a.base)}</td>
                   <td className="num">{eur(a.importe)}</td>
@@ -238,7 +239,7 @@ export function PestanaSituacionCliente({ clienteId }: { clienteId: string }) {
           </table>
         </Seccion>
 
-        <UltimasFacturas a={s.actividad} titulo="Últimas facturas emitidas" />
+        <UltimasFacturas a={s.actividad} titulo="Últimas facturas emitidas" base="/facturas" />
       </div>
     </>
   );
@@ -287,7 +288,7 @@ export function PestanaSituacionProveedor({ proveedorId }: { proveedorId: string
                 <tr key={`${v.gastoId}-${v.numero}`}>
                   <td className="texto">{v.numeroFacturaProveedor ? <span className="mono">{v.numeroFacturaProveedor}</span> : v.concepto}</td>
                   <td>{v.totalPlazos > 1 ? `${v.numero}/${v.totalPlazos}` : "Único"}</td>
-                  <td>{fecha(v.fecha)}{v.diasVencido > 0 && <span className="pill err">{v.diasVencido} d</span>}</td>
+                  <td>{fecha(v.fecha)}{v.diasVencido > 0 && <> <span className="pill err">{v.diasVencido} d</span></>}</td>
                   <td className="num">{eur(v.importe)}</td>
                   <td className="num">{eur(v.pendiente)}</td>
                 </tr>

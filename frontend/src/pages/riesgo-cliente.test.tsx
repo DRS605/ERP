@@ -39,7 +39,8 @@ const RIESGO = {
     { id: "f1", numero: "F2026/000010", tipo: "Ordinaria", fechaEmision: "2026-10-01", proximoVencimiento: "2026-10-31", total: 1210, pendiente: 1210, vencido: 1210, diasVencido: 50 },
   ],
   partidasCartera: [],
-  pedidos: [{ pedidoId: "p1", numeroCompleto: "PV2026/000004", fecha: "2026-12-10", estado: "Servido", servidoSinFacturar: 2420, sinServir: 3630 }],
+  pedidos: [{ pedidoId: "p1", numeroCompleto: "PV2026/000004", fecha: "2026-12-10", estado: "Servido", servidoSinFacturar: 2420, sinServir: 3630 },
+    { pedidoId: null, albaranId: "a7", numeroCompleto: "ALB2026/000007", fecha: "2026-12-11", estado: "PendienteFacturar", servidoSinFacturar: 100, sinServir: 0 }],
   avales: [{ id: "a1", entidad: "Banco Uno", importe: 10000, referencia: "AV-1", fechaInicio: null, fechaVencimiento: "2027-06-30", notas: null, vigente: true }],
   historial: [
     { fecha: "2026-11-02T10:00:00Z", anterior: 20000, nuevo: 30000, motivo: "Amplía por campaña", usuario: "Luis" },
@@ -115,6 +116,7 @@ describe("Riesgo en la ficha del cliente", () => {
     expect(screen.getByText("F2026/000010")).toBeInTheDocument();
     expect(screen.getByText(/50 d/)).toBeInTheDocument();
     expect(screen.getByText("PV2026/000004")).toBeInTheDocument();
+    expect(screen.getByText("ALB2026/000007").closest("td")).toHaveTextContent("Albarán ALB2026/000007");
   });
 
   it("cambiar el límite pide el motivo y lo guarda aparte de la ficha", async () => {

@@ -201,12 +201,4 @@ public static class ImpresosAlmacen
     private static string ConSigno(decimal n) => (n > 0m ? "+" : "") + n.EnEspanol();
 
     private static string Con(decimal n, string? unidad) => CantidadEscrita.Con(n, unidad);
-
-    private static string Csv(string[] cabecera, IEnumerable<string?[]> filas) => string.Join("\r\n", filas.Select(FormatoPrecios.Fila).Prepend(FormatoPrecios.Fila(cabecera))) + "\r\n";
-
-    private static string[] Celdas(params string[] celdas) => celdas;
-
-    private static InformePdfColumna Col(string titulo, float peso) => new(titulo, false, peso);
-
-    private static InformePdfColumna Cifra(string titulo) => new(titulo, true);
 }

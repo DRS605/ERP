@@ -48,23 +48,27 @@ internal static class DocumentoContableVenta
     }
 
     /// <summary>
-    /// El albarán, valorado línea a línea con los precios del pedido; null si lo entregado no tiene importe. Cada línea se
-    /// redondea como lo hará la factura, para que esta regularice el mismo importe.
+    /// El albarán, valorado línea a línea con sus precios; null si no tiene importe. Cada línea se redondea como lo hará la factura, para que esta regularice el
+    /// mismo importe. De uno cerrado sin facturar solo cuenta lo que se facturó, y de uno anulado, nada.
     /// </summary>
     /// <param name="impuestoIncluido">El precio lleva dentro el impuesto de los envases de plástico: esa parte no es ingreso.</param>
-    public static DocumentoContabilizable? DeAlbaran(AlbaranVenta albaran, PedidoVenta pedido, bool impuestoIncluido, string? tipoCliente)
+    public static DocumentoContabilizable? DeAlbaran(AlbaranVenta albaran, bool impuestoIncluido, string? tipoCliente)
     {
+        if (albaran.Estado is EstadoAlbaranVenta.Anulado)
+        {
+            return null;
+        }
+
         var lineas = albaran.Lineas
-            .Select(e => (Linea: pedido.Lineas.Single(l => l.Id == e.LineaPedidoId), e.Cantidad, e.Plastico))
-            .Select(x => (x.Linea, Importe: Redondeo.Dos(x.Cantidad * x.Linea.PrecioUnitario * (1m - (x.Linea.PorcentajeDescuento / 100m))),
-                Impuesto: impuestoIncluido ? PlasticoDocumento.CuotaRepercutida(x.Plastico, x.Cantidad) : 0m))
-            .ToList();
+            .Select(l => (Linea: l, Cantidad: albaran.Estado is EstadoAlbaranVenta.SinFactura ? l.CantidadFacturada : l.Cantidad))
+            .Select(x => (x.Linea, Importe: x.Linea.BaseDe(x.Cantidad), Impuesto: impuestoIncluido ? PlasticoDocumento.CuotaRepercutida(x.Linea.Plastico, x.Cantidad) : 0m))
+            .Where(x => x.Importe > 0m).ToList();
         var total = lineas.Sum(l => l.Importe);
         return total <= 0m
             ? null
             : new DocumentoContabilizable(
-                SentidoContable.Venta, OrigenesContabilizacion.AlbaranVenta, albaran.Id, albaran.NumeroCompleto,
-                pedido.ClienteId, pedido.ClienteNombre, albaran.Fecha, total, lineas[0].Linea.CodigoIva, 0m, 0m, 0m, total, TipoTercero: tipoCliente,
+                SentidoContable.Venta, OrigenesContabilizacion.AlbaranVenta, albaran.ContableId, albaran.NumeroCompleto,
+                albaran.ClienteId, albaran.ClienteNombre, albaran.Fecha, total, lineas[0].Linea.CodigoIva, 0m, 0m, 0m, total, TipoTercero: tipoCliente,
                 Lineas: RepartoContable.Agrupar(lineas.SelectMany(l => SinImpuesto(l.Linea.ProductoId, l.Importe, 0m, l.Impuesto, 0m))));
     }
 

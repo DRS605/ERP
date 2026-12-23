@@ -11,7 +11,15 @@ public sealed record LineaFacturaDto(
     decimal CosteUnitario, decimal Margen, decimal PorcentajeRecargo, decimal CuotaRecargo,
     string? UnidadPrecio = null, decimal? PrecioEnUnidadPrecio = null, decimal FactorPrecio = 1m,
     Guid? ProductoId = null, decimal? PorcentajeComision = null, decimal ImporteComision = 0m, KitDeLinea? Kit = null, string? ReferenciaCliente = null,
-    IReadOnlyList<PlasticoDeLinea>? Plastico = null, bool EsImpuestoPlastico = false);
+    IReadOnlyList<PlasticoDeLinea>? Plastico = null, bool EsImpuestoPlastico = false)
+{
+    /// <summary>El albarán con el que se entregó, si la línea viene de uno.</summary>
+    public Guid? AlbaranId { get; init; }
+
+    public string? AlbaranNumero { get; init; }
+
+    public DateOnly? AlbaranFecha { get; init; }
+}
 
 /// <summary>
 /// Datos de una línea de venta para el cálculo de márgenes (ingreso y coste), con el cliente y el
@@ -91,7 +99,7 @@ public sealed record FacturaDto(
             l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva,
             l.CosteUnitario, l.Margen, l.PorcentajeRecargo, l.CuotaRecargo,
             l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.FactorPrecio, l.ProductoId, l.PorcentajeComision, l.ImporteComision, l.Kit, l.ReferenciaCliente,
-            l.Plastico.Count == 0 ? null : l.Plastico, l.EsImpuestoPlastico)).ToList(),
+            l.Plastico.Count == 0 ? null : l.Plastico, l.EsImpuestoPlastico) { AlbaranId = l.AlbaranId, AlbaranNumero = l.AlbaranNumero, AlbaranFecha = l.AlbaranFecha }).ToList(),
         MencionFiscal: f.MencionFiscal, CentroCosteId: f.CentroCosteId, Referencia: f.Referencia, Observaciones: f.Observaciones,
         ComercialId: f.ComercialId, ComercialNombre: f.ComercialNombre,
         AlmacenId: f.AlmacenId, AlmacenNombre: f.AlmacenNombre, DireccionEnvio: f.DireccionEnvio,

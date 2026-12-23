@@ -1,3 +1,4 @@
+import { Enlace } from "./Enlace";
 import { Cifra } from "./Cifra";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/cliente";
@@ -255,7 +256,7 @@ export function PestanaRiesgo({ riesgo, prefijo, esAlta }: PropsPestana) {
                   <tbody>
                     {d.facturas.map((f) => (
                       <tr key={f.id}>
-                        <td><span className="mono">{f.numero}</span>{f.pendiente < 0 && <span className="pill">Abono</span>}</td>
+                        <td><Enlace a={`/facturas/${f.id}`} className="mono">{f.numero}</Enlace>{f.pendiente < 0 && <span className="pill">Abono</span>}</td>
                         <td>{fecha(f.fechaEmision)}</td>
                         <td>{f.proximoVencimiento ? fecha(f.proximoVencimiento) : "—"}</td>
                         <td className="num">{eur(f.pendiente)}</td>
@@ -272,8 +273,8 @@ export function PestanaRiesgo({ riesgo, prefijo, esAlta }: PropsPestana) {
                       </tr>
                     ))}
                     {d.pedidos.map((p) => (
-                      <tr key={p.pedidoId}>
-                        <td>Pedido <span className="mono">{p.numeroCompleto}</span></td>
+                      <tr key={p.pedidoId ?? p.albaranId}>
+                        <td>{p.pedidoId ? "Pedido" : "Albarán"} <Enlace a={p.pedidoId ? `/pedidos-venta/${p.pedidoId}` : `/albaranes/${p.albaranId}`} className="mono">{p.numeroCompleto}</Enlace></td>
                         <td>{fecha(p.fecha)}</td>
                         <td>{p.servidoSinFacturar > 0 ? `servido ${eur(p.servidoSinFacturar)}` : "sin servir"}</td>
                         <td className="num">{eur(p.servidoSinFacturar + p.sinServir)}</td>

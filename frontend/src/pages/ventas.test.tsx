@@ -103,11 +103,13 @@ describe("Presupuestos y Pedidos de venta", () => {
       lineas: [{ id: "l1", descripcion: "Agua", cantidad: 10, precioUnitario: 10, codigoIva: "IVA21", base: 100, cantidadServida: 6, cantidadFacturada: 4, pendienteServir: 4 }],
     };
     const factura = { id: "f1", numeroCompleto: "F2026/000003", fechaEmision: "2026-12-03", total: 48.4, estado: "Emitida" };
-    get.mockImplementation((r: string) => r === "/pedidos-venta/pv1" ? Promise.resolve(pedido) : r === "/facturas/f1" ? Promise.resolve(factura) : resp({ "/pedidos-venta": [pedido] })(r));
+    const albaran = { id: "a1", numeroCompleto: "ALB2026/000008", fecha: "2026-12-02", estado: "FacturadoParcial" };
+    get.mockImplementation((r: string) => r === "/pedidos-venta/pv1" ? Promise.resolve(pedido) : r === "/pedidos-venta/pv1/albaranes" ? Promise.resolve([albaran]) : r === "/facturas/f1" ? Promise.resolve(factura) : resp({ "/pedidos-venta": [pedido] })(r));
     post.mockResolvedValue({});
     montar(PedidosVenta);
     fireEvent.click(await screen.findByText("PV2026/000001"));
     expect(await screen.findByText("F2026/000003")).toBeInTheDocument();
+    expect((await screen.findByText("ALB2026/000008")).parentElement).toHaveTextContent("Facturado en parte");
     fireEvent.click(screen.getByText("Facturar lo entregado"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/pedidos-venta/pv1/facturar", {}, undefined));
   });

@@ -1,3 +1,4 @@
+import { Enlace } from "../components/Enlace";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import { ApiError } from "../lib/api";
@@ -317,7 +318,7 @@ export function FichaCartaPorte({ cartaId, albaranId, onCerrar, onGuardado, onCa
     <>
       <span>{carta.destinatarioNombre}</span>
       <span>· Expedida el {fecha(carta.fechaExpedicion)}</span>
-      {carta.albaranNumero && <span>· Albarán {carta.albaranNumero}</span>}
+      {carta.albaranNumero && <span>· Albarán {carta.albaranId ? <Enlace a={`/albaranes/${carta.albaranId}`}>{carta.albaranNumero}</Enlace> : carta.albaranNumero}</span>}
       {anulada ? (
         <span className="pill err">Anulada</span>
       ) : carta.estadoDeca === "Emitido" ? (

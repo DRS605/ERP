@@ -1,5 +1,6 @@
 using System.Globalization;
 using AlxorCore.Catalogo.Aplicacion;
+using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 
 namespace AlxorCore.Informes.Aplicacion;
@@ -34,6 +35,16 @@ internal static class FormatoPrecios
 
     /// <summary>Una fila de un CSV con punto y coma.</summary>
     public static string Fila(IEnumerable<string?> celdas) => string.Join(';', celdas.Select(c => Escapar(c ?? "")));
+
+    /// <summary>Una hoja de cálculo entera, en CSV.</summary>
+    public static string Csv(string[] cabecera, IEnumerable<string?[]> filas) => string.Join("\r\n", filas.Select(Fila).Prepend(Fila(cabecera))) + "\r\n";
+
+    /// <summary>Una fila de un listado impreso.</summary>
+    public static string[] Celdas(params string[] celdas) => celdas;
+
+    public static InformePdfColumna Col(string titulo, float peso) => new(titulo, false, peso);
+
+    public static InformePdfColumna Cifra(string titulo) => new(titulo, true);
 
     private static string Escapar(string valor) =>
         valor.Contains(';', StringComparison.Ordinal) || valor.Contains('"', StringComparison.Ordinal) || valor.Contains('\n', StringComparison.Ordinal)

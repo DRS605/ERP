@@ -385,6 +385,11 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         return Resultado.Ok();
     }
 
+    /// <summary>¿Quiere sus albaranes con precios? Si no, solo llevan las cantidades.</summary>
+    public bool AlbaranValorado { get; private set; }
+
+    public void EstablecerAlbaranValorado(bool valorado) => AlbaranValorado = valorado;
+
     /// <summary>Notas internas del cliente (vacío = sin notas).</summary>
     public Resultado EstablecerObservaciones(string? observaciones)
     {

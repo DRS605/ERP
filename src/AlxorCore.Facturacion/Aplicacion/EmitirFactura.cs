@@ -38,7 +38,17 @@ public sealed record LineaComando(
     /// <summary>Lo que guardaba de su artículo la línea del documento del que sale esta. Null = lo que diga ahora el catálogo. No se admite de fuera.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public InstantaneaDeLinea? Instantanea { get; init; }
+
+    /// <summary>El albarán con el que se entregó. No se admite de fuera.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public AlbaranDeLinea? Albaran { get; init; }
 }
+
+/// <summary>Lo que hace falta para facturar otro documento sin contarlo ni comprobarlo dos veces.</summary>
+/// <param name="YaContado">Lo que ese documento ya sumaba, con IVA, en lo servido sin facturar del riesgo del cliente.</param>
+/// <param name="AlGuardar">Lo que se anota en él: se guarda a la vez que la factura.</param>
+/// <param name="PedidoId">El pedido que se factura sin albarán: no cuenta en el riesgo, y sale lo que tenía reservado.</param>
+internal sealed record OrigenFactura(decimal YaContado, Func<Factura, Resultado> AlGuardar, Guid? PedidoId = null);
 
 /// <summary>
 /// Datos para emitir una factura. <c>DiasVencimiento</c> es el plazo de pago (0 = contado).
@@ -68,8 +78,7 @@ public sealed record EmitirFacturaComando(
     Guid? TransportistaId = null,
     PortesFactura? Portes = null,
     decimal? DescuentoProntoPago = null,
-    bool OmitirCargosDefecto = false,
-    [property: System.Text.Json.Serialization.JsonIgnore] Guid? PedidoOrigenId = null);
+    bool OmitirCargosDefecto = false);
 
 /// <summary>
 /// Cargo o abono de documento (portes, comisión, descuento global…). Si <paramref name="Porcentaje"/>
@@ -217,7 +226,20 @@ public sealed class EmitirFactura
     /// solicitud; al aprobarla se emite de verdad. Los flujos internos (ciclo de venta, recurrentes,
     /// facturar proyecto) pasan <c>Guid.Empty</c> y no pasan por el control.
     /// </summary>
-    public async Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, EmitirFacturaComando comando, Guid solicitanteUsuarioId, CancellationToken ct = default)
+    public Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, EmitirFacturaComando comando, Guid solicitanteUsuarioId, CancellationToken ct = default)
+        => EmitirAsync(empresaId, comando, solicitanteUsuarioId, null, ct);
+
+    /// <summary>Factura un pedido sin entregar: la mercancía sale con la factura.</summary>
+    internal Task<Resultado<FacturaDto>> DePedidoAsync(Guid empresaId, EmitirFacturaComando comando, Guid pedidoId, Func<Factura, Resultado> alGuardar, CancellationToken ct = default)
+        => EmitirAsync(empresaId, comando, Guid.Empty, new OrigenFactura(0m, alGuardar, pedidoId), ct);
+
+    /// <summary>Factura lo entregado con albaranes.</summary>
+    internal Task<Resultado<FacturaDto>> DeAlbaranesAsync(Guid empresaId, EmitirFacturaComando comando, OrigenFactura origen, CancellationToken ct = default)
+        => EmitirAsync(empresaId, comando, Guid.Empty, origen, ct);
+
+    // Lo que viene de un pedido o de un albarán ya se comprobó al hacerlo: que después se haya dado de baja el cliente, un artículo, el comercial o el
+    // transportista, o se haya bloqueado el almacén, no impide facturar lo que ya se sirvió.
+    private async Task<Resultado<FacturaDto>> EmitirAsync(Guid empresaId, EmitirFacturaComando comando, Guid solicitanteUsuarioId, OrigenFactura? origen, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(comando);
         comando = comando with { Lineas = PlasticoEnVentas.SinImpuesto(comando.Lineas ?? []) };
@@ -233,13 +255,13 @@ public sealed class EmitirFactura
         }
 
         // Dado de baja: no se le hacen facturas nuevas, pero lo ya servido de un pedido se le puede facturar.
-        if (!cliente.Activo && comando.PedidoOrigenId is null)
+        if (!cliente.Activo && origen is null)
         {
             return Resultado.Fallo<FacturaDto>(TerceroDeBaja.Cliente(cliente.Nombre));
         }
 
         // Igual con los artículos: en una factura nueva solo los que se venden y no están de baja.
-        if (comando.PedidoOrigenId is null
+        if (origen is null
             && await AlxorCore.Catalogo.Aplicacion.ArticuloEnDocumento.ComprobarVentaAsync(_productos, comando.Lineas.Select(l => l.ProductoId), ct).ConfigureAwait(false) is { } articulo)
         {
             return Resultado.Fallo<FacturaDto>(articulo);
@@ -281,7 +303,7 @@ public sealed class EmitirFactura
         if ((comando.ComercialId ?? cliente.ComercialId) is { } cmid)
         {
             comercial = await _comerciales.ObtenerPorIdAsync(cmid, ct).ConfigureAwait(false);
-            if (comercial is { Activo: false } && comando.PedidoOrigenId is null)
+            if (comercial is { Activo: false } && origen is null)
             {
                 if (comando.ComercialId is not null)
                 {
@@ -308,7 +330,7 @@ public sealed class EmitirFactura
         var ivaRegimen = regimen.Valor;
         // Quien la escribe no puede cambiar un precio que la tarifa deja fijo; lo que viene de un pedido, un presupuesto, un
         // proyecto o una periódica lleva el precio que se acordó.
-        var venta = _lineasDeVenta.Venta(cliente.Id, fechaEmision, aMano: solicitanteUsuarioId != Guid.Empty && comando.PedidoOrigenId is null);
+        var venta = _lineasDeVenta.Venta(cliente.Id, fechaEmision, aMano: solicitanteUsuarioId != Guid.Empty && origen is null);
         var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, comando.Lineas, venta, ivaRegimen, recargoEquivalencia, ct: ct).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
@@ -468,8 +490,8 @@ public sealed class EmitirFactura
 
         // Control de riesgo del cliente: se comprueba ANTES de numerar (para no consumir número si se
         // bloquea). El total proyectado se calcula con una factura provisional (número 0) que se descarta.
-        // Si la factura sale de un pedido, ese pedido no cuenta en el riesgo: lo que se factura deja de
-        // estar pendiente de facturar para pasar a estar pendiente de cobro.
+        // Lo que sale de un pedido o de un albarán no cuenta en el riesgo: lo que se factura deja de estar
+        // pendiente de facturar para pasar a estar pendiente de cobro.
         string? avisoRiesgo = null;
         if (cliente.LimiteRiesgo is > 0m)
         {
@@ -480,7 +502,7 @@ public sealed class EmitirFactura
                 return Resultado.Fallo<FacturaDto>(provisional.Error);
             }
 
-            var decision = await _controlRiesgo.ComprobarAsync(empresaId, cliente.Id, cliente.LimiteRiesgo, provisional.Valor.Total, comando.PedidoOrigenId, DocumentoRiesgo.Factura, ct)
+            var decision = await _controlRiesgo.ComprobarAsync(empresaId, cliente.Id, cliente.LimiteRiesgo, provisional.Valor.Total, origen?.PedidoId, DocumentoRiesgo.Factura, origen?.YaContado ?? 0m, ct)
                 .ConfigureAwait(false);
             if (decision.EsFallo)
             {
@@ -531,9 +553,8 @@ public sealed class EmitirFactura
         // La comisión de cada línea se congela ahora, con las reglas del comercial de hoy.
         await ComisionesFactura.FijarAsync(factura.Valor, comercial, _productos, _familias, ct).ConfigureAwait(false);
 
-        // Almacén de salida, con su nombre congelado, y dirección de envío. Lo que viene de un pedido ya se comprobó al servirlo:
-        // que después se bloquee el almacén no impide facturarlo.
-        if (comando.AlmacenId is { } almId && comando.PedidoOrigenId is null
+        // Almacén de salida, con su nombre congelado, y dirección de envío.
+        if (comando.AlmacenId is { } almId && origen is null
             && await _almacenes.ParaServirAsync(almId, ct).ConfigureAwait(false) is { EsFallo: true } noSirve)
         {
             return Resultado.Fallo<FacturaDto>(noSirve.Error);
@@ -549,7 +570,7 @@ public sealed class EmitirFactura
             ? await _transportistas.ObtenerPorIdAsync(trid, ct).ConfigureAwait(false)
             : await _propuestaTransportista.ParaClienteAsync(cliente, ct).ConfigureAwait(false);
         // Un transportista de baja no se elige para una venta nueva (sí sigue en la factura de un pedido hecho con él).
-        if (comando.TransportistaId is not null && transportista is { Activo: false } && comando.PedidoOrigenId is null)
+        if (comando.TransportistaId is not null && transportista is { Activo: false } && origen is null)
         {
             return Resultado.Fallo<FacturaDto>(Error.Validacion("factura.transportista_de_baja",
                 $"El transportista «{transportista.Nombre}» está de baja: elige otro o deja la factura sin transportista."));
@@ -562,6 +583,11 @@ public sealed class EmitirFactura
         factura.Valor.EstablecerProntoPago(prontoPago);
         factura.Valor.EstablecerFormaPago(formaPagoNombre == formaPago?.Nombre ? formaPago?.Id : null, formaPagoNombre);
         factura.Valor.GenerarVencimientos(generaVencimiento, diasVencimiento, numeroPlazos, diasEntrePlazos, diasPago, finDeMes, tramos);
+        if (origen?.AlGuardar(factura.Valor) is { EsFallo: true } noAnotada)
+        {
+            return Resultado.Fallo<FacturaDto>(noAnotada.Error);
+        }
+
         await RegistroVerifactu.AplicarAsync(empresaId, factura.Valor, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(factura.Valor);
 
@@ -583,7 +609,7 @@ public sealed class EmitirFactura
         var lineasVenta = f.Lineas.SelectMany(l => l.MercanciaQueMueve).Select(m => new LineaVenta(m.ProductoId, m.Cantidad)).ToList();
         if (lineasVenta.Count > 0)
         {
-            await _stock.DescontarVentaAsync(empresaId, lineasVenta, f.AlmacenId, f.NumeroCompleto, f.FechaOperacion, new DocumentoOrigen(OrigenesMovimiento.Factura, f.Id), comando.PedidoOrigenId, ct).ConfigureAwait(false);
+            await _stock.DescontarVentaAsync(empresaId, lineasVenta, f.AlmacenId, f.NumeroCompleto, f.FechaOperacion, new DocumentoOrigen(OrigenesMovimiento.Factura, f.Id), origen?.PedidoId, ct).ConfigureAwait(false);
         }
 
         // Si la forma de pago registra el pago automáticamente, se cobra el total en el acto (queda
@@ -730,7 +756,7 @@ internal static class ResolucionLineasFactura
             resueltas.Add(new NuevaLinea(
                 descripcion, linea.Cantidad, precio.Value, codigoResuelto, porcentaje, descuento, linea.ProductoId, coste ?? 0m, porcentajeRecargo, preciosConIvaIncluido,
                 linea.UnidadPrecio, linea.PrecioEnUnidadPrecio, linea.FactorPrecio, CantidadEntregada: linea.CantidadEntregada,
-                Instantanea: linea.ProductoId is { } id ? DeArticulo(id, linea.Instantanea) : linea.Instantanea));
+                Instantanea: linea.ProductoId is { } id ? DeArticulo(id, linea.Instantanea) : linea.Instantanea, Albaran: linea.Albaran));
         }
 
         return Resultado.Ok(resueltas);

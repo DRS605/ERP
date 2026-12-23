@@ -1,3 +1,4 @@
+import type { EstadoAlbaranVenta } from "./albaranesVenta";
 import { api } from "./cliente";
 import type { ActividadTercero, EstadoRiesgo, RiesgoCliente } from "./tipos";
 
@@ -27,8 +28,10 @@ export interface AlbaranVentaPendiente {
   numeroCompleto: string;
   fecha: string;
   referencia: string | null;
-  pedidoId: string;
-  pedidoNumero: string;
+  /** Null si sale de varios pedidos o de ninguno. */
+  pedidoId: string | null;
+  pedidoNumero: string | null;
+  estado?: EstadoAlbaranVenta;
   base: number;
   importe: number;
 }

@@ -78,7 +78,11 @@ public sealed record NuevaLinea(
     decimal CantidadEntregada = 0m,
     InstantaneaDeLinea? Instantanea = null,
     IReadOnlyList<PlasticoDeLinea>? Plastico = null,
-    bool ImpuestoPlastico = false);
+    bool ImpuestoPlastico = false,
+    AlbaranDeLinea? Albaran = null);
+
+/// <summary>El albarán con el que se entregó lo que factura una línea.</summary>
+public sealed record AlbaranDeLinea(Guid Id, string Numero, DateOnly Fecha);
 
 /// <summary>Se ha emitido una factura.</summary>
 public sealed record FacturaEmitida(

@@ -2261,7 +2261,11 @@ button.enlace {
   gap: 8px;
 }
 .ficha-pagina-botones .ficha-acciones {
+  flex-wrap: wrap;
   margin-right: 6px;
+}
+.ficha-acciones .btn {
+  white-space: nowrap;
 }
 .btn kbd {
   margin-left: 6px;
@@ -3806,6 +3810,10 @@ td .contacto-lote {
   padding-top: 0;
   border-top: 0;
 }
+.aviso + .datos-lote.sin-raya,
+.aviso + .rejilla {
+  margin-top: 16px;
+}
 .observaciones-documento {
   margin: 14px 0 0;
   max-width: 80ch;
@@ -3902,4 +3910,9 @@ td .contacto-lote {
 .lista-enlaces li {
   padding: 6px 0;
   border-top: 1px solid var(--line);
+}
+/* ------------------------------------------------------------------ Documentos de venta (V1) */
+.totales-documento {
+  max-width: 300px;
+  margin: 14px 0 0 auto;
 }

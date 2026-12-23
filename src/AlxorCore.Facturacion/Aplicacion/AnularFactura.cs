@@ -16,8 +16,8 @@ public sealed record AnularFacturaComando(string Motivo);
 /// genera un <b>registro de anulación</b> VeriFactu con su huella encadenada. Y deshace lo que la
 /// emisión hizo fuera de la factura: revierte su <b>contabilización</b> (contrasiento, o cancela el
 /// pendiente), devuelve al <b>stock</b> lo que descontó y la saca de la <b>cartera</b> (una factura anulada
-/// no se cobra ni se remesa). Además libera su <b>origen</b>: el pedido de venta vuelve a tener pendiente
-/// de facturar lo que ella facturó (y de servir lo que salió con ella, que se vuelve a reservar), el
+/// no se cobra ni se remesa). Además libera su <b>origen</b>: los albaranes y el pedido de venta vuelven a tener
+/// pendiente de facturar lo que ella facturó (y de servir lo que salió con ella, que se vuelve a reservar), el
 /// presupuesto aceptado vuelve a borrador y el proyecto queda sin facturar. No se anula una factura con
 /// cobros (hay que deshacerlos antes) ni una rectificativa (se corrige con otra rectificativa).
 /// </summary>
@@ -30,6 +30,9 @@ public sealed class AnularFactura
     private readonly IConsultaPagosDocumento _cobros;
     private readonly IStockVentas _stock;
     private readonly IRepositorioPedidosVenta _pedidos;
+    private readonly IRepositorioAlbaranesVenta _albaranes;
+    private readonly ContabilidadAlbaranes _contabilidadAlbaranes;
+    private readonly DespacharSalida _despachar;
     private readonly IRepositorioPresupuestos _presupuestos;
     private readonly IReservasStock _reservas;
     private readonly IProyectosFacturacion _proyectos;
@@ -43,6 +46,9 @@ public sealed class AnularFactura
         IConsultaPagosDocumento cobros,
         IStockVentas stock,
         IRepositorioPedidosVenta pedidos,
+        IRepositorioAlbaranesVenta albaranes,
+        ContabilidadAlbaranes contabilidadAlbaranes,
+        DespacharSalida despachar,
         IRepositorioPresupuestos presupuestos,
         IReservasStock reservas,
         IProyectosFacturacion proyectos,
@@ -55,6 +61,9 @@ public sealed class AnularFactura
         _cobros = cobros;
         _stock = stock;
         _pedidos = pedidos;
+        _albaranes = albaranes;
+        _contabilidadAlbaranes = contabilidadAlbaranes;
+        _despachar = despachar;
         _presupuestos = presupuestos;
         _reservas = reservas;
         _proyectos = proyectos;
@@ -72,6 +81,7 @@ public sealed class AnularFactura
     {
         ArgumentNullException.ThrowIfNull(comando);
 
+        await _albaranes.BloquearAsync(empresaId, ct).ConfigureAwait(false);
         var factura = await _facturas.ObtenerPorIdAsync(facturaId, ct).ConfigureAwait(false);
         if (factura is null)
         {
@@ -111,8 +121,26 @@ public sealed class AnularFactura
 
         // Origen: el pedido vuelve a tener pendiente lo que esta factura facturó, y el presupuesto aceptado
         // con ella vuelve a borrador. Se guarda junto con la anulación (misma unidad de trabajo).
+        var pedidos = await _pedidos.ListarPorFacturaAsync(factura.Id, ct).ConfigureAwait(false);
+        var recontabilizados = new List<Guid>();
+        foreach (var albaran in await _albaranes.ListarPorFacturaAsync(empresaId, factura.Id, ct).ConfigureAwait(false))
+        {
+            // Si lo que quedaba de él se cerró sin factura, se abre entero: hay que volver a decidir qué se hace con todo lo entregado.
+            var estabaCerrado = albaran.Reabrir().EsCorrecto;
+            if (estabaCerrado)
+            {
+                PedidosDeAlbaran.Reabrir(albaran, pedidos);
+            }
+
+            albaran.LiberarFactura(factura.Id);
+            if (estabaCerrado)
+            {
+                recontabilizados.Add(await _contabilidadAlbaranes.RenovarAsync(albaran, ct).ConfigureAwait(false));
+            }
+        }
+
         var aReservar = new List<(PedidoVenta Pedido, IReadOnlyList<(LineaPedidoVenta Linea, decimal Cantidad)> Lineas)>();
-        foreach (var pedido in await _pedidos.ListarPorFacturaAsync(factura.Id, ct).ConfigureAwait(false))
+        foreach (var pedido in pedidos)
         {
             var vuelveAServir = pedido.LiberarFactura(factura.Id);
             if (vuelveAServir.Count > 0 && pedido.Estado is not EstadoPedidoVenta.Cancelado)
@@ -127,6 +155,15 @@ public sealed class AnularFactura
         }
 
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+
+        if (recontabilizados.Count > 0)
+        {
+            await _despachar.EjecutarAsync(ct: ct).ConfigureAwait(false);
+            foreach (var anterior in recontabilizados)
+            {
+                await _contabilidadAlbaranes.DeshacerAsync(empresaId, anterior, ct).ConfigureAwait(false);
+            }
+        }
 
         // Contabilidad: contrasiento si ya estaba contabilizada; si seguía pendiente, se cancela.
         await _reversion.RevertirAsync(empresaId, OrigenContable(factura), factura.Id, ct).ConfigureAwait(false);

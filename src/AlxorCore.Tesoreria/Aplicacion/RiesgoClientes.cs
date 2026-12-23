@@ -279,7 +279,7 @@ public sealed class CalculoRiesgoClientes
             partidas.Add(new PartidaRiesgoDto(p.Id, p.Referencia, p.FechaEmision, p.Vencimiento, pendiente, p.Vencimiento < hoy));
         }
 
-        var pedidos = datos.Pedidos.Where(p => p.ClienteId == clienteId && p.PedidoId != excluirPedidoId).ToList();
+        var pedidos = datos.Pedidos.Where(p => p.ClienteId == clienteId && (excluirPedidoId is null || p.PedidoId != excluirPedidoId)).ToList();
         return new Desglose(
             Redondeo.Dos(vencido), Redondeo.Dos(porVencer), Redondeo.Dos(abonos), Redondeo.Dos(cartera),
             Redondeo.Dos(pedidos.Sum(p => p.ServidoSinFacturar)), Redondeo.Dos(pedidos.Sum(p => p.SinServir)),

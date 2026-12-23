@@ -479,7 +479,7 @@ def main():
     # Un envase que solo se compra (sin peso ni origen: sale en «Artículos incompletos»), un lote compuesto y un artículo de baja. Sin código, toman el siguiente número.
     caja = llamar("POST", "/productos", {"nombre": "Caja de cartón 40x30x20", "clase": "Envase", "precioUnitario": 0, "precioCompra": 0.85,
                                          "codigoIva": "IVA21", "seVende": False, "codigoIntrastat": "48191000"})["id"]
-    lote = llamar("POST", "/productos", {"nombre": "Lote de formación", "referencia": "LOTE-FORM", "clase": "ProductoTerminado", "precioUnitario": 65,
+    lote = productos["LOTE-FORM"] = llamar("POST", "/productos", {"nombre": "Lote de formación", "referencia": "LOTE-FORM", "clase": "ProductoTerminado", "precioUnitario": 65,
                                          "precioCompra": 27.25, "codigoIva": "IVA21", "seCompra": False,
                                          "descripcion": "Dos ejemplares del libro técnico en su caja."})["id"]
     llamar("PUT", f"/productos/{papel}/cuentas", cuentas(("Ventas", None, "700"), ("Compras", None, "600"), ("Existencias", None, "328"), ("Consumo", None, "62900001")))
@@ -488,7 +488,7 @@ def main():
     llamar("PUT", f"/productos/{lote}/composicion", {"tipo": "Fabricacion", "costeSegunComponentes": True, "componentes": [
         {"componenteId": productos["LIBRO"], "cantidad": 2}, {"componenteId": caja, "cantidad": 1, "merma": 5}]})
     # Un kit: se vende como uno, un 10 % más barato que por separado, y salen del almacén sus componentes.
-    pack = llamar("POST", "/productos", {"nombre": "Pack de bienvenida", "referencia": "PACK-BIENV", "clase": "Mercaderia", "precioUnitario": 0, "codigoIva": "IVA21", "seCompra": False,
+    pack = productos["PACK-BIENV"] = llamar("POST", "/productos", {"nombre": "Pack de bienvenida", "referencia": "PACK-BIENV", "clase": "Mercaderia", "precioUnitario": 0, "codigoIva": "IVA21", "seCompra": False,
                                          "descripcion": "Libro técnico, camiseta blanca de la talla M y su caja."})["id"]
     blanca = next(v["id"] for v in variantes if "M" in v["variante"] and "Blanco" in v["variante"])
     llamar("PUT", f"/productos/{pack}/composicion", {"tipo": "Kit", "precioSegunComponentes": True, "ajustePrecio": -10, "desglosarEnDocumentos": True, "componentes": [
@@ -971,6 +971,30 @@ def main():
     llamar("POST", f"/produccion/ordenes/{orden}/iniciar")
     llamar("POST", f"/produccion/ordenes/{orden}/terminar", {"lotes": [{"codigo": "PK-002", "caducidad": (HOY + timedelta(days=165)).isoformat()}], "otrosCostes": 1.8})
     paso("1 orden de fabricación terminada, con lo que ha costado cada unidad")
+    # Albaranes en todos sus estados. Al ayuntamiento se le lleva el menú del comedor cada semana: dos entregas (del mismo mes) ya van en una factura y otras dos
+    # esperan la siguiente; una más lleva un pack sin precio. A Talleres Ebro se le ha facturado una parte y se le anula uno que no era suyo, y la
+    # sesión de prueba de Nébula no se cobra. El bar pide sus albaranes con precios.
+    llamar("PUT", f"/clientes/{clientes[3]}", {"albaranValorado": True})
+
+    def entregar(cliente, lineas, hace=0, **mas):
+        p = llamar("POST", "/pedidos-venta", {"clienteId": clientes[cliente], "lineas": [{"productoId": productos[a], "cantidad": n} for a, n in lineas]})
+        llamar("POST", f"/pedidos-venta/{p['id']}/confirmar")
+        return llamar("POST", f"/pedidos-venta/{p['id']}/entregar", {"lineas": [{"lineaPedidoId": l["id"], "cantidad": l["cantidad"]} for l in p["lineas"]],
+                                                                     "fecha": (HOY - timedelta(days=hace)).isoformat(), **mas})
+
+    comedor = {"direccionEnvio": "Comedor escolar, avenida de Aragón 12, 44600 Alcañiz", "referencia": "Expte. 114/COM"}
+    semanas = [entregar(4, [("MENU", n)], min(hace, HOY.day - 1), **comedor) for n, hace in [(85, 21), (92, 14), (88, 7), (90, 2)]]
+    junta = llamar("POST", "/albaranes-venta/facturar", {"albaranIds": [a["id"] for a in semanas[:2]]})
+    sin_precio = entregar(4, [("PACK-BIENV", 6), ("MENU", 6)], 1, notasInternas="El precio del pack se acuerda con Intervención.")
+    pack_ayto = next(l for l in sin_precio["lineas"] if l["productoId"] == productos["PACK-BIENV"])
+    llamar("PUT", f"/albaranes-venta/{sin_precio['id']}", {"notasInternas": sin_precio["notasInternas"], "precios": [{"lineaId": pack_ayto["id"], "precioUnitario": None}]})
+    parte = entregar(2, [("LOTE-FORM", 10)], 6, referencia="PC-2291")
+    llamar("POST", "/albaranes-venta/facturar", {"albaranIds": [parte["id"]], "lineas": [{"lineaAlbaranId": parte["lineas"][0]["id"], "cantidad": 4}]})
+    equivocado = entregar(2, [("LIBRO", 1)], 3)
+    llamar("POST", f"/albaranes-venta/{equivocado['id']}/anular", {"motivo": "Se apuntó a otro cliente"})
+    muestra = entregar(0, [("CURSO", 1)], 12)
+    llamar("POST", f"/albaranes-venta/{muestra['id']}/cerrar", {"motivo": "Sesión de prueba, no se cobra"})
+    paso(f"8 albaranes más: 2 del ayuntamiento en la factura {junta['numeroCompleto']}, uno facturado en parte, uno sin precio, uno cerrado sin factura y uno anulado")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

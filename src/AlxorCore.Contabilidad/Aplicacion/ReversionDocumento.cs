@@ -26,6 +26,9 @@ public sealed class ReversionDocumento : IReversionContable
         _reloj = reloj;
     }
 
+    public async Task<bool> TieneAsientoAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default) =>
+        await _pendientes.ObtenerPorOrigenAsync(empresaId, origenTipo, origenId, ct).ConfigureAwait(false) is { Estado: EstadoContabilizacion.Contabilizado };
+
     public async Task RevertirAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default)
     {
         var doc = await _pendientes.ObtenerPorOrigenAsync(empresaId, origenTipo, origenId, ct).ConfigureAwait(false);

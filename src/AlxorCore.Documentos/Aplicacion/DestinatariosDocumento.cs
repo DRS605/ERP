@@ -112,13 +112,9 @@ public sealed class DestinatariosDocumento
                     : Resultado.Ok<Guid?>(pedido.ClienteId);
             default:
                 var albaran = await _albaranes.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
-                if (albaran is null)
-                {
-                    return Resultado.Fallo<Guid?>(Error.NoEncontrado("albaran_venta.no_encontrado", "El albarán no existe."));
-                }
-
-                var origen = await _pedidos.ObtenerAsync(albaran.PedidoId, ct).ConfigureAwait(false);
-                return Resultado.Ok(origen?.ClienteId);
+                return albaran is null
+                    ? Resultado.Fallo<Guid?>(Error.NoEncontrado("albaran_venta.no_encontrado", "El albarán no existe."))
+                    : Resultado.Ok<Guid?>(albaran.ClienteId);
         }
     }
 }

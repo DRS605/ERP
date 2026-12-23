@@ -78,6 +78,8 @@ export interface Cliente {
   portes?: CondicionPortes;
   /** Incoterm 2020 habitual (EXW, FCA, FOB…). */
   incoterm?: string | null;
+  /** Sus albaranes se imprimen y se le envían con precios. */
+  albaranValorado?: boolean;
   /** Régimen de IVA de sus ventas: fuera del general fija el IVA de las líneas sujetas. */
   regimenIva?: RegimenIvaCliente;
   /** Sus facturas no entran en el modelo 347. */
@@ -266,7 +268,9 @@ export interface PartidaRiesgo {
 }
 
 export interface PedidoRiesgo {
-  pedidoId: string;
+  /** Null: es un albarán que no sale de ningún pedido. */
+  pedidoId: string | null;
+  albaranId?: string | null;
   numeroCompleto: string;
   fecha: string;
   estado: string;

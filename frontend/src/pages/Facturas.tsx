@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTituloPestana } from "../components/PestanasTrabajo";
+import { Enlace } from "../components/Enlace";
+import { RutaFicha } from "../lib/ruta";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { DescripcionLinea, type KitDeLinea } from "../components/DescripcionLinea";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
@@ -28,6 +31,8 @@ interface LineaDetalle {
   plastico?: PlasticoDeLinea[] | null;
   /** La línea del impuesto de los envases de plástico, que pone el servidor. */
   esImpuestoPlastico?: boolean;
+  /** Con qué albarán se entregó. */
+  albaranId?: string | null; albaranNumero?: string | null; albaranFecha?: string | null;
 }
 interface FacturaDetalle extends FacturaResumen {
   fechaOperacion: string;
@@ -305,8 +310,10 @@ export function Facturas() {
     { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (f) => <strong>{eur(f.total)}</strong> },
   ];
 
+  useTituloPestana(detalle ? `${detalle.tipo === "Rectificativa" ? "Rectificativa" : "Factura"} ${detalle.numeroCompleto}` : "");
   return (
     <div>
+      <RutaFicha base="/facturas" abierta={detalle?.id ?? null} alCambiarRuta={(id) => (!id ? setDetalle(null) : id === "nuevo" ? abrirNueva() : id !== detalle?.id && void abrir({ id }))} />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <h1 style={{ margin: 0 }}>Facturas</h1>
         <button className="btn small" onClick={abrirNueva}>+ Nueva factura</button>
@@ -366,7 +373,11 @@ export function Facturas() {
             </thead>
             <tbody>
               {detalle.lineas.map((l, i) => (
-                <tr key={i} style={{ borderBottom: "1px solid var(--line)" }}>
+                <Fragment key={i}>
+                {l.albaranId && l.albaranId !== detalle.lineas[i - 1]?.albaranId && (
+                  <tr><td colSpan={hayDescuentos ? 6 : 5} style={{ padding: "10px 6px 2px" }}>Albarán <Enlace a={`/albaranes/${l.albaranId}`} className="mono">{l.albaranNumero}</Enlace>{l.albaranFecha && ` del ${fecha(l.albaranFecha)}`}</td></tr>
+                )}
+                <tr style={{ borderBottom: "1px solid var(--line)" }}>
                   <td style={{ padding: "8px 6px" }}><DescripcionLinea linea={l} /></td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidad)}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{eurPrecio(l.precioUnitario, 6)}</td>
@@ -374,6 +385,7 @@ export function Facturas() {
                   <td className="num" style={{ padding: "8px 6px" }}>{etiquetaCorta({ codigo: l.codigoIva, porcentaje: l.porcentajeIva })}</td>
                   <td className="num" style={{ padding: "8px 6px" }}>{eur(l.base)}</td>
                 </tr>
+                </Fragment>
               ))}
             </tbody>
           </table>

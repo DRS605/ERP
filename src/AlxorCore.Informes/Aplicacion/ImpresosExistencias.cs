@@ -81,10 +81,4 @@ public static class ImpresosExistencias
     private static string Euros(decimal? n) => n is { } v ? Redondeo.Formatear(v) : "";
 
     private static string Tabla(string[] cabecera, IEnumerable<string?[]> filas) => string.Join("\r\n", filas.Select(Fila).Prepend(Fila(cabecera))) + "\r\n";
-
-    private static string[] Celdas(params string[] celdas) => celdas;
-
-    private static InformePdfColumna Col(string titulo, float peso) => new(titulo, false, peso);
-
-    private static InformePdfColumna Cifra(string titulo) => new(titulo, true);
 }

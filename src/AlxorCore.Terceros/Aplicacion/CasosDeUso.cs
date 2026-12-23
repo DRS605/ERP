@@ -47,7 +47,8 @@ public sealed record DatosCliente(
     string? MotivoCambioLimite = null,
     bool InformarPlastico = false,
     RegimenPlastico? ExencionPlastico = null,
-    DateOnly? DeclaracionPlastico = null);
+    DateOnly? DeclaracionPlastico = null,
+    bool AlbaranValorado = false);
 
 /// <summary>Caso de uso: crear un cliente en la empresa activa.</summary>
 public sealed class CrearCliente
@@ -168,6 +169,7 @@ public sealed class CrearCliente
         }
 
         cliente.MarcarPotencial(datos.EsPotencial);
+        cliente.EstablecerAlbaranValorado(datos.AlbaranValorado);
 
         var dir3 = cliente.EstablecerCentrosDir3(datos.EsAdministracionPublica, datos.Dir3OficinaContable, datos.Dir3OrganoGestor, datos.Dir3UnidadTramitadora);
         if (dir3.EsFallo)

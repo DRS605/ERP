@@ -92,7 +92,8 @@ Los métodos de dominio son `AlbaranVenta.EstablecerComercial` / `EstablecerEnvi
 / `EstablecerTransporte` / `EstablecerCentroCoste` / `EstablecerObservaciones`, equivalentes a los de la
 factura más el bloque de transporte físico (matrícula/conductor/fechas), que es propio del albarán. El PDF
 del albarán imprime un bloque **«Envío y transporte»** solo con los campos informados. Todos los campos son
-opcionales; una entrega sin cabecera deja las dimensiones vacías (`Portes = NoAplica`).
+opcionales; una entrega sin cabecera deja las dimensiones vacías (`Portes = NoAplica`). Desde V1a1 se pueden cambiar
+después, mientras quede algo por facturar, junto con los bultos, el peso y las notas internas (ver `ventas.md`).
 
 ## Correo
 
@@ -127,7 +128,7 @@ Implementado con `System.Net.Mail` (sin dependencias externas).
 | `POST` | `/facturas/{id}/enviar` | permiso `factura.leer` | Envía la factura por correo. |
 | `GET` | `/presupuestos/{id}/pdf` · `POST /…/enviar` | `factura.leer` | PDF / correo del presupuesto. |
 | `GET` | `/pedidos-venta/{id}/pdf` · `POST /…/enviar` | `factura.leer` | PDF / correo del pedido de venta. |
-| `GET` | `/albaranes-venta/{id}/pdf` · `POST /…/enviar` | `factura.leer` | PDF / correo del albarán. |
+| `GET` | `/albaranes-venta/{id}/pdf?valorado=` · `POST /…/enviar` | `factura.leer` | PDF / correo del albarán, con precios o sin ellos según su cliente o lo que se pida. |
 | `PUT` | `/empresas/actual/plantilla` | permiso `empresa.ajustes` | Configura la plantilla (logo, color, contacto, pie). |
 
 ## Puertos

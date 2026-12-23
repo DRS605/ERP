@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { ProveedorToast } from "../lib/toast";
 
 const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
@@ -166,5 +167,21 @@ describe("Facturas: la lista ordena, filtra y suma lo que se ve (UI-1c)", () => 
     fireEvent.change(screen.getByLabelText("Filtrar Emisión"), { target: { value: ">= 05/12/2026" } });
     expect(screen.getByText("1 de 3 facturas")).toBeInTheDocument();
     expect(screen.getByText("Agrícola Norte")).toBeInTheDocument();
+  });
+
+  it("se entra a una factura por su dirección, y sus líneas dicen con qué albarán se entregaron", async () => {
+    const linea = (descripcion: string, mas: object) => ({ descripcion, cantidad: 1, precioUnitario: 10, porcentajeIva: 10, porcentajeDescuento: 0, base: 10, cuotaIva: 1, ...mas });
+    const a1 = { albaranId: "a1", albaranNumero: "ALB2026/000001", albaranFecha: "2026-12-01" };
+    const detalle = { ...FACTURAS[0], lineas: [linea("Agua", a1), linea("Zumo", a1), linea("Papel", { albaranId: "a2", albaranNumero: "ALB2026/000002", albaranFecha: "2026-12-08" }), linea("Portes", {})], pendiente: 121, cobros: [] };
+    get.mockImplementation((r: string) => (r === "/facturas/f1" ? Promise.resolve(detalle) : respuesta(r)));
+    const router = createMemoryRouter([{ path: "/facturas/:id?", element: <Facturas /> }, { path: "/albaranes/:id", element: <p>el albarán</p> }], { initialEntries: ["/facturas/f1"] });
+    render(<ProveedorToast><RouterProvider router={router} /></ProveedorToast>);
+    expect(await screen.findByText("ALB2026/000001")).toBeInTheDocument();
+    // Uno por albarán, no por línea.
+    expect(screen.getAllByText(/^Albarán/)).toHaveLength(2);
+    expect(screen.getByText("ALB2026/000002").closest("td")).toHaveTextContent("Albarán ALB2026/000002 del 08/12/2026");
+    fireEvent.click(screen.getByText("ALB2026/000002"));
+    expect(await screen.findByText("el albarán")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/albaranes/a2");
   });
 });

@@ -39,44 +39,86 @@ public class RiesgoPedidoVentaTests
         return p;
     }
 
+    /// <summary>Entrega esas cantidades de esas líneas del pedido (por su puesto) y devuelve el albarán.</summary>
+    private static AlbaranVenta Entregar(PedidoVenta p, int numero, params (int Linea, decimal Cantidad)[] lineas)
+    {
+        p.RegistrarEntrega(lineas.Select(l => (p.Lineas[l.Linea].Id, l.Cantidad)).ToList()).EsCorrecto.Should().BeTrue();
+        return AlbaranVenta.Crear(Empresa, Cliente, "Cliente SL", numero, new DateOnly(2026, 3, 1), null, lineas.Select(l => (Pedida: p.Lineas[l.Linea], l.Cantidad))
+            .Select(l => new NuevaLineaAlbaran(l.Pedida.ProductoId, l.Pedida.Descripcion, l.Cantidad, l.Pedida.PrecioUnitario, l.Pedida.PorcentajeDescuento, l.Pedida.CodigoIva,
+                PedidoId: p.Id, LineaPedidoId: l.Pedida.Id)).ToList(), Reloj).Valor;
+    }
+
+    /// <summary>Factura entero el albarán, como hace el caso de uso: en el albarán y en su pedido.</summary>
+    private static void Facturar(PedidoVenta p, AlbaranVenta a)
+    {
+        var factura = Guid.NewGuid();
+        var lineas = a.Lineas.Select(l => (l, p.Lineas.Single(x => x.Id == l.LineaPedidoId), l.PendienteFacturar)).ToList();
+        a.Facturar(factura, lineas.Select(l => (l.l.Id, l.PendienteFacturar)).ToList()).EsCorrecto.Should().BeTrue();
+        p.Facturar(factura, lineas.Select(l => new LineaAFacturarPedido(l.Item2, l.PendienteFacturar, l.PendienteFacturar)).ToList(), conCargosFijos: true).EsCorrecto.Should().BeTrue();
+    }
+
+    private static readonly (string, decimal, string?, bool, bool)[] PortesYRappel = [("Portes", 20m, "IVA21", false, false), ("Rappel", 10m, "IVA21", true, true)];
+
     [Fact]
     public void Un_pedido_en_borrador_no_cuenta()
     {
-        Pedido(confirmar: false).PendienteRiesgo().EstaVacio.Should().BeTrue();
+        var r = PendienteVentas.Calcular([Pedido(confirmar: false)], []);
+        r.Albaranes.Should().BeEmpty();
+        r.Pedidos.Should().BeEmpty();
     }
 
     [Fact]
     public void Un_pedido_confirmado_sin_servir_cuenta_entero_como_sin_servir()
     {
-        var r = Pedido().PendienteRiesgo();
+        var r = PendienteVentas.Calcular([Pedido()], []);
 
-        r.ServidoSinFacturar.Should().BeEmpty();
-        r.SinServir.Should().BeEquivalentTo(new[] { new BasePorIva("IVA4", 18m), new BasePorIva("IVA21", 100m) });
+        r.Albaranes.Should().BeEmpty();
+        r.Pedidos.Single().Bases.Should().BeEquivalentTo(new[] { new BasePorIva("IVA4", 18m), new BasePorIva("IVA21", 100m) });
     }
 
     [Fact]
-    public void Lo_entregado_y_no_facturado_es_servido_sin_facturar()
+    public void Lo_entregado_y_no_facturado_cuenta_por_su_albaran()
     {
         var p = Pedido();
-        p.RegistrarEntrega(new[] { (p.Lineas[0].Id, 4m) }).EsCorrecto.Should().BeTrue();
+        var a = Entregar(p, 1, (0, 4m));
 
-        var r = p.PendienteRiesgo();
+        var r = PendienteVentas.Calcular([p], [a]);
 
-        r.ServidoSinFacturar.Should().BeEquivalentTo(new[] { new BasePorIva("IVA4", 7.2m) });
-        r.SinServir.Should().BeEquivalentTo(new[] { new BasePorIva("IVA4", 10.8m), new BasePorIva("IVA21", 100m) });
+        r.Albaranes.Single().Should().Match<AlbaranSinFacturar>(x => x.Albaran == a && x.PedidoId == p.Id);
+        r.Albaranes.Single().Bases.Should().BeEquivalentTo(new[] { new BasePorIva("IVA4", 7.2m) });
+        r.Pedidos.Single().Bases.Should().BeEquivalentTo(new[] { new BasePorIva("IVA4", 10.8m), new BasePorIva("IVA21", 100m) });
     }
 
     [Fact]
-    public void Lo_facturado_sale_del_riesgo_del_pedido()
+    public void El_albaran_cuenta_a_su_precio_aunque_el_pedido_tenga_otro()
     {
         var p = Pedido();
-        p.RegistrarEntrega(new[] { (p.Lineas[0].Id, 10m) });
-        p.Facturar(Guid.NewGuid(), p.PrepararFactura().Valor, conCargosFijos: true).EsCorrecto.Should().BeTrue();
+        var a = Entregar(p, 1, (0, 4m));
+        a.CambiarPrecios([new(a.Lineas[0].Id, 3m, 0m, "IVA4")]).Valor.Should().BeTrue();
 
-        var r = p.PendienteRiesgo();
+        PendienteVentas.Calcular([p], [a]).Albaranes.Single().Bases.Should().BeEquivalentTo(new[] { new BasePorIva("IVA4", 12m) });
 
-        r.ServidoSinFacturar.Should().BeEmpty();
-        r.SinServir.Should().BeEquivalentTo(new[] { new BasePorIva("IVA21", 100m) });
+        a.CambiarPrecios([new(a.Lineas[0].Id, null, 0m, "IVA4")]);
+        var sinPrecio = PendienteVentas.Calcular([p], [a]).Albaranes.Single();
+        sinPrecio.Bases.Should().BeEmpty("sale en la lista, pero aún no se sabe cuánto vale");
+    }
+
+    [Fact]
+    public void Lo_facturado_cerrado_o_anulado_sale_del_riesgo()
+    {
+        var p = Pedido();
+        var facturado = Entregar(p, 1, (0, 4m));
+        Facturar(p, facturado);
+        var cerrado = Entregar(p, 2, (0, 3m));
+        cerrado.CerrarSinFactura("Muestras", Reloj.AhoraUtc);
+        var anulado = Entregar(p, 3, (0, 3m));
+        anulado.Anular("Error", Reloj.AhoraUtc);
+        p.DeshacerEntrega([(p.Lineas[0].Id, 3m)]).Should().ContainSingle().Which.Cantidad.Should().Be(3m);
+
+        var r = PendienteVentas.Calcular([p], [facturado, cerrado, anulado]);
+
+        r.Albaranes.Should().BeEmpty();
+        r.Pedidos.Single().Bases.Should().BeEquivalentTo(new[] { new BasePorIva("IVA4", 5.4m), new BasePorIva("IVA21", 100m) });
     }
 
     [Fact]
@@ -85,27 +127,70 @@ public class RiesgoPedidoVentaTests
         var p = Pedido();
         p.Facturar(Guid.NewGuid(), p.PrepararFactura().Valor, conCargosFijos: true);
 
-        p.PendienteRiesgo().EstaVacio.Should().BeTrue();
+        PendienteVentas.Calcular([p], []).Pedidos.Should().BeEmpty();
     }
 
     [Fact]
-    public void Los_cargos_porcentuales_reparten_y_los_fijos_van_a_lo_pendiente()
+    public void Los_cargos_porcentuales_van_con_cada_parte_y_los_fijos_con_la_primera_factura()
     {
         var p = Pedido();
-        p.EstablecerCargos(new[]
-        {
-            ("Portes", 20m, (string?)"IVA21", false, false),
-            ("Rappel", 10m, (string?)"IVA21", true, true),
-        }).EsCorrecto.Should().BeTrue();
-        p.RegistrarEntrega(new[] { (p.Lineas[1].Id, 1m) });
+        p.EstablecerCargos(PortesYRappel).EsCorrecto.Should().BeTrue();
 
-        var r = p.PendienteRiesgo();
+        // Sin albaranes, los portes van con lo que falta por servir: naranja 18 + servicio 100 − 10 % + 20.
+        PendienteVentas.Calcular([p], []).Pedidos.Single().Bases.Sum(b => b.Base).Should().Be(126.2m);
 
-        // Servido: servicio 100 − 10 % = 90. Sin servir: naranja 18 − 1,8 + portes 20.
-        r.ServidoSinFacturar.Should().BeEquivalentTo(new[] { new BasePorIva("IVA21", 90m) });
-        r.SinServir.Sum(b => b.Base).Should().Be(36.2m);
-        r.SinServir.Should().Contain(new BasePorIva("IVA4", 18m));
-        r.SinServir.Should().Contain(new BasePorIva("IVA21", 18.2m));
+        var primero = Entregar(p, 1, (1, 1m));
+        var segundo = Entregar(p, 2, (0, 5m));
+        var r = PendienteVentas.Calcular([p], [segundo, primero]);
+
+        // El primer albarán, 100 − 10 % + los 20 de portes; el segundo, 9 − 0,9; por servir, 9 − 0,9.
+        r.Albaranes.Select(a => a.Albaran.Numero).Should().Equal(1, 2);
+        r.Albaranes[0].Bases.Should().BeEquivalentTo(new[] { new BasePorIva("IVA21", 110m) });
+        r.Albaranes[1].Bases.Sum(b => b.Base).Should().Be(8.1m);
+        r.Pedidos.Single().Bases.Sum(b => b.Base).Should().Be(8.1m);
+
+        Facturar(p, primero);
+        PendienteVentas.Calcular([p], [segundo, primero]).Albaranes.Single().Bases.Sum(b => b.Base).Should().Be(8.1m, "los portes ya se facturaron");
+    }
+
+    [Fact]
+    public void Lo_entregado_de_un_pedido_cancelado_y_lo_que_no_sale_de_ninguno_tambien_cuentan()
+    {
+        var p = Pedido();
+        var a = Entregar(p, 1, (0, 4m));
+        p.Cancelar();
+        var suelto = AlbaranVenta.Crear(Empresa, Cliente, "Cliente SL", 2, new DateOnly(2026, 3, 2), null, [new(null, "Palé", 2m, 5m, 0m, "IVA21")], Reloj).Valor;
+
+        var r = PendienteVentas.Calcular([p], [a, suelto]);
+
+        r.Pedidos.Should().BeEmpty();
+        r.Albaranes.Select(x => (x.PedidoId, x.Bases.Single().Base)).Should().Equal((p.Id, 7.2m), (null, 10m));
+    }
+
+    [Fact]
+    public void Lo_que_se_va_a_facturar_de_unas_lineas_suma_los_cargos_de_su_pedido()
+    {
+        var p = Pedido();
+        p.EstablecerCargos(PortesYRappel).EsCorrecto.Should().BeTrue();
+        var a = Entregar(p, 1, (0, 10m));
+
+        PendienteVentas.De([(a.Lineas[0], 5m)], new Dictionary<Guid, PedidoVenta> { [p.Id] = p }).Sum(b => b.Base).Should().Be(28.1m, "9 − 0,9 + 20 de portes");
+    }
+
+    [Fact]
+    public void Un_albaran_cerrado_sin_factura_da_su_parte_del_pedido_por_terminada()
+    {
+        var p = Pedido();
+        p.RegistrarEntrega([(p.Lineas[0].Id, 10m), (p.Lineas[1].Id, 1m)]);
+        p.AnotarSinFactura([(p.Lineas[0].Id, 10m)]);
+        p.PrepararFactura().Valor.Should().ContainSingle().Which.Linea.Id.Should().Be(p.Lineas[1].Id);
+
+        p.Facturar(Guid.NewGuid(), p.PrepararFactura().Valor, conCargosFijos: true).EsCorrecto.Should().BeTrue();
+        p.Estado.Should().Be(EstadoPedidoVenta.Facturado);
+
+        p.AnotarSinFactura([(p.Lineas[0].Id, -10m)]);
+        p.Estado.Should().Be(EstadoPedidoVenta.Servido);
+        p.PrepararFactura().Valor.Should().ContainSingle().Which.Cantidad.Should().Be(10m);
     }
 
     // ---------------------------------------------------------------- control de riesgo
@@ -190,6 +275,16 @@ public class RiesgoPedidoVentaTests
         var pedido = await Control(900m, ControlRiesgo.ForzarContado).ComprobarAsync(Empresa, Cliente, 1000m, 250m, null, DocumentoRiesgo.Pedido);
         pedido.Valor.ForzarContado.Should().BeFalse();
         pedido.Valor.Aviso.Should().Contain("al contado");
+    }
+
+    [Fact]
+    public async Task Lo_que_el_documento_ya_tenia_contado_no_se_suma_otra_vez()
+    {
+        // Facturar un albarán de 250 que ya está en los 900 del riesgo no lo sube; solo cuenta lo que añada.
+        (await Control(900m, ControlRiesgo.Bloqueo).ComprobarAsync(Empresa, Cliente, 1000m, 250m, null, DocumentoRiesgo.Factura, yaContado: 250m)).Valor
+            .Should().Be(DecisionRiesgo.SinAviso);
+        (await Control(900m, ControlRiesgo.Bloqueo).ComprobarAsync(Empresa, Cliente, 1000m, 400m, null, DocumentoRiesgo.Factura, yaContado: 250m)).EsFallo
+            .Should().BeTrue();
     }
 
     [Fact]

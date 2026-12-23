@@ -33,7 +33,7 @@ public class ImpresoSituacionTercerosTests
             Avales: [], Historial: []);
         return new SituacionClienteDto(Cabecera(), Hoy, riesgo,
             [new AlbaranPendienteFacturarDto(Guid.NewGuid(), "AV2026/00011", new DateOnly(2026, 12, 10), "SEGUNDA", Guid.NewGuid(), "PV2026/00003",
-                Guid.NewGuid(), "Frutas", 300m, 363m)], 363m,
+                Guid.NewGuid(), "Frutas", 300m, 363m, "PendienteFacturar")], 363m,
             [new PresupuestoAbiertoDto(Guid.NewGuid(), "P2026/00002", new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), 500m, true),
              new PresupuestoAbiertoDto(Guid.NewGuid(), "P2026/00004", new DateOnly(2026, 12, 15), new DateOnly(2027, 1, 14), 121m, false)], 121m,
             new ActividadTerceroDto(LadoActividad.Clientes, Guid.NewGuid(), 2026, Hoy, 3, 1400m, 1694m, 1000m, 1800m, 40m, 484m, 1, Hoy, []),
@@ -72,7 +72,7 @@ public class ImpresoSituacionTercerosTests
         pedidos.Filas.Single()[2].Should().Be("En curso");
         pedidos.Totales.Should().Equal("Total", "", "", "363,00", "363,00", "726,00");
         ficha.Secciones.Single(s => s.Titulo == "Albaranes pendientes de facturar").Filas.Single()
-            .Should().Equal("AV2026/00011", "10/12/2026", "PV2026/00003", "SEGUNDA", "300,00", "363,00");
+            .Should().Equal("AV2026/00011", "10/12/2026", "PV2026/00003", "SEGUNDA", "Sin facturar", "300,00", "363,00");
         ficha.Secciones.Single(s => s.Titulo == "Presupuestos abiertos").Filas.Select(f => f[3]).Should().Equal("Caducado", "Vigente");
         ficha.Secciones.Single(s => s.Titulo == "Últimas facturas emitidas").SinDatos.Should().Be("Sin facturas.");
     }

@@ -32,6 +32,7 @@ import { Roles } from "./pages/Roles";
 import { Actividades } from "./pages/Actividades";
 import { Facturas } from "./pages/Facturas";
 import { Presupuestos } from "./pages/Presupuestos";
+import { AlbaranesVenta } from "./pages/AlbaranesVenta";
 import { PedidosVenta } from "./pages/PedidosVenta";
 import { Gastos } from "./pages/Gastos";
 import { Recepcion } from "./pages/Recepcion";
@@ -116,9 +117,10 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/usuarios", element: <Usuarios /> },
   { path: "/roles", element: <Roles /> },
   { path: "/actividades", element: <Actividades /> },
-  { path: "/facturas", element: <Facturas /> },
+  { path: "/facturas/:id?", element: <Facturas /> },
   { path: "/presupuestos", element: <Presupuestos /> },
-  { path: "/pedidos-venta", element: <PedidosVenta /> },
+  { path: "/pedidos-venta/:id?", element: <PedidosVenta /> },
+  { path: "/albaranes/:id?", element: <AlbaranesVenta /> },
   { path: "/gastos", element: <Gastos /> },
   { path: "/recepcion", element: <Recepcion /> },
   { path: "/cuentas-bancarias", element: <CuentasBancarias /> },
