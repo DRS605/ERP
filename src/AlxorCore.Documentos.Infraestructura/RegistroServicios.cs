@@ -55,6 +55,8 @@ public static class RegistroServicios
         servicios.AddScoped<GenerarPdfInforme>();
         servicios.AddScoped<GenerarPdfFicha>();
         servicios.AddScoped<GenerarPdfEtiquetas>();
+        servicios.AddScoped<IGeneradorPdfCatalogo, GeneradorPdfCatalogoQuestPdf>();
+        servicios.AddScoped<GenerarPdfCatalogo>();
         servicios.AddScoped<EnviarInformePorEmail>();
 
         return servicios;

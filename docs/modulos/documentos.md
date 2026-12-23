@@ -152,6 +152,12 @@ Implementado con `System.Net.Mail` (sin dependencias externas).
   con sus márgenes. QuestPDF coloca cada etiqueta en su celda en milímetros; la página se define como 210×297 mm
   exactos (`PageSizes.A4` redondea a 595×842 pt y una rejilla que ocupa todo el ancho no cabría). La primera línea
   va en negrita y el texto se reduce si no cabe.
+  - **Etiquetas de artículos** (A8c): las líneas pueden ser un `EtiquetaArticuloPdf` (nombre, código, precio, lote y un `CodigoDeBarrasPdf`),
+    en las hojas y rollos de `FormatosEtiquetas.DeArticulo` o en un rollo de cualquier medida; en rollo, cada etiqueta es una página.
+    `Muestra` da la primera en PNG.
+- `CodigoDeBarrasPdf` (A8c): barras y huecos de un EAN-13, EAN-8, UPC-A, ITF-14 o Code 128 (y GS1-128) en módulos, con los blancos que manda
+  cada norma y su ancho mínimo. Se dibuja en vectores, así que no pierde nitidez.
+- `IGeneradorPdfCatalogo` (A8c): catálogo con fotos en dos columnas, tres o lista, con portada y una banda por familia (`CatalogoPdf`).
 - `GenerarPdfInforme` (informes tabulares en A4 apaisado): cada `InformePdfColumna` puede llevar un `Peso` (ancho
   relativo); sin él, las numéricas pesan 1,1 y las de texto 2 (T7e2b, para que el código sea estrecho y el cliente
   ancho en el informe de riesgo).

@@ -1395,6 +1395,13 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,3)")
                         .HasColumnName("volumen");
 
+                    b.Property<List<Guid>>("_otrasActividades")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("otras_actividades")
+                        .HasDefaultValueSql("'{}'::uuid[]");
+
                     b.HasKey("Id");
 
                     b.HasIndex("FabricanteId");

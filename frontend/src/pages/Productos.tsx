@@ -17,13 +17,14 @@ import { Confirmacion } from "../components/BajaTercero";
 import { CambiarDatosArticulos } from "../components/CambiarDatosArticulos";
 import { CambiarPreciosFicha } from "../components/CambiarPreciosFicha";
 import { CopiarArticulos } from "../components/CopiarArticulos";
+import { EtiquetasArticulos } from "../components/EtiquetasArticulos";
 import { ExportarArticulos } from "../components/ExportarArticulos";
 import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
 import { Modal } from "../components/Modal";
 import { FichaArticulo } from "./FichaArticulo";
 
 type Uso = "" | "Venta" | "Compra";
-type EnBloque = "datos" | "precios" | "copiar" | "exportar" | "baja" | "alta" | "eliminar";
+type EnBloque = "datos" | "precios" | "copiar" | "etiquetas" | "exportar" | "baja" | "alta" | "eliminar";
 interface NoEliminado { id: string; codigo: string | null; nombre: string; motivo: string }
 interface Eliminados { eliminados: number; enUso: NoEliminado[] }
 const SIN_FAMILIA = "ninguna";
@@ -147,12 +148,10 @@ export function Productos() {
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [enBloque, setEnBloque] = useState<EnBloque | null>(null);
   const [enUso, setEnUso] = useState<NoEliminado[]>([]);
-  const elige = gestiona || exporta;
-
   const conMarcas = marcas.length > 0;
   const columnas: Columna<Articulo>[] = useMemo(
     () => [
-      ...(elige ? [{
+      {
         clave: "elegir",
         titulo: "",
         cabecera: (visibles: Articulo[]) => <MarcaFilas claves={visibles.map((a) => a.id)} elegidos={elegidos} onMarcar={(c, m) => setElegidos((antes) => marcarFilas(antes, c, m))} etiqueta="Elegir todos los artículos" />,
@@ -161,7 +160,7 @@ export function Productos() {
             <MarcaFilas claves={[a.id]} elegidos={elegidos} onMarcar={(c, m) => setElegidos((antes) => marcarFilas(antes, c, m))} etiqueta={`Elegir ${a.nombre}`} />
           </span>
         ),
-      }] : []),
+      },
       { clave: "codigo", titulo: "Código", valor: (a) => a.referencia, render: (a) => <span className="mono">{a.referencia}</span> },
       {
         clave: "nombre",
@@ -199,7 +198,7 @@ export function Productos() {
       },
       { clave: "stock", titulo: "Stock", numerica: true, valor: (a) => (llevaStock(a) ? a.stock : 0), render: (a) => (llevaStock(a) ? cantidad(a.stock) : "—") },
     ],
-    [vista, caracteristicas, valores, conMarcas, elige, elegidos],
+    [vista, caracteristicas, valores, conMarcas, elegidos],
   );
   const tabla = useTabla(columnas, articulos ?? []);
   // Lo que se ha dejado de ver al cambiar los filtros ya no cuenta.
@@ -313,10 +312,12 @@ export function Productos() {
                   <button type="button" className="btn small" onClick={() => setEnBloque("datos")}>Cambiar datos</button>
                   <button type="button" className="btn small secondary" onClick={() => setEnBloque("precios")}>Cambiar precios</button>
                   <button type="button" className="btn small secondary" onClick={() => setEnBloque("copiar")}>Copiar</button>
+                  <button type="button" className="btn small secondary" onClick={() => setEnBloque("etiquetas")}>Etiquetas</button>
                   <button type="button" className="btn small secondary" onClick={() => setEnBloque(deBaja ? "alta" : "baja")}>{deBaja ? "Reactivar" : "Dar de baja"}</button>
                   <button type="button" className="btn small secondary" onClick={() => setEnBloque("eliminar")}>Eliminar</button>
                 </>
               )}
+              {!gestiona && <button type="button" className="btn small" onClick={() => setEnBloque("etiquetas")}>Etiquetas</button>}
               <button type="button" className="btn small terciario" onClick={() => setElegidos(new Set())}>Quitar la selección</button>
             </div>
           )}
@@ -336,6 +337,7 @@ export function Productos() {
 
           {enBloque === "datos" && <CambiarDatosArticulos alcances={alcances} onCerrar={() => setEnBloque(null)} onAplicados={hecho} />}
           {enBloque === "copiar" && <CopiarArticulos alcances={alcances} onCerrar={() => setEnBloque(null)} onAplicados={hecho} />}
+          {enBloque === "etiquetas" && <EtiquetasArticulos ids={alcances.elegidos} onCerrar={() => setEnBloque(null)} />}
           {enBloque === "exportar" && <ExportarArticulos alcances={alcances} onCerrar={() => setEnBloque(null)} />}
           {enBloque === "precios" && (
             <CambiarPreciosFicha elegidos={alcances.elegidos} visibles={alcances.visibles} familias={familias as unknown as Familia[]} familiaId={familia === SIN_FAMILIA ? "" : familia} marcaId={marca}

@@ -85,6 +85,7 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
 ## Reglas (invariantes)
 
 - No se recibe mercancía de un pedido sin **confirmar** (409).
+- Al recibir se pueden imprimir las **etiquetas** de lo que ha entrado, con su lote y su caducidad (ver `catalogo.md`, A8c).
 - No se puede recibir **más de lo pedido** en una línea (400).
 - No se factura dos veces la misma cantidad: cada factura cubre lo recibido y aún no facturado (o el
   pedido entero si no hay recepciones). No se cancela un pedido ya facturado entero.

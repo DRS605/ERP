@@ -46,6 +46,9 @@ public static class RegistroServicios
         servicios.AddScoped<ConsultarCambiosPrecio>();
         servicios.AddScoped<ConsultarCostesArticulo>();
         servicios.AddScoped<ConsultarMargenes>();
+        servicios.AddScoped<PrepararEtiquetasArticulos>();
+        servicios.AddScoped<ConsultarCodigosBarras>();
+        servicios.AddScoped<PrepararCatalogo>();
 
         return servicios;
     }

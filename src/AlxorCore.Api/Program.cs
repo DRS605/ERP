@@ -87,6 +87,7 @@ builder.Services.AddScoped<EndpointsPreciosVenta.Lector>();
 builder.Services.AddScoped<EndpointsCambiosPrecio.Lector>();
 builder.Services.AddScoped<EndpointsMargenes.Lector>();
 builder.Services.AddScoped<EndpointsFichasArticulo.Lector>();
+builder.Services.AddScoped<EndpointsEtiquetas.Lector>();
 
 // Avisos de la operación (p. ej. el aviso puesto en la ficha de un tercero): viajan en la cabecera X-Avisos.
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IAvisosPeticion, AlxorCore.Nucleo.Aplicacion.AvisosPeticion>();
@@ -290,6 +291,7 @@ app.MapearCatalogo();
 app.MapearFichasArticulo();
 app.MapearPreciosCompra();
 app.MapearPreciosVenta();
+app.MapearEtiquetas();
 app.MapearCambiosPrecio();
 app.MapearMargenes();
 app.MapearTarifas();

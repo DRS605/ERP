@@ -35,7 +35,9 @@ import { ReferenciasDelArticulo } from "../components/ReferenciasCliente";
 import { TarifasArticulo } from "../components/TarifasArticulo";
 import { CostesArticulo } from "../components/CostesArticulo";
 import { PROCESOS } from "../lib/tarifas";
+import { EtiquetasArticulos } from "../components/EtiquetasArticulos";
 import { ExistenciasArticulo } from "../components/ExistenciasArticulo";
+import { SelectorVarios } from "../components/SelectorVarios";
 import { UbicacionesDefecto } from "../components/UbicacionesDefecto";
 import { useUbicacionesDefecto } from "../lib/ubicacionesDefecto";
 import { NivelesStock } from "../components/NivelesStock";
@@ -81,6 +83,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   const [composicionLeida, setComposicionLeida] = useState(false);
   const [falloComposicion, setFalloComposicion] = useState(false);
   const [actividades, setActividades] = useState<Opcion[]>([]);
+  const [etiquetando, setEtiquetando] = useState(false);
   const [variantes, setVariantes] = useState<Articulo[] | null>(null);
   const [padre, setPadre] = useState<Articulo | null>(null);
   /** Clientes y tipos de cliente que lo llaman de otra forma. */
@@ -109,7 +112,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   useEffect(() => {
     lista<FamiliaArticulo>("/familias").then(setFamilias);
     lista<Opcion>("/proveedores?incluirInactivos=true").then(setProveedores);
-    lista<Opcion>("/actividades").then(setActividades);
+    lista<Opcion & { activa?: boolean }>("/actividades").then((l) => setActividades(l.map((a) => ({ ...a, activo: a.activa ?? a.activo }))));
   }, []);
   // La composición se lee aparte: la del artículo, o la del que se copia. Hasta leerla no se guarda (no se borraría sin querer).
   const deQuien = articulo?.id ?? copiaDe?.id;
@@ -338,9 +341,14 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
               </p>
             )}
             {(actividades.length > 0 || form.actividadNegocioId) && (
-              <Campo etiqueta="Actividad de negocio" id="ar_actividad" ancho={6}>
-                <SelectorMaestro id="ar_actividad" valor={form.actividadNegocioId} opciones={actividades} onCambio={(v) => set("actividadNegocioId", v)}
-                  vacioTexto="Sin actividad" />
+              <Campo etiqueta="Actividad de negocio" id="ar_actividad" ancho={3}>
+                <SelectorMaestro id="ar_actividad" valor={form.actividadNegocioId} opciones={actividades}
+                  onCambio={(v) => setForm((f) => ({ ...f, actividadNegocioId: v, otrasActividades: v ? f.otrasActividades.filter((o) => o !== v) : [] }))} vacioTexto="Sin actividad" />
+              </Campo>
+            )}
+            {form.actividadNegocioId && (actividades.length > 1 || form.otrasActividades.length > 0) && (
+              <Campo etiqueta="Otras actividades que lo usan" id="ar_otras" ancho={3}>
+                <SelectorVarios id="ar_otras" valores={form.otrasActividades} opciones={actividades.filter((a) => a.id !== form.actividadNegocioId)} onCambio={(v) => set("otrasActividades", v)} anadir="Añadir otra" />
               </Campo>
             )}
             <Campo etiqueta="Descripción corta" id="ar_corta" ancho={3}>
@@ -688,14 +696,16 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
   return (
     <>
       <Ficha titulo={titulo} subtitulo={subtitulo} pestanas={pestanas} onGuardar={guardar} onCerrar={onCerrar}
-        acciones={editando && onDuplicar && puedeEditar ? (
+        acciones={editando ? (
           <>
-            <button type="button" className="btn small terciario" onClick={() => onDuplicar(editando)}>Duplicar</button>
+            {editando.clase !== "Servicio" && <button type="button" className="btn small terciario" onClick={() => setEtiquetando(true)}>Etiquetas</button>}
+            {onDuplicar && puedeEditar && <button type="button" className="btn small terciario" onClick={() => onDuplicar(editando)}>Duplicar</button>}
             {baja.acciones}
           </>
         ) : baja.acciones}
         soloLectura={!puedeEditar} inicial={pestanas.some((p) => p.id === pestana) ? pestana : undefined} />
       {baja.dialogo}
+      {etiquetando && editando && <EtiquetasArticulos ids={[editando.id]} onCerrar={() => setEtiquetando(false)} />}
     </>
   );
 }

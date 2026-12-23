@@ -24,7 +24,8 @@ public static class EndpointsFichasArticulo
     /// <summary>Los artículos sobre los que se trabaja: esos o, sin decir cuáles, todos los de una búsqueda (<c>/productos/buscar</c>).</summary>
     /// <param name="Caracteristicas">Como en la búsqueda: <c>id:valor</c>.</param>
     public sealed record SeleccionArticulos(IReadOnlyList<Guid>? Ids = null, string? Texto = null, Guid? FamiliaId = null, bool SinFamilia = false, bool IncluirInactivos = false, UsoArticulo? Uso = null,
-        ClaseArticulo? Clase = null, Guid? MarcaId = null, Guid? FabricanteId = null, IReadOnlyList<string>? Caracteristicas = null);
+        ClaseArticulo? Clase = null, Guid? MarcaId = null, Guid? FabricanteId = null, IReadOnlyList<string>? Caracteristicas = null,
+        Guid? ActividadId = null);
 
     /// <param name="Grupos">Los grupos de datos que salen; null = todos. El código y el nombre salen siempre.</param>
     public sealed record PeticionExportar(SeleccionArticulos? Seleccion = null, IReadOnlyList<string>? Grupos = null);
@@ -259,7 +260,8 @@ public static class EndpointsFichasArticulo
         }
 
         // De los que se piden, los de una actividad que no tiene asignada quien los pide no se tocan ni se ven.
-        private async Task<Resultado<IReadOnlyList<Guid>>> ElegirAsync(SeleccionArticulos? seleccion, CancellationToken ct)
+        /// <summary>Los artículos elegidos que puede ver quien los pide: los de la lista o los que cumplen los filtros.</summary>
+        public async Task<Resultado<IReadOnlyList<Guid>>> ElegirAsync(SeleccionArticulos? seleccion, CancellationToken ct)
         {
             var s = seleccion ?? new SeleccionArticulos();
             var actividades = await ActividadesAsync(ct).ConfigureAwait(false);
@@ -272,7 +274,7 @@ public static class EndpointsFichasArticulo
             var caracteristicas = await filtros.EjecutarAsync(s.Caracteristicas, ct).ConfigureAwait(false);
             return caracteristicas.EsFallo ? Resultado.Fallo<IReadOnlyList<Guid>>(caracteristicas.Error)
                 : Resultado.Ok(await productos.IdsAsync(new FiltroProductos(s.Texto, s.FamiliaId, s.IncluirInactivos, actividades, s.Uso, s.Clase, SinFamilia: s.SinFamilia, Caracteristicas: caracteristicas.Valor,
-                    MarcaId: s.MarcaId, FabricanteId: s.FabricanteId), ct).ConfigureAwait(false));
+                    MarcaId: s.MarcaId, FabricanteId: s.FabricanteId, ActividadId: s.ActividadId), ct).ConfigureAwait(false));
         }
 
         private Task<IReadOnlyCollection<Guid>?> ActividadesAsync(CancellationToken ct) => EndpointsCatalogo.ActividadesArticulosAsync(Usuario, visibilidad, ct);

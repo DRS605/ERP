@@ -237,11 +237,13 @@ describe("Muchos artículos desde la lista", () => {
     expect(JSON.stringify(llamada)).toContain('"caracteristicas":[]');
   });
 
-  it("quien solo consulta no elige ni importa", async () => {
+  it("quien solo consulta imprime etiquetas de los que elige, pero ni los cambia ni importa", async () => {
     permisos.faltan = ["producto.gestionar", "datos.exportar"];
     abrir("/productos");
     await screen.findByText("Caja de cartón");
-    expect(screen.queryByLabelText("Elegir todos los artículos")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Elegir todos los artículos"));
+    expect(screen.getByRole("button", { name: "Etiquetas" })).toBeInTheDocument();
+    for (const nombre of ["Cambiar datos", "Copiar", "Eliminar"]) expect(screen.queryByRole("button", { name: nombre })).toBeNull();
     for (const nombre of ["Importar", "Exportar fichas", "+ Nuevo artículo"]) expect(screen.queryByRole("button", { name: nombre })).toBeNull();
   });
 

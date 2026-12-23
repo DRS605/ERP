@@ -132,6 +132,8 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.PlazoEntregaDias).HasColumnName("plazo_entrega_dias").IsRequired().HasDefaultValue(0);
         builder.Property(p => p.StockSeguridad).HasColumnName("stock_seguridad").HasColumnType("numeric(14,3)").IsRequired().HasDefaultValue(0m);
         builder.Property(p => p.ActividadNegocioId).HasColumnName("actividad_negocio_id");
+        builder.Ignore(p => p.OtrasActividades);
+        builder.Property<List<Guid>>("_otrasActividades").HasColumnName("otras_actividades").IsRequired().HasDefaultValueSql("'{}'::uuid[]");
         builder.Property(p => p.ComisionVenta).HasColumnName("comision_venta").HasColumnType("numeric(5,2)");
         builder.Property(p => p.PesoNeto).HasColumnName("peso_neto").HasColumnType("numeric(12,3)");
         builder.Property(p => p.PesoBruto).HasColumnName("peso_bruto").HasColumnType("numeric(12,3)");
@@ -712,7 +714,7 @@ internal sealed class ConsultaArticulosValorables : IConsultaArticulosValorables
     }
 }
 
-internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaProductos, IArticulosPlastico
+internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaProductos, IArticulosPlastico, IFotosArticulos
 {
     private readonly CatalogoDbContext _contexto;
     private readonly ILibroExistencias _existencias;
@@ -866,6 +868,20 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
         return fila is null ? null : new ImagenArticulo(fila.Contenido, fila.TipoContenido);
     }
 
+    async Task<IReadOnlyDictionary<Guid, byte[]>?> IFotosArticulos.ObtenerAsync(IReadOnlyCollection<Guid> productoIds, long maximo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(productoIds);
+        if (productoIds.Count == 0)
+        {
+            return new Dictionary<Guid, byte[]>();
+        }
+
+        var ids = productoIds.ToList();
+        var suyas = _contexto.ImagenesArticulo.AsNoTracking().Where(i => ids.Contains(i.ProductoId));
+        return await suyas.SumAsync(i => (long)i.Contenido.Length, ct).ConfigureAwait(false) > maximo ? null
+            : await suyas.ToDictionaryAsync(i => i.ProductoId, i => i.Contenido, ct).ConfigureAwait(false);
+    }
+
     public async Task GuardarImagenAsync(Guid productoId, ImagenArticulo imagen, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(imagen);
@@ -998,6 +1014,11 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
             consulta = consulta.Where(p => p.FabricanteId == fabricanteId);
         }
 
+        if (filtro.ActividadId is { } actividadId)
+        {
+            consulta = consulta.Where(p => p.ActividadNegocioId == actividadId || EF.Property<List<Guid>>(p, "_otrasActividades").Contains(actividadId));
+        }
+
         if (filtro.SinFamilia)
         {
             consulta = consulta.Where(p => p.FamiliaId == null);
@@ -1052,7 +1073,7 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
         }
 
         var ids = actividadesPermitidas as IReadOnlyList<Guid> ?? actividadesPermitidas.ToList();
-        return consulta.Where(p => p.ActividadNegocioId == null || ids.Contains(p.ActividadNegocioId.Value));
+        return consulta.Where(p => p.ActividadNegocioId == null || ids.Contains(p.ActividadNegocioId.Value) || EF.Property<List<Guid>>(p, "_otrasActividades").Any(a => ids.Contains(a)));
     }
 
     // Completa cada DTO con las existencias de la empresa activa (una consulta para todos los ids).

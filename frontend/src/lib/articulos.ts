@@ -108,6 +108,8 @@ export interface Articulo {
   familia: string | null;
   familiaId: string | null;
   actividadNegocioId: string | null;
+  /** Las demás actividades que también lo usan. */
+  otrasActividades?: string[] | null;
   stockMinimo: number;
   stockMaximo: number;
   pesoNeto: number | null;
@@ -279,6 +281,7 @@ export interface FormularioArticulo {
   plazoEntregaDias: string;
   proveedorHabitualId: string;
   actividadNegocioId: string;
+  otrasActividades: string[];
   componentes: FilaComponente[];
   /** Qué hace el compuesto con sus componentes; sin ellos, no cuenta. */
   reglas: ReglasComposicion;
@@ -301,7 +304,7 @@ export function formularioVacio(): FormularioArticulo {
     plasticoClave: "", plasticoKg: "", plasticoReciclado: "", plasticoCertificado: "", plasticoRegimen: "Sujeto", plasticoFabricado: false,
     codigosBarras: [], marca: "", fabricante: "", controlarStock: false, seguimiento: "Ninguno", vidaUtilDias: "", diasMinimosVida: "", salidaLotes: "Caducidad",
     stockInicial: "", loteInicial: "", caducidadInicial: "", stockMinimo: "", stockMaximo: "",
-    stockSeguridad: "", plazoEntregaDias: "", proveedorHabitualId: "", actividadNegocioId: "", componentes: [], reglas: SIN_REGLAS,
+    stockSeguridad: "", plazoEntregaDias: "", proveedorHabitualId: "", actividadNegocioId: "", otrasActividades: [], componentes: [], reglas: SIN_REGLAS,
   };
 }
 
@@ -324,7 +327,7 @@ export function formularioDe(a: Articulo): FormularioArticulo {
     salidaLotes: a.salidaLotes ?? "Caducidad", stockInicial: "", loteInicial: "", caducidadInicial: "",
     stockMinimo: txtSinCero(a.stockMinimo), stockMaximo: txtSinCero(a.stockMaximo), stockSeguridad: txtSinCero(a.stockSeguridad),
     plazoEntregaDias: a.plazoEntregaDias ? String(a.plazoEntregaDias) : "", proveedorHabitualId: a.proveedorHabitualId ?? "",
-    actividadNegocioId: a.actividadNegocioId ?? "",
+    actividadNegocioId: a.actividadNegocioId ?? "", otrasActividades: a.otrasActividades ?? [],
     // La composición se lee aparte (GET /productos/{id}/composicion) y se añade con formularioComposicion.
     componentes: [], reglas: SIN_REGLAS,
   };
@@ -567,7 +570,7 @@ export function cuerpoArticulo(f: FormularioArticulo) {
     diasMinimosVida: conLotes(f) ? numero(f.diasMinimosVida, "Días mínimos al servir", "almacen", { negativo: false, entero: true }) : null,
     salidaLotes: conLotes(f) ? f.salidaLotes : "Caducidad",
     proveedorHabitualId: f.proveedorHabitualId || null,
-    actividadNegocioId: f.actividadNegocioId || null,
+    actividadNegocioId: f.actividadNegocioId || null, otrasActividades: f.actividadNegocioId ? f.otrasActividades : [],
     stockInicial: sinStock(f) ? 0 : numero(f.stockInicial, "Stock inicial", "almacen", { negativo: false }) ?? 0,
     loteInicial: conLotes(f) ? f.loteInicial.trim() || null : null,
     caducidadInicial: conLotes(f) && f.loteInicial.trim() ? f.caducidadInicial || null : null,

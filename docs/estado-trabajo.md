@@ -1760,7 +1760,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   la ficha, viendo antes qué pasa con cada fila y sin que una con error estropee a las demás. En la lista se eligen artículos (o toda la
   búsqueda) para cambiarles datos o precios, copiarlos, darlos de baja, eliminarlos o exportar sus fichas a un Excel que se puede volver a
   importar. Sin migración. Fuera: datos adicionales y crear variantes desde el fichero. Ver `docs/modulos/catalogo.md`.
-- Siguiente: A8c listado del catálogo, etiquetas y varias actividades por artículo.
+- **A8c Etiquetas, códigos de barras, catálogo y varias actividades** ✅ — etiquetas de artículos con código de barras y precio, en hojas o en
+  rollo, desde la lista, la ficha, un lote o la recepción de una compra, viendo antes cómo salen; con lote y caducidad en las barras si caben.
+  Informe **Códigos de barras** (los que hay, los que faltan y los que no cumplen su dígito de control). **Catálogo con fotos** de cualquier
+  tarifa o cliente, con precios o sin ellos, impreso o por correo. Un artículo puede ser de **varias actividades**. Migración
+  `OtrasActividadesArticulo`. Los códigos se han comprobado con un lector de programa; falta probarlos en papel con el lector y las etiquetas
+  del cliente. Ver `docs/modulos/catalogo.md`, `informes.md` y `documentos.md`. Con esto queda cerrado el módulo de **Artículos**.
+- Siguiente: módulo de **Almacén** (bloqueo de lotes, traspasos con documento, reservas, maestros de almacenes y ubicaciones).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

@@ -62,10 +62,10 @@ describe("Existencias del artículo", () => {
     const tabla = await screen.findByRole("table", { name: "Existencias por almacén" });
     expect(filas(tabla)).toEqual([
       "Central | 20 | 3 | 5 | 12",
-      "A-01 | L1 | 10/02/2027 | 01/12/2026 | 4",
-      "A-02 | L1 | 10/02/2027 | 01/12/2026 | 2",
-      "A-01 | L2 | 10/02/2027 | 01/12/2026 | 9",
-      "A-01 | L0 | 30/11/2026Caducado | 01/12/2026 | 5",
+      "A-01 | L1 | 10/02/2027 | 01/12/2026 | 4 | Etiquetas",
+      "A-02 | L1 | 10/02/2027 | 01/12/2026 | 2 | Etiquetas",
+      "A-01 | L2 | 10/02/2027 | 01/12/2026 | 9 | Etiquetas",
+      "A-01 | L0 | 30/11/2026Caducado | 01/12/2026 | 5 | Etiquetas",
       "Tienda | 7 | 0 | 0 | 7",
     ]);
     expect(texto(screen.getByLabelText("Existencias en esta empresa"))).toBe("27 ud en existencias3 ud en reservas5 ud sin poder servirse19 ud para servir");

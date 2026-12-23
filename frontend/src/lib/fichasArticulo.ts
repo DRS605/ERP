@@ -3,7 +3,7 @@ export interface CampoFicha {
   clave: string;
   nombre: string;
   grupo: string;
-  clase: "Texto" | "TextoLargo" | "Numero" | "SiNo" | "Opcion" | "Familia" | "Marca" | "Fabricante" | "Proveedor" | "Actividad" | "Unidad" | "Iva" | "CentroCoste" | "Fecha";
+  clase: "Texto" | "TextoLargo" | "Numero" | "SiNo" | "Opcion" | "Familia" | "Marca" | "Fabricante" | "Proveedor" | "Actividad" | "Actividades" | "Unidad" | "Iva" | "CentroCoste" | "Fecha";
   ayuda: string | null;
   opciones: string[];
   enBloque: boolean;

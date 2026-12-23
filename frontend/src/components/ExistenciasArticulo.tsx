@@ -1,12 +1,14 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import type { Articulo, MovimientoStock } from "../lib/articulos";
 import { api } from "../lib/cliente";
+import type { EtiquetaPedida } from "../lib/etiquetas";
 import { cantidad, eurPrecio, fecha } from "../lib/format";
 import { claveHueco, ESTADO_HUECO, nombreMovimiento, type Almacen, type DisponibilidadArticulo } from "../lib/movimientosStock";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { cantidadCon } from "../lib/unidades";
 import { DataTable, type Columna } from "./DataTable";
+import { EtiquetasArticulos } from "./EtiquetasArticulos";
 import { MovimientoAlmacen, MOVIMIENTOS, type TipoMovimiento } from "./MovimientoAlmacen";
 
 interface Reserva { id: string; almacenNombre: string; lote: string | null; cantidad: number; origenTipo: string; referencia: string | null; creadoEn: string }
@@ -34,6 +36,7 @@ export function ExistenciasArticulo({ articulo, onStock }: { articulo: Articulo;
   const [movimientos, setMovimientos] = useState<MovimientoStock[] | null>(null);
   const [reservas, setReservas] = useState<Reserva[]>([]);
   const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
+  const [etiquetar, setEtiquetar] = useState<EtiquetaPedida | null>(null);
   const [abierto, setAbierto] = useState<{ tipo: TipoMovimiento; almacenId: string } | null>(null);
   const { id, unidad } = articulo;
 
@@ -124,7 +127,9 @@ export function ExistenciasArticulo({ articulo, onStock }: { articulo: Articulo;
                       )}
                       {conLote && <td data-titulo="Entró">{h.entrada && fecha(h.entrada)}</td>}
                       <td className={h.cantidad < 0 ? "num neg" : "num"} data-titulo="Hay">{cantidad(h.cantidad)}</td>
-                      <td colSpan={1 + Number(conReservas) + Number(conNoServible)} />
+                      <td colSpan={1 + Number(conReservas) + Number(conNoServible)} className="acciones-fila">
+                        {h.lote && h.cantidad > 0 && <button type="button" className="enlace" aria-label={`Etiquetas del lote ${h.lote}`} onClick={() => setEtiquetar({ productoId: id, copias: h.cantidad, lote: h.lote, caducidad: h.caducidad })}>Etiquetas</button>}
+                      </td>
                     </tr>
                   ))}
                 </Fragment>
@@ -156,6 +161,7 @@ export function ExistenciasArticulo({ articulo, onStock }: { articulo: Articulo;
         <DataTable nombres={["movimiento", "movimientos"]} exportarComo={`movimientos-${articulo.referencia}`} columnas={COLUMNAS} filas={movimientos}
           claveFila={(m) => String(movimientos.indexOf(m))} vacio="Sin movimientos de stock." />
       )}
+      {etiquetar && <EtiquetasArticulos ids={[id]} pedidas={[etiquetar]} onCerrar={() => setEtiquetar(null)} />}
       {abierto && (
         <MovimientoAlmacen tipo={abierto.tipo} almacenId={abierto.almacenId} almacenes={almacenes} articulos={[]} fijo={articulo}
           onCerrar={() => setAbierto(null)} onRegistrado={() => registrado(abierto.tipo)} />

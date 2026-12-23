@@ -83,8 +83,13 @@ public sealed record ProductoDto(
     bool CosteSegunComponentes = false,
     ReferenciaVendida? DelCliente = null,
     DatosPlastico? Plastico = null,
-    decimal? ComisionVenta = null)
+    decimal? ComisionVenta = null,
+    IReadOnlyList<Guid>? OtrasActividades = null)
 {
+    /// <summary>¿Lo ve quien solo tiene esas actividades? El que no es de ninguna lo ven todos. Null = las tiene todas.</summary>
+    public bool EsDeAlguna(IReadOnlyCollection<Guid>? actividades) =>
+        actividades is null || ActividadNegocioId is not { } suya || actividades.Contains(suya) || (OtrasActividades ?? []).Any(actividades.Contains);
+
     /// <summary>Cuántas unidades base contiene una de las unidades del artículo: 1 la base y la que no sea suya.</summary>
     public decimal FactorDe(string unidad) =>
         Unidades?.FirstOrDefault(u => string.Equals(u.Unidad, unidad, StringComparison.OrdinalIgnoreCase))?.Factor ?? 1m;
@@ -115,7 +120,7 @@ public sealed record ProductoDto(
             p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes, p.MarcaId, p.FabricanteId, p.FactorSuplementario,
             p.Volumen, p.UnidadBulto, p.MercanciaPeligrosaId, p.AdrNombreTecnico, p.AdrRegimen, p.AdrCantidad, p.AdrContaminante,
             p.EsCompuesto ? p.Composicion : null, p.PrecioSegunComponentes, p.CosteSegunComponentes, Plastico: p.Plastico,
-            ComisionVenta: p.ComisionVenta);
+            ComisionVenta: p.ComisionVenta, OtrasActividades: p.OtrasActividades);
     }
 }
 
@@ -206,6 +211,7 @@ public sealed record CodigoBarrasOcupado(string Codigo, string Articulo);
 /// Filtros de búsqueda de productos en servidor (todos opcionales). <paramref name="Texto"/> busca en
 /// nombre, código, alias, descripción corta, marca y cualquiera de sus códigos de barras; <paramref name="FamiliaId"/> filtra por familia del catálogo, con
 /// sus subfamilias salvo que <paramref name="SoloEsaFamilia"/>; <paramref name="SinFamilia"/>, los que no tienen ninguna;
+/// <paramref name="ActividadId"/>, los de esa actividad de negocio, sea la suya o una de las otras;
 /// <paramref name="ComoLosLlamaElCliente"/>, los que también salen al buscar ese texto porque el cliente los llama así.
 /// </summary>
 public sealed record FiltroProductos(
@@ -220,7 +226,8 @@ public sealed record FiltroProductos(
     IReadOnlyList<FiltroCaracteristica>? Caracteristicas = null,
     Guid? MarcaId = null,
     Guid? FabricanteId = null,
-    IReadOnlyCollection<Guid>? ComoLosLlamaElCliente = null);
+    IReadOnlyCollection<Guid>? ComoLosLlamaElCliente = null,
+    Guid? ActividadId = null);
 
 /// <summary>Un atributo de una variante, en su orden.</summary>
 public sealed record AtributoVarianteDto(Guid? CaracteristicaId, string Nombre, string Valor);
@@ -290,6 +297,13 @@ public interface IConsultaProductos
 
     /// <summary>Artículo con ese código exacto, sin distinguir mayúsculas; null si ninguno.</summary>
     Task<ProductoDto?> PorReferenciaAsync(string referencia, CancellationToken ct = default);
+}
+
+/// <summary>Las fotos de muchos artículos a la vez, para el catálogo.</summary>
+public interface IFotosArticulos
+{
+    /// <summary>Las de esos artículos, los que la tengan. Null si entre todas ocupan más de <paramref name="maximo"/> bytes.</summary>
+    Task<IReadOnlyDictionary<Guid, byte[]>?> ObtenerAsync(IReadOnlyCollection<Guid> productoIds, long maximo, CancellationToken ct = default);
 }
 
 /// <summary>Los envases que fabrica la empresa, para la contabilidad del impuesto sobre los envases de plástico.</summary>

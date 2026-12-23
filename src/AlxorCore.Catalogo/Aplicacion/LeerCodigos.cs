@@ -90,7 +90,7 @@ public sealed class LeerCodigoArticulo
             producto ??= otros.FirstOrDefault();
         }
 
-        if (producto is null || (actividades is not null && producto.ActividadNegocioId is { } a && !actividades.Contains(a)))
+        if (producto is null || !producto.EsDeAlguna(actividades))
         {
             return Fallo(Error.NoEncontrado("producto.codigo_no_encontrado", $"Ningún artículo tiene el código «{lectura.Codigo}»."));
         }

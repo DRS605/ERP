@@ -16,6 +16,7 @@ import type { Tarifa } from "../lib/tarifas";
 import type { TipoTercero } from "../lib/tiposTercero";
 import { cantidadCon } from "../lib/unidades";
 import { BuscadorCliente } from "../components/BuscadorCliente";
+import { CatalogoArticulos } from "../components/CatalogoArticulos";
 import { EnviarCorreo } from "../components/EnviarCorreo";
 
 const lista = <T,>(ruta: string) => api.get<T[]>(ruta).then((l) => (Array.isArray(l) ? l : [])).catch(() => [] as T[]);
@@ -39,6 +40,7 @@ export function PreciosVenta() {
   const [impreso, setImpreso] = useState({ codigoBarras: false, soloNeto: false });
   const [ocupado, setOcupado] = useState<"pdf" | "csv" | null>(null);
   const [emails, setEmails] = useState<string[] | null>(null);
+  const [catalogo, setCatalogo] = useState(false);
   const [cambiandoCliente, setCambiandoCliente] = useState(false);
   const consulta = consultaVenta(f);
   const falta = faltaElegir(f);
@@ -96,13 +98,14 @@ export function PreciosVenta() {
   const situaciones = useMemo(() => situacionesVenta(datos?.de ?? f.de, !!f.comparar), [datos?.de, f.de, f.comparar]);
   const cuantos = (datos?.grupos ?? []).reduce((n, g) => n + g.precios.length, 0);
 
+  const nombreLimpio = () => (datos?.nombre ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "precios";
+
   async function descargar(formato: "pdf" | "csv") {
     if (!datos) return;
     setOcupado(formato);
     setError("");
     try {
-      const nombre = datos.nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      await descargarListado(`/informes/precios-venta/${formato}${consultaVenta(f, impreso)}`, `tarifa-${nombre || "precios"}-${datos.dia.replace(/-/g, "")}.${formato}`);
+      await descargarListado(`/informes/precios-venta/${formato}${consultaVenta(f, impreso)}`, `tarifa-${nombreLimpio()}-${datos.dia.replace(/-/g, "")}.${formato}`);
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : formato === "csv" ? "No se pudieron exportar los precios." : "No se pudo generar el PDF.");
     } finally {
@@ -110,10 +113,10 @@ export function PreciosVenta() {
     }
   }
 
+  const susEmails = async () => (f.de === "Cliente" ? (await lista<{ email: string }>(`/clientes/${f.id}/destinatarios?uso=Presupuestos`)).map((d) => d.email) : []);
   async function abrirCorreo() {
     setMensaje("");
-    const suyos = f.de === "Cliente" ? await lista<{ email: string }>(`/clientes/${f.id}/destinatarios?uso=Presupuestos`) : [];
-    setEmails(suyos.map((d) => d.email));
+    setEmails(await susEmails());
   }
 
   return (
@@ -123,6 +126,7 @@ export function PreciosVenta() {
         <div className="acciones-lista">
           {exporta && <button type="button" className="btn secondary" onClick={() => void descargar("csv")} disabled={!cuantos || ocupado !== null}>{ocupado === "csv" ? "Exportando…" : "Exportar CSV"}</button>}
           {exporta && <button type="button" className="btn secondary" onClick={() => void abrirCorreo()} disabled={!cuantos}>Enviar por correo</button>}
+          <button type="button" className="btn secondary" onClick={() => { setMensaje(""); setCatalogo(true); }} disabled={!cuantos}>Catálogo con fotos</button>
           <button type="button" className="btn" onClick={() => void descargar("pdf")} disabled={!cuantos || ocupado !== null}>{ocupado === "pdf" ? "Generando…" : "Imprimir"}</button>
         </div>
       </div>
@@ -241,6 +245,14 @@ export function PreciosVenta() {
         <section className="tarjeta-lista tarjeta-seccion">
           {cuantos === 0 ? <p className="vacio-ficha">Ningún precio cumple los filtros.</p> : <Tabla datos={datos} onAbrir={(p) => navegar(`/productos/${p.productoId}?pestana=precios`)} />}
         </section>
+      )}
+      {catalogo && datos && (
+        <CatalogoArticulos consulta={consulta} archivo={`catalogo-${nombreLimpio()}-${datos.dia.replace(/-/g, "")}.pdf`} emails={susEmails} envia={exporta} agrupado={datos.agrupacion !== "Ninguna"}
+          onCerrar={() => setCatalogo(false)}
+          onEnviado={(email) => {
+            setCatalogo(false);
+            setMensaje(`Catálogo enviado a ${email}.`);
+          }} />
       )}
       {emails && datos && (
         <EnviarCorreo titulo="Enviar la lista de precios" asunto={datos.de === "Tarifa" ? `Tarifa de precios: ${datos.nombre}` : "Tarifa de precios"} emails={emails}

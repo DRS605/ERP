@@ -294,8 +294,12 @@ public sealed class PreparadorArticulos
     private async Task<Resultado> PonerRestoAsync(Producto producto, DatosProducto d, ICodigosDeArticulos codigos, Func<Task<Resultado>> mercancia, CancellationToken ct)
     {
         producto.EstablecerFiscalidadAdicional(d.CodigoIvaCompra, d.SinRecargo);
-        producto.EstablecerActividad(d.ActividadNegocioId);
-        var r = producto.EstablecerComision(d.ComisionVenta);
+        var r = producto.EstablecerActividades(d.ActividadNegocioId, d.OtrasActividades);
+        if (r.EsCorrecto)
+        {
+            r = producto.EstablecerComision(d.ComisionVenta);
+        }
+
         if (r.EsCorrecto)
         {
             producto.EstablecerFichaLogistica(d.PesoNeto, d.PesoBruto, d.Alto, d.Ancho, d.Fondo, d.PaisOrigen, d.CodigoIntrastat, d.FactorSuplementario, d.Volumen);

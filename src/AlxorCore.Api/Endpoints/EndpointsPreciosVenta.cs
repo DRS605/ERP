@@ -42,6 +42,14 @@ public static class EndpointsPreciosVenta
             .WithSummary("Manda por correo el impreso de la lista de precios, con los mismos filtros que la consulta.")
             .RequierePermiso(Permisos.DatosExportar);
 
+        informes.MapGet("/catalogo", CatalogoAsync)
+            .WithSummary("Catálogo en PDF con la foto, los datos y el precio de los artículos de la lista: formato=DosColumnas|TresColumnas|Lista, precios=false para darlo sin precios, portada=true, paginaPorFamilia=true, soloConFoto=true…")
+            .RequierePermiso(Permisos.InformeLeer);
+
+        informes.MapPost("/catalogo/correo", CatalogoCorreoAsync)
+            .WithSummary("Manda el catálogo por correo.")
+            .RequierePermiso(Permisos.DatosExportar);
+
         return rutas;
     }
 
@@ -52,12 +60,32 @@ public static class EndpointsPreciosVenta
     /// <summary>Qué se enseña en el impreso.</summary>
     internal sealed record OpcionesConsulta(bool? CodigoBarras, bool? SoloNeto);
 
+    /// <summary>Qué se enseña en el catálogo; lo que no se diga, como en <see cref="OpcionesCatalogo"/>.</summary>
+    internal sealed record OpcionesCatalogoConsulta(FormatoCatalogo? Formato, string? Titulo, bool? Precios, bool? Codigo, bool? CodigoBarras, bool? ConMarca, bool? Descripcion, bool? Unidades, bool? Caracteristicas,
+        bool? Portada, bool? PaginaPorFamilia, bool? SoloConFoto)
+    {
+        public OpcionesCatalogo Opciones()
+        {
+            var o = new OpcionesCatalogo();
+            return new OpcionesCatalogo(Formato ?? o.Formato, Titulo, Precios ?? o.Precios, Codigo ?? o.Codigo, CodigoBarras ?? o.CodigoBarras, ConMarca ?? o.Marca, Descripcion ?? o.Descripcion, Unidades ?? o.Unidades,
+                Caracteristicas ?? o.Caracteristicas, Portada ?? o.Portada, PaginaPorFamilia ?? o.PaginaPorFamilia, SoloConFoto ?? o.SoloConFoto);
+        }
+    }
+
     internal sealed record CorreoListaPrecios(string? Email, string? Asunto, string? Cuerpo);
 
     /// <summary>Comprueba quién pide la lista y la prepara.</summary>
-    internal sealed class Lector(IContextoEmpresa contexto, IHttpContextAccessor http, IConsultaVisibilidad visibilidad, ConsultarPreciosVenta caso)
+    internal sealed class Lector(IContextoEmpresa contexto, IHttpContextAccessor http, IConsultaVisibilidad visibilidad, ConsultarPreciosVenta caso, PrepararCatalogo catalogo)
     {
         public Guid EmpresaId => contexto.EmpresaId!.Value;
+
+        /// <summary>El catálogo de los artículos de la lista, y con qué nombre se guarda.</summary>
+        public async Task<Resultado<(CatalogoPdf Catalogo, string Archivo)>> CatalogoAsync(FiltroPreciosVentaConsulta q, OpcionesCatalogoConsulta o, CancellationToken ct)
+        {
+            var precios = await LeerAsync(q, ct).ConfigureAwait(false);
+            var listo = precios.EsCorrecto ? await catalogo.EjecutarAsync(contexto.GrupoId!.Value, precios.Valor, o.Opciones(), ct).ConfigureAwait(false) : Resultado.Fallo<CatalogoPdf>(precios.Error);
+            return listo.EsCorrecto ? Resultado.Ok((listo.Valor, PrepararCatalogo.NombreArchivo(precios.Valor))) : Resultado.Fallo<(CatalogoPdf, string)>(listo.Error);
+        }
 
         public async Task<Resultado<PreciosVentaDto>> LeerAsync(FiltroPreciosVentaConsulta q, CancellationToken ct)
         {
@@ -101,6 +129,22 @@ public static class EndpointsPreciosVenta
         return documento.EsCorrecto
             ? Results.File(documento.Valor.Contenido, "application/pdf", ImpresoPreciosVenta.NombreArchivo(datos.Valor, "pdf"))
             : ResultadosHttp.AProblema(documento.Error);
+    }
+
+    private static async Task<IResult> CatalogoAsync([AsParameters] FiltroPreciosVentaConsulta q, [AsParameters] OpcionesCatalogoConsulta o, Lector lector, GenerarPdfCatalogo pdf, CancellationToken ct)
+    {
+        var catalogo = await lector.CatalogoAsync(q, o, ct).ConfigureAwait(false);
+        var documento = catalogo.EsCorrecto ? await pdf.EjecutarAsync(lector.EmpresaId, catalogo.Valor.Catalogo, ct).ConfigureAwait(false) : Resultado.Fallo<byte[]>(catalogo.Error);
+        return documento.EsCorrecto ? Results.File(documento.Valor, "application/pdf", catalogo.Valor.Archivo) : ResultadosHttp.AProblema(documento.Error);
+    }
+
+    private static async Task<IResult> CatalogoCorreoAsync([AsParameters] FiltroPreciosVentaConsulta q, [AsParameters] OpcionesCatalogoConsulta o, CorreoListaPrecios correo, Lector lector, GenerarPdfCatalogo pdf,
+        CancellationToken ct)
+    {
+        var catalogo = await lector.CatalogoAsync(q, o, ct).ConfigureAwait(false);
+        return (catalogo.EsCorrecto
+            ? await pdf.EnviarAsync(lector.EmpresaId, catalogo.Valor.Catalogo, correo.Email, correo.Asunto, correo.Cuerpo, catalogo.Valor.Archivo, ct).ConfigureAwait(false)
+            : Resultado.Fallo(catalogo.Error)).ASinContenido();
     }
 
     private static async Task<IResult> CorreoAsync([AsParameters] FiltroPreciosVentaConsulta q, [AsParameters] OpcionesConsulta o, CorreoListaPrecios correo, Lector lector, EnviarInformePorEmail envio,

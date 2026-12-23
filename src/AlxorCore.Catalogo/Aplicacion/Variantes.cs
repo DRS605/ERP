@@ -281,7 +281,7 @@ public sealed class CrearVariante
             variante.Valor.EstablecerFamilia(padre.Familia);
         }
 
-        variante.Valor.EstablecerActividad(padre.ActividadNegocioId);
+        _ = variante.Valor.EstablecerActividades(padre.ActividadNegocioId, padre.OtrasActividades);
         variante.Valor.EstablecerFichaLogistica(padre.PesoNeto, padre.PesoBruto, padre.Alto, padre.Ancho, padre.Fondo, padre.PaisOrigen, padre.CodigoIntrastat, padre.FactorSuplementario, padre.Volumen);
         _ = variante.Valor.EstablecerBulto(padre.UnidadBulto);
         _ = variante.Valor.EstablecerAdr(padre.Adr);

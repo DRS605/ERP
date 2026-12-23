@@ -211,7 +211,7 @@ public sealed class AislamientoBaseDatosTests : IClassFixture<FabricaApiPruebas>
                        ELSE CASE format_type(a.atttypid, -1)
                          WHEN 'uuid' THEN 'gen_random_uuid()' WHEN 'integer' THEN '1' WHEN 'bigint' THEN '1' WHEN 'numeric' THEN '1'
                          WHEN 'boolean' THEN 'false' WHEN 'date' THEN 'current_date' WHEN 'timestamp with time zone' THEN 'now()'
-                         WHEN 'jsonb' THEN '''{}''::jsonb' WHEN 'text[]' THEN '''{}''::text[]' WHEN 'bytea' THEN '''x''::bytea'
+                         WHEN 'jsonb' THEN '''{}''::jsonb' WHEN 'text[]' THEN '''{}''::text[]' WHEN 'uuid[]' THEN '''{}''::uuid[]' WHEN 'bytea' THEN '''x''::bytea'
                          ELSE format('left(md5(random()::text), %s)', least(coalesce(nullif(a.atttypmod, -1) - 4, 12), 12)) END END, ', ' ORDER BY a.attnum))
             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
             JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = '' AND a.attidentity = ''

@@ -7,6 +7,8 @@ import { Modal } from "../components/Modal";
 import { NuevoPedidoCompra } from "../components/NuevoPedidoCompra";
 import { AlbaranesDePedido } from "../components/AlbaranesDePedido";
 import { RecibirPedidoCompra } from "../components/RecibirPedidoCompra";
+import { EtiquetasArticulos } from "../components/EtiquetasArticulos";
+import type { EtiquetaPedida } from "../lib/etiquetas";
 import { PORTES_COMPRA } from "../lib/comercioExterior";
 import { etiquetaImpuesto, impuestosDeCompra, useImpuestos } from "../lib/impuestos";
 import { SelectorIva } from "../components/SelectorIva";
@@ -52,6 +54,7 @@ export function PedidosCompra() {
 
   const [detalle, setDetalle] = useState<Pedido | null>(null);
   const [recibir, setRecibir] = useState<Pedido | null>(null);
+  const [etiquetar, setEtiquetar] = useState<EtiquetaPedida[]>([]);
   const [facturando, setFacturando] = useState<Pedido | null>(null);
   const [facForm, setFacForm] = useState<FacturaForm>({ numeroFacturaProveedor: "", fechaFactura: hoyIso(), codigoIva: "", porcentajeIrpf: "0" });
   const [propuesta, setPropuesta] = useState<PropuestaFactura | null>(null);
@@ -264,8 +267,9 @@ export function PedidosCompra() {
         </Modal>
       )}
 
+      {etiquetar.length > 0 && <EtiquetasArticulos ids={[...new Set(etiquetar.map((e) => e.productoId))]} pedidas={etiquetar} onCerrar={() => setEtiquetar([])} />}
       {recibir && (
-        <RecibirPedidoCompra pedido={recibir} almacenes={almacenes} onCerrar={() => setRecibir(null)} onRecibido={(avisos) => { setRecibir(null); if (avisos.length) toast(avisos.join(" "), "err"); else toast("Mercancía recibida.", "ok"); cargar(); }} />
+        <RecibirPedidoCompra pedido={recibir} almacenes={almacenes} onCerrar={() => setRecibir(null)} onRecibido={(avisos, etiquetas) => { setRecibir(null); setEtiquetar(etiquetas); if (avisos.length) toast(avisos.join(" "), "err"); else toast("Mercancía recibida.", "ok"); cargar(); }} />
       )}
     </div>
   );

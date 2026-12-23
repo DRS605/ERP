@@ -6,6 +6,7 @@ import { etiquetaImpuesto, useImpuestos } from "../lib/impuestos";
 import { useFabricantes, useMarcas } from "../lib/marcas";
 import { useUnidades } from "../lib/unidades";
 import { SelectorUnidad } from "./SelectorUnidad";
+import { SelectorVarios } from "./SelectorVarios";
 
 const lista = <T,>(ruta: string) => api.get<T[]>(ruta).then((l) => (Array.isArray(l) ? l : [])).catch(() => [] as T[]);
 
@@ -46,7 +47,7 @@ export function usePrevioFichas(ruta: string, cuerpo: object | null) {
 }
 
 /** Los que se eligen de una lista: la ayuda de cómo se escriben en un fichero no les hace falta. */
-const SE_ELIGEN = new Set<CampoFicha["clase"]>(["SiNo", "Opcion", "Familia", "Proveedor", "Actividad", "Unidad", "Iva", "CentroCoste"]);
+const SE_ELIGEN = new Set<CampoFicha["clase"]>(["SiNo", "Opcion", "Familia", "Proveedor", "Actividad", "Actividades", "Unidad", "Iva", "CentroCoste"]);
 
 export function QueArticulos({ alcances, valor, onCambio }: { alcances: AlcancesArticulos; valor: Alcance; onCambio: (a: Alcance) => void }) {
   const opciones = alcancesDe(alcances);
@@ -129,6 +130,8 @@ function ValorDeCampo({ id, campo, valor, vacio, onCambio }: { id: string; campo
       return <ElegirDe ruta="/proveedores">{elegir}</ElegirDe>;
     case "Actividad":
       return <ElegirDe ruta="/actividades" clave={(a) => a.nombre}>{elegir}</ElegirDe>;
+    case "Actividades":
+      return <Varias id={id} valor={valor} onCambio={onCambio} />;
     case "Marca":
     case "Fabricante":
       return <Escribir id={id} de={campo.clase} valor={valor} onCambio={onCambio} />;
@@ -160,6 +163,21 @@ function ElegirDe({ ruta, children, nombre = (r) => (r.codigo ? `${r.codigo} · 
     };
   }, [ruta]);
   return children(registros.filter((r) => r.activo !== false && r.activa !== false).map((r) => ({ valor: clave(r), nombre: nombre(r) })));
+}
+
+/** Varias actividades, por su nombre y separadas por punto y coma. */
+function Varias({ id, valor, onCambio }: { id: string; valor: string; onCambio: (v: string) => void }) {
+  const [actividades, setActividades] = useState<Registro[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    void lista<Registro>("/actividades").then((l) => vivo && setActividades(l));
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  return (
+    <SelectorVarios id={id} anadir="Añadir actividad" valores={valor ? valor.split("; ") : []} opciones={actividades.map((a) => ({ id: a.nombre, nombre: a.nombre, activo: a.activa }))} onCambio={(v) => onCambio(v.join("; "))} />
+  );
 }
 
 function ElegirIva({ opciones, children }: { opciones: string[]; children: Pintar }) {

@@ -27,7 +27,7 @@ empresa, así que puede ser de otra o haberse desactivado después.
 DescripcionCorta (40), Descripcion (comercial), Alias, Observaciones (internas), **SeVende**, **SeCompra**,
 TieneImagen, **PrecioUnitario** (venta), **PrecioCompra** (coste, para el margen; 0 si no aplica); los dos con **4 decimales**, **CodigoIva** (venta), **CodigoIvaCompra**, **SinRecargo**, Unidad, **ProveedorHabitualId** (proveedor habitual del artículo; referencia opcional a
 Terceros), **FamiliaId** (familia/categoría opcional del artículo, ver más abajo; usada por las reglas
-de contabilización para elegir la cuenta de ingreso/gasto), ActividadNegocioId, Activo }. El catálogo es del **grupo**: lo
+de contabilización para elegir la cuenta de ingreso/gasto), ActividadNegocioId, **OtrasActividades**, Activo }. El catálogo es del **grupo**: lo
 comparten sus empresas (RLS por grupo); las existencias son de cada empresa.
 
 ### Código, clase y usos
@@ -42,6 +42,9 @@ comparten sus empresas (RLS por grupo); las existencias son de cada empresa.
   tickets; uno que no se compra, en pedidos de compra. La API también lo comprueba al crear el documento
   (`ArticuloEnDocumento`), igual que con los artículos de baja. No se comprueba al convertir un presupuesto en pedido, al
   facturar un pedido ya hecho ni en las rectificativas: lo pedido se puede terminar.
+- **Actividades** (A8c): la suya y hasta 30 más que también lo usan (`otrasActividades`, sin repetir). Quien tiene limitados los artículos por
+  actividad lo ve si tiene **alguna** de ellas; la búsqueda (`actividadId`) también lo encuentra por cualquiera. Si solo se indican otras, la
+  primera pasa a ser la suya: sin ninguna lo vería todo el mundo. En los ficheros van en una columna, separadas por punto y coma.
 - **Imagen**: PNG, JPEG o WebP de hasta 1 MB, en la tabla aparte `imagen_articulo`, para que las listas no la carguen.
 - **Baja y borrado**: la baja lo saca de los documentos nuevos y conserva su histórico; se puede reactivar. Eliminar solo
   borra lo que no se ha usado en ninguna empresa del grupo (`ComprobadorUso`); si no, 409 `producto.en_uso`.
@@ -187,6 +190,26 @@ no se vende o no se compra. Lo usan el punto de venta, las líneas de los docume
 pedidos de compra: leer una caja de 6 en el mostrador añade 6 botellas.
 
 Las importaciones de artículos, precios, facturas de proveedor y existencias reconocen también cualquiera de los códigos.
+
+#### Etiquetas (A8c)
+
+De uno o de muchos artículos se imprimen etiquetas con su nombre, su código, su código de barras y su precio, en hojas A4 de adhesivos o en
+rollo para una impresora de etiquetas. Salen de la lista de artículos (los elegidos), de la ficha, de cada lote en **Existencias**, del informe
+de códigos de barras y, marcando la casilla, de la **recepción de un pedido de compra**, tantas como ha entrado y con su lote. Le basta con
+ver artículos a quien las imprime.
+
+- Se etiqueta **la unidad o la caja**, cada una con su código y su precio. Si una caja no tiene código, sale sin él: el del artículo se leería
+  como una unidad. Si es el artículo el que no lo tiene, lleva su **código de artículo** en barras (Code 128), salvo que se quite.
+- Los códigos se dibujan con la norma de cada uno (EAN-13, EAN-8, UPC-A, ITF-14 y Code 128), con sus márgenes en blanco y con barras de al menos
+  0,25 mm. Si en la etiqueta no caben así, no se ponen y se avisa.
+- Con **lote o caducidad**, el código es un GS1-128 con el artículo, la caducidad y el lote, que el lector del ERP ya entiende. Necesita
+  etiquetas de unos 80 mm; en las menores el lote y la caducidad van solo escritos.
+- El **precio** es el de venta normal o el de una tarifa, con IVA o sin él, y si se quiere, a cuánto sale el kilo.
+- Se ve la primera etiqueta antes de imprimir, y lo que no va a salir como se espera. Una hoja empezada se aprovecha indicando la primera
+  etiqueta libre. El ordenador recuerda la hoja y lo que se imprimió la última vez.
+- De un artículo con variantes se etiquetan sus variantes. Hasta 5.000 etiquetas de una vez.
+
+`CodigoDeBarrasPdf` calcula las barras y `GenerarPdfEtiquetas` coloca las etiquetas (`documentos.md`).
 
 ### Trazabilidad: lote o número de serie
 
@@ -461,6 +484,9 @@ los artículos que se le compran y no vienen en su tarifa. Admite hasta 50.000 f
 | `GET` | `/productos/{id}/precios` | JWT + empresa | Histórico de precios del producto, con quién y cómo los cambió. |
 | `GET` | `/productos/{id}/costes` | JWT + empresa | Lo que cuesta: ficha o componentes, medio, FIFO, última entrada y cada proveedor (A8a). |
 | `POST` | `/productos/precios` | permiso `producto.gestionar` | Cambia en bloque el precio de venta o de compra de las fichas (A8a): `precio`, `partida`, `modo`, `valor`, `productoIds` o `familiaId` y `marcaId`, `multiplo`, `menos`, `haciaArriba`, `conIva`, `soloSubir` y `previsualizar`. |
+| `GET` | `/productos/etiquetas/formatos` | permiso `producto.leer` | Hojas y rollos de etiquetas de artículos (A8c). También vale `rollo-ANCHOxALTO` en milímetros. |
+| `POST` | `/productos/etiquetas/articulos` | permiso `producto.leer` | Los artículos de una `seleccion` (`ids`) con sus unidades, sus códigos y sus existencias; los que tienen variantes, por sus variantes. |
+| `POST` | `/productos/etiquetas/muestra` · `/etiquetas/pdf` | permiso `producto.leer` | La primera etiqueta en PNG con cuántas son y los `avisos`, y el PDF. `lineas` (`productoId`, `unidad`, `copias`, `lote`, `caducidad`) y `opciones` (`formato`, `posicion`, `nombre`, `codigo`, `codigoBarras`, `codigoSiFalta`, `marca`, `precio`: `Ninguno`, `ConIva`, `SinIva`; `tarifaId`, `precioPorKilo`). |
 | `GET` | `/productos/campos` | JWT + empresa | Los datos de la ficha que se importan, exportan o cambian en bloque (A8b): `clave`, `nombre`, `grupo`, `clase`, `ayuda`, `opciones`, `enBloque`, `exportable`. |
 | `POST` | `/productos/importar` | permiso `producto.gestionar` | Da de alta y cambia artículos con un Excel o un CSV (A8b): `contenidoBase64` o `contenido`, `nombre`, `mapa` (clave → columna), `siYaExiste` (`Rechazar`, lo normal; `Actualizar`, `Omitir`), `soloExistentes`, `vaciosBorran` y `previsualizar`. |
 | `GET` | `/productos/importar/plantilla` | JWT + empresa | Excel vacío con todas las columnas y qué se escribe en cada una. |

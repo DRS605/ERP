@@ -3,6 +3,7 @@ import { api } from "../lib/cliente";
 import { fecha } from "../lib/format";
 import { eurLinea, useCambiosPrecio, type LineaPedido, type Pedido } from "../lib/pedidosCompra";
 import { cantidadCon } from "../lib/unidades";
+import type { EtiquetaPedida } from "../lib/etiquetas";
 import { cuerpoLotes, loteVacio, SIN_REGLAS, type FilaLote, type ReglasLotes } from "../lib/lotes";
 import { EditorLotes } from "./EditorLotes";
 import { Modal } from "./Modal";
@@ -16,8 +17,21 @@ const variacion = (antes: number, ahora: number) => {
 /** Una línea de GET /compras/pedidos/{id}/por-recibir: qué lotes pide su artículo y en qué unidad lleva su stock. */
 interface PorRecibir extends ReglasLotes { lineaPedidoId: string; factorUnidad: number; unidadStock: string | null }
 
+interface LineaRecibida { lineaPedidoId: string; productoId: string | null; cantidad: number; lotes: { codigo: string; cantidad: number; caducidad: string | null }[] | null }
+
+/** Una etiqueta por unidad recibida, en la que se pidió, con el lote y la caducidad con que ha entrado. */
+export function etiquetasDe(recibidas: LineaRecibida[], pedido: Pedido): EtiquetaPedida[] {
+  return recibidas.flatMap((r) => {
+    if (!r.productoId) return [];
+    const linea = pedido.lineas.find((l) => l.id === r.lineaPedidoId);
+    const suya = { productoId: r.productoId, unidad: linea?.unidad, factor: linea?.factorUnidad };
+    const lotes = r.lotes ?? [];
+    return lotes.length > 0 ? lotes.map((l) => ({ ...suya, copias: l.cantidad, lote: l.codigo, caducidad: l.caducidad })) : [{ ...suya, copias: r.cantidad }];
+  });
+}
+
 /** Recepción de un pedido: qué ha llegado, con qué albarán y si los precios nuevos quedan como los del proveedor. */
-export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }: { pedido: Pedido; almacenes: { id: string; nombre: string }[]; onRecibido: (avisos: string[]) => void; onCerrar: () => void }) {
+export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }: { pedido: Pedido; almacenes: { id: string; nombre: string }[]; onRecibido: (avisos: string[], etiquetas: EtiquetaPedida[]) => void; onCerrar: () => void }) {
   const [form, setForm] = useState({ almacenId: almacenes[0]?.id ?? "", referencia: "", fecha: hoyIso() });
   const [lineas, setLineas] = useState<Record<string, { cantidad: string; lote: string }>>(() => Object.fromEntries(pedido.lineas.map((l) => [l.id, { cantidad: String(l.pendienteRecibir), lote: "" }])));
   const [lotes, setLotes] = useState<Record<string, FilaLote[]>>(() => Object.fromEntries(pedido.lineas.map((l) => [l.id, [loteVacio()]])));
@@ -31,6 +45,7 @@ export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }:
   }, [pedido.id]);
   const precios = useCambiosPrecio(pedido.id);
   const [elegido, setElegido] = useState<boolean | null>(null);
+  const [etiquetar, setEtiquetar] = useState(false);
   const poner = (l: LineaPedido, campo: "cantidad" | "lote", valor: string) => setLineas((prev) => ({ ...prev, [l.id]: { ...prev[l.id], [campo]: valor } }));
   const llega = (id: string) => Number(lineas[id]?.cantidad) || 0;
   const reglasDe = (id: string): ReglasLotes => reglas[id] ?? SIN_REGLAS;
@@ -45,10 +60,10 @@ export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }:
       ...(reglasDe(l.id).trazabilidad === "Ninguna" ? { lote: lineas[l.id].lote.trim() || null } : { lotes: cuerpoLotes(lotes[l.id], entra(l.id), reglasDe(l.id), l.descripcion) }),
     }));
     if (recibidas.length === 0) throw new Error("Indica qué cantidad ha llegado de alguna línea.");
-    const albaran = await api.post<{ avisos?: string[] | null } | undefined>(`/compras/pedidos/${pedido.id}/recibir`, {
+    const albaran = await api.post<{ avisos?: string[] | null; lineas?: LineaRecibida[] | null } | undefined>(`/compras/pedidos/${pedido.id}/recibir`, {
       lineas: recibidas, almacenId: form.almacenId || null, referencia: form.referencia.trim() || null, fecha: form.fecha || null, actualizarPrecios: cambios.length > 0 ? actualizar : null,
     });
-    onRecibido(albaran?.avisos ?? []);
+    onRecibido(albaran?.avisos ?? [], etiquetar ? etiquetasDe(albaran?.lineas ?? [], pedido) : []);
   }
 
   return (
@@ -131,6 +146,9 @@ export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }:
             Guardarlos como precios del proveedor desde el {fecha(pedido.fecha)}, para los próximos pedidos
           </label>
         </>
+      )}
+      {pedido.lineas.some((l) => l.productoId) && (
+        <label className="casilla"><input type="checkbox" checked={etiquetar} onChange={(e) => setEtiquetar(e.target.checked)} /> Imprimir después las etiquetas de lo recibido</label>
       )}
     </Modal>
   );

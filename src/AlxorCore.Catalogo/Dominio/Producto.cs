@@ -736,6 +736,14 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
     /// </summary>
     public Guid? ActividadNegocioId { get; private set; }
 
+    /// <summary>Otras actividades como mucho.</summary>
+    public const int MaximoOtrasActividades = 30;
+
+    private List<Guid> _otrasActividades = [];
+
+    /// <summary>Otras actividades que también lo venden o lo compran, además de la suya.</summary>
+    public IReadOnlyList<Guid> OtrasActividades => _otrasActividades;
+
     /// <summary>
     /// Comisión que gana un comercial al venderlo (%), en lugar de su comisión general. Las que tenga pactadas con él para el cliente o
     /// la familia van por delante. Null = la de su familia y, sin ella, la general del comercial.
@@ -877,9 +885,31 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
         return Resultado.Ok();
     }
 
-    /// <summary>Clasifica el artículo en una actividad de negocio (null o vacío = sin actividad).</summary>
-    public void EstablecerActividad(Guid? actividadNegocioId) =>
-        ActividadNegocioId = actividadNegocioId is { } a && a != Guid.Empty ? a : null;
+    /// <summary>
+    /// Clasifica el artículo en una actividad de negocio (null o vacío = sin actividad) y en las demás que lo usan. Si solo hay de las demás,
+    /// la primera pasa a ser la suya: sin actividad lo ve todo el mundo.
+    /// </summary>
+    public Resultado EstablecerActividades(Guid? actividadNegocioId, IReadOnlyCollection<Guid>? otras = null)
+    {
+        var todas = (actividadNegocioId is { } suya ? [suya] : Array.Empty<Guid>()).Concat(otras ?? []).Where(a => a != Guid.Empty).Distinct().ToList();
+        if (todas.Count > MaximoOtrasActividades + 1)
+        {
+            return Resultado.Fallo(Error.Validacion("producto.demasiadas_actividades", $"Un artículo es como mucho de {MaximoOtrasActividades + 1} actividades: déjalo sin ninguna y lo verán todas."));
+        }
+
+        ActividadNegocioId = todas.Count == 0 ? null : todas[0];
+        var demas = todas.Skip(1).ToList();
+        if (!demas.SequenceEqual(_otrasActividades))
+        {
+            _otrasActividades = demas;
+        }
+
+        return Resultado.Ok();
+    }
+
+    /// <summary>¿Lo ve quien solo tiene esas actividades? El que no es de ninguna lo ven todos. Null = las tiene todas.</summary>
+    public bool EsDeAlguna(IReadOnlyCollection<Guid>? actividades) =>
+        actividades is null || ActividadNegocioId is not { } suya || actividades.Contains(suya) || _otrasActividades.Exists(actividades.Contains);
 
     public Resultado Actualizar(string? referencia, string? nombre, TipoProducto tipo, decimal precioUnitario, decimal precioCompra, string? codigoIva, string? unidad, IReloj reloj, Guid? proveedorHabitualId = null, bool controlarStock = false,
         string? unidadCompra = null, decimal factorCompra = 1m, string? unidadVenta = null, decimal factorVenta = 1m, SeguimientoArticulo seguimiento = SeguimientoArticulo.Ninguno,

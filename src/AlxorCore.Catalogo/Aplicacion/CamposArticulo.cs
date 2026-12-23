@@ -26,6 +26,9 @@ public enum ClaseCampo
     Iva = 12,
     CentroCoste = 13,
     Fecha = 14,
+
+    /// <summary>Varias actividades, separadas por punto y coma.</summary>
+    Actividades = 15,
 }
 
 /// <summary>Un registro de otro maestro que se escribe en una ficha por su código, su NIF o su nombre.</summary>
@@ -304,6 +307,9 @@ public static partial class CamposArticulo
             (e, v) => Con(e, e.Datos with { Fabricante = v, FabricanteId = v is null ? null : e.Datos.FabricanteId })) { Ayuda = "Si no existe, se crea." },
         new("actividad", "Actividad de negocio", Datos, ClaseCampo.Actividad, ["actividad", "actividad de negocio", "linea de negocio", "division"], (f, m) => m.Actividades.Con(f.Articulo.ActividadNegocioId)?.Nombre,
             (e, v) => Buscar(e.Maestros.Actividades, v, "la actividad", e.Actual?.ActividadNegocioId, id => e.Datos = e.Datos with { ActividadNegocioId = id })),
+        new("otrasActividades", "Otras actividades", Datos, ClaseCampo.Actividades, ["otras actividades", "actividades", "mas actividades", "otras lineas de negocio"],
+            (f, m) => string.Join("; ", (f.Articulo.OtrasActividades ?? []).Select(id => m.Actividades.Con(id)?.Nombre).OfType<string>()) is { Length: > 0 } todas ? todas : null, PonerActividades)
+            { Ayuda = "Las demás que también lo usan, separadas por «;»." },
         SiNo("seVende", "Se vende", Datos, p => p.SeVende, (d, v) => d with { SeVende = v }, "se vende", "vendible", "uso ventas", "para venta"),
         SiNo("seCompra", "Se compra", Datos, p => p.SeCompra, (d, v) => d with { SeCompra = v }, "se compra", "comprable", "uso compras", "para compra"),
         new("activo", "Activo", Datos, ClaseCampo.SiNo, ["activo", "en alta", "situacion", "estado"], (f, _) => f.Articulo.Activo, PonerActivo) { Ayuda = "«No» lo da de baja: deja de ofrecerse en los documentos nuevos." },
@@ -629,6 +635,24 @@ public static partial class CamposArticulo
         }
 
         poner(son[0].Id);
+        return null;
+    }
+
+    private static readonly char[] EntreVarias = [';', '|'];
+
+    private static string? PonerActividades(EdicionArticulo e, string? texto)
+    {
+        var suyas = new List<Guid>();
+        foreach (var una in (texto ?? "").Split(EntreVarias, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var error = Buscar(e.Maestros.Actividades, una, "la actividad", e.Actual?.OtrasActividades?.FirstOrDefault(id => e.Maestros.Actividades.Con(una).Any(m => m.Id == id)), id => suyas.Add(id!.Value));
+            if (error is not null)
+            {
+                return error;
+            }
+        }
+
+        e.Datos = e.Datos with { OtrasActividades = suyas };
         return null;
     }
 

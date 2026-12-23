@@ -39,7 +39,7 @@ public class CorrespondenciaTercerosTests
     [Fact]
     public void Los_formatos_caben_en_un_A4_y_se_buscan_por_codigo()
     {
-        FormatosEtiquetas.Todos.Should().OnlyContain(f => f.CabeEnA4);
+        FormatosEtiquetas.Todos.Should().OnlyContain(f => f.Cabe);
         FormatosEtiquetas.Todos.Select(f => f.Codigo).Should().OnlyHaveUniqueItems().And.Contain(FormatosEtiquetas.Defecto);
         FormatosEtiquetas.Buscar(" 70X42 ")!.PorHoja.Should().Be(21);
         FormatosEtiquetas.Buscar("70x37")!.PorHoja.Should().Be(24);
@@ -48,7 +48,7 @@ public class CorrespondenciaTercerosTests
         FormatosEtiquetas.Buscar(null).Should().BeNull();
 
         // Tres de 75 mm no caben a lo ancho.
-        new FormatoEtiquetas("x", "x", 3, 8, 75f, 37f, 0f, 0f).CabeEnA4.Should().BeFalse();
+        new FormatoEtiquetas("x", "x", 3, 8, 75f, 37f, 0f, 0f).Cabe.Should().BeFalse();
     }
 
     [Fact]

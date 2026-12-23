@@ -29,6 +29,26 @@ public class IdentificacionArticuloTests
     public void Incrementar_respeta_el_prefijo_y_los_ceros() =>
         CodigosArticulo.Incrementar("ART-0099", "ART-").Should().Be("ART-0100");
 
+    [Fact]
+    public void Un_articulo_puede_ser_de_varias_actividades_sin_repetir_ninguna()
+    {
+        var (suya, otra, mas) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var p = Nuevo();
+        p.EsDeAlguna([mas]).Should().BeTrue("sin ninguna actividad lo ve todo el mundo");
+
+        p.EstablecerActividades(suya, [otra, suya, otra]).EsCorrecto.Should().BeTrue();
+        p.ActividadNegocioId.Should().Be(suya);
+        p.OtrasActividades.Should().Equal(otra);
+        (p.EsDeAlguna([suya]), p.EsDeAlguna([mas, otra]), p.EsDeAlguna([mas])).Should().Be((true, true, false));
+
+        p.EstablecerActividades(null, [mas, otra]).EsCorrecto.Should().BeTrue();
+        p.ActividadNegocioId.Should().Be(mas, "si solo hay otras, la primera es la suya");
+        p.OtrasActividades.Should().Equal(otra);
+        p.EstablecerActividades(suya, Enumerable.Range(0, Producto.MaximoOtrasActividades + 1).Select(_ => Guid.NewGuid()).ToList()).Error!.Codigo.Should().Be("producto.demasiadas_actividades");
+        p.EstablecerActividades(null, null).EsCorrecto.Should().BeTrue();
+        (p.ActividadNegocioId, p.OtrasActividades.Count).Should().Be((null, 0));
+    }
+
     [Theory]
     [InlineData(null, "producto.codigo_vacio")]
     [InlineData("   ", "producto.codigo_vacio")]

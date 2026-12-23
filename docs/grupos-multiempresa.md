@@ -53,7 +53,8 @@ Una **actividad de negocio** (`organizacion.actividad_negocio`) es una dimensió
 grupo —una línea o división de negocio— con la que se **clasifican los datos maestros**. Pertenece al
 grupo (compartida entre sus empresas) y tiene nombre y estado (activa/inactiva; una inactiva no se
 ofrece para clasificar nuevos maestros). Cada **cliente** y **proveedor** puede llevar una
-`actividad_negocio_id` opcional (`null` = sin actividad).
+`actividad_negocio_id` opcional (`null` = sin actividad). Un artículo puede llevar además **otras actividades** que lo usan (A8c): lo ve
+quien tiene alguna de ellas.
 
 ### Visibilidad por usuario y por pantalla
 

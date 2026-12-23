@@ -72,6 +72,21 @@ public sealed class CamposArticuloTests
     }
 
     [Fact]
+    public void Las_otras_actividades_se_escriben_separadas_por_punto_y_coma()
+    {
+        var (tienda, obra) = (Guid.NewGuid(), Guid.NewGuid());
+        var maestros = new MaestrosDeFicha(CatalogoIva.Estandar, new IndiceDeFamilias([]), new IndiceDeMaestro([]),
+            new IndiceDeMaestro([new MaestroEscrito(tienda, null, "Tienda"), new MaestroEscrito(obra, null, "Obra y jardín")]), [], new Dictionary<Guid, MercanciaPeligrosa>());
+        var e = new EdicionArticulo(null, maestros);
+
+        Campo("otrasActividades").Poner(e, "obra y jardin; Tienda;").Should().BeNull();
+        e.Datos.OtrasActividades.Should().Equal(obra, tienda);
+        Campo("otrasActividades").Poner(e, "Tienda; Fábrica").Should().Be("No existe la actividad «Fábrica».");
+        Campo("otrasActividades").Poner(e, null).Should().BeNull();
+        e.Datos.OtrasActividades.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Un_proveedor_se_escribe_por_su_codigo_su_nif_o_su_nombre()
     {
         var sur = new MaestroEscrito(Guid.NewGuid(), "P01", "Huertos del Sur SL", Nif: "B44123453", OtroNombre: "La Huerta");

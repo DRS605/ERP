@@ -87,7 +87,7 @@ public sealed class ImportarProductos
             {
                 resueltas.Add(Resuelta(EstadoFicha.Omitida, "No está en el catálogo.", null));
             }
-            else if (actual is not null && opciones.SiYaExiste == SiYaExiste.Actualizar && actividades is not null && actual.ActividadNegocioId is { } actividad && !actividades.Contains(actividad))
+            else if (actual is not null && opciones.SiYaExiste == SiYaExiste.Actualizar && !actual.EsDeAlguna(actividades))
             {
                 resueltas.Add(Resuelta(EstadoFicha.Error, null, "Es de una actividad de negocio que no tienes asignada."));
             }

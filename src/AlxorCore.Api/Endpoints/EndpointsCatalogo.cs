@@ -454,7 +454,7 @@ public static class EndpointsCatalogo
     }
 
     private static async Task<IResult> BuscarAsync(IContextoEmpresa contexto, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, BuscarProductos caso,
-        LeerFiltrosCaracteristicas filtros, [FromQuery(Name = "caracteristica")] string[]? caracteristica, string? texto, Guid? familiaId, bool? soloEsaFamilia, bool? sinFamilia, bool? incluirInactivos, UsoArticulo? uso, ClaseArticulo? clase, Guid? marcaId, Guid? fabricanteId, Guid? clienteId, int? pagina, int? tamanoPagina, CancellationToken ct)
+        LeerFiltrosCaracteristicas filtros, [FromQuery(Name = "caracteristica")] string[]? caracteristica, string? texto, Guid? familiaId, bool? soloEsaFamilia, bool? sinFamilia, bool? incluirInactivos, UsoArticulo? uso, ClaseArticulo? clase, Guid? marcaId, Guid? fabricanteId, Guid? actividadId, Guid? clienteId, int? pagina, int? tamanoPagina, CancellationToken ct)
     {
         if (contexto.GrupoId is null)
         {
@@ -469,7 +469,7 @@ public static class EndpointsCatalogo
 
         var permitidas = await ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
         var filtro = new FiltroProductos(texto, familiaId, incluirInactivos ?? false, permitidas, uso, clase, soloEsaFamilia ?? false, sinFamilia ?? false,
-            caracteristicas.Valor, marcaId, fabricanteId);
+            caracteristicas.Valor, marcaId, fabricanteId, ActividadId: actividadId);
         return Results.Ok(await caso.EjecutarAsync(contexto.GrupoId.Value, filtro, Paginacion.Normalizar(pagina, tamanoPagina), contexto.EmpresaId, clienteId, ct).ConfigureAwait(false));
     }
 
