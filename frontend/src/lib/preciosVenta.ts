@@ -7,14 +7,17 @@ import type { PrecioResuelto } from "./tarifas";
 export interface PrecioDeLinea {
   productoId: string;
   cantidad: number;
-  precioUnitario: number;
+  /** Null: se entrega sin precio y se le pondrá después. */
+  precioUnitario: number | null;
   descuento: number;
+  /** Lleva el precio que se acordó en su pedido o en su presupuesto, o el que ya tenía: no sigue a la tarifa. */
+  fijado?: boolean;
   /** El precio o el descuento los ha puesto una persona: se respetan aunque cambien el cliente, la cantidad o la fecha. */
   aMano?: boolean;
   /** El precio que le toca. */
   tarifa?: PrecioResuelto;
   /** El que ya tenía el documento que se está cambiando: vale aunque su tarifa no deje poner otro. */
-  acordado?: { precio: number; descuento: number };
+  acordado?: { precio: number | null; descuento: number };
   descripcion?: string;
   /** Nuestro nombre del artículo, al ponerlo en la línea. */
   nombreArticulo?: string;
@@ -47,7 +50,7 @@ interface LineaPedida { productoId: string; cantidad: number }
 export const conPrecios = <L extends PrecioDeLinea>(lineas: L[], pedidas: LineaPedida[], precios: PrecioResuelto[]): L[] =>
   lineas.map((l) => {
     const i = pedidas.findIndex((p) => p.productoId === l.productoId && p.cantidad === Number(l.cantidad));
-    return i >= 0 && i < precios.length ? conTarifa(conNombre(l, precios[i]), precios[i]) : l;
+    return l.fijado || i < 0 || i >= precios.length ? l : conTarifa(conNombre(l, precios[i]), precios[i]);
   });
 
 /**
@@ -56,7 +59,7 @@ export const conPrecios = <L extends PrecioDeLinea>(lineas: L[], pedidas: LineaP
  */
 export function usePreciosVenta<L extends PrecioDeLinea>(lineas: L[], cambiar: Dispatch<SetStateAction<L[]>>, clienteId: string, fecha: string) {
   const toast = useToast();
-  const clave = JSON.stringify(lineas.filter((l) => l.productoId && Number(l.cantidad) > 0).map((l) => ({ productoId: l.productoId, cantidad: Number(l.cantidad) })));
+  const clave = JSON.stringify(lineas.filter((l) => l.productoId && !l.fijado && Number(l.cantidad) > 0).map((l) => ({ productoId: l.productoId, cantidad: Number(l.cantidad) })));
   useEffect(() => {
     const pedidas = JSON.parse(clave) as LineaPedida[];
     if (pedidas.length === 0) return;

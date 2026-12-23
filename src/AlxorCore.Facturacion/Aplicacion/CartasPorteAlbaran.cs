@@ -136,7 +136,7 @@ public sealed class CartaDesdeAlbaran
         if (c.Lineas is not { Count: > 0 })
         {
             var productos = albaran.Lineas.SelectMany(l => MercanciaDeLinea.De(l.ProductoId, l.Kit, l.Cantidad)).Select(m => m.ProductoId).Distinct().ToList();
-            var lotes = await _stock.LotesVendidosAsync(empresaId, albaran.NumeroCompleto, _reloj.Zona.Dia(albaran.CreadoEn), productos, ct).ConfigureAwait(false);
+            var lotes = await _stock.LotesVendidosAsync(empresaId, new EntregaAnterior(albaran.NumeroCompleto, _reloj.Zona.Dia(albaran.CreadoEn), albaran.Id), productos, ct).ConfigureAwait(false);
             var lineas = await _lineas.DeAlbaranAsync(albaran, lotes, ct).ConfigureAwait(false);
             if (lineas.Count == 0)
             {

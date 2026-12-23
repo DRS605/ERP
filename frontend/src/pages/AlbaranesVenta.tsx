@@ -16,6 +16,7 @@ import { RutaFicha, useConsulta, useFichaDeLista } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { FichaAlbaranVenta } from "./FichaAlbaranVenta";
+import { NuevoAlbaranVenta } from "./NuevoAlbaranVenta";
 
 /** Los albaranes de venta: qué se ha entregado, qué falta por facturar y la factura de los que se elijan. Cada uno se abre a página completa (/albaranes/{id}). */
 export function AlbaranesVenta() {
@@ -96,6 +97,10 @@ export function AlbaranesVenta() {
         <FichaEnPagina {...navegacion(tabla.visibles)}>
           <FichaAlbaranVenta key={ficha.apertura} id={ficha.registro.id} onCerrar={cerrar} onCambio={cargar} />
         </FichaEnPagina>
+      ) : ficha ? (
+        <FichaEnPagina>
+          <NuevoAlbaranVenta key={ficha.apertura} consulta={ficha.consulta} onCerrar={cerrar} onHecho={(a) => { toast(`Albarán ${a.numeroCompleto} hecho.`, "ok"); cargar(); abrir({ id: a.id }); }} />
+        </FichaEnPagina>
       ) : (
         <div>
           <div className="cabecera-lista">
@@ -103,6 +108,7 @@ export function AlbaranesVenta() {
             <div className="acciones-lista">
               <button type="button" className="btn small terciario" onClick={() => void descargar("pdf")}>PDF</button>
               {sesion.tienePermiso("datos.exportar") && <button type="button" className="btn small terciario" onClick={() => void descargar("csv")}>Hoja de cálculo</button>}
+              {puede && <button type="button" className="btn small" onClick={() => abrir(null)}>+ Nuevo albarán</button>}
             </div>
           </div>
           <div className="acciones-lista filtros-lista">

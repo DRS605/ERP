@@ -71,6 +71,8 @@ public sealed class PlasticoEnVentas
         var suyo = await DeLineasAsync(lineas.Select(l => (l.ProductoId, l.Kit)).ToList(), cliente, albaran.Fecha, null, ct).ConfigureAwait(false);
         if (suyo.All(p => p.Count == 0))
         {
+            // Si se ha cambiado, puede que antes lo llevara.
+            albaran.EstablecerPlastico(suyo, null);
             return false;
         }
 

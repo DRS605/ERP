@@ -92,6 +92,7 @@ public sealed class CrearPedidoVenta
 {
     private readonly IRepositorioPedidosVenta _pedidos;
     private readonly IRepositorioPresupuestos _presupuestos;
+    private readonly IRepositorioAlbaranesVenta _albaranes;
     private readonly IConsultaClientes _clientes;
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly IResolverSerie _resolverSerie;
@@ -108,7 +109,7 @@ public sealed class CrearPedidoVenta
 
     private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
 
-    public CrearPedidoVenta(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IConsultaClientes clientes,
+    public CrearPedidoVenta(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IRepositorioAlbaranesVenta albaranes, IConsultaClientes clientes,
         ControlBloqueosTercero bloqueos, IResolverSerie resolverSerie, IUnidadDeTrabajoFacturacion unidad, IReloj reloj,
         IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas, PropuestaTransportista propuestaTransportista,
         AlxorCore.Catalogo.Aplicacion.IIvaPorClase ivaPorClase, AlxorCore.Catalogo.Aplicacion.IResolverIvaEmpresa resolverIva, LineasDeVenta lineasDeVenta,
@@ -123,6 +124,7 @@ public sealed class CrearPedidoVenta
         _lineasDeVenta = lineasDeVenta;
         _pedidos = pedidos;
         _presupuestos = presupuestos;
+        _albaranes = albaranes;
         _clientes = clientes;
         _bloqueos = bloqueos;
         _resolverSerie = resolverSerie;
@@ -307,6 +309,9 @@ public sealed class CrearPedidoVenta
     public async Task<Resultado<PedidoVentaDto>> DesdePresupuestoAsync(Guid empresaId, CrearPedidoDesdePresupuestoComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
+
+        // Que nadie lo esté entregando con un albarán mientras se convierte.
+        await _albaranes.BloquearAsync(empresaId, ct).ConfigureAwait(false);
         var presupuesto = await _presupuestos.ObtenerPorIdAsync(comando.PresupuestoId, ct).ConfigureAwait(false);
         if (presupuesto is null)
         {
@@ -318,9 +323,9 @@ public sealed class CrearPedidoVenta
         if (presupuesto.Estado != EstadoPresupuesto.Borrador)
         {
             return Resultado.Fallo<PedidoVentaDto>(Error.Conflicto("presupuesto.no_borrador",
-                presupuesto.Estado == EstadoPresupuesto.Aceptado
-                    ? "El presupuesto ya se convirtió en un pedido o en una factura."
-                    : "Solo se puede convertir un presupuesto en borrador."));
+                presupuesto.ConEntregas ? "El presupuesto ya se está entregando con albaranes: lo que falta se recupera en otro albarán."
+                : presupuesto.Estado == EstadoPresupuesto.Aceptado ? "El presupuesto ya se convirtió en un pedido o en una factura."
+                : "Solo se puede convertir un presupuesto en borrador."));
         }
 
         var cliente = await _clientes.ObtenerAsync(presupuesto.ClienteId, ct).ConfigureAwait(false);

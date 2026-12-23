@@ -1404,6 +1404,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("linea_pedido_id");
 
+                            b1.Property<Guid?>("LineaPresupuestoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("linea_presupuesto_id");
+
+                            b1.Property<string>("Lote")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)")
+                                .HasColumnName("lote");
+
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")
                                 .HasColumnName("orden");
@@ -1426,6 +1435,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<decimal?>("PrecioUnitario")
                                 .HasColumnType("numeric(18,6)")
                                 .HasColumnName("precio_unitario");
+
+                            b1.Property<Guid?>("PresupuestoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("presupuesto_id");
 
                             b1.Property<Guid?>("ProductoId")
                                 .HasColumnType("uuid")
@@ -2136,6 +2149,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<decimal>("Cantidad")
                                 .HasColumnType("numeric(14,3)")
                                 .HasColumnName("cantidad");
+
+                            b1.Property<decimal>("CantidadServida")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("numeric(14,3)")
+                                .HasDefaultValue(0m)
+                                .HasColumnName("cantidad_servida");
 
                             b1.Property<string>("CodigoIva")
                                 .IsRequired()

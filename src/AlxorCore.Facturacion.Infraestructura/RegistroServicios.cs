@@ -94,7 +94,9 @@ public static class RegistroServicios
         servicios.AddScoped<DecidirPedidoVenta>();
         servicios.AddScoped<ListarPedidosVenta>();
         servicios.AddScoped<ObtenerPedidoVenta>();
-        servicios.AddScoped<EntregarPedido>();
+        servicios.AddScoped<PreparacionAlbaranes>();
+        servicios.AddScoped<CrearAlbaranVenta>();
+        servicios.AddScoped<EmpezarAlbaran>();
         servicios.AddScoped<ListarAlbaranesVenta>();
         servicios.AddScoped<ObtenerAlbaranVenta>();
         servicios.AddScoped<TotalesDeAlbaran>();

@@ -94,11 +94,13 @@ public class RiesgoPedidoVentaTests
     {
         var p = Pedido();
         var a = Entregar(p, 1, (0, 4m));
-        a.CambiarPrecios([new(a.Lineas[0].Id, 3m, 0m, "IVA4")]).Valor.Should().BeTrue();
+        var suya = a.Lineas[0];
+        bool ConPrecio(decimal? precio) => a.CambiarLineas([new LineaDeAlbaran(suya.Id, new NuevaLineaAlbaran(suya.ProductoId, suya.Descripcion, suya.Cantidad, precio, 0m, "IVA4", PedidoId: suya.PedidoId, LineaPedidoId: suya.LineaPedidoId))]).Valor;
+        ConPrecio(3m).Should().BeTrue();
 
         PendienteVentas.Calcular([p], [a]).Albaranes.Single().Bases.Should().BeEquivalentTo(new[] { new BasePorIva("IVA4", 12m) });
 
-        a.CambiarPrecios([new(a.Lineas[0].Id, null, 0m, "IVA4")]);
+        ConPrecio(null).Should().BeTrue();
         var sinPrecio = PendienteVentas.Calcular([p], [a]).Albaranes.Single();
         sinPrecio.Bases.Should().BeEmpty("sale en la lista, pero aún no se sabe cuánto vale");
     }

@@ -11,7 +11,8 @@ import { Modal } from "../components/Modal";
 import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
 import { ESTADOS_ALBARAN, type AlbaranVenta } from "../lib/albaranesVenta";
 import { useImpuestos } from "../lib/impuestos";
-import { RutaFicha } from "../lib/ruta";
+import { RutaFicha, useIr } from "../lib/ruta";
+import { sesion } from "../lib/sesion";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
 
@@ -54,14 +55,20 @@ interface Pedido {
   mencionPlastico?: string | null;
 }
 
-function estadoPill(e: string) {
-  const t = e === "Facturado" || e === "Servido" ? "ok" : e === "Cancelado" ? "err" : "warn";
-  return <span className={`pill ${t}`}>{e}</span>;
+/** «Servido» es que está en curso: se dice si aún falta algo. */
+export function nombreEstadoPedido(p: { estado: string; servidoCompleto: boolean; lineas: Pick<LineaDet, "cantidadServida">[] }) {
+  if (p.estado !== "Servido" || p.servidoCompleto) return p.estado;
+  return p.lineas.some((l) => l.cantidadServida > 0) ? "Servido en parte" : "Facturado en parte";
+}
+function estadoPill(p: Parameters<typeof nombreEstadoPedido>[0]) {
+  const nombre = nombreEstadoPedido(p);
+  return <span className={`pill ${nombre === "Facturado" || nombre === "Servido" ? "ok" : nombre === "Cancelado" ? "err" : "warn"}`}>{nombre}</span>;
 }
 
 export function PedidosVenta() {
   const toast = useToast();
   const riesgo = useControlRiesgo();
+  const ir = useIr();
   const [lista, setLista] = useState<Pedido[] | null>(null);
   const [error, setError] = useState("");
   const [detalle, setDetalle] = useState<Pedido | null>(null);
@@ -136,12 +143,13 @@ export function PedidosVenta() {
     { clave: "num", titulo: "Número", render: (p) => <strong className="mono">{p.numeroCompleto}</strong> },
     { clave: "cliente", titulo: "Cliente", render: (p) => p.clienteNombre },
     { clave: "fecha", titulo: "Fecha", render: (p) => fecha(p.fecha) },
-    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (p) => estadoPill(p.estado) },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", valor: nombreEstadoPedido, render: estadoPill },
     { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (p) => <strong>{eur(p.total)}</strong> },
   ];
 
   const abierto = detalle && detalle.estado !== "Cancelado" && detalle.estado !== "Facturado";
   const hayDescuentos = !!detalle?.lineas.some((l) => l.porcentajeDescuento);
+  const porServir = !!detalle && (detalle.estado === "Confirmado" || detalle.estado === "Servido") && detalle.lineas.some((l) => l.pendienteServir > 0);
   const conEntregas = !!detalle && detalle.lineas.some((l) => l.cantidadServida > 0);
 
   useTituloPestana(detalle ? `Pedido ${detalle.numeroCompleto}` : "");
@@ -164,7 +172,7 @@ export function PedidosVenta() {
         <Modal titulo={`Pedido ${detalle.numeroCompleto}`} onCerrar={() => setDetalle(null)}>
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
             <div><div className="muted" style={{ fontSize: 12 }}>Cliente</div><strong>{detalle.clienteNombre}</strong></div>
-            <div style={{ textAlign: "right" }}><div className="muted" style={{ fontSize: 12 }}>Fecha</div><strong>{fecha(detalle.fecha)}</strong><div style={{ marginTop: 4 }}>{estadoPill(detalle.estado)}</div></div>
+            <div style={{ textAlign: "right" }}><div className="muted" style={{ fontSize: 12 }}>Fecha</div><strong>{fecha(detalle.fecha)}</strong><div style={{ marginTop: 4 }}>{estadoPill(detalle)}</div></div>
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 16, fontSize: 13 }}>
             <thead><tr>
@@ -222,6 +230,9 @@ export function PedidosVenta() {
             <div style={{ display: "flex", gap: 8, marginTop: 18, justifyContent: "flex-end", flexWrap: "wrap" }}>
               <button className="btn small secondary" onClick={() => accion("cancelar", "Pedido cancelado.")} style={{ color: "var(--neg)" }}>Cancelar pedido</button>
               {detalle.estado === "Borrador" && <button className="btn small secondary" onClick={() => accion("confirmar", "Pedido confirmado.")}>Confirmar</button>}
+              {ir && porServir && sesion.tienePermiso("factura.emitir") && (
+                <button className="btn small secondary" onClick={() => ir(`/albaranes/nuevo?pedido=${detalle.id}`)}>{conEntregas ? "Entregar lo que falta" : "Entregar"}</button>
+              )}
               {detalle.hayQueFacturar && (
                 <button className="btn small" onClick={() => accion("facturar", conEntregas ? "Facturado lo entregado." : "Pedido facturado.")}>
                   {conEntregas ? "Facturar lo entregado" : "Facturar"}

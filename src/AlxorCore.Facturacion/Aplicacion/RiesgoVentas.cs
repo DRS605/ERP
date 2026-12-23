@@ -147,6 +147,9 @@ public enum DocumentoRiesgo
 {
     Pedido = 1,
     Factura = 2,
+
+    /// <summary>Un albarán con algo que no sale de un pedido.</summary>
+    Albaran = 3,
 }
 
 /// <summary>
@@ -159,7 +162,7 @@ public sealed record DecisionRiesgo(string? Aviso, bool ForzarContado)
 }
 
 /// <summary>
-/// Control del riesgo de un cliente al confirmar un pedido o emitir una factura. Compara el riesgo del
+/// Control del riesgo de un cliente al confirmar un pedido, entregarle algo que no pidió o emitir una factura. Compara el riesgo del
 /// cliente (sin el pedido que se confirma o factura) más el importe de la venta con su límite y aplica la
 /// política de la empresa: avisar, bloquear o cobrar al contado. Con la política de bloqueo, un usuario con
 /// permiso para forzar el riesgo que lo pide expresamente puede seguir: la venta sale con un aviso.
@@ -199,7 +202,12 @@ public sealed class ControlRiesgoVenta
             return Resultado.Ok(DecisionRiesgo.SinAviso);
         }
 
-        var este = documento == DocumentoRiesgo.Pedido ? "este pedido" : "esta factura";
+        var este = documento switch
+        {
+            DocumentoRiesgo.Pedido => "este pedido",
+            DocumentoRiesgo.Albaran => "este albarán",
+            _ => "esta factura",
+        };
         var politica = empresa?.ControlRiesgo ?? ControlRiesgo.Aviso;
         var supera = $"El cliente supera su límite de riesgo ({Redondeo.Formatear(limite.Value)} €): riesgo actual {Redondeo.Formatear(riesgo)} € + {este} {Redondeo.Formatear(importe)} € = {Redondeo.Formatear(tras)} €.";
 

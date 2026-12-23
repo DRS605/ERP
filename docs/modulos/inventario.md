@@ -191,7 +191,9 @@ Facturación no conoce Inventario: usa el puerto `AlxorCore.Nucleo.Aplicacion.IR
   ninguno, repartido entre los que más tienen. Si no hay bastante, reserva lo que haya y no falla.
 - **Entregar** (albarán) da la salida real (`ServirDeOrigenAsync`): movimiento `Venta`, motivo «Entrega (albarán)» y el número del albarán. Gasta primero las
   reservas con lote o ubicación, luego las demás; lo que falte sale del almacén del albarán aunque deje la existencia en negativo. Si el albarán dice otro
-  almacén que la reserva, manda el del albarán.
+  almacén que la reserva, manda el del albarán. Si una línea dice de qué **lote** sale, sale de ese, y la reserva se gasta igual.
+- **Cambiar un albarán** mueve solo la diferencia (`PlanDeCorreccion`): lo que ya no se entrega vuelve al hueco y al lote de donde salió, y lo que se
+  añade sale como en una entrega. Cambiar el día corrige la fecha de sus movimientos.
 - **Facturar** un pedido sin albarán hace lo mismo con el número de la factura, así que también sale el lote que tuviera reservado. Lo ya entregado no se
   descuenta otra vez, y lo que quede reservado se libera.
 - **Cancelar** un pedido libera sus reservas.
@@ -208,7 +210,8 @@ Inventario es el **único** libro de stock de la empresa. Todo lo que mueve merc
 | Origen | Movimiento | Cómo sale / entra |
 |---|---|---|
 | Ficha del artículo (`/productos/{id}/stock`, stock inicial) | `Entrada` / `Salida` / `Ajuste` | Almacén por defecto. |
-| Albarán de venta (entregar pedido) | `Venta` | Reserva y luego FEFO; puede dejar negativo. |
+| Albarán de venta | `Venta` | El lote elegido o, si no, la reserva de su pedido y luego FEFO; puede dejar negativo, salvo de un lote elegido. |
+| Albarán que se cambia o se anula | `Venta` / `DevolucionVenta` | Solo la diferencia, a su hueco y su lote. |
 | Factura o ticket | `Venta` | Solo la parte **no entregada** con albarán (`CantidadEntregada` de la línea), FEFO, puede dejar negativo. |
 | Anulación de factura / rectificativa a la baja | `DevolucionVenta` | Vuelve a la ubicación y el lote de donde salió: por la referencia de la factura o, si la mercancía salió con albaranes, por la de ellos. |
 | Recepción de compra | `Entrada` | Almacén de la recepción o del pedido; si no hay, el almacén por defecto (solo artículos con control de stock). |
@@ -225,6 +228,9 @@ Inventario es el **único** libro de stock de la empresa. Todo lo que mueve merc
   existencia general del almacén y lo caducado sigue a la vista para darlo de baja. Una **merma** o un
   **ajuste** (ficha del artículo) sí sacan primero lo caducado, que suele ser justo lo que se tira. Una
   orden que pide un lote concreto lo saca aunque esté caducado (`OrdenSalida.ExcluirCaducados`).
+- **Artículos sin «control de stock»**: las facturas, los tickets y las compras no los mueven. Un albarán sí saca los que
+  hayan entrado alguna vez en el almacén, porque la mercancía sale de verdad, y al anularlo vuelven. Lo que nunca entró,
+  como un servicio, no se mueve ni queda en negativo.
 - **Negativos**: solo una venta o una entrega pueden dejar la existencia en negativo (el documento es la
   verdad y el descuadre queda a la vista). El resto de salidas siguen negándose sin stock.
 - **Sin doble salida**: la línea de factura que nace de un pedido lleva `CantidadEntregada` (lo ya

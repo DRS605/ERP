@@ -379,14 +379,25 @@ public interface ILibroExistencias
 }
 
 /// <summary>Una línea vendida que puede descontar existencias (producto + cantidad).</summary>
-public sealed record LineaVenta(Guid ProductoId, decimal Cantidad);
+/// <param name="Lote">El lote del que sale, si se ha elegido uno. Null = el que toque.</param>
+public sealed record LineaVenta(Guid ProductoId, decimal Cantidad, string? Lote = null);
 
 /// <summary>Lo que salió de un lote en una venta.</summary>
 public sealed record LoteVendido(Guid ProductoId, string Lote, decimal Cantidad);
 
 /// <summary>Una entrega con albarán, para encontrar lo que salió con él.</summary>
 /// <param name="Hecha">El día que se apuntó: un albarán sin serie repite número cada año.</param>
-public sealed record EntregaAnterior(string Referencia, DateOnly Hecha);
+/// <param name="DocumentoId">El albarán: lo que se movió por él se encuentra aunque se apuntara otro día, al corregirlo.</param>
+public sealed record EntregaAnterior(string Referencia, DateOnly Hecha, Guid? DocumentoId = null);
+
+/// <summary>Cómo ha de quedar lo que salió con un albarán que se corrige.</summary>
+/// <param name="Entrega">Con lo que salió.</param>
+/// <param name="Queda">Lo que al final se ha entregado, con el lote de lo que se eligió. Vacío = no se entregó nada.</param>
+/// <param name="Articulos">Los que llevaba y los que lleva.</param>
+/// <param name="SoloDe">El almacén del que ha de haber salido todo. Null = vale de donde saliera.</param>
+/// <param name="Fecha">El día de la entrega.</param>
+/// <param name="FechaAnterior">El día que decía antes, si se ha cambiado.</param>
+public sealed record CorreccionEntrega(EntregaAnterior Entrega, IReadOnlyList<LineaVenta> Queda, IReadOnlyCollection<Guid> Articulos, Guid? SoloDe, DateOnly Fecha, DateOnly? FechaAnterior = null);
 
 /// <summary>
 /// Puerto que mueve existencias al vender. Lo usa Facturación al emitir, anular o rectificar facturas y
@@ -402,9 +413,29 @@ public interface IStockVentas
     /// salió, que es la del documento aunque se haga después: las existencias a fin de mes no cuentan lo ya vendido. Sin ella, o si es futura, hoy.
     /// </summary>
     /// <param name="documento">La factura o el ticket, para llegar a él desde el movimiento.</param>
-    /// <param name="pedidoId">El pedido que se factura sin albarán: sale lo que tenía reservado, con su lote si se le dio uno.</param>
+    /// <param name="pedidoId">El pedido que se sirve: sale lo que tenía reservado, con su lote si se le dio uno.</param>
     Task DescontarVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
         DocumentoOrigen? documento = null, Guid? pedidoId = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// El almacén que sirve todo eso: el de por defecto si lo tiene o si no lo tiene ninguno; si no, otro que lo tenga entero. Null si hay que juntarlo de
+    /// varios o si no hay nada que mover.
+    /// </summary>
+    Task<Guid?> AlmacenQueSirveAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, CancellationToken ct = default);
+
+    /// <summary>Lo que falta por sacar para que lo que salió con un albarán quede como se pide, sin mover nada.</summary>
+    Task<IReadOnlyList<LineaVenta>> FaltaPorSacarAsync(Guid empresaId, CorreccionEntrega correccion, CancellationToken ct = default);
+
+    /// <summary>
+    /// Devuelve a su sitio y a su lote lo que salió de más con un albarán que se corrige, y pasa al nuevo día lo que se queda. Lo que falte por sacar
+    /// (<see cref="FaltaPorSacarAsync"/>) lo saca después quien corrige.
+    /// </summary>
+    Task DevolverLoQueSobraAsync(Guid empresaId, CorreccionEntrega correccion, string motivo, DocumentoOrigen documento, CancellationToken ct = default);
+
+    /// <summary>Comprueba que hay bastante de los lotes que se han elegido y que se pueden servir. Las líneas sin lote no se miran.</summary>
+    /// <param name="almacenId">El almacén del que salen. Null = de cualquiera.</param>
+    /// <returns>Por qué no se puede; null si se puede.</returns>
+    Task<Error?> LoteQueNoSirveAsync(Guid empresaId, Guid? almacenId, IReadOnlyList<LineaVenta> lineas, CancellationToken ct = default);
 
     /// <summary>
     /// Devuelve a existencias lo que una venta descontó (anulación de la factura o rectificativa que
@@ -416,11 +447,8 @@ public interface IStockVentas
     Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
         IReadOnlyList<EntregaAnterior>? entregas = null, DocumentoOrigen? documento = null, CancellationToken ct = default);
 
-    /// <summary>
-    /// De qué lotes salió lo vendido con esa <paramref name="referencia"/>, apuntado ese <paramref name="dia"/>. Hace falta el día porque un documento sin
-    /// serie repite el número cada año.
-    /// </summary>
-    Task<IReadOnlyList<LoteVendido>> LotesVendidosAsync(Guid empresaId, string referencia, DateOnly dia, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
+    /// <summary>De qué lotes salió lo entregado con un albarán, sin lo que se devolvió al corregirlo.</summary>
+    Task<IReadOnlyList<LoteVendido>> LotesVendidosAsync(Guid empresaId, EntregaAnterior entrega, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);
 }
 
 /// <summary>Unidad de trabajo del módulo Catálogo.</summary>

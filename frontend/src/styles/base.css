@@ -3805,6 +3805,79 @@ td .contacto-lote {
 .lineas-almacen .acciones-fila {
   white-space: nowrap;
 }
+
+/* ----------------------------------------------------------- Albarán de venta: sus líneas (V1a2) */
+.botones-lineas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.lineas-albaran .de-donde {
+  width: 100%;
+  min-width: 11em;
+  max-width: 17em;
+}
+.lineas-albaran .articulo-linea {
+  min-width: 11em;
+}
+.lineas-albaran .articulo-linea > .enlace {
+  justify-self: start;
+  font-size: 12.5px;
+}
+.lineas-albaran td select:not(.de-donde) {
+  min-width: 5.5em;
+}
+.lineas-albaran input.num:not(.corto) {
+  width: 5.4em;
+}
+.lineas-albaran .cantidad-unidad input.num:not(.corto) {
+  width: 4.8em;
+}
+@media (min-width: 721px) {
+  .lineas-albaran th:first-child {
+    width: 32%;
+  }
+}
+.lineas-albaran .acciones-fila {
+  white-space: nowrap;
+}
+.tabla-lineas input.num.corto {
+  width: 4.2em;
+}
+.elegido-documento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 14px;
+}
+.elegido-documento > span:first-child {
+  color: var(--muted);
+}
+.direccion-envio {
+  display: grid;
+  gap: 8px;
+}
+.documento-recuperable + .documento-recuperable {
+  margin-top: 22px;
+}
+.documento-recuperable h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.documento-recuperable h3 .dato {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.documento-recuperable h3 .dato.mal {
+  color: var(--warn);
+}
 .datos-lote.sin-raya {
   margin-top: 0;
   padding-top: 0;

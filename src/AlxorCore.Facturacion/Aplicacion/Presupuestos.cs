@@ -11,7 +11,13 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <summary>Vista de una línea de presupuesto.</summary>
 public sealed record LineaPresupuestoDto(
     string Descripcion, decimal Cantidad, decimal PrecioUnitario, decimal PorcentajeDescuento,
-    string CodigoIva, decimal PorcentajeIva, decimal Base, decimal CuotaIva, Guid? ProductoId = null, KitDeLinea? Kit = null, string? ReferenciaCliente = null);
+    string CodigoIva, decimal PorcentajeIva, decimal Base, decimal CuotaIva, Guid? ProductoId = null, KitDeLinea? Kit = null, string? ReferenciaCliente = null)
+{
+    public Guid Id { get; init; }
+
+    /// <summary>Lo entregado con albaranes hechos directamente del presupuesto.</summary>
+    public decimal CantidadServida { get; init; }
+}
 
 /// <summary>Vista de un presupuesto.</summary>
 public sealed record PresupuestoDto(
@@ -25,14 +31,21 @@ public sealed record PresupuestoDto(
     public static PresupuestoDto Desde(Presupuesto p) => new(
         p.Id, p.NumeroCompleto, p.ClienteId, p.ClienteNombre, p.Fecha, p.Validez, p.Estado.ToString(),
         p.BaseImponible, p.CuotaIva, p.Total, p.FacturaId,
-        p.Lineas.Select(l => new LineaPresupuestoDto(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva, l.ProductoId, l.Kit, l.ReferenciaCliente)).ToList(),
+        p.Lineas.Select(l => new LineaPresupuestoDto(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.PorcentajeIva, l.Base, l.CuotaIva, l.ProductoId, l.Kit, l.ReferenciaCliente) { Id = l.Id, CantidadServida = l.CantidadServida }).ToList(),
         p.PedidoVentaId);
 }
 
 /// <summary>Resumen de presupuesto para listados.</summary>
 public sealed record PresupuestoResumen(
     Guid Id, string NumeroCompleto, DateOnly Fecha, DateOnly Validez, string ClienteNombre, decimal Total, string Estado, Guid? FacturaId,
-    Guid? PedidoVentaId = null, Guid? ClienteId = null);
+    Guid? PedidoVentaId = null, Guid? ClienteId = null)
+{
+    /// <summary>Se está entregando con albaranes, sin pasar por un pedido.</summary>
+    public bool ConEntregas { get; init; }
+
+    /// <summary>Con esos albaranes ya se ha entregado entero.</summary>
+    public bool EntregadoDelTodo { get; init; }
+}
 
 /// <summary>Repositorio de presupuestos (escritura).</summary>
 public interface IRepositorioPresupuestos
@@ -44,6 +57,12 @@ public interface IRepositorioPresupuestos
 
     /// <summary>Presupuestos (con seguimiento) que se convirtieron en el pedido indicado.</summary>
     Task<IReadOnlyList<Presupuesto>> ListarPorPedidoAsync(Guid pedidoId, CancellationToken ct = default);
+
+    /// <summary>Esos presupuestos, para cambiarlos.</summary>
+    Task<IReadOnlyList<Presupuesto>> ListarPorIdsAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
+    /// <summary>Los de un cliente que se pueden entregar directamente, del más antiguo al más reciente, solo para leer.</summary>
+    Task<IReadOnlyList<Presupuesto>> ListarPorEntregarAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default);
 
     void Agregar(Presupuesto presupuesto);
 
@@ -313,7 +332,9 @@ public sealed class AceptarPresupuesto
 
         if (presupuesto.Estado != EstadoPresupuesto.Borrador)
         {
-            return Resultado.Fallo<FacturaDto>(Error.Conflicto("presupuesto.no_borrador", "Solo se puede aceptar un presupuesto en borrador."));
+            return Resultado.Fallo<FacturaDto>(Error.Conflicto("presupuesto.no_borrador", presupuesto.ConEntregas
+                ? "El presupuesto ya se está entregando con albaranes: se facturan ellos."
+                : "Solo se puede aceptar un presupuesto en borrador."));
         }
 
         var lineas = presupuesto.Lineas

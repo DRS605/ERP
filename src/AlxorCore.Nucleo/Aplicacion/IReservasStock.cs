@@ -1,7 +1,8 @@
 namespace AlxorCore.Nucleo.Aplicacion;
 
-/// <summary>Una línea a reservar: artículo y cantidad.</summary>
-public sealed record LineaAReservar(Guid ProductoId, decimal Cantidad);
+/// <summary>Una línea a reservar o a servir: artículo y cantidad.</summary>
+/// <param name="Lote">El lote del que se sirve, si se ha elegido uno. Al reservar no se mira.</param>
+public sealed record LineaAReservar(Guid ProductoId, decimal Cantidad, string? Lote = null);
 
 /// <summary>
 /// Puerto para reservar stock desde otros módulos (p. ej. al confirmar un pedido de venta) sin acoplarse
@@ -28,6 +29,9 @@ public interface IReservasStock
     Task ServirDeOrigenAsync(Guid empresaId, string origenTipo, Guid origenId,
         IReadOnlyList<LineaAReservar> lineas, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
         DocumentoOrigen? documento = null, string? motivo = null, CancellationToken ct = default);
+
+    /// <summary>Los almacenes donde el documento tiene mercancía reservada.</summary>
+    Task<IReadOnlyList<Guid>> AlmacenesReservadosAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
 
     /// <summary>Reservado activo (por artículo) de un documento de origen, para saber cuánto le queda por reservar.</summary>
     Task<IReadOnlyDictionary<Guid, decimal>> ReservadoActivoPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);

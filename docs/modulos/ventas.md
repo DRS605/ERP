@@ -27,10 +27,37 @@ Cada línea guarda la cantidad, el precio, el descuento y el código de IVA, y l
 
 ## Albarán de entrega
 
-Tercer eslabón. Documenta qué y cuánto se entrega al cliente contra un pedido confirmado; al crearse
-actualiza las cantidades servidas del pedido (no se puede entregar más de lo pedido). El albarán es la
-**salida real de existencias**: descuenta lo entregado del inventario y consume la reserva del pedido
-(ver `inventario.md`). Numera por empresa · ejercicio (`TipoDocumento.AlbaranVenta`).
+Tercer eslabón. Documenta qué y cuánto se entrega al cliente. Al crearse actualiza las cantidades servidas
+de sus pedidos y presupuestos (no se puede entregar más de lo que les falta). El albarán es la **salida real
+de existencias**: descuenta lo entregado del inventario y consume la reserva de cada pedido (ver
+`inventario.md`). Numera por empresa · ejercicio (`TipoDocumento.AlbaranVenta`).
+
+### Cómo se hace (V1a2)
+
+Hay tres caminos y llevan al mismo albarán (`CrearAlbaranVenta`):
+
+- **Albarán nuevo** (`POST /albaranes-venta`), para un cliente. Cada línea es un artículo, un texto sin artículo, o
+  una línea recuperada de un pedido o de un presupuesto suyo. Se pueden mezclar, y de varios documentos a la vez.
+- **Entregar un pedido** (`POST /pedidos-venta/{id}/entregar`, o el botón «Entregar» del pedido).
+- **Entregar un presupuesto** sin pasar por un pedido (el botón «Entregar» del presupuesto). Desde la primera entrega
+  ya no se puede cambiar, rechazar, convertir en pedido ni facturar entero: lo que falta se recupera en otro albarán.
+
+`GET /albaranes-venta/nuevo?clienteId=` da con qué se empieza: la cabecera habitual del cliente y sus documentos con
+algo por entregar.
+
+- **Precio.** Lo recuperado lleva el que se acordó. Un artículo suelto lleva el que le toca al cliente ese día por esa
+  cantidad; se puede escribir otro si su tarifa lo deja, o dejarlo **sin precio** (`sinPrecio`) para ponerlo después.
+- **Cabecera.** Lo que no se dice lo pone el primero de sus pedidos que lo diga; si no sale de ningún pedido, la ficha
+  del cliente. Para que no lleve nada se manda vacío (`""` o el identificador a ceros).
+- **Almacén.** Siempre queda escrito de cuál ha salido. Si no se elige: el que lo tenía reservado para el pedido, o el
+  que pueda servirlo todo. Solo queda en blanco cuando hay que juntarlo de varios.
+- **Lote.** Se elige en cada línea o se deja «El que toque» (FEFO o FIFO, según el artículo). El elegido manda sobre la
+  reserva. Se rechaza si está bloqueado o no hay bastante; uno caducado sí sale si se elige. En un kit no se elige.
+- **Qué sale del almacén.** Lo que lleva control de stock y lo que, sin llevarlo, haya entrado alguna vez en él. Un
+  servicio no se mueve.
+- **Riesgo.** Lo que no viene de un pedido confirmado cuenta como venta nueva en el límite del cliente.
+- Los pedidos y presupuestos se toman bajo el mismo cerrojo que la numeración: dos albaranes a la vez no entregan
+  dos veces la misma línea.
 
 ### Precios y estado (V1a1)
 
@@ -47,9 +74,13 @@ pedido.
 | `SinFactura` («Cerrado sin factura») | Lo que quedaba no se va a cobrar (muestra, reposición, regalo), con su motivo. Se puede volver a abrir. |
 | `Anulado` | La mercancía volvió al almacén. Conserva su número. |
 
-- **Cambiar** (`PUT /albaranes-venta/{id}`): la cabecera entera y el precio, el descuento y el IVA de lo que aún
-  no se ha facturado. Las cantidades no: ya han salido del almacén. Los precios que la tarifa del cliente no deja
-  tocar se rechazan igual que en el pedido.
+- **Cambiar** (`PUT /albaranes-venta/{id}`): la cabecera entera y, si se mandan, las líneas (`lineas`, todas: la que
+  falta se quita), el día y el almacén. Se pueden cambiar cantidades, lotes y precios, y añadir o quitar líneas de lo
+  que aún no se ha facturado. En el almacén **solo se mueve la diferencia**, y lo que se quita vuelve a su lote y queda
+  otra vez por servir en su pedido. Lo que devolvió una rectificativa no se toca.
+- Si va en una **carta de porte**, no se cambia lo que se entrega ni de dónde sale (`albaranventa.con_carta`): se
+  anula antes la carta. El precio y el resto de la cabecera, sí.
+- Los precios que la tarifa del cliente no deja tocar se rechazan igual que en el pedido.
 - Si la empresa **contabiliza los albaranes**, cambiar un precio rehace el asiento: se revierte el anterior y se
   hace el nuevo con la fecha del día del cambio.
 - **Anular**: solo lo que no se ha facturado y no va en una carta de porte emitida. La mercancía vuelve al almacén
@@ -85,8 +116,10 @@ junta todo lo pendiente), PDF y hoja de cálculo, y la factura de los que se mar
 con lo que se entregó y sus lotes, el envío y las notas. Pedidos, facturas, cartas de porte, la situación y el riesgo
 del cliente enlazan con él. `/facturas/{id}` y `/pedidos-venta/{id}` abren también el documento directamente.
 
-El albarán no dice su almacén si al entregar no se elige: la mercancía sale de donde estuviera reservada. V1a2 lo
-anotará siempre.
+**+ Nuevo albarán** abre uno en blanco: se elige el cliente y se añaden artículos (buscando o con el lector), líneas
+sin artículo o lo que se recupere de sus pedidos y presupuestos, eligiendo cuánto de cada línea. La tabla avisa de lo
+que no hay en el almacén y de lo que pasa de lo pedido, y una línea se puede servir de dos lotes. La dirección de envío
+se elige entre las del cliente o se escribe otra. La misma tabla sirve para cambiar un albarán ya hecho.
 
 ## Facturación del pedido
 
@@ -146,7 +179,9 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
 | `POST` | `/pedidos-venta/{id}/facturar` | `factura.emitir` | Factura lo entregado sin facturar (o todo el pedido, si no hay albaranes). **201** |
 | `GET` | `/albaranes-venta` | `factura.leer` | Lista. Filtros: `desde`, `hasta`, `clienteId`, `estado`, `pendientes`, `pedidoId`, `almacenId`, `comercialId`, `transportistaId`, `texto`. También `/lista.pdf` y `/lista.csv` (esta con `datos.exportar`). |
 | `GET` | `/albaranes-venta/{id}` | `factura.leer` | Con sus totales, sus lotes, sus pedidos, facturas y cartas de porte. |
-| `PUT` | `/albaranes-venta/{id}` | `factura.emitir` | Cambia la cabecera y los precios de lo no facturado. |
+| `GET` | `/albaranes-venta/nuevo?clienteId=` | `factura.leer` | Con qué se empieza: lo habitual del cliente y sus pedidos y presupuestos con algo por entregar. |
+| `POST` | `/albaranes-venta` | `factura.emitir` | Hace un albarán con artículos y líneas de pedidos y presupuestos. **201** |
+| `PUT` | `/albaranes-venta/{id}` | `factura.emitir` | Cambia la cabecera y, si se mandan, las líneas, el día y el almacén. |
 | `POST` | `/albaranes-venta/facturar` | `factura.emitir` | Una factura con uno o varios (`albaranIds`), enteros o por `lineas`. **201** |
 | `POST` | `/albaranes-venta/{id}/cerrar` · `/reabrir` | `factura.emitir` | Lo cierra sin factura, con su motivo, o lo vuelve a abrir. |
 | `POST` | `/albaranes-venta/{id}/anular` | `factura.emitir` | Lo anula, con su motivo. |
@@ -195,6 +230,5 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
 
 ## Futuro (documentado)
 
-- V1a2: albarán directo o con líneas de varios pedidos y presupuestos, cambiar cantidades y elegir el lote.
 - V1b: albaranar y facturar en bloque, criterio de facturación por cliente y una factura por mes natural.
 - Totales de presupuesto y pedido con el recargo de equivalencia del cliente (el albarán y la factura ya lo llevan).

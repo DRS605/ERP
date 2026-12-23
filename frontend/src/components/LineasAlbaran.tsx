@@ -1,0 +1,204 @@
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import type { LineaAlbaran } from "../lib/albaranesVenta";
+import type { Articulo } from "../lib/articulos";
+import { cantidad, eur, eurPrecio } from "../lib/format";
+import { etiquetaCorta, impuestosDeVenta, ivaGeneral, nombreImpuesto, type Impuesto } from "../lib/impuestos";
+import {
+  baseDeLinea, conLeida, describirLoteParaServir, existenciasPara, ivaDeLinea, lineaDeArticulo, lineaLibre, lotesParaServir, partida, yaSalido, type LineaEnAlbaran,
+} from "../lib/lineasAlbaran";
+import type { DisponibilidadArticulo } from "../lib/movimientosStock";
+import { usePorId } from "../lib/porId";
+import { conElSuyo, usePreciosVenta } from "../lib/preciosVenta";
+import type { IvaRegimen } from "../lib/regimenIva";
+import { cantidadCon, unidadPara } from "../lib/unidades";
+import { BuscadorArticulo } from "./BuscadorArticulo";
+import { NotaPrecio, TotalDocumento, totalesLineas, type ProductoOpcion } from "./EditorLineasVenta";
+import { Enlace } from "./Enlace";
+import { Campo } from "./Ficha";
+import { LectorCodigos } from "./LectorCodigos";
+import { SelectorIva } from "./SelectorIva";
+
+interface Props {
+  lineas: LineaEnAlbaran[];
+  onCambio: Dispatch<SetStateAction<LineaEnAlbaran[]>>;
+  clienteId: string;
+  /** El día de los precios. */
+  fecha: string;
+  /** De dónde sale; vacío: de donde lo haya. */
+  almacenId: string;
+  impuestos: Impuesto[];
+  ivaRegimen: IvaRegimen | null;
+  /** El cliente está en recargo de equivalencia. */
+  conRecargo: boolean;
+  /** Las líneas con las que se guardó el albarán, y si sigue saliendo del mismo almacén: lo que se llevaron se puede volver a servir. */
+  guardadas?: LineaAlbaran[];
+  mismoAlmacen?: boolean;
+  /** Lo entregado ya no se toca (va en una carta de porte): solo los precios. */
+  soloPrecios?: boolean;
+  /** Abre lo que se puede traer de pedidos y presupuestos. */
+  onRecuperar?: () => void;
+  textoRecuperar?: string;
+}
+
+/** Las líneas de un albarán que se está haciendo o cambiando: qué se entrega, de qué lote, a qué precio y si lo hay en el almacén. */
+export function LineasAlbaran({ lineas, onCambio, clienteId, fecha, almacenId, impuestos, ivaRegimen, conRecargo, guardadas, mismoAlmacen = true, soloPrecios, onRecuperar, textoRecuperar = "Recuperar de pedidos y presupuestos" }: Props) {
+  usePreciosVenta(lineas, onCambio, clienteId, fecha);
+  const [busquedas, setBusquedas] = useState(0);
+  const [ultima, setUltima] = useState("");
+  const ids = lineas.map((l) => l.productoId);
+  const articulos = usePorId<Articulo>(ids, (id) => `/productos/${id}`);
+  const conStock = (id: string) => articulos.get(id)?.controlarStock === true && !articulos.get(id)?.esCompuesto;
+  const hay = usePorId<DisponibilidadArticulo>(soloPrecios ? [] : ids.filter(conStock), (id) => `/inventario/disponibilidad/${id}`);
+  const salido = useMemo(() => (mismoAlmacen ? yaSalido(guardadas ?? []) : []), [guardadas, mismoAlmacen]);
+  const deVenta = useMemo(() => impuestosDeVenta(impuestos), [impuestos]);
+  const totales = totalesLineas(lineas.map((l) => ({ ...l, precioUnitario: l.precioUnitario ?? 0 })), impuestos, ivaRegimen, conRecargo ? ([...articulos.values()].filter(Boolean) as ProductoOpcion[]) : undefined, true);
+
+  const cambiar = (clave: string, cambio: Partial<LineaEnAlbaran>) => onCambio((antes) => antes.map((l) => (l.clave === clave ? { ...l, ...cambio } : l)));
+  function anadir(nueva: LineaEnAlbaran) {
+    onCambio((antes) => [...antes, nueva]);
+    // Lo siguiente es escribir cuánto, y con Intro se vuelve a buscar.
+    setUltima(nueva.clave);
+    setBusquedas((n) => n + 1);
+  }
+  const conLotes = (l: LineaEnAlbaran) => !l.esKit && !!l.productoId && (!!l.lote || (conStock(l.productoId) && articulos.get(l.productoId)?.seguimiento !== "Ninguno"));
+  const hayLotes = lineas.some(conLotes);
+  const columnas = 7 + Number(hayLotes);
+
+  return (
+    <>
+      {!soloPrecios && (
+        <>
+          <div className="rejilla anadir-lineas">
+            <Campo etiqueta="Añadir un artículo" id="av_articulo" ancho={3}><BuscadorArticulo key={busquedas} id="av_articulo" uso="Venta" clienteId={clienteId} onElegir={(a) => anadir(lineaDeArticulo(a))} /></Campo>
+            <div className="campo ancho-3"><LectorCodigos uso="Venta" clienteId={clienteId} onLeido={(l) => { onCambio((antes) => conLeida(antes, l)); }} /></div>
+          </div>
+          <div className="botones-lineas">
+            {onRecuperar && <button type="button" className="btn small secondary" onClick={onRecuperar}>{textoRecuperar}</button>}
+            <button type="button" className="btn small terciario" onClick={() => anadir(lineaLibre(ivaGeneral(impuestos)))}>Línea sin artículo</button>
+          </div>
+        </>
+      )}
+      {lineas.length === 0 ? <p className="vacio-ficha">Todavía no hay nada que entregar.</p> : (
+        <div className="tabla-desplazable">
+          <table className="tabla-ficha tabla-lineas lineas-albaran" aria-label="Lo que se entrega">
+            <thead>
+              <tr>
+                <th>Artículo</th>{hayLotes && <th>Lote</th>}<th className="num">Cantidad</th><th className="num">Precio</th><th className="num">Dto. %</th>
+                <th>{nombreImpuesto(lineas.map((l) => l.codigoIva))}</th><th className="num">Base</th><th aria-label="Acciones" />
+              </tr>
+            </thead>
+            {lineas.map((l, i) => {
+              const articulo = articulos.get(l.productoId);
+              const guardada = l.id ? guardadas?.find((g) => g.id === l.id) : undefined;
+              const cerrada = l.facturada > 0;
+              const fijo = l.tarifa?.permiteCambiar === false;
+              const iva = ivaDeLinea(l, impuestos, ivaRegimen);
+              const base = baseDeLinea(l);
+              const llevaLotes = conLotes(l);
+              const lotes = llevaLotes ? lotesParaServir(l.productoId, hay.get(l.productoId), almacenId, salido) : [];
+              const elegido = lotes.find((x) => x.lote === l.lote);
+              const stock = !soloPrecios && !cerrada && conStock(l.productoId) && hay.get(l.productoId) ? existenciasPara(l, lineas, hay.get(l.productoId), almacenId, salido) : null;
+              const falta = stock !== null && stock.piden > stock.hay;
+              const deMas = l.origen?.pendiente !== undefined && Number(l.cantidad) > l.origen.pendiente;
+              const n = i + 1;
+              const nombre = l.descripcion || `la línea ${n}`;
+              const puedeCantidad = !soloPrecios && !cerrada;
+              const escribirPrecio = (valor: string) => cambiar(l.clave, { precioUnitario: valor.trim() === "" ? null : Number(valor), aMano: true });
+              const notas = [
+                l.origen && <span key="origen" className={deMas ? "mal" : undefined}>{l.origen.tipo === "Pedido" ? "Del pedido" : "Del presupuesto"} <span className="mono">{l.origen.numero}</span>{deMas && `, al que solo le faltan ${cantidadCon(l.origen.pendiente!, articulo?.unidad)}`}</span>,
+                falta && (
+                  <span key="stock" className="mal">
+                    {l.lote ? `Del lote ${l.lote} ${stock.hay > 0 ? `solo hay ${cantidadCon(stock.hay, articulo?.unidad)}` : "no queda nada"}.`
+                      : stock.hay > 0 ? `Solo hay ${cantidadCon(stock.hay, articulo?.unidad)}: lo demás saldrá sin existencias.` : "No hay existencias: saldrá en negativo."}
+                  </span>
+                ),
+                cerrada && <span key="factura">Facturado {l.facturada === l.cantidad ? "" : cantidad(l.facturada)}</span>,
+              ].filter(Boolean);
+              return (
+                <tbody key={l.clave}>
+                  <tr>
+                    <td data-titulo="Artículo">
+                      <div className="articulo-linea">
+                        {cerrada ? <span>{l.descripcion}</span>
+                          : <input aria-label={`Descripción de la línea ${n}`} maxLength={300} autoFocus={!l.productoId && l.clave === ultima} value={l.descripcion} onChange={(e) => cambiar(l.clave, { descripcion: e.target.value })} />}
+                        {articulo && <span className="dato-menor"><Enlace a={`/productos/${l.productoId}`} className="mono">{articulo.referencia}</Enlace>{l.referenciaCliente && ` · Su ref. ${l.referenciaCliente}`}</span>}
+                        {l.kit?.componentes.map((c) => <span key={c.productoId} className="dato-menor">{cantidadCon(Math.round(c.cantidad * (Number(l.cantidad) || 0) * 1000) / 1000, c.unidad)} · {c.descripcion}</span>)}
+                        {!l.lote && !!guardada?.lotes.length && <span className="dato-menor">Salió del lote <span className="mono">{guardada.lotes.map((x) => (guardada.lotes.length > 1 ? `${x.lote} (${cantidad(x.cantidad)})` : x.lote)).join(", ")}</span></span>}
+                      </div>
+                    </td>
+                    {hayLotes && (
+                      <td data-titulo={llevaLotes ? "Lote" : undefined}>
+                        {llevaLotes && (puedeCantidad ? (
+                          <div className="articulo-linea">
+                            <select className="de-donde" aria-label={`Lote de ${nombre}`} value={l.lote} onChange={(e) => cambiar(l.clave, { lote: e.target.value })}>
+                              <option value="">El que toque</option>
+                              {l.lote && !elegido && <option value={l.lote}>{l.lote}{hay.has(l.productoId) ? ": no queda" : ""}</option>}
+                              {lotes.map((x) => <option key={x.lote} value={x.lote}>{describirLoteParaServir(x, articulo?.unidad)}</option>)}
+                            </select>
+                            <button type="button" className="enlace" aria-label={`Servir ${nombre} de otro lote más`} onClick={() => onCambio((antes) => partida(antes, l.clave, elegido?.cantidad ?? null))}>Servir de dos lotes</button>
+                          </div>
+                        ) : <span className="mono">{l.lote}</span>)}
+                      </td>
+                    )}
+                    <td data-titulo="Cantidad" className="num">
+                      {puedeCantidad ? (
+                        <span className="cantidad-unidad">
+                          <input type="number" step="any" min={0} className="num" aria-label={`Cantidad de ${nombre}`} aria-invalid={falta || deMas || undefined} autoFocus={!!l.productoId && l.clave === ultima} value={l.cantidad}
+                            onChange={(e) => cambiar(l.clave, { cantidad: Number(e.target.value) })}
+                            onKeyDown={(e) => {
+                              if (e.key !== "Enter") return;
+                              e.preventDefault();
+                              document.getElementById("av_articulo")?.focus();
+                            }} />
+                          {articulo?.unidad && <span>{unidadPara(Number(l.cantidad) || 0, articulo.unidad)}</span>}
+                        </span>
+                      ) : cantidadCon(l.cantidad, articulo?.unidad)}
+                    </td>
+                    {cerrada ? (
+                      <>
+                        <td data-titulo="Precio" className="num">{l.precioUnitario !== null && eurPrecio(l.precioUnitario, 6)}</td>
+                        <td data-titulo="Dto. %" className="num">{l.descuento ? cantidad(l.descuento) : ""}</td>
+                      </>
+                    ) : (
+                      <>
+                        <td data-titulo="Precio" className="num"><input type="number" step="any" min={0} className="num" aria-label={`Precio de ${nombre}`} disabled={fijo} title={fijo ? "Su tarifa no deja cambiar el precio en los documentos" : undefined} value={l.precioUnitario ?? ""} onChange={(e) => escribirPrecio(e.target.value)} /></td>
+                        <td data-titulo="Dto. %" className="num"><input type="number" step="any" min={0} max={100} className="num corto" aria-label={`Descuento de ${nombre}`} disabled={fijo} value={l.descuento || ""} onChange={(e) => cambiar(l.clave, { descuento: Number(e.target.value), aMano: true })} /></td>
+                      </>
+                    )}
+                    <td data-titulo="Impuesto">
+                      {cerrada || (ivaRegimen && iva === ivaRegimen.codigo) ? <span title={ivaRegimen && iva === ivaRegimen.codigo ? ivaRegimen.nombre : undefined}>{etiquetaCorta(iva === ivaRegimen?.codigo ? ivaRegimen : impuestos.find((x) => x.codigo === iva) ?? { codigo: iva, porcentaje: 0 })}</span>
+                        : <SelectorIva corto valor={iva} opciones={deVenta} nombre={`Impuesto de ${nombre}`} onCambio={(codigoIva) => cambiar(l.clave, { codigoIva })} />}
+                    </td>
+                    <td data-titulo="Base" className="num">{base === null ? <span className="mal">Sin precio</span> : eur(base)}</td>
+                    <td className="acciones-fila">
+                      {puedeCantidad && (
+                        <button type="button" className="btn small ghost" aria-label={`Quitar ${nombre}`} onClick={() => onCambio((antes) => antes.filter((x) => x.clave !== l.clave))}>Quitar</button>
+                      )}
+                    </td>
+                  </tr>
+                  {(notas.length > 0 || l.tarifa) && (
+                    <tr className="notas-linea">
+                      <td colSpan={columnas}>
+                        {notas}
+                        {l.tarifa && <NotaPrecio linea={l} onPoner={() => { const t = l.tarifa; if (t) onCambio((antes) => antes.map((x) => (x.clave === l.clave ? conElSuyo(x, t) : x))); }} />}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              );
+            })}
+          </table>
+        </div>
+      )}
+      {lineas.length > 0 && (
+        <div className="totales-documento">
+          <TotalDocumento etiqueta="Base imponible" valor={eur(totales.base)} />
+          <TotalDocumento etiqueta={nombreImpuesto(lineas.map((l) => ivaDeLinea(l, impuestos, ivaRegimen)))} valor={eur(totales.iva)} />
+          {totales.rec !== 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={eur(totales.rec)} />}
+          <TotalDocumento etiqueta="Total" valor={eur(totales.total)} fuerte />
+        </div>
+      )}
+      {totales.plastico.cuota > 0 && <p className="nota-totales" role="note">En la factura se añaden {eur(totales.plastico.cuota)} del impuesto de los envases de plástico, por {cantidad(totales.plastico.kg)} kg.</p>}
+    </>
+  );
+}

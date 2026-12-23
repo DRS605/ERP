@@ -148,6 +148,9 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
             linea.Property(l => l.Orden).HasColumnName("orden").IsRequired();
             linea.Property(l => l.PedidoId).HasColumnName("pedido_id");
             linea.Property(l => l.LineaPedidoId).HasColumnName("linea_pedido_id");
+            linea.Property(l => l.PresupuestoId).HasColumnName("presupuesto_id");
+            linea.Property(l => l.LineaPresupuestoId).HasColumnName("linea_presupuesto_id");
+            linea.Property(l => l.Lote).HasColumnName("lote").HasMaxLength(LineaAlbaranVenta.LongitudMaximaLote);
             linea.Property(l => l.ProductoId).HasColumnName("producto_id");
             linea.Property(l => l.Descripcion).HasColumnName("descripcion").HasMaxLength(300).IsRequired();
             linea.Property(l => l.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
@@ -179,6 +182,7 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
         });
         builder.Ignore(a => a.FacturaIds);
         builder.Ignore(a => a.PedidoIds);
+        builder.Ignore(a => a.PresupuestoIds);
         builder.Ignore(a => a.Base);
         builder.Ignore(a => a.BasePendiente);
         builder.Ignore(a => a.AdmiteFactura);
@@ -336,6 +340,10 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
         var pedidos = deLosPedidos.Count == 0 ? [] : (await _contexto.PedidosVenta.AsNoTracking().Where(p => deLosPedidos.Contains(p.Id))
                 .Select(p => new { p.Id, p.Serie, p.Ejercicio, p.Numero, p.Estado }).ToListAsync(ct).ConfigureAwait(false))
             .ToDictionary(p => p.Id, p => new DocumentoVinculado(p.Id, PedidoVenta.NumeroDe(p.Serie, p.Ejercicio, p.Numero), p.Estado.ToString()));
+        var deLosPresupuestos = albaranes.SelectMany(a => a.PresupuestoIds).Distinct().ToList();
+        var presupuestos = deLosPresupuestos.Count == 0 ? [] : (await _contexto.Presupuestos.AsNoTracking().Where(p => deLosPresupuestos.Contains(p.Id))
+                .Select(p => new { p.Id, p.NumeroCompleto, p.Estado }).ToListAsync(ct).ConfigureAwait(false))
+            .ToDictionary(p => p.Id, p => new DocumentoVinculado(p.Id, p.NumeroCompleto, p.Estado.ToString()));
         var deLasFacturas = albaranes.SelectMany(a => a.FacturaIds).Distinct().ToList();
         var facturas = deLasFacturas.Count == 0 ? [] : (await _contexto.Facturas.AsNoTracking().Where(f => deLasFacturas.Contains(f.Id))
                 .Select(f => new { f.Id, f.NumeroCompleto, f.Estado }).ToListAsync(ct).ConfigureAwait(false))
@@ -343,6 +351,7 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
         return albaranes.Select(a => AlbaranVentaDto.Desde(a) with
         {
             Pedidos = a.PedidoIds.Select(id => pedidos.GetValueOrDefault(id)).OfType<DocumentoVinculado>().ToList(),
+            Presupuestos = a.PresupuestoIds.Select(id => presupuestos.GetValueOrDefault(id)).OfType<DocumentoVinculado>().ToList(),
             Facturas = a.FacturaIds.Select(id => facturas.GetValueOrDefault(id)).OfType<DocumentoVinculado>().ToList(),
         }).ToList();
     }

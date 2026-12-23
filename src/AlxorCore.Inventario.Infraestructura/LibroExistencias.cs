@@ -3,6 +3,7 @@ using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Inventario.Aplicacion;
 using AlxorCore.Inventario.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using Microsoft.EntityFrameworkCore;
@@ -167,11 +168,16 @@ internal sealed class LibroExistencias : ILibroExistencias
 /// <summary>
 /// Implementación del puerto de Catálogo <see cref="IStockVentas"/> sobre el libro único: las facturas y
 /// tickets sacan del almacén del documento (o de cualquiera), del lote que toque según el artículo, y las anulaciones y rectificativas
-/// a la baja devuelven a donde salió. Ignora los artículos sin control de stock y no falla por falta de
-/// stock: la venta ya es un hecho fiscal, así que la existencia queda en negativo y el descuadre se ve.
+/// a la baja devuelven a donde salió. Las facturas y los tickets ignoran los artículos sin control de stock; un albarán
+/// solo ignora los que no tienen nada en el almacén. No falla por falta de stock: la venta ya es un hecho fiscal, así que
+/// la existencia queda en negativo y el descuadre se ve.
 /// </summary>
 internal sealed class StockVentasInventario : IStockVentas
 {
+    private const string PorVenta = "Venta";
+
+    private readonly StockPorLotes _stock;
+    private readonly AlmacenPorDefecto _porDefecto;
     private readonly IRepositorioProductos _productos;
     private readonly SalidasStock _salidas;
     private readonly IUnidadDeTrabajoInventario _unidad;
@@ -179,8 +185,11 @@ internal sealed class StockVentasInventario : IStockVentas
     private readonly IReservasStock _reservas;
     private readonly IReloj _reloj;
 
-    public StockVentasInventario(IRepositorioProductos productos, SalidasStock salidas, IRepositorioMovimientos movimientos, IReservasStock reservas, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+    public StockVentasInventario(IRepositorioProductos productos, SalidasStock salidas, StockPorLotes stock, AlmacenPorDefecto porDefecto, IRepositorioMovimientos movimientos,
+        IReservasStock reservas, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
+        _stock = stock;
+        _porDefecto = porDefecto;
         _reservas = reservas;
         _reloj = reloj;
         _productos = productos;
@@ -193,18 +202,19 @@ internal sealed class StockVentasInventario : IStockVentas
         DocumentoOrigen? documento = null, Guid? pedidoId = null, CancellationToken ct = default)
     {
         var movido = false;
-        var llevan = await ConStockAsync(lineas, ct).ConfigureAwait(false);
+        var conAlbaran = documento is { Tipo: OrigenesMovimiento.AlbaranVenta };
+        var llevan = await ConStockAsync(empresaId, lineas, conAlbaran, ct).ConfigureAwait(false);
         if (pedidoId is { } pedido)
         {
-            await _reservas.ServirDeOrigenAsync(empresaId, ReservaStock.DePedidoVenta, pedido, llevan.Select(l => new LineaAReservar(l.ProductoId, l.Cantidad)).ToList(), almacenId, referencia, fecha, documento, "Venta", ct)
+            await _reservas.ServirDeOrigenAsync(empresaId, ReservaStock.DePedidoVenta, pedido, llevan.Select(l => new LineaAReservar(l.ProductoId, l.Cantidad, l.Lote)).ToList(), almacenId, referencia, fecha, documento, PorVenta, ct)
                 .ConfigureAwait(false);
             return;
         }
 
-        foreach (var (productoId, cantidad) in llevan)
+        foreach (var (productoId, cantidad, lote) in llevan)
         {
             var salida = await _salidas.SacarAsync(empresaId, new OrdenSalida(productoId, cantidad, TipoMovimientoInventario.Venta,
-                "Venta", referencia, almacenId, SiFalta: SiFaltaStock.DejarEnNegativo, Fecha: _reloj.NoFutura(fecha), Documento: documento), ct).ConfigureAwait(false);
+                conAlbaran ? ServicioReservasStock.PorAlbaran : PorVenta, referencia, almacenId, Lote: lote, SiFalta: SiFaltaStock.DejarEnNegativo, Fecha: _reloj.NoFutura(fecha), Documento: documento), ct).ConfigureAwait(false);
             movido |= salida.EsCorrecto;
         }
 
@@ -217,13 +227,17 @@ internal sealed class StockVentasInventario : IStockVentas
     public async Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
         IReadOnlyList<EntregaAnterior>? entregas = null, DocumentoOrigen? documento = null, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(lineas);
         var texto = string.IsNullOrWhiteSpace(motivo) ? "Devolución de venta" : motivo.Trim();
         var movido = false;
-        var albaranes = entregas?.Select(e => new AlxorCore.Inventario.Aplicacion.EntregaConAlbaran(e.Referencia, e.Hecha)).ToList();
-        foreach (var (productoId, cantidad) in await ConStockAsync(lineas, ct).ConfigureAwait(false))
+        var albaranes = entregas?.Select(e => Como(e)).ToList();
+        foreach (var (productoId, cantidad) in lineas.Where(l => l.Cantidad > 0m).GroupBy(l => l.ProductoId).Select(g => (g.Key, g.Sum(l => l.Cantidad))))
         {
-            await _salidas.DevolverVentaAsync(empresaId, productoId, cantidad, texto, referencia, almacenId, fecha, albaranes, documento, ct).ConfigureAwait(false);
-            movido = true;
+            if (await _productos.ObtenerPorIdAsync(productoId, ct).ConfigureAwait(false) is { } producto)
+            {
+                await _salidas.DevolverVentaAsync(empresaId, productoId, cantidad, texto, referencia, almacenId, fecha, albaranes, documento, !producto.ControlarStock, ct).ConfigureAwait(false);
+                movido = true;
+            }
         }
 
         if (movido)
@@ -232,30 +246,119 @@ internal sealed class StockVentasInventario : IStockVentas
         }
     }
 
-    public async Task<IReadOnlyList<LoteVendido>> LotesVendidosAsync(Guid empresaId, string referencia, DateOnly dia, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
+    private static EntregaConAlbaran Como(EntregaAnterior e) => new(e.Referencia, e.Hecha, e.DocumentoId);
+
+    /// <summary>
+    /// ¿Sale del almacén con un albarán? Lo que lleva control de stock, siempre. Lo que no, si ha entrado en él:
+    /// la mercancía que hay sale al entregarla, aunque su ficha no diga que se controle.
+    /// </summary>
+    private async Task<bool> SaleConAlbaranAsync(Guid empresaId, Guid productoId, CancellationToken ct) =>
+        await _productos.ObtenerPorIdAsync(productoId, ct).ConfigureAwait(false) is { } producto
+        && (producto.ControlarStock || await _salidas.HaEntradoAsync(empresaId, productoId, ct).ConfigureAwait(false));
+
+    /// <summary>El plan de cada artículo que sale del almacén.</summary>
+    private async Task<IReadOnlyList<(Guid ProductoId, PlanDeCorreccion Plan)>> PlanesAsync(Guid empresaId, CorreccionEntrega c, CancellationToken ct)
     {
+        var planes = new List<(Guid, PlanDeCorreccion)>();
+        foreach (var productoId in c.Articulos.Union(c.Queda.Select(l => l.ProductoId)))
+        {
+            if (await SaleConAlbaranAsync(empresaId, productoId, ct).ConfigureAwait(false))
+            {
+                planes.Add((productoId, await _salidas.PlanDeCorreccionAsync(empresaId, productoId, Como(c.Entrega), c.Queda.Where(l => l.ProductoId == productoId && l.Cantidad > 0m).Select(l => (l.Lote, l.Cantidad)), c.SoloDe, ct).ConfigureAwait(false)));
+            }
+        }
+
+        return planes;
+    }
+
+    public async Task<Guid?> AlmacenQueSirveAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, CancellationToken ct = default)
+    {
+        var llevan = (await ConStockAsync(empresaId, lineas, true, ct).ConfigureAwait(false)).GroupBy(l => l.ProductoId).Select(g => (g.Key, Cantidad: g.Sum(l => l.Cantidad))).ToList();
+        if (llevan.Count == 0)
+        {
+            return null;
+        }
+
+        var porDefecto = await _porDefecto.ResolverAsync(empresaId, ct).ConfigureAwait(false);
+        var hayAlgo = false;
+        Dictionary<Guid, string>? loTienen = null;
+        foreach (var (productoId, cantidad) in llevan)
+        {
+            var stock = await _stock.ObtenerAsync(empresaId, productoId, ct).ConfigureAwait(false);
+            var suyos = stock.Almacenes.Where(a => stock.DisponibleEn(a.Key) is var hay && hay > 0m && (hayAlgo = true) && hay >= cantidad).ToDictionary(a => a.Key, a => a.Value);
+            loTienen = loTienen is null ? suyos : loTienen.Where(a => suyos.ContainsKey(a.Key)).ToDictionary(a => a.Key, a => a.Value);
+        }
+
+        return !hayAlgo || loTienen!.ContainsKey(porDefecto) ? porDefecto
+            : loTienen.OrderBy(a => a.Value, StringComparer.CurrentCulture).Select(a => (Guid?)a.Key).FirstOrDefault();
+    }
+
+    public async Task<IReadOnlyList<LineaVenta>> FaltaPorSacarAsync(Guid empresaId, CorreccionEntrega correccion, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(correccion);
+        return (await PlanesAsync(empresaId, correccion, ct).ConfigureAwait(false)).SelectMany(p => p.Plan.Falta.Select(f => new LineaVenta(p.ProductoId, f.Cantidad, f.Lote))).ToList();
+    }
+
+    public async Task DevolverLoQueSobraAsync(Guid empresaId, CorreccionEntrega correccion, string motivo, DocumentoOrigen documento, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(correccion);
+        foreach (var (productoId, plan) in await PlanesAsync(empresaId, correccion, ct).ConfigureAwait(false))
+        {
+            await _salidas.CorregirAsync(empresaId, productoId, plan, Como(correccion.Entrega), correccion.Fecha, correccion.FechaAnterior, motivo, ServicioReservasStock.PorAlbaran, documento, ct).ConfigureAwait(false);
+        }
+
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<Error?> LoteQueNoSirveAsync(Guid empresaId, Guid? almacenId, IReadOnlyList<LineaVenta> lineas, CancellationToken ct = default)
+    {
+        foreach (var (productoId, cantidad, lote) in (await ConStockAsync(empresaId, lineas, true, ct).ConfigureAwait(false)).Where(l => l.Lote is not null))
+        {
+            var stock = await _stock.ObtenerAsync(empresaId, productoId, ct).ConfigureAwait(false);
+            var suyos = stock.Huecos.Where(h => (almacenId is null || h.AlmacenId == almacenId) && string.Equals(h.Lote, lote, StringComparison.Ordinal) && h.Cantidad > 0m).ToList();
+            var criterio = stock.ParaServir.ParaLotePedido();
+            var hay = ReglaReparto.Redondear(suyos.Where(criterio.Sale).Sum(h => h.Cantidad));
+            if (hay >= cantidad)
+            {
+                continue;
+            }
+
+            var donde = almacenId is { } a && stock.Almacenes.TryGetValue(a, out var nombre) ? $" en {nombre}" : string.Empty;
+            return Error.Validacion("albaranventa.lote", suyos.Count == 0 ? $"No queda nada del lote «{lote}» de «{stock.Articulo.Nombre}»{donde}."
+                : suyos.TrueForAll(h => !criterio.Sale(h)) ? $"El lote «{lote}» de «{stock.Articulo.Nombre}» no se puede servir{donde}: {suyos[0].Retenido ?? "está en un almacén que no sirve ventas"}."
+                : $"Del lote «{lote}» de «{stock.Articulo.Nombre}» se pueden servir {hay.EnEspanol()}{donde}, y el albarán lleva {cantidad.EnEspanol()}.");
+        }
+
+        return null;
+    }
+
+    public async Task<IReadOnlyList<LoteVendido>> LotesVendidosAsync(Guid empresaId, EntregaAnterior entrega, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(entrega);
         ArgumentNullException.ThrowIfNull(productoIds);
+        var suya = Como(entrega);
         var lotes = new List<LoteVendido>();
         foreach (var productoId in productoIds.Distinct())
         {
-            var movimientos = await _movimientos.ListarVentasPorReferenciaAsync(empresaId, productoId, referencia, ct).ConfigureAwait(false);
-            lotes.AddRange(movimientos.Where(m => m.Lote is not null && _reloj.Zona.Dia(m.CreadoEn) is var apuntado && apuntado >= dia && apuntado <= dia.AddDays(1)).GroupBy(m => m.Lote!).Select(g => new LoteVendido(productoId, g.Key, ReglaReparto.Redondear(-g.Sum(m => m.Cantidad)))).Where(l => l.Cantidad > 0m));
+            var movimientos = await _movimientos.ListarVentasPorReferenciaAsync(empresaId, productoId, entrega.Referencia, ct).ConfigureAwait(false);
+            lotes.AddRange(movimientos.Where(m => m.Lote is not null && suya.EsSuyo(m, _reloj)).GroupBy(m => m.Lote!).Select(g => new LoteVendido(productoId, g.Key, ReglaReparto.Redondear(-g.Sum(m => m.Cantidad)))).Where(l => l.Cantidad > 0m));
         }
 
         return lotes;
     }
 
-    /// <summary>Cantidades por artículo (sumando líneas repetidas) de los que llevan control de stock.</summary>
-    private async Task<IReadOnlyList<(Guid ProductoId, decimal Cantidad)>> ConStockAsync(IReadOnlyList<LineaVenta> lineas, CancellationToken ct)
+    /// <summary>Cantidades por artículo y lote elegido (sumando líneas repetidas) de los que salen del almacén. Lo que va con lote, antes.</summary>
+    /// <param name="conAlbaran">Salen con un albarán. Con una factura o un ticket, solo lo que lleva control de stock.</param>
+    private async Task<IReadOnlyList<(Guid ProductoId, decimal Cantidad, string? Lote)>> ConStockAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, bool conAlbaran, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(lineas);
-        var resultado = new List<(Guid, decimal)>();
-        foreach (var grupo in lineas.Where(l => l.Cantidad > 0m).GroupBy(l => l.ProductoId))
+        var resultado = new List<(Guid, decimal, string?)>();
+        foreach (var grupo in lineas.Where(l => l.Cantidad > 0m).GroupBy(l => (l.ProductoId, l.Lote)).OrderBy(g => g.Key.Lote is null ? 1 : 0))
         {
-            var producto = await _productos.ObtenerPorIdAsync(grupo.Key, ct).ConfigureAwait(false);
-            if (producto is { ControlarStock: true })
+            var articulo = grupo.Key.ProductoId;
+            if (conAlbaran ? await SaleConAlbaranAsync(empresaId, articulo, ct).ConfigureAwait(false) : await _productos.ObtenerPorIdAsync(articulo, ct).ConfigureAwait(false) is { ControlarStock: true })
             {
-                resultado.Add((grupo.Key, grupo.Sum(l => l.Cantidad)));
+                resultado.Add((articulo, grupo.Sum(l => l.Cantidad), grupo.Key.Lote));
             }
         }
 

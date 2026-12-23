@@ -17,6 +17,13 @@ public class AlbaranVentaTests
     private static AlbaranVenta Albaran(params NuevaLineaAlbaran[] lineas) =>
         AlbaranVenta.Crear(Guid.NewGuid(), Guid.NewGuid(), "Cliente SL", 7, Fecha, " PO-1 ", lineas, Reloj, "av").Valor;
 
+    /// <summary>Las líneas tal como están, con lo que se cambie en la que se diga.</summary>
+    private static List<LineaDeAlbaran> Con(AlbaranVenta a, int cual, Func<NuevaLineaAlbaran, NuevaLineaAlbaran> cambio) =>
+        a.Lineas.Select((l, i) => new LineaDeAlbaran(l.Id, i == cual ? cambio(Datos(l)) : Datos(l))).ToList();
+
+    private static NuevaLineaAlbaran Datos(LineaAlbaranVenta l) => new(l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.CosteUnitario, l.PedidoId,
+        l.LineaPedidoId, l.Instantanea(), l.PresupuestoId, l.LineaPresupuestoId, l.Lote);
+
     private static AlbaranVenta DosLineas() => Albaran(Linea("Naranja", 10m, 2m, 10m), Linea("Limón", 5m, 3m));
 
     [Fact]
@@ -64,7 +71,7 @@ public class AlbaranVentaTests
         a.Base.Should().Be(15m);
         a.PuedeFacturarse().Error.Codigo.Should().Be("albaranventa.sin_valorar");
 
-        a.CambiarPrecios([new(a.Lineas[0].Id, 1.5m, 0m, "")]).Valor.Should().BeTrue();
+        a.CambiarLineas(Con(a, 0, l => l with { PrecioUnitario = 1.5m, CodigoIva = "" })).Valor.Should().BeTrue();
 
         a.Estado.Should().Be(EstadoAlbaranVenta.PendienteFacturar);
         a.Base.Should().Be(30m);
@@ -103,11 +110,11 @@ public class AlbaranVentaTests
         var a = DosLineas();
         a.Facturar(Guid.NewGuid(), [(a.Lineas[0].Id, 4m)]);
 
-        a.CambiarPrecios([new(a.Lineas[0].Id, 5m, 0m, "IVA4"), new(a.Lineas[1].Id, 9m, 0m, "IVA4")]).Error.Codigo.Should().Be("albaranventa.linea_facturada");
+        a.CambiarLineas([.. Con(a, 0, l => l with { PrecioUnitario = 5m }).Take(1), .. Con(a, 1, l => l with { PrecioUnitario = 9m }).Skip(1)]).Error.Codigo.Should().Be("albaranventa.linea_facturada");
         a.Lineas[1].PrecioUnitario.Should().Be(3m, "o se cambian todos o ninguno");
-        a.CambiarPrecios([new(a.Lineas[0].Id, 2m, 10m, "iva4")]).Valor.Should().BeFalse();
-        a.CambiarPrecios([new(Guid.NewGuid(), 2m, 10m, "IVA4")]).Error.Codigo.Should().Be("albaranventa.linea_desconocida");
-        a.CambiarPrecios([new(a.Lineas[1].Id, 4m, 0m, "IVA4")]).Valor.Should().BeTrue();
+        a.CambiarLineas(Con(a, 0, l => l with { CodigoIva = "iva4" })).Valor.Should().BeFalse();
+        a.CambiarLineas([new LineaDeAlbaran(Guid.NewGuid(), Datos(a.Lineas[0]))]).Error.Codigo.Should().Be("albaranventa.linea_desconocida");
+        a.CambiarLineas(Con(a, 1, l => l with { PrecioUnitario = 4m })).Valor.Should().BeTrue();
         a.Lineas[1].Base.Should().Be(20m);
     }
 
@@ -144,7 +151,88 @@ public class AlbaranVentaTests
         a.Estado.Should().Be(EstadoAlbaranVenta.Anulado);
         a.BasePendiente.Should().Be(0m);
         a.Anular("Otra vez", Reloj.AhoraUtc).Error.Codigo.Should().Be("albaranventa.anulado");
-        a.CambiarPrecios([]).Error.Codigo.Should().Be("albaranventa.anulado");
+        a.CambiarLineas([]).Error.Codigo.Should().Be("albaranventa.anulado");
+    }
+
+    [Fact]
+    public void Sus_lineas_se_cambian_se_quitan_y_se_anaden_y_las_que_siguen_conservan_su_identificador()
+    {
+        var pedido = Guid.NewGuid();
+        var a = Albaran(Linea("Naranja", 10m, 2m, pedidoId: pedido), Linea("Limón", 5m, 3m, pedidoId: pedido));
+        var naranja = a.Lineas[0];
+        a.PedidoId.Should().Be(pedido);
+
+        a.CambiarLineas([new LineaDeAlbaran(null, Linea("Pomelo", 1m, null) with { Lote = " L1 " }), new LineaDeAlbaran(naranja.Id, Datos(naranja) with { Cantidad = 8m })]).Valor.Should().BeTrue();
+
+        a.Lineas.Select(l => (l.Descripcion, l.Cantidad, l.Orden, l.Lote)).Should().Equal(("Pomelo", 1m, 1, "L1"), ("Naranja", 8m, 2, null));
+        a.Lineas[1].Id.Should().Be(naranja.Id);
+        a.PedidoId.Should().BeNull("el pomelo no es del pedido");
+        a.PedidoIds.Should().Equal(pedido);
+        a.Estado.Should().Be(EstadoAlbaranVenta.PendienteValorar);
+        a.CambiarLineas(Con(a, 0, l => l)).Valor.Should().BeFalse("nada ha cambiado");
+        a.CambiarLineas(Con(a, 0, l => l with { Lote = "L2" })).Valor.Should().BeTrue("otro lote es otra mercancía");
+        a.CambiarLineas([]).Error.Codigo.Should().Be("albaranventa.sin_lineas");
+        a.CambiarLineas(Con(a, 1, l => l with { Cantidad = 0m })).Error.Codigo.Should().Be("albaranventa.cantidad");
+        a.CambiarLineas([.. Con(a, 0, l => l), .. Con(a, 0, l => l)]).Error.Codigo.Should().Be("albaranventa.linea_desconocida", "la misma línea va dos veces");
+        a.CambiarLineas(Con(a, 0, l => l with { Descripcion = new string('a', 301) })).Error.Codigo.Should().Be("albaranventa.descripcion");
+        a.CambiarLineas(Con(a, 0, l => l with { Lote = new string('a', 81) })).Error.Codigo.Should().Be("albaranventa.lote");
+        a.Lineas.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void Lo_facturado_ni_se_quita_ni_se_deja_en_menos_pero_se_puede_entregar_mas()
+    {
+        var a = DosLineas();
+        a.Facturar(Guid.NewGuid(), [(a.Lineas[0].Id, 4m)]);
+
+        a.CambiarLineas(Con(a, 0, l => l).Skip(1).ToList()).Error.Codigo.Should().Be("albaranventa.linea_facturada");
+        a.CambiarLineas(Con(a, 0, l => l with { Cantidad = 3m })).Error.Codigo.Should().Be("albaranventa.linea_facturada");
+        a.CambiarLineas(Con(a, 0, l => l with { Cantidad = 12m })).Valor.Should().BeTrue();
+        a.Lineas[0].PendienteFacturar.Should().Be(8m);
+        a.CambiarLineas([new LineaDeAlbaran(a.Lineas[0].Id, Datos(a.Lineas[0]) with { Cantidad = 4m })]).Valor.Should().BeTrue();
+        a.Estado.Should().Be(EstadoAlbaranVenta.Facturado, "lo que queda ya está facturado");
+    }
+
+    [Fact]
+    public void Su_dia_cambia_dentro_del_ano_y_mientras_no_vaya_en_una_factura()
+    {
+        var a = DosLineas();
+        a.CambiarFecha(Fecha).Valor.Should().BeFalse();
+        a.CambiarFecha(Fecha.AddDays(-20)).Valor.Should().BeTrue();
+        a.Fecha.Should().Be(Fecha.AddDays(-20));
+        a.CambiarFecha(Fecha.AddYears(-1)).Error.Codigo.Should().Be("albaranventa.otro_anio");
+        a.Facturar(Guid.NewGuid(), [(a.Lineas[0].Id, 4m)]);
+        a.CambiarFecha(Fecha).Error.Codigo.Should().Be("albaranventa.facturado");
+        a.CambiarFecha(a.Fecha).Valor.Should().BeFalse("decir la que tiene no es cambiarla");
+    }
+
+    [Fact]
+    public void Un_presupuesto_se_entrega_en_varias_veces_y_deshacerlas_todas_lo_devuelve_a_borrador()
+    {
+        var p = Presupuesto.Crear(Guid.NewGuid(), "P-1", Guid.NewGuid(), "Cliente SL", Fecha, Fecha.AddDays(30),
+            [new NuevaLinea("Naranja", 10m, 2m, "IVA4", 4m), new NuevaLinea("Limón", 5m, 3m, "IVA4", 4m)], Reloj).Valor;
+        var (naranja, limon) = (p.Lineas[0].Id, p.Lineas[1].Id);
+        p.AdmiteEntregas.Should().BeTrue();
+
+        p.RegistrarEntrega([(naranja, 11m)]).Error.Codigo.Should().Be("presupuesto.entrega_excede");
+        p.RegistrarEntrega([(naranja, 6m), (naranja, 5m)]).Error.Codigo.Should().Be("presupuesto.entrega_excede", "entre las dos pasan de 10");
+        p.RegistrarEntrega([(naranja, 0m)]).Error.Codigo.Should().Be("presupuesto.entrega_invalida");
+        p.RegistrarEntrega([(Guid.NewGuid(), 1m)]).Error.Codigo.Should().Be("presupuesto.linea_desconocida");
+        p.Estado.Should().Be(EstadoPresupuesto.Borrador);
+
+        p.RegistrarEntrega([(naranja, 6m), (naranja, 2m)]).EsCorrecto.Should().BeTrue();
+        p.Estado.Should().Be(EstadoPresupuesto.Aceptado);
+        p.Lineas.Select(l => l.PendienteServir).Should().Equal(2m, 5m);
+        p.MarcarConvertidoEnPedido(Guid.NewGuid()).EsFallo.Should().BeTrue("lo entregado se serviría dos veces");
+        p.MarcarAceptado(Guid.NewGuid()).EsFallo.Should().BeTrue("y se facturaría dos veces");
+        p.RegistrarEntrega([(limon, 5m)]).EsCorrecto.Should().BeTrue("se sigue entregando");
+
+        p.DeshacerEntrega([(naranja, 8m)]);
+        p.Estado.Should().Be(EstadoPresupuesto.Aceptado, "los limones siguen entregados");
+        p.DeshacerEntrega([(limon, 5m)]);
+        p.Estado.Should().Be(EstadoPresupuesto.Borrador);
+        p.MarcarConvertidoEnPedido(Guid.NewGuid()).EsCorrecto.Should().BeTrue();
+        p.RegistrarEntrega([(naranja, 1m)]).Error.Codigo.Should().Be("presupuesto.no_entregable");
     }
 
     [Fact]

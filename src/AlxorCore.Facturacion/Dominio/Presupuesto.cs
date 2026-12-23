@@ -11,7 +11,7 @@ public enum EstadoPresupuesto
     /// <summary>Editable; aún no aceptado ni rechazado.</summary>
     Borrador = 1,
 
-    /// <summary>Aceptado: se ha convertido en una factura o en un pedido de venta (solo una vez).</summary>
+    /// <summary>Aceptado: se ha convertido en una factura o en un pedido de venta (solo una vez), o se ha empezado a entregar con albaranes.</summary>
     Aceptado = 2,
 
     /// <summary>Rechazado por el cliente.</summary>
@@ -75,6 +75,13 @@ public sealed class LineaPresupuesto : EntidadBase<Guid>
     public decimal Base { get; private set; }
 
     public decimal CuotaIva { get; private set; }
+
+    /// <summary>Lo que ya se ha entregado con albaranes hechos directamente del presupuesto.</summary>
+    public decimal CantidadServida { get; private set; }
+
+    public decimal PendienteServir => Math.Max(0m, Cantidad - CantidadServida);
+
+    internal void Servir(decimal cantidad) => CantidadServida = Math.Max(0m, Math.Round(CantidadServida + cantidad, 3, MidpointRounding.AwayFromZero));
 }
 
 /// <summary>
@@ -131,6 +138,12 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>
     public Guid? PedidoVentaId { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
+
+    /// <summary>Se ha entregado algo de él con albaranes, sin pasar por un pedido.</summary>
+    public bool ConEntregas => _lineas.Any(l => l.CantidadServida > 0m);
+
+    /// <summary>Se puede entregar directamente: sigue abierto, o ya se ha empezado a entregar y no se convirtió en otro documento.</summary>
+    public bool AdmiteEntregas => Estado == EstadoPresupuesto.Borrador || (Estado == EstadoPresupuesto.Aceptado && ConEntregas && FacturaId is null && PedidoVentaId is null);
 
     public IReadOnlyList<LineaPresupuesto> Lineas => _lineas.OrderBy(l => l.Orden).ToList();
 
@@ -189,9 +202,9 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>
         if (Estado != EstadoPresupuesto.Borrador)
         {
             return Resultado.Fallo(Error.Conflicto("presupuesto.no_borrador",
-                FacturaId is not null || PedidoVentaId is not null
-                    ? "El presupuesto ya se convirtió en un pedido o en una factura."
-                    : "Solo se puede convertir un presupuesto en borrador."));
+                FacturaId is not null || PedidoVentaId is not null ? "El presupuesto ya se convirtió en un pedido o en una factura."
+                : ConEntregas ? "El presupuesto ya se está entregando con albaranes: lo que falta se recupera en otro albarán."
+                : "Solo se puede convertir un presupuesto en borrador."));
         }
 
         Estado = EstadoPresupuesto.Aceptado;
@@ -214,6 +227,62 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>
         FacturaId = null;
         PedidoVentaId = null;
         return true;
+    }
+
+    /// <summary>Anota lo que se entrega de él con un albarán, sin pasar por un pedido. Entregar algo es aceptarlo.</summary>
+    public Resultado RegistrarEntrega(IReadOnlyList<(Guid LineaId, decimal Cantidad)> entregas)
+    {
+        ArgumentNullException.ThrowIfNull(entregas);
+        if (!AdmiteEntregas)
+        {
+            return Resultado.Fallo(Error.Conflicto("presupuesto.no_entregable", Estado == EstadoPresupuesto.Rechazado
+                ? $"El presupuesto {NumeroCompleto} está rechazado."
+                : $"El presupuesto {NumeroCompleto} ya se convirtió en un pedido o en una factura."));
+        }
+
+        foreach (var suyas in entregas.GroupBy(e => e.LineaId))
+        {
+            var linea = _lineas.SingleOrDefault(l => l.Id == suyas.Key);
+            if (linea is null)
+            {
+                return Resultado.Fallo(Error.Validacion("presupuesto.linea_desconocida", $"Una de las líneas no es del presupuesto {NumeroCompleto}."));
+            }
+
+            if (suyas.Any(e => e.Cantidad <= 0m))
+            {
+                return Resultado.Fallo(Error.Validacion("presupuesto.entrega_invalida", "La cantidad entregada debe ser mayor que cero."));
+            }
+
+            if (suyas.Sum(e => e.Cantidad) > linea.PendienteServir)
+            {
+                return Resultado.Fallo(Error.Validacion("presupuesto.entrega_excede",
+                    $"De «{linea.Descripcion}» quedan {linea.PendienteServir.EnEspanol()} por entregar en el presupuesto {NumeroCompleto}."));
+            }
+        }
+
+        foreach (var (lineaId, cantidad) in entregas)
+        {
+            _lineas.Single(l => l.Id == lineaId).Servir(cantidad);
+        }
+
+        Estado = EstadoPresupuesto.Aceptado;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Deshace lo entregado con un albarán que se anula o se cambia. Si ya no queda nada entregado, vuelve a estar en borrador.</summary>
+    public void DeshacerEntrega(IReadOnlyList<(Guid LineaId, decimal Cantidad)> entregas)
+    {
+        ArgumentNullException.ThrowIfNull(entregas);
+        var seEntregaba = Estado == EstadoPresupuesto.Aceptado && AdmiteEntregas;
+        foreach (var (lineaId, cantidad) in entregas)
+        {
+            _lineas.SingleOrDefault(l => l.Id == lineaId)?.Servir(-cantidad);
+        }
+
+        if (seEntregaba && !ConEntregas)
+        {
+            Estado = EstadoPresupuesto.Borrador;
+        }
     }
 
     public Resultado MarcarRechazado()

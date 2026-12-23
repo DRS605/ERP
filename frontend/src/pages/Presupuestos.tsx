@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTituloPestana } from "../components/PestanasTrabajo";
 import { DescripcionLinea, type KitDeLinea } from "../components/DescripcionLinea";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
@@ -8,6 +9,8 @@ import { Modal } from "../components/Modal";
 import { EditorLineasVenta, TotalDocumento, codigoIvaEfectivo, conIvaGeneral, cuerpoLinea, lineaGuardada, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
 import { etiquetaCorta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
+import { RutaFicha, useIr } from "../lib/ruta";
+import { sesion } from "../lib/sesion";
 import type { Cliente } from "../lib/tipos";
 
 interface Resumen {
@@ -20,11 +23,16 @@ interface Resumen {
   estado: string;
   facturaId: string | null;
   pedidoVentaId?: string | null;
+  /** Se está entregando con albaranes, sin pasar por un pedido, y si ya se ha entregado entero. */
+  conEntregas?: boolean;
+  entregadoDelTodo?: boolean;
 }
 interface LineaDet {
   productoId?: string | null;
   descripcion: string;
   cantidad: number;
+  /** Lo que ya se ha entregado con albaranes. */
+  cantidadServida?: number;
   precioUnitario: number;
   porcentajeDescuento: number;
   codigoIva: string;
@@ -50,18 +58,25 @@ interface Detalle {
   mencionPlastico?: string | null;
 }
 
+/** Si se ha empezado a entregar y si ya no falta nada. */
+const entregas = (lineas: LineaDet[]) => ({ conEntregas: lineas.some((l) => (l.cantidadServida ?? 0) > 0), entregadoDelTodo: lineas.length > 0 && lineas.every((l) => (l.cantidadServida ?? 0) >= l.cantidad) });
+
 /** Días que van de una fecha a otra. */
 const diasEntre = (desde: string, hasta: string) => Math.max(0, Math.round((Date.parse(hasta) - Date.parse(desde)) / 86_400_000));
 
-/** Aceptado significa convertido: en pedido de venta o en factura (solo una vez). */
-function estadoPill(e: string, pedidoVentaId?: string | null) {
-  const t = e === "Aceptado" || e === "Facturado" ? "ok" : e === "Rechazado" ? "err" : "warn";
-  const texto = e === "Aceptado" ? (pedidoVentaId ? "En pedido" : "Facturado") : e;
-  return <span className={`pill ${t}`}>{texto}</span>;
+/** Aceptado significa convertido: en pedido de venta o en factura (solo una vez). También se puede entregar directamente con albaranes. */
+function nombreEstado(p: Pick<Resumen, "estado" | "pedidoVentaId" | "conEntregas" | "entregadoDelTodo">) {
+  if (p.conEntregas) return p.entregadoDelTodo ? "Entregado" : "Entregado en parte";
+  return p.estado === "Aceptado" ? (p.pedidoVentaId ? "En pedido" : "Facturado") : p.estado;
+}
+function estadoPill(p: Parameters<typeof nombreEstado>[0]) {
+  const nombre = nombreEstado(p);
+  return <span className={`pill ${nombre === "Entregado en parte" || nombre === "Borrador" || nombre === "Enviado" ? "warn" : nombre === "Rechazado" ? "err" : "ok"}`}>{nombre}</span>;
 }
 
 export function Presupuestos() {
   const toast = useToast();
+  const ir = useIr();
   const [lista, setLista] = useState<Resumen[] | null>(null);
   const [error, setError] = useState("");
   const [detalle, setDetalle] = useState<Detalle | null>(null);
@@ -109,7 +124,7 @@ export function Presupuestos() {
     setEditando(null);
     cargar();
   }
-  async function abrir(r: Resumen) {
+  async function abrir(r: { id: string }) {
     try {
       setDetalle(await api.get<Detalle>(`/presupuestos/${r.id}`));
     } catch (e) {
@@ -155,15 +170,19 @@ export function Presupuestos() {
     { clave: "cliente", titulo: "Cliente", render: (r) => r.clienteNombre },
     { clave: "fecha", titulo: "Fecha", render: (r) => fecha(r.fecha) },
     { clave: "validez", titulo: "Validez", render: (r) => fecha(r.validez) },
-    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (r) => estadoPill(r.estado, r.pedidoVentaId) },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", valor: nombreEstado, render: estadoPill },
     { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (r) => <strong>{eur(r.total)}</strong> },
   ];
 
   const hayDescuentos = !!detalle?.lineas.some((l) => l.porcentajeDescuento);
   const pendiente = detalle && detalle.estado !== "Aceptado" && detalle.estado !== "Rechazado" && detalle.estado !== "Facturado";
+  const { conEntregas, entregadoDelTodo } = entregas(detalle?.lineas ?? []);
+  const seEntrega = (pendiente || conEntregas) && !entregadoDelTodo && !!ir && sesion.tienePermiso("factura.emitir");
+  useTituloPestana(detalle ? `Presupuesto ${detalle.numeroCompleto}` : "");
 
   return (
     <div>
+      <RutaFicha base="/presupuestos" abierta={detalle?.id ?? null} alCambiarRuta={(id) => (!id ? setDetalle(null) : id === "nuevo" ? escribir("nuevo") : id !== detalle?.id && void abrir({ id }))} />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <h1 style={{ margin: 0 }}>Presupuestos</h1>
         <button className="btn small" onClick={() => escribir("nuevo")}>+ Nuevo presupuesto</button>
@@ -180,12 +199,13 @@ export function Presupuestos() {
         <Modal titulo={`Presupuesto ${detalle.numeroCompleto}`} onCerrar={() => setDetalle(null)}>
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
             <div><div className="muted" style={{ fontSize: 12 }}>Cliente</div><strong>{detalle.clienteNombre}</strong></div>
-            <div style={{ textAlign: "right" }}><div className="muted" style={{ fontSize: 12 }}>Validez</div><strong>{fecha(detalle.validez)}</strong><div style={{ marginTop: 4 }}>{estadoPill(detalle.estado, detalle.pedidoVentaId)}</div></div>
+            <div style={{ textAlign: "right" }}><div className="muted" style={{ fontSize: 12 }}>Validez</div><strong>{fecha(detalle.validez)}</strong><div style={{ marginTop: 4 }}>{estadoPill({ ...detalle, ...entregas(detalle.lineas) })}</div></div>
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 16, fontSize: 13 }}>
             <thead><tr>
               <th style={{ textAlign: "left", padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Descripción</th>
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Cant.</th>
+              {conEntregas && <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Entregado</th>}
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Precio</th>
               {hayDescuentos && <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>Dto.</th>}
               <th className="num" style={{ padding: "8px 6px", borderBottom: "1px solid var(--line)", color: "var(--muted)", fontSize: 12 }}>IVA</th>
@@ -196,6 +216,7 @@ export function Presupuestos() {
                 <tr key={i} style={{ borderBottom: "1px solid var(--line)" }}>
                   <td style={{ padding: "8px 6px" }}><DescripcionLinea linea={l} /></td>
                   <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidad)}</td>
+                  {conEntregas && <td className="num" style={{ padding: "8px 6px" }}>{cantidad(l.cantidadServida ?? 0)}</td>}
                   <td className="num" style={{ padding: "8px 6px" }}>{eurPrecio(l.precioUnitario, 6)}</td>
                   {hayDescuentos && <td className="num" style={{ padding: "8px 6px" }}>{l.porcentajeDescuento ? `${cantidad(l.porcentajeDescuento)} %` : ""}</td>}
                   <td className="num" style={{ padding: "8px 6px" }}>{etiquetaCorta({ codigo: l.codigoIva, porcentaje: l.porcentajeIva })}</td>
@@ -210,12 +231,13 @@ export function Presupuestos() {
             <TotalDocumento etiqueta="Total" valor={eur(detalle.total)} fuerte />
           </div>
           {detalle.mencionPlastico && <p className="mencion-documento">{detalle.mencionPlastico}</p>}
-          {pendiente && (
-            <div style={{ display: "flex", gap: 8, marginTop: 18, justifyContent: "flex-end" }}>
-              <button className="btn small secondary" onClick={rechazar} style={{ color: "var(--neg)" }}>Rechazar</button>
-              <button className="btn small secondary" onClick={() => escribir(detalle)}>Cambiar</button>
-              <button className="btn small secondary" onClick={aPedido}>Convertir en pedido</button>
-              <button className="btn small" onClick={aceptar}>Aceptar y facturar</button>
+          {(pendiente || seEntrega) && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 18, justifyContent: "flex-end" }}>
+              {pendiente && <button className="btn small secondary" onClick={rechazar} style={{ color: "var(--neg)" }}>Rechazar</button>}
+              {pendiente && <button className="btn small secondary" onClick={() => escribir(detalle)}>Cambiar</button>}
+              {seEntrega && <button className="btn small secondary" onClick={() => ir(`/albaranes/nuevo?presupuesto=${detalle.id}`)}>{conEntregas ? "Entregar lo que falta" : "Entregar"}</button>}
+              {pendiente && <button className="btn small secondary" onClick={aPedido}>Convertir en pedido</button>}
+              {pendiente && <button className="btn small" onClick={aceptar}>Aceptar y facturar</button>}
             </div>
           )}
         </Modal>

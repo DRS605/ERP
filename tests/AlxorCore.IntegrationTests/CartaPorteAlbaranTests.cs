@@ -102,7 +102,7 @@ public sealed class CartaPorteAlbaranTests : IClassFixture<FabricaApiPruebas>
     {
         var k = await PrepararAsync(Ayudas.Hoy.AddYears(1));
         var albaran = await ServirAsync(k, [(k.Pintura, "Esmalte blanco 4 l", 9m), (k.Fertilizante, "Sulfato potásico", 10m), (k.Montaje, "Montaje", 1m), (null, "Expositor de cartón", 2m), (k.Pintura, "Esmalte rojo 4 l", 5m)],
-            new { DireccionEnvio = "Pol. La Vega, nave 7\n41014 Sevilla", k.Transportista, TransportistaId = k.Transportista, TransportistaNombre = "Transportes Bajo Aragón SL", Portes = "Debidos", Matricula = "4521 KBD", Conductor = "javier lahoz pina" });
+            new { DireccionEnvio = "Pol. La Vega, nave 7\n41014 Sevilla", k.Transportista, TransportistaId = k.Transportista, Portes = "Debidos", Matricula = "4521 KBD", Conductor = "javier lahoz pina" });
 
         var propuesta = await LeerAsync(k.Api, $"/cartas-porte/propuesta?albaranId={Id(albaran)}");
         propuesta.GetProperty("yaEmitidas").GetArrayLength().Should().Be(0);

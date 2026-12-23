@@ -274,7 +274,7 @@ public sealed class EmitirRectificativa
         for (var factura = original; factura is not null && vistas.Add(factura.Id);)
         {
             entregas.AddRange((await _albaranes.ListarPorFacturaAsync(empresaId, factura.Id, ct).ConfigureAwait(false))
-                .Select(a => (a.CreadoEn, new EntregaAnterior(a.NumeroCompleto, _reloj.Zona.Dia(a.CreadoEn)))));
+                .Select(a => (a.CreadoEn, EntregaDeAlbaran.De(a, _reloj))));
 
             factura = factura.RectificaFacturaId is { } anterior ? await _facturas.ObtenerPorIdAsync(anterior, ct).ConfigureAwait(false) : null;
         }

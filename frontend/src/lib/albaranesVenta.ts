@@ -1,7 +1,8 @@
 // Albaranes de venta: tipos de la API, sus estados, los filtros de la lista y lo que se manda al cambiarlos o facturarlos.
 import type { KitDeLinea } from "../components/DescripcionLinea";
+import { hoyIso } from "./hoy";
+import { cuerpoLineaAlbaran, lineaDeAlbaran, type LineaEnAlbaran, type ParaAlbaran } from "./lineasAlbaran";
 import type { CondicionPortes } from "./tipos";
-import { redondear } from "./redondeo";
 
 export type EstadoAlbaranVenta = "PendienteValorar" | "PendienteFacturar" | "FacturadoParcial" | "Facturado" | "SinFactura" | "Anulado";
 
@@ -13,17 +14,19 @@ export const ESTADOS_ALBARAN: Record<EstadoAlbaranVenta, { nombre: string; clase
   SinFactura: { nombre: "Cerrado sin factura", clase: "" },
   Anulado: { nombre: "Anulado", clase: "err" },
 };
-/** Tiene algo por facturar: se le puede cambiar la cabecera y el precio de lo que no se ha facturado. */
+/** Tiene algo por facturar: se le puede cambiar todo menos lo que ya se ha facturado. */
 export const abierto = (estado: EstadoAlbaranVenta) => estado === "PendienteValorar" || estado === "PendienteFacturar" || estado === "FacturadoParcial";
 export const facturable = (estado: EstadoAlbaranVenta) => estado === "PendienteFacturar" || estado === "FacturadoParcial";
 
-/** Un pedido o una factura del albarán. */
+/** Un pedido, un presupuesto o una factura del albarán. */
 export interface DocumentoVinculado { id: string; numero: string; estado: string }
 
 export interface LineaAlbaran {
   id: string;
   lineaPedidoId: string | null;
   pedidoId: string | null;
+  presupuestoId?: string | null;
+  lineaPresupuestoId?: string | null;
   productoId: string | null;
   descripcion: string;
   cantidad: number;
@@ -34,6 +37,9 @@ export interface LineaAlbaran {
   base: number;
   cantidadFacturada: number;
   pendienteFacturar: number;
+  /** El que se eligió. Null: salió del que tocaba. */
+  lote?: string | null;
+  /** De cuáles salió. */
   lotes: { productoId: string; lote: string; cantidad: number }[];
   kit?: KitDeLinea | null;
   referenciaCliente?: string | null;
@@ -73,6 +79,8 @@ export interface AlbaranVenta {
   base: number;
   basePendiente: number;
   pedidos: DocumentoVinculado[];
+  /** Los que se entregan con él sin haber pasado por un pedido. */
+  presupuestos?: DocumentoVinculado[];
   facturas: DocumentoVinculado[];
   /** Sus cartas de porte, sin las anuladas. */
   cartas: { id: string; numeroCompleto: string; fechaExpedicion: string }[];
@@ -132,6 +140,9 @@ const texto = (n: number | null | undefined) => (n === null || n === undefined ?
 export const numeroDe = (escrito: string | undefined): number | null => (escrito?.trim() && Number.isFinite(Number(escrito)) ? Number(escrito) : null);
 
 export interface FormularioAlbaran {
+  fecha: string;
+  /** Vacío: de donde lo haya. */
+  almacenId: string;
   referencia: string;
   comercialId: string;
   centroCosteId: string;
@@ -147,32 +158,57 @@ export interface FormularioAlbaran {
   fechaLlegada: string;
   bultos: string;
   pesoKg: string;
-  /** Por línea, tal como se escriben. */
-  precios: Record<string, { precio: string; descuento: string; codigoIva: string }>;
+  lineas: LineaEnAlbaran[];
 }
+export const formularioAlbaranVacio = (): FormularioAlbaran => ({
+  fecha: hoyIso(), almacenId: "", referencia: "", comercialId: "", centroCosteId: "", observaciones: "", notasInternas: "", direccionEnvio: "", incoterm: "", transportistaId: "", portes: "NoAplica",
+  matricula: "", conductor: "", fechaSalida: "", fechaLlegada: "", bultos: "", pesoKg: "", lineas: [],
+});
 export const formularioDeAlbaran = (a: AlbaranVenta): FormularioAlbaran => ({
-  referencia: a.referencia ?? "", comercialId: a.comercialId ?? "", centroCosteId: a.centroCosteId ?? "", observaciones: a.observaciones ?? "", notasInternas: a.notasInternas ?? "",
-  direccionEnvio: a.direccionEnvio ?? "", incoterm: a.incoterm ?? "", transportistaId: a.transportistaId ?? "", portes: a.portes, matricula: a.matricula ?? "", conductor: a.conductor ?? "",
-  fechaSalida: a.fechaSalida ?? "", fechaLlegada: a.fechaLlegada ?? "", bultos: texto(a.bultos), pesoKg: texto(a.pesoKg),
-  precios: Object.fromEntries(a.lineas.map((l) => [l.id, { precio: texto(l.precioUnitario), descuento: texto(l.porcentajeDescuento || null), codigoIva: l.codigoIva }])),
+  fecha: a.fecha, almacenId: a.almacenId ?? "", referencia: a.referencia ?? "", comercialId: a.comercialId ?? "", centroCosteId: a.centroCosteId ?? "", observaciones: a.observaciones ?? "",
+  notasInternas: a.notasInternas ?? "", direccionEnvio: a.direccionEnvio ?? "", incoterm: a.incoterm ?? "", transportistaId: a.transportistaId ?? "", portes: a.portes, matricula: a.matricula ?? "",
+  conductor: a.conductor ?? "", fechaSalida: a.fechaSalida ?? "", fechaLlegada: a.fechaLlegada ?? "", bultos: texto(a.bultos), pesoKg: texto(a.pesoKg), lineas: a.lineas.map((l) => lineaDeAlbaran(l, a)),
 });
 
-/** La base que queda en una línea con lo escrito; null si falta el precio. */
-export function baseEscrita(l: Pick<LineaAlbaran, "cantidad">, p: { precio: string; descuento: string } | undefined): number | null {
-  const precio = numeroDe(p?.precio);
-  return precio === null ? null : redondear(l.cantidad * precio * (1 - (numeroDe(p?.descuento) ?? 0) / 100));
+const o = (v: string) => v.trim() || null;
+const envio = (f: FormularioAlbaran) => ({
+  portes: f.portes, matricula: o(f.matricula), conductor: o(f.conductor), fechaSalida: o(f.fechaSalida), fechaLlegada: o(f.fechaLlegada), bultos: numeroDe(f.bultos), pesoKg: numeroDe(f.pesoKg),
+});
+
+/** El cuerpo de PUT /albaranes-venta/{id}: el albarán entero. */
+export const cuerpoAlbaran = (f: FormularioAlbaran, iva: (l: LineaEnAlbaran) => string) => ({
+  fecha: o(f.fecha), almacenId: o(f.almacenId), referencia: o(f.referencia), comercialId: o(f.comercialId), centroCosteId: o(f.centroCosteId), observaciones: o(f.observaciones), notasInternas: o(f.notasInternas),
+  direccionEnvio: o(f.direccionEnvio), incoterm: o(f.incoterm), transportistaId: o(f.transportistaId), ...envio(f), lineas: f.lineas.map((l) => cuerpoLineaAlbaran(l, iva(l))),
+});
+
+const NINGUNO = "00000000-0000-0000-0000-000000000000";
+/**
+ * El cuerpo de POST /albaranes-venta. Lo que se deja sin decir lo propone el servidor, pero aquí ya se ve lo propuesto: lo que está vacío es que no lleva.
+ * Menos el almacén: vacío, de donde lo haya.
+ */
+export const cuerpoAlbaranNuevo = (clienteId: string, f: FormularioAlbaran, iva: (l: LineaEnAlbaran) => string) => ({
+  clienteId, fecha: o(f.fecha), almacenId: o(f.almacenId), referencia: o(f.referencia), notasInternas: o(f.notasInternas), comercialId: f.comercialId || NINGUNO, centroCosteId: f.centroCosteId || NINGUNO,
+  transportistaId: f.transportistaId || NINGUNO, observaciones: f.observaciones.trim(), direccionEnvio: f.direccionEnvio.trim(), incoterm: f.incoterm, ...envio(f), lineas: f.lineas.map((l) => cuerpoLineaAlbaran(l, iva(l))),
+});
+
+// ---------------------------------------------------------------------------- Lo que se propone en un albarán nuevo
+
+type Propuesta = Pick<FormularioAlbaran, "comercialId" | "transportistaId" | "portes" | "incoterm" | "direccionEnvio" | "observaciones" | "centroCosteId" | "almacenId">;
+export const SIN_PROPUESTA: Propuesta = { comercialId: "", transportistaId: "", portes: "NoAplica", incoterm: "", direccionEnvio: "", observaciones: "", centroCosteId: "", almacenId: "" };
+
+/** La cabecera que le corresponde, como la pone el servidor: la de sus pedidos (el primero que lo diga) o, si no sale de ninguno, lo habitual del cliente y su dirección de envío. */
+export function propuestaDeAlbaran(para: ParaAlbaran, lineas: LineaEnAlbaran[], direccionHabitual: string): Propuesta {
+  const pedidos = [...new Set(lineas.map((l) => l.origen?.id))].map((id) => para.documentos.find((d) => d.id === id && d.tipo === "Pedido")).filter((d) => d !== undefined);
+  const primero = <K extends keyof (typeof pedidos)[number]>(campo: K) => pedidos.map((p) => p[campo]).find((v) => v !== null && v !== "NoAplica");
+  const p = para.propuesta;
+  return pedidos.length > 0
+    ? {
+      comercialId: primero("comercialId") ?? "", transportistaId: primero("transportistaId") ?? "", portes: primero("portes") ?? "NoAplica", incoterm: primero("incoterm") ?? "",
+      direccionEnvio: primero("direccionEnvio") ?? direccionHabitual, observaciones: primero("observaciones") ?? "", centroCosteId: primero("centroCosteId") ?? "", almacenId: primero("almacenId") ?? "",
+    }
+    : { ...SIN_PROPUESTA, comercialId: p.comercialId ?? "", transportistaId: p.transportistaId ?? "", portes: p.portes, incoterm: p.incoterm ?? "", direccionEnvio: direccionHabitual, observaciones: p.observaciones ?? "" };
 }
 
-/** El cuerpo de PUT /albaranes-venta/{id}: la cabecera entera y los precios de lo que no está facturado. */
-export function cuerpoAlbaran(f: FormularioAlbaran, a: AlbaranVenta) {
-  const o = (v: string) => v.trim() || null;
-  return {
-    referencia: o(f.referencia), comercialId: o(f.comercialId), centroCosteId: o(f.centroCosteId), observaciones: o(f.observaciones), notasInternas: o(f.notasInternas),
-    direccionEnvio: o(f.direccionEnvio), incoterm: o(f.incoterm), transportistaId: o(f.transportistaId), portes: f.portes, matricula: o(f.matricula), conductor: o(f.conductor),
-    fechaSalida: o(f.fechaSalida), fechaLlegada: o(f.fechaLlegada), bultos: numeroDe(f.bultos), pesoKg: numeroDe(f.pesoKg),
-    precios: a.lineas.filter((l) => l.cantidadFacturada === 0 && f.precios[l.id]).map((l) => {
-      const p = f.precios[l.id];
-      return { lineaId: l.id, precioUnitario: numeroDe(p.precio), porcentajeDescuento: numeroDe(p.descuento) ?? 0, codigoIva: p.codigoIva };
-    }),
-  };
-}
+/** Pone lo que ahora se propone donde seguía lo que se proponía antes; lo que se ha escrito a mano se queda. */
+export const conPropuesta = (f: FormularioAlbaran, antes: Propuesta, ahora: Propuesta): FormularioAlbaran =>
+  ({ ...f, ...Object.fromEntries((Object.keys(ahora) as (keyof Propuesta)[]).filter((k) => f[k] === antes[k]).map((k) => [k, ahora[k]])) });

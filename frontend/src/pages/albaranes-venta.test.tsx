@@ -9,7 +9,7 @@ vi.mock("../lib/cliente", () => ({ api: { get, post, put, del, archivo } }));
 vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: (p: string) => p !== permisos.sin, token: "t", usuario: null, empresa: null } }));
 
 import { ApiError } from "../lib/api";
-import { baseEscrita, filtrosApi, filtrosDeConsulta, impedimentoFacturar, numeroDe, type AlbaranVenta, type LineaAlbaran, type ResumenAlbaran } from "../lib/albaranesVenta";
+import { filtrosApi, filtrosDeConsulta, impedimentoFacturar, numeroDe, type AlbaranVenta, type LineaAlbaran, type ResumenAlbaran } from "../lib/albaranesVenta";
 import { AlbaranesVenta } from "./AlbaranesVenta";
 
 const linea = (id: string, descripcion: string, mas: Partial<LineaAlbaran> = {}): LineaAlbaran => ({
@@ -164,23 +164,24 @@ describe("Albaranes de venta", () => {
   });
 
   it("la ficha enseña lotes, precios y totales; al cambiar un precio se guarda entero y factura con lo escrito", async () => {
-    put.mockImplementation((_r: string, c: { precios: { lineaId: string; precioUnitario: number }[] }) => Promise.resolve({ ...ALBARAN, lineas: ALBARAN.lineas.map((l) => ({ ...l, precioUnitario: c.precios.find((p) => p.lineaId === l.id)!.precioUnitario })) }));
+    put.mockImplementation((_r: string, c: { lineas: { id: string; precioUnitario: number }[] }) => Promise.resolve({ ...ALBARAN, lineas: ALBARAN.lineas.map((l) => ({ ...l, precioUnitario: c.lineas.find((p) => p.id === l.id)!.precioUnitario })) }));
     montar("/albaranes/v1");
-    const tabla = await screen.findByRole("table", { name: "Lo que se entregó" });
-    expect(tabla).toHaveTextContent("Lote Z-1");
-    expect(screen.getByText(/IVA 21 % de 50,00/)).toBeInTheDocument();
+    const tabla = await screen.findByRole("table", { name: "Lo que se entrega" });
+    expect(tabla).toHaveTextContent("Salió del lote Z-1");
+    await waitFor(() => expect(document.querySelector(".totales-documento")).toHaveTextContent("82,50"));
     escribir("Precio de Zumo", "4.5");
     escribir("Descuento de Zumo", "10");
     expect(tabla).toHaveTextContent("40,50");
-    // Los totales los da el servidor: con algo sin guardar serían los de antes.
-    expect(screen.queryByText(/IVA 21 % de 50,00/)).toBeNull();
+    // 60,50 de base, 8,51 al 21 % y 2,00 al 10 %.
+    expect(document.querySelector(".totales-documento")).toHaveTextContent("71,01");
     escribir("Referencia", "");
     fireEvent.click(boton("Facturar"));
     await waitFor(() => expect(put).toHaveBeenCalled());
     expect(put.mock.calls[0][0]).toBe("/albaranes-venta/v1");
     expect(put.mock.calls[0][1]).toMatchObject({
       referencia: null, comercialId: "co1", direccionEnvio: "Muelle 3", transportistaId: "tr1", portes: "Pagados", matricula: "1234BBB", observaciones: "Llamar antes", bultos: 2, pesoKg: null,
-      precios: [{ lineaId: "l1", precioUnitario: 4.5, porcentajeDescuento: 10, codigoIva: "IVA21" }, { lineaId: "l2", precioUnitario: 5, porcentajeDescuento: 0, codigoIva: "IVA10" }],
+      fecha: "2026-12-04", almacenId: "a1",
+      lineas: [{ id: "l1", cantidad: 10, precioUnitario: 4.5, porcentajeDescuento: 10, codigoIva: "IVA21", lote: null }, { id: "l2", cantidad: 4, precioUnitario: 5, porcentajeDescuento: 0, codigoIva: "IVA10" }],
     });
     expect(await screen.findByRole("button", { name: "Emitir factura" })).toBeInTheDocument();
   });
@@ -274,7 +275,5 @@ describe("Albaranes de venta", () => {
 
   it("lo escrito se entiende como número o nada", () => {
     expect([numeroDe("4.5"), numeroDe(" "), numeroDe(undefined), numeroDe("0")]).toEqual([4.5, null, null, 0]);
-    expect(baseEscrita({ cantidad: 3 }, { precio: "1.005", descuento: "" })).toBe(3.02);
-    expect(baseEscrita({ cantidad: 3 }, { precio: "", descuento: "10" })).toBeNull();
   });
 });

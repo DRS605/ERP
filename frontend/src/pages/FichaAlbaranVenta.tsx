@@ -1,26 +1,29 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { SelectorCentroCoste } from "../components/CentroCoste";
+import { useCallback, useEffect, useMemo, useState, type ReactNode, type SetStateAction } from "react";
 import { useControlRiesgo } from "../components/ControlRiesgo";
+import { CamposAlbaran, CamposEnvio, CamposNotas, useMaestrosAlbaran } from "../components/DatosAlbaran";
 import { DescripcionLinea } from "../components/DescripcionLinea";
 import { DialogoMotivo } from "../components/DialogoMotivo";
+import { useDireccionesEnvio } from "../components/DireccionEnvio";
 import { TotalDocumento } from "../components/EditorLineasVenta";
 import { DocumentosEnlazados, Enlace } from "../components/Enlace";
 import { EnviarDocumento } from "../components/EnviarDocumento";
 import { FacturarAlbaranes } from "../components/FacturarAlbaranes";
-import { Campo, Ficha, SelectorMaestro } from "../components/Ficha";
-import { SelectorIva } from "../components/SelectorIva";
-import { abierto, baseEscrita, cuerpoAlbaran, ESTADOS_ALBARAN, facturable, formularioDeAlbaran, type AlbaranVenta, type FormularioAlbaran, type LineaAlbaran } from "../lib/albaranesVenta";
-import { textoCentro, useCentrosCoste } from "../lib/centrosCoste";
+import { ErrorFicha, Ficha } from "../components/Ficha";
+import { LineasAlbaran } from "../components/LineasAlbaran";
+import { RecuperarLineas } from "../components/RecuperarLineas";
+import { abierto, cuerpoAlbaran, ESTADOS_ALBARAN, facturable, formularioDeAlbaran, type AlbaranVenta, type FormularioAlbaran, type LineaAlbaran } from "../lib/albaranesVenta";
+import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { cantidad, eur, eurPrecio, fecha, fechaHora } from "../lib/format";
-import { etiquetaCorta, impuestosDeVenta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
+import { etiquetaCorta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
+import { conRecuperadas, faltaEnLineas, ivaDeLinea, type DocumentoRecuperable, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
 import { descargarListado } from "../lib/listadoTerceros";
+import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
-import type { Cliente, CondicionPortes, Opcion } from "../lib/tipos";
+import type { Cliente } from "../lib/tipos";
 import { useToast } from "../lib/toast";
-import type { Transportista } from "../lib/transportistas";
 
 interface Props {
   id: string;
@@ -54,41 +57,51 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   const riesgo = useControlRiesgo();
   const puede = sesion.tienePermiso("factura.emitir");
   const edita = puede && abierto(a.estado);
+  // Su carta de porte dice qué mercancía lleva: mientras valga, solo se cambian los precios y la cabecera.
+  const conCarta = a.cartas.length > 0;
   const [form, setForm] = useState<FormularioAlbaran>(() => formularioDeAlbaran(a));
   useEffect(() => setForm(formularioDeAlbaran(a)), [a]);
   const [dialogo, setDialogo] = useState<"anular" | "cerrar" | "enviar" | "facturar" | null>(null);
-  const [comerciales, setComerciales] = useState<Opcion[]>([]);
-  const [transportistas, setTransportistas] = useState<Transportista[]>([]);
-  const [conPrecios, setConPrecios] = useState(false);
-  const centros = useCentrosCoste();
+  const [recuperables, setRecuperables] = useState<DocumentoRecuperable[] | null>(null);
+  const [cliente, setCliente] = useState<Cliente | null>(null);
+  const maestros = useMaestrosAlbaran(edita);
   const { impuestos } = useImpuestos(edita);
-  const deVenta = useMemo(() => impuestosDeVenta(impuestos), [impuestos]);
+  const tiposIva = useTiposIvaEmpresa(edita);
+  const ivaRegimen = useMemo(() => ivaDelRegimen(cliente?.regimenIva, tiposIva), [cliente, tiposIva]);
+  const direcciones = useDireccionesEnvio(edita ? cliente?.sujetoId : null);
   useEffect(() => {
-    // Cómo quiere sus albaranes el cliente: es como se imprimen si no se dice otra cosa.
-    api.get<Cliente>(`/clientes/${a.clienteId}`).then((c) => setConPrecios(!!c?.albaranValorado)).catch(() => undefined);
+    api.get<Cliente>(`/clientes/${a.clienteId}`).then((c) => setCliente(c ?? null)).catch(() => undefined);
   }, [a.clienteId]);
-  useEffect(() => {
-    if (!edita) return;
-    api.get<Opcion[]>("/comerciales").then((l) => setComerciales(Array.isArray(l) ? l : [])).catch(() => undefined);
-    api.get<Transportista[]>("/transportistas").then((l) => setTransportistas(Array.isArray(l) ? l : [])).catch(() => undefined);
-  }, [edita]);
+  // Cómo quiere sus albaranes el cliente: es como se imprimen si no se dice otra cosa.
+  const conPrecios = !!cliente?.albaranValorado;
 
   const set = <K extends keyof FormularioAlbaran>(campo: K, valor: FormularioAlbaran[K]) => setForm((f) => ({ ...f, [campo]: valor }));
-  const setPrecio = (l: LineaAlbaran, cambio: Partial<FormularioAlbaran["precios"][string]>) => setForm((f) => ({ ...f, precios: { ...f.precios, [l.id]: { ...f.precios[l.id], ...cambio } } }));
-  const cambiado = edita && JSON.stringify(form) !== JSON.stringify(formularioDeAlbaran(a));
-  const sinPrecio = a.lineas.filter((l) => (l.cantidadFacturada === 0 && edita ? baseEscrita(l, form.precios[l.id]) : l.precioUnitario) === null).length;
+  const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
+  const guardadas = useMemo(() => formularioDeAlbaran(a).lineas, [a]);
+  const cuerpo = (f: FormularioAlbaran) => cuerpoAlbaran(f, (l) => ivaDeLinea(l, impuestos, ivaRegimen));
+  const cambiado = edita && JSON.stringify(cuerpo(form)) !== JSON.stringify(cuerpo(formularioDeAlbaran(a)));
+  const sinPrecio = (edita ? form.lineas : a.lineas).filter((l) => l.precioUnitario === null).length;
 
-  async function guardar() {
-    const guardado = await api.put<AlbaranVenta>(`/albaranes-venta/${a.id}`, cuerpoAlbaran(form, a));
-    onCambio(guardado);
+  /** Null si el riesgo del cliente lo para: lo decide quien contesta al aviso. */
+  async function guardar(): Promise<AlbaranVenta | null> {
+    const falta = faltaEnLineas(form.lineas);
+    if (falta) throw new ErrorFicha(falta, "albaran");
+    let guardado: AlbaranVenta | null = null;
+    await riesgo.ejecutar((cabeceras) => api.put<AlbaranVenta>(`/albaranes-venta/${a.id}`, cuerpo(form), cabeceras), (g) => {
+      guardado = g;
+      onCambio(g);
+      toast("Albarán guardado.", "ok");
+    });
     return guardado;
   }
   async function facturar() {
     // Lo que se ha escrito se guarda antes: la factura lleva los precios del albarán.
     const listo = cambiado ? await guardar() : a;
+    if (!listo) return;
     if (!facturable(listo.estado)) throw new Error("Pon el precio de todas las líneas antes de facturarlo.");
     setDialogo("facturar");
   }
+  const recuperar = () => api.get<ParaAlbaran>(`/albaranes-venta/nuevo?clienteId=${a.clienteId}`).then((p) => setRecuperables(p?.documentos ?? [])).catch((e: Error) => toast(e.message, "err"));
   const hacer = (que: "anular" | "cerrar" | "reabrir", mensaje: string) => async (motivo?: string) => {
     onCambio(await api.post<AlbaranVenta>(`/albaranes-venta/${a.id}/${que}`, motivo ? { motivo } : undefined));
     setDialogo(null);
@@ -99,12 +112,13 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
 
   const estado = ESTADOS_ALBARAN[a.estado];
   const nombreIncoterm = (codigo: string | null) => codigo && `${codigo} · ${INCOTERMS.find((i) => i.codigo === codigo)?.nombre ?? ""}`.replace(/ · $/, "");
-  const centro = centros.find((c) => c.id === a.centroCosteId);
+  const centro = maestros.centros.find((c) => c.id === a.centroCosteId);
   const lista = (datos: [string, ReactNode][]) => <dl className="datos-lote sin-raya">{datos.filter(([, v]) => v).map(([t, v]) => <div key={t}><dt>{t}</dt><dd>{v}</dd></div>)}</dl>;
   const suyos: [string, ReactNode][] = [
-    ["Cliente", <Enlace a={`/clientes/${a.clienteId}`}>{a.clienteNombre}</Enlace>], ["Fecha", fecha(a.fecha)],
-    ["Almacén", a.almacenId && <Enlace a={`/almacenes/${a.almacenId}`}>{a.almacenNombre ?? "Almacén"}</Enlace>],
+    ["Cliente", <Enlace a={`/clientes/${a.clienteId}`}>{a.clienteNombre}</Enlace>], ["Fecha", !edita && fecha(a.fecha)],
+    ["Almacén", (!edita || maestros.almacenes.length < 2) && a.almacenId && <Enlace a={`/almacenes/${a.almacenId}`}>{a.almacenNombre ?? "Almacén"}</Enlace>],
     [a.pedidos.length === 1 ? "Pedido" : "Pedidos", a.pedidos.length > 0 && <DocumentosEnlazados documentos={a.pedidos} base="/pedidos-venta" />],
+    [a.presupuestos?.length === 1 ? "Presupuesto" : "Presupuestos", !!a.presupuestos?.length && <DocumentosEnlazados documentos={a.presupuestos} base="/presupuestos" />],
     [a.facturas.length === 1 ? "Factura" : "Facturas", a.facturas.length > 0 && <DocumentosEnlazados documentos={a.facturas} base="/facturas" />],
     ["Sin facturar", a.basePendiente !== 0 && a.basePendiente !== a.base && eur(a.basePendiente)],
   ];
@@ -115,50 +129,35 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   };
   const facturado = a.lineas.some((l) => l.cantidadFacturada > 0) && a.estado !== "Facturado";
   const lotesDe = (l: LineaAlbaran) => l.lotes.map((x) => (l.kit || l.lotes.length > 1 ? `${x.lote} (${cantidad(x.cantidad)})` : x.lote)).join(", ");
-  const lineas = (
+  const leidas = (
     <div className="tabla-desplazable">
       <table className="tabla-ficha tabla-lineas" aria-label="Lo que se entregó">
         <thead>
           <tr><th>Artículo</th><th className="num">Cantidad</th>{facturado && <th className="num">Facturado</th>}<th className="num">Precio</th><th className="num">Dto. %</th><th>{nombreImpuesto(a.lineas.map((l) => l.codigoIva))}</th><th className="num">Base</th></tr>
         </thead>
         <tbody>
-          {a.lineas.map((l) => {
-            const p = form.precios[l.id];
-            const seCambia = edita && l.cantidadFacturada === 0 && !!p;
-            const base = seCambia ? baseEscrita(l, p) : l.precioUnitario === null ? null : l.base;
-            return (
-              <tr key={l.id}>
-                <td data-titulo="Artículo">
-                  <div>
-                    <DescripcionLinea linea={l} a={l.productoId && `/productos/${l.productoId}`} />
-                    {l.lotes.length > 0 && <span className="dato-menor">Lote <span className="mono">{lotesDe(l)}</span></span>}
-                  </div>
-                </td>
-                <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
-                {facturado && <td data-titulo="Facturado" className="num">{l.cantidadFacturada ? cantidad(l.cantidadFacturada) : ""}</td>}
-                {seCambia ? (
-                  <>
-                    <td data-titulo="Precio" className="num"><input type="number" step="any" min={0} className="num" aria-label={`Precio de ${l.descripcion}`} value={p.precio} onChange={(e) => setPrecio(l, { precio: e.target.value })} /></td>
-                    <td data-titulo="Dto. %" className="num"><input type="number" step="any" min={0} max={100} className="num" aria-label={`Descuento de ${l.descripcion}`} value={p.descuento} onChange={(e) => setPrecio(l, { descuento: e.target.value })} /></td>
-                    <td data-titulo="Impuesto"><SelectorIva corto valor={p.codigoIva} opciones={deVenta} nombre={`Impuesto de ${l.descripcion}`} onCambio={(codigoIva) => setPrecio(l, { codigoIva })} /></td>
-                  </>
-                ) : (
-                  <>
-                    <td data-titulo="Precio" className="num">{l.precioUnitario === null ? <span className="mal">Sin precio</span> : eurPrecio(l.precioUnitario, 6)}</td>
-                    <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>
-                    <td data-titulo="Impuesto">{tipoDe(l.codigoIva)}</td>
-                  </>
-                )}
-                <td data-titulo="Base" className="num">{base === null ? "" : eur(base)}</td>
-              </tr>
-            );
-          })}
+          {a.lineas.map((l) => (
+            <tr key={l.id}>
+              <td data-titulo="Artículo">
+                <div>
+                  <DescripcionLinea linea={l} a={l.productoId && `/productos/${l.productoId}`} />
+                  {l.lotes.length > 0 && <span className="dato-menor">Lote <span className="mono">{lotesDe(l)}</span></span>}
+                </div>
+              </td>
+              <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
+              {facturado && <td data-titulo="Facturado" className="num">{l.cantidadFacturada ? cantidad(l.cantidadFacturada) : ""}</td>}
+              <td data-titulo="Precio" className="num">{l.precioUnitario === null ? <span className="mal">Sin precio</span> : eurPrecio(l.precioUnitario, 6)}</td>
+              <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>
+              <td data-titulo="Impuesto">{tipoDe(l.codigoIva)}</td>
+              <td data-titulo="Base" className="num">{l.precioUnitario === null ? "" : eur(l.base)}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
   );
   const t = a.totales;
-  const totales = t && !cambiado && (
+  const totales = t && (
     <div className="totales-documento">
       <TotalDocumento etiqueta="Base imponible" valor={eur(t.base)} />
       {t.desglose.filter((d) => d.base !== 0 || t.desglose.length === 1).map((d) => <TotalDocumento key={`${d.codigoIva}`} etiqueta={`${nombreImpuesto([d.codigoIva])} ${cantidad(d.porcentaje)} %${t.desglose.length > 1 ? ` de ${eur(d.base)}` : ""}`} valor={eur(d.cuota)} />)}
@@ -167,37 +166,8 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
     </div>
   );
 
-  const transportista = transportistas.find((x) => x.id === form.transportistaId);
-  const deLaFlota = {
-    matriculas: (transportista?.vehiculos ?? []).filter((v) => v.activo).map((v) => v.matricula),
-    conductores: (transportista?.conductores ?? []).filter((c) => c.activo).map((c) => c.nombre),
-  };
   const envio = edita ? (
-    <div className="rejilla">
-      <Campo etiqueta="Dirección de envío" id="av_dir" ancho={6}><input id="av_dir" maxLength={300} value={form.direccionEnvio} onChange={(e) => set("direccionEnvio", e.target.value)} /></Campo>
-      <Campo etiqueta="Transportista" id="av_transp" ancho={3}><SelectorMaestro id="av_transp" valor={form.transportistaId} opciones={transportistas} onCambio={(v) => set("transportistaId", v)} vacioTexto="Sin transportista" /></Campo>
-      <Campo etiqueta="Portes" id="av_portes" ancho={3}>
-        <select id="av_portes" value={form.portes} onChange={(e) => set("portes", e.target.value as CondicionPortes)}>{PORTES.map((p) => <option key={p.valor} value={p.valor}>{p.nombre}</option>)}</select>
-      </Campo>
-      <Campo etiqueta="Matrícula" id="av_matricula" ancho={3}>
-        <input id="av_matricula" maxLength={20} list="av_matriculas" value={form.matricula} onChange={(e) => set("matricula", e.target.value)} />
-        <datalist id="av_matriculas">{deLaFlota.matriculas.map((m) => <option key={m} value={m} />)}</datalist>
-      </Campo>
-      <Campo etiqueta="Conductor" id="av_conductor" ancho={3}>
-        <input id="av_conductor" maxLength={120} list="av_conductores" value={form.conductor} onChange={(e) => set("conductor", e.target.value)} />
-        <datalist id="av_conductores">{deLaFlota.conductores.map((c) => <option key={c} value={c} />)}</datalist>
-      </Campo>
-      <Campo etiqueta="Sale el" id="av_salida"><input id="av_salida" type="date" value={form.fechaSalida} onChange={(e) => set("fechaSalida", e.target.value)} /></Campo>
-      <Campo etiqueta="Llega el" id="av_llegada"><input id="av_llegada" type="date" value={form.fechaLlegada} onChange={(e) => set("fechaLlegada", e.target.value)} /></Campo>
-      <Campo etiqueta="Incoterm" id="av_incoterm">
-        <select id="av_incoterm" value={form.incoterm} onChange={(e) => set("incoterm", e.target.value)}>
-          <option value="">Sin Incoterm</option>
-          {INCOTERMS.map((i) => <option key={i.codigo} value={i.codigo}>{i.codigo} · {i.nombre}</option>)}
-        </select>
-      </Campo>
-      <Campo etiqueta="Bultos" id="av_bultos"><input id="av_bultos" type="number" min={0} step={1} className="num" value={form.bultos} onChange={(e) => set("bultos", e.target.value)} /></Campo>
-      <Campo etiqueta="Peso en kg" id="av_peso"><input id="av_peso" type="number" min={0} step="any" className="num" value={form.pesoKg} onChange={(e) => set("pesoKg", e.target.value)} /></Campo>
-    </div>
+    <CamposEnvio form={form} set={set} maestros={maestros} direcciones={direcciones ?? []} />
   ) : lista([
     ["Dirección de envío", a.direccionEnvio], ["Transportista", a.transportistaId && <Enlace a={`/transportistas/${a.transportistaId}`}>{a.transportistaNombre ?? "Transportista"}</Enlace>],
     ["Portes", a.portes !== "NoAplica" && PORTES.find((p) => p.valor === a.portes)?.nombre], ["Matrícula", a.matricula], ["Conductor", a.conductor], ["Salió el", a.fechaSalida && fecha(a.fechaSalida)],
@@ -207,7 +177,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   return (
     <>
       <Ficha titulo={`Albarán ${a.numeroCompleto}`} sigueAbierta soloLectura={!edita} onCerrar={onCerrar}
-        onGuardar={async () => { if (!edita) return; await guardar(); toast("Albarán guardado.", "ok"); }}
+        onGuardar={async () => { if (edita) await guardar(); }}
         principal={edita ? { texto: "Facturar", onHacer: facturar } : undefined}
         subtitulo={<><span>{a.clienteNombre}</span><span>· {fecha(a.fecha)}</span><span className={`pill ${estado.clase}`}>{estado.nombre}</span></>}
         acciones={
@@ -229,18 +199,13 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
                 {a.estado === "SinFactura" && <p className="aviso" role="note">Cerrado sin factura el {fechaHora(a.cerradoEn)}: {a.motivoCierre}.</p>}
                 {sinPrecio > 0 && abierto(a.estado) && <p className="aviso" role="note">{sinPrecio === 1 ? "Hay una línea sin precio" : `Hay ${sinPrecio} líneas sin precio`}: hasta ponerlo no se puede facturar.</p>}
                 {lista([...suyos, ...(edita ? [] : [["Referencia", a.referencia], ["Comercial", a.comercialNombre], ["Centro de coste", centro && textoCentro(centro)]] as [string, ReactNode][])])}
-                {edita && (
-                  <div className="rejilla">
-                    <Campo etiqueta="Referencia" id="av_ref"><input id="av_ref" maxLength={100} value={form.referencia} onChange={(e) => set("referencia", e.target.value)} /></Campo>
-                    <Campo etiqueta="Comercial" id="av_comercial"><SelectorMaestro id="av_comercial" valor={form.comercialId} opciones={comerciales} onCambio={(v) => set("comercialId", v)} vacioTexto="Sin comercial" /></Campo>
-                    {(centros.length > 0 || form.centroCosteId) && (
-                      <Campo etiqueta="Centro de coste" id="av_centro"><SelectorCentroCoste id="av_centro" centros={centros} valor={form.centroCosteId} onCambio={(v) => set("centroCosteId", v)} vacio="El de cada artículo" /></Campo>
-                    )}
-                  </div>
-                )}
+                {edita && <CamposAlbaran form={form} set={set} maestros={maestros} suAlmacen={a.almacenId ?? ""} almacenFijo={conCarta} />}
                 <h3 className="seccion-ficha">Lo que se entregó</h3>
-                {lineas}
-                {totales}
+                {edita && conCarta && <p className="aviso" role="note">Va en la carta de porte {a.cartas[0].numeroCompleto}, que dice qué mercancía lleva: para cambiar lo que se entrega, anúlala antes.</p>}
+                {edita ? (
+                  <LineasAlbaran lineas={form.lineas} onCambio={setLineas} clienteId={a.clienteId} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
+                    conRecargo={!!cliente?.recargoEquivalencia} guardadas={a.lineas} mismoAlmacen={form.almacenId === (a.almacenId ?? "")} soloPrecios={conCarta} onRecuperar={() => void recuperar()} />
+                ) : <>{leidas}{totales}</>}
                 {a.mencionPlastico && <p className="mencion-documento">{a.mencionPlastico}</p>}
               </>
             ),
@@ -258,10 +223,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
           {
             id: "notas", titulo: "Notas",
             contenido: edita ? (
-              <div className="rejilla">
-                <Campo etiqueta="Observaciones que salen en el albarán y en su factura" id="av_obs" ancho={6}><textarea id="av_obs" rows={5} value={form.observaciones} onChange={(e) => set("observaciones", e.target.value)} /></Campo>
-                <Campo etiqueta="Notas internas" id="av_notas" ancho={6}><textarea id="av_notas" rows={5} value={form.notasInternas} onChange={(e) => set("notasInternas", e.target.value)} /></Campo>
-              </div>
+              <CamposNotas form={form} set={set} />
             ) : a.observaciones || a.notasInternas ? (
               <>
                 {a.observaciones && <><h3 className="seccion-ficha">Observaciones</h3><p className="observaciones-documento">{a.observaciones}</p></>}
@@ -272,13 +234,17 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
         ]} />
       {dialogo === "anular" && (
         <DialogoMotivo titulo={`Anular ${a.numeroCompleto}`} textoAceptar="Anular" onAceptar={hacer("anular", "Albarán anulado.")} onCancelar={() => setDialogo(null)}>
-          La mercancía vuelve a su almacén y a su lote{a.pedidos.length > 0 && ", y el pedido vuelve a tenerla por servir"}. El albarán conserva su número.
+          La mercancía vuelve a su almacén y a su lote{(a.pedidos.length > 0 || !!a.presupuestos?.length) && `, y ${a.pedidos.length > 0 ? "el pedido" : "el presupuesto"} vuelve a tenerla por servir`}. El albarán conserva su número.
         </DialogoMotivo>
       )}
       {dialogo === "cerrar" && (
         <DialogoMotivo titulo={`Cerrar ${a.numeroCompleto} sin factura`} textoAceptar="Cerrar sin factura" onAceptar={hacer("cerrar", "Albarán cerrado sin factura.")} onCancelar={() => setDialogo(null)}>
           Lo que queda por facturar no se cobrará: una muestra, una reposición o un regalo. Se puede volver a abrir.
         </DialogoMotivo>
+      )}
+      {recuperables && (
+        <RecuperarLineas documentos={recuperables} puestas={form.lineas} guardadas={guardadas} onCerrar={() => setRecuperables(null)}
+          onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperables(null); }} />
       )}
       {dialogo === "enviar" && <EnviarDocumento que={`el albarán ${a.numeroCompleto}`} ruta={`/albaranes-venta/${a.id}`} onCerrar={() => setDialogo(null)} />}
       {dialogo === "facturar" && (

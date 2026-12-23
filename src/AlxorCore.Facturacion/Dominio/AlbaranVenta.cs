@@ -32,16 +32,23 @@ public enum EstadoAlbaranVenta
 /// <param name="CosteUnitario">El coste del artículo el día de la entrega, para el margen. Null = no se conoce.</param>
 /// <param name="PedidoId">El pedido del que sale, si sale de uno.</param>
 /// <param name="LineaPedidoId">La línea de ese pedido.</param>
+/// <param name="PresupuestoId">El presupuesto del que sale, si se entrega sin pasar por un pedido.</param>
+/// <param name="LineaPresupuestoId">La línea de ese presupuesto.</param>
+/// <param name="Lote">El lote que se ha elegido. Null = el que toque.</param>
 public sealed record NuevaLineaAlbaran(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal? PrecioUnitario, decimal PorcentajeDescuento, string CodigoIva,
-    decimal? CosteUnitario = null, Guid? PedidoId = null, Guid? LineaPedidoId = null, InstantaneaDeLinea? Instantanea = null);
+    decimal? CosteUnitario = null, Guid? PedidoId = null, Guid? LineaPedidoId = null, InstantaneaDeLinea? Instantanea = null,
+    Guid? PresupuestoId = null, Guid? LineaPresupuestoId = null, string? Lote = null);
 
-/// <summary>El precio de una línea del albarán.</summary>
-/// <param name="PrecioUnitario">Null = por fijar.</param>
-public sealed record PrecioDeLineaAlbaran(Guid LineaId, decimal? PrecioUnitario, decimal PorcentajeDescuento, string CodigoIva);
+/// <summary>Una línea del albarán como ha de quedar.</summary>
+/// <param name="LineaId">La que ya tenía. Null = se añade.</param>
+public sealed record LineaDeAlbaran(Guid? LineaId, NuevaLineaAlbaran Datos);
 
 /// <summary>Línea de un albarán de venta: lo entregado, a qué precio y cuánto de ello se ha facturado ya.</summary>
 public sealed class LineaAlbaranVenta
 {
+    public const int LongitudMaximaLote = 80;
+    public const int LongitudMaximaDescripcion = 300;
+
     private LineaAlbaranVenta()
     {
         Descripcion = null!;
@@ -54,10 +61,13 @@ public sealed class LineaAlbaranVenta
         Orden = orden;
         PedidoId = datos.PedidoId;
         LineaPedidoId = datos.LineaPedidoId;
+        PresupuestoId = datos.PresupuestoId;
+        LineaPresupuestoId = datos.LineaPresupuestoId;
         ProductoId = datos.ProductoId;
         Descripcion = datos.Descripcion?.Trim() ?? string.Empty;
         Cantidad = datos.Cantidad;
         CosteUnitario = datos.CosteUnitario;
+        Lote = LoteDe(datos.Lote);
         CodigoIva = null!;
         FijarPrecio(datos.PrecioUnitario, datos.PorcentajeDescuento, datos.CodigoIva);
         (Kit, ReferenciaCliente) = datos.Instantanea ?? new InstantaneaDeLinea();
@@ -72,6 +82,14 @@ public sealed class LineaAlbaranVenta
     public Guid? PedidoId { get; private set; }
 
     public Guid? LineaPedidoId { get; private set; }
+
+    /// <summary>El presupuesto del que sale la línea, cuando se entrega sin pasar por un pedido.</summary>
+    public Guid? PresupuestoId { get; private set; }
+
+    public Guid? LineaPresupuestoId { get; private set; }
+
+    /// <summary>El lote que se eligió al hacer el albarán. Null = salió el que tocaba.</summary>
+    public string? Lote { get; private set; }
 
     public Guid? ProductoId { get; private set; }
 
@@ -119,6 +137,18 @@ public sealed class LineaAlbaranVenta
         PorcentajeDescuento = descuento;
         CodigoIva = string.IsNullOrWhiteSpace(codigoIva) ? Impuesto.IvaGeneral.Codigo : codigoIva.Trim();
     }
+
+    /// <summary>Deja la línea como se pide, en su sitio. El artículo y el documento del que sale no cambian: para eso se quita y se pone otra.</summary>
+    internal void Cambiar(int orden, NuevaLineaAlbaran datos)
+    {
+        Orden = orden;
+        Descripcion = datos.Descripcion?.Trim() ?? string.Empty;
+        Cantidad = datos.Cantidad;
+        Lote = LoteDe(datos.Lote);
+        FijarPrecio(datos.PrecioUnitario, datos.PorcentajeDescuento, string.IsNullOrWhiteSpace(datos.CodigoIva) ? CodigoIva : datos.CodigoIva);
+    }
+
+    private static string? LoteDe(string? lote) => string.IsNullOrWhiteSpace(lote) ? null : lote.Trim();
 
     internal void Facturar(decimal cantidad) => CantidadFacturada = Math.Max(0m, Math.Round(CantidadFacturada + cantidad, 3, MidpointRounding.AwayFromZero));
 
@@ -399,6 +429,9 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
     /// <summary>Los pedidos de los que sale, en el orden de sus líneas.</summary>
     public IReadOnlyList<Guid> PedidoIds => Lineas.Select(l => l.PedidoId).OfType<Guid>().Distinct().ToList();
 
+    /// <summary>Los presupuestos de los que sale sin pasar por un pedido, en el orden de sus líneas.</summary>
+    public IReadOnlyList<Guid> PresupuestoIds => Lineas.Select(l => l.PresupuestoId).OfType<Guid>().Distinct().ToList();
+
     /// <summary>Lo que vale lo entregado, sin IVA.</summary>
     public decimal Base => Redondeo.Dos(_lineas.Sum(l => l.Base));
 
@@ -418,17 +451,9 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo<AlbaranVenta>(Error.Validacion("albaranventa.sin_lineas", "El albarán necesita al menos una línea entregada."));
         }
 
-        foreach (var l in lineas)
+        if (lineas.Select(NoValida).FirstOrDefault(e => e is not null) is { } noVale)
         {
-            if (l.Cantidad <= 0m)
-            {
-                return Resultado.Fallo<AlbaranVenta>(Error.Validacion("albaranventa.cantidad", $"La cantidad de «{l.Descripcion}» debe ser mayor que cero."));
-            }
-
-            if (PrecioNoValido(l.PrecioUnitario, l.PorcentajeDescuento, l.Descripcion) is { } noVale)
-            {
-                return Resultado.Fallo<AlbaranVenta>(noVale);
-            }
+            return Resultado.Fallo<AlbaranVenta>(noVale);
         }
 
         var albaran = new AlbaranVenta(Guid.NewGuid(), empresaId, clienteId, clienteNombre?.Trim() ?? string.Empty, numero, fecha, referencia, serie, reloj.AhoraUtc);
@@ -437,9 +462,129 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
             albaran._lineas.Add(new LineaAlbaranVenta(Guid.NewGuid(), albaran._lineas.Count + 1, l));
         }
 
-        albaran.PedidoId = albaran.PedidoIds is [var unico] && albaran._lineas.All(l => l.PedidoId is not null) ? unico : null;
-        albaran.RecalcularEstado();
+        albaran.AlCambiarLineas();
         return Resultado.Ok(albaran);
+    }
+
+    private void AlCambiarLineas()
+    {
+        PedidoId = PedidoIds is [var unico] && _lineas.All(l => l.PedidoId is not null) ? unico : null;
+        RecalcularEstado();
+    }
+
+    private static Error? NoValida(NuevaLineaAlbaran l) =>
+        l.Cantidad <= 0m ? Error.Validacion("albaranventa.cantidad", $"La cantidad de «{l.Descripcion}» debe ser mayor que cero.")
+        : l.ProductoId is null && string.IsNullOrWhiteSpace(l.Descripcion) ? Error.Validacion("albaranventa.descripcion", "Cada línea sin artículo necesita una descripción.")
+        : (l.Descripcion ?? "").Trim().Length > LineaAlbaranVenta.LongitudMaximaDescripcion ? Error.Validacion("albaranventa.descripcion", $"La descripción de cada línea no puede pasar de {LineaAlbaranVenta.LongitudMaximaDescripcion} caracteres.")
+        : l.Lote?.Trim().Length > LineaAlbaranVenta.LongitudMaximaLote ? Error.Validacion("albaranventa.lote", $"El lote no puede pasar de {LineaAlbaranVenta.LongitudMaximaLote} caracteres.")
+        : PrecioNoValido(l.PrecioUnitario, l.PorcentajeDescuento, l.Descripcion ?? "");
+
+    /// <summary>
+    /// Deja las líneas como se piden, en ese orden: las que siguen conservan su identificador, las nuevas se añaden y las que no están se quitan. De lo que
+    /// ya va en una factura no se puede quitar nada ni cambiar el precio. O valen todas o no cambia ninguna.
+    /// </summary>
+    /// <returns>Si ha cambiado algo de lo que se entregó o de lo que vale.</returns>
+    public Resultado<bool> CambiarLineas(IReadOnlyList<LineaDeAlbaran> lineas)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        if (PuedeCambiarse() is { EsFallo: true } no)
+        {
+            return Resultado.Fallo<bool>(no.Error);
+        }
+
+        if (lineas.Count == 0)
+        {
+            return Resultado.Fallo<bool>(Error.Validacion("albaranventa.sin_lineas", "El albarán necesita al menos una línea entregada: si no se ha entregado nada, anúlalo."));
+        }
+
+        var suyas = _lineas.ToDictionary(l => l.Id);
+        var siguen = lineas.Select(l => l.LineaId).OfType<Guid>().ToList();
+        if (siguen.Distinct().Count() != siguen.Count || siguen.Exists(id => !suyas.ContainsKey(id)))
+        {
+            return Resultado.Fallo<bool>(Error.Validacion("albaranventa.linea_desconocida", "Una de las líneas no es de este albarán."));
+        }
+
+        foreach (var l in lineas)
+        {
+            if (NoValida(l.Datos) is { } noVale)
+            {
+                return Resultado.Fallo<bool>(noVale);
+            }
+
+            if (l.LineaId is { } id && suyas[id] is { CantidadFacturada: > 0m } facturada && NoVaConLoFacturado(facturada, l.Datos) is { } facturado)
+            {
+                return Resultado.Fallo<bool>(facturado);
+            }
+        }
+
+        var fuera = _lineas.Where(l => !siguen.Contains(l.Id)).ToList();
+        if (fuera.Find(l => l.CantidadFacturada > 0m) is { } conFactura)
+        {
+            return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.linea_facturada", $"«{conFactura.Descripcion}» ya va en una factura: no se puede quitar."));
+        }
+
+        var cambia = fuera.Count > 0 || lineas.Any(l => l.LineaId is not { } id || EsOtra(suyas[id], l.Datos));
+        fuera.ForEach(l => _lineas.Remove(l));
+        for (var i = 0; i < lineas.Count; i++)
+        {
+            var (id, datos) = lineas[i];
+            if (id is { } sigue)
+            {
+                suyas[sigue].Cambiar(i + 1, datos);
+            }
+            else
+            {
+                _lineas.Add(new LineaAlbaranVenta(Guid.NewGuid(), i + 1, datos));
+            }
+        }
+
+        AlCambiarLineas();
+        return Resultado.Ok(cambia);
+    }
+
+    private static Error? NoVaConLoFacturado(LineaAlbaranVenta linea, NuevaLineaAlbaran datos) =>
+        datos.Cantidad < linea.CantidadFacturada
+            ? Error.Conflicto("albaranventa.linea_facturada", $"De «{linea.Descripcion}» ya se han facturado {linea.CantidadFacturada.EnEspanol()}: no se puede dejar en menos.")
+        : MismoPrecio(linea, datos.PrecioUnitario, datos.PorcentajeDescuento, datos.CodigoIva) ? null
+        : Error.Conflicto("albaranventa.linea_facturada", $"«{linea.Descripcion}» ya se ha facturado en parte: su precio no se puede cambiar.");
+
+    private static bool EsOtra(LineaAlbaranVenta linea, NuevaLineaAlbaran datos) =>
+        linea.Cantidad != datos.Cantidad || !MismoPrecio(linea, datos.PrecioUnitario, datos.PorcentajeDescuento, datos.CodigoIva)
+        || !string.Equals(linea.Lote ?? "", datos.Lote?.Trim() ?? "", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>¿Es el precio que ya tiene la línea? Sin código de IVA, se entiende el suyo.</summary>
+    private static bool MismoPrecio(LineaAlbaranVenta linea, decimal? precio, decimal descuento, string? codigoIva) =>
+        (precio is { } x ? Redondeo.PrecioLinea(x) : (decimal?)null) == linea.PrecioUnitario && descuento == linea.PorcentajeDescuento
+        && (string.IsNullOrWhiteSpace(codigoIva) || string.Equals(codigoIva.Trim(), linea.CodigoIva, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Cambia el día de la entrega. El número es de su año, así que no puede pasar a otro.
+    /// </summary>
+    /// <returns>Si ha cambiado.</returns>
+    public Resultado<bool> CambiarFecha(DateOnly fecha)
+    {
+        if (fecha == Fecha)
+        {
+            return Resultado.Ok(false);
+        }
+
+        if (PuedeCambiarse() is { EsFallo: true } no)
+        {
+            return Resultado.Fallo<bool>(no.Error);
+        }
+
+        if (fecha.Year != Fecha.Year)
+        {
+            return Resultado.Fallo<bool>(Error.Validacion("albaranventa.otro_anio", $"El número {NumeroCompleto} es de {Fecha.Year}: para otro año, anúlalo y haz uno nuevo."));
+        }
+
+        if (_facturaciones.Count > 0)
+        {
+            return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.facturado", "El albarán ya va en una factura, que dice qué día se entregó: su fecha no se puede cambiar."));
+        }
+
+        Fecha = fecha;
+        return Resultado.Ok(true);
     }
 
     private static Error? PrecioNoValido(decimal? precio, decimal descuento, string descripcion) =>
@@ -455,54 +600,6 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>
         EstadoAlbaranVenta.SinFactura => Resultado.Fallo(Error.Conflicto("albaranventa.cerrado", "El albarán está cerrado sin factura: ábrelo antes de cambiarlo.")),
         _ => Resultado.Ok(),
     };
-
-    /// <summary>Cambia el precio, el descuento o el IVA de las líneas que aún no se han facturado.</summary>
-    /// <returns>Si ha cambiado algo.</returns>
-    public Resultado<bool> CambiarPrecios(IReadOnlyList<PrecioDeLineaAlbaran> precios)
-    {
-        ArgumentNullException.ThrowIfNull(precios);
-        if (PuedeCambiarse() is { EsFallo: true } no)
-        {
-            return Resultado.Fallo<bool>(no.Error);
-        }
-
-        var cambios = new List<(LineaAlbaranVenta Linea, PrecioDeLineaAlbaran Precio)>();
-        foreach (var p in precios)
-        {
-            var linea = _lineas.SingleOrDefault(l => l.Id == p.LineaId);
-            if (linea is null)
-            {
-                return Resultado.Fallo<bool>(Error.Validacion("albaranventa.linea_desconocida", "Una de las líneas no es de este albarán."));
-            }
-
-            if (PrecioNoValido(p.PrecioUnitario, p.PorcentajeDescuento, linea.Descripcion) is { } noVale)
-            {
-                return Resultado.Fallo<bool>(noVale);
-            }
-
-            var igual = (p.PrecioUnitario is { } x ? Redondeo.PrecioLinea(x) : (decimal?)null) == linea.PrecioUnitario && p.PorcentajeDescuento == linea.PorcentajeDescuento
-                && (string.IsNullOrWhiteSpace(p.CodigoIva) || string.Equals(p.CodigoIva.Trim(), linea.CodigoIva, StringComparison.OrdinalIgnoreCase));
-            if (igual)
-            {
-                continue;
-            }
-
-            if (linea.CantidadFacturada > 0m)
-            {
-                return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.linea_facturada", $"«{linea.Descripcion}» ya se ha facturado en parte: su precio no se puede cambiar."));
-            }
-
-            cambios.Add((linea, p));
-        }
-
-        foreach (var (linea, p) in cambios)
-        {
-            linea.FijarPrecio(p.PrecioUnitario, p.PorcentajeDescuento, string.IsNullOrWhiteSpace(p.CodigoIva) ? linea.CodigoIva : p.CodigoIva);
-        }
-
-        RecalcularEstado();
-        return Resultado.Ok(cambios.Count > 0);
-    }
 
     /// <summary>Comprueba que se puede facturar: que le queda algo y que ya tiene todos sus precios.</summary>
     public Resultado PuedeFacturarse() => Estado switch

@@ -579,6 +579,7 @@ internal sealed class ConfiguracionPresupuesto : IEntityTypeConfiguration<Presup
             linea.Property(l => l.PorcentajeIva).HasColumnName("porcentaje_iva").HasColumnType("numeric(5,2)").IsRequired();
             linea.Property(l => l.Base).HasColumnName("base").HasColumnType("numeric(14,2)").IsRequired();
             linea.Property(l => l.CuotaIva).HasColumnName("cuota_iva").HasColumnType("numeric(14,2)").IsRequired();
+            linea.Property(l => l.CantidadServida).HasColumnName("cantidad_servida").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
             linea.Property(l => l.Kit).HasColumnName("kit").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<KitDeLinea>());
             linea.Property(l => l.ReferenciaCliente).HasColumnName("referencia_cliente").HasMaxLength(InstantaneaDeLinea.LongitudMaximaReferenciaCliente);
         });
@@ -603,6 +604,14 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
     public async Task<IReadOnlyList<Presupuesto>> ListarPorPedidoAsync(Guid pedidoId, CancellationToken ct = default) =>
         await _contexto.Presupuestos.Where(p => p.PedidoVentaId == pedidoId).ToListAsync(ct).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<Presupuesto>> ListarPorIdsAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        ids.Count == 0 ? [] : await _contexto.Presupuestos.Where(p => p.EmpresaId == empresaId && ids.Contains(p.Id)).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Presupuesto>> ListarPorEntregarAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default) =>
+        (await _contexto.Presupuestos.AsNoTracking().Where(p => p.EmpresaId == empresaId && p.ClienteId == clienteId
+                && (p.Estado == EstadoPresupuesto.Borrador || (p.Estado == EstadoPresupuesto.Aceptado && p.FacturaId == null && p.PedidoVentaId == null)))
+            .OrderBy(p => p.Fecha).ThenBy(p => p.NumeroCompleto).ToListAsync(ct).ConfigureAwait(false)).Where(p => p.AdmiteEntregas).ToList();
+
     public void Agregar(Presupuesto presupuesto) => _contexto.Presupuestos.Add(presupuesto);
 
     public async Task<long> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
@@ -626,7 +635,11 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
             .OrderByDescending(p => p.Fecha).ThenByDescending(p => p.NumeroCompleto)
             .ToListAsync(ct).ConfigureAwait(false);
         return presupuestos
-            .Select(p => new PresupuestoResumen(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.ClienteNombre, p.Total, p.Estado.ToString(), p.FacturaId, p.PedidoVentaId, p.ClienteId))
+            .Select(p => new PresupuestoResumen(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.ClienteNombre, p.Total, p.Estado.ToString(), p.FacturaId, p.PedidoVentaId, p.ClienteId)
+            {
+                ConEntregas = p.ConEntregas,
+                EntregadoDelTodo = p.ConEntregas && p.Lineas.All(l => l.PendienteServir <= 0m),
+            })
             .ToList();
     }
 }

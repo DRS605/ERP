@@ -1,0 +1,76 @@
+import { useState } from "react";
+import { cantidad, eur, eurPrecio, fecha } from "../lib/format";
+import { hoyIso } from "../lib/hoy";
+import { lineaRecuperada, quedaPorEntregar, type DocumentoRecuperable, type LineaEnAlbaran } from "../lib/lineasAlbaran";
+import { MarcaFilas, marcarFilas } from "./MarcaFilas";
+import { Modal } from "./Modal";
+
+interface Props {
+  documentos: DocumentoRecuperable[];
+  /** Las que ya están en el albarán, y las que tenía guardadas. */
+  puestas: LineaEnAlbaran[];
+  guardadas?: LineaEnAlbaran[];
+  onRecuperar: (lineas: LineaEnAlbaran[]) => void;
+  onCerrar: () => void;
+}
+
+/** Lo que el cliente tiene por servir en sus pedidos y lo que se le ha presupuestado: se elige qué se entrega y cuánto. */
+export function RecuperarLineas({ documentos, puestas, guardadas = [], onRecuperar, onCerrar }: Props) {
+  const quedan = documentos.map((d) => ({ d, lineas: d.lineas.map((l) => ({ l, queda: quedaPorEntregar(l, puestas, guardadas) })).filter((x) => x.queda > 0) })).filter((x) => x.lineas.length > 0);
+  const [elegidas, setElegidas] = useState<Set<string>>(new Set());
+  const [escritas, setEscritas] = useState<Record<string, string>>({});
+  const marcar = (claves: string[], marcado: boolean) => setElegidas((antes) => marcarFilas(antes, claves, marcado));
+
+  function recuperar() {
+    const nuevas: LineaEnAlbaran[] = [];
+    for (const { d, lineas } of quedan) {
+      for (const { l, queda } of lineas.filter((x) => elegidas.has(x.l.id))) {
+        const cuanto = escritas[l.id] === undefined ? queda : Number(escritas[l.id]);
+        if (!(cuanto > 0)) throw new Error(`Indica cuánto se entrega de «${l.descripcion}».`);
+        if (cuanto > queda) throw new Error(`De «${l.descripcion}» solo quedan ${cantidad(queda)} por entregar.`);
+        nuevas.push(lineaRecuperada(d, l, cuanto));
+      }
+    }
+    if (nuevas.length === 0) throw new Error("Elige qué se entrega.");
+    onRecuperar(nuevas);
+  }
+
+  return (
+    <Modal titulo="Recuperar de pedidos y presupuestos" ancho={860} textoGuardar="Añadir al albarán" onCerrar={onCerrar} onGuardar={quedan.length > 0 ? recuperar : undefined}>
+      {quedan.length === 0 && <p className="vacio-ficha">Este cliente no tiene nada más por entregar.</p>}
+      {quedan.map(({ d, lineas }) => {
+        const claves = lineas.map((x) => x.l.id);
+        const caducado = d.validez !== null && d.validez < hoyIso();
+        return (
+          <section key={d.id} className="documento-recuperable">
+            <h3>
+              <MarcaFilas claves={claves} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir todo lo del ${d.tipo === "Pedido" ? "pedido" : "presupuesto"} ${d.numeroCompleto}`} />
+              <span>{d.tipo} <span className="mono">{d.numeroCompleto}</span></span>
+              <span className="dato">{fecha(d.fecha)}</span>
+              {d.validez && <span className={caducado ? "dato mal" : "dato"}>{caducado ? "Caducó" : "Vale hasta"} el {fecha(d.validez)}</span>}
+              <span className="dato">{eur(d.total)}</span>
+            </h3>
+            <table className="tabla-ficha tabla-lineas" aria-label={`Por entregar del ${d.numeroCompleto}`}>
+              <thead><tr><th aria-label="Elegir" /><th>Artículo</th><th className="num">{d.tipo === "Pedido" ? "Pedido" : "Presupuestado"}</th><th className="num">Falta</th><th className="num">Se entrega</th><th className="num">Precio</th></tr></thead>
+              <tbody>
+                {lineas.map(({ l, queda }) => (
+                  <tr key={l.id}>
+                    <td><MarcaFilas claves={[l.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir ${l.descripcion}`} /></td>
+                    <td data-titulo="Artículo"><div>{l.descripcion}{l.referenciaCliente && <span className="dato-menor">Su ref. {l.referenciaCliente}</span>}</div></td>
+                    <td data-titulo={d.tipo === "Pedido" ? "Pedido" : "Presupuestado"} className="num">{cantidad(l.cantidad)}</td>
+                    <td data-titulo="Falta" className="num">{cantidad(queda)}</td>
+                    <td data-titulo="Se entrega" className="num">
+                      <input type="number" step="any" min={0} max={queda} className="num" aria-label={`Cuánto se entrega de ${l.descripcion}`} value={escritas[l.id] ?? String(queda)}
+                        onChange={(e) => { setEscritas((x) => ({ ...x, [l.id]: e.target.value })); marcar([l.id], Number(e.target.value) > 0); }} />
+                    </td>
+                    <td data-titulo="Precio" className="num">{eurPrecio(l.precioUnitario, 6)}{l.porcentajeDescuento > 0 && <span className="dato-menor">− {cantidad(l.porcentajeDescuento)} %</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        );
+      })}
+    </Modal>
+  );
+}

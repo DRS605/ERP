@@ -44,9 +44,10 @@ public sealed class AlbaranVentaCabeceraTests : IClassFixture<FabricaApiPruebas>
         var (c, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var pedido = await PedidoConfirmadoAsync(c);
 
-        var comercial = Guid.NewGuid();
+        async Task<Guid> CrearAsync(string ruta, object datos) => (await (await c.PostAsJsonAsync(ruta, datos)).Content.ReadFromJsonAsync<IdResp>())!.Id;
+        var comercial = await CrearAsync("/comerciales", new { Nombre = "Ana Vega", ComisionPorcentaje = 3m });
         var almacen = (await (await c.PostAsJsonAsync("/inventario/almacenes", new { Codigo = "CEN", Nombre = "Almacén Central" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
-        var transportista = Guid.NewGuid();
+        var transportista = await CrearAsync("/transportistas", new { Nombre = "Transportes Sur SA" });
         var centro = await Ayudas.CrearCentroAsync(c);
 
         (await c.PostAsJsonAsync($"/pedidos-venta/{pedido.Id}/entregar", new
@@ -54,13 +55,10 @@ public sealed class AlbaranVentaCabeceraTests : IClassFixture<FabricaApiPruebas>
             Lineas = new[] { new { LineaPedidoId = pedido.Lineas.Single().Id, Cantidad = 10m } },
             Referencia = "PED-2026-77",
             ComercialId = comercial,
-            ComercialNombre = "Ana Vega",
             AlmacenId = almacen,
-            AlmacenNombre = "Almacén Central",
             DireccionEnvio = "Pol. Ind. La Vega, nave 7",
             Incoterm = "cif",
             TransportistaId = transportista,
-            TransportistaNombre = "Transportes Sur SA",
             Portes = "Debidos",
             Matricula = "1234 ABC",
             Conductor = "Juan Ruiz",

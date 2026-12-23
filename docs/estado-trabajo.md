@@ -1806,8 +1806,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   la vuelve a reservar para el pedido. **Una factura con varios albaranes** del mismo cliente, o con una parte de ellos, que dice con cuál se entregó cada
   línea. Se imprimen y se envían con precios si el cliente los quiere así. Los albaranes, pedidos, facturas y cartas de porte se enlazan entre sí, y lo servido
   sin facturar del riesgo es lo de cada albarán a su precio. Migraciones `AlbaranesConPrecioYEstado` y `AlbaranValoradoDelCliente`. Ver `docs/modulos/ventas.md`.
-- Siguiente: **V1a2**, el albarán directo o con líneas recuperadas de varios pedidos y presupuestos, y **V1b**, albaranar y facturar en bloque. Después, los
-  documentos a página completa (V2) y el diseñador de impresos.
+- **V1a2 Albarán nuevo y recuperar líneas** ✅ — se hace un albarán directamente, con artículos sueltos, líneas sin artículo o **líneas recuperadas de varios
+  pedidos y presupuestos** del cliente, eligiendo cuánto de cada una, y con el botón «Entregar» desde un pedido o un presupuesto. En cada línea se elige el
+  **lote** o se deja el que toque. En el ya hecho se cambian **cantidades, lotes, almacén y día**, y se añaden y quitan líneas: en el almacén solo se mueve la
+  diferencia. El albarán dice siempre de qué almacén salió, y lo que no viene de un pedido cuenta en el límite de riesgo. Migración `AlbaranDirecto`. Ver
+  `docs/modulos/ventas.md`.
+- Siguiente: **V1b**, albaranar y facturar en bloque. Después, los documentos a página completa (V2) y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

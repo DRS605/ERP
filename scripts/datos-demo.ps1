@@ -884,12 +884,17 @@ $null = Call POST "/produccion/ordenes/$orden/iniciar"
 $null = Call POST "/produccion/ordenes/$orden/terminar" @{ lotes = @(@{ codigo = "PK-002"; caducidad = (Get-Date).AddDays(165).ToString("yyyy-MM-dd") }); otrosCostes = 1.8 }
 Paso "1 orden de fabricacion terminada, con lo que ha costado cada unidad"
 # Albaranes en todos sus estados. Al ayuntamiento se le lleva el menu del comedor cada semana: dos entregas (del mismo mes) ya van en una factura y otras dos
-# esperan la siguiente; una mas lleva un pack sin precio. A Talleres Ebro se le ha facturado una parte y se le anula uno que no era suyo, y la
-# sesion de prueba de Nebula no se cobra. El bar pide sus albaranes con precios.
+# esperan la siguiente; una mas, hecha sin pedido, lleva un pack sin precio. A Talleres Ebro se le ha facturado una parte y se le anula uno que no era
+# suyo, y la sesion de prueba de Nebula no se cobra. El bar pide sus albaranes con precios, y en uno se lleva parte de dos pedidos, con su lote, el
+# film de su presupuesto y un paquete de papel que pidio al cargar.
 $null = Call PUT "/clientes/$($clientes[3])" @{ albaranValorado = $true }
-function Entregar([int]$cliente, $lineasPedido, [int]$hace = 0, $mas = @{}) {
+function Pedir([int]$cliente, $lineasPedido) {
     $p = Call POST "/pedidos-venta" @{ clienteId = $clientes[$cliente]; lineas = @($lineasPedido) }
     $null = Call POST "/pedidos-venta/$($p.id)/confirmar"
+    return $p
+}
+function Entregar([int]$cliente, $lineasPedido, [int]$hace = 0, $mas = @{}) {
+    $p = Pedir $cliente $lineasPedido
     $entrega = @{ lineas = @($p.lineas | ForEach-Object { @{ lineaPedidoId = $_.id; cantidad = $_.cantidad } }); fecha = (Get-Date).AddDays(-$hace).ToString("yyyy-MM-dd") }
     foreach ($k in $mas.Keys) { $entrega[$k] = $mas[$k] }
     return Call POST "/pedidos-venta/$($p.id)/entregar" $entrega
@@ -897,10 +902,8 @@ function Entregar([int]$cliente, $lineasPedido, [int]$hace = 0, $mas = @{}) {
 $comedor = @{ direccionEnvio = "Comedor escolar, avenida de Aragon 12, 44600 Alcaniz"; referencia = "Expte. 114/COM" }
 $semanas = @(foreach ($s in @(@(85, 21), @(92, 14), @(88, 7), @(90, 2))) { Entregar 4 @(@{ productoId = $productos["MENU"]; cantidad = $s[0] }) ([Math]::Min($s[1], (Get-Date).Day - 1)) $comedor })
 $junta = Call POST "/albaranes-venta/facturar" @{ albaranIds = @($semanas[0].id, $semanas[1].id) }
-$notas = "El precio del pack se acuerda con Intervencion."
-$sinPrecio = Entregar 4 @(@{ productoId = $productos["PACK-BIENV"]; cantidad = 6 }, @{ productoId = $productos["MENU"]; cantidad = 6 }) 1 @{ notasInternas = $notas }
-$packAyto = @($sinPrecio.lineas | Where-Object { $_.productoId -eq $productos["PACK-BIENV"] })[0]
-$null = Call PUT "/albaranes-venta/$($sinPrecio.id)" @{ notasInternas = $notas; precios = @(@{ lineaId = $packAyto.id; precioUnitario = $null }) }
+$null = Call POST "/albaranes-venta" @{ clienteId = $clientes[4]; fecha = (Get-Date).AddDays(-[Math]::Min(1, (Get-Date).Day - 1)).ToString("yyyy-MM-dd"); notasInternas = "El precio del pack se acuerda con Intervencion."
+    lineas = @(@{ productoId = $productos["PACK-BIENV"]; cantidad = 6; sinPrecio = $true }, @{ productoId = $productos["MENU"]; cantidad = 6 }) }
 $parte = Entregar 2 @(@{ productoId = $productos["LOTE-FORM"]; cantidad = 10 }) 6 @{ referencia = "PC-2291" }
 $null = Call POST "/albaranes-venta/facturar" @{ albaranIds = @($parte.id); lineas = @(@{ lineaAlbaranId = $parte.lineas[0].id; cantidad = 4 }) }
 $equivocado = Entregar 2 @(@{ productoId = $productos["LIBRO"]; cantidad = 1 }) 3
@@ -908,6 +911,14 @@ $null = Call POST "/albaranes-venta/$($equivocado.id)/anular" @{ motivo = "Se ap
 $muestra = Entregar 0 @(@{ productoId = $productos["CURSO"]; cantidad = 1 }) 12
 $null = Call POST "/albaranes-venta/$($muestra.id)/cerrar" @{ motivo = "Sesion de prueba, no se cobra" }
 Paso "8 albaranes mas: 2 del ayuntamiento en la factura $($junta.numeroCompleto), uno facturado en parte, uno sin precio, uno cerrado sin factura y uno anulado"
+$zumosPedidos = Pedir 3 @(@{ productoId = $zumo; cantidad = 12 })
+$packsPedidos = Pedir 3 @(@{ productoId = $pack; cantidad = 1 }, @{ productoId = $zumo; cantidad = 6 })
+$delPresupuesto = @((Call GET "/presupuestos/$($oferta.id)").lineas | Where-Object { $_.productoId -eq $film })[0].id
+$varios = Call POST "/albaranes-venta" @{ clienteId = $clientes[3]; referencia = "Reparto de la manana"; lineas = @(
+    @{ pedidoId = $zumosPedidos.id; lineaPedidoId = $zumosPedidos.lineas[0].id; cantidad = 8; lote = "ZN-0533" },
+    @{ pedidoId = $packsPedidos.id; lineaPedidoId = $packsPedidos.lineas[0].id; cantidad = 1; lote = "PK-002" },
+    @{ presupuestoId = $oferta.id; lineaPresupuestoId = $delPresupuesto; cantidad = 2 }, @{ productoId = $papel; cantidad = 1 }) }
+Paso "albaran $($varios.numeroCompleto) al bar con lo de dos pedidos, su presupuesto y algo suelto; le quedan 4 zumos de uno y 6 del otro"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

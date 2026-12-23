@@ -7,6 +7,7 @@ import {
   type LineaEscrita, type TipoDocumento,
 } from "../lib/documentosAlmacen";
 import { eur } from "../lib/format";
+import { usePorId } from "../lib/porId";
 import { redondear } from "../lib/redondeo";
 import {
   claveHueco, describirHueco, nombreUbicacion, ubicacionesDeEntrada, type CosteSalida, type DisponibilidadArticulo, type Hueco, type Ubicacion,
@@ -23,24 +24,6 @@ interface Props {
   destinoId?: string;
   lineas: LineaEscrita[];
   onCambio: (lineas: (antes: LineaEscrita[]) => LineaEscrita[]) => void;
-}
-
-/** Lo que hay de cada artículo de las líneas, por almacén y sitio. Null mientras llega. */
-function useDisponibles(ids: string[], activo: boolean) {
-  const [hay, setHay] = useState<Map<string, DisponibilidadArticulo>>(new Map());
-  const faltan = activo ? [...new Set(ids)].filter((id) => !hay.has(id)).join(",") : "";
-  useEffect(() => {
-    if (!faltan) return;
-    let vigente = true;
-    void Promise.all(faltan.split(",").map((id) => api.get<DisponibilidadArticulo>(`/inventario/disponibilidad/${id}`).then((d) => [id, d] as const).catch(() => [id, null] as const)))
-      .then((todas) => {
-        if (vigente) setHay((antes) => new Map([...antes, ...todas.map(([id, d]) => [id, d ?? { fisicoTotal: 0, reservadoTotal: 0, disponibleTotal: 0, porAlmacen: [] }] as const)]));
-      });
-    return () => {
-      vigente = false;
-    };
-  }, [faltan]);
-  return hay;
 }
 
 /** Las ubicaciones de un almacén; ninguna mientras llegan. */
@@ -88,7 +71,7 @@ export function LineasAlmacen({ tipo, almacenId, destinoId = "", lineas, onCambi
   const enDestino = ubicacionesDeEntrada(useUbicaciones(destinoId));
   const [busquedas, setBusquedas] = useState(0);
   const [ultima, setUltima] = useState("");
-  const hay = useDisponibles(lineas.flatMap((l) => (l.articulo ? [l.articulo.id] : [])), !entrada);
+  const hay = usePorId<DisponibilidadArticulo>(entrada ? [] : lineas.flatMap((l) => (l.articulo ? [l.articulo.id] : [])), (id) => `/inventario/disponibilidad/${id}`);
   const valor = useValores(lineas, almacenId, tipo === "Salida" || tipo === "Consumo");
 
   const cambiar = (clave: string) => (cambio: Partial<LineaEscrita>) => onCambio((antes) => antes.map((l) => (l.clave === clave ? { ...l, ...cambio } : l)));
@@ -102,8 +85,9 @@ export function LineasAlmacen({ tipo, almacenId, destinoId = "", lineas, onCambi
   const importe = (l: LineaEscrita) => (entrada ? (l.coste.trim() ? redondear((numero(l.cantidad) ?? 0) * (numero(l.coste) ?? 0)) : null) : valor(l));
   const total = useMemo(() => lineas.reduce((t, l) => t + (importe(l) ?? 0), 0), [lineas, valor]); // eslint-disable-line react-hooks/exhaustive-deps
   const enAlmacen = (l: LineaEscrita): Hueco[] | null => {
-    const d = l.articulo && hay.get(l.articulo.id);
-    return d ? (Array.isArray(d.porAlmacen) ? d.porAlmacen : []).find((a) => a.almacenId === almacenId)?.huecos ?? [] : null;
+    if (!l.articulo || !hay.has(l.articulo.id)) return null;
+    const porAlmacen = hay.get(l.articulo.id)?.porAlmacen;
+    return (Array.isArray(porAlmacen) ? porAlmacen : []).find((a) => a.almacenId === almacenId)?.huecos ?? [];
   };
 
   return (

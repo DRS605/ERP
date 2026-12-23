@@ -17,6 +17,7 @@ import { SelectorIva } from "./SelectorIva";
 // líneas que llevarían cuota van con el IVA del régimen, como hará el servidor al guardar.
 
 export interface LineaVenta extends PrecioDeLinea {
+  precioUnitario: number;
   descripcion: string;
   codigoIva: string;
   /** En una periódica: cada factura lleva el precio que toque el día que se emita. */
@@ -238,7 +239,7 @@ export function EditorLineasVenta({ value, onChange, productos, impuestos, clien
 }
 
 /** De dónde sale el precio de la línea y, si se ha puesto otro, cuál le toca. */
-function NotaPrecio({ linea, onPoner, children }: { linea: LineaVenta; onPoner: () => void; children?: React.ReactNode }) {
+export function NotaPrecio({ linea, onPoner, children }: { linea: Pick<PrecioDeLinea, "tarifa" | "aMano">; onPoner: () => void; children?: React.ReactNode }) {
   const t = linea.tarifa;
   return (
     <div className="nota-precio">

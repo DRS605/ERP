@@ -118,7 +118,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/roles", element: <Roles /> },
   { path: "/actividades", element: <Actividades /> },
   { path: "/facturas/:id?", element: <Facturas /> },
-  { path: "/presupuestos", element: <Presupuestos /> },
+  { path: "/presupuestos/:id?", element: <Presupuestos /> },
   { path: "/pedidos-venta/:id?", element: <PedidosVenta /> },
   { path: "/albaranes/:id?", element: <AlbaranesVenta /> },
   { path: "/gastos", element: <Gastos /> },

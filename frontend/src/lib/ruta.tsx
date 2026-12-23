@@ -58,7 +58,8 @@ function Puente({ base, abierta, alCambiarRuta }: Props) {
     if (anterior.current === abierta) return;
     anterior.current = abierta;
     if ((abierta ?? null) === (id ?? null)) return;
-    navegar(abierta ? `${base}/${abierta}${search}` : base);
+    // Al guardar un alta se pasa a su ficha: con qué se empezó (?pedido=…) ya no dice nada.
+    navegar(abierta ? `${base}/${abierta}${id === "nuevo" ? "" : search}` : base, id === "nuevo" && abierta ? { replace: true } : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abierta]);
 

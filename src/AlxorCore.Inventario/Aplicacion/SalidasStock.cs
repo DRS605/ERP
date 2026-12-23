@@ -108,13 +108,77 @@ public sealed record SalidaRepartida(IReadOnlyList<TramoSalida> Tramos, decimal 
 
 /// <summary>Un albarán con el que salió mercancía.</summary>
 /// <param name="Hecho">El día que se apuntó: sin serie, el número se repite cada año.</param>
-public sealed record EntregaConAlbaran(string Referencia, DateOnly Hecho)
+/// <param name="DocumentoId">El albarán. Los movimientos antiguos no lo dicen: se encuentran por el número y el día.</param>
+public sealed record EntregaConAlbaran(string Referencia, DateOnly Hecho, Guid? DocumentoId = null)
 {
-    /// <summary>¿Es de esta entrega? Lo que salió se apuntó con el albarán; lo devuelto, después.</summary>
+    /// <summary>¿Es de esta entrega? Lo que salió se apuntó con el albarán, o después al corregirlo; lo devuelto, después.</summary>
     internal bool Es(MovimientoDto m, IReloj reloj)
     {
+        if (DocumentoId is { } id && m.OrigenTipo == OrigenesMovimiento.AlbaranVenta)
+        {
+            return m.OrigenId == id;
+        }
+
         var dia = reloj.Zona.Dia(m.CreadoEn);
         return dia >= Hecho && (m.Cantidad > 0m || dia <= Hecho.AddDays(1));
+    }
+
+    /// <summary>¿Salió con ella o volvió al corregirla? Lo que se devolvió con otro documento, como una rectificativa, no cuenta.</summary>
+    public bool EsSuyo(MovimientoDto m, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        ArgumentNullException.ThrowIfNull(reloj);
+        return Es(m, reloj) && m.OrigenTipo is null or OrigenesMovimiento.AlbaranVenta;
+    }
+}
+
+/// <summary>De dónde salió algo: el almacén, la ubicación y el lote.</summary>
+public sealed record SitioSalida(Guid AlmacenId, Guid? UbicacionId, string? Lote);
+
+/// <summary>Lo que hay que mover para que lo que salió de un artículo quede como se pide.</summary>
+/// <param name="SeQueda">Lo que ya salió bien.</param>
+/// <param name="Vuelve">Lo que salió de más, empezando por lo último que salió.</param>
+/// <param name="Falta">Lo que queda por sacar, con su lote si se ha elegido uno.</param>
+public sealed record PlanDeCorreccion(IReadOnlyList<(SitioSalida Sitio, decimal Cantidad)> SeQueda, IReadOnlyList<(SitioSalida Sitio, decimal Cantidad)> Vuelve,
+    IReadOnlyList<(string? Lote, decimal Cantidad)> Falta)
+{
+    /// <summary>
+    /// Compara lo que salió con lo que ha de haber salido. Primero se asegura lo de los lotes elegidos; con lo demás se cubre lo que va sin lote, de lo
+    /// primero que salió a lo último. Así solo se mueve la diferencia.
+    /// </summary>
+    /// <param name="salio">Lo que salió de cada sitio y no ha vuelto, en el orden en que salió.</param>
+    /// <param name="queda">Lo que ha de haber salido, por lote elegido (null = del que tocara).</param>
+    /// <param name="soloDe">El almacén del que ha de haber salido todo. Null = vale cualquiera.</param>
+    public static PlanDeCorreccion Hacer(IReadOnlyList<(SitioSalida Sitio, decimal Cantidad)> salio, IEnumerable<(string? Lote, decimal Cantidad)> queda, Guid? soloDe = null)
+    {
+        ArgumentNullException.ThrowIfNull(salio);
+        ArgumentNullException.ThrowIfNull(queda);
+        var bien = new decimal[salio.Count];
+        var falta = new List<(string?, decimal)>();
+        foreach (var pedido in queda.GroupBy(q => q.Lote, StringComparer.Ordinal).OrderBy(g => g.Key is null ? 1 : 0))
+        {
+            var resto = ReglaReparto.Redondear(pedido.Sum(q => q.Cantidad));
+            for (var i = 0; i < salio.Count && resto > 0m; i++)
+            {
+                var (sitio, cantidad) = salio[i];
+                if ((soloDe is null || sitio.AlmacenId == soloDe) && (pedido.Key is null || string.Equals(pedido.Key, sitio.Lote, StringComparison.Ordinal)))
+                {
+                    var coger = Math.Min(resto, ReglaReparto.Redondear(cantidad - bien[i]));
+                    bien[i] += coger;
+                    resto = ReglaReparto.Redondear(resto - coger);
+                }
+            }
+
+            if (resto > 0m)
+            {
+                falta.Add((pedido.Key, resto));
+            }
+        }
+
+        return new PlanDeCorreccion(
+            salio.Select((s, i) => (s.Sitio, bien[i])).Where(s => s.Item2 > 0m).ToList(),
+            salio.Select((s, i) => (s.Sitio, ReglaReparto.Redondear(s.Cantidad - bien[i]))).Where(s => s.Item2 > 0m).Reverse().ToList(),
+            falta);
     }
 }
 
@@ -259,9 +323,10 @@ public sealed class SalidasStock
     /// </summary>
     /// <param name="entregas">Los albaranes con los que salió, si la factura se hizo de lo ya entregado: se miran después de la referencia.</param>
     /// <param name="documento">El documento por el que vuelve.</param>
+    /// <param name="soloLoQueSalio">Lo que no se encuentre no entra en ningún sitio: es de un artículo sin control de stock, que pudo no salir del almacén.</param>
     public async Task DevolverVentaAsync(Guid empresaId, Guid productoId, decimal cantidad, string motivo,
         string? referencia, Guid? almacenId = null, DateOnly? fechaDevolucion = null, IReadOnlyList<EntregaConAlbaran>? entregas = null,
-        DocumentoOrigen? documento = null, CancellationToken ct = default)
+        DocumentoOrigen? documento = null, bool soloLoQueSalio = false, CancellationToken ct = default)
     {
         var restante = ReglaReparto.Redondear(cantidad);
         if (restante <= 0m)
@@ -312,7 +377,7 @@ public sealed class SalidasStock
             }
         }
 
-        if (restante > 0m)
+        if (restante > 0m && !soloLoQueSalio)
         {
             var almacen = almacenId ?? await _porDefecto.ResolverAsync(empresaId, ct).ConfigureAwait(false);
             var ubicacion = await _ubicaciones.ResolverAsync(empresaId, productoId, almacen, ct: ct).ConfigureAwait(false);
@@ -321,6 +386,53 @@ public sealed class SalidasStock
             Devolver(empresaId, productoId, almacen, ubicacion, null, restante, fecha, motivo, refVenta, documento);
         }
     }
+
+    /// <summary>Qué hay que mover para que lo que salió de un artículo con un albarán quede como se pide. No mueve nada.</summary>
+    /// <param name="queda">Lo que ha de haber salido, por lote elegido (null = del que tocara). Vacío = nada.</param>
+    /// <param name="soloDe">El almacén del que ha de haber salido todo. Null = vale cualquiera.</param>
+    public async Task<PlanDeCorreccion> PlanDeCorreccionAsync(Guid empresaId, Guid productoId, EntregaConAlbaran entrega, IEnumerable<(string? Lote, decimal Cantidad)> queda, Guid? soloDe,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(entrega);
+        // Lo que se devolvió con una rectificativa no lo dejó de entregar el albarán: ni falta ni sobra.
+        var salio = (await _movimientos.ListarVentasPorReferenciaAsync(empresaId, productoId, entrega.Referencia, ct).ConfigureAwait(false))
+            .Where(m => entrega.EsSuyo(m, _reloj))
+            .GroupBy(m => new SitioSalida(m.AlmacenId, m.UbicacionId, m.Lote))
+            .Select(g => (g.Key, ReglaReparto.Redondear(-g.Sum(m => m.Cantidad)))).Where(s => s.Item2 > 0m).ToList();
+        return PlanDeCorreccion.Hacer(salio, queda, soloDe);
+    }
+
+    /// <summary>Devuelve a su sitio lo que sobra según el plan y, si la entrega es de otro día, pasa a él lo que se queda.</summary>
+    /// <param name="fechaAnterior">El día que decía antes, si se ha cambiado: con él vuelve lo que sobra.</param>
+    public async Task CorregirAsync(Guid empresaId, Guid productoId, PlanDeCorreccion plan, EntregaConAlbaran entrega, DateOnly fecha, DateOnly? fechaAnterior, string motivo, string motivoSalida,
+        DocumentoOrigen documento, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(entrega);
+        var (antes, ahora) = (_reloj.NoFutura(fechaAnterior ?? fecha), _reloj.NoFutura(fecha));
+        foreach (var (sitio, cantidad) in plan.Vuelve)
+        {
+            (await ObtenerOCrearAsync(empresaId, productoId, sitio.AlmacenId, sitio.UbicacionId, sitio.Lote, ct).ConfigureAwait(false)).Aumentar(cantidad);
+            Devolver(empresaId, productoId, sitio.AlmacenId, sitio.UbicacionId, sitio.Lote, cantidad, antes, motivo, entrega.Referencia, documento);
+        }
+
+        if (antes == ahora)
+        {
+            return;
+        }
+
+        // Las existencias de hoy no cambian; las de los días de en medio, sí.
+        foreach (var (sitio, cantidad) in plan.SeQueda)
+        {
+            Devolver(empresaId, productoId, sitio.AlmacenId, sitio.UbicacionId, sitio.Lote, cantidad, antes, motivo, entrega.Referencia, documento);
+            Registrar(empresaId, new OrdenSalida(productoId, cantidad, TipoMovimientoInventario.Venta, motivoSalida, entrega.Referencia, Documento: documento),
+                sitio.AlmacenId, sitio.UbicacionId, sitio.Lote, cantidad, ahora);
+        }
+    }
+
+    /// <summary>¿Ha entrado alguna vez en el almacén? Aunque ya no quede nada.</summary>
+    public async Task<bool> HaEntradoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) =>
+        (await _existencias.CargarPorProductoAsync(empresaId, productoId, null, ct).ConfigureAwait(false)).Count > 0;
 
     /// <summary>Stock total del artículo (o de uno de sus lotes) en la empresa, en todos los almacenes, con lo que lleve esta unidad de trabajo.</summary>
     public async Task<decimal> TotalAsync(Guid empresaId, Guid productoId, string? lote = null, CancellationToken ct = default)

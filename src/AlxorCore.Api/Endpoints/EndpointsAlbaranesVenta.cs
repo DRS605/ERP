@@ -56,6 +56,21 @@ public static class EndpointsAlbaranesVenta
                     : SinEmpresa())
             .WithSummary("La lista de albaranes para hoja de cálculo.").RequierePermiso(Permisos.FacturaLeer).RequierePermiso(Permisos.DatosExportar);
 
+        albaranes.MapPost("", async (CrearAlbaranVentaComando d, IContextoEmpresa c, CrearAlbaranVenta caso, CancellationToken ct) =>
+            {
+                if (c.EmpresaId is not { } e)
+                {
+                    return SinEmpresa();
+                }
+
+                var r = await caso.EjecutarAsync(e, d, ct).ConfigureAwait(false);
+                return r.EsCorrecto ? r.ACreado($"/albaranes-venta/{r.Valor.Id}") : ResultadosHttp.AProblema(r.Error);
+            })
+            .WithSummary("Hace un albarán con artículos, con lo pendiente de uno o varios pedidos, con lo de un presupuesto o con todo a la vez. La mercancía sale del almacén.").RequierePermiso(Permisos.FacturaEmitir);
+        albaranes.MapGet("/nuevo", async (Guid clienteId, IContextoEmpresa c, EmpezarAlbaran caso, CancellationToken ct) =>
+                c.EmpresaId is { } e ? (await caso.EjecutarAsync(e, clienteId, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Con qué se empieza un albarán de un cliente: lo habitual en él, sus pedidos con algo por servir y sus presupuestos abiertos.").RequierePermiso(Permisos.FacturaLeer);
+
         albaranes.MapPost("/facturar", async (FacturarAlbaranesComando d, IContextoEmpresa c, FacturarAlbaranesVenta caso, CancellationToken ct) =>
             {
                 if (c.EmpresaId is not { } e)
@@ -71,7 +86,7 @@ public static class EndpointsAlbaranesVenta
         albaranes.MapGet("/{id:guid}", (Guid id, IContextoEmpresa c, ObtenerAlbaranVenta caso, CancellationToken ct) => HacerAsync(c, e => caso.EjecutarAsync(e, id, ct)))
             .WithSummary("Un albarán con sus líneas, sus totales con IVA, los lotes que salieron, sus pedidos y sus facturas.").RequierePermiso(Permisos.FacturaLeer);
         albaranes.MapPut("/{id:guid}", (Guid id, ModificarAlbaranVentaComando d, IContextoEmpresa c, GestionAlbaranesVenta caso, CancellationToken ct) => HacerAsync(c, e => caso.ModificarAsync(e, id, d, ct)))
-            .WithSummary("Cambia los datos de cabecera (enteros) y los precios de las líneas que se indiquen. No se puede si ya está facturado, cerrado o anulado.").RequierePermiso(Permisos.FacturaEmitir);
+            .WithSummary("Cambia los datos de cabecera (enteros) y, si se indican, las líneas, el día o el almacén: solo se mueve la diferencia. No se puede si ya está facturado, cerrado o anulado.").RequierePermiso(Permisos.FacturaEmitir);
         albaranes.MapPost("/{id:guid}/anular", (Guid id, PeticionMotivo p, IContextoEmpresa c, GestionAlbaranesVenta caso, CancellationToken ct) => HacerAsync(c, e => caso.AnularAsync(e, id, p.Motivo, ct)))
             .WithSummary("Anula un albarán sin facturar: la mercancía vuelve a su almacén y a su lote, y el pedido vuelve a tenerla pendiente de servir.").RequierePermiso(Permisos.FacturaEmitir);
         albaranes.MapPost("/{id:guid}/cerrar", (Guid id, PeticionMotivo p, IContextoEmpresa c, GestionAlbaranesVenta caso, CancellationToken ct) => HacerAsync(c, e => caso.CerrarAsync(e, id, p.Motivo, ct)))

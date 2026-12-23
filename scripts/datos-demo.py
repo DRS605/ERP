@@ -972,22 +972,26 @@ def main():
     llamar("POST", f"/produccion/ordenes/{orden}/terminar", {"lotes": [{"codigo": "PK-002", "caducidad": (HOY + timedelta(days=165)).isoformat()}], "otrosCostes": 1.8})
     paso("1 orden de fabricación terminada, con lo que ha costado cada unidad")
     # Albaranes en todos sus estados. Al ayuntamiento se le lleva el menú del comedor cada semana: dos entregas (del mismo mes) ya van en una factura y otras dos
-    # esperan la siguiente; una más lleva un pack sin precio. A Talleres Ebro se le ha facturado una parte y se le anula uno que no era suyo, y la
-    # sesión de prueba de Nébula no se cobra. El bar pide sus albaranes con precios.
+    # esperan la siguiente; una más, hecha sin pedido, lleva un pack sin precio. A Talleres Ebro se le ha facturado una parte y se le anula uno que no era
+    # suyo, y la sesión de prueba de Nébula no se cobra. El bar pide sus albaranes con precios, y en uno se lleva parte de dos pedidos, con su lote, el
+    # film de su presupuesto y un paquete de papel que pidió al cargar.
     llamar("PUT", f"/clientes/{clientes[3]}", {"albaranValorado": True})
 
-    def entregar(cliente, lineas, hace=0, **mas):
-        p = llamar("POST", "/pedidos-venta", {"clienteId": clientes[cliente], "lineas": [{"productoId": productos[a], "cantidad": n} for a, n in lineas]})
+    def pedir(cliente, lineas):
+        p = llamar("POST", "/pedidos-venta", {"clienteId": clientes[cliente], "lineas": [{"productoId": a, "cantidad": n} for a, n in lineas]})
         llamar("POST", f"/pedidos-venta/{p['id']}/confirmar")
+        return p
+
+    def entregar(cliente, lineas, hace=0, **mas):
+        p = pedir(cliente, [(productos[a], n) for a, n in lineas])
         return llamar("POST", f"/pedidos-venta/{p['id']}/entregar", {"lineas": [{"lineaPedidoId": l["id"], "cantidad": l["cantidad"]} for l in p["lineas"]],
                                                                      "fecha": (HOY - timedelta(days=hace)).isoformat(), **mas})
 
     comedor = {"direccionEnvio": "Comedor escolar, avenida de Aragón 12, 44600 Alcañiz", "referencia": "Expte. 114/COM"}
     semanas = [entregar(4, [("MENU", n)], min(hace, HOY.day - 1), **comedor) for n, hace in [(85, 21), (92, 14), (88, 7), (90, 2)]]
     junta = llamar("POST", "/albaranes-venta/facturar", {"albaranIds": [a["id"] for a in semanas[:2]]})
-    sin_precio = entregar(4, [("PACK-BIENV", 6), ("MENU", 6)], 1, notasInternas="El precio del pack se acuerda con Intervención.")
-    pack_ayto = next(l for l in sin_precio["lineas"] if l["productoId"] == productos["PACK-BIENV"])
-    llamar("PUT", f"/albaranes-venta/{sin_precio['id']}", {"notasInternas": sin_precio["notasInternas"], "precios": [{"lineaId": pack_ayto["id"], "precioUnitario": None}]})
+    llamar("POST", "/albaranes-venta", {"clienteId": clientes[4], "fecha": (HOY - timedelta(days=min(1, HOY.day - 1))).isoformat(), "notasInternas": "El precio del pack se acuerda con Intervención.",
+                                        "lineas": [{"productoId": productos["PACK-BIENV"], "cantidad": 6, "sinPrecio": True}, {"productoId": productos["MENU"], "cantidad": 6}]})
     parte = entregar(2, [("LOTE-FORM", 10)], 6, referencia="PC-2291")
     llamar("POST", "/albaranes-venta/facturar", {"albaranIds": [parte["id"]], "lineas": [{"lineaAlbaranId": parte["lineas"][0]["id"], "cantidad": 4}]})
     equivocado = entregar(2, [("LIBRO", 1)], 3)
@@ -995,6 +999,13 @@ def main():
     muestra = entregar(0, [("CURSO", 1)], 12)
     llamar("POST", f"/albaranes-venta/{muestra['id']}/cerrar", {"motivo": "Sesión de prueba, no se cobra"})
     paso(f"8 albaranes más: 2 del ayuntamiento en la factura {junta['numeroCompleto']}, uno facturado en parte, uno sin precio, uno cerrado sin factura y uno anulado")
+    zumos, packs = pedir(3, [(zumo, 12)]), pedir(3, [(pack, 1), (zumo, 6)])
+    del_presupuesto = next(l["id"] for l in llamar("GET", f"/presupuestos/{oferta['id']}")["lineas"] if l["productoId"] == film)
+    varios = llamar("POST", "/albaranes-venta", {"clienteId": clientes[3], "referencia": "Reparto de la mañana", "lineas": [
+        {"pedidoId": zumos["id"], "lineaPedidoId": zumos["lineas"][0]["id"], "cantidad": 8, "lote": "ZN-0533"},
+        {"pedidoId": packs["id"], "lineaPedidoId": packs["lineas"][0]["id"], "cantidad": 1, "lote": "PK-002"},
+        {"presupuestoId": oferta["id"], "lineaPresupuestoId": del_presupuesto, "cantidad": 2}, {"productoId": papel, "cantidad": 1}]})
+    paso(f"albarán {varios['numeroCompleto']} al bar con lo de dos pedidos, su presupuesto y algo suelto; le quedan 4 zumos de uno y 6 del otro")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima
