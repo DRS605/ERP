@@ -216,9 +216,17 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("AlmacenDestinoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("almacen_destino_id");
+
                     b.Property<Guid>("AlmacenId")
                         .HasColumnType("uuid")
                         .HasColumnName("almacen_id");
+
+                    b.Property<Guid?>("AlmacenTransitoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("almacen_transito_id");
 
                     b.Property<DateTimeOffset?>("AnuladoEn")
                         .HasColumnType("timestamp with time zone")
@@ -227,6 +235,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                     b.Property<Guid?>("AnuladoPor")
                         .HasColumnType("uuid")
                         .HasColumnName("anulado_por");
+
+                    b.Property<int?>("Bultos")
+                        .HasColumnType("integer")
+                        .HasColumnName("bultos");
 
                     b.Property<Guid?>("CentroCosteId")
                         .HasColumnType("uuid")
@@ -257,6 +269,11 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                     b.Property<DateOnly>("Fecha")
                         .HasColumnType("date")
                         .HasColumnName("fecha");
+
+                    b.Property<string>("Matricula")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("matricula");
 
                     b.Property<string>("Motivo")
                         .IsRequired()
@@ -300,6 +317,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("proyecto_id");
 
+                    b.Property<bool>("RecepcionAparte")
+                        .HasColumnType("boolean")
+                        .HasColumnName("recepcion_aparte");
+
                     b.Property<string>("Referencia")
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
@@ -318,6 +339,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("tipo");
+
+                    b.Property<Guid?>("TransportistaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transportista_id");
 
                     b.HasKey("Id");
 
@@ -591,6 +616,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                     b.Property<bool>("ParaSalidas")
                         .HasColumnType("boolean")
                         .HasColumnName("para_salidas");
+
+                    b.Property<bool>("ParaTraspasos")
+                        .HasColumnType("boolean")
+                        .HasColumnName("para_traspasos");
 
                     b.Property<bool>("PideExplicacion")
                         .HasColumnType("boolean")
@@ -1299,6 +1328,10 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(14,4)")
                                 .HasColumnName("coste_unitario");
 
+                            b1.Property<decimal>("Devuelta")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("devuelta");
+
                             b1.Property<Guid>("DocumentoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("documento_id");
@@ -1334,9 +1367,21 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("integer")
                                 .HasColumnName("orden");
 
+                            b1.Property<decimal>("Perdida")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("perdida");
+
                             b1.Property<Guid>("ProductoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");
+
+                            b1.Property<decimal>("Recibida")
+                                .HasColumnType("numeric(14,3)")
+                                .HasColumnName("recibida");
+
+                            b1.Property<Guid?>("UbicacionDestinoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("ubicacion_destino_id");
 
                             b1.Property<Guid?>("UbicacionId")
                                 .HasColumnType("uuid")
@@ -1361,7 +1406,104 @@ namespace AlxorCore.Inventario.Infraestructura.Persistencia.Migraciones
                                 .HasForeignKey("DocumentoId");
                         });
 
+                    b.OwnsMany("AlxorCore.Inventario.Dominio.RecepcionTraspaso", "Recepciones", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<DateTimeOffset>("CreadoEn")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("creado_en");
+
+                            b1.Property<Guid>("DocumentoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("documento_id");
+
+                            b1.Property<DateOnly>("Fecha")
+                                .HasColumnType("date")
+                                .HasColumnName("fecha");
+
+                            b1.Property<string>("MotivoBaja")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)")
+                                .HasColumnName("motivo_baja");
+
+                            b1.Property<string>("Observaciones")
+                                .HasMaxLength(1000)
+                                .HasColumnType("character varying(1000)")
+                                .HasColumnName("observaciones");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
+                            b1.Property<string>("Persona")
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasColumnName("persona");
+
+                            b1.Property<Guid?>("UsuarioId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("usuario_id");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("DocumentoId")
+                                .HasDatabaseName("ix_recepcion_traspaso_documento");
+
+                            b1.ToTable("recepcion_traspaso", "inventario");
+
+                            b1.WithOwner()
+                                .HasForeignKey("DocumentoId");
+
+                            b1.OwnsMany("AlxorCore.Inventario.Dominio.LineaRecepcionTraspaso", "Lineas", b2 =>
+                                {
+                                    b2.Property<Guid>("Id")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("id");
+
+                                    b2.Property<decimal>("Devuelta")
+                                        .HasColumnType("numeric(14,3)")
+                                        .HasColumnName("devuelta");
+
+                                    b2.Property<Guid>("LineaId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("linea_id");
+
+                                    b2.Property<decimal>("Perdida")
+                                        .HasColumnType("numeric(14,3)")
+                                        .HasColumnName("perdida");
+
+                                    b2.Property<Guid>("RecepcionId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("recepcion_id");
+
+                                    b2.Property<decimal>("Recibida")
+                                        .HasColumnType("numeric(14,3)")
+                                        .HasColumnName("recibida");
+
+                                    b2.Property<Guid?>("UbicacionId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("ubicacion_id");
+
+                                    b2.HasKey("Id");
+
+                                    b2.HasIndex("RecepcionId")
+                                        .HasDatabaseName("ix_linea_recepcion_traspaso_recepcion");
+
+                                    b2.ToTable("linea_recepcion_traspaso", "inventario");
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("RecepcionId");
+                                });
+
+                            b1.Navigation("Lineas");
+                        });
+
                     b.Navigation("Lineas");
+
+                    b.Navigation("Recepciones");
                 });
 
             modelBuilder.Entity("AlxorCore.Inventario.Dominio.Lote", b =>

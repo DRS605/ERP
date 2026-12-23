@@ -33,16 +33,23 @@ const GENERAL = reposicion({
 
 describe("Reposición", () => {
   it("separa lo que se compra de lo que se trae de otro almacén, y hace cada cosa con su botón", async () => {
-    montar(Reposicion, { "/compras/reposicion": [GENERAL, TIENDA] });
+    const agua = { ...TIENDA, productoId: "a2", nombre: "Agua", cantidadTraspaso: 6, cantidad: 6, porPedir: 6 };
+    const motivos = [{ id: "m0", codigo: "TRASPASO", activo: true, paraTraspasos: true }, { id: "m1", codigo: "REPONER", activo: true, paraTraspasos: true }];
+    montar(Reposicion, { "/compras/reposicion": [GENERAL, TIENDA, agua], "/inventario/motivos": motivos });
     expect(await screen.findByText("Faltan 2 botellas para los otros almacenes")).toBeInTheDocument();
-    expect(screen.getByText("Quedarán 5 y el mínimo es 18")).toBeInTheDocument();
+    expect(screen.getAllByText("Quedarán 5 y el mínimo es 18")).toHaveLength(2);
     expect(screen.getByText(/No hay más libre: faltarán 2 botellas/)).toBeInTheDocument();
     expect(within(screen.getByLabelText("Pedidos que se crearán")).getByText("Para General")).toBeInTheDocument();
 
-    post.mockResolvedValue({});
-    fireEvent.click(screen.getByText("Hacer el traspaso"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/traspaso", { productoId: "a1", cantidad: 40, almacenOrigenId: "general", almacenDestinoId: "tienda", motivo: "Reposición", repartir: true }));
-    expect(await screen.findByText("Traspaso hecho.")).toBeInTheDocument();
+    // Los dos artículos van en el mismo viaje: un traspaso en borrador, que se envía al cargarlo.
+    post.mockResolvedValue({ id: "t1", almacen: "General", almacenDestino: "Tienda" });
+    fireEvent.click(screen.getByText("Preparar el traspaso"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/documentos", {
+      tipo: "Traspaso", almacenId: "general", almacenDestinoId: "tienda", recepcionAparte: true, motivoId: "m1",
+      lineas: [{ productoId: "a1", cantidad: 40, exacta: false }, { productoId: "a2", cantidad: 6, exacta: false }],
+    }));
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("link", { name: "De General a Tienda" })).toHaveAttribute("href", "/traspasos/t1");
 
     post.mockResolvedValue({ pedidos: [{ id: "pc1", numeroCompleto: "PC2026/000001" }], errores: [] });
     await waitFor(() => expect(screen.getByText("Crear pedido")).toBeEnabled());
@@ -56,6 +63,13 @@ describe("Reposición", () => {
     expect(screen.getByLabelText("Cantidad de Zumo en Tienda")).toHaveValue(7);
     expect(screen.getByText(/faltarán 35 botellas/)).toBeInTheDocument();
     expect(screen.getByText("Crear pedido")).toBeDisabled();
+  });
+
+  it("lo que viene de otro almacén está en camino, y lo que ya cubre un traspaso en borrador no se marca", async () => {
+    montar(Reposicion, { "/compras/reposicion": [{ ...TIENDA, enTraspaso: 12, cantidad: 30, traspasoEnBorrador: 30 }] });
+    expect(await screen.findByText("12 de otro almacén")).toBeInTheDocument();
+    expect(screen.getByText("y 30 en traspasos en borrador")).toBeInTheDocument();
+    expect(screen.getByLabelText("Reponer Zumo en Tienda")).not.toBeChecked();
   });
 
   it("no marca lo que ya cubre un pedido en borrador ni lo que no se sabe cómo reponer", async () => {

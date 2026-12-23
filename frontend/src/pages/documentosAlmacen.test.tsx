@@ -16,7 +16,7 @@ import { MotivosAlmacen } from "./MotivosAlmacen";
 import { MovimientosAlmacen } from "./MovimientosAlmacen";
 
 const motivo = (id: string, nombre: string, mas: Partial<MotivoAlmacen>): MotivoAlmacen => ({
-  id, codigo: id.toUpperCase(), nombre, clase: "General", paraEntradas: false, paraSalidas: false, paraRegularizaciones: false, paraConsumos: false, pideExplicacion: false, activo: true, ...mas,
+  id, codigo: id.toUpperCase(), nombre, clase: "General", paraEntradas: false, paraSalidas: false, paraRegularizaciones: false, paraConsumos: false, paraTraspasos: false, pideExplicacion: false, activo: true, ...mas,
 });
 const MOTIVOS = [
   motivo("inicial", "Existencias iniciales", { clase: "Inicial", paraEntradas: true }),

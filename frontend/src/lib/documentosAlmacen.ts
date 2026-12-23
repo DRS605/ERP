@@ -1,4 +1,4 @@
-// Documentos de almacén: entradas, salidas, regularizaciones y consumos con varias líneas, su motivo y su número.
+// Documentos de almacén: entradas, salidas, regularizaciones, consumos y traspasos con varias líneas, su motivo y su número.
 import { useEffect, useState } from "react";
 import { nuevaClave, type SeguimientoArticulo } from "./articulos";
 import { api } from "./cliente";
@@ -6,8 +6,9 @@ import type { ArticuloLeido } from "./codigosBarras";
 import { seriesDe } from "./lotes";
 import { claveHueco, type Hueco } from "./movimientosStock";
 
-export type TipoDocumento = "Entrada" | "Salida" | "Regularizacion" | "Consumo";
-export type EstadoDocumento = "Borrador" | "Registrado" | "Anulado";
+export type TipoDocumento = "Entrada" | "Salida" | "Regularizacion" | "Consumo" | "Traspaso";
+/** «Enviado»: un traspaso que ha salido y todavía no ha llegado del todo. */
+export type EstadoDocumento = "Borrador" | "Enviado" | "Registrado" | "Anulado";
 export type ClaseMotivo = "General" | "Inicial" | "Merma" | "Caducidad" | "Rotura" | "Robo" | "Muestra" | "UsoPropio" | "Inventario";
 
 export interface MotivoAlmacen {
@@ -19,6 +20,7 @@ export interface MotivoAlmacen {
   paraSalidas: boolean;
   paraRegularizaciones: boolean;
   paraConsumos: boolean;
+  paraTraspasos: boolean;
   /** El documento tiene que llevar observaciones. */
   pideExplicacion: boolean;
   activo: boolean;
@@ -34,14 +36,17 @@ interface DatosTipo {
   persona: string;
   /** Las otras tres cosas que cambian de un tipo a otro. */
   cantidad: string;
-  uso: "paraEntradas" | "paraSalidas" | "paraRegularizaciones" | "paraConsumos";
+  uso: "paraEntradas" | "paraSalidas" | "paraRegularizaciones" | "paraConsumos" | "paraTraspasos";
 }
 export const TIPOS_DOCUMENTO: DatosTipo[] = [
   { valor: "Entrada", nombre: "Entrada", plural: "Entradas", hecho: "Entrada registrada", persona: "Lo entrega", cantidad: "Entran", uso: "paraEntradas" },
   { valor: "Salida", nombre: "Salida", plural: "Salidas", hecho: "Salida registrada", persona: "Se lo lleva", cantidad: "Salen", uso: "paraSalidas" },
   { valor: "Consumo", nombre: "Consumo interno", plural: "Consumos internos", hecho: "Consumo registrado", persona: "Se lo lleva", cantidad: "Se gastan", uso: "paraConsumos" },
   { valor: "Regularizacion", nombre: "Regularización", plural: "Regularizaciones", hecho: "Regularización registrada", persona: "Lo cuenta", cantidad: "Hay de verdad", uso: "paraRegularizaciones" },
+  { valor: "Traspaso", nombre: "Traspaso", plural: "Traspasos", hecho: "Traspaso hecho", persona: "Se lo lleva", cantidad: "Se envían", uso: "paraTraspasos" },
 ];
+/** Los que se hacen en «Entradas y salidas»; los traspasos tienen su propia lista. */
+export const TIPOS_SUELTOS = TIPOS_DOCUMENTO.filter((t) => t.valor !== "Traspaso");
 export const datosTipo = (t: TipoDocumento) => TIPOS_DOCUMENTO.find((x) => x.valor === t) ?? TIPOS_DOCUMENTO[0];
 export const nombreTipoDocumento = (t: string) => TIPOS_DOCUMENTO.find((x) => x.valor === t)?.nombre ?? t;
 export const esTipoDocumento = (t: string | null | undefined): t is TipoDocumento => TIPOS_DOCUMENTO.some((x) => x.valor === t);
@@ -61,9 +66,13 @@ export const nombreClaseMotivo = (c: string | null | undefined) => CLASES_MOTIVO
 
 export const ESTADOS_DOCUMENTO: Record<EstadoDocumento, { nombre: string; clase: string }> = {
   Borrador: { nombre: "Borrador", clase: "warn" },
+  Enviado: { nombre: "En camino", clase: "info" },
   Registrado: { nombre: "Registrado", clase: "ok" },
   Anulado: { nombre: "Anulado", clase: "err" },
 };
+
+/** Cómo está; un traspaso registrado ya ha llegado. */
+export const estadoDocumento = (d: { tipo: TipoDocumento; estado: EstadoDocumento }) => (d.tipo === "Traspaso" && d.estado === "Registrado" ? { nombre: "Recibido", clase: "ok" } : ESTADOS_DOCUMENTO[d.estado]);
 
 export interface LineaDocumento {
   id: string;
@@ -93,6 +102,31 @@ export interface LineaDocumento {
   /** Justo de esa ubicación y ese lote. */
   exacta: boolean;
   observaciones: string | null;
+  /** En un traspaso, dónde se deja y qué ha sido de lo que se envió. */
+  ubicacionDestinoId?: string | null;
+  ubicacionDestino?: string | null;
+  recibida?: number;
+  /** No llegó y se dio de baja. */
+  perdida?: number;
+  /** Volvió al almacén del que salió. */
+  devuelta?: number;
+  enCamino?: number;
+  /** Kilos de la línea; null si la ficha del artículo no dice lo que pesa. */
+  peso?: number | null;
+}
+
+/** Una vez que llegó algo de un traspaso. */
+export interface RecepcionTraspaso {
+  id: string;
+  orden: number;
+  fecha: string;
+  persona: string | null;
+  observaciones: string | null;
+  /** Por qué se dio de baja lo que no llegó. */
+  motivoBaja: string | null;
+  creadoEn: string;
+  usuario: string | null;
+  lineas: { lineaId: string; recibida: number; ubicacionId: string | null; ubicacion: string | null; perdida: number; devuelta: number }[];
 }
 
 /** Respuesta de GET /inventario/documentos/{id}. */
@@ -127,6 +161,17 @@ export interface DocumentoAlmacen {
   anuladoEn: string | null;
   motivoAnulacion: string | null;
   lineas: LineaDocumento[];
+  /** En un traspaso, a dónde va y quién lo lleva. */
+  almacenDestinoId?: string | null;
+  almacenDestino?: string | null;
+  /** Se envía ahora y se recibe cuando llega. */
+  recepcionAparte?: boolean;
+  transportistaId?: string | null;
+  transportista?: string | null;
+  matricula?: string | null;
+  bultos?: number | null;
+  peso?: number | null;
+  recepciones?: RecepcionTraspaso[];
 }
 
 /** Un documento en la lista. */
@@ -147,6 +192,12 @@ export interface ResumenDocumento {
   lineas: number;
   importe: number;
   usuario: string | null;
+  almacenDestinoId?: string | null;
+  almacenDestino?: string | null;
+  /** Cuándo llegó lo último de un traspaso. */
+  llego?: string | null;
+  /** No llegó todo lo que salió. */
+  conDiferencias?: boolean;
 }
 export interface ListaDocumentos { documentos: ResumenDocumento[]; hayMas: boolean }
 
@@ -177,8 +228,10 @@ export function consultaDe(filtros: object): string {
   return texto && `?${texto}`;
 }
 
+/** La lista en la que está cada tipo. */
+export const listaDeTipo = (tipo: TipoDocumento) => (tipo === "Traspaso" ? "/traspasos" : "/documentos-almacen");
 /** La dirección de un documento nuevo, con lo que ya se sabe de él. */
-export const rutaDocumentoNuevo = (datos: { tipo: TipoDocumento; almacenId?: string; baja?: "caducado"; loteId?: string; productoId?: string; copia?: string }) => `/documentos-almacen/nuevo${consultaDe(datos)}`;
+export const rutaDocumentoNuevo = (datos: { tipo: TipoDocumento; almacenId?: string; almacenDestinoId?: string; baja?: "caducado"; loteId?: string; productoId?: string; copia?: string }) => `${listaDeTipo(datos.tipo)}/nuevo${consultaDe(datos)}`;
 
 // ---------------------------------------------------------------------------- Lo que se escribe
 
@@ -198,6 +251,8 @@ export interface LineaEscrita {
   origen: string;
   /** En una entrada, la ubicación a la que va; en otro sitio, la que se cuenta. */
   ubicacionId: string;
+  /** En un traspaso, la ubicación en la que se deja. */
+  destinoId: string;
   /** En una entrada, el lote (o los números de serie, uno por línea). */
   lote: string;
   caducidad: string;
@@ -207,7 +262,7 @@ export interface LineaEscrita {
   observaciones: string;
 }
 export const lineaEscrita = (cambio: Partial<LineaEscrita> = {}): LineaEscrita => ({
-  clave: nuevaClave(), articulo: null, cantidad: "", origen: DE_DONDE_TOQUE, ubicacionId: "", lote: "", caducidad: "", fabricado: "", loteProveedor: "", coste: "", observaciones: "", ...cambio,
+  clave: nuevaClave(), articulo: null, cantidad: "", origen: DE_DONDE_TOQUE, ubicacionId: "", destinoId: "", lote: "", caducidad: "", fabricado: "", loteProveedor: "", coste: "", observaciones: "", ...cambio,
 });
 
 /** De un lote concreto, esté donde esté. */
@@ -224,7 +279,7 @@ export const lineasDe = (d: Pick<DocumentoAlmacen, "tipo" | "lineas">): LineaEsc
   articulo: { id: l.productoId, referencia: l.codigo, nombre: l.articulo, unidad: l.unidad },
   cantidad: String(l.cantidad),
   origen: d.tipo === "Entrada" ? DE_DONDE_TOQUE : l.exacta || d.tipo === "Regularizacion" ? claveHueco(l) : l.lote ? origenDeLote(l.lote) : DE_DONDE_TOQUE,
-  ubicacionId: l.ubicacionId ?? "", lote: l.lote ?? "", caducidad: l.caducidad ?? "", fabricado: l.fechaFabricacion ?? "", loteProveedor: l.loteProveedor ?? "",
+  ubicacionId: l.ubicacionId ?? "", destinoId: l.ubicacionDestinoId ?? "", lote: l.lote ?? "", caducidad: l.caducidad ?? "", fabricado: l.fechaFabricacion ?? "", loteProveedor: l.loteProveedor ?? "",
   coste: l.costeEstimado ? "" : texto(l.costeUnitario), observaciones: l.observaciones ?? "",
 }));
 
@@ -277,6 +332,7 @@ export interface CuerpoLinea {
   costeUnitario?: number | null;
   observaciones: string | null;
   exacta?: boolean;
+  ubicacionDestinoId?: string | null;
 }
 
 /** Una clave de hueco, partida en su ubicación y su lote. */
@@ -317,10 +373,11 @@ export function cuerpoLineas(tipo: TipoDocumento, lineas: LineaEscrita[]): Cuerp
       return;
     }
     const lote = loteDelOrigen(l.origen);
+    const destino = tipo === "Traspaso" && { ubicacionDestinoId: l.destinoId || null };
     if (l.origen === DE_DONDE_TOQUE && tipo === "Regularizacion") throw new Error(`${de}: di qué sitio o qué lote has contado.`);
-    if (l.origen === DE_DONDE_TOQUE || lote !== null) cuerpo.push({ productoId: l.articulo.id, cantidad, ubicacionId: null, lote, observaciones, exacta: false });
+    if (l.origen === DE_DONDE_TOQUE || lote !== null) cuerpo.push({ productoId: l.articulo.id, cantidad, ubicacionId: null, lote, observaciones, exacta: false, ...destino });
     else if (l.origen === OTRO_SITIO) cuerpo.push({ productoId: l.articulo.id, cantidad, ubicacionId: l.ubicacionId || null, lote: l.lote.trim() || null, caducidad: l.caducidad || null, observaciones, exacta: true });
-    else cuerpo.push({ productoId: l.articulo.id, cantidad, ...partes(l.origen), observaciones, exacta: true });
+    else cuerpo.push({ productoId: l.articulo.id, cantidad, ...partes(l.origen), observaciones, exacta: true, ...destino });
   });
   return cuerpo;
 }

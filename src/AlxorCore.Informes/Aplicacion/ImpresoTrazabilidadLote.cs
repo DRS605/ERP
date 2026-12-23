@@ -1,5 +1,6 @@
 using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Inventario.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using static AlxorCore.Informes.Aplicacion.FormatoPrecios;
 
 namespace AlxorCore.Informes.Aplicacion;
@@ -108,7 +109,7 @@ public static class ImpresoTrazabilidadLote
 
     internal static string Situacion(string bloqueo) => bloqueo switch { "Cuarentena" => "En cuarentena", "Retirada" => "Retirado del mercado", _ => "Bloqueado" };
 
-    private static string ConUnidad(decimal n, string? unidad) => string.IsNullOrWhiteSpace(unidad) ? Cantidad(n) : $"{Cantidad(n)} {unidad}";
+    private static string ConUnidad(decimal n, string? unidad) => string.IsNullOrWhiteSpace(unidad) ? Cantidad(n) : $"{Cantidad(n)} {CantidadEscrita.Unidad(n, unidad)}";
 
     private static string Codigo(string? codigo, string nombre) => string.IsNullOrWhiteSpace(codigo) ? nombre : $"{codigo} · {nombre}";
 

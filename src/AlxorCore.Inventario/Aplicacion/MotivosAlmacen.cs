@@ -7,20 +7,21 @@ namespace AlxorCore.Inventario.Aplicacion;
 
 /// <summary>Un motivo de los documentos de almacén.</summary>
 public sealed record MotivoAlmacenDto(Guid Id, string Codigo, string Nombre, string Clase, bool ParaEntradas, bool ParaSalidas, bool ParaRegularizaciones, bool ParaConsumos,
-    bool PideExplicacion, bool Activo)
+    bool PideExplicacion, bool Activo, bool ParaTraspasos)
 {
     public static MotivoAlmacenDto Desde(MotivoAlmacen m)
     {
         ArgumentNullException.ThrowIfNull(m);
-        return new(m.Id, m.Codigo, m.Nombre, m.Clase.ToString(), m.ParaEntradas, m.ParaSalidas, m.ParaRegularizaciones, m.ParaConsumos, m.PideExplicacion, m.Activo);
+        return new(m.Id, m.Codigo, m.Nombre, m.Clase.ToString(), m.ParaEntradas, m.ParaSalidas, m.ParaRegularizaciones, m.ParaConsumos, m.PideExplicacion, m.Activo, m.ParaTraspasos);
     }
 }
 
 /// <summary>Los datos con los que se da de alta o se cambia un motivo.</summary>
 public sealed record GuardarMotivoAlmacen(string? Codigo, string? Nombre, ClaseMotivoAlmacen Clase = ClaseMotivoAlmacen.General, bool ParaEntradas = false, bool ParaSalidas = false,
-    bool ParaRegularizaciones = false, bool ParaConsumos = false, bool PideExplicacion = false, bool Activo = true)
+    bool ParaRegularizaciones = false, bool ParaConsumos = false, bool PideExplicacion = false, bool Activo = true,
+    bool ParaTraspasos = false)
 {
-    internal DatosMotivoAlmacen Datos => new(Codigo ?? string.Empty, Nombre ?? string.Empty, Clase, ParaEntradas, ParaSalidas, ParaRegularizaciones, ParaConsumos, PideExplicacion);
+    internal DatosMotivoAlmacen Datos => new(Codigo ?? string.Empty, Nombre ?? string.Empty, Clase, ParaEntradas, ParaSalidas, ParaRegularizaciones, ParaConsumos, PideExplicacion, ParaTraspasos);
 }
 
 public interface IRepositorioMotivosAlmacen

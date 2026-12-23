@@ -921,6 +921,18 @@ def main():
     documento("Regularizacion", "INVENTARIO", [{"productoId": papel, "ubicacionId": sitio["ubicacionId"], "lote": sitio["lote"], "cantidad": sitio["cantidad"] - 1}], persona="Rosa, del almacén")
     documento("Salida", "MUESTRA", [{"productoId": zumo, "cantidad": 6}, {"productoId": productos["LIBRO"], "cantidad": 1}], registrar=False, observaciones="Para la feria de enero.")
     paso("5 documentos de almacén registrados (existencias iniciales, caducado, rotura, consumo y recuento) y unas muestras en borrador")
+    # Tres viajes a la tienda: uno recibido con dos libros mojados, que se dan de baja; otro que sigue de camino, y el siguiente, preparado.
+    def traspaso(lineas, registrar=True, **mas):
+        return documento("Traspaso", "REPONER", lineas, registrar, almacenDestinoId=tienda, recepcionAparte=True, **mas)
+
+    viaje = traspaso([{"productoId": productos["LIBRO"], "cantidad": 6}, {"productoId": papel, "cantidad": 4}], transportistaId=tba, matricula="7310 JHL", bultos=2, persona="Javier Lahoz Pina")
+    lineas = [{"lineaId": l["id"], "cantidad": l["cantidad"]} for l in viaje["lineas"]]
+    libro = next(i for i, l in enumerate(viaje["lineas"]) if l["productoId"] == productos["LIBRO"])
+    lineas[libro] = {**lineas[libro], "cantidad": lineas[libro]["cantidad"] - 2, "falta": "SeDaDeBaja"}
+    llamar("POST", f"/inventario/documentos/{viaje['id']}/recibir", {"persona": "Sofía, de la tienda", "motivoId": motivos["ROTURA"], "observaciones": "Dos libros llegaron mojados.", "lineas": lineas})
+    traspaso([{"productoId": zumo, "cantidad": 12}], bultos=2, persona="Rosa, del almacén")
+    traspaso([{"productoId": papel, "cantidad": 2}], registrar=False)
+    paso("3 traspasos a la tienda: uno recibido con dos libros mojados, uno en camino y otro sin enviar")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

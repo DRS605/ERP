@@ -11,15 +11,15 @@ using AlxorCore.Terceros.Aplicacion;
 
 namespace AlxorCore.Api.Endpoints;
 
-/// <summary>Los documentos de almacén (entradas, salidas, regularizaciones y consumos), sus motivos y todos los movimientos de existencias.</summary>
+/// <summary>Los documentos de almacén (entradas, salidas, regularizaciones, consumos y traspasos), sus motivos y todos los movimientos de existencias.</summary>
 public static class EndpointsDocumentosAlmacen
 {
     public sealed record PeticionAnular(string? Motivo);
 
     /// <summary>Filtros de la lista de documentos.</summary>
-    public sealed record PeticionLista(TipoDocumentoAlmacen? Tipo, EstadoDocumentoAlmacen? Estado, Guid? AlmacenId, Guid? MotivoId, Guid? ProductoId, Guid? ProveedorId, DateOnly? Desde, DateOnly? Hasta, string? Texto)
+    public sealed record PeticionLista(TipoDocumentoAlmacen? Tipo, EstadoDocumentoAlmacen? Estado, Guid? AlmacenId, Guid? MotivoId, Guid? ProductoId, Guid? ProveedorId, DateOnly? Desde, DateOnly? Hasta, string? Texto, bool? SinTraspasos)
     {
-        internal FiltroDocumentosAlmacen Filtro() => new(Tipo, Estado, AlmacenId, MotivoId, ProductoId, ProveedorId, Desde, Hasta, Texto);
+        internal FiltroDocumentosAlmacen Filtro() => new(Tipo, Estado, AlmacenId, MotivoId, ProductoId, ProveedorId, Desde, Hasta, Texto, SinTraspasos == true);
 
         internal string? Subtitulo() => Periodo(Desde, Hasta);
     }
@@ -40,7 +40,7 @@ public static class EndpointsDocumentosAlmacen
 
         documentos.MapGet("", async ([AsParameters] PeticionLista p, IContextoEmpresa c, Lector lector, CancellationToken ct) =>
                 c.EmpresaId is { } e ? Results.Ok(await lector.ListarAsync(e, p.Filtro(), ct).ConfigureAwait(false)) : SinEmpresa())
-            .WithSummary("Entradas, salidas, regularizaciones y consumos, los últimos primero.").RequierePermiso(Permisos.InventarioLeer);
+            .WithSummary("Entradas, salidas, regularizaciones, consumos y traspasos, los últimos primero. Con «almacenId», también los traspasos que van a él.").RequierePermiso(Permisos.InventarioLeer);
         documentos.MapGet("/lista.pdf", async ([AsParameters] PeticionLista p, IContextoEmpresa c, Lector lector, GenerarPdfInforme pdf, CancellationToken ct) =>
                 c.EmpresaId is { } e
                     ? Pdf(await pdf.EjecutarAsync(e, ImpresosAlmacen.Lista(await lector.ListarAsync(e, p.Filtro(), ct).ConfigureAwait(false), p.Subtitulo()), ct).ConfigureAwait(false))
@@ -55,14 +55,14 @@ public static class EndpointsDocumentosAlmacen
                 c.EmpresaId is { } e ? (await caso.ProponerBajaAsync(e, almacenId, loteId, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
             .WithSummary("Lo que habría que dar de baja en cada almacén: lo caducado o, con «loteId», lo que queda de ese lote.").RequierePermiso(Permisos.InventarioLeer);
 
-        documentos.MapPost("", (GuardarDocumentoAlmacen d, IContextoEmpresa c, GestionDocumentosAlmacen caso, Lector lector, CancellationToken ct) =>
-                HacerAsync(c, lector, e => caso.GuardarAsync(e, null, d, c.UsuarioId, ct), true, ct))
+        documentos.MapPost("", (GuardarDocumentoAlmacen d, IContextoEmpresa c, Lector lector, CancellationToken ct) =>
+                HacerAsync(c, lector, e => lector.GuardarAsync(e, null, d, ct), true, ct))
             .WithSummary("Guarda un documento en borrador o, con «registrar», lo registra: toma número y mueve la mercancía, todo o nada.").RequierePermiso(Permisos.InventarioGestionar);
         documentos.MapGet("/{id:guid}", (Guid id, IContextoEmpresa c, GestionDocumentosAlmacen caso, Lector lector, CancellationToken ct) =>
                 HacerAsync(c, lector, e => caso.ObtenerAsync(e, id, ct), false, ct))
             .WithSummary("Un documento de almacén con sus líneas.").RequierePermiso(Permisos.InventarioLeer);
-        documentos.MapPut("/{id:guid}", (Guid id, GuardarDocumentoAlmacen d, IContextoEmpresa c, GestionDocumentosAlmacen caso, Lector lector, CancellationToken ct) =>
-                HacerAsync(c, lector, e => caso.GuardarAsync(e, id, d, c.UsuarioId, ct), false, ct))
+        documentos.MapPut("/{id:guid}", (Guid id, GuardarDocumentoAlmacen d, IContextoEmpresa c, Lector lector, CancellationToken ct) =>
+                HacerAsync(c, lector, e => lector.GuardarAsync(e, id, d, ct), false, ct))
             .WithSummary("Cambia un borrador, con todas sus líneas, y si se pide lo registra.").RequierePermiso(Permisos.InventarioGestionar);
         documentos.MapDelete("/{id:guid}", async (Guid id, IContextoEmpresa c, GestionDocumentosAlmacen caso, CancellationToken ct) =>
                 c.EmpresaId is { } e ? (await caso.EliminarAsync(e, id, ct).ConfigureAwait(false)).ASinContenido() : SinEmpresa())
@@ -70,6 +70,10 @@ public static class EndpointsDocumentosAlmacen
         documentos.MapPost("/{id:guid}/registrar", (Guid id, IContextoEmpresa c, GestionDocumentosAlmacen caso, Lector lector, CancellationToken ct) =>
                 HacerAsync(c, lector, e => caso.RegistrarAsync(e, id, c.UsuarioId, ct), false, ct))
             .WithSummary("Registra un borrador tal como está.").RequierePermiso(Permisos.InventarioGestionar);
+        documentos.MapPost("/{id:guid}/recibir", (Guid id, RecibirTraspaso p, IContextoEmpresa c, GestionDocumentosAlmacen caso, Lector lector, CancellationToken ct) =>
+                HacerAsync(c, lector, e => caso.RecibirAsync(e, id, p, c.UsuarioId, ct), false, ct))
+            .WithSummary("Recibe lo que ha llegado de un traspaso en camino (sin líneas, todo) y dice qué pasa con lo que falta: sigue en camino, se da de baja o vuelve al origen.")
+            .RequierePermiso(Permisos.InventarioGestionar);
         documentos.MapPost("/{id:guid}/anular", (Guid id, PeticionAnular p, IContextoEmpresa c, GestionDocumentosAlmacen caso, Lector lector, CancellationToken ct) =>
                 HacerAsync(c, lector, e => caso.AnularAsync(e, id, p.Motivo, c.UsuarioId, ct), false, ct))
             .WithSummary("Anula un documento registrado: lo que movió vuelve a su sitio y a su lote.").RequierePermiso(Permisos.InventarioGestionar);
@@ -150,18 +154,25 @@ public static class EndpointsDocumentosAlmacen
 
     private static IResult SinEmpresa() => ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 
-    /// <summary>Lo que un documento de almacén tiene de otros módulos: quién lo hizo y de qué proveedor es.</summary>
-    internal sealed class Lector(IContextoEmpresa contexto, GestionDocumentosAlmacen documentos, IConsultaUsuarios usuarios, IConsultaProveedores proveedores)
+    /// <summary>Lo que un documento de almacén tiene de otros módulos: quién lo hizo, de qué proveedor es y qué transportista lo lleva.</summary>
+    internal sealed class Lector(IContextoEmpresa contexto, GestionDocumentosAlmacen documentos, IConsultaUsuarios usuarios, IConsultaProveedores proveedores, IRepositorioTransportistas transportistas)
     {
+        public async Task<Resultado<DocumentoAlmacenDto>> GuardarAsync(Guid empresaId, Guid? id, GuardarDocumentoAlmacen d, CancellationToken ct) =>
+            d.TransportistaId is { } t && t != Guid.Empty && await transportistas.ObtenerPorIdAsync(t, ct).ConfigureAwait(false) is null
+                ? Resultado.Fallo<DocumentoAlmacenDto>(Error.Validacion("documento_almacen.transportista", "No existe ese transportista."))
+                : await documentos.GuardarAsync(empresaId, id, d, contexto.UsuarioId, ct).ConfigureAwait(false);
+
         public async Task<DocumentoAlmacenDto> ConNombresAsync(DocumentoAlmacenDto d, CancellationToken ct)
         {
-            var quien = await UsuariosAsync([d.CreadoPor, d.RegistradoPor, d.AnuladoPor], ct).ConfigureAwait(false);
+            var quien = await UsuariosAsync(d.Recepciones.Select(r => r.UsuarioId).Concat([d.CreadoPor, d.RegistradoPor, d.AnuladoPor]), ct).ConfigureAwait(false);
             return d with
             {
                 Proveedor = d.ProveedorId is { } p ? (await proveedores.ObtenerAsync(p, ct).ConfigureAwait(false))?.Nombre : null,
                 CreadoPorNombre = quien(d.CreadoPor),
                 RegistradoPorNombre = quien(d.RegistradoPor),
                 AnuladoPorNombre = quien(d.AnuladoPor),
+                Transportista = d.TransportistaId is { } t ? (await transportistas.ObtenerPorIdAsync(t, ct).ConfigureAwait(false))?.Nombre : null,
+                Recepciones = d.Recepciones.Select(r => r with { Usuario = quien(r.UsuarioId) }).ToList(),
             };
         }
 

@@ -20,6 +20,7 @@ internal sealed class ConfiguracionMotivoAlmacen : IEntityTypeConfiguration<Moti
         b.Property(x => x.ParaSalidas).HasColumnName("para_salidas").IsRequired();
         b.Property(x => x.ParaRegularizaciones).HasColumnName("para_regularizaciones").IsRequired();
         b.Property(x => x.ParaConsumos).HasColumnName("para_consumos").IsRequired();
+        b.Property(x => x.ParaTraspasos).HasColumnName("para_traspasos").IsRequired();
         b.Property(x => x.PideExplicacion).HasColumnName("pide_explicacion").IsRequired();
         b.Property(x => x.Activo).HasColumnName("activo").IsRequired();
         b.HasIndex(x => new { x.GrupoId, x.Codigo }).IsUnique().HasDatabaseName("ux_motivo_almacen_codigo");
@@ -50,6 +51,12 @@ internal sealed class ConfiguracionDocumentoAlmacen : IEntityTypeConfiguration<D
         b.Property(x => x.CentroCosteId).HasColumnName("centro_coste_id");
         b.Property(x => x.ProyectoId).HasColumnName("proyecto_id");
         b.Property(x => x.Observaciones).HasColumnName("observaciones").HasMaxLength(DocumentoAlmacen.LongitudMaximaObservaciones);
+        b.Property(x => x.AlmacenDestinoId).HasColumnName("almacen_destino_id");
+        b.Property(x => x.RecepcionAparte).HasColumnName("recepcion_aparte").IsRequired();
+        b.Property(x => x.AlmacenTransitoId).HasColumnName("almacen_transito_id");
+        b.Property(x => x.TransportistaId).HasColumnName("transportista_id");
+        b.Property(x => x.Matricula).HasColumnName("matricula").HasMaxLength(DocumentoAlmacen.LongitudMaximaMatricula);
+        b.Property(x => x.Bultos).HasColumnName("bultos");
         b.Property(x => x.CreadoPor).HasColumnName("creado_por");
         b.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
         b.Property(x => x.RegistradoPor).HasColumnName("registrado_por");
@@ -88,8 +95,44 @@ internal sealed class ConfiguracionDocumentoAlmacen : IEntityTypeConfiguration<D
             l.Property(x => x.Exacta).HasColumnName("exacta").IsRequired();
             l.Property(x => x.CentroCosteId).HasColumnName("centro_coste_id");
             l.Property(x => x.Observaciones).HasColumnName("observaciones").HasMaxLength(LineaDocumentoAlmacen.LongitudMaximaObservaciones);
+            l.Property(x => x.UbicacionDestinoId).HasColumnName("ubicacion_destino_id");
+            l.Property(x => x.Recibida).HasColumnName("recibida").HasColumnType("numeric(14,3)").IsRequired();
+            l.Property(x => x.Perdida).HasColumnName("perdida").HasColumnType("numeric(14,3)").IsRequired();
+            l.Property(x => x.Devuelta).HasColumnName("devuelta").HasColumnType("numeric(14,3)").IsRequired();
+            l.Ignore(x => x.EnCamino);
             l.HasIndex(x => x.DocumentoId).HasDatabaseName("ix_linea_documento_almacen_documento");
             l.HasIndex(x => x.ProductoId).HasDatabaseName("ix_linea_documento_almacen_producto");
+        });
+
+        b.OwnsMany(x => x.Recepciones, r =>
+        {
+            r.ToTable("recepcion_traspaso");
+            r.WithOwner().HasForeignKey(x => x.DocumentoId);
+            r.HasKey(x => x.Id);
+            r.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            r.Property(x => x.DocumentoId).HasColumnName("documento_id").IsRequired();
+            r.Property(x => x.Orden).HasColumnName("orden").IsRequired();
+            r.Property(x => x.Fecha).HasColumnName("fecha").IsRequired();
+            r.Property(x => x.Persona).HasColumnName("persona").HasMaxLength(DocumentoAlmacen.LongitudMaximaPersona);
+            r.Property(x => x.Observaciones).HasColumnName("observaciones").HasMaxLength(DocumentoAlmacen.LongitudMaximaObservaciones);
+            r.Property(x => x.MotivoBaja).HasColumnName("motivo_baja").HasMaxLength(MotivoAlmacen.LongitudMaximaNombre);
+            r.Property(x => x.UsuarioId).HasColumnName("usuario_id");
+            r.Property(x => x.CreadoEn).HasColumnName("creado_en").IsRequired();
+            r.HasIndex(x => x.DocumentoId).HasDatabaseName("ix_recepcion_traspaso_documento");
+            r.OwnsMany(x => x.Lineas, l =>
+            {
+                l.ToTable("linea_recepcion_traspaso");
+                l.WithOwner().HasForeignKey(x => x.RecepcionId);
+                l.HasKey(x => x.Id);
+                l.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+                l.Property(x => x.RecepcionId).HasColumnName("recepcion_id").IsRequired();
+                l.Property(x => x.LineaId).HasColumnName("linea_id").IsRequired();
+                l.Property(x => x.Recibida).HasColumnName("recibida").HasColumnType("numeric(14,3)").IsRequired();
+                l.Property(x => x.UbicacionId).HasColumnName("ubicacion_id");
+                l.Property(x => x.Perdida).HasColumnName("perdida").HasColumnType("numeric(14,3)").IsRequired();
+                l.Property(x => x.Devuelta).HasColumnName("devuelta").HasColumnType("numeric(14,3)").IsRequired();
+                l.HasIndex(x => x.RecepcionId).HasDatabaseName("ix_linea_recepcion_traspaso_recepcion");
+            });
         });
     }
 }
@@ -137,7 +180,8 @@ internal sealed class RepositorioDocumentosAlmacen : IRepositorioDocumentosAlmac
         var documentos = _ctx.DocumentosAlmacen.AsNoTracking().Where(d => d.EmpresaId == empresaId
             && (filtro.Tipo == null || d.Tipo == filtro.Tipo)
             && (filtro.Estado == null || d.Estado == filtro.Estado)
-            && (filtro.AlmacenId == null || d.AlmacenId == filtro.AlmacenId)
+            && (!filtro.SinTraspasos || d.Tipo != TipoDocumentoAlmacen.Traspaso)
+            && (filtro.AlmacenId == null || d.AlmacenId == filtro.AlmacenId || d.AlmacenDestinoId == filtro.AlmacenId)
             && (filtro.MotivoId == null || d.MotivoId == filtro.MotivoId)
             && (filtro.ProveedorId == null || d.ProveedorId == filtro.ProveedorId)
             && (filtro.ProductoId == null || d.Lineas.Any(l => l.ProductoId == filtro.ProductoId))

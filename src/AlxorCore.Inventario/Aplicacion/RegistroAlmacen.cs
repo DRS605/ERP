@@ -18,19 +18,22 @@ public sealed class RegistroAlmacen
     private readonly IConsultaArticulosInventario _articulos;
     private readonly MovimientosInventario _ajustes;
     private readonly EntradasStock _entradas;
-    private readonly SalidasStock _salidas;
     private readonly StockPorLotes _stock;
     private readonly LugaresStock _lugares;
     private readonly IValoracionArticulos _valoracion;
     private readonly ImputacionCentros _imputacion;
     private readonly IImputacionesProyecto _proyectos;
     private readonly EncolarSalidaInventario _contabilidad;
+    private readonly MovimientosDeDocumento _comun;
+    private readonly RegistroTraspasos _traspasos;
     private readonly IReloj _reloj;
 
     public RegistroAlmacen(IRepositorioDocumentosAlmacen documentos, IRepositorioMovimientos movimientos, IRepositorioExistencias existencias, IRepositorioLotes lotes,
-        IConsultaArticulosInventario articulos, MovimientosInventario ajustes, EntradasStock entradas, SalidasStock salidas, StockPorLotes stock, LugaresStock lugares, IValoracionArticulos valoracion, ImputacionCentros imputacion,
-        IImputacionesProyecto proyectos, EncolarSalidaInventario contabilidad, IReloj reloj)
+        IConsultaArticulosInventario articulos, MovimientosInventario ajustes, EntradasStock entradas, StockPorLotes stock, LugaresStock lugares, IValoracionArticulos valoracion, ImputacionCentros imputacion,
+        IImputacionesProyecto proyectos, EncolarSalidaInventario contabilidad, MovimientosDeDocumento comun, RegistroTraspasos traspasos, IReloj reloj)
     {
+        _comun = comun;
+        _traspasos = traspasos;
         _documentos = documentos;
         _movimientos = movimientos;
         _existencias = existencias;
@@ -38,7 +41,6 @@ public sealed class RegistroAlmacen
         _articulos = articulos;
         _ajustes = ajustes;
         _entradas = entradas;
-        _salidas = salidas;
         _stock = stock;
         _lugares = lugares;
         _valoracion = valoracion;
@@ -78,8 +80,15 @@ public sealed class RegistroAlmacen
         var numero = await _documentos.SiguienteNumeroAsync(d.EmpresaId, d.Tipo, d.Fecha.Year, ct).ConfigureAwait(false);
         var suNumero = DocumentoAlmacen.Numeracion(d.Tipo, d.Fecha.Year, numero);
         var origen = new DocumentoOrigen(OrigenesMovimiento.DocumentoAlmacen, d.Id);
+        Guid? transito = null;
+        if (d is { Tipo: TipoDocumentoAlmacen.Traspaso, RecepcionAparte: true })
+        {
+            transito = await _traspasos.TransitoAsync(d, ct).ConfigureAwait(false);
+        }
+
         var movidas = d.Tipo switch
         {
+            TipoDocumentoAlmacen.Traspaso => await _traspasos.MoverAsync(d, transito, suNumero, origen, ct).ConfigureAwait(false),
             TipoDocumentoAlmacen.Entrada => await EntrarAsync(d, suNumero, origen, ct).ConfigureAwait(false),
             TipoDocumentoAlmacen.Regularizacion => await RegularizarAsync(d, suNumero, origen, ct).ConfigureAwait(false),
             _ => await SacarAsync(d, suNumero, origen, ct).ConfigureAwait(false),
@@ -89,7 +98,7 @@ public sealed class RegistroAlmacen
             return movidas.Error;
         }
 
-        var registro = d.Registrar(numero, movidas.Valor, usuarioId, _reloj);
+        var registro = d.Registrar(numero, movidas.Valor, usuarioId, _reloj, transito);
         return registro.EsFallo ? registro.Error : null;
     }
 
@@ -102,7 +111,9 @@ public sealed class RegistroAlmacen
             return error;
         }
 
-        var movidos = await _movimientos.DelDocumentoAsync(d.EmpresaId, new DocumentoOrigen(OrigenesMovimiento.DocumentoAlmacen, d.Id), ct).ConfigureAwait(false);
+        // De lo último a lo primero: en un traspaso, lo que llegó deja el destino antes de volver al tránsito, y de ahí al origen.
+        var movidos = (await _movimientos.DelDocumentoAsync(d.EmpresaId, new DocumentoOrigen(OrigenesMovimiento.DocumentoAlmacen, d.Id), ct).ConfigureAwait(false))
+            .OrderBy(m => m.AlmacenId == d.AlmacenTransitoId ? (m.Cantidad < 0m ? 1 : 2) : m.Cantidad > 0m ? 0 : 3).ToList();
         foreach (var m in movidos)
         {
             var vuelta = m.Anular(_reloj);
@@ -117,7 +128,7 @@ public sealed class RegistroAlmacen
                 if (e is null || e.Disminuir(-vuelta.Cantidad).EsFallo)
                 {
                     var falta = await _stock.FaltaAsync(d.EmpresaId, m.ProductoId, m.AlmacenId, m.UbicacionId, m.Lote, e, ct).ConfigureAwait(false);
-                    return Error.Conflicto("documento_almacen.ya_no_esta", $"No se puede anular: lo que entró ya no está todo en su sitio. {falta.Mensaje}");
+                    return Error.Conflicto("documento_almacen.ya_no_esta", $"No se puede anular: lo que {(d.Tipo == TipoDocumentoAlmacen.Traspaso ? "llegó" : "entró")} ya no está todo en su sitio. {falta.Mensaje}");
                 }
             }
             else
@@ -163,7 +174,7 @@ public sealed class RegistroAlmacen
             var preparados = await _entradas.PrepararAsync(d.EmpresaId, l.ProductoId, l.Cantidad, d.Fecha, lotes, series, ct).ConfigureAwait(false);
             if (preparados.EsFallo)
             {
-                return EnLinea(l, preparados.Error);
+                return MovimientosDeDocumento.EnLinea(l, preparados.Error);
             }
 
             // Sin precio entra a lo que vale ahora: queda escrito, pero no cambia la valoración.
@@ -172,11 +183,11 @@ public sealed class RegistroAlmacen
                 l.UbicacionId, lotes, l.CosteUnitario, $"{d.Motivo} · {numero}", ProveedorId: d.ProveedorId, Documento: origen) { CosteEstimado = estimado }, ct).ConfigureAwait(false);
             if (entrada.EsFallo)
             {
-                return EnLinea(l, entrada.Error);
+                return MovimientosDeDocumento.EnLinea(l, entrada.Error);
             }
 
             var lote = preparados.Valor[0];
-            movidas.Add(new LineaMovida(Datos(l) with
+            movidas.Add(new LineaMovida(MovimientosDeDocumento.Datos(l) with
             {
                 UbicacionId = entrada.Valor[0].UbicacionId,
                 Caducidad = lote.Caducidad,
@@ -193,43 +204,22 @@ public sealed class RegistroAlmacen
     private async Task<Resultado<List<LineaMovida>>> SacarAsync(DocumentoAlmacen d, string numero, DocumentoOrigen origen, CancellationToken ct)
     {
         var consumo = d.Tipo == TipoDocumentoAlmacen.Consumo;
-        var hechas = new List<(LineaDocumentoAlmacen Linea, IReadOnlyList<MovimientoInventario> Movimientos)>(d.Lineas.Count);
-
-        // Primero lo que se ha elegido a mano, para que lo demás no se lleve justo eso.
-        foreach (var l in d.Lineas.OrderByDescending(l => l.Exacta).ThenByDescending(l => l.Lote is not null || l.UbicacionId is not null).ThenBy(l => l.Orden))
+        var sacadas = await _comun.SacarAsync(d, consumo ? TipoMovimientoInventario.Consumo : TipoMovimientoInventario.Salida, numero, origen, ct).ConfigureAwait(false);
+        if (sacadas.EsFallo)
         {
-            var orden = new OrdenSalida(l.ProductoId, l.Cantidad, consumo ? TipoMovimientoInventario.Consumo : TipoMovimientoInventario.Salida, d.Motivo, numero, d.AlmacenId, l.UbicacionId, l.Lote,
-                Fecha: d.Fecha, Lotes: l.Lote is null ? QueLotes.SinCaducar : QueLotes.Todos, Documento: origen);
-            if (l.Exacta)
-            {
-                if (await _salidas.SacarDeAsync(d.EmpresaId, d.AlmacenId, orden, ct).ConfigureAwait(false) is not { } movimiento)
-                {
-                    var hay = await _existencias.ObtenerAsync(d.EmpresaId, l.ProductoId, d.AlmacenId, l.UbicacionId, l.Lote, ct).ConfigureAwait(false);
-                    return EnLinea(l, await _stock.FaltaAsync(d.EmpresaId, l.ProductoId, d.AlmacenId, l.UbicacionId, l.Lote, hay, ct).ConfigureAwait(false), conArticulo: false);
-                }
-
-                hechas.Add((l, [movimiento]));
-                continue;
-            }
-
-            var salida = await _salidas.SacarTramosAsync(d.EmpresaId, orden, ct).ConfigureAwait(false);
-            if (salida.EsFallo)
-            {
-                return EnLinea(l, salida.Error);
-            }
-
-            hechas.Add((l, salida.Valor.Movimientos));
+            return Resultado.Fallo<List<LineaMovida>>(sacadas.Error);
         }
 
+        var hechas = sacadas.Valor;
         var movimientos = hechas.SelectMany(h => h.Movimientos).ToList();
-        await ValorarAsync(d.EmpresaId, movimientos, ct).ConfigureAwait(false);
+        await _comun.ValorarAsync(d.EmpresaId, movimientos, ct).ConfigureAwait(false);
         if (consumo && await DestinarAsync(d, numero, movimientos, ct).ConfigureAwait(false) is { } error)
         {
             return Resultado.Fallo<List<LineaMovida>>(error);
         }
 
         var fichas = await _lotes.PorCodigosAsync(d.EmpresaId, movimientos.Where(m => m.Lote is not null).Select(m => (m.ProductoId, m.Lote!)).Distinct().ToList(), ct).ConfigureAwait(false);
-        return Resultado.Ok(hechas.OrderBy(h => h.Linea.Orden).SelectMany(h => h.Movimientos.Select(m => new LineaMovida(Datos(h.Linea) with
+        return Resultado.Ok(hechas.OrderBy(h => h.Linea.Orden).SelectMany(h => h.Movimientos.Select(m => new LineaMovida(MovimientosDeDocumento.Datos(h.Linea) with
         {
             Cantidad = -m.Cantidad,
             UbicacionId = m.UbicacionId,
@@ -302,7 +292,7 @@ public sealed class RegistroAlmacen
                 .ConfigureAwait(false);
             if (ajuste.EsFallo)
             {
-                return EnLinea(l, ajuste.Error);
+                return MovimientosDeDocumento.EnLinea(l, ajuste.Error);
             }
 
             hechas.Add((l, ajuste.Valor));
@@ -314,26 +304,11 @@ public sealed class RegistroAlmacen
             return Resultado.Fallo<List<LineaMovida>>(Error.Validacion("documento_almacen.sin_diferencias", "Lo que has puesto es lo que ya había: no hay nada que regularizar."));
         }
 
-        await ValorarAsync(d.EmpresaId, movimientos, ct).ConfigureAwait(false);
-        return Resultado.Ok(hechas.Select(h => new LineaMovida(Datos(h.Linea) with { CosteUnitario = h.Ajuste.Movimiento?.CosteUnitario, Exacta = true }, Habia: h.Ajuste.Habia)).ToList());
+        await _comun.ValorarAsync(d.EmpresaId, movimientos, ct).ConfigureAwait(false);
+        return Resultado.Ok(hechas.Select(h => new LineaMovida(MovimientosDeDocumento.Datos(h.Linea) with { CosteUnitario = h.Ajuste.Movimiento?.CosteUnitario, Exacta = true }, Habia: h.Ajuste.Habia)).ToList());
     }
 
     // ------------------------------------------------------------------------------ Apoyo
-
-    /// <summary>Lo que sale vale lo que diga la valoración para toda la cantidad del artículo; lo que aparece, lo que vale una unidad.</summary>
-    private async Task ValorarAsync(Guid empresaId, List<MovimientoInventario> movimientos, CancellationToken ct)
-    {
-        foreach (var grupo in movimientos.GroupBy(m => (m.ProductoId, Sale: m.Cantidad < 0m)))
-        {
-            var coste = grupo.Key.Sale
-                ? await _valoracion.CosteDeSalidaAsync(empresaId, grupo.Key.ProductoId, -grupo.Sum(m => m.Cantidad), ct).ConfigureAwait(false)
-                : await _valoracion.ValorUnitarioAsync(empresaId, grupo.Key.ProductoId, ct: ct).ConfigureAwait(false);
-            foreach (var m in grupo)
-            {
-                m.Valorar(coste);
-            }
-        }
-    }
 
     /// <summary>De un número de serie solo puede haber una unidad: si ya ha vuelto a entrar, no se puede devolver otra vez.</summary>
     private async Task<Error?> SerieRepetidaAsync(MovimientoInventario m, CancellationToken ct)
@@ -348,19 +323,12 @@ public sealed class RegistroAlmacen
             : null;
     }
 
-    private static DatosLineaAlmacen Datos(LineaDocumentoAlmacen l) => new(l.ProductoId, l.Articulo, l.CodigoArticulo, l.Unidad, l.Cantidad, l.UbicacionId, l.Lote, l.Caducidad, l.FechaFabricacion,
-        l.LoteProveedor, l.CosteUnitario, l.Observaciones, l.Exacta);
-
-    private static Resultado<List<LineaMovida>> EnLinea(LineaDocumentoAlmacen l, Error error, bool conArticulo = true) => Resultado.Fallo<List<LineaMovida>>(error with
-    {
-        Mensaje = $"Línea {l.Orden}{(conArticulo && !error.Mensaje.Contains(l.Articulo, StringComparison.Ordinal) ? $", «{l.Articulo}»" : string.Empty)}: {error.Mensaje}",
-    });
-
     private static string Plural(TipoDocumentoAlmacen tipo) => tipo switch
     {
         TipoDocumentoAlmacen.Entrada => "entradas",
         TipoDocumentoAlmacen.Salida => "salidas",
         TipoDocumentoAlmacen.Regularizacion => "regularizaciones",
+        TipoDocumentoAlmacen.Traspaso => "traspasos",
         _ => "consumos",
     };
 }

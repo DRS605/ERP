@@ -3,6 +3,7 @@ using AlxorCore.Catalogo.Dominio;
 using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using QRCoder;
@@ -395,7 +396,7 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
         c.Item().Text(l.Descripcion);
         if (l.Cantidad is { } cantidad && l.Unidad is not null)
         {
-            c.Item().Text($"{Numero(cantidad)} {l.Unidad}").FontSize(8.5f).FontColor(Colors.Grey.Darken2);
+            c.Item().Text($"{Numero(cantidad)} {CantidadEscrita.Unidad(cantidad, l.Unidad)}").FontSize(8.5f).FontColor(Colors.Grey.Darken2);
         }
 
         if (l.Adr is not { } adr)

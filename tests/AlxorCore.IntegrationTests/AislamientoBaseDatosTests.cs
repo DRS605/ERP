@@ -55,16 +55,17 @@ public sealed class AislamientoBaseDatosTests : IClassFixture<FabricaApiPruebas>
             """);
         string.Join(", ", sinSeparar).Should().BeEmpty("toda tabla así necesita RlsSql.Activar o ActivarPorGrupo en la migración que la crea");
 
-        // Las que no llevan empresa ni grupo son detalle (líneas, valores…) de una que sí: se llega a ellas por su cabecera.
+        // Las que no llevan empresa ni grupo son detalle (líneas, valores…) de una que sí: se llega a ellas por su cabecera (o por la de su cabecera).
         var sueltas = await ListaAsync(con, """
-            WITH t AS (
+            WITH RECURSIVE t AS (
                 SELECT c.oid, n.nspname || '.' || c.relname AS nombre, c.relrowsecurity AS separada
                 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('information_schema', 'public') AND n.nspname NOT LIKE 'pg\_%'
-                  AND c.relname <> '__historial_migraciones')
-            SELECT t.nombre FROM t WHERE NOT t.separada AND NOT EXISTS (
-                SELECT 1 FROM pg_constraint k JOIN t padre ON padre.oid = k.confrelid
-                WHERE k.contype = 'f' AND k.conrelid = t.oid AND padre.separada)
+                  AND c.relname <> '__historial_migraciones'),
+            protegida AS (
+                SELECT oid FROM t WHERE separada
+                UNION SELECT k.conrelid FROM pg_constraint k JOIN protegida p ON p.oid = k.confrelid WHERE k.contype = 'f')
+            SELECT t.nombre FROM t WHERE NOT EXISTS (SELECT 1 FROM protegida p WHERE p.oid = t.oid)
             """);
         sueltas.Should().BeEquivalentTo(Globales);
     }

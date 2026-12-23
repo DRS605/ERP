@@ -9,7 +9,7 @@ import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 
 const NUEVO: Omit<MotivoAlmacen, "id"> = {
-  codigo: "", nombre: "", clase: "General", paraEntradas: false, paraSalidas: true, paraRegularizaciones: false, paraConsumos: false, pideExplicacion: false, activo: true,
+  codigo: "", nombre: "", clase: "General", paraEntradas: false, paraSalidas: true, paraRegularizaciones: false, paraConsumos: false, paraTraspasos: false, pideExplicacion: false, activo: true,
 };
 const usos = (m: MotivoAlmacen) => TIPOS_DOCUMENTO.filter((t) => m[t.uso]).map((t) => t.plural).join(", ");
 
@@ -62,7 +62,7 @@ function EditarMotivo({ motivo, onCerrar, onHecho }: { motivo: MotivoAlmacen | n
   const [form, setForm] = useState<Omit<MotivoAlmacen, "id">>(motivo ?? NUEVO);
   const [eliminando, setEliminando] = useState(false);
   const poner = (cambio: Partial<typeof form>) => setForm((f) => ({ ...f, ...cambio }));
-  const casilla = (campo: "paraEntradas" | "paraSalidas" | "paraRegularizaciones" | "paraConsumos" | "pideExplicacion" | "activo", texto: string) => (
+  const casilla = (campo: "paraEntradas" | "paraSalidas" | "paraRegularizaciones" | "paraConsumos" | "paraTraspasos" | "pideExplicacion" | "activo", texto: string) => (
     <label key={campo} className="casilla"><input type="checkbox" checked={form[campo]} onChange={(e) => poner({ [campo]: e.target.checked })} /> {texto}</label>
   );
 

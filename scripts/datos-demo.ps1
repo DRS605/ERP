@@ -810,19 +810,32 @@ foreach ($m in (Call GET "/inventario/motivos")) { $motivos[$m.codigo] = $m.id }
 function Documento($tipo, $motivo, $lineas, $mas = @{}, $registrar = $true) {
     $cuerpo = @{ tipo = $tipo; almacenId = $general; motivoId = $motivos[$motivo]; lineas = @($lineas); registrar = $registrar }
     foreach ($k in $mas.Keys) { $cuerpo[$k] = $mas[$k] }
-    $null = Call POST "/inventario/documentos" $cuerpo
+    return Call POST "/inventario/documentos" $cuerpo
 }
 $nevera = $sitios["B-01"].ubicacionId
-Documento "Entrada" "INICIAL" @(
+$null = Documento "Entrada" "INICIAL" @(
     @{ productoId = $zumo; ubicacionId = $nevera; cantidad = 18; lote = "ZN-0288"; caducidad = (Get-Date).AddDays(-5).ToString("yyyy-MM-dd"); costeUnitario = 1.2 },
     @{ productoId = $zumo; ubicacionId = $nevera; cantidad = 6; lote = "ZN-0301"; caducidad = (Get-Date).AddDays(-1).ToString("yyyy-MM-dd"); costeUnitario = 1.2 }) @{ persona = "Rosa, del almacen" }
-Documento "Salida" "CADUCADO" @(@{ productoId = $zumo; ubicacionId = $nevera; cantidad = 18; lote = "ZN-0288"; exacta = $true }) @{ persona = "Gestor de residuos"; referencia = "DI-2291" }
-Documento "Salida" "ROTURA" @(@{ productoId = $esmalte; cantidad = 1 }, @{ productoId = $productos["TARRINA"]; cantidad = 40 }) @{ observaciones = "Cayo un pale al descargar el camion." }
-Documento "Consumo" "CONSUMO" @(@{ productoId = $papel; cantidad = 3 }, @{ productoId = $esmalte; cantidad = 1; observaciones = "Pintar la puerta del muelle" }) @{ centroCosteId = $centros["ADM"]; persona = "Laura, de administracion" }
+$null = Documento "Salida" "CADUCADO" @(@{ productoId = $zumo; ubicacionId = $nevera; cantidad = 18; lote = "ZN-0288"; exacta = $true }) @{ persona = "Gestor de residuos"; referencia = "DI-2291" }
+$null = Documento "Salida" "ROTURA" @(@{ productoId = $esmalte; cantidad = 1 }, @{ productoId = $productos["TARRINA"]; cantidad = 40 }) @{ observaciones = "Cayo un pale al descargar el camion." }
+$null = Documento "Consumo" "CONSUMO" @(@{ productoId = $papel; cantidad = 3 }, @{ productoId = $esmalte; cantidad = 1; observaciones = "Pintar la puerta del muelle" }) @{ centroCosteId = $centros["ADM"]; persona = "Laura, de administracion" }
 $sitioPapel = @((Call GET "/inventario/stock/producto/$papel") | Where-Object { $_.almacenId -eq $general -and $_.cantidad -gt 1 })[0]
-Documento "Regularizacion" "INVENTARIO" @(@{ productoId = $papel; ubicacionId = $sitioPapel.ubicacionId; lote = $sitioPapel.lote; cantidad = $sitioPapel.cantidad - 1 }) @{ persona = "Rosa, del almacen" }
-Documento "Salida" "MUESTRA" @(@{ productoId = $zumo; cantidad = 6 }, @{ productoId = $productos["LIBRO"]; cantidad = 1 }) @{ observaciones = "Para la feria de enero." } $false
+$null = Documento "Regularizacion" "INVENTARIO" @(@{ productoId = $papel; ubicacionId = $sitioPapel.ubicacionId; lote = $sitioPapel.lote; cantidad = $sitioPapel.cantidad - 1 }) @{ persona = "Rosa, del almacen" }
+$null = Documento "Salida" "MUESTRA" @(@{ productoId = $zumo; cantidad = 6 }, @{ productoId = $productos["LIBRO"]; cantidad = 1 }) @{ observaciones = "Para la feria de enero." } $false
 Paso "5 documentos de almacen registrados (existencias iniciales, caducado, rotura, consumo y recuento) y unas muestras en borrador"
+# Tres viajes a la tienda: uno recibido con dos libros mojados, que se dan de baja; otro que sigue de camino, y el siguiente, preparado.
+$viaje = Documento "Traspaso" "REPONER" @(@{ productoId = $productos["LIBRO"]; cantidad = 6 }, @{ productoId = $papel; cantidad = 4 }) @{
+    almacenDestinoId = $tienda; recepcionAparte = $true; transportistaId = $tba; matricula = "7310 JHL"; bultos = 2; persona = "Javier Lahoz Pina" }
+$mojados = 2
+$llega = @()
+foreach ($l in $viaje.lineas) {
+    if ($l.productoId -eq $productos["LIBRO"] -and $mojados -gt 0) { $llega += @{ lineaId = $l.id; cantidad = $l.cantidad - $mojados; falta = "SeDaDeBaja" }; $mojados = 0 }
+    else { $llega += @{ lineaId = $l.id; cantidad = $l.cantidad } }
+}
+$null = Call POST "/inventario/documentos/$($viaje.id)/recibir" @{ persona = "Sofia, de la tienda"; motivoId = $motivos["ROTURA"]; observaciones = "Dos libros llegaron mojados."; lineas = $llega }
+$null = Documento "Traspaso" "REPONER" @(@{ productoId = $zumo; cantidad = 12 }) @{ almacenDestinoId = $tienda; recepcionAparte = $true; bultos = 2; persona = "Rosa, del almacen" }
+$null = Documento "Traspaso" "REPONER" @(@{ productoId = $papel; cantidad = 2 }) @{ almacenDestinoId = $tienda; recepcionAparte = $true } $false
+Paso "3 traspasos a la tienda: uno recibido con dos libros mojados, uno en camino y otro sin enviar"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

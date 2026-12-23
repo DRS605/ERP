@@ -63,6 +63,8 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioMotivosAlmacen, RepositorioMotivosAlmacen>();
         servicios.AddScoped<IRepositorioDocumentosAlmacen, RepositorioDocumentosAlmacen>();
         servicios.AddScoped<GestionMotivosAlmacen>();
+        servicios.AddScoped<MovimientosDeDocumento>();
+        servicios.AddScoped<RegistroTraspasos>();
         servicios.AddScoped<RegistroAlmacen>();
         servicios.AddScoped<GestionDocumentosAlmacen>();
         servicios.AddScoped<ConsultasInventario>();

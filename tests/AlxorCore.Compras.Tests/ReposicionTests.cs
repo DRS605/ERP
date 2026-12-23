@@ -35,6 +35,25 @@ public sealed class ReposicionTests
     }
 
     [Fact]
+    public void Lo_que_viene_de_otro_almacen_cuenta_donde_llega_y_lo_preparado_no_se_vuelve_a_proponer()
+    {
+        var regla = new ReglaReposicion(Minimo: 10m, Maximo: 50m, AlmacenOrigenId: General);
+        var reglas = new Dictionary<Guid, ReglaReposicion> { [Tienda] = regla };
+
+        // 20 ya han salido hacia la tienda: solo le faltan 25, y la empresa tiene lo mismo que tenía.
+        var plan = Plan(new() { [General] = Hay(40m), [Tienda] = Hay(5m) with { EnTraspaso = 20m } }, reglas, new(Minimo: 65m));
+        plan.Single(s => s.AlmacenId == Tienda).Propuesta.HayQueReponer.Should().BeFalse("con lo que viene pasa del mínimo");
+        plan.Single(s => s.AlmacenId is null).Situacion.Previsto.Should().Be(65m);
+
+        // Lo de un traspaso en borrador se descuenta de lo que se propone traer, pero no de lo que la empresa tiene que comprar.
+        plan = Plan(new() { [General] = Hay(40m), [Tienda] = Hay(5m) with { TraspasoEnBorrador = 30m } }, reglas, new(Minimo: 100m));
+        var tienda = plan.Single(s => s.AlmacenId == Tienda);
+        (tienda.Propuesta.Cantidad, tienda.PorPedir, tienda.EnBorrador).Should().Be((45m, 15m, false));
+        (plan.Single(s => s.AlmacenId is null) is { EnBorrador: false, PorPedir: 55m }).Should().BeTrue();
+        Plan(new() { [General] = Hay(40m), [Tienda] = Hay(5m) with { TraspasoEnBorrador = 45m } }, reglas).Single(s => s.AlmacenId == Tienda).EnBorrador.Should().BeTrue();
+    }
+
+    [Fact]
     public void Sin_niveles_solo_se_repone_lo_que_no_se_puede_servir()
     {
         PropuestaReposicion.Calcular(Hay(0m), ReglaReposicion.Ninguna).HayQueReponer.Should().BeFalse();

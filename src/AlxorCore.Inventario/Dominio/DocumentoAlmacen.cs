@@ -15,6 +15,9 @@ public enum TipoDocumentoAlmacen
 
     /// <summary>Lo que gasta la empresa: su coste va a un centro o a un proyecto y se contabiliza.</summary>
     Consumo = 4,
+
+    /// <summary>Se lleva de un almacén a otro: de una vez o enviándolo primero y recibiéndolo al llegar.</summary>
+    Traspaso = 5,
 }
 
 public enum EstadoDocumentoAlmacen
@@ -22,11 +25,27 @@ public enum EstadoDocumentoAlmacen
     /// <summary>Se está preparando: no ha movido nada y se puede cambiar o eliminar.</summary>
     Borrador = 1,
 
-    /// <summary>Tiene número y ha movido la mercancía.</summary>
+    /// <summary>Tiene número y ha movido la mercancía. En un traspaso, ya ha llegado (o se sabe que no llegará).</summary>
     Registrado = 2,
 
     /// <summary>Lo que movió ha vuelto a su sitio. Conserva su número.</summary>
     Anulado = 3,
+
+    /// <summary>Un traspaso que ha salido del origen y está de camino: su mercancía está en el almacén de tránsito.</summary>
+    Enviado = 4,
+}
+
+/// <summary>Qué pasa con lo que se envió y no ha llegado.</summary>
+public enum LoQueFalta
+{
+    /// <summary>Llegará después: se queda en tránsito.</summary>
+    SigueEnCamino = 1,
+
+    /// <summary>Se ha perdido o se ha roto: se da de baja.</summary>
+    SeDaDeBaja = 2,
+
+    /// <summary>Vuelve al almacén del que salió.</summary>
+    VuelveAlOrigen = 3,
 }
 
 /// <summary>La cabecera de un documento de almacén.</summary>
@@ -36,7 +55,21 @@ public enum EstadoDocumentoAlmacen
 /// <param name="Persona">Quién lo entrega o quién se lo lleva.</param>
 /// <param name="CentroCosteId">En un consumo, a qué centro va. Null = el de cada artículo o, si no tiene, el del almacén.</param>
 public sealed record CabeceraDocumentoAlmacen(Guid AlmacenId, DateOnly Fecha, Guid MotivoId, string Motivo, Guid? ProveedorId = null, string? Referencia = null, string? Persona = null,
-    Guid? CentroCosteId = null, Guid? ProyectoId = null, string? Observaciones = null);
+    Guid? CentroCosteId = null, Guid? ProyectoId = null, string? Observaciones = null)
+{
+    /// <summary>En un traspaso, a qué almacén va. Puede ser el mismo, para cambiar algo de sitio.</summary>
+    public Guid? AlmacenDestinoId { get; init; }
+
+    /// <summary>En un traspaso, se envía ahora y se recibe cuando llega. Si no, cambia de almacén en el momento.</summary>
+    public bool RecepcionAparte { get; init; }
+
+    /// <summary>En un traspaso, quién lo transporta, si no son medios propios.</summary>
+    public Guid? TransportistaId { get; init; }
+
+    public string? Matricula { get; init; }
+
+    public int? Bultos { get; init; }
+}
 
 /// <summary>Una línea de un documento de almacén.</summary>
 /// <param name="Articulo">El nombre del artículo, que queda escrito en el documento.</param>
@@ -49,13 +82,103 @@ public sealed record CabeceraDocumentoAlmacen(Guid AlmacenId, DateOnly Fecha, Gu
 /// </param>
 public sealed record DatosLineaAlmacen(Guid ProductoId, string Articulo, string? CodigoArticulo, string? Unidad, decimal Cantidad, Guid? UbicacionId = null, string? Lote = null,
     DateOnly? Caducidad = null, DateOnly? FechaFabricacion = null, string? LoteProveedor = null, decimal? CosteUnitario = null, string? Observaciones = null,
-    bool Exacta = false);
+    bool Exacta = false)
+{
+    /// <summary>En un traspaso, dónde se deja. Null = en la ubicación del artículo en ese almacén.</summary>
+    public Guid? UbicacionDestinoId { get; init; }
+}
 
 /// <summary>Lo que ha movido de verdad una línea al registrar el documento.</summary>
 /// <param name="CosteEstimado">El coste no lo ha dicho nadie: es lo que valía el artículo.</param>
 /// <param name="Habia">En una regularización, lo que decía el programa.</param>
 /// <param name="CentroCosteId">En un consumo, el centro al que ha ido.</param>
 public sealed record LineaMovida(DatosLineaAlmacen Datos, bool CosteEstimado = true, decimal? Habia = null, Guid? CentroCosteId = null);
+
+/// <summary>Lo que ha llegado de una línea de un traspaso.</summary>
+/// <param name="UbicacionId">Dónde se ha dejado.</param>
+/// <param name="Perdida">Lo que no llegará: se ha dado de baja.</param>
+/// <param name="Devuelta">Lo que ha vuelto al almacén de origen.</param>
+public sealed record LineaRecibida(Guid LineaId, decimal Recibida, Guid? UbicacionId = null, decimal Perdida = 0m, decimal Devuelta = 0m);
+
+/// <summary>Cada vez que llega algo de un traspaso: cuándo, quién lo recibió y qué.</summary>
+public sealed class RecepcionTraspaso
+{
+    private readonly List<LineaRecepcionTraspaso> _lineas = [];
+
+    private RecepcionTraspaso()
+    {
+    }
+
+    internal RecepcionTraspaso(Guid documentoId, int orden, DateOnly fecha, string? persona, string? observaciones, string? motivoBaja, IEnumerable<LineaRecibida> lineas, Guid? usuarioId, DateTimeOffset ahora)
+    {
+        Id = Guid.NewGuid();
+        DocumentoId = documentoId;
+        Orden = orden;
+        Fecha = fecha;
+        Persona = persona;
+        Observaciones = observaciones;
+        MotivoBaja = motivoBaja;
+        UsuarioId = usuarioId;
+        CreadoEn = ahora;
+        _lineas.AddRange(lineas.Select(l => new LineaRecepcionTraspaso(Id, l)));
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid DocumentoId { get; private set; }
+
+    public int Orden { get; private set; }
+
+    public DateOnly Fecha { get; private set; }
+
+    /// <summary>Quién lo recibió.</summary>
+    public string? Persona { get; private set; }
+
+    public string? Observaciones { get; private set; }
+
+    /// <summary>Por qué se dio de baja lo que no llegó.</summary>
+    public string? MotivoBaja { get; private set; }
+
+    public Guid? UsuarioId { get; private set; }
+
+    public DateTimeOffset CreadoEn { get; private set; }
+
+    public IReadOnlyList<LineaRecepcionTraspaso> Lineas => _lineas;
+}
+
+/// <summary>Lo que llegó de una línea en una recepción.</summary>
+public sealed class LineaRecepcionTraspaso
+{
+    private LineaRecepcionTraspaso()
+    {
+    }
+
+    internal LineaRecepcionTraspaso(Guid recepcionId, LineaRecibida l)
+    {
+        Id = Guid.NewGuid();
+        RecepcionId = recepcionId;
+        LineaId = l.LineaId;
+        Recibida = l.Recibida;
+        UbicacionId = l.UbicacionId;
+        Perdida = l.Perdida;
+        Devuelta = l.Devuelta;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid RecepcionId { get; private set; }
+
+    /// <summary>La línea del traspaso.</summary>
+    public Guid LineaId { get; private set; }
+
+    public decimal Recibida { get; private set; }
+
+    public Guid? UbicacionId { get; private set; }
+
+    public decimal Perdida { get; private set; }
+
+    public decimal Devuelta { get; private set; }
+}
 
 /// <summary>Una línea de un documento de almacén. Al registrarlo, cada una es un movimiento: un sitio y un lote.</summary>
 public sealed class LineaDocumentoAlmacen
@@ -78,6 +201,7 @@ public sealed class LineaDocumentoAlmacen
         Unidad = Cortar(d.Unidad, LongitudMaximaUnidad);
         Cantidad = Math.Round(d.Cantidad, 3, MidpointRounding.AwayFromZero);
         UbicacionId = d.UbicacionId is { } u && u != Guid.Empty ? u : null;
+        UbicacionDestinoId = d.UbicacionDestinoId is { } destino && destino != Guid.Empty ? destino : null;
         Lote = Limpio(d.Lote);
         Caducidad = d.Caducidad;
         FechaFabricacion = d.FechaFabricacion;
@@ -132,11 +256,37 @@ public sealed class LineaDocumentoAlmacen
 
     public string? Observaciones { get; private set; }
 
-    /// <summary>Lo que cambia el stock: + entra, − sale. En una regularización sin registrar aún no se sabe.</summary>
+    /// <summary>En un traspaso, dónde se deja en el destino. Null = en la ubicación del artículo en ese almacén.</summary>
+    public Guid? UbicacionDestinoId { get; private set; }
+
+    /// <summary>En un traspaso, lo que ya ha llegado.</summary>
+    public decimal Recibida { get; private set; }
+
+    /// <summary>En un traspaso, lo que no llegó y se dio de baja.</summary>
+    public decimal Perdida { get; private set; }
+
+    /// <summary>En un traspaso, lo que volvió al almacén de origen.</summary>
+    public decimal Devuelta { get; private set; }
+
+    /// <summary>En un traspaso enviado, lo que sigue de camino.</summary>
+    public decimal EnCamino => Cantidad - Recibida - Perdida - Devuelta;
+
+    internal void Llega(LineaRecibida l)
+    {
+        Recibida += l.Recibida;
+        Perdida += l.Perdida;
+        Devuelta += l.Devuelta;
+        UbicacionDestinoId = l.Recibida > 0m ? l.UbicacionId : UbicacionDestinoId;
+    }
+
+    internal void LlegaToda() => Recibida = Cantidad;
+
+    /// <summary>Lo que cambia el stock: + entra, − sale. En una regularización sin registrar aún no se sabe, y un traspaso solo lo cambia si algo no llega.</summary>
     public decimal Variacion(TipoDocumentoAlmacen tipo) => tipo switch
     {
         TipoDocumentoAlmacen.Entrada => Cantidad,
         TipoDocumentoAlmacen.Regularizacion => Habia is { } habia ? Cantidad - habia : 0m,
+        TipoDocumentoAlmacen.Traspaso => -Perdida,
         _ => -Cantidad,
     };
 
@@ -149,8 +299,9 @@ public sealed class LineaDocumentoAlmacen
 }
 
 /// <summary>
-/// Un documento de almacén: varias líneas que entran, salen, se consumen o se corrigen a la vez, por un motivo y con quién lo hizo. En
-/// borrador no mueve nada; al registrarlo toma número y mueve la mercancía, y al anularlo la devuelve a su sitio.
+/// Un documento de almacén: varias líneas que entran, salen, se consumen, se corrigen o cambian de almacén a la vez, por un motivo y con
+/// quién lo hizo. En borrador no mueve nada; al registrarlo toma número y mueve la mercancía, y al anularlo la devuelve a su sitio. Un
+/// traspaso puede enviarse primero y recibirse, de una o varias veces, cuando llega.
 /// </summary>
 public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
 {
@@ -159,7 +310,11 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
     public const int LongitudMaximaObservaciones = 1000;
     public const int LongitudMaximaMotivoAnulacion = 200;
 
+    public const int LongitudMaximaMatricula = Almacen.LongitudMaximaMatricula;
+    public const int MaximoBultos = 100_000;
+
     private readonly List<LineaDocumentoAlmacen> _lineas = [];
+    private readonly List<RecepcionTraspaso> _recepciones = [];
 
     private DocumentoAlmacen(Guid id)
         : base(id, Guid.Empty) => Motivo = null!;
@@ -203,6 +358,21 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
 
     public string? Observaciones { get; private set; }
 
+    /// <summary>En un traspaso, a qué almacén va.</summary>
+    public Guid? AlmacenDestinoId { get; private set; }
+
+    /// <summary>En un traspaso, se envía primero y se recibe cuando llega.</summary>
+    public bool RecepcionAparte { get; private set; }
+
+    /// <summary>En un traspaso enviado, el almacén en el que está mientras viaja.</summary>
+    public Guid? AlmacenTransitoId { get; private set; }
+
+    public Guid? TransportistaId { get; private set; }
+
+    public string? Matricula { get; private set; }
+
+    public int? Bultos { get; private set; }
+
     public Guid? CreadoPor { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
@@ -219,6 +389,9 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
 
     public IReadOnlyList<LineaDocumentoAlmacen> Lineas => _lineas;
 
+    /// <summary>En un traspaso que se recibe aparte, cada vez que ha llegado algo.</summary>
+    public IReadOnlyList<RecepcionTraspaso> Recepciones => _recepciones;
+
     /// <summary>«SAL2026/000012». Null hasta que se registra.</summary>
     public string? NumeroCompleto { get; private set; }
 
@@ -231,6 +404,7 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
         TipoDocumentoAlmacen.Entrada => "ENT",
         TipoDocumentoAlmacen.Salida => "SAL",
         TipoDocumentoAlmacen.Regularizacion => "REG",
+        TipoDocumentoAlmacen.Traspaso => "TRA",
         _ => "CON",
     } + string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{ejercicio}/{numero:000000}");
 
@@ -253,7 +427,7 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo(NoEsBorrador("cambiar"));
         }
 
-        if ((Revisar(c, reloj) ?? RevisarLineas(lineas)) is { } error)
+        if ((Revisar(c, reloj) ?? RevisarTraspaso(c) ?? RevisarLineas(lineas)) is { } error)
         {
             return Resultado.Fallo(error);
         }
@@ -268,13 +442,20 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
         CentroCosteId = Tipo == TipoDocumentoAlmacen.Consumo && c.CentroCosteId is { } centro && centro != Guid.Empty ? centro : null;
         ProyectoId = Tipo == TipoDocumentoAlmacen.Consumo && c.ProyectoId is { } proyecto && proyecto != Guid.Empty ? proyecto : null;
         Observaciones = Limpio(c.Observaciones);
+        var traspaso = Tipo == TipoDocumentoAlmacen.Traspaso;
+        AlmacenDestinoId = traspaso ? c.AlmacenDestinoId : null;
+        RecepcionAparte = traspaso && c.RecepcionAparte && c.AlmacenDestinoId != c.AlmacenId;
+        TransportistaId = traspaso && c.TransportistaId is { } t && t != Guid.Empty ? t : null;
+        Matricula = traspaso ? Limpio(c.Matricula)?.ToUpperInvariant() : null;
+        Bultos = traspaso ? c.Bultos : null;
         _lineas.Clear();
         _lineas.AddRange(lineas.Select((l, i) => new LineaDocumentoAlmacen(Id, i + 1, l)));
         return Resultado.Ok();
     }
 
     /// <summary>Pone el número y deja en las líneas lo que se ha movido de verdad: una por sitio y lote.</summary>
-    public Resultado Registrar(int numero, IReadOnlyList<LineaMovida> movidas, Guid? usuarioId, IReloj reloj)
+    /// <param name="almacenTransitoId">En un traspaso que se recibe aparte, dónde está mientras viaja: el documento queda enviado.</param>
+    public Resultado Registrar(int numero, IReadOnlyList<LineaMovida> movidas, Guid? usuarioId, IReloj reloj, Guid? almacenTransitoId = null)
     {
         ArgumentNullException.ThrowIfNull(movidas);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -290,12 +471,78 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
 
         _lineas.Clear();
         _lineas.AddRange(movidas.Select((l, i) => new LineaDocumentoAlmacen(Id, i + 1, l.Datos, l.CosteEstimado, l.Habia, l.CentroCosteId)));
-        Estado = EstadoDocumentoAlmacen.Registrado;
+        Estado = almacenTransitoId is null ? EstadoDocumentoAlmacen.Registrado : EstadoDocumentoAlmacen.Enviado;
+        AlmacenTransitoId = almacenTransitoId;
+        if (Tipo == TipoDocumentoAlmacen.Traspaso && almacenTransitoId is null)
+        {
+            _lineas.ForEach(l => l.LlegaToda());
+        }
+
         Ejercicio = Fecha.Year;
         Numero = numero;
         NumeroCompleto = Numeracion(Tipo, Fecha.Year, numero);
         RegistradoPor = usuarioId;
         RegistradoEn = reloj.AhoraUtc;
+        return Resultado.Ok();
+    }
+
+    /// <summary>Null si ese día se puede recibir algo de este traspaso.</summary>
+    public Error? PorQueNoSeRecibe(DateOnly fecha, string? persona, string? observaciones, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        return Estado != EstadoDocumentoAlmacen.Enviado
+                ? Error.Conflicto("documento_almacen.no_enviado", Estado == EstadoDocumentoAlmacen.Registrado && Tipo == TipoDocumentoAlmacen.Traspaso ? "El traspaso ya está recibido." : "Solo se recibe un traspaso que está en camino.")
+            : fecha < Fecha ? Error.Validacion("documento_almacen.recepcion_antes", $"No puede llegar antes de salir, que fue el {Fecha:dd/MM/yyyy}.")
+            : fecha > reloj.Hoy ? Error.Validacion("documento_almacen.fecha_futura", "La fecha no puede ser posterior a hoy.")
+            : persona?.Trim().Length > LongitudMaximaPersona ? Error.Validacion("documento_almacen.persona_larga", $"El nombre no puede pasar de {LongitudMaximaPersona} caracteres.")
+            : observaciones?.Trim().Length > LongitudMaximaObservaciones
+                ? Error.Validacion("documento_almacen.observaciones_largas", $"Las observaciones no pueden pasar de {LongitudMaximaObservaciones} caracteres.")
+            : null;
+    }
+
+    /// <summary>Apunta lo que ha llegado de un traspaso. Cuando no queda nada de camino, el documento queda registrado.</summary>
+    /// <param name="motivoBaja">Por qué se da de baja lo que no llega.</param>
+    public Resultado Recibir(DateOnly fecha, string? persona, string? observaciones, string? motivoBaja, IReadOnlyList<LineaRecibida> lineas, Guid? usuarioId, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        if (PorQueNoSeRecibe(fecha, persona, observaciones, reloj) is { } error)
+        {
+            return Resultado.Fallo(error);
+        }
+
+        var porId = _lineas.ToDictionary(l => l.Id);
+        var llegan = lineas.Where(l => l.Recibida != 0m || l.Perdida != 0m || l.Devuelta != 0m).ToList();
+        foreach (var l in llegan)
+        {
+            if (!porId.TryGetValue(l.LineaId, out var linea))
+            {
+                return Resultado.Fallo(Error.Validacion("documento_almacen.linea_no_valida", "Una de las líneas no es de este traspaso."));
+            }
+
+            if (l.Recibida < 0m || l.Perdida < 0m || l.Devuelta < 0m)
+            {
+                return Resultado.Fallo(Error.Validacion("documento_almacen.linea_no_valida", $"Línea {linea.Orden}, «{linea.Articulo}»: la cantidad no puede ser negativa."));
+            }
+
+            if (l.Recibida + l.Perdida + l.Devuelta > linea.EnCamino)
+            {
+                return Resultado.Fallo(Error.Validacion("documento_almacen.llega_de_mas",
+                    $"Línea {linea.Orden}, «{linea.Articulo}»: de camino hay {linea.EnCamino.EnEspanol()}. Si ha llegado más, recibe eso y regulariza lo que sobra."));
+            }
+        }
+
+        if (llegan.Count == 0)
+        {
+            return Resultado.Fallo(Error.Validacion("documento_almacen.no_llega_nada", "Di qué ha llegado."));
+        }
+
+        llegan.ForEach(l => porId[l.LineaId].Llega(l));
+        _recepciones.Add(new RecepcionTraspaso(Id, _recepciones.Count + 1, fecha, Limpio(persona), Limpio(observaciones), llegan.Exists(l => l.Perdida > 0m) ? motivoBaja : null, llegan, usuarioId, reloj.AhoraUtc));
+        if (_lineas.TrueForAll(l => l.EnCamino == 0m))
+        {
+            Estado = EstadoDocumentoAlmacen.Registrado;
+        }
+
         return Resultado.Ok();
     }
 
@@ -331,6 +578,13 @@ public sealed class DocumentoAlmacen : RaizAgregadoEmpresa<Guid>
         : c.Persona?.Trim().Length > LongitudMaximaPersona ? Error.Validacion("documento_almacen.persona_larga", $"El nombre no puede pasar de {LongitudMaximaPersona} caracteres.")
         : c.Observaciones?.Trim().Length > LongitudMaximaObservaciones
             ? Error.Validacion("documento_almacen.observaciones_largas", $"Las observaciones no pueden pasar de {LongitudMaximaObservaciones} caracteres.")
+        : null;
+
+    private Error? RevisarTraspaso(CabeceraDocumentoAlmacen c) =>
+        Tipo != TipoDocumentoAlmacen.Traspaso ? null
+        : c.AlmacenDestinoId is null || c.AlmacenDestinoId == Guid.Empty ? Error.Validacion("documento_almacen.sin_destino", "Elige a qué almacén va.")
+        : c.Matricula?.Trim().Length > LongitudMaximaMatricula ? Error.Validacion("documento_almacen.matricula_larga", $"La matrícula no puede pasar de {LongitudMaximaMatricula} caracteres.")
+        : c.Bultos is < 0 or > MaximoBultos ? Error.Validacion("documento_almacen.bultos", "El número de bultos no es válido.")
         : null;
 
     private Error? RevisarLineas(IReadOnlyList<DatosLineaAlmacen> lineas)

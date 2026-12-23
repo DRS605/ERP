@@ -3806,3 +3806,14 @@ td .contacto-lote {
   font-size: 12.5px;
   font-weight: 700;
 }
+
+/* ----------------------------------------------------------- Traspasos (AL4) */
+.datos-recepcion {
+  margin-top: 16px;
+}
+.recepcion-traspaso + .recepcion-traspaso {
+  margin-top: 22px;
+}
+.recepcion-traspaso > p {
+  margin: 0 0 6px;
+}

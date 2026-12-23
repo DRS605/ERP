@@ -99,6 +99,76 @@ public class DocumentoAlmacenTests
             .Should().Be("documento_almacen.demasiadas_lineas");
     }
 
+    private static readonly Guid Tienda = Guid.NewGuid();
+    private static readonly Guid Transito = Guid.NewGuid();
+
+    private DocumentoAlmacen Traspaso(bool aparte = true, params decimal[] cantidades) => DocumentoAlmacen.Crear(Empresa, TipoDocumentoAlmacen.Traspaso,
+        Cabecera(Hoy.AddDays(-2)) with { AlmacenDestinoId = Tienda, RecepcionAparte = aparte, TransportistaId = Guid.NewGuid(), Matricula = " 1234 bbb ", Bultos = 3 },
+        cantidades.Select(c => Linea(c, coste: 2m)).ToList(), Ana, _reloj).Valor;
+
+    private static List<LineaMovida> Movidas(DocumentoAlmacen d) => d.Lineas.Select(l => new LineaMovida(Linea(l.Cantidad, "A", l.ProductoId, 2m))).ToList();
+
+    [Fact]
+    public void Un_traspaso_que_se_recibe_aparte_queda_en_camino_hasta_que_se_sabe_que_ha_sido_de_todo()
+    {
+        var d = Traspaso(true, 10m, 4m);
+        (d.Matricula, d.Bultos, d.RecepcionAparte, d.ProveedorId, d.CentroCosteId).Should().Be(("1234 BBB", 3, true, null, null));
+        d.Recibir(Hoy, null, null, null, [], Ana, _reloj).Error.Codigo.Should().Be("documento_almacen.no_enviado");
+
+        d.Registrar(1, Movidas(d), Ana, _reloj, Transito).EsCorrecto.Should().BeTrue();
+        (d.Estado, d.NumeroCompleto, d.AlmacenTransitoId, d.Importe).Should().Be((EstadoDocumentoAlmacen.Enviado, "TRA2027/000001", Transito, 0m));
+        d.Lineas.Select(l => l.EnCamino).Should().Equal(10m, 4m);
+
+        // Llega una parte y lo demás sigue en camino; después una se pierde y otra vuelve.
+        var (uno, dos) = (d.Lineas[0].Id, d.Lineas[1].Id);
+        var sitio = Guid.NewGuid();
+        d.Recibir(Hoy.AddDays(-1), " Luis ", null, null, [new LineaRecibida(uno, 6m, sitio), new LineaRecibida(dos, 0m)], Ana, _reloj).EsCorrecto.Should().BeTrue();
+        (d.Estado, d.Lineas[0].EnCamino, d.Lineas[0].UbicacionDestinoId).Should().Be((EstadoDocumentoAlmacen.Enviado, 4m, sitio));
+        d.Recepciones.Single().Lineas.Should().ContainSingle("lo que no ha llegado no se apunta");
+        d.Recibir(Hoy, null, null, "Rotura", [new LineaRecibida(uno, 1m, sitio, Perdida: 3m), new LineaRecibida(dos, 0m, null, Devuelta: 4m)], Ana, _reloj).EsCorrecto.Should().BeTrue();
+
+        (d.Estado, d.Importe).Should().Be((EstadoDocumentoAlmacen.Registrado, -6m), "lo perdido es lo único que deja de ser de la empresa");
+        d.Recepciones.Select(r => (r.Orden, r.Persona, r.MotivoBaja, r.Fecha)).Should().Equal((1, "Luis", null, Hoy.AddDays(-1)), (2, null, "Rotura", Hoy));
+        d.Recibir(Hoy, null, null, null, [new LineaRecibida(uno, 1m)], Ana, _reloj).Error.Mensaje.Should().Be("El traspaso ya está recibido.");
+        d.Anular("No era", Ana, _reloj).EsCorrecto.Should().BeTrue();
+    }
+
+    [Fact]
+    public void De_un_traspaso_no_llega_mas_de_lo_que_salio_ni_antes_de_salir()
+    {
+        var d = Traspaso(true, 10m);
+        d.Registrar(1, Movidas(d), Ana, _reloj, Transito);
+        var linea = d.Lineas[0].Id;
+        string Mal(DateOnly fecha, params LineaRecibida[] lineas) => d.Recibir(fecha, null, null, null, lineas, Ana, _reloj).Error.Codigo;
+
+        d.Recibir(Hoy, null, null, null, [new LineaRecibida(linea, 11m)], Ana, _reloj).Error.Mensaje.Should().Be("Línea 1, «Tomate»: de camino hay 10. Si ha llegado más, recibe eso y regulariza lo que sobra.");
+        Mal(Hoy, new LineaRecibida(linea, 6m, null, 3m, 2m)).Should().Be("documento_almacen.llega_de_mas");
+        Mal(Hoy, new LineaRecibida(linea, -1m)).Should().Be("documento_almacen.linea_no_valida");
+        Mal(Hoy, new LineaRecibida(Guid.NewGuid(), 1m)).Should().Be("documento_almacen.linea_no_valida");
+        Mal(Hoy).Should().Be("documento_almacen.no_llega_nada");
+        Mal(Hoy.AddDays(-3), new LineaRecibida(linea, 1m)).Should().Be("documento_almacen.recepcion_antes");
+        Mal(Hoy.AddDays(1), new LineaRecibida(linea, 1m)).Should().Be("documento_almacen.fecha_futura");
+        d.Lineas[0].EnCamino.Should().Be(10m);
+    }
+
+    [Fact]
+    public void Un_traspaso_en_el_momento_llega_al_registrarlo_y_siempre_dice_a_donde_va()
+    {
+        var d = Traspaso(false, 5m);
+        d.Registrar(1, Movidas(d), Ana, _reloj);
+        (d.Estado, d.Lineas[0].Recibida, d.Lineas[0].EnCamino, d.Importe).Should().Be((EstadoDocumentoAlmacen.Registrado, 5m, 0m, 0m));
+
+        string Mal(Func<CabeceraDocumentoAlmacen, CabeceraDocumentoAlmacen> cambio) =>
+            DocumentoAlmacen.Crear(Empresa, TipoDocumentoAlmacen.Traspaso, cambio(Cabecera() with { AlmacenDestinoId = Tienda }), [Linea()], Ana, _reloj).Error.Codigo;
+        Mal(c => c with { AlmacenDestinoId = null }).Should().Be("documento_almacen.sin_destino");
+        Mal(c => c with { Bultos = -1 }).Should().Be("documento_almacen.bultos");
+        Mal(c => c with { Matricula = new string('A', 16) }).Should().Be("documento_almacen.matricula_larga");
+        DocumentoAlmacen.Crear(Empresa, TipoDocumentoAlmacen.Traspaso, Cabecera() with { AlmacenDestinoId = Almacen, RecepcionAparte = true }, [Linea()], Ana, _reloj).Valor.RecepcionAparte
+            .Should().BeFalse("cambiar de sitio dentro del almacén no viaja");
+        DocumentoAlmacen.Crear(Empresa, TipoDocumentoAlmacen.Salida, Cabecera() with { AlmacenDestinoId = Tienda, Bultos = 3, Matricula = "X" }, [Linea()], Ana, _reloj).Valor
+            .Should().Match<DocumentoAlmacen>(s => s.AlmacenDestinoId == null && s.Bultos == null && s.Matricula == null);
+    }
+
     [Fact]
     public void Un_motivo_dice_en_que_documentos_se_usa()
     {

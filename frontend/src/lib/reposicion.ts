@@ -23,6 +23,8 @@ export interface Reposicion {
   cantidad: number;
   /** Lo que ya hay en pedidos de compra sin confirmar. */
   enBorrador: number;
+  /** Lo que viene de camino en un traspaso enviado, y lo que hay en traspasos sin enviar. */
+  enTraspaso: number; traspasoEnBorrador: number;
   /** Lo que falta quitando lo que está en borrador; si lo está todo, lo que falta. */
   porPedir: number;
   reponer: "Compra" | "Traspaso"; almacenOrigenId: string | null; cantidadTraspaso: number; otrosAlmacenes: { almacenId: string; nombre: string; libre: number }[];
@@ -85,10 +87,10 @@ export function resolver(r: Reposicion, e: Eleccion | undefined, p: Permisos) {
 }
 export type Resuelto = ReturnType<typeof resolver>;
 
-/** ¿Sale marcada? Todo lo que se sabe cómo reponer, menos lo que ya cubre un pedido en borrador. */
+/** ¿Sale marcada? Todo lo que se sabe cómo reponer, menos lo que ya cubre un pedido o un traspaso en borrador. */
 export const marcadaDeEntrada = (r: Reposicion, p: Permisos) => {
   const forma = formaPropuesta(r, p);
-  return !!forma && (forma.tipo !== "compra" || r.enBorrador < r.cantidad);
+  return !!forma && (forma.tipo === "fabricar" || r.enBorrador + r.traspasoEnBorrador < r.cantidad);
 };
 
 /** Cantidades calculadas (el punto de pedido, los días que quedan): no hace falta más de un decimal. */
@@ -113,9 +115,11 @@ export function desgloseComprometido(r: Reposicion): string {
 /** Qué más hay en marcha además de lo que está por llegar. */
 export function notasEnCamino(r: Reposicion): string[] {
   const notas: string[] = [];
+  if (r.enTraspaso > 0) notas.push(`${cantidad(r.enTraspaso)} de otro almacén`);
   if (r.enFabricacion > 0) notas.push(`${cantidad(r.enFabricacion)} fabricándose`);
   if (r.yaPropuesto > 0) notas.push(`y ${cantidad(r.yaPropuesto)} propuestas para sus almacenes`);
   if (r.enBorrador > 0) notas.push(`y ${cantidad(r.enBorrador)} en pedidos en borrador`);
+  if (r.traspasoEnBorrador > 0) notas.push(`y ${cantidad(r.traspasoEnBorrador)} en traspasos en borrador`);
   return notas;
 }
 

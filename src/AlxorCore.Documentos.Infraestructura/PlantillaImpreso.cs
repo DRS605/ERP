@@ -66,7 +66,7 @@ internal static class PlantillaImpreso
 
     /// <summary>Lo que lleva un kit, si se desglosa: «2 kg · Naranja navel», una línea por componente. Vacío si no.</summary>
     public static IEnumerable<string> Desglose(KitDeLinea? kit, decimal unidades) =>
-        kit is { Desglosar: true } ? kit.Componentes.Select(c => $"{c.Para(unidades).EnEspanol()} {c.Unidad} · {c.Descripcion}") : [];
+        kit is { Desglosar: true } ? kit.Componentes.Select(c => $"{CantidadEscrita.Con(c.Para(unidades), c.Unidad)} · {c.Descripcion}") : [];
 
     /// <summary>El código que le da el cliente al artículo, como se imprime. Null = no le da ninguno.</summary>
     public static string? SuReferencia(string? referencia) => string.IsNullOrWhiteSpace(referencia) ? null : $"Su ref.: {referencia}";

@@ -75,6 +75,7 @@ public static class ReferenciasRegistros
                 ("compras.pedido_compra.transportista_id", "pedidos de compra"),
                 ("compras.albaran_compra.transportista_id", "albaranes de compra"),
                 ("facturacion.carta_porte.transportista_id", "cartas de porte"),
+                ("inventario.documento_almacen.transportista_id", "traspasos entre almacenes"),
             ],
             [TiposRegistro.Agricultor] =
             [
@@ -130,6 +131,8 @@ public static class ReferenciasRegistros
                 ("inventario.reserva_stock.almacen_id", "reservas"),
                 ("inventario.recuento.almacen_id", "recuentos"),
                 ("inventario.documento_almacen.almacen_id", "documentos de almacén"),
+                ("inventario.documento_almacen.almacen_destino_id", "traspasos que van a él"),
+                ("inventario.documento_almacen.almacen_transito_id", "traspasos que han pasado por él"),
                 ("inventario.clasificacion.almacen_id", "clasificaciones"),
                 ("produccion.orden_fabricacion.almacen_id", "órdenes de fabricación"),
                 ("compras.pedido_compra.almacen_id", "pedidos de compra"),
@@ -149,6 +152,8 @@ public static class ReferenciasRegistros
                 ("inventario.reserva_stock.ubicacion_id", "reservas"),
                 ("inventario.linea_recuento.ubicacion_id", "recuentos"),
                 ("inventario.linea_documento_almacen.ubicacion_id", "documentos de almacén"),
+                ("inventario.linea_documento_almacen.ubicacion_destino_id", "traspasos que van a ella"),
+                ("inventario.linea_recepcion_traspaso.ubicacion_id", "recepciones de traspasos"),
                 ("inventario.ubicacion_defecto.ubicacion_id", "artículos o familias que se guardan en ella por defecto"),
             ],
             [TiposRegistro.MotivoAlmacen] =

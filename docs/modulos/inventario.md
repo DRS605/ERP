@@ -352,14 +352,36 @@ siguen ahí para lo rápido, sin documento.
 - La [valoración](#valoración-de-existencias-a3c1) no cuenta un movimiento anulado ni el que lo deshace, y el [modelo 592](modelo-592.md)
   no toma por fabricado lo que entra como existencias iniciales.
 
+## Traspasos con documento (AL4)
+
+Un [documento](#documentos-de-almacén-al3) más, de tipo **Traspaso** (`TRA2026/000001`), que lleva varios artículos de un almacén a otro. En
+React, **Almacén → Traspasos** (`/traspasos`, `/traspasos/{id}`). El traspaso rápido de «Stock» y de la ficha del artículo sigue haciéndose en
+el momento y sin papel.
+
+- **En dos pasos** (lo normal, `recepcionAparte`): al **enviarlo** la mercancía sale del origen y pasa al almacén **«En tránsito»** de la
+  empresa, que se da de alta solo la primera vez. Sigue siendo stock, con su lote y su valor, pero no se sirve ni está en ninguno de los dos.
+  Al **recibirlo** entra en el destino, en la ubicación que se diga o en la del artículo. Se puede recibir en varias veces.
+- **En el momento**: sale de uno y entra en el otro a la vez. Dentro del mismo almacén siempre es así, y hay que decir a qué ubicación va.
+- **Lo que no llega** se decide línea a línea al recibir: *sigue en camino*, *se da de baja* (con un motivo de los de salidas, al valor con el
+  que salió) o *vuelve al origen*. Si llega más de lo enviado no se admite: el resto es una regularización.
+- **Quién lo lleva**: transportista del maestro o medios propios, matrícula, bultos y conductor. El peso sale de las fichas.
+- **Albarán de traspaso** en PDF, con la dirección y el horario de los dos almacenes, lo que ha llegado y sitio para tres firmas. No lleva
+  importes, porque viaja con la mercancía. No sustituye a la [carta de porte](carta-porte.md) si el transporte la necesita.
+- **Anularlo**, enviado o recibido, lo devuelve todo al origen, también lo que se dio de baja. No se puede si lo recibido ya se ha gastado.
+- De lo que hay en tránsito no se saca con otro documento: se recibe el suyo. El [592](modelo-592.md) y la valoración no ven un traspaso,
+  salvo lo que se pierde.
+- La **[Reposición](compras.md#api)** prepara un traspaso en borrador por cada pareja de almacenes, cuenta como «en camino» lo
+  enviado y no vuelve a proponer lo que ya está preparado.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `GET` | `/inventario/documentos?tipo=&estado=&almacenId=&motivoId=&productoId=&proveedorId=&desde=&hasta=&texto=`, `/lista.pdf`, `/lista.csv` | `inventario.leer` (+ `datos.exportar` en CSV) | Documentos de almacén, hasta 2.000. |
+| `GET` | `/inventario/documentos?tipo=&estado=&almacenId=&motivoId=&productoId=&proveedorId=&desde=&hasta=&texto=&sinTraspasos=`, `/lista.pdf`, `/lista.csv` | `inventario.leer` (+ `datos.exportar` en CSV) | Documentos de almacén, hasta 2.000. |
 | `POST`, `PUT` | `/inventario/documentos`, `/{id}` | `inventario.gestionar` | Guarda el borrador y, con `registrar`, lo registra. |
 | `GET`, `DELETE` | `/inventario/documentos/{id}` | `inventario.leer` / `gestionar` | Lo lee, o elimina un borrador. |
 | `POST` | `/inventario/documentos/{id}/registrar`, `/{id}/anular` | `inventario.gestionar` | Registra un borrador o anula lo registrado (`motivo`). |
+| `POST` | `/inventario/documentos/{id}/recibir` | `inventario.gestionar` | Lo que llega de un traspaso: `lineas` (`lineaId`, `cantidad`, `ubicacionId`, `falta`), `fecha`, `persona`, `motivoId`. Sin líneas, llega todo. |
 | `GET` | `/inventario/documentos/{id}/pdf` | `inventario.leer` | El impreso. |
 | `GET` | `/inventario/documentos/propuesta?almacenId=&loteId=` | `inventario.leer` | Lo caducado, o lo que queda de un lote, por almacén. |
 | `GET` | `/inventario/movimientos?desde=&hasta=&almacenId=&productoId=&tipo=&usuarioId=&texto=`, `.pdf`, `.csv` | `inventario.leer` (+ `datos.exportar` en CSV) | Todos los movimientos, hasta 2.000. |
@@ -425,6 +447,8 @@ siguen ahí para lo rápido, sin documento.
   método, listado y filtros, asiento y su reversión, permisos).
 - **Documentos de almacén**: `DocumentoAlmacenTests` (estados, numeración, líneas) y `DocumentosAlmacenTests` (cada tipo, anulación, coste,
   asiento por documento, propuesta de baja, motivos, listas e impresos).
+- **Traspasos**: `TraspasosTests` (enviar, recibir en varias veces, pérdidas y devoluciones, cambio de ubicación, números de serie, anular,
+  reposición) y `traspasos.test.tsx`.
 
 ## Relación con Compras (futuro)
 

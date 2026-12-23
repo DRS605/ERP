@@ -44,11 +44,17 @@ public sealed record SituacionStock
     /// <summary>Lo que darán las órdenes de fabricación abiertas.</summary>
     public decimal EnFabricacion { get; init; }
 
+    /// <summary>Lo que viene de otro almacén y aún no ha llegado. No está en el físico de ninguno.</summary>
+    public decimal EnTraspaso { get; init; }
+
     /// <summary>De toda la empresa: lo que ya se propone comprar para alguno de sus almacenes.</summary>
     public decimal YaPropuesto { get; init; }
 
     /// <summary>Lo de pedidos de compra sin confirmar. No cuenta como si fuera a llegar, pero no se vuelve a pedir.</summary>
     public decimal EnBorrador { get; init; }
+
+    /// <summary>Lo de traspasos en borrador que lo traen a este almacén. Para la empresa no cuenta: ya es suyo.</summary>
+    public decimal TraspasoEnBorrador { get; init; }
 
     /// <summary>Lo que sale al día, de media.</summary>
     public decimal ConsumoDiario { get; init; }
@@ -57,7 +63,7 @@ public sealed record SituacionStock
 
     public decimal Comprometido => Ventas + Produccion + Reservado + ParaTraspasar;
 
-    public decimal EnCamino => PorRecibir + EnFabricacion;
+    public decimal EnCamino => PorRecibir + EnFabricacion + EnTraspaso;
 
     /// <summary>Lo que quedará cuando salga lo comprometido y llegue lo que está en camino.</summary>
     public decimal Previsto => ReglaReposicion.Redondear(Servible + EnCamino + YaPropuesto - Comprometido);
@@ -79,6 +85,7 @@ public sealed record SituacionStock
             Reservado = a.Reservado + b.Reservado,
             PorRecibir = a.PorRecibir + b.PorRecibir,
             EnFabricacion = a.EnFabricacion + b.EnFabricacion,
+            EnTraspaso = a.EnTraspaso + b.EnTraspaso,
             EnBorrador = a.EnBorrador + b.EnBorrador,
         });
 }
@@ -153,15 +160,17 @@ public readonly record struct PropuestaReposicion(decimal PuntoPedido, decimal U
 /// <param name="AlmacenEntregaId">Dónde hace falta lo que se compre. Null = da igual.</param>
 public sealed record SitioReposicion(Guid? AlmacenId, SituacionStock Situacion, ReglaReposicion Regla, PropuestaReposicion Propuesta, Guid? AlmacenEntregaId)
 {
-    /// <summary>¿Hay ya un pedido en borrador con todo lo que falta?</summary>
-    public bool EnBorrador => Propuesta.HayQueReponer && Situacion.EnBorrador >= Propuesta.Cantidad;
+    private decimal Preparado => Situacion.EnBorrador + Situacion.TraspasoEnBorrador;
 
-    /// <summary>Lo que falta quitando lo que ya está en pedidos en borrador. Si lo está todo, lo que falta: por si no se van a confirmar.</summary>
+    /// <summary>¿Hay ya pedidos o traspasos en borrador con todo lo que falta?</summary>
+    public bool EnBorrador => Propuesta.HayQueReponer && Preparado >= Propuesta.Cantidad;
+
+    /// <summary>Lo que falta quitando lo que ya está en pedidos o traspasos en borrador. Si lo está todo, lo que falta: por si no se van a confirmar.</summary>
     public decimal PorPedir
     {
         get
         {
-            var queda = Propuesta.Cantidad - Situacion.EnBorrador;
+            var queda = Propuesta.Cantidad - Preparado;
             return EnBorrador || queda >= Propuesta.Cantidad ? Propuesta.Cantidad : Regla.Multiplo > 0m ? Math.Ceiling(queda / Regla.Multiplo) * Regla.Multiplo : queda;
         }
     }

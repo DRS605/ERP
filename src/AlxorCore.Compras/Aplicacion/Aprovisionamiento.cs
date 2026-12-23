@@ -45,7 +45,7 @@ public sealed record AlmacenConStockDto(Guid AlmacenId, string Nombre, decimal L
 /// <param name="CoberturaDias">Para cuántos días hay al ritmo de consumo. Null = no se consume.</param>
 /// <param name="Cantidad">Lo que hay que reponer.</param>
 /// <param name="EnBorrador">Lo que ya hay en pedidos de compra sin confirmar.</param>
-/// <param name="PorPedir">Lo que falta quitando lo que ya está en borrador; si lo está todo, lo que falta.</param>
+/// <param name="PorPedir">Lo que falta quitando lo que ya está en pedidos o traspasos en borrador; si lo está todo, lo que falta.</param>
 /// <param name="Reponer">Cómo se propone: comprando o con un traspaso desde <paramref name="AlmacenOrigenId"/>.</param>
 /// <param name="CantidadTraspaso">Lo que hoy se puede traer del almacén de origen, hasta <paramref name="PorPedir"/>.</param>
 /// <param name="OtrosAlmacenes">De dónde se puede traer. Vacío si es para toda la empresa.</param>
@@ -63,7 +63,14 @@ public sealed record ReposicionDto(
     decimal Minimo, decimal Maximo, decimal PuntoPedido, decimal Umbral, int PlazoEntregaDias, decimal ConsumoDiario, decimal? CoberturaDias,
     decimal Cantidad, decimal EnBorrador, decimal PorPedir, FormaReposicion Reponer, Guid? AlmacenOrigenId, decimal CantidadTraspaso, IReadOnlyList<AlmacenConStockDto> OtrosAlmacenes, bool SePuedeFabricar, Guid? AlmacenFabricacionId,
     Guid? AlmacenEntregaId, string? AlmacenEntregaNombre, Guid? ProveedorHabitualId, Guid? ProveedorId, string? ProveedorNombre, int PlazoProveedorDias, string UnidadCompra, decimal FactorCompra, decimal CantidadCompra,
-    decimal PrecioCompra, decimal PrecioUnidadCompra, decimal PrecioFicha, IReadOnlyList<OfertaEncargoDto> Ofertas, string? Aviso);
+    decimal PrecioCompra, decimal PrecioUnidadCompra, decimal PrecioFicha, IReadOnlyList<OfertaEncargoDto> Ofertas, string? Aviso)
+{
+    /// <summary>Lo que viene de otro almacén y aún no ha llegado.</summary>
+    public decimal EnTraspaso { get; init; }
+
+    /// <summary>Lo de traspasos en borrador que lo traen a este almacén.</summary>
+    public decimal TraspasoEnBorrador { get; init; }
+}
 
 /// <summary>Cómo se repone.</summary>
 public enum FormaReposicion
@@ -193,6 +200,20 @@ public sealed class CalcularReposicion
             Sumar(c.ProductoId, c.AlmacenId, s => s with { PorRecibir = s.PorRecibir + c.PorRecibir, EnBorrador = s.EnBorrador + c.EnBorrador });
         }
 
+        foreach (var t in stock.Traspasos)
+        {
+            // Lo que viaja se cuenta donde va a llegar, y no en el almacén de tránsito, para no contarlo dos veces.
+            if (t.AlmacenTransitoId is { } transito)
+            {
+                Sumar(t.ProductoId, transito, s => s with { Fisico = s.Fisico - t.Cantidad });
+                Sumar(t.ProductoId, t.AlmacenDestinoId, s => s with { EnTraspaso = s.EnTraspaso + t.Cantidad });
+            }
+            else
+            {
+                Sumar(t.ProductoId, t.AlmacenDestinoId, s => s with { TraspasoEnBorrador = s.TraspasoEnBorrador + t.Cantidad });
+            }
+        }
+
         var porArticulo = situaciones.ToLookup(s => s.Key.ProductoId);
         var consumo = stock.Stock.GroupBy(s => s.ProductoId).ToDictionary(g => g.Key, g => AlDia(g.Sum(s => s.Consumo)));
         var niveles = stock.Niveles.ToLookup(n => n.ProductoId);
@@ -313,7 +334,11 @@ public sealed class CalcularReposicion
             plan.Almacen(sitio.AlmacenEntregaId) is null ? null : sitio.AlmacenEntregaId, plan.Almacen(sitio.AlmacenEntregaId),
             p.ProveedorHabitualId, elegida?.ProveedorId, elegida is null ? null : plan.Proveedores.Disponibles[elegida.ProveedorId].Nombre, elegida?.PlazoEntregaDias ?? 0, unidad, factor,
             elegida?.Cantidad ?? UnidadMedida.AlAlza(unidades, unidad, sitio.PorPedir / factor), Precio(precioBase), Precio(precioBase * factor), p.PrecioCompra, ofertas,
-            preferido is { } h ? plan.Proveedores.Vetados.GetValueOrDefault(h) : null);
+            preferido is { } h ? plan.Proveedores.Vetados.GetValueOrDefault(h) : null)
+        {
+            EnTraspaso = s.EnTraspaso,
+            TraspasoEnBorrador = s.TraspasoEnBorrador,
+        };
     }
 
     private static ReglaReposicion Regla(ProductoDto p, NivelVigente n, IReadOnlyDictionary<Guid, int?> plazos) => new(
@@ -363,7 +388,7 @@ public sealed class GenerarEncargosCompra
 
         var filas = await _reposicion.ProponerAsync(empresaId, comando.Criterio, actividades, ct).ConfigureAwait(false);
         filas = encargos.Count > 0 ? filas.Where(n => encargos.Contains((n.ProductoId, n.AlmacenId))).ToList()
-            : filas.Where(n => n.Reponer == FormaReposicion.Compra && n.EnBorrador < n.Cantidad).ToList();
+            : filas.Where(n => n.Reponer == FormaReposicion.Compra && n.EnBorrador + n.TraspasoEnBorrador < n.Cantidad).ToList();
 
         var sinProveedor = new List<ReposicionDto>();
         var lineas = new List<(Guid ProveedorId, Guid? AlmacenId, string? Almacen, LineaPedidoComando Linea)>();

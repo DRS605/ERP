@@ -19,6 +19,8 @@ import { LectorCodigos } from "./LectorCodigos";
 interface Props {
   tipo: TipoDocumento;
   almacenId: string;
+  /** En un traspaso, a qué almacén va; vacío si no se sabe. */
+  destinoId?: string;
   lineas: LineaEscrita[];
   onCambio: (lineas: (antes: LineaEscrita[]) => LineaEscrita[]) => void;
 }
@@ -39,6 +41,21 @@ function useDisponibles(ids: string[], activo: boolean) {
     };
   }, [faltan]);
   return hay;
+}
+
+/** Las ubicaciones de un almacén; ninguna mientras llegan. */
+function useUbicaciones(almacenId: string) {
+  const [ubicaciones, setUbicaciones] = useState<Ubicacion[]>([]);
+  useEffect(() => {
+    setUbicaciones([]);
+    if (!almacenId) return;
+    let vigente = true;
+    api.get<Ubicacion[]>(`/inventario/ubicaciones?almacenId=${almacenId}`).then((l) => vigente && setUbicaciones(Array.isArray(l) ? l : [])).catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [almacenId]);
+  return ubicaciones;
 }
 
 /** Lo que vale sacar cada cantidad, con el método de valoración de la empresa. */
@@ -62,24 +79,17 @@ function useValores(lineas: LineaEscrita[], almacenId: string, activo: boolean) 
 }
 
 /** Los artículos de un documento de almacén: cuánto y, según lo que se haga, a dónde va, de dónde sale o qué se ha contado. */
-export function LineasAlmacen({ tipo, almacenId, lineas, onCambio }: Props) {
+export function LineasAlmacen({ tipo, almacenId, destinoId = "", lineas, onCambio }: Props) {
   const entrada = tipo === "Entrada";
   const contado = tipo === "Regularizacion";
   const datos = datosTipo(tipo);
-  const [ubicaciones, setUbicaciones] = useState<Ubicacion[]>([]);
+  const traspaso = tipo === "Traspaso";
+  const ubicaciones = useUbicaciones(almacenId);
+  const enDestino = ubicacionesDeEntrada(useUbicaciones(destinoId));
   const [busquedas, setBusquedas] = useState(0);
   const [ultima, setUltima] = useState("");
   const hay = useDisponibles(lineas.flatMap((l) => (l.articulo ? [l.articulo.id] : [])), !entrada);
   const valor = useValores(lineas, almacenId, tipo === "Salida" || tipo === "Consumo");
-
-  useEffect(() => {
-    if (!almacenId) return;
-    let vigente = true;
-    api.get<Ubicacion[]>(`/inventario/ubicaciones?almacenId=${almacenId}`).then((l) => vigente && setUbicaciones(Array.isArray(l) ? l : [])).catch(() => vigente && setUbicaciones([]));
-    return () => {
-      vigente = false;
-    };
-  }, [almacenId]);
 
   const cambiar = (clave: string) => (cambio: Partial<LineaEscrita>) => onCambio((antes) => antes.map((l) => (l.clave === clave ? { ...l, ...cambio } : l)));
   function anadir(articulo: Articulo) {
@@ -110,12 +120,12 @@ export function LineasAlmacen({ tipo, almacenId, lineas, onCambio }: Props) {
                 <th>Artículo</th>
                 {entrada ? <><th className="num">{datos.cantidad}</th><th>Lote</th><th>Caducidad</th><th>Ubicación</th><th className="num">Coste</th></>
                   : <><th>{contado ? "Qué se ha contado" : "De dónde"}</th>{contado && <th className="num">Había</th>}<th className="num">{datos.cantidad}</th></>}
-                <th className="num">{contado ? "Diferencia" : "Valor"}</th>
+                {traspaso ? enDestino.length > 0 && <th>Dónde se deja</th> : <th className="num">{contado ? "Diferencia" : "Valor"}</th>}
                 <th aria-label="Acciones" />
               </tr>
             </thead>
             {lineas.map((l, i) => (
-              <Linea key={l.clave} linea={l} n={i + 1} tipo={tipo} huecos={enAlmacen(l)} ubicaciones={ubicaciones} importe={importe(l)} enfocar={l.clave === ultima}
+              <Linea key={l.clave} linea={l} n={i + 1} tipo={tipo} huecos={enAlmacen(l)} ubicaciones={ubicaciones} destinos={enDestino} mismoAlmacen={traspaso && destinoId === almacenId} importe={importe(l)} enfocar={l.clave === ultima}
                 onCambio={cambiar(l.clave)} onQuitar={() => onCambio((antes) => antes.filter((x) => x.clave !== l.clave))}
                 onSeguir={() => document.getElementById("la_articulo")?.focus()} />
             ))}
@@ -131,13 +141,14 @@ export function LineasAlmacen({ tipo, almacenId, lineas, onCambio }: Props) {
   );
 }
 
-function Linea({ linea: l, n, tipo, huecos, ubicaciones, importe, enfocar, onCambio, onQuitar, onSeguir }: {
-  linea: LineaEscrita; n: number; tipo: TipoDocumento; huecos: Hueco[] | null; ubicaciones: Ubicacion[]; importe: number | null; enfocar: boolean;
+function Linea({ linea: l, n, tipo, huecos, ubicaciones, destinos, mismoAlmacen, importe, enfocar, onCambio, onQuitar, onSeguir }: {
+  linea: LineaEscrita; n: number; tipo: TipoDocumento; huecos: Hueco[] | null; ubicaciones: Ubicacion[]; destinos: Ubicacion[]; mismoAlmacen: boolean; importe: number | null; enfocar: boolean;
   onCambio: (cambio: Partial<LineaEscrita>) => void; onQuitar: () => void; onSeguir: () => void;
 }) {
   const [mas, setMas] = useState(!!(l.observaciones || l.fabricado || l.loteProveedor));
   const entrada = tipo === "Entrada";
   const contado = tipo === "Regularizacion";
+  const traspaso = tipo === "Traspaso";
   const unidad = l.articulo?.unidad;
   const deSerie = l.articulo?.seguimiento === "Serie";
   const conLotes = l.articulo?.seguimiento !== "Ninguno";
@@ -158,7 +169,7 @@ function Linea({ linea: l, n, tipo, huecos, ubicaciones, importe, enfocar, onCam
   const falta = !entrada && !contado && disponible !== null && puesta !== null && puesta > disponible;
   const yaNo = origen !== "" && !otroSitio && lote === null && huecos !== null && !hueco;
   const escribir = (campo: "lote" | "caducidad" | "fabricado" | "loteProveedor" | "coste" | "observaciones" | "ubicacionId") => (e: { target: { value: string } }) => onCambio({ [campo]: e.target.value });
-  const columnas = entrada ? 8 : contado ? 7 : 6;
+  const columnas = entrada ? 8 : contado ? 7 : traspaso ? 5 + Number(destinos.length > 0) : 6;
 
   const ubicacion = (vacio: string) => (
     <select aria-label={`Ubicación línea ${n}`} value={l.ubicacionId} onChange={escribir("ubicacionId")}>
@@ -211,7 +222,14 @@ function Linea({ linea: l, n, tipo, huecos, ubicaciones, importe, enfocar, onCam
             </td>
             {contado && <td data-titulo="Había" className="num">{huecos !== null && origen !== "" && cantidadCon(hueco?.cantidad ?? 0, unidad)}</td>}
             <td data-titulo={datosTipo(tipo).cantidad} className="num"><span className="cantidad-unidad">{cantidad}<span>{unidad && unidadPara(puesta ?? 0, unidad)}</span></span></td>
-            {contado
+            {traspaso ? destinos.length > 0 && (
+              <td data-titulo="Dónde se deja">
+                <select aria-label={`Dónde se deja, línea ${n}`} value={l.destinoId} onChange={(e) => onCambio({ destinoId: e.target.value })}>
+                  <option value="">{mismoAlmacen ? "Sin elegir" : "La del artículo"}</option>
+                  {destinos.map((u) => <option key={u.id} value={u.id}>{nombreUbicacion(u)}</option>)}
+                </select>
+              </td>
+            ) : contado
               ? <td data-titulo="Diferencia" className={puesta !== null && puesta < (hueco?.cantidad ?? 0) ? "num neg" : "num"}>{huecos !== null && origen !== "" && puesta !== null && diferencia(puesta - (hueco?.cantidad ?? 0), unidad)}</td>
               : <td data-titulo="Valor" className="num">{importe !== null && eur(importe)}</td>}
           </>

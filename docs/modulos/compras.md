@@ -159,7 +159,7 @@ La recepción enseña los precios que cambian (`GET /compras/pedidos/{id}/cambio
 Hay **un solo cálculo** (`CalcularReposicion`, y en el dominio `PropuestaReposicion` y `PlanReposicion`) para lo que falta para servir y lo que
 ha llegado a sus niveles de stock. Antes eran dos listas que no se conocían y podían pedir lo mismo dos veces. Para cada artículo:
 
-- **Previsto** = lo que hay y se puede servir + lo pedido a proveedores sin recibir + lo que se está fabricando − lo comprometido: pedidos de
+- **Previsto** = lo que hay y se puede servir + lo pedido a proveedores sin recibir + lo que viene en un traspaso + lo que se está fabricando − lo comprometido: pedidos de
   venta pendientes de servir (`IDemandaVentas`), componentes de las órdenes de fabricación abiertas (`IDemandaProduccion`) y reservas a mano. Los
   lotes que hoy no se pueden servir (`IStockParaReponer`) no cuentan.
 - **Cuándo**: si el previsto es negativo (**falta para servir**), o si llega al **umbral**, que es el mayor entre el mínimo y el punto de pedido.
@@ -169,7 +169,7 @@ ha llegado a sus niveles de stock. Antes eran dos listas que no se conocían y p
 - **Dónde**: primero cada almacén con [niveles propios](inventario.md#niveles-de-stock-por-almacén-y-temporada) y después toda la empresa. El que da a
   otro cuenta lo que le van a pedir; lo que ya se propone comprar para un almacén cuenta en el total.
 - **Cómo**: comprando, o con un traspaso si el nivel lo dice (hasta donde llegue lo que el origen tiene libre).
-- Lo que está en **pedidos en borrador** se avisa y se descuenta de lo que se pide; si ya está todo, no se vuelve a pedir solo.
+- Lo que está en **pedidos en borrador** o en **traspasos sin enviar** se avisa y se descuenta de lo que se pide; si ya está todo, no se vuelve a pedir solo.
 - Los artículos sin control de existencias o de baja salen solo por lo que falte para servir; un servicio, si se compra a un proveedor.
 
 **A quién** se propone pedir cada artículo lo dice el criterio: el proveedor **habitual** (por defecto: el del nivel de stock o, si no dice, el del
@@ -182,7 +182,8 @@ Un proveedor sin condiciones se puede elegir: se le pide como dice la ficha. Lo 
 un proveedor no se puede crear, los demás sí, y su motivo vuelve en `errores`.
 
 En la interfaz es **Compras → Reposición** (también en Almacén): cada fila dice por qué falta y se elige cómo reponerla, comprando, trayéndola de
-otro almacén o fabricándola si tiene escandallo. Los pedidos, los traspasos y las órdenes de fabricación se crean con botones separados.
+otro almacén o fabricándola si tiene escandallo. Los pedidos, los traspasos y las órdenes de fabricación se crean con botones separados;
+los traspasos quedan en borrador, uno por cada pareja de almacenes, y se [envían](inventario.md#traspasos-con-documento-al4) al cargarlos.
 **Almacén → Niveles de stock** es el informe: bajo mínimo, por reponer, sobre máximo o bien, con lo que falta, lo que sobra y lo que vale; se filtra, se
 exporta y se imprime como se ve.
 

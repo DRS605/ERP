@@ -298,7 +298,7 @@ public sealed class DocumentosAlmacenTests : IClassFixture<FabricaApiPruebas>
         var helada = await LeerAsync<MotivoResp>(c.PostAsJsonAsync("/inventario/motivos", new { Codigo = "helada", Nombre = "Helada", Clase = "Merma", ParaSalidas = true, PideExplicacion = true }));
         (helada.Codigo, helada.ParaSalidas, helada.ParaEntradas, helada.Activo).Should().Be(("HELADA", true, false, true));
         var motivos = await MotivosAsync(c);
-        motivos.Should().HaveCount(12).And.ContainKeys("CADUCADO", "OTRO", "HELADA");
+        motivos.Should().HaveCount(14).And.ContainKeys("CADUCADO", "OTRO", "HELADA");
         (await ErrorAsync(c.PostAsJsonAsync("/inventario/motivos", new { Codigo = "Otro", Nombre = "X", ParaSalidas = true }), HttpStatusCode.Conflict)).Codigo.Should().Be("motivo_almacen.codigo_duplicado");
         (await ErrorAsync(c.PostAsJsonAsync("/inventario/motivos", new { Codigo = "X", Nombre = "X" }))).Codigo.Should().Be("motivo_almacen.sin_uso");
 
@@ -314,7 +314,7 @@ public sealed class DocumentosAlmacenTests : IClassFixture<FabricaApiPruebas>
         await LeerAsync<MotivoResp>(c.PutAsJsonAsync($"/inventario/motivos/{helada.Id}", new { Codigo = "HELADA", Nombre = "Helada", Clase = "Merma", ParaSalidas = true, Activo = false }));
         (await ErrorAsync(GuardarAsync(c, Salida(helada.Id, "Otra")))).Codigo.Should().Be("documento_almacen.motivo_de_baja");
         (await c.DeleteAsync($"/inventario/motivos/{motivos["DONATIVO"]}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await MotivosAsync(c)).Should().HaveCount(11);
+        (await MotivosAsync(c)).Should().HaveCount(13);
 
         // Un borrador se guarda aunque le falten cosas, y se elimina.
         var borrador = await LeerAsync<DocumentoResp>(GuardarAsync(c, Salida(motivos["OTRO"], registrar: false)));

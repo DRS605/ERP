@@ -33,7 +33,8 @@ public enum ClaseMotivoAlmacen
 
 /// <summary>Los datos de un motivo.</summary>
 /// <param name="PideExplicacion">El documento tiene que llevar observaciones.</param>
-public sealed record DatosMotivoAlmacen(string Codigo, string Nombre, ClaseMotivoAlmacen Clase, bool ParaEntradas, bool ParaSalidas, bool ParaRegularizaciones, bool ParaConsumos, bool PideExplicacion = false);
+public sealed record DatosMotivoAlmacen(string Codigo, string Nombre, ClaseMotivoAlmacen Clase, bool ParaEntradas, bool ParaSalidas, bool ParaRegularizaciones, bool ParaConsumos, bool PideExplicacion = false,
+    bool ParaTraspasos = false);
 
 /// <summary>
 /// Por qué se mueve la mercancía sin comprarla ni venderla: una rotura, una muestra, una caducidad… Los comparten todas las empresas del
@@ -74,6 +75,8 @@ public sealed class MotivoAlmacen : RaizAgregadoGrupo<Guid>
 
     public bool ParaConsumos { get; private set; }
 
+    public bool ParaTraspasos { get; private set; }
+
     public bool PideExplicacion { get; private set; }
 
     /// <summary>Uno de baja no se ofrece en documentos nuevos.</summary>
@@ -101,6 +104,7 @@ public sealed class MotivoAlmacen : RaizAgregadoGrupo<Guid>
         TipoDocumentoAlmacen.Salida => ParaSalidas,
         TipoDocumentoAlmacen.Regularizacion => ParaRegularizaciones,
         TipoDocumentoAlmacen.Consumo => ParaConsumos,
+        TipoDocumentoAlmacen.Traspaso => ParaTraspasos,
         _ => false,
     };
 
@@ -113,6 +117,7 @@ public sealed class MotivoAlmacen : RaizAgregadoGrupo<Guid>
         ParaSalidas = d.ParaSalidas;
         ParaRegularizaciones = d.ParaRegularizaciones;
         ParaConsumos = d.ParaConsumos;
+        ParaTraspasos = d.ParaTraspasos;
         PideExplicacion = d.PideExplicacion;
     }
 
@@ -124,8 +129,8 @@ public sealed class MotivoAlmacen : RaizAgregadoGrupo<Guid>
             : string.IsNullOrWhiteSpace(d.Nombre) || d.Nombre.Trim().Length > LongitudMaximaNombre
                 ? Error.Validacion("motivo_almacen.nombre_no_valido", $"El nombre es obligatorio y no puede pasar de {LongitudMaximaNombre} caracteres.")
             : !Enum.IsDefined(d.Clase) ? Error.Validacion("motivo_almacen.clase_no_valida", "La clase de motivo no es válida.")
-            : !(d.ParaEntradas || d.ParaSalidas || d.ParaRegularizaciones || d.ParaConsumos)
-                ? Error.Validacion("motivo_almacen.sin_uso", "Marca en qué documentos se usa: entradas, salidas, regularizaciones o consumos.")
+            : !(d.ParaEntradas || d.ParaSalidas || d.ParaRegularizaciones || d.ParaConsumos || d.ParaTraspasos)
+                ? Error.Validacion("motivo_almacen.sin_uso", "Marca en qué documentos se usa: entradas, salidas, consumos, traspasos o regularizaciones.")
             : null;
     }
 
@@ -142,6 +147,8 @@ public sealed class MotivoAlmacen : RaizAgregadoGrupo<Guid>
         new("DONATIVO", "Donativo", ClaseMotivoAlmacen.Muestra, false, true, false, false),
         new("INVENTARIO", "Diferencia de inventario", ClaseMotivoAlmacen.Inventario, false, false, true, false),
         new("CONSUMO", "Consumo interno", ClaseMotivoAlmacen.UsoPropio, false, false, false, true),
-        new("OTRO", "Otro motivo", ClaseMotivoAlmacen.General, true, true, true, true, PideExplicacion: true),
+        new("TRASPASO", "Traspaso entre almacenes", ClaseMotivoAlmacen.General, false, false, false, false, ParaTraspasos: true),
+        new("REPONER", "Reposición", ClaseMotivoAlmacen.General, false, false, false, false, ParaTraspasos: true),
+        new("OTRO", "Otro motivo", ClaseMotivoAlmacen.General, true, true, true, true, PideExplicacion: true, ParaTraspasos: true),
     ];
 }

@@ -1781,7 +1781,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   mermas, caducados, roturas y robos). **Dar de baja lo caducado** o lo que queda de un lote desde su ficha. Maestro de **motivos** y página
   con **todos los movimientos**, que ahora dicen quién los hizo y de qué documento salen. Migración `DocumentosDeAlmacen`. Ver
   `docs/modulos/inventario.md`.
-- Siguiente en **Almacén**: traspasos con documento, reservas y recuentos.
+- **AL4 Traspasos con documento** ✅ — **Traspasos** entre almacenes con número, transportista, bultos, peso y albarán para firmar. Se envían y se
+  reciben aparte, en una o varias veces: mientras tanto la mercancía está en el almacén de tránsito, que se crea solo. Al recibir se dice qué
+  pasa con lo que no llega (sigue en camino, se da de baja o vuelve). También en el momento, y entre ubicaciones de un almacén. La Reposición
+  prepara los traspasos en borrador y cuenta lo que está en camino. Migración `TraspasosConDocumento`. Ver `docs/modulos/inventario.md`.
+- Siguiente en **Almacén**: reservas y disponibilidad, recuentos y valoración.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

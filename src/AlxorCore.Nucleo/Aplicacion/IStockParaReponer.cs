@@ -7,6 +7,10 @@ namespace AlxorCore.Nucleo.Aplicacion;
 /// <param name="Traspasado">Lo que en el periodo se ha llevado a otros almacenes, menos lo que se ha traído de ellos (cero como poco).</param>
 public sealed record StockAlmacen(Guid ProductoId, Guid AlmacenId, decimal Fisico, decimal NoServible, decimal Reservado, decimal Consumo, decimal Traspasado);
 
+/// <summary>Lo que va a llegar a un almacén con un traspaso, en su unidad base.</summary>
+/// <param name="AlmacenTransitoId">Dónde está mientras viaja: ahí sigue contando como existencias. Null = aún no ha salido, es un borrador.</param>
+public sealed record StockEnTraspaso(Guid ProductoId, Guid AlmacenDestinoId, Guid? AlmacenTransitoId, decimal Cantidad);
+
 /// <summary>Los niveles de un artículo que mandan hoy en un almacén o, sin él, en toda la empresa.</summary>
 /// <param name="PuntoPedido">Null = se calcula con el consumo.</param>
 /// <param name="PlazoEntregaDias">Null = el de la ficha del artículo.</param>
@@ -18,7 +22,11 @@ public sealed record NivelVigente(Guid ProductoId, Guid? AlmacenId, decimal Mini
 /// <summary>Las existencias de la empresa y sus niveles de hoy.</summary>
 /// <param name="Almacenes">El nombre de cada uno, también de los de baja.</param>
 /// <param name="AlmacenPorDefecto">El que se usa cuando un documento no dice almacén. Null si no hay ninguno.</param>
-public sealed record StockParaReponer(IReadOnlyDictionary<Guid, string> Almacenes, Guid? AlmacenPorDefecto, IReadOnlyList<StockAlmacen> Stock, IReadOnlyList<NivelVigente> Niveles);
+public sealed record StockParaReponer(IReadOnlyDictionary<Guid, string> Almacenes, Guid? AlmacenPorDefecto, IReadOnlyList<StockAlmacen> Stock, IReadOnlyList<NivelVigente> Niveles)
+{
+    /// <summary>Lo que está de camino entre almacenes y lo de los traspasos en borrador.</summary>
+    public IReadOnlyList<StockEnTraspaso> Traspasos { get; init; } = [];
+}
 
 /// <summary>Puerto que da a Compras las existencias con las que calcula qué hay que reponer. Lo implementa el módulo de Inventario.</summary>
 public interface IStockParaReponer

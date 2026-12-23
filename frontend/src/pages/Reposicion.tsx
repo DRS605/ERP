@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/cliente";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
+import type { DocumentoAlmacen, MotivoAlmacen } from "../lib/documentosAlmacen";
 import { cantidad, eur } from "../lib/format";
 import { eurLinea, usePropuestaCompra } from "../lib/pedidosCompra";
 import {
@@ -40,6 +41,7 @@ export function Reposicion() {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [elegido, setElegido] = useState<Record<string, Eleccion>>({});
   const [ocupado, setOcupado] = useState(false);
+  const [preparados, setPreparados] = useState<DocumentoAlmacen[]>([]);
 
   const cargar = useCallback(() => {
     api.get<Fila[]>(`/compras/reposicion${criterio === "Habitual" ? "" : `?criterio=${criterio}`}`).then((r) => {
@@ -60,6 +62,16 @@ export function Reposicion() {
   const compras = marcadas.filter((x) => x.e.forma?.tipo === "compra");
   const traspasos = marcadas.filter((x) => x.e.forma?.tipo === "traspaso");
   const fabricar = marcadas.filter((x) => x.e.forma?.tipo === "fabricar");
+  const envios = useMemo(() => {
+    const grupos = new Map<string, { clave: string; origenId: string; origen: string; destinoId: string; destino: string; lineas: { r: Fila; e: Resuelto }[] }>();
+    for (const x of marcadas) {
+      if (x.e.forma?.tipo !== "traspaso" || !x.r.almacenId) continue;
+      const clave = `${x.e.forma.id}|${x.r.almacenId}`;
+      const g = grupos.get(clave) ?? { clave, origenId: x.e.forma.id, origen: x.e.origen?.nombre ?? "otro almacén", destinoId: x.r.almacenId, destino: x.r.almacenNombre ?? "", lineas: [] };
+      grupos.set(clave, { ...g, lineas: [...g.lineas, x] });
+    }
+    return [...grupos.values()].sort((a, b) => a.origen.localeCompare(b.origen, "es") || a.destino.localeCompare(b.destino, "es"));
+  }, [marcadas]);
 
   // Lo que se compra, repartido como saldrán los pedidos: uno por proveedor y almacén de entrega.
   const pedidos = useMemo(() => {
@@ -89,6 +101,7 @@ export function Reposicion() {
     if (sinCantidad) { toast(`Indica cuánto se repone de ${sinCantidad.r.nombre}, o desmárcalo.`, "err"); return; }
     setOcupado(true);
     setErrores([]);
+    setPreparados([]);
     await accion().catch((e: unknown) => toast(mensaje(e), "err"));
     setOcupado(false);
     cargar();
@@ -103,16 +116,28 @@ export function Reposicion() {
     else toast("No se ha creado ningún pedido: lo que faltaba ya está cubierto.", "err");
   });
 
-  /** Uno detrás de otro: lo que se saca de un almacén para uno ya no está para el siguiente. */
+  /** Uno detrás de otro, para decir cuál no se ha podido. */
   async function deUnoEnUno(lineas: { r: Fila; e: Resuelto }[], enviar: (r: Fila, e: Resuelto) => Promise<unknown>, hecho: (n: number) => string) {
     const fallos: string[] = [];
     for (const { r, e } of lineas) await enviar(r, e).catch((x: unknown) => fallos.push(`${r.nombre}: ${mensaje(x)}`));
     setErrores(fallos);
     if (fallos.length < lineas.length) toast(hecho(lineas.length - fallos.length), "ok");
   }
-  const traspasar = () => hacer(traspasos, () => deUnoEnUno(traspasos, (r, e) => api.post("/inventario/traspaso", {
-    productoId: r.productoId, cantidad: e.cantidad, almacenOrigenId: e.forma?.tipo === "traspaso" ? e.forma.id : null, almacenDestinoId: r.almacenId, motivo: "Reposición", repartir: true,
-  }), (n) => (n === 1 ? "Traspaso hecho." : `${n} traspasos hechos.`)));
+  /** Un traspaso en borrador por cada almacén del que sale y al que va: se envía cuando se carga. */
+  const prepararTraspasos = () => hacer(traspasos, async () => {
+    const motivos = await api.get<MotivoAlmacen[]>("/inventario/motivos");
+    const motivo = motivos.find((m) => m.codigo === "REPONER" && m.activo && m.paraTraspasos) ?? motivos.find((m) => m.activo && m.paraTraspasos);
+    if (!motivo) throw new Error("No hay ningún motivo de almacén para traspasos: dalo de alta en Motivos de almacén.");
+    const [hechos, fallos]: [DocumentoAlmacen[], string[]] = [[], []];
+    for (const g of envios) {
+      await api.post<DocumentoAlmacen>("/inventario/documentos", {
+        tipo: "Traspaso", almacenId: g.origenId, almacenDestinoId: g.destinoId, recepcionAparte: true, motivoId: motivo.id,
+        lineas: g.lineas.map(({ r, e }) => ({ productoId: r.productoId, cantidad: e.cantidad, exacta: false })),
+      }).then((d) => hechos.push(d)).catch((x: unknown) => fallos.push(`De ${g.origen} a ${g.destino}: ${mensaje(x)}`));
+    }
+    setErrores(fallos);
+    setPreparados(hechos);
+  });
   const mandarFabricar = () => hacer(fabricar, () => deUnoEnUno(fabricar, (r, e) => api.post("/produccion/ordenes", { productoId: r.productoId, cantidad: e.cantidad, almacenId: r.almacenFabricacionId }),
     (n) => (n === 1 ? "Orden de fabricación creada." : `${n} órdenes de fabricación creadas.`)));
 
@@ -123,7 +148,7 @@ export function Reposicion() {
         <h1>Reposición</h1>
         <div className="acciones-lista">
           {fabricar.length > 0 && <button className="btn secondary" onClick={mandarFabricar} disabled={ocupado}>{fabricar.length === 1 ? "Crear la orden de fabricación" : `Crear ${fabricar.length} órdenes de fabricación`}</button>}
-          {traspasos.length > 0 && <button className="btn secondary" onClick={traspasar} disabled={ocupado}>{traspasos.length === 1 ? "Hacer el traspaso" : `Hacer ${traspasos.length} traspasos`}</button>}
+          {envios.length > 0 && <button className="btn secondary" onClick={prepararTraspasos} disabled={ocupado}>{envios.length === 1 ? "Preparar el traspaso" : `Preparar ${envios.length} traspasos`}</button>}
           {permisos.comprar && <button className="btn" onClick={comprar} disabled={pedidos.length === 0 || ocupado}>{pedidos.length > 1 ? `Crear ${pedidos.length} pedidos` : "Crear pedido"}</button>}
         </div>
       </div>
@@ -146,6 +171,12 @@ export function Reposicion() {
         <div className="aviso error" role="alert">
           Esto no se ha podido hacer:
           <ul>{errores.map((e) => (<li key={e}>{e}</li>))}</ul>
+        </div>
+      )}
+      {preparados.length > 0 && (
+        <div className="aviso ok" role="status">
+          {preparados.length === 1 ? "Traspaso preparado, en borrador. Al cargarlo, ábrelo y envíalo:" : "Traspasos preparados, en borrador. Al cargarlos, ábrelos y envíalos:"}
+          <ul>{preparados.map((d) => <li key={d.id}><Link to={`/traspasos/${d.id}`}>De {d.almacen} a {d.almacenDestino}</Link></li>)}</ul>
         </div>
       )}
       {filas === null && !error && <p className="vacio-ficha">Cargando…</p>}
@@ -226,7 +257,7 @@ function FilaReposicion({ fila: r, eleccion, permisos, marcado, proveedores, con
         <div>{cantidad(r.fisico)}{r.noServible > 0 && <span className="dato-menor mal">{cantidad(r.noServible)} sin poder servirse</span>}{r.coberturaDias !== null && r.coberturaDias > 0 && <span className="dato-menor">para {r.coberturaDias === 1 ? "un día" : `${redonda(r.coberturaDias)} días`}</span>}</div>
       </td>
       <td data-titulo="Comprometido" className="num con-nota"><div>{cantidad(r.ventas + r.produccion + r.reservado + r.paraTraspasar)}{desgloseComprometido(r) && <span className="dato-menor">{desgloseComprometido(r)}</span>}</div></td>
-      <td data-titulo="En camino" className="num con-nota"><div>{cantidad(r.porRecibir + r.enFabricacion)}{notasEnCamino(r).map((n) => (<span key={n} className="dato-menor">{n}</span>))}</div></td>
+      <td data-titulo="En camino" className="num con-nota"><div>{cantidad(r.porRecibir + r.enFabricacion + r.enTraspaso)}{notasEnCamino(r).map((n) => (<span key={n} className="dato-menor">{n}</span>))}</div></td>
       <td data-titulo="Falta" className="num">{cantidadCon(r.cantidad, r.unidad)}</td>
       <td data-titulo="Cómo">
         <div>

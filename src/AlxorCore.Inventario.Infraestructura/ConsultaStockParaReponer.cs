@@ -59,7 +59,21 @@ internal sealed class ConsultaStockParaReponer : IStockParaReponer
             .Select(n => new NivelVigente(n.ProductoId, n.AlmacenId, n.Minimo, n.Maximo, n.StockSeguridad, n.PuntoPedido, n.PlazoEntregaDias, n.Multiplo, n.AlmacenOrigenId, n.ProveedorId))
             .ToList();
         var almacenes = await _contexto.Almacenes.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Nombre, ct).ConfigureAwait(false);
-        return new StockParaReponer(almacenes, (await _almacenes.ObtenerPorDefectoAsync(empresaId, ct).ConfigureAwait(false))?.Id, stock, niveles);
+        return new StockParaReponer(almacenes, (await _almacenes.ObtenerPorDefectoAsync(empresaId, ct).ConfigureAwait(false))?.Id, stock, niveles)
+        {
+            Traspasos = await TraspasosAsync(empresaId, ct).ConfigureAwait(false),
+        };
+    }
+
+    private async Task<List<StockEnTraspaso>> TraspasosAsync(Guid empresaId, CancellationToken ct)
+    {
+        var lineas = await _contexto.DocumentosAlmacen.AsNoTracking()
+            .Where(d => d.EmpresaId == empresaId && d.Tipo == TipoDocumentoAlmacen.Traspaso && d.AlmacenDestinoId != null && d.AlmacenDestinoId != d.AlmacenId
+                && (d.Estado == EstadoDocumentoAlmacen.Enviado || d.Estado == EstadoDocumentoAlmacen.Borrador))
+            .SelectMany(d => d.Lineas, (d, l) => new { l.ProductoId, Destino = d.AlmacenDestinoId!.Value, d.AlmacenTransitoId, Cantidad = l.Cantidad - l.Recibida - l.Perdida - l.Devuelta })
+            .ToListAsync(ct).ConfigureAwait(false);
+        return lineas.Where(l => l.Cantidad > 0m).GroupBy(l => (l.ProductoId, l.Destino, l.AlmacenTransitoId))
+            .Select(g => new StockEnTraspaso(g.Key.ProductoId, g.Key.Destino, g.Key.AlmacenTransitoId, g.Sum(l => l.Cantidad))).ToList();
     }
 
     /// <summary>

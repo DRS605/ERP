@@ -10,18 +10,33 @@ namespace AlxorCore.Inventario.Aplicacion;
 
 /// <summary>Una línea del documento que se guarda (véase <see cref="DatosLineaAlmacen"/>).</summary>
 public sealed record GuardarLineaAlmacen(Guid ProductoId, decimal Cantidad, Guid? UbicacionId = null, string? Lote = null, DateOnly? Caducidad = null, DateOnly? FechaFabricacion = null,
-    string? LoteProveedor = null, decimal? CosteUnitario = null, string? Observaciones = null, bool Exacta = false);
+    string? LoteProveedor = null, decimal? CosteUnitario = null, string? Observaciones = null, bool Exacta = false, Guid? UbicacionDestinoId = null);
 
 /// <summary>El documento que se guarda.</summary>
 /// <param name="Fecha">Null = hoy.</param>
 /// <param name="Registrar">Registrarlo ya: toma número y mueve la mercancía. Si no se puede, no se guarda nada.</param>
 public sealed record GuardarDocumentoAlmacen(TipoDocumentoAlmacen Tipo, Guid AlmacenId, Guid MotivoId, IReadOnlyList<GuardarLineaAlmacen>? Lineas, DateOnly? Fecha = null,
-    Guid? ProveedorId = null, string? Referencia = null, string? Persona = null, Guid? CentroCosteId = null, Guid? ProyectoId = null, string? Observaciones = null, bool Registrar = false);
+    Guid? ProveedorId = null, string? Referencia = null, string? Persona = null, Guid? CentroCosteId = null, Guid? ProyectoId = null, string? Observaciones = null, bool Registrar = false)
+{
+    /// <summary>En un traspaso, a qué almacén va.</summary>
+    public Guid? AlmacenDestinoId { get; init; }
+
+    /// <summary>En un traspaso, al registrarlo solo se envía: se recibe cuando llega.</summary>
+    public bool RecepcionAparte { get; init; }
+
+    public Guid? TransportistaId { get; init; }
+
+    public string? Matricula { get; init; }
+
+    public int? Bultos { get; init; }
+}
 
 /// <summary>Qué documentos se buscan.</summary>
+/// <param name="AlmacenId">También los traspasos que van a él.</param>
+/// <param name="SinTraspasos">Los traspasos tienen su propia lista.</param>
 /// <param name="Texto">En su número, su referencia, la persona, el motivo, las observaciones, sus artículos y sus lotes.</param>
 public sealed record FiltroDocumentosAlmacen(TipoDocumentoAlmacen? Tipo = null, EstadoDocumentoAlmacen? Estado = null, Guid? AlmacenId = null, Guid? MotivoId = null, Guid? ProductoId = null,
-    Guid? ProveedorId = null, DateOnly? Desde = null, DateOnly? Hasta = null, string? Texto = null);
+    Guid? ProveedorId = null, DateOnly? Desde = null, DateOnly? Hasta = null, string? Texto = null, bool SinTraspasos = false);
 
 /// <summary>Qué movimientos se buscan.</summary>
 /// <param name="Texto">En el motivo, la referencia, el lote y el artículo.</param>
@@ -40,7 +55,36 @@ public sealed record FiltroMovimientos(DateOnly? Desde = null, DateOnly? Hasta =
 /// <param name="LoteId">La ficha del lote, si la tiene.</param>
 public sealed record LineaDocumentoAlmacenDto(Guid Id, int Orden, Guid ProductoId, string? Codigo, string Articulo, string? Unidad, decimal Cantidad, decimal? Habia, decimal Variacion,
     Guid? UbicacionId, string? Ubicacion, string? Lote, Guid? LoteId, DateOnly? Caducidad, DateOnly? FechaFabricacion, string? LoteProveedor, decimal? CosteUnitario, bool CosteEstimado,
-    decimal Importe, Guid? CentroCosteId, string? CentroCoste, bool Exacta, string? Observaciones);
+    decimal Importe, Guid? CentroCosteId, string? CentroCoste, bool Exacta, string? Observaciones)
+{
+    /// <summary>En un traspaso, dónde se deja.</summary>
+    public Guid? UbicacionDestinoId { get; init; }
+
+    public string? UbicacionDestino { get; init; }
+
+    public decimal Recibida { get; init; }
+
+    /// <summary>Lo que no llegó y se dio de baja.</summary>
+    public decimal Perdida { get; init; }
+
+    /// <summary>Lo que volvió al origen.</summary>
+    public decimal Devuelta { get; init; }
+
+    /// <summary>Lo que sigue de camino.</summary>
+    public decimal EnCamino { get; init; }
+
+    /// <summary>Kilos de toda la línea. Null si la ficha del artículo no dice lo que pesa.</summary>
+    public decimal? Peso { get; init; }
+}
+
+/// <summary>Una vez que llegó algo de un traspaso.</summary>
+public sealed record RecepcionTraspasoDto(Guid Id, int Orden, DateOnly Fecha, string? Persona, string? Observaciones, string? MotivoBaja, Guid? UsuarioId, DateTimeOffset CreadoEn,
+    IReadOnlyList<LineaRecepcionTraspasoDto> Lineas, string? Usuario = null);
+
+public sealed record LineaRecepcionTraspasoDto(Guid LineaId, decimal Recibida, Guid? UbicacionId, string? Ubicacion, decimal Perdida, decimal Devuelta);
+
+/// <summary>Un sitio del que sale o al que llega un traspaso, para el impreso.</summary>
+public sealed record LugarTraspasoDto(string Nombre, string? Direccion, string? Responsable, string? Telefono, string? Horario);
 
 /// <param name="Clase">La clase del motivo: con ella el impreso es un justificante de baja.</param>
 /// <param name="Importe">Lo que cambia el valor del almacén, con su signo.</param>
@@ -48,12 +92,48 @@ public sealed record LineaDocumentoAlmacenDto(Guid Id, int Orden, Guid ProductoI
 public sealed record DocumentoAlmacenDto(Guid Id, string Tipo, string Estado, string? Numero, DateOnly Fecha, Guid AlmacenId, string Almacen, Guid MotivoId, string Motivo, string? Clase,
     Guid? ProveedorId, string? Referencia, string? Persona, Guid? CentroCosteId, string? CentroCoste, Guid? ProyectoId, string? Proyecto, string? Observaciones, decimal Importe,
     Guid? CreadoPor, DateTimeOffset CreadoEn, Guid? RegistradoPor, DateTimeOffset? RegistradoEn, Guid? AnuladoPor, DateTimeOffset? AnuladoEn, string? MotivoAnulacion,
-    IReadOnlyList<LineaDocumentoAlmacenDto> Lineas, string? Proveedor = null, string? CreadoPorNombre = null, string? RegistradoPorNombre = null, string? AnuladoPorNombre = null);
+    IReadOnlyList<LineaDocumentoAlmacenDto> Lineas, string? Proveedor = null, string? CreadoPorNombre = null, string? RegistradoPorNombre = null, string? AnuladoPorNombre = null)
+{
+    /// <summary>En un traspaso, a qué almacén va.</summary>
+    public Guid? AlmacenDestinoId { get; init; }
+
+    public string? AlmacenDestino { get; init; }
+
+    public bool RecepcionAparte { get; init; }
+
+    public Guid? TransportistaId { get; init; }
+
+    public string? Transportista { get; init; }
+
+    public string? Matricula { get; init; }
+
+    public int? Bultos { get; init; }
+
+    /// <summary>Kilos de todo lo que lleva, de los artículos que dicen lo que pesan.</summary>
+    public decimal? Peso { get; init; }
+
+    public LugarTraspasoDto? Sale { get; init; }
+
+    public LugarTraspasoDto? Llega { get; init; }
+
+    public IReadOnlyList<RecepcionTraspasoDto> Recepciones { get; init; } = [];
+}
 
 /// <summary>Un documento en la lista.</summary>
 /// <param name="Articulos">El primero y cuántos más.</param>
 public sealed record ResumenDocumentoAlmacenDto(Guid Id, string Tipo, string Estado, string? Numero, DateOnly Fecha, Guid AlmacenId, string Almacen, string Motivo, string? Clase, Guid? ProveedorId,
-    string? Referencia, string? Persona, string Articulos, int Lineas, decimal Importe, Guid? UsuarioId, DateTimeOffset CreadoEn, string? Proveedor = null, string? Usuario = null);
+    string? Referencia, string? Persona, string Articulos, int Lineas, decimal Importe, Guid? UsuarioId, DateTimeOffset CreadoEn, string? Proveedor = null, string? Usuario = null)
+{
+    public Guid? AlmacenDestinoId { get; init; }
+
+    public string? AlmacenDestino { get; init; }
+
+    /// <summary>En un traspaso, cuándo llegó lo último.</summary>
+    public DateOnly? Llego { get; init; }
+
+    /// <summary>En un traspaso, no llegó todo lo que salió.</summary>
+    public bool ConDiferencias { get; init; }
+}
 
 public sealed record ListaDocumentosAlmacenDto(IReadOnlyList<ResumenDocumentoAlmacenDto> Documentos, bool HayMas);
 
@@ -119,6 +199,7 @@ public sealed class GestionDocumentosAlmacen
     private readonly IConsultaArticulosInventario _articulos;
     private readonly LugaresStock _lugares;
     private readonly RegistroAlmacen _registro;
+    private readonly RegistroTraspasos _traspasos;
     private readonly IConsultaCentrosCoste _centros;
     private readonly ImputacionCentros _imputacion;
     private readonly IImputacionesProyecto _proyectos;
@@ -127,7 +208,7 @@ public sealed class GestionDocumentosAlmacen
     private readonly IReloj _reloj;
 
     public GestionDocumentosAlmacen(IRepositorioDocumentosAlmacen documentos, IRepositorioMotivosAlmacen motivos, IRepositorioAlmacenes almacenes, IRepositorioLotes lotes,
-        IConsultaArticulosInventario articulos, LugaresStock lugares, RegistroAlmacen registro, IConsultaCentrosCoste centros, ImputacionCentros imputacion, IImputacionesProyecto proyectos,
+        IConsultaArticulosInventario articulos, LugaresStock lugares, RegistroAlmacen registro, RegistroTraspasos traspasos, IConsultaCentrosCoste centros, ImputacionCentros imputacion, IImputacionesProyecto proyectos,
         DespacharSalidaInventario despachar, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
         _documentos = documentos;
@@ -137,6 +218,7 @@ public sealed class GestionDocumentosAlmacen
         _articulos = articulos;
         _lugares = lugares;
         _registro = registro;
+        _traspasos = traspasos;
         _centros = centros;
         _imputacion = imputacion;
         _proyectos = proyectos;
@@ -187,10 +269,17 @@ public sealed class GestionDocumentosAlmacen
             }
 
             lineas.Add(new DatosLineaAlmacen(l.ProductoId, articulo.Nombre, articulo.Referencia, articulo.Unidad, l.Cantidad, l.UbicacionId, l.Lote, l.Caducidad, l.FechaFabricacion,
-                l.LoteProveedor, d.Tipo == TipoDocumentoAlmacen.Entrada ? l.CosteUnitario : null, l.Observaciones, l.Exacta));
+                l.LoteProveedor, d.Tipo == TipoDocumentoAlmacen.Entrada ? l.CosteUnitario : null, l.Observaciones, l.Exacta) { UbicacionDestinoId = l.UbicacionDestinoId });
         }
 
-        var cabecera = new CabeceraDocumentoAlmacen(d.AlmacenId, d.Fecha ?? _reloj.Hoy, d.MotivoId, motivo!.Nombre, d.ProveedorId, d.Referencia, d.Persona, d.CentroCosteId, d.ProyectoId, d.Observaciones);
+        var cabecera = new CabeceraDocumentoAlmacen(d.AlmacenId, d.Fecha ?? _reloj.Hoy, d.MotivoId, motivo!.Nombre, d.ProveedorId, d.Referencia, d.Persona, d.CentroCosteId, d.ProyectoId, d.Observaciones)
+        {
+            AlmacenDestinoId = d.AlmacenDestinoId,
+            RecepcionAparte = d.RecepcionAparte,
+            TransportistaId = d.TransportistaId,
+            Matricula = d.Matricula,
+            Bultos = d.Bultos,
+        };
         if (documento is null)
         {
             var nuevo = DocumentoAlmacen.Crear(empresaId, d.Tipo, cabecera, lineas, usuarioId, _reloj);
@@ -225,6 +314,22 @@ public sealed class GestionDocumentosAlmacen
 
         var motivo = await _motivos.ObtenerAsync(documento.MotivoId, ct).ConfigureAwait(false);
         return await _registro.RegistrarAsync(documento, motivo, usuarioId, ct).ConfigureAwait(false) is { } error
+            ? Fallo(error)
+            : await TerminarAsync(documento, true, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Recibe lo que ha llegado de un traspaso que está en camino.</summary>
+    public async Task<Resultado<DocumentoAlmacenDto>> RecibirAsync(Guid empresaId, Guid id, RecibirTraspaso r, Guid? usuarioId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        await _documentos.BloquearAsync(id, ct).ConfigureAwait(false);
+        if (await _documentos.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false) is not { } documento)
+        {
+            return Fallo(NoEncontrado);
+        }
+
+        var motivo = r.MotivoId is { } m ? await _motivos.ObtenerAsync(m, ct).ConfigureAwait(false) : null;
+        return await _traspasos.RecibirAsync(documento, r, motivo, usuarioId, ct).ConfigureAwait(false) is { } error
             ? Fallo(error)
             : await TerminarAsync(documento, true, ct).ConfigureAwait(false);
     }
@@ -276,7 +381,13 @@ public sealed class GestionDocumentosAlmacen
             var distintos = d.Lineas.Select(l => l.ProductoId).Distinct().Count();
             var articulos = d.Lineas.MinBy(l => l.Orden) is not { } primera ? string.Empty : primera.Articulo + (distintos > 1 ? $" y {distintos - 1} más" : string.Empty);
             return new ResumenDocumentoAlmacenDto(d.Id, d.Tipo.ToString(), d.Estado.ToString(), d.NumeroCompleto, d.Fecha, d.AlmacenId, almacenes.GetValueOrDefault(d.AlmacenId, "(almacén)"),
-                d.Motivo, clases.GetValueOrDefault(d.MotivoId), d.ProveedorId, d.Referencia, d.Persona, articulos, d.Lineas.Count, d.Importe, d.RegistradoPor ?? d.CreadoPor, d.CreadoEn);
+                d.Motivo, clases.GetValueOrDefault(d.MotivoId), d.ProveedorId, d.Referencia, d.Persona, articulos, d.Lineas.Count, d.Importe, d.RegistradoPor ?? d.CreadoPor, d.CreadoEn)
+            {
+                AlmacenDestinoId = d.AlmacenDestinoId,
+                AlmacenDestino = d.AlmacenDestinoId is { } destino ? almacenes.GetValueOrDefault(destino, "(almacén)") : null,
+                Llego = d.Recepciones.Count == 0 ? null : d.Recepciones.Max(r => r.Fecha),
+                ConDiferencias = d.Lineas.Any(l => l.Perdida > 0m || l.Devuelta > 0m),
+            };
         }).ToList(), hayMas);
     }
 
@@ -368,6 +479,22 @@ public sealed class GestionDocumentosAlmacen
             return centro;
         }
 
+        if (d is { Tipo: TipoDocumentoAlmacen.Traspaso, AlmacenDestinoId: { } destino } && destino != Guid.Empty)
+        {
+            if (await _traspasos.RevisarAsync(d.AlmacenId, destino, ct).ConfigureAwait(false) is { } noVale)
+            {
+                return noVale;
+            }
+
+            foreach (var ubicacion in (d.Lineas ?? []).Select(l => l.UbicacionDestinoId).OfType<Guid>().Distinct())
+            {
+                if (await _lugares.ExisteAsync(destino, ubicacion, ct).ConfigureAwait(false) is { } sinSitio)
+                {
+                    return sinSitio;
+                }
+            }
+        }
+
         foreach (var ubicacion in (d.Lineas ?? []).Select(l => l.UbicacionId).Append(null).Distinct())
         {
             if (await _lugares.ExisteAsync(d.AlmacenId, ubicacion, ct).ConfigureAwait(false) is { } sinSitio)
@@ -383,18 +510,44 @@ public sealed class GestionDocumentosAlmacen
     {
         var almacen = await _almacenes.ObtenerAsync(d.AlmacenId, ct).ConfigureAwait(false);
         var clase = (await _motivos.ObtenerAsync(d.MotivoId, ct).ConfigureAwait(false))?.Clase.ToString();
-        var ubicaciones = (await _almacenes.UbicacionesAsync(d.Lineas.Where(l => l.UbicacionId is not null).Select(l => l.UbicacionId!.Value).Distinct().ToList(), ct).ConfigureAwait(false))
-            .ToDictionary(u => u.Id, u => u.Codigo);
+        var destino = d.AlmacenDestinoId is { } va ? await _almacenes.ObtenerAsync(va, ct).ConfigureAwait(false) : null;
+        var sitios = d.Lineas.SelectMany(l => new[] { l.UbicacionId, l.UbicacionDestinoId }).Concat(d.Recepciones.SelectMany(r => r.Lineas).Select(l => l.UbicacionId)).OfType<Guid>().Distinct().ToList();
+        var ubicaciones = (await _almacenes.UbicacionesAsync(sitios, ct).ConfigureAwait(false)).ToDictionary(u => u.Id, u => u.Codigo);
+        var pesos = d.Tipo == TipoDocumentoAlmacen.Traspaso ? await _articulos.PorIdsAsync(d.Lineas.Select(l => l.ProductoId).Distinct().ToList(), ct).ConfigureAwait(false) : null;
         var centros = d.Tipo == TipoDocumentoAlmacen.Consumo ? (await _centros.ListarAsync(d.EmpresaId, ct).ConfigureAwait(false)).ToDictionary(c => c.Id, c => c.Texto) : [];
         var proyectos = d.ProyectoId is { } proyecto ? await _proyectos.NombresAsync(d.EmpresaId, [proyecto], ct).ConfigureAwait(false) : null;
         var lotes = await FichasDeLotesAsync(d.EmpresaId, d.Lineas.Select(l => (l.ProductoId, l.Lote)), ct).ConfigureAwait(false);
         var lineas = d.Lineas.OrderBy(l => l.Orden).Select(l => new LineaDocumentoAlmacenDto(l.Id, l.Orden, l.ProductoId, l.CodigoArticulo, l.Articulo, l.Unidad, l.Cantidad, l.Habia, l.Variacion(d.Tipo),
             l.UbicacionId, Nombre(ubicaciones, l.UbicacionId), l.Lote, lotes(l.ProductoId, l.Lote), l.Caducidad, l.FechaFabricacion, l.LoteProveedor, l.CosteUnitario, l.CosteEstimado,
-            l.Importe(d.Tipo), l.CentroCosteId, Nombre(centros, l.CentroCosteId), l.Exacta, l.Observaciones)).ToList();
+            l.Importe(d.Tipo), l.CentroCosteId, Nombre(centros, l.CentroCosteId), l.Exacta, l.Observaciones)
+        {
+            UbicacionDestinoId = l.UbicacionDestinoId,
+            UbicacionDestino = Nombre(ubicaciones, l.UbicacionDestinoId),
+            Recibida = l.Recibida,
+            Perdida = l.Perdida,
+            Devuelta = l.Devuelta,
+            EnCamino = d.Estado == EstadoDocumentoAlmacen.Enviado ? l.EnCamino : 0m,
+            Peso = pesos?.GetValueOrDefault(l.ProductoId)?.Kilos is { } kilos and > 0m ? Redondeo.Dos(kilos * l.Cantidad) : null,
+        }).ToList();
         return new DocumentoAlmacenDto(d.Id, d.Tipo.ToString(), d.Estado.ToString(), d.NumeroCompleto, d.Fecha, d.AlmacenId, almacen?.Nombre ?? "(almacén)", d.MotivoId, d.Motivo, clase,
             d.ProveedorId, d.Referencia, d.Persona, d.CentroCosteId, Nombre(centros, d.CentroCosteId), d.ProyectoId, d.ProyectoId is { } p ? proyectos?.GetValueOrDefault(p) : null, d.Observaciones,
-            d.Importe, d.CreadoPor, d.CreadoEn, d.RegistradoPor, d.RegistradoEn, d.AnuladoPor, d.AnuladoEn, d.MotivoAnulacion, lineas);
+            d.Importe, d.CreadoPor, d.CreadoEn, d.RegistradoPor, d.RegistradoEn, d.AnuladoPor, d.AnuladoEn, d.MotivoAnulacion, lineas)
+        {
+            AlmacenDestinoId = d.AlmacenDestinoId,
+            AlmacenDestino = d.AlmacenDestinoId is null ? null : destino?.Nombre ?? "(almacén)",
+            RecepcionAparte = d.RecepcionAparte,
+            TransportistaId = d.TransportistaId,
+            Matricula = d.Matricula,
+            Bultos = d.Bultos,
+            Peso = lineas.Exists(l => l.Peso is not null) ? lineas.Sum(l => l.Peso ?? 0m) : null,
+            Sale = d.Tipo == TipoDocumentoAlmacen.Traspaso ? Lugar(almacen) : null,
+            Llega = d.Tipo == TipoDocumentoAlmacen.Traspaso ? Lugar(destino) : null,
+            Recepciones = d.Recepciones.OrderBy(r => r.Orden).Select(r => new RecepcionTraspasoDto(r.Id, r.Orden, r.Fecha, r.Persona, r.Observaciones, r.MotivoBaja, r.UsuarioId, r.CreadoEn,
+                r.Lineas.Select(l => new LineaRecepcionTraspasoDto(l.LineaId, l.Recibida, l.UbicacionId, Nombre(ubicaciones, l.UbicacionId), l.Perdida, l.Devuelta)).ToList())).ToList(),
+        };
     }
+
+    private static LugarTraspasoDto? Lugar(Almacen? a) => a is null ? null : new LugarTraspasoDto(a.Nombre, a.Direccion.EnUnaLinea() is { Length: > 0 } donde ? donde : null, a.Responsable, a.Telefono, a.Horario);
 
     /// <summary>La ficha de cada lote, para enlazarla.</summary>
     private async Task<Func<Guid, string?, Guid?>> FichasDeLotesAsync(Guid empresaId, IEnumerable<(Guid ProductoId, string? Lote)> lotes, CancellationToken ct)

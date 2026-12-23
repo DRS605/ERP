@@ -116,11 +116,13 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
   }, [onCerrar, pagina, visible]);
 
   async function guardar(que: "guardar" | "principal" = "guardar") {
-    if (guardando || soloLectura) return;
+    if (guardando || (soloLectura && que === "guardar")) return;
     setGuardando(que);
     setError(null);
     try {
       await (que === "principal" && principal ? principal.onHacer() : onGuardar());
+      // Lo que se guarda se cierra; lo que solo se lee sigue abierto.
+      if (soloLectura) setGuardando(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar.");
       if (e instanceof ErrorFicha && e.pestana) setActiva(e.pestana);
@@ -189,16 +191,18 @@ export function Ficha({ titulo, subtitulo, pestanas, onGuardar, onCerrar, textoG
     </div>
   );
 
-  const botonGuardar = soloLectura ? null : (
+  const botonGuardar = (
     <>
-      <button className={principal ? "btn small secondary" : "btn small"} onClick={() => void guardar()} disabled={!!guardando} aria-keyshortcuts="Control+S">
-        {guardando === "guardar" ? "Guardando…" : textoGuardar}
-        {pagina && !guardando && <kbd aria-hidden="true">Ctrl S</kbd>}
-      </button>
+      {!soloLectura && (
+        <button className={principal ? "btn small secondary" : "btn small"} onClick={() => void guardar()} disabled={!!guardando} aria-keyshortcuts="Control+S">
+          {guardando === "guardar" ? "Guardando…" : textoGuardar}
+          {pagina && !guardando && <kbd aria-hidden="true">Ctrl S</kbd>}
+        </button>
+      )}
       {principal && <button className="btn small" onClick={() => void guardar("principal")} disabled={!!guardando}>{guardando === "principal" ? "Un momento…" : principal.texto}</button>}
     </>
   );
-  const botonCerrar = <button className={soloLectura ? "btn small" : "btn secondary small"} onClick={onCerrar}>{soloLectura ? "Cerrar" : "Cancelar"}</button>;
+  const botonCerrar = <button className={soloLectura && !principal ? "btn small" : "btn secondary small"} onClick={onCerrar}>{soloLectura ? "Cerrar" : "Cancelar"}</button>;
 
   if (pagina) {
     return (
