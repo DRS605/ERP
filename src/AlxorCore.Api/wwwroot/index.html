@@ -2802,9 +2802,9 @@
     async function modalTerminarOrden(id){
       let o,d; try{ [o,d]=await Promise.all([api("/produccion/ordenes").then(l=>l.find(x=>x.id===id)),api("/produccion/ordenes/"+id+"/disponibilidad")]); }catch(e){ toast(e.message,"err"); return; }
       abrir(`Terminar ${o.numeroCompleto}`,`<p style="margin:0 0 10px">Salen del almacén sus componentes y entran ${numCant(o.cantidad)} de ${cpEscapar(o.productoNombre)}.</p>
-        <label>Fabricado el</label><input id="to_fecha" type="date" value="${hoyIso()}"/>
+        <div class="grid2"><div><label>Fabricado el</label><input id="to_fecha" type="date" value="${hoyIso()}"/></div><div><label>Otros costes (€)</label><input id="to_otros" type="number" step="0.01" min="0" title="Mano de obra, máquina, energía… Se suman a lo que cuestan los componentes."/></div></div>
         <div id="to_lotes" style="margin-top:10px">${lotesHtml(["Lote","Serie"].includes(d.trazabilidad)?d.trazabilidad:"Ninguno",d.lotePropuesto)}</div>`,
-        async()=>{ await api(`/produccion/ordenes/${id}/terminar`,{method:"POST",body:JSON.stringify({fecha:val("to_fecha")||null,lotes:lotesLeer(document.getElementById("to_lotes"))})}); toast("Orden terminada · stock actualizado.","ok"); vProduccion(); });
+        async()=>{ await api(`/produccion/ordenes/${id}/terminar`,{method:"POST",body:JSON.stringify({fecha:val("to_fecha")||null,lotes:lotesLeer(document.getElementById("to_lotes")),otrosCostes:val("to_otros")?Number(val("to_otros")):null})}); toast("Orden terminada · stock actualizado.","ok"); vProduccion(); });
     }
     async function verDisponibilidadOrden(id){
       let d; try{ d=await api("/produccion/ordenes/"+id+"/disponibilidad"); }catch(e){ toast(e.message,"err"); return; }
@@ -5228,7 +5228,7 @@
     function panelRotacion(r){
       if(!r.articulos.length) return panel("Rotación de existencias",'<p class="muted">No hay artículos con control de stock.</p>');
       const filas=r.articulos.slice(0,30).map(x=>`<tr><td><strong>${x.nombre}</strong></td><td class="num">${numCant(x.unidadesVendidas)}</td><td class="num">${numCant(x.stockActual)}</td><td class="num">${numCant(x.rotacion)}</td><td class="num muted">${x.diasCobertura!=null?Math.round(x.diasCobertura)+" d":"—"}</td></tr>`).join("");
-      return panel("Rotación de existencias",`<table><thead><tr><th>Artículo</th><th class="num">Vendidas</th><th class="num">Stock</th><th class="num">Rotación</th><th class="num">Cobertura</th></tr></thead><tbody>${filas}</tbody></table>`);
+      return panel("Rotación de existencias",`<table><thead><tr><th>Artículo</th><th class="num">Ha salido</th><th class="num">Stock</th><th class="num">Veces al año</th><th class="num">Cobertura</th></tr></thead><tbody>${filas}</tbody></table>`);
     }
     // Informe de riesgo de clientes (T7e2b): los filtros principales de la pantalla nueva, agrupado con subtotales,
     // con su impreso y su CSV. Pulsar un cliente abre su ficha en la pestaña Situación.

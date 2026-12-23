@@ -56,7 +56,7 @@ export function FichaAlmacen({ almacen, primero, onCerrar, onGuardado, onCambio,
   }, [conProveedor]);
 
   const poner = <K extends keyof FormularioAlmacen>(campo: K, valor: FormularioAlmacen[K]) => setForm((f) => ({ ...f, [campo]: valor }));
-  const escribir = (campo: "codigo" | "nombre" | "matricula" | "responsable" | "telefono" | "email" | "horario" | "observaciones") => (e: { target: { value: string } }) => poner(campo, e.target.value);
+  const escribir = (campo: "codigo" | "nombre" | "matricula" | "responsable" | "telefono" | "email" | "horario" | "cuentaExistencias" | "observaciones") => (e: { target: { value: string } }) => poner(campo, e.target.value);
   const direccion = (cambio: Partial<FormularioAlmacen["direccion"]>) => setForm((f) => {
     const nueva = { ...f.direccion, ...cambio };
     if (cambio.codigoPostal !== undefined) nueva.provincia = provinciaAlCambiarCp(cambio.codigoPostal, f.direccion.codigoPostal, f.direccion.provincia, nueva.pais);
@@ -210,6 +210,12 @@ export function FichaAlmacen({ almacen, primero, onCerrar, onGuardado, onCambio,
             <Campo etiqueta="Centro de coste" id="al_centro">
               <SelectorCentroCoste id="al_centro" centros={centros} valor={form.centroCosteId} onCambio={(v) => poner("centroCosteId", v)} vacio="Ninguno" />
               <p className="nota-campo">Se propone en lo que se consume aquí, si el artículo no tiene el suyo.</p>
+            </Campo>
+          )}
+          {(!actual || actual.esPropio) && (
+            <Campo etiqueta="Cuenta de existencias" id="al_cuenta">
+              <input id="al_cuenta" className="mono" inputMode="numeric" maxLength={12} value={form.cuentaExistencias} onChange={escribir("cuentaExistencias")} />
+              <p className="nota-campo">La de lo que hay aquí, si se lleva aparte. Vacía, la de cada artículo.</p>
             </Campo>
           )}
           {!actual ? (

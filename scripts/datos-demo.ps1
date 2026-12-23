@@ -394,7 +394,12 @@ $papel = (Call POST "/productos" @{ nombre = "Papel A4 80 g"; referencia = "PAPE
     unidades = @(@{ unidad = "caja"; cantidad = 5; tara = 0.35 }, @{ unidad = "palet"; cantidad = 40; enUnidad = "caja"; tara = 22 })
     codigosBarras = @(@{ codigo = "8412345671012"; principal = $true }, @{ codigo = "18412345671019"; unidad = "caja" })
     controlarStock = $true }).id
-$null = Call POST "/productos/$papel/stock" @{ tipo = "Entrada"; cantidad = 12; motivo = "Existencias iniciales" }
+# Lo que habia al empezar el ano: con su fecha, el kardex, la rotacion y lo que valian las existencias a un dia tienen sentido.
+$general = @(Call GET "/inventario/almacenes")[0].id
+function Habia($articulo, $cantidad) {
+    $null = Call POST "/inventario/entrada" @{ productoId = $articulo; almacenId = $general; cantidad = $cantidad; motivo = "Existencias iniciales"; fecha = "$((Get-Date).Year)-01-01" }
+}
+Habia $papel 12
 $null = Call PUT "/productos/$papel/niveles-stock" @{ minimo = 25; maximo = 100; plazoEntregaDias = 2; stockSeguridad = 15 }
 # Con solo el nombre y los precios: el codigo (LIB-0001), el IVA, la clase, el control de stock, el codigo de mercancia y el
 # pais salen de su familia. Su margen queda por debajo del objetivo de la familia.
@@ -411,7 +416,7 @@ PonerValores $papel "2025-01-01" @{ papel = "80"; fsc = "Si" }
 $camiseta = (Call POST "/productos" @{ nombre = "Camiseta de formacion"; referencia = "CAMISETA"; clase = "Mercaderia"; precioUnitario = 12; precioCompra = 5.4; codigoIva = "IVA21"; controlarStock = $true; marca = "Basica"; codigoIntrastat = "61091000"; paisOrigen = "TR"; pesoNeto = 0.16 }).id
 $variantes = @((Call POST "/productos/$camiseta/variantes/combinar" @{ ejes = @(
     @{ caracteristicaId = $caracteristicas["talla"]; valores = @("S", "M", "L") }, @{ caracteristicaId = $caracteristicas["color"]; valores = @("Azul marino", "Blanco") }) }).creadas)
-for ($i = 0; $i -lt $variantes.Count; $i++) { $null = Call POST "/productos/$($variantes[$i].id)/stock" @{ tipo = "Entrada"; cantidad = (10 + 5 * ($i % 3)); motivo = "Existencias iniciales" } }
+for ($i = 0; $i -lt $variantes.Count; $i++) { Habia $variantes[$i].id (10 + 5 * ($i % 3)) }
 # Un envase que solo se compra (sin peso ni origen: sale en "Articulos incompletos"), un lote compuesto y un articulo de baja. Sin codigo, toman el siguiente numero.
 $caja = (Call POST "/productos" @{ nombre = "Caja de carton 40x30x20"; clase = "Envase"; precioUnitario = 0; precioCompra = 0.85; codigoIva = "IVA21"; seVende = $false; codigoIntrastat = "48191000" }).id
 $lote = (Call POST "/productos" @{ nombre = "Lote de formacion"; referencia = "LOTE-FORM"; clase = "ProductoTerminado"; precioUnitario = 65; precioCompra = 27.25; codigoIva = "IVA21"; seCompra = $false; descripcion = "Dos ejemplares del libro tecnico en su caja." }).id
@@ -435,8 +440,8 @@ $esmalte = (Call POST "/productos" @{ nombre = "Esmalte sintetico blanco 4 l"; r
 $fungicida = (Call POST "/productos" @{ nombre = "Fungicida de cobre 20 l"; referencia = "FUNG-20L"; clase = "Mercaderia"; precioUnitario = 96; precioCompra = 61; codigoIva = "IVA10"; unidad = "garrafa"
     pesoNeto = 25.6; pesoBruto = 26.7; volumen = 24.5; unidades = @(@{ unidad = "palet"; cantidad = 32; tara = 22; volumen = 1150 }); controlarStock = $true
     mercanciaPeligrosaId = $peligrosas.contaminante; adrRegimen = "Completo"; adrNombreTecnico = "oxicloruro de cobre"; adrCantidad = 20 }).id
-$null = Call POST "/productos/$esmalte/stock" @{ tipo = "Entrada"; cantidad = 40; motivo = "Existencias iniciales" }
-$null = Call POST "/productos/$fungicida/stock" @{ tipo = "Entrada"; cantidad = 64; motivo = "Existencias iniciales" }
+Habia $esmalte 40
+Habia $fungicida 64
 $null = Call POST "/productos" @{ nombre = "Fungicida de cobre 5 l"; referencia = "FUNG-5L"; clase = "Mercaderia"; precioUnitario = 29; precioCompra = 18.2; codigoIva = "IVA10"; unidad = "garrafa"
     mercanciaPeligrosaId = $peligrosas.contaminante }
 # Con plastico: la tarrina la fabrica la empresa, y al facturarla se anade el impuesto de los envases por lo que no es reciclado; el
@@ -447,8 +452,8 @@ $film = (Call POST "/productos" @{ nombre = "Film estirable 500 mm"; referencia 
     controlarStock = $true; plastico = @{ clave = "Envase"; kg = 2.4; regimen = "Sujeto"; fabricado = $false } }).id
 $bandeja = (Call POST "/productos" @{ nombre = "Bandeja para fruta"; referencia = "BANDEJA-F"; clase = "Envase"; precioUnitario = 0.11; precioCompra = 0.05; codigoIva = "IVA21"; pesoNeto = 0.012
     controlarStock = $true; plastico = @{ clave = "Envase"; kg = 0.012; regimen = "Sujeto"; fabricado = $false } }).id
-$null = Call POST "/productos/$film/stock" @{ tipo = "Entrada"; cantidad = 60; motivo = "Existencias iniciales" }
-$null = Call POST "/productos/$bandeja/stock" @{ tipo = "Entrada"; cantidad = 5000; motivo = "Existencias iniciales" }
+Habia $film 60
+Habia $bandeja 5000
 # Lo que se fabrica entra en el almacen el dia en que se fabrica: de ahi sale la contabilidad de los envases.
 $planta = @(Call GET "/inventario/almacenes")[0].id
 $dia = (Get-Date).Date
@@ -794,7 +799,7 @@ $pack = (Call POST "/productos" @{ nombre = "Pack de 6 zumos de naranja"; refere
     codigoIva = "IVA10"; controlarStock = $true; seguimiento = "Lote"; diasMinimosVida = 30; pesoNeto = 6.24 }).id
 $null = Call PUT "/productos/$pack/composicion" @{ tipo = "Fabricacion"; costeSegunComponentes = $true; componentes = @(@{ componenteId = $zumo; cantidad = 6 }) }
 $null = Call POST "/inventario/montaje" @{ productoId = $pack; cantidad = 3; almacenId = $general; ubicacionId = $sitios["B-01"].ubicacionId; lote = "PK-001"
-    caducidad = (Get-Date).AddDays(170).ToString("yyyy-MM-dd") }
+    caducidad = (Get-Date).AddDays(170).ToString("yyyy-MM-dd"); otrosCostes = 2.4 }
 $pedidoBar = Call POST "/pedidos-venta" @{ clienteId = $clientes[3]; lineas = @(@{ productoId = $zumo; cantidad = 12 }, @{ productoId = $pack; cantidad = 2 }) }
 $null = Call POST "/pedidos-venta/$($pedidoBar.id)/confirmar"
 $alBar = Call POST "/pedidos-venta/$($pedidoBar.id)/entregar" @{ lineas = @($pedidoBar.lineas | ForEach-Object { @{ lineaPedidoId = $_.id; cantidad = $_.cantidad } }) }
@@ -873,6 +878,11 @@ $null = Call POST "/inventario/recuentos/$($porRevisar.id)/contado"
 $deNevera = Call POST "/inventario/recuentos" @{ almacenId = $general; descripcion = "Nevera"; ubicacionDesde = "B-01"; ubicacionHasta = "B-01"; ciego = $true }
 $null = Call PUT "/inventario/recuentos/$($deNevera.id)/conteo" @{ lineas = @(@{ lineaId = $deNevera.detalle[0].id; cantidad = 5 }) }
 Paso "3 recuentos: el de la tienda, regularizado; uno por revisar, y el de la nevera, a ciegas y a medias"
+# Mas packs, con su orden: salen los zumos y cada pack entra a lo que ha costado, con la mano de obra.
+$orden = (Call POST "/produccion/ordenes" @{ productoId = $pack; cantidad = 2; almacenId = $general }).id
+$null = Call POST "/produccion/ordenes/$orden/iniciar"
+$null = Call POST "/produccion/ordenes/$orden/terminar" @{ lotes = @(@{ codigo = "PK-002"; caducidad = (Get-Date).AddDays(165).ToString("yyyy-MM-dd") }); otrosCostes = 1.8 }
+Paso "1 orden de fabricacion terminada, con lo que ha costado cada unidad"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

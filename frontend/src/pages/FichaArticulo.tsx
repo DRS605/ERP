@@ -37,6 +37,7 @@ import { CostesArticulo } from "../components/CostesArticulo";
 import { PROCESOS } from "../lib/tarifas";
 import { EtiquetasArticulos } from "../components/EtiquetasArticulos";
 import { ExistenciasArticulo } from "../components/ExistenciasArticulo";
+import { KardexArticulo } from "../components/KardexArticulo";
 import { SelectorVarios } from "../components/SelectorVarios";
 import { UbicacionesDefecto } from "../components/UbicacionesDefecto";
 import { useUbicacionesDefecto } from "../lib/ubicacionesDefecto";
@@ -557,7 +558,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                       onCambio();
                     }} />
                 ),
-              }]
+              }, ...(sesion.tienePermiso("inventario.leer") ? [{ id: "kardex", titulo: "Kardex", contenido: <KardexArticulo articulo={editando} /> }] : [])]
             : []),
           {
             id: "almacen",

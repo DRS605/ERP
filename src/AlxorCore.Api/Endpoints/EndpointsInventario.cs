@@ -49,8 +49,6 @@ public static class EndpointsInventario
         g.MapGet("/picking/plan", PlanPickingAsync).WithSummary("Plan de picking FEFO: de qué ubicación/lote coger (sin tocar el stock).").RequierePermiso(Permisos.InventarioLeer);
         g.MapPost("/picking", EjecutarPickingAsync).WithSummary("Ejecuta el picking FEFO: genera las salidas de stock del plan.").RequierePermiso(Permisos.InventarioGestionar);
 
-        g.MapGet("/kardex/{productoId:guid}", KardexAsync).WithSummary("Kardex (cardex) de un artículo: movimientos con saldo acumulado (filtros: almacenId, lote, desde, hasta).").RequierePermiso(Permisos.InventarioLeer);
-
         g.MapGet("/ubicacion-defecto/producto/{productoId:guid}", ListarUbiDefAsync).WithSummary("Ubicaciones por defecto de un artículo.").RequierePermiso(Permisos.InventarioLeer);
         g.MapPost("/ubicacion-defecto", FijarUbiDefAsync).WithSummary("Fija la ubicación por defecto (por almacén o por proveedor+almacén).").RequierePermiso(Permisos.InventarioGestionar);
 
@@ -187,9 +185,6 @@ public static class EndpointsInventario
 
     private static async Task<IResult> EjecutarPickingAsync(PickingComando cmd, IContextoEmpresa c, PlanificacionPicking caso, CancellationToken ct)
         => c.EmpresaId is null ? SinEmpresa() : (await caso.EjecutarAsync(c.EmpresaId.Value, cmd, ct).ConfigureAwait(false)).AOk();
-
-    private static async Task<IResult> KardexAsync(Guid productoId, Guid? almacenId, string? lote, DateOnly? desde, DateOnly? hasta, IContextoEmpresa c, ConsultasInventario caso, CancellationToken ct)
-        => c.EmpresaId is null ? SinEmpresa() : Results.Ok(await caso.KardexAsync(c.EmpresaId.Value, productoId, almacenId, lote, desde, hasta, ct).ConfigureAwait(false));
 
     private static async Task<IResult> TraspasoAsync(TraspasoComando cmd, IContextoEmpresa c, MovimientosInventario caso, CancellationToken ct)
     {

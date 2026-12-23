@@ -35,6 +35,7 @@ Almacén → **Almacenes**, con una ficha a página completa: datos, dirección 
   se ofrece ni se reserva para vender.
 - **Ubicación de entrada**: adonde va lo que llega sin ubicación y sin una habitual en su artículo o su familia.
 - **Centro de coste**: se propone en lo que se consume en él si el artículo no tiene el suyo. Solo en la empresa del almacén.
+- **Cuenta de existencias**: la de lo que hay en él, si se lleva aparte. Vacía, la de cada artículo. Solo en la empresa del almacén.
 - **Compartido** con las empresas del grupo. Solo su empresa puede dejar de compartirlo, darlo de baja o eliminarlo, y no puede dejar de
   compartirlo mientras otra tenga allí existencias.
 - El **código** es único en todo el grupo.
@@ -283,10 +284,14 @@ Así el operario no busca a mano y no se queda mercancía vieja caducando mientr
 ## Kardex (cardex) y caducidades
 
 El **kardex** (`/inventario/kardex/{productoId}`) es el extracto de movimientos de un artículo en orden
-cronológico con el **saldo acumulado** que deja cada uno. Se puede acotar por **almacén**, **lote** y
+cronológico: qué ha sido (compra, venta, fabricado, consumo, merma, regularización…), de qué documento sale, quién lo hizo, lo que entra o
+sale, a qué coste, y lo que **queda** después en cantidad y en valor. Se puede acotar por **almacén**, **lote** y
 rango de fechas; al filtrar por fecha, lo anterior al `desde` se resume en el **saldo inicial** para que
-el periodo mostrado cuadre con el stock real. Es el informe de referencia para auditar cómo ha llegado un
-artículo a su stock actual.
+el periodo mostrado cuadre con el stock real. Está en la pestaña **Kardex** de la ficha del artículo, en PDF y para hoja de cálculo.
+
+- El coste es **uno por artículo en toda la empresa**, esté en el almacén que esté: por eso los traspasos solo salen al mirar un almacén o un lote.
+- Un movimiento **anulado** no sale, ni él ni el que lo anula.
+- Si al comprar a otro precio cambia lo que vale lo que ya había (última compra), se dice aparte como **cambio de valor**.
 
 Las **caducidades** (`/inventario/caducidades?dias=`) listan los lotes con stock que caducan en los
 próximos N días (incluidos los ya caducados), con los días que faltan y el stock afectado. La UI del
@@ -295,7 +300,8 @@ Inventario muestra un panel de aviso con los más urgentes en rojo.
 ## Valoración de existencias (A3c1)
 
 `GET /inventario/valoracion?fecha=` valora lo que había en el almacén a una fecha (sin ella, hoy) con el método de la empresa.
-Está en «Caducidades y valoración» en React y en «Valoración» del Inventario en la clásica. La misma valoración la usan la
+Está en «Valoración» del Inventario en la clásica; en React, en Almacén → **Valoración**, con más detalle (ver
+[Informes de almacén](#informes-de-almacén-al6b)). La misma valoración la usan la
 [regularización de existencias](contabilidad.md#regularización-de-existencias-a3c1) y el coste del material de los proyectos.
 
 - **Estándar**: el precio de compra de la ficha.
@@ -305,13 +311,49 @@ Está en «Caducidades y valoración» en React y en «Valoración» del Inventa
 - **FIFO**: cada entrada es una capa con su coste y las salidas gastan las más antiguas; lo que queda vale lo que suman las capas
   que quedan.
 
-Lo que entra sin coste (un recuento, una devolución, un montaje) lo hace al coste que lleva el artículo en ese momento y, si aún
+Lo que se **fabrica** entra a lo que cuestan sus componentes más los otros costes que se digan al terminarlo, y lo que sale de **clasificar** una
+partida se reparte lo que costó la materia, por cantidad (el destrío encarece lo demás). Lo que entra sin coste (un recuento, una devolución) lo hace al coste que lleva el artículo en ese momento y, si aún
 no tiene, al de la ficha. Los traspasos no cuentan: no cambian lo que hay en total. El stock a una fecha es el de hoy menos los
 movimientos posteriores. Lo que se vende lleva la fecha de su documento (en una factura, la de la operación), aunque se haga después.
 
 **Cambia los importes** de quien ya valoraba por PMP o FIFO: antes el PMP promediaba todas las compras de la historia, aunque ya no
 quedara nada de ellas, y el FIFO valoraba todo el stock al coste de la entrada más antigua. El cálculo es puro y está en
 `Dominio/ValoradorExistencias.cs`; las lecturas, en `ValoracionArticulos` (una consulta por tabla, no una por artículo).
+
+## Informes de almacén (AL6b)
+
+En Almacén → **Análisis**, por almacén, familia (con sus subfamilias) y texto, en PDF y para hoja de cálculo. Lo elegido queda en la dirección.
+
+- **Valoración**: lo que valen las existencias hoy o cualquier día anterior, por artículo, por almacén, por ubicación y lote (con lo que costó
+  cada lote) o por familia, con lo que pesa cada cosa en el total. Cuenta aparte lo que está en negativo y lo que no tiene coste. Las cuentas
+  contables se ven en la [regularización de existencias](contabilidad.md#regularización-de-existencias-a3c1), que no valora lo negativo.
+- **Entradas y salidas por periodo**: lo que había, lo que ha entrado (compras, fabricado, otras) y salido (ventas, componentes, consumos, bajas),
+  las regularizaciones y lo que queda, en cantidad o en euros. Por familia solo se ven euros: las unidades de distintos artículos no se suman. Los
+  traspasos salen al elegir un almacén.
+- **Rotación**: cuántas veces al año se renueva cada artículo, para cuántos días hay al ritmo al que sale y cuánto lleva parado; se puede pedir
+  solo lo que lleva 30, 90, 180 o 365 días sin salir.
+  - Cuenta como salida lo vendido, lo consumido y lo gastado al fabricar (y de un almacén, lo que se lleva a otros); **las mermas no**.
+  - La media es la de las existencias de cada día, desde el primero del periodo en que las hubo. Con menos de **15 días contados** no se calcula: lo que
+    entró ayer y hoy ha salido daría cientos de vueltas al año.
+  - Parado es desde la última salida; si nunca ha salido, desde que entró.
+
+**Lo que está en negativo** (una venta puede dejarlo así) se arregla desde Stock → «En negativo» → **Dejar a cero**: prepara una regularización en
+borrador por almacén, para revisarla y registrarla. Antes de darlo por aparecido lo descuenta de lo que hay del mismo artículo en otros lotes y
+ubicaciones del almacén, empezando por lo que antes caduca. Si ya había un borrador preparado, lo rehace.
+
+Un almacén puede llevar su propia **cuenta de existencias** (pestaña Uso de su ficha): lo que hay en él se regulariza en esa cuenta y no en la de
+cada artículo. Solo en la empresa del almacén; las demás que lo usan siguen con las de sus artículos.
+
+| Ruta | Permiso | Qué devuelve |
+|---|---|---|
+| `GET /inventario/kardex/{productoId}` · `/lista.pdf` · `/lista.csv` | `inventario.leer` (el CSV, además `datos.exportar`) | Kardex valorado |
+| `GET /inventario/informes/valoracion?fecha=&detalle=Articulo\|Almacen\|Sitio\|Familia` · `/lista.pdf` · `/lista.csv` | los mismos | Valoración |
+| `GET /inventario/informes/movimientos?desde=&hasta=&porFamilia=` · `/lista.pdf?enEuros=` · `/lista.csv` | los mismos | Entradas y salidas |
+| `GET /inventario/informes/rotacion?desde=&hasta=&paradosDias=` · `/lista.pdf` · `/lista.csv` | los mismos | Rotación y cobertura |
+| `POST /inventario/existencias/negativas/preparar` | `inventario.gestionar` | Borradores que dejan a cero lo negativo |
+
+El cálculo está en `Dominio/ValoradorExistencias.cs` (`LibroValoracion`, un libro que se va anotando) y `Aplicacion/LibroAlmacen.cs`; los informes, en
+`AlxorCore.Informes/Aplicacion/InformesDeAlmacen.cs`. El informe «Rotación de stock» de Informes usa el mismo cálculo.
 
 ## Consumo interno (A3c2a)
 
@@ -431,7 +473,7 @@ el momento y sin papel.
 | `GET` | `/inventario/recuentos/{id}/lineas.csv` | `inventario.leer` + `datos.exportar` | Todas las líneas. |
 | `GET` | `/inventario/picking/plan?productoId=&almacenId=&cantidad=` | `inventario.leer` | Plan de picking FEFO (sin tocar el stock). |
 | `POST` | `/inventario/picking` | `inventario.gestionar` | Ejecuta el picking FEFO: genera las salidas del plan. |
-| `GET` | `/inventario/kardex/{productoId}?almacenId=&lote=&desde=&hasta=` | `inventario.leer` | Kardex (cardex): movimientos con saldo acumulado. |
+| `GET` | `/inventario/kardex/{productoId}?almacenId=&lote=&desde=&hasta=` | `inventario.leer` | Kardex (cardex) valorado. Los demás informes, en [Informes de almacén](#informes-de-almacén-al6b). |
 | `GET` | `/inventario/valoracion?fecha=` | `inventario.leer` | Existencias valoradas a una fecha con el método de la empresa. |
 | `GET` | `/inventario/caducidades?dias=` | `inventario.leer` | Lotes con stock que caducan en los próximos N días (incluye caducados). |
 | `GET` | `/inventario/ubicacion-defecto/producto/{id}` | `inventario.leer` | Reglas de ubicación por defecto. |
@@ -449,6 +491,7 @@ el momento y sin papel.
   `movimiento_inventario`, `usuario_id`, `origen_tipo`, `origen_id` y `coste_estimado` (el coste es lo que valía, no lo ha dicho nadie).
 - `RecuentosCompletos` (AL6a): número, alcance, cómo se cuenta, quién y su regularización en `recuento`; quién y cuándo, conteo anterior, coste y
   observaciones en `linea_recuento`. Numera los que ya había. Único `(empresa, ejercicio, número)`.
+- `CuentaDeAlmacen` (AL6b): `cuenta_existencias` en `almacen`.
 - `ConsumoInterno` (A3c2a): `anula_movimiento_id` e `imputacion_id` en `movimiento_inventario`, y la tabla `mensaje_salida` + RLS.
 
 ## Tests
@@ -468,6 +511,9 @@ el momento y sin papel.
   día pasado, lo que aparece, series, regularización y su anulación, almacén compartido, impresos), `RecuentoEndpointsTests` y, en React, `recuentos.test.tsx`.
 - **Traspasos**: `TraspasosTests` (enviar, recibir en varias veces, pérdidas y devoluciones, cambio de ubicación, números de serie, anular,
   reposición) y `traspasos.test.tsx`.
+- **Valoración e informes**: `LibroValoracionTests` (cada método, anulaciones, lotes, días contados), `InformesAlmacenTests` (kardex, valoración a una
+  fecha, por lote y por almacén, entradas y salidas, rotación, lo fabricado, la clasificación, los negativos, la cuenta por almacén, permisos) y, en
+  React, `informes-almacen.test.tsx`.
 
 ## Relación con Compras (futuro)
 

@@ -189,7 +189,7 @@ public sealed class RegularizarExistencias
         var variaciones = new Dictionary<string, Dictionary<string, decimal>>(StringComparer.Ordinal);
         foreach (var e in existencias)
         {
-            var (cuenta, variacion) = CuentasDe(niveles.GetValueOrDefault(e.ProductoId) ?? [], e.CuentaPorClase);
+            var (cuenta, variacion) = CuentasDe(niveles.GetValueOrDefault(e.ProductoId) ?? [], e.CuentaPorClase, e.CuentaDeAlmacen);
             // Con stock negativo no hay nada que valorar: sale en la lista a 0 para que se revise.
             var valor = e.Cantidad > 0m ? e.Valor : 0m;
             articulos.Add(new ArticuloRegularizado(e.ProductoId, e.Referencia, e.Nombre, e.Cantidad, e.CosteUnitario, valor, cuenta));
@@ -230,9 +230,16 @@ public sealed class RegularizarExistencias
     /// La cuenta de existencias es la del nivel más cercano que tenga una (artículo, familia, familias de arriba) y, si no la
     /// tiene ninguno, la de la clase del artículo. La de variación solo vale si está en ese nivel o en uno más cercano: la de
     /// uno más lejano era para otra cuenta de existencias. Si no hay, la que el PGC empareja con la de existencias.
+    /// La del almacén, si tiene la suya, manda sobre todas; la variación es entonces la de su pareja, salvo que el artículo tenga una.
     /// </summary>
-    internal static (string Cuenta, string Variacion) CuentasDe(IReadOnlyList<NivelCuentasArticulo> niveles, string porClase)
+    internal static (string Cuenta, string Variacion) CuentasDe(IReadOnlyList<NivelCuentasArticulo> niveles, string porClase, string? deAlmacen = null)
     {
+        if (deAlmacen is not null)
+        {
+            var suya = niveles.Select(n => De(n, UsoCuentaArticulo.VariacionExistencias)).FirstOrDefault(c => c is not null);
+            return (deAlmacen, suya ?? CuentasExistencias.VariacionDe(deAlmacen));
+        }
+
         string? variacion = null;
         foreach (var nivel in niveles)
         {

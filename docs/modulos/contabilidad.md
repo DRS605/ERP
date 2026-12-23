@@ -211,7 +211,8 @@ Contabilidad en React; «Regularizar existencias», junto al cierre, en la clás
 1. **Se valora el almacén a esa fecha** con el método de la empresa (estándar, última compra, PMP o FIFO): ver
    [Inventario · Valoración](inventario.md#valoración-de-existencias-a3c1).
 2. **Cada artículo va a su cuenta de existencias**: la suya, la de su familia o la de la familia de la que cuelga. Si no hay
-   ninguna, la de su clase (mercadería `300`, materia prima `310`, producto terminado `350`…).
+   ninguna, la de su clase (mercadería `300`, materia prima `310`, producto terminado `350`…). Si el **almacén** en que está lleva
+   la suya (AL6b), manda esa; la variación sigue siendo la del artículo o su familia y, si no la tienen, la que le empareja el PGC.
 3. **Por cada cuenta se propone lo que falta**: se da de baja su saldo en libros (existencias iniciales) y de alta lo que vale
    el almacén (finales), contra su **cuenta de variación**. Si el artículo o la familia no tiene una, es la que el PGC empareja:
    `30`→`610`, `31`→`611`, `32`→`612`, `33`→`710`, `34`→`711`, `35`→`712`, `36`→`713`.

@@ -231,47 +231,15 @@ public sealed record RotacionArticuloDto(Guid ProductoId, string Nombre, decimal
 public sealed record RotacionStockDto(DateOnly Desde, DateOnly Hasta, IReadOnlyList<RotacionArticuloDto> Articulos);
 
 /// <summary>
-/// Caso de uso: rotación de existencias. Cruza las unidades vendidas por artículo (líneas de factura
-/// del periodo) con el stock actual de los artículos con control de existencias. <b>Rotación</b> =
-/// unidades vendidas ÷ stock actual; <b>días de cobertura</b> = stock actual ÷ ventas diarias.
+/// La rotación de existencias en corto, para el cuadro de gestión: sale de <see cref="InformesDeAlmacen.RotacionAsync"/>, que es el informe
+/// completo. <b>Rotación</b> = veces al año que se renueva lo que hay de media; <b>días de cobertura</b> = para cuántos días hay.
 /// </summary>
-public sealed class GenerarRotacionStock
+public sealed class GenerarRotacionStock(InformesDeAlmacen informes)
 {
-    private readonly IConsultaFacturas _facturas;
-    private readonly IConsultaProductos _productos;
-
-    public GenerarRotacionStock(IConsultaFacturas facturas, IConsultaProductos productos)
+    public async Task<RotacionStockDto> EjecutarAsync(Guid empresaId, Guid grupoId, DateOnly desde, DateOnly hasta, IReadOnlyCollection<Guid>? actividades = null, CancellationToken ct = default)
     {
-        _facturas = facturas;
-        _productos = productos;
-    }
-
-    public async Task<RotacionStockDto> EjecutarAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
-    {
-        var lineas = await _facturas.ListarLineasMargenAsync(empresaId, desde, hasta, ct).ConfigureAwait(false);
-        var productos = await _productos.ListarAsync(empresaId, incluirInactivos: false, ct: ct).ConfigureAwait(false);
-
-        var vendidasPorProducto = lineas
-            .Where(l => l.ProductoId is not null)
-            .GroupBy(l => l.ProductoId!.Value)
-            .ToDictionary(g => g.Key, g => g.Sum(l => l.Cantidad));
-
-        var dias = Math.Max(1, hasta.DayNumber - desde.DayNumber + 1);
-
-        var articulos = productos
-            .Where(p => p.ControlarStock)
-            .Select(p =>
-            {
-                var vendidas = vendidasPorProducto.TryGetValue(p.Id, out var v) ? v : 0m;
-                var stock = p.Stock;
-                var rotacion = stock > 0m ? Redondeo.Dos(vendidas / stock) : 0m;
-                decimal? cobertura = vendidas > 0m ? Redondeo.Dos(stock / (vendidas / dias)) : null;
-                return new RotacionArticuloDto(p.Id, p.Nombre, vendidas, stock, rotacion, cobertura);
-            })
-            .OrderByDescending(a => a.UnidadesVendidas)
-            .ToList();
-
-        return new RotacionStockDto(desde, hasta, articulos);
+        var r = await informes.RotacionAsync(empresaId, grupoId, desde, hasta, null, new FiltroInformeAlmacen(), actividades, ct).ConfigureAwait(false);
+        return new RotacionStockDto(desde, hasta, r.Filas.OrderByDescending(f => f.Salidas).Select(f => new RotacionArticuloDto(f.ProductoId, f.Articulo, f.Salidas, f.Hay, f.Rotacion ?? 0m, f.Cobertura)).ToList());
     }
 }
 

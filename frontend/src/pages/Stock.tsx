@@ -3,6 +3,7 @@ import { almacenDePartida, almacenesEnUso, textoAlmacen } from "../lib/almacenes
 import { api } from "../lib/cliente";
 import { ConsumosInternos, NuevoConsumo } from "../components/ConsumosInternos";
 import { DataTable, type Columna } from "../components/DataTable";
+import { DejarACero } from "../components/DejarACero";
 import { EnlaceLote } from "../components/EnlaceLote";
 import { MovimientoAlmacen, MOVIMIENTOS, type TipoMovimiento } from "../components/MovimientoAlmacen";
 import { ReservarExistencias } from "../components/ReservarExistencias";
@@ -47,6 +48,7 @@ export function Stock() {
   const [movimiento, setMovimiento] = useState<TipoMovimiento | null>(null);
   const [consumo, setConsumo] = useState<{ inicial?: Existencia } | null>(null);
   const [reservar, setReservar] = useState<RenglonExistencias | null>(null);
+  const [dejarACero, setDejarACero] = useState(false);
   const [version, setVersion] = useState(0);
   useAnotarConsulta(consultaDe({ ...filtros, vista: vista === "Articulo" ? "" : vista, cuales: filtros.cuales === "ConExistencias" ? "" : filtros.cuales }));
 
@@ -191,6 +193,7 @@ export function Stock() {
               <option value={SIN_FAMILIA}>Sin familia</option>
             </select>
           )}
+          {puede && filtros.cuales === "Negativas" && filas.length > 0 && <button type="button" className="btn small secondary" onClick={() => setDejarACero(true)}>Dejar a cero</button>}
         </div>
       )}
       {error && <p className="aviso error" role="alert">{error}</p>}
@@ -209,6 +212,7 @@ export function Stock() {
         <MovimientoAlmacen tipo={movimiento} almacenId={almacenId} almacenes={almacenes} articulos={articulos} onCerrar={() => setMovimiento(null)} onRegistrado={() => movido(MOVIMIENTOS[movimiento].hecho)} />
       )}
       {consumo && <NuevoConsumo articulos={articulos} almacenId={almacenId} inicial={consumo.inicial} onCerrar={() => setConsumo(null)} onRegistrado={movido} />}
+      {dejarACero && <DejarACero almacenId={filtros.almacenId} almacen={almacenes.find((a) => a.id === filtros.almacenId)?.nombre} onCerrar={() => setDejarACero(false)} />}
       {reservar && (
         <ReservarExistencias almacenes={almacenes} fijo={{ id: reservar.productoId, nombre: reservar.articulo, unidad: reservar.unidad }} desde={{ almacenId: reservar.almacenId ?? almacenId, ubicacionId: reservar.ubicacionId, lote: reservar.lote }}
           onHecho={movido} onCerrar={() => setReservar(null)} />

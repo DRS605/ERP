@@ -48,6 +48,7 @@ import { Stock } from "./pages/Stock";
 import { Reservas } from "./pages/Reservas";
 import { Recuentos } from "./pages/Recuentos";
 import { Caducidades } from "./pages/Caducidades";
+import { EntradasSalidasPeriodo, RotacionExistencias, ValoracionExistencias } from "./pages/InformesAlmacen";
 import { Lotes } from "./pages/Lotes";
 import { PedidosCompra } from "./pages/PedidosCompra";
 import { SolicitudesCompra } from "./pages/SolicitudesCompra";
@@ -137,6 +138,9 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/motivos-almacen", element: <MotivosAlmacen /> },
   { path: "/recuentos/:id?", element: <Recuentos /> },
   { path: "/caducidades", element: <Caducidades /> },
+  { path: "/valoracion-existencias", element: <ValoracionExistencias /> },
+  { path: "/entradas-salidas", element: <EntradasSalidasPeriodo /> },
+  { path: "/rotacion-existencias", element: <RotacionExistencias /> },
   { path: "/lotes/:id?", element: <Lotes /> },
   { path: "/pedidos-compra", element: <PedidosCompra /> },
   { path: "/precios-compra", element: <PreciosCompra /> },

@@ -142,7 +142,7 @@ describe("Lotes y caducidad en las pantallas", () => {
     escribir("Fabricado el", "2026-12-01");
     expect(screen.getByText("Sin indicarla, 30/01/2027")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Terminar orden"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/produccion/ordenes/of1/terminar", { fecha: "2026-12-01", lotes: [expect.objectContaining({ codigo: "OF2026/0007", cantidad: null })] }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/produccion/ordenes/of1/terminar", { fecha: "2026-12-01", lotes: [expect.objectContaining({ codigo: "OF2026/0007", cantidad: null })], otrosCostes: null }));
     expect(await screen.findByText("Orden terminada. Lote OF2026/0007.")).toBeInTheDocument();
   });
 
@@ -151,7 +151,6 @@ describe("Lotes y caducidad en las pantallas", () => {
     responder({
       "/inventario/caducidades": [{ ...lote, lote: "Z-1", loteId: "l1", loteProveedor: "COOP-9", valor: 25 }, { ...lote, lote: "Z-2", loteId: "l2", diasParaCaducar: 200, retenido: "el lote Z-2 está en cuarentena (análisis)", valor: 5 }],
       "/productos": [{ id: "z", referencia: "ZUMO", nombre: "Zumo" }],
-      "/inventario/valoracion": { metodo: "Pmp", fecha: "2026-12-16", valorTotal: 0, lineas: [] },
     });
     montar(Caducidades);
     expect(await screen.findAllByText("No se sirve")).toHaveLength(2);

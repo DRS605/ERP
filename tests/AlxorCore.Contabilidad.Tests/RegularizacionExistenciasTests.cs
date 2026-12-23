@@ -88,6 +88,14 @@ public class RegularizacionExistenciasTests
         RegularizarExistencias.CuentasDe([Nivel(), Nivel(variacion: "71200001")], "350").Should().Be(("350", "71200001"));
     }
 
+    [Fact]
+    public void La_cuenta_del_almacen_manda_sobre_la_del_articulo()
+    {
+        RegularizarExistencias.CuentasDe([Nivel("30000001")], "300", "301").Should().Be(("301", "610"));
+        RegularizarExistencias.CuentasDe([], "300", "350").Should().Be(("350", "712"), "la variación es la que el PGC empareja con ella");
+        RegularizarExistencias.CuentasDe([Nivel(), Nivel("300", "61000009")], "300", "301").Should().Be(("301", "61000009"), "salvo que el artículo tenga la suya");
+    }
+
     [Theory]
     [InlineData("300", "610")]
     [InlineData("31000001", "611")]

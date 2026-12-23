@@ -240,9 +240,10 @@ gestión*) que agrega los datos que ya exponen los demás módulos, sin persiste
   proveedor del periodo (resuelve el nombre por el maestro de proveedores o el texto libre del gasto).
 - **Comparativa mensual** (`GET /informes/comparativa-mensual?anio=`): ventas, gastos y resultado mes a
   mes del ejercicio (bases imponibles), para ver evolución y estacionalidad.
-- **Rotación de existencias** (`GET /informes/rotacion-stock?desde=&hasta=`): cruza las unidades
-  vendidas por artículo con el stock actual; calcula la **rotación** (vendidas ÷ stock) y los **días de
-  cobertura** (stock ÷ ventas diarias) de los artículos con control de stock.
+- **Rotación de existencias** (`GET /informes/rotacion-stock?desde=&hasta=`): cuántas **veces al año** se renueva cada artículo, sobre las
+  existencias que ha habido de media, y los **días de cobertura** al ritmo al que sale. Es el mismo cálculo que
+  [Almacén → Rotación](inventario.md#informes-de-almacén-al6b), que además filtra por almacén y familia y dice lo que lleva parado. Antes de AL6b
+  dividía lo vendido entre lo que hay hoy, y podía salir vacío.
 - **Extracto de tercero** (`GET /informes/extracto-tercero?tipo=Cliente|Proveedor&terceroId=&desde=&hasta=`):
   documentos de un cliente (facturas/cobros) o proveedor (gastos/pagos) con total, liquidado y
   pendiente.

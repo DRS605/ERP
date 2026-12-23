@@ -51,9 +51,12 @@ internal sealed class ConfiguracionOrden : IEntityTypeConfiguration<OrdenFabrica
         b.Property(o => o.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
         b.Property(o => o.CreadoEn).HasColumnName("creado_en").IsRequired();
         b.Property(o => o.TerminadaEn).HasColumnName("terminada_en");
+        b.Property(o => o.CosteComponentes).HasColumnName("coste_componentes").HasColumnType("numeric(14,2)");
+        b.Property(o => o.OtrosCostes).HasColumnName("otros_costes").HasColumnType("numeric(14,2)");
         b.Property(o => o.Lotes).HasColumnName("lotes").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
             .HasConversion(ConversionJson.Lista<LoteFabricado>(), ConversionJson.ComparadorLista<LoteFabricado>());
         b.Ignore(o => o.NumeroCompleto);
+        b.Ignore(o => o.CosteUnitario);
         b.OwnsMany(o => o.Componentes, c =>
         {
             c.ToTable("componente_plan");
@@ -144,7 +147,7 @@ internal sealed class MontajeProduccionInventario : IMontajeProduccion
         _montaje = montaje; _entradas = entradas; _stock = stock; _articulos = articulos;
     }
 
-    public async Task<Resultado<IReadOnlyList<LoteFabricado>>> MontarAsync(Guid empresaId, Fabricacion fabricacion, CancellationToken ct = default)
+    public async Task<Resultado<Fabricado>> MontarAsync(Guid empresaId, Fabricacion fabricacion, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(fabricacion);
         var articulo = await _articulos.ObtenerAsync(fabricacion.ProductoId, ct).ConfigureAwait(false);
@@ -158,17 +161,17 @@ internal sealed class MontajeProduccionInventario : IMontajeProduccion
         var preparados = await _entradas.PrepararAsync(empresaId, fabricacion.ProductoId, fabricacion.Cantidad, fabricacion.Fecha, entrada, ct: ct).ConfigureAwait(false);
         if (preparados.EsFallo)
         {
-            return Resultado.Fallo<IReadOnlyList<LoteFabricado>>(preparados.Error);
+            return Resultado.Fallo<Fabricado>(preparados.Error);
         }
 
         var montaje = await _montaje.EjecutarAsync(empresaId, new MontajeComando(fabricacion.ProductoId, fabricacion.Cantidad, fabricacion.AlmacenId,
-            Fecha: fabricacion.Fecha, Lotes: entrada, Referencia: fabricacion.Numero)
+            Fecha: fabricacion.Fecha, Lotes: entrada, Referencia: fabricacion.Numero, OtrosCostes: fabricacion.OtrosCostes)
         {
             Documento = fabricacion.OrdenId is { } orden ? new DocumentoOrigen(OrigenesMovimiento.OrdenFabricacion, orden) : null,
         }, ct).ConfigureAwait(false);
         return montaje.EsFallo
-            ? Resultado.Fallo<IReadOnlyList<LoteFabricado>>(montaje.Error)
-            : Resultado.Ok<IReadOnlyList<LoteFabricado>>(preparados.Valor.Where(l => l.Codigo is not null).Select(l => new LoteFabricado(l.Codigo!, l.Cantidad, l.Caducidad)).ToList());
+            ? Resultado.Fallo<Fabricado>(montaje.Error)
+            : Resultado.Ok(new Fabricado(preparados.Valor.Where(l => l.Codigo is not null).Select(l => new LoteFabricado(l.Codigo!, l.Cantidad, l.Caducidad)).ToList(), _montaje.CosteComponentes));
     }
 
     public Task<Error?> AdmiteAsync(Guid almacenId, CancellationToken ct = default) => _lugares.AdmiteEntradaAsync(almacenId, ct: ct);

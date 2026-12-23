@@ -1,3 +1,4 @@
+import { Cifra } from "../components/Cifra";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/cliente";
@@ -221,16 +222,6 @@ export function RiesgoClientes() {
       {error && <p className="aviso error" role="alert">{error}</p>}
       {informe === null && !error && <p className="vacio-ficha">Cargando…</p>}
       {informe && <CuerpoInforme informe={informe} onAbrir={abrir} />}
-    </div>
-  );
-}
-
-function Cifra({ titulo, valor, detalle, tono }: { titulo: string; valor: string; detalle?: string; tono?: "neg" | "warn" }) {
-  return (
-    <div className="cifra-riesgo">
-      <span className="cifra-titulo">{titulo}</span>
-      <strong className={tono ? `cifra-valor ${tono}` : "cifra-valor"}>{valor}</strong>
-      {detalle && <span className="cifra-detalle">{detalle}</span>}
     </div>
   );
 }

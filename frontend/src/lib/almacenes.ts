@@ -31,6 +31,8 @@ export interface AlmacenCompleto extends Almacen {
   horario: string | null;
   ubicacionEntradaId: string | null;
   centroCosteId: string | null;
+  /** La de sus existencias, si no van a la de cada artículo. */
+  cuentaExistencias?: string | null;
   observaciones: string | null;
   bloqueado: boolean;
   motivoBloqueo: string | null;
@@ -77,6 +79,7 @@ export interface FormularioAlmacen {
   horario: string;
   ubicacionEntradaId: string;
   centroCosteId: string;
+  cuentaExistencias: string;
   observaciones: string;
 }
 
@@ -84,14 +87,14 @@ const SIN_DIRECCION: Direccion = { calle: "", codigoPostal: "", poblacion: "", p
 
 export const formularioAlmacenVacio = (): FormularioAlmacen => ({
   codigo: "", nombre: "", tipo: "Propio", deposito: "cliente", depositarioId: "", depositario: "", matricula: "", sirveVentas: true, esCompartido: false,
-  direccion: SIN_DIRECCION, responsable: "", telefono: "", email: "", horario: "", ubicacionEntradaId: "", centroCosteId: "", observaciones: "",
+  direccion: SIN_DIRECCION, responsable: "", telefono: "", email: "", horario: "", ubicacionEntradaId: "", centroCosteId: "", cuentaExistencias: "", observaciones: "",
 });
 
 export const formularioAlmacenDe = (a: AlmacenCompleto): FormularioAlmacen => ({
   codigo: a.codigo, nombre: a.nombre, tipo: a.tipo ?? "Propio", deposito: a.proveedorId ? "proveedor" : "cliente", depositarioId: a.clienteId ?? a.proveedorId ?? "",
   depositario: a.depositario ?? "", matricula: a.matricula ?? "", sirveVentas: a.sirveVentas !== false, esCompartido: a.esCompartido,
   direccion: { ...SIN_DIRECCION, ...a.direccion, pais: a.direccion?.pais || "ES" }, responsable: a.responsable ?? "", telefono: a.telefono ?? "", email: a.email ?? "",
-  horario: a.horario ?? "", ubicacionEntradaId: a.ubicacionEntradaId ?? "", centroCosteId: a.centroCosteId ?? "", observaciones: a.observaciones ?? "",
+  horario: a.horario ?? "", ubicacionEntradaId: a.ubicacionEntradaId ?? "", centroCosteId: a.centroCosteId ?? "", cuentaExistencias: a.cuentaExistencias ?? "", observaciones: a.observaciones ?? "",
 });
 
 const texto = (t: string) => t.trim() || null;
@@ -109,13 +112,13 @@ export function cuerpoAlmacen(f: FormularioAlmacen) {
     matricula: f.tipo === "Movil" ? texto(f.matricula) : null,
     sirveVentas: f.tipo !== "Transito" && f.sirveVentas,
     direccion: f.direccion, responsable: texto(f.responsable), telefono: texto(f.telefono), email: texto(f.email), horario: texto(f.horario),
-    ubicacionEntradaId: f.ubicacionEntradaId || null, centroCosteId: f.centroCosteId || null, observaciones: texto(f.observaciones),
+    ubicacionEntradaId: f.ubicacionEntradaId || null, centroCosteId: f.centroCosteId || null, cuentaExistencias: texto(f.cuentaExistencias), observaciones: texto(f.observaciones),
   };
 }
 
 /** Pestaña en la que se corrige un error de la API al guardar un almacén. */
 export const pestanaDeAlmacen = (codigo?: string) =>
-  codigo?.startsWith("contacto.") || codigo?.startsWith("direccion.") ? "contacto" : codigo === "almacen.ubicacion_entrada" || codigo?.startsWith("centro") ? "uso" : "datos";
+  codigo?.startsWith("contacto.") || codigo?.startsWith("direccion.") ? "contacto" : codigo === "almacen.ubicacion_entrada" || codigo === "almacen.cuenta_existencias" || codigo?.startsWith("centro") ? "uso" : "datos";
 
 // ------------------------------------------------------------------ Ubicaciones
 export type TipoUbicacion = "Almacenaje" | "Picking" | "Recepcion" | "Expedicion" | "Cuarentena" | "Devoluciones";

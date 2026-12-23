@@ -105,7 +105,7 @@ disponibilidad de una orden de fabricación y el plan de picking tampoco cuentan
 ## Consultas
 
 - `GET /inventario/caducidades?dias=30`: lotes con stock que caducan en esos días, los ya caducados y los que **ya no se pueden servir**
-  por los días mínimos o porque están bloqueados, con su procedencia y lo que valen. Pantalla Almacén → Caducidades y valoración.
+  por los días mínimos o porque están bloqueados, con su procedencia y lo que valen. Pantalla Almacén → Caducidades.
 - `GET /inventario/lotes?texto=&productoId=&almacenId=&proveedorId=&caducaDesde=&caducaHasta=&agotados=&bloqueados=`: la lista de lotes.
 - `GET /inventario/lotes/{id}`: la ficha con existencias, reservas, movimientos y bloqueos.
 - `POST /inventario/lotes/bloquear` y `/desbloquear`: varios a la vez.

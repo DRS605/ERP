@@ -1,3 +1,4 @@
+import { Cifra } from "./Cifra";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/cliente";
 import { sesion } from "../lib/sesion";
@@ -175,16 +176,6 @@ interface PropsPestana {
   riesgo: EstadoRiesgoCliente;
   prefijo: string;
   esAlta: boolean;
-}
-
-function Cifra({ titulo, valor, detalle, tono }: { titulo: string; valor: string; detalle?: string; tono?: "neg" | "pos" }) {
-  return (
-    <div className="cifra-riesgo">
-      <span className="cifra-titulo">{titulo}</span>
-      <strong className={tono ? `cifra-valor ${tono}` : "cifra-valor"}>{valor}</strong>
-      {detalle && <span className="cifra-detalle">{detalle}</span>}
-    </div>
-  );
 }
 
 /** Pestaña «Riesgo»: límite, cifras, desglose y documentos pendientes. */

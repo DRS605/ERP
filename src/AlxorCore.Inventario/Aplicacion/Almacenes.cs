@@ -39,6 +39,8 @@ public sealed record AlmacenDto(Guid Id, string Codigo, string Nombre, bool Acti
 
     public Guid? CentroCosteId { get; init; }
 
+    public string? CuentaExistencias { get; init; }
+
     public string? Observaciones { get; init; }
 
     public bool Bloqueado { get; init; }
@@ -65,6 +67,7 @@ public sealed record AlmacenDto(Guid Id, string Codigo, string Nombre, bool Acti
         {
             EmpresaId = a.EmpresaId, Tipo = a.Tipo, ClienteId = a.ClienteId, ProveedorId = a.ProveedorId, Matricula = a.Matricula, SirveVentas = a.SirveVentas, Direccion = a.Direccion,
             Responsable = a.Responsable, Telefono = a.Telefono, Email = a.Email, Horario = a.Horario, UbicacionEntradaId = a.UbicacionEntradaId, CentroCosteId = a.CentroCosteId,
+            CuentaExistencias = a.CuentaExistencias,
             Observaciones = a.Observaciones, Bloqueado = a.Bloqueado, MotivoBloqueo = a.MotivoBloqueo, BloqueadoDesde = a.BloqueadoDesde,
         };
     }

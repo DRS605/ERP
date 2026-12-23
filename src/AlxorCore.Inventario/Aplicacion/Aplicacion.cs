@@ -46,9 +46,6 @@ public interface IRepositorioMovimientos
     /// <summary>Los movimientos que se hicieron juntos en esas operaciones: lo que se gastó y lo que salió.</summary>
     Task<IReadOnlyList<MovimientoDto>> ListarPorOperacionesAsync(Guid empresaId, IReadOnlyCollection<Guid> operaciones, CancellationToken ct = default);
 
-    /// <summary>Movimientos de un artículo (opcional por almacén/lote) en orden cronológico ASC, para el kardex.</summary>
-    Task<IReadOnlyList<MovimientoDto>> ListarParaKardexAsync(Guid empresaId, Guid productoId, Guid? almacenId, string? lote, CancellationToken ct = default);
-
     /// <summary>
     /// Ventas y devoluciones de venta de un artículo con una referencia de documento (p. ej. el número de
     /// la factura), en orden cronológico ASC. Sirve para devolver la mercancía a donde salió.
@@ -318,13 +315,6 @@ public sealed class MovimientosInventario
 /// <summary>Una existencia puesta en lo que hay de verdad: lo que decía antes y el movimiento por la diferencia, si la había.</summary>
 internal sealed record AjusteHecho(Existencia Existencia, decimal Habia, MovimientoInventario? Movimiento);
 
-/// <summary>Una fila del kardex (cardex): un movimiento con el saldo acumulado tras aplicarlo.</summary>
-public sealed record KardexLineaDto(DateOnly Fecha, string Tipo, decimal Cantidad, decimal Saldo, Guid AlmacenId, string? Lote, string? Motivo, string? Referencia);
-
-/// <summary>Kardex de un artículo: saldo inicial, movimientos con saldo acumulado y saldo final.</summary>
-public sealed record KardexDto(Guid ProductoId, Guid? AlmacenId, string? Lote, DateOnly? Desde, DateOnly? Hasta,
-    decimal SaldoInicial, decimal SaldoFinal, IReadOnlyList<KardexLineaDto> Lineas);
-
 public sealed class ConsultasInventario
 {
     private readonly IRepositorioExistencias _existencias;
@@ -338,38 +328,6 @@ public sealed class ConsultasInventario
     public Task<IReadOnlyList<ExistenciaDto>> StockDeProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) => _existencias.ListarPorProductoAsync(empresaId, productoId, ct);
     public Task<IReadOnlyList<ExistenciaDto>> StockDeAlmacenAsync(Guid empresaId, Guid almacenId, CancellationToken ct = default) => _existencias.ListarPorAlmacenAsync(empresaId, almacenId, ct);
     public Task<IReadOnlyList<MovimientoDto>> MovimientosDeProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct = default) => _movimientos.ListarPorProductoAsync(empresaId, productoId, ct);
-
-    /// <summary>
-    /// Kardex (cardex) de un artículo: los movimientos en orden cronológico con el saldo que va dejando
-    /// cada uno. El saldo inicial es el acumulado de todo lo anterior a <paramref name="desde"/> (para
-    /// que el periodo mostrado cuadre con el stock real), y se puede acotar por almacén y lote.
-    /// </summary>
-    public async Task<KardexDto> KardexAsync(Guid empresaId, Guid productoId, Guid? almacenId, string? lote, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)
-    {
-        var movs = await _movimientos.ListarParaKardexAsync(empresaId, productoId, almacenId, string.IsNullOrWhiteSpace(lote) ? null : lote, ct).ConfigureAwait(false);
-        decimal saldo = 0m, inicial = 0m;
-        var lineas = new List<KardexLineaDto>();
-        foreach (var m in movs)
-        {
-            if (desde is { } d && m.Fecha < d)
-            {
-                saldo = Math.Round(saldo + m.Cantidad, 3, MidpointRounding.AwayFromZero);
-                inicial = saldo;
-                continue;
-            }
-
-            if (hasta is { } h && m.Fecha > h)
-            {
-                continue;
-            }
-
-            saldo = Math.Round(saldo + m.Cantidad, 3, MidpointRounding.AwayFromZero);
-            lineas.Add(new KardexLineaDto(m.Fecha, m.Tipo, m.Cantidad, saldo, m.AlmacenId, m.Lote, m.Motivo, m.Referencia));
-        }
-
-        var final = lineas.Count > 0 ? lineas[^1].Saldo : inicial;
-        return new KardexDto(productoId, almacenId, lote, desde, hasta, inicial, final, lineas);
-    }
 }
 
 /// <summary>Línea del informe de valoración de existencias.</summary>
@@ -397,8 +355,9 @@ public interface IConsultaComposicion
 /// <param name="Lote">Lote en que entra lo fabricado. Obligatorio si el artículo va por lote.</param>
 /// <param name="Lotes">Varios lotes en vez de uno, o los números de serie de las unidades.</param>
 /// <param name="Referencia">Número de la orden de fabricación, si la hay: va en los movimientos.</param>
+/// <param name="OtrosCostes">Lo que cuesta fabricarlo además de los componentes (mano de obra, máquina, un taller de fuera), por toda la cantidad.</param>
 public sealed record MontajeComando(Guid ProductoId, decimal Cantidad, Guid AlmacenId, Guid? UbicacionId = null, string? Lote = null, DateOnly? Fecha = null,
-    DateOnly? Caducidad = null, IReadOnlyList<LoteEntrada>? Lotes = null, string? Referencia = null)
+    DateOnly? Caducidad = null, IReadOnlyList<LoteEntrada>? Lotes = null, string? Referencia = null, decimal? OtrosCostes = null)
 {
     /// <summary>La orden de fabricación, si la hay. Nunca llega de fuera.</summary>
     [JsonIgnore]
@@ -409,6 +368,7 @@ public sealed record MontajeComando(Guid ProductoId, decimal Cantidad, Guid Alma
 /// Monta (fabrica) unidades de un artículo compuesto: consume del almacén los componentes de su lista
 /// de materiales y da entrada del artículo compuesto. Operación atómica (una sola unidad de trabajo).
 /// Los componentes salen de donde estén (ubicación y lote) según las reglas de cada uno, sin gastar lo caducado.
+/// Lo fabricado entra a lo que han costado: la suma de los componentes, con el método de la empresa, y los otros costes.
 /// </summary>
 public sealed class MontajeArticulo
 {
@@ -416,14 +376,18 @@ public sealed class MontajeArticulo
     private readonly EntradasStock _entradas;
     private readonly IConsultaComposicion _composicion;
     private readonly IConsultaArticulosInventario _articulos;
+    private readonly IValoracionArticulos _valoracion;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
     public MontajeArticulo(SalidasStock salidas, EntradasStock entradas, IConsultaComposicion composicion, IConsultaArticulosInventario articulos,
-        IUnidadDeTrabajoInventario unidad, IReloj reloj)
+        IValoracionArticulos valoracion, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
-        _salidas = salidas; _entradas = entradas; _composicion = composicion; _articulos = articulos; _unidad = unidad; _reloj = reloj;
+        _salidas = salidas; _entradas = entradas; _composicion = composicion; _articulos = articulos; _valoracion = valoracion; _unidad = unidad; _reloj = reloj;
     }
+
+    /// <summary>Lo que han costado los componentes del último montaje.</summary>
+    public decimal CosteComponentes { get; private set; }
 
     public async Task<Resultado<ExistenciaDto>> EjecutarAsync(Guid empresaId, MontajeComando c, CancellationToken ct = default)
     {
@@ -431,6 +395,11 @@ public sealed class MontajeArticulo
         if (c.Cantidad <= 0m)
         {
             return Resultado.Fallo<ExistenciaDto>(Error.Validacion("montaje.cantidad", "La cantidad a montar debe ser mayor que cero."));
+        }
+
+        if (c.OtrosCostes < 0m)
+        {
+            return Resultado.Fallo<ExistenciaDto>(Error.Validacion("montaje.otros_costes", "Los otros costes no pueden ser negativos."));
         }
 
         var componentes = await _composicion.ObtenerComponentesAsync(c.ProductoId, ct).ConfigureAwait(false);
@@ -442,6 +411,11 @@ public sealed class MontajeArticulo
         // 1) Consumir los componentes del almacén (sin guardar hasta validarlos todos).
         var fecha = c.Fecha ?? _reloj.Hoy;
         var operacion = Guid.NewGuid();
+        // Lo que valen, antes de que salgan: en FIFO, lo que costó lo más antiguo que queda.
+        var gastado = componentes.GroupBy(x => x.ComponenteId).ToDictionary(g => g.Key, g => ReglaReparto.Redondear(g.Sum(x => x.Cantidad) * c.Cantidad));
+        var costes = await _valoracion.CostesDeSalidaAsync(empresaId, gastado, ct).ConfigureAwait(false);
+        CosteComponentes = Redondeo.Dos(gastado.Sum(g => g.Value * costes.GetValueOrDefault(g.Key)));
+        var total = CosteComponentes + (c.OtrosCostes ?? 0m);
         foreach (var (componenteId, cantidadPorUnidad) in componentes)
         {
             var consumo = await _salidas.SacarAsync(empresaId, new OrdenSalida(componenteId, cantidadPorUnidad * c.Cantidad, TipoMovimientoInventario.Salida,
@@ -458,7 +432,7 @@ public sealed class MontajeArticulo
             : string.IsNullOrWhiteSpace(c.Lote) ? null : [new LoteEntrada(c.Lote, null, c.Caducidad)];
         lotes = lotes?.Select(l => l.FechaFabricacion is null ? l with { FechaFabricacion = fecha } : l).ToList();
         var entrada = await _entradas.EntrarAsync(empresaId, new OrdenEntrada(c.ProductoId, c.AlmacenId, c.Cantidad, TipoMovimientoInventario.Entrada, fecha,
-            "Montaje", c.Referencia, c.UbicacionId, lotes, Origen: c.Referencia is null ? "Fabricación propia" : $"Fabricación {c.Referencia}", OperacionId: operacion, Documento: c.Documento), ct).ConfigureAwait(false);
+            "Montaje", c.Referencia, c.UbicacionId, lotes, total > 0m ? Redondeo.Precio(total / c.Cantidad) : null, Origen: c.Referencia is null ? "Fabricación propia" : $"Fabricación {c.Referencia}", OperacionId: operacion, Documento: c.Documento), ct).ConfigureAwait(false);
         if (entrada.EsFallo)
         {
             return Resultado.Fallo<ExistenciaDto>(entrada.Error);
@@ -605,12 +579,14 @@ public sealed class ClasificarPartida
     private readonly EntradasStock _entradas;
     private readonly IRepositorioPartidas _partidas;
     private readonly IRepositorioClasificaciones _clasificaciones;
+    private readonly IValoracionArticulos _valoracion;
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IReloj _reloj;
 
     public ClasificarPartida(IRepositorioExistencias existencias, IRepositorioMovimientos movimientos, EntradasStock entradas,
-        IRepositorioPartidas partidas, IRepositorioClasificaciones clasificaciones, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+        IRepositorioPartidas partidas, IRepositorioClasificaciones clasificaciones, IValoracionArticulos valoracion, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
+        _valoracion = valoracion;
         _existencias = existencias; _movimientos = movimientos; _entradas = entradas;
         _partidas = partidas; _clasificaciones = clasificaciones; _unidad = unidad; _reloj = reloj;
     }
@@ -641,6 +617,8 @@ public sealed class ClasificarPartida
             return Resultado.Fallo<ClasificacionDto>(Error.Validacion("existencia.insuficiente", "No hay materia bruta de ese artículo en el almacén."));
         }
 
+        // Lo que costó la materia bruta se reparte entre lo que sale, por su cantidad: la merma encarece lo demás.
+        var coste = await _valoracion.CosteDeSalidaAsync(empresaId, c.ProductoOrigenId, c.CantidadOrigen, ct).ConfigureAwait(false) * c.CantidadOrigen / c.Salidas.Sum(s => s.Cantidad);
         var dis = origen.Disminuir(c.CantidadOrigen);
         if (dis.EsFallo)
         {
@@ -657,7 +635,7 @@ public sealed class ClasificarPartida
             var lote = string.IsNullOrWhiteSpace(s.LoteDestino) ? partida.Codigo : s.LoteDestino.Trim();
 
             var entrada = await _entradas.EntrarAsync(empresaId, new OrdenEntrada(s.ProductoDestinoId, almacenDestino, s.Cantidad, TipoMovimientoInventario.Entrada, fecha,
-                "Clasificación" + (s.Categoria is null ? null : " · " + s.Categoria), partida.Codigo, Lotes: [new LoteEntrada(lote)],
+                "Clasificación" + (s.Categoria is null ? null : " · " + s.Categoria), partida.Codigo, Lotes: [new LoteEntrada(lote)], CosteUnitario: coste > 0m ? Redondeo.Precio(coste) : null,
                 Origen: $"Clasificación partida {partida.Codigo}", PartidaId: c.PartidaId, OperacionId: operacion, Documento: documento), ct).ConfigureAwait(false);
             if (entrada.EsFallo)
             {

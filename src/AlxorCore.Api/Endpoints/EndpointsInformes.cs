@@ -679,11 +679,13 @@ public static class EndpointsInformes
         return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> RotacionStockAsync(IContextoEmpresa contexto, IReloj reloj, GenerarRotacionStock caso, CancellationToken ct, DateOnly? desde = null, DateOnly? hasta = null)
+    private static async Task<IResult> RotacionStockAsync(IContextoEmpresa contexto, IReloj reloj, GenerarRotacionStock caso, ClaimsPrincipal usuario, IConsultaVisibilidad visibilidad, CancellationToken ct, DateOnly? desde = null,
+        DateOnly? hasta = null)
     {
-        if (contexto.EmpresaId is null) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+        if (contexto is not { EmpresaId: { } empresaId, GrupoId: { } grupoId }) return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         var (d, h) = RangoPorDefecto(reloj, desde, hasta);
-        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, d, h, ct).ConfigureAwait(false));
+        var actividades = await EndpointsCatalogo.ActividadesArticulosAsync(usuario, visibilidad, ct).ConfigureAwait(false);
+        return Results.Ok(await caso.EjecutarAsync(empresaId, grupoId, d, h, actividades, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> ComparativaInteranualAsync(IContextoEmpresa contexto, IReloj reloj, GenerarComparativaInteranual caso, CancellationToken ct, int? anio = null)

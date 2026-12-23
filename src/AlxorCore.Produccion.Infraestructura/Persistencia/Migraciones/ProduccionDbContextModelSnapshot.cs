@@ -37,6 +37,10 @@ namespace AlxorCore.Produccion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,3)")
                         .HasColumnName("cantidad");
 
+                    b.Property<decimal?>("CosteComponentes")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("coste_componentes");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
@@ -69,6 +73,10 @@ namespace AlxorCore.Produccion.Infraestructura.Persistencia.Migraciones
                     b.Property<int>("Numero")
                         .HasColumnType("integer")
                         .HasColumnName("numero");
+
+                    b.Property<decimal?>("OtrosCostes")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("otros_costes");
 
                     b.Property<Guid>("ProductoId")
                         .HasColumnType("uuid")

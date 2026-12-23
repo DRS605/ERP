@@ -1795,7 +1795,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   hace más que no se cuentan, y también de un día pasado. Se cuenta a ciegas o viéndolo, con el teclado, con el lector o con la hoja impresa, y entre
   varias personas; lo que aparece se añade. Se revisan las diferencias con su valor, se manda contar otra vez lo que no convence, y se regulariza con un
   documento que se puede anular. Migración `RecuentosCompletos`. Ver `docs/modulos/inventario.md`.
-- Siguiente en **Almacén**: valoración e informes.
+- **AL6b Valoración e informes de almacén** ✅ — pestaña **Kardex** en la ficha del artículo, con el coste de cada movimiento y lo que va quedando en cantidad
+  y en valor. En Almacén → Análisis, **Valoración** hoy o a cualquier fecha (por artículo, almacén, ubicación y lote o familia), **Entradas y salidas por
+  periodo** en cantidad o en euros, y **Rotación** con lo que lleva parado, en PDF y hoja de cálculo. Lo que está en **negativo** se deja a cero con una
+  regularización preparada. Lo **fabricado** entra a lo que cuestan sus componentes más los otros costes, y un almacén puede llevar su **cuenta de
+  existencias**. Corregido: «Rotación de stock» de Informes podía salir vacío. Migraciones `CuentaDeAlmacen` y `CosteDeLoFabricado`. Ver
+  `docs/modulos/inventario.md`. Con esto queda cerrado el módulo de **Almacén**.
+- Siguiente: **Ventas**, que empieza por recuperar líneas entre documentos y albaranar y facturar muchos a la vez (V1) y por el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

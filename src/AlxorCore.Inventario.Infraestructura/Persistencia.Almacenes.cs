@@ -37,6 +37,7 @@ internal sealed class ConfiguracionAlmacen : IEntityTypeConfiguration<Almacen>
         b.Property(x => x.Horario).HasColumnName("horario").HasMaxLength(Almacen.LongitudMaximaHorario);
         b.Property(x => x.UbicacionEntradaId).HasColumnName("ubicacion_entrada_id");
         b.Property(x => x.CentroCosteId).HasColumnName("centro_coste_id");
+        b.Property(x => x.CuentaExistencias).HasColumnName("cuenta_existencias").HasMaxLength(Almacen.LongitudMaximaCuenta);
         b.Property(x => x.Observaciones).HasColumnName("observaciones").HasMaxLength(Almacen.LongitudMaximaObservaciones);
         b.Property(x => x.Activo).HasColumnName("activo").IsRequired();
         b.Property(x => x.Bloqueado).HasColumnName("bloqueado").IsRequired().HasDefaultValue(false);

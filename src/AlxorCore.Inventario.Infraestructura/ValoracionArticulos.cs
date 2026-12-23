@@ -66,14 +66,59 @@ internal sealed class ValoracionArticulos : IValoracionArticulos, IInformeValora
     {
         var dia = fecha ?? _reloj.Hoy;
         // Sin fecha, las existencias de ahora mismo: también cuentan los movimientos con fecha posterior a hoy.
-        var (metodo, existencias) = await ValorarAsync(empresaId, fecha ?? DateOnly.MaxValue, ct).ConfigureAwait(false);
-        var lineas = existencias
+        var (metodo, existencias) = await PorArticuloAsync(empresaId, fecha ?? DateOnly.MaxValue, ct).ConfigureAwait(false);
+        var lineas = existencias.Where(e => e.Cantidad != 0m)
             .Select(e => new ValoracionLineaDto(e.ProductoId, e.Nombre, e.Cantidad, e.CosteUnitario, e.Valor, e.Referencia))
             .OrderByDescending(l => l.Valor).ToList();
         return new ValoracionInventarioDto(metodo.ToString(), Redondeo.Dos(lineas.Sum(l => l.Valor)), lineas, dia);
     }
 
     public async Task<(MetodoValoracion Metodo, IReadOnlyList<ExistenciaValorada> Existencias)> ValorarAsync(Guid empresaId, DateOnly fecha, CancellationToken ct = default)
+    {
+        var (metodo, existencias) = await PorArticuloAsync(empresaId, fecha, ct).ConfigureAwait(false);
+        var conCuenta = await AlmacenesConCuentaAsync(empresaId, ct).ConfigureAwait(false);
+        if (conCuenta.Count == 0)
+        {
+            return (metodo, existencias.Where(e => e.Cantidad != 0m).ToList());
+        }
+
+        // Lo que hay en un almacén con su propia cuenta va aparte.
+        var almacenes = conCuenta.Keys.ToList();
+        var enEllos = (await _ctx.Existencias.AsNoTracking().Where(e => e.EmpresaId == empresaId && almacenes.Contains(e.AlmacenId))
+                .GroupBy(e => new { e.ProductoId, e.AlmacenId }).Select(g => new { g.Key.ProductoId, g.Key.AlmacenId, Cantidad = g.Sum(e => e.Cantidad) }).ToListAsync(ct).ConfigureAwait(false))
+            .Concat(await _ctx.Movimientos.AsNoTracking().Where(m => m.EmpresaId == empresaId && almacenes.Contains(m.AlmacenId) && m.Fecha > fecha)
+                .GroupBy(m => new { m.ProductoId, m.AlmacenId }).Select(g => new { g.Key.ProductoId, g.Key.AlmacenId, Cantidad = -g.Sum(m => m.Cantidad) }).ToListAsync(ct).ConfigureAwait(false))
+            .GroupBy(x => x.ProductoId).ToDictionary(g => g.Key, g => g.GroupBy(x => conCuenta[x.AlmacenId]).Select(c => (Cuenta: c.Key, Cantidad: c.Sum(x => x.Cantidad))).Where(c => c.Cantidad != 0m).ToList());
+        return (metodo, existencias.SelectMany(e => Repartir(e, enEllos.GetValueOrDefault(e.ProductoId) ?? [])).Where(e => e.Cantidad != 0m).ToList());
+    }
+
+    /// <summary>Los almacenes de la empresa con su propia cuenta de existencias. En uno que comparte otra empresa del grupo manda la del artículo: las cuentas son de cada una.</summary>
+    private async Task<Dictionary<Guid, string>> AlmacenesConCuentaAsync(Guid empresaId, CancellationToken ct) =>
+        await _ctx.Almacenes.AsNoTracking().Where(a => a.EmpresaId == empresaId && a.CuentaExistencias != null).ToDictionaryAsync(a => a.Id, a => a.CuentaExistencias!, ct).ConfigureAwait(false);
+
+    private static IEnumerable<ExistenciaValorada> Repartir(ExistenciaValorada e, List<(string Cuenta, decimal Cantidad)> aparte)
+    {
+        var resto = e;
+        foreach (var (cuenta, cantidad) in aparte)
+        {
+            var valor = cantidad == resto.Cantidad ? resto.Valor : Redondeo.Dos(e.Cantidad == 0m ? cantidad * e.CosteUnitario : e.Valor * cantidad / e.Cantidad);
+            yield return e with { Cantidad = cantidad, Valor = valor, CuentaDeAlmacen = cuenta };
+            resto = resto with { Cantidad = resto.Cantidad - cantidad, Valor = resto.Valor - valor };
+        }
+
+        yield return resto;
+    }
+
+    /// <summary>Lo que hay de cada artículo y lo que vale, también de los que no queda nada.</summary>
+    internal async Task<(MetodoValoracion Metodo, IReadOnlyDictionary<Guid, ExistenciasValoradas> Articulos)> ValoradosAsync(Guid empresaId, DateOnly fecha, CancellationToken ct)
+    {
+        var metodo = await _configuracion.MetodoValoracionAsync(empresaId, ct).ConfigureAwait(false);
+        var stock = await StockAsync(empresaId, fecha, metodo, null, ct).ConfigureAwait(false);
+        var articulos = await _articulos.PorIdsAsync(stock.Keys, ct).ConfigureAwait(false);
+        return (metodo, stock.ToDictionary(s => s.Key, s => ValoradorExistencias.Valorar(metodo, articulos.GetValueOrDefault(s.Key)?.PrecioCompra ?? 0m, s.Value)));
+    }
+
+    private async Task<(MetodoValoracion Metodo, List<ExistenciaValorada> Existencias)> PorArticuloAsync(Guid empresaId, DateOnly fecha, CancellationToken ct)
     {
         var metodo = await _configuracion.MetodoValoracionAsync(empresaId, ct).ConfigureAwait(false);
         var stock = await StockAsync(empresaId, fecha, metodo, null, ct).ConfigureAwait(false);
@@ -83,11 +128,8 @@ internal sealed class ValoracionArticulos : IValoracionArticulos, IInformeValora
         {
             var articulo = articulos.GetValueOrDefault(id);
             var valorado = ValoradorExistencias.Valorar(metodo, articulo?.PrecioCompra ?? 0m, pasos);
-            if (valorado.Cantidad != 0m)
-            {
-                existencias.Add(new ExistenciaValorada(id, articulo?.Referencia, articulo?.Nombre ?? "(artículo)", valorado.Cantidad, valorado.CosteUnitario,
-                    valorado.Valor, CuentaArticulo.DeExistenciasPorClase(articulo?.Clase ?? ClaseArticulo.Mercaderia)));
-            }
+            existencias.Add(new ExistenciaValorada(id, articulo?.Referencia, articulo?.Nombre ?? "(artículo)", valorado.Cantidad, valorado.CosteUnitario,
+                valorado.Valor, CuentaArticulo.DeExistenciasPorClase(articulo?.Clase ?? ClaseArticulo.Mercaderia)));
         }
 
         return (metodo, existencias.OrderBy(e => e.Nombre, StringComparer.OrdinalIgnoreCase).ToList());

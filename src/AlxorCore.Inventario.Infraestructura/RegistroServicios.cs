@@ -68,6 +68,7 @@ public static class RegistroServicios
         servicios.AddScoped<RegistroTraspasos>();
         servicios.AddScoped<RegistroAlmacen>();
         servicios.AddScoped<GestionDocumentosAlmacen>();
+        servicios.AddScoped<ExistenciasNegativas>();
         servicios.AddScoped<ConsultasInventario>();
         servicios.AddScoped<GestionReservas>();
         servicios.AddScoped<ListarReservas>();
@@ -88,6 +89,7 @@ public static class RegistroServicios
         servicios.AddScoped<IConsultaComposicion, ConsultaComposicionCatalogo>();
         servicios.AddScoped<MontajeArticulo>();
         servicios.AddScoped<ValoracionArticulos>();
+        servicios.AddScoped<ILibroAlmacen, LibroAlmacen>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IValoracionArticulos>(sp => sp.GetRequiredService<ValoracionArticulos>());
         servicios.AddScoped<IInformeValoracion>(sp => sp.GetRequiredService<ValoracionArticulos>());
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IValoracionExistencias>(sp => sp.GetRequiredService<ValoracionArticulos>());

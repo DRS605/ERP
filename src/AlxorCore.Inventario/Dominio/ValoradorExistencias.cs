@@ -13,8 +13,11 @@ public readonly record struct ExistenciasValoradas(decimal Cantidad, decimal Val
     public decimal CosteUnitario => Cantidad > 0m ? Redondeo.Precio(Valor / Cantidad) : CosteSalida;
 }
 
+/// <summary>Lo que vale un movimiento: a cuánto va cada unidad y, con su signo y sin redondear, el total.</summary>
+public readonly record struct MovimientoValorado(decimal Coste, decimal Importe);
+
 /// <summary>
-/// Valora las existencias de un artículo repasando sus movimientos por orden de fecha:
+/// Lleva la cuenta de lo que hay de un artículo y lo que vale, movimiento a movimiento y por orden de fecha:
 /// <list type="bullet">
 /// <item><b>Estándar</b>: el coste de la ficha.</item>
 /// <item><b>Última compra</b>: el de la última entrada con coste.</item>
@@ -23,21 +26,130 @@ public readonly record struct ExistenciasValoradas(decimal Cantidad, decimal Val
 /// <item><b>FIFO</b>: cada entrada es una capa con su coste y las salidas gastan las más antiguas; lo que hay vale lo que
 /// suman las capas que quedan.</item>
 /// </list>
-/// Lo que entra sin coste (un recuento, una devolución, un montaje) lo hace al coste que lleva el artículo en ese momento y,
+/// Lo que entra sin coste (un recuento, una devolución) lo hace al coste que lleva el artículo en ese momento y,
 /// si aún no tiene ninguno, al de la ficha.
 /// </summary>
+public sealed class LibroValoracion
+{
+    private readonly MetodoValoracion _metodo;
+
+    // En FIFO, lo que entró y aún queda. Las capas se gastan por el principio: «_primera» es la más antigua que queda.
+    private readonly List<(decimal Cantidad, decimal Coste)> _capas = [];
+    private int _primera;
+    private decimal _enCapas;
+
+    // Coste que lleva el artículo: el de la ficha, el de la última entrada o el medio, según el método.
+    private decimal _coste;
+
+    public LibroValoracion(MetodoValoracion metodo, decimal costeFicha)
+    {
+        _metodo = metodo;
+        _coste = costeFicha;
+    }
+
+    public decimal Cantidad { get; private set; }
+
+    /// <summary>Lo que vale lo que hay, sin redondear.</summary>
+    public decimal Valor => EnCapas ? _enCapas : Cantidad * _coste;
+
+    public ExistenciasValoradas Ahora => new(Cantidad, Redondeo.Dos(Valor), Redondeo.Precio(EnCapas ? _capas[_primera].Coste : _coste));
+
+    private bool EnCapas => _metodo == MetodoValoracion.Fifo && _primera < _capas.Count;
+
+    /// <summary>Anota un movimiento y dice lo que vale.</summary>
+    public MovimientoValorado Anotar(PasoValoracion paso)
+    {
+        if (paso.Cantidad == 0m)
+        {
+            return new MovimientoValorado(Redondeo.Precio(_coste), 0m);
+        }
+
+        var importe = _metodo switch
+        {
+            MetodoValoracion.Fifo => PorCapas(paso),
+            MetodoValoracion.Pmp => PorMedio(paso),
+            MetodoValoracion.UltimaCompra => PorUltimaCompra(paso),
+            _ => paso.Cantidad * _coste,
+        };
+        Cantidad += paso.Cantidad;
+        return new MovimientoValorado(Redondeo.Precio(importe / paso.Cantidad), importe);
+    }
+
+    private decimal PorUltimaCompra(PasoValoracion paso)
+    {
+        if (paso is { Cantidad: > 0m, Coste: { } coste })
+        {
+            _coste = coste;
+        }
+
+        return paso.Cantidad * _coste;
+    }
+
+    private decimal PorMedio(PasoValoracion paso)
+    {
+        if (paso is not { Cantidad: > 0m, Coste: { } coste })
+        {
+            return paso.Cantidad * _coste;
+        }
+
+        // Sin existencias (o en negativo, por una venta sin stock) no hay nada con lo que promediar.
+        _coste = Cantidad <= 0m ? coste : ((Cantidad * _coste) + (paso.Cantidad * coste)) / (Cantidad + paso.Cantidad);
+        return paso.Cantidad * coste;
+    }
+
+    private decimal PorCapas(PasoValoracion paso)
+    {
+        if (paso.Cantidad > 0m)
+        {
+            _coste = paso.Coste ?? _coste;
+            // Lo que se vendió sin tenerlo sale de esta entrada.
+            var queda = paso.Cantidad - Math.Min(Math.Max(0m, -Cantidad), paso.Cantidad);
+            if (queda > 0m)
+            {
+                _capas.Add((queda, _coste));
+                _enCapas += queda * _coste;
+            }
+
+            return paso.Cantidad * _coste;
+        }
+
+        var (sale, importe) = (-paso.Cantidad, 0m);
+        while (sale > 0m && _primera < _capas.Count)
+        {
+            var (hay, coste) = _capas[_primera];
+            var gasta = Math.Min(hay, sale);
+            if (gasta == hay)
+            {
+                _primera++;
+            }
+            else
+            {
+                _capas[_primera] = (hay - gasta, coste);
+            }
+
+            sale -= gasta;
+            importe += gasta * coste;
+        }
+
+        _enCapas -= importe;
+        // Lo que sale sin tenerlo, a lo que costó lo último que entró.
+        return -(importe + (sale * _coste));
+    }
+}
+
+/// <summary>Valora las existencias de un artículo repasando todos sus movimientos (ver <see cref="LibroValoracion"/>).</summary>
 public static class ValoradorExistencias
 {
     public static ExistenciasValoradas Valorar(MetodoValoracion metodo, decimal costeFicha, IEnumerable<PasoValoracion> pasos)
     {
         ArgumentNullException.ThrowIfNull(pasos);
-        return metodo switch
+        var libro = new LibroValoracion(metodo, costeFicha);
+        foreach (var paso in pasos)
         {
-            MetodoValoracion.UltimaCompra => PorUltimaCompra(costeFicha, pasos),
-            MetodoValoracion.Pmp => PorMedio(costeFicha, pasos),
-            MetodoValoracion.Fifo => PorCapas(costeFicha, pasos),
-            _ => ACoste(pasos.Sum(p => p.Cantidad), costeFicha),
-        };
+            libro.Anotar(paso);
+        }
+
+        return libro.Ahora;
     }
 
     /// <summary>Coste unitario de sacar una cantidad: en FIFO, el medio de las capas que gasta; en los demás, el de salida.</summary>
@@ -51,85 +163,5 @@ public static class ValoradorExistencias
 
         var despues = Valorar(metodo, costeFicha, pasos.Append(new PasoValoracion(-cantidad, null)));
         return Redondeo.Precio((antes.Valor - despues.Valor) / cantidad);
-    }
-
-    private static ExistenciasValoradas ACoste(decimal cantidad, decimal coste) => new(cantidad, Redondeo.Dos(cantidad * coste), Redondeo.Precio(coste));
-
-    private static ExistenciasValoradas PorUltimaCompra(decimal costeFicha, IEnumerable<PasoValoracion> pasos)
-    {
-        var (cantidad, coste) = (0m, costeFicha);
-        foreach (var paso in pasos)
-        {
-            cantidad += paso.Cantidad;
-            coste = paso.Cantidad > 0m ? paso.Coste ?? coste : coste;
-        }
-
-        return ACoste(cantidad, coste);
-    }
-
-    private static ExistenciasValoradas PorMedio(decimal costeFicha, IEnumerable<PasoValoracion> pasos)
-    {
-        var (cantidad, medio) = (0m, costeFicha);
-        foreach (var paso in pasos)
-        {
-            if (paso is { Cantidad: > 0m, Coste: { } coste })
-            {
-                // Sin existencias (o en negativo, por una venta sin stock) no hay nada con lo que promediar.
-                medio = cantidad <= 0m ? coste : (cantidad * medio + paso.Cantidad * coste) / (cantidad + paso.Cantidad);
-            }
-
-            cantidad += paso.Cantidad;
-        }
-
-        return ACoste(cantidad, medio);
-    }
-
-    private static ExistenciasValoradas PorCapas(decimal costeFicha, IEnumerable<PasoValoracion> pasos)
-    {
-        // Las capas se gastan por el principio: «primera» es la más antigua que queda.
-        var (capas, primera) = (new List<(decimal Cantidad, decimal Coste)>(), 0);
-        var (falta, ultimo) = (0m, costeFicha);
-        foreach (var paso in pasos)
-        {
-            if (paso.Cantidad > 0m)
-            {
-                ultimo = paso.Coste ?? ultimo;
-                // Lo que se vendió sin tenerlo sale de la siguiente entrada.
-                var cubre = Math.Min(falta, paso.Cantidad);
-                falta -= cubre;
-                if (paso.Cantidad > cubre)
-                {
-                    capas.Add((paso.Cantidad - cubre, ultimo));
-                }
-
-                continue;
-            }
-
-            var sale = -paso.Cantidad;
-            while (sale > 0m && primera < capas.Count)
-            {
-                var (hay, coste) = capas[primera];
-                if (hay > sale)
-                {
-                    capas[primera] = (hay - sale, coste);
-                    sale = 0m;
-                }
-                else
-                {
-                    sale -= hay;
-                    primera++;
-                }
-            }
-
-            falta += sale;
-        }
-
-        if (primera == capas.Count)
-        {
-            return ACoste(-falta, ultimo);
-        }
-
-        var quedan = capas.Skip(primera).ToList();
-        return new ExistenciasValoradas(quedan.Sum(c => c.Cantidad), Redondeo.Dos(quedan.Sum(c => c.Cantidad * c.Coste)), Redondeo.Precio(quedan[0].Coste));
     }
 }

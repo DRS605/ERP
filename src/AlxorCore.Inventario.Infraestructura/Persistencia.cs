@@ -570,23 +570,6 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos
         return lista.Select(Proyectar).ToList();
     }
 
-    public async Task<IReadOnlyList<MovimientoDto>> ListarParaKardexAsync(Guid empresaId, Guid productoId, Guid? almacenId, string? lote, CancellationToken ct = default)
-    {
-        var q = _ctx.Movimientos.AsNoTracking().Where(m => m.EmpresaId == empresaId && m.ProductoId == productoId);
-        if (almacenId is { } aid)
-        {
-            q = q.Where(m => m.AlmacenId == aid);
-        }
-
-        if (!string.IsNullOrWhiteSpace(lote))
-        {
-            q = q.Where(m => m.Lote == lote);
-        }
-
-        var lista = await q.OrderBy(m => m.Fecha).ThenBy(m => m.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
-        return lista.Select(Proyectar).ToList();
-    }
-
     public async Task<IReadOnlyList<MovimientoDto>> ListarVentasPorReferenciaAsync(Guid empresaId, Guid productoId, string referencia, CancellationToken ct = default)
     {
         var lista = await _ctx.Movimientos.AsNoTracking()

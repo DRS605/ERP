@@ -19,6 +19,10 @@ Si lo fabricado va por **lotes**, entra en el que se diga al terminar (se propon
 que se indique o la de su vida útil desde el día de fabricación; si lleva **número de serie**, hace falta uno por unidad. La orden guarda
 con qué lotes terminó y el lote, de qué orden viene. La fecha de fabricación puede ser anterior a hoy, no futura.
 
+**Lo que cuesta** (AL6b): al terminar se suma lo que valen los componentes gastados y los **otros costes** que se digan (mano de obra, energía…), y lo
+fabricado entra en el almacén a ese coste por unidad. La orden lo guarda y se ve en la lista. Un montaje sin orden admite lo mismo. Lo fabricado antes
+de AL6b no lo tiene: sigue valiendo como hasta entonces.
+
 Numeración correlativa **por empresa y ejercicio** (índice único `ux_orden_serie`).
 
 ## Reglas (invariantes)
@@ -37,7 +41,7 @@ Numeración correlativa **por empresa y ejercicio** (índice único `ux_orden_se
 | `GET` | `/produccion/ordenes/{id}/disponibilidad` | `produccion.leer` | Stock de los componentes: necesario, lo que hay sin caducar en el almacén de la orden y lo que falta; y cómo se lleva el lote de lo fabricado. |
 | `POST` | `/produccion/ordenes` | `produccion.gestionar` | Crea una orden (planifica la lista de materiales). **201** |
 | `POST` | `/produccion/ordenes/{id}/iniciar` | `produccion.gestionar` | Pasa a EnCurso. |
-| `POST` | `/produccion/ordenes/{id}/terminar` | `produccion.gestionar` | Consume componentes y produce el artículo. Cuerpo opcional: `fecha` y `lotes`. |
+| `POST` | `/produccion/ordenes/{id}/terminar` | `produccion.gestionar` | Consume componentes y produce el artículo. Cuerpo opcional: `fecha`, `lotes` y `otrosCostes`. |
 | `POST` | `/produccion/ordenes/{id}/cancelar` | `produccion.gestionar` | Cancela la orden. |
 
 ## Composición (fronteras entre módulos)
@@ -62,7 +66,8 @@ y un artículo con escandallo se puede mandar fabricar desde la propia pantalla 
 
 - Esquema **`produccion`**: `orden_fabricacion` (RLS por empresa) y `componente_plan` (colección
   propia con la instantánea de la lista de materiales). Migración `MigracionInicialProduccion`. Los lotes con que terminó, en
-  `orden_fabricacion.lotes` (jsonb), migración `LotesOrdenFabricacion`.
+  `orden_fabricacion.lotes` (jsonb), migración `LotesOrdenFabricacion`. Lo que ha costado, en
+  `coste_componentes` y `otros_costes`, migración `CosteDeLoFabricado`.
 
 ## Tests
 

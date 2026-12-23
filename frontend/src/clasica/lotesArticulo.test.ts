@@ -101,8 +101,9 @@ describe("Interfaz clásica: lotes y caducidad", () => {
     await ui.win.modalTerminarOrden("f1");
     expect(ui.doc.querySelector<HTMLInputElement>("#to_lotes .lt-cod")!.value).toBe("OF2026/0007");
     campo("to_fecha").value = "2026-12-15";
+    campo("to_otros").value = "12.5";
     await guardar();
-    expect(enviada("/produccion/ordenes/f1/terminar")).toEqual({ fecha: "2026-12-15", lotes: [{ codigo: "OF2026/0007", cantidad: null, caducidad: null }] });
+    expect(enviada("/produccion/ordenes/f1/terminar")).toEqual({ fecha: "2026-12-15", lotes: [{ codigo: "OF2026/0007", cantidad: null, caducidad: null }], otrosCostes: 12.5 });
     expect(ui.errores).toEqual([]);
   });
 });

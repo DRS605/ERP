@@ -99,7 +99,7 @@ const CATALOGO: DefInforme[] = [
     columnas: [col("ventas", "Ventas", "moneda"), col("diasCobro", "Días cobro (DSO)", "numero"), col("compras", "Compras", "moneda"), col("diasPago", "Días pago (DPO)", "numero"), col("cicloCaja", "Ciclo de caja", "numero")],
     extraer: (d) => [d], totales: false },
   { clave: "rotacion-stock", etiqueta: "Rotación de stock", categoria: "Inventario", ruta: "/informes/rotacion-stock", filtro: "rango",
-    columnas: [col("nombre", "Artículo"), col("unidadesVendidas", "Uds. vendidas", "numero"), col("stockActual", "Stock actual", "numero"), col("rotacion", "Rotación", "numero"), col("diasCobertura", "Días cobertura", "numero")],
+    columnas: [col("nombre", "Artículo"), col("unidadesVendidas", "Ha salido", "numero"), col("stockActual", "Hay", "numero"), col("rotacion", "Veces al año", "numero"), col("diasCobertura", "Queda para (días)", "numero")],
     extraer: (d) => lista(d, "articulos"), totales: false },
   { clave: "aging-cartera", etiqueta: "Aging de cartera", categoria: "Tesorería", ruta: "/informes/aging-cartera", filtro: "ninguno",
     columnas: [col("tramo", "Tramo"), col("numDocumentos", "Documentos", "numero"), col("importe", "Importe", "moneda")],

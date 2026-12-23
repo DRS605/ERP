@@ -12,9 +12,20 @@ public sealed record OrdenFabricacionDto(Guid Id, int Ejercicio, int Numero, Gui
     decimal Cantidad, Guid AlmacenId, DateOnly Fecha, string Estado, DateTimeOffset CreadoEn, DateTimeOffset? TerminadaEn,
     IReadOnlyList<ComponentePlanDto> Componentes, string NumeroCompleto, IReadOnlyList<LoteFabricado> Lotes)
 {
+    /// <summary>Lo que han costado los componentes que se gastaron al terminarla.</summary>
+    public decimal? CosteComponentes { get; init; }
+
+    public decimal? OtrosCostes { get; init; }
+
+    /// <summary>A lo que ha salido cada unidad.</summary>
+    public decimal? CosteUnitario { get; init; }
+
     public static OrdenFabricacionDto Desde(OrdenFabricacion o) => new(o.Id, o.Ejercicio, o.Numero, o.ProductoId, o.ProductoNombre,
         o.Cantidad, o.AlmacenId, o.Fecha, o.Estado.ToString(), o.CreadoEn, o.TerminadaEn,
-        o.Componentes.Select(c => new ComponentePlanDto(c.ComponenteId, c.Nombre, c.CantidadUnitaria, c.CantidadTotal)).ToList(), o.NumeroCompleto, o.Lotes);
+        o.Componentes.Select(c => new ComponentePlanDto(c.ComponenteId, c.Nombre, c.CantidadUnitaria, c.CantidadTotal)).ToList(), o.NumeroCompleto, o.Lotes)
+    {
+        CosteComponentes = o.CosteComponentes, OtrosCostes = o.OtrosCostes, CosteUnitario = o.CosteUnitario,
+    };
 }
 
 // ---------------------------------------------------------------------------- Puertos
@@ -39,7 +50,13 @@ public interface IConsultaListaMateriales
 /// <summary>Lo que se fabrica al terminar una orden.</summary>
 /// <param name="Numero">Número de la orden: va en los movimientos y es el lote si no se indica otro.</param>
 /// <param name="OrdenId">La orden, para llegar a ella desde el movimiento.</param>
-public sealed record Fabricacion(Guid ProductoId, decimal Cantidad, Guid AlmacenId, DateOnly Fecha, string Numero, IReadOnlyList<LoteAFabricar> Lotes, Guid? OrdenId = null);
+/// <param name="OtrosCostes">Lo que ha costado además de los componentes, por toda la cantidad.</param>
+public sealed record Fabricacion(Guid ProductoId, decimal Cantidad, Guid AlmacenId, DateOnly Fecha, string Numero, IReadOnlyList<LoteAFabricar> Lotes, Guid? OrdenId = null, decimal? OtrosCostes = null);
+
+/// <summary>Lo que ha salido de una fabricación.</summary>
+/// <param name="Lotes">Los lotes con los que ha entrado lo fabricado.</param>
+/// <param name="CosteComponentes">Lo que han costado los componentes gastados.</param>
+public sealed record Fabricado(IReadOnlyList<LoteFabricado> Lotes, decimal CosteComponentes);
 
 /// <summary>Cómo se llevan los lotes del artículo que se fabrica.</summary>
 /// <param name="Trazabilidad">Ninguna, Lote o Serie.</param>
@@ -48,8 +65,8 @@ public sealed record ReglasFabricado(string Trazabilidad, int? VidaUtilDias);
 /// <summary>Ejecuta el montaje real en Inventario (consume componentes y produce el compuesto).</summary>
 public interface IMontajeProduccion
 {
-    /// <summary>Consume los componentes y da entrada a lo fabricado. Devuelve los lotes con los que ha entrado.</summary>
-    Task<Resultado<IReadOnlyList<LoteFabricado>>> MontarAsync(Guid empresaId, Fabricacion fabricacion, CancellationToken ct = default);
+    /// <summary>Consume los componentes y da entrada a lo fabricado, a lo que ha costado.</summary>
+    Task<Resultado<Fabricado>> MontarAsync(Guid empresaId, Fabricacion fabricacion, CancellationToken ct = default);
 
     /// <summary>Lo que hay en el almacén de cada componente sin caducar, que es de donde saldrá.</summary>
     Task<IReadOnlyDictionary<Guid, decimal>> UtilizableAsync(Guid empresaId, Guid almacenId, IReadOnlyCollection<Guid> componentes, CancellationToken ct = default);
@@ -68,7 +85,8 @@ public sealed record LoteAFabricar(string Codigo, decimal? Cantidad = null, Date
 
 /// <param name="Fecha">Día en que se fabricó. Null = hoy.</param>
 /// <param name="Lotes">Lotes de lo fabricado. Sin ninguno, un artículo por lote toma el número de la orden.</param>
-public sealed record TerminarOrdenComando(DateOnly? Fecha = null, IReadOnlyList<LoteAFabricar>? Lotes = null);
+/// <param name="OtrosCostes">Mano de obra, máquina o taller de fuera de toda la orden: encarece lo fabricado.</param>
+public sealed record TerminarOrdenComando(DateOnly? Fecha = null, IReadOnlyList<LoteAFabricar>? Lotes = null, decimal? OtrosCostes = null);
 
 public sealed record CrearOrdenComando(Guid ProductoId, decimal Cantidad, Guid AlmacenId, DateOnly? Fecha = null);
 
@@ -148,6 +166,11 @@ public sealed class DecidirOrden
             return Resultado.Fallo<OrdenFabricacionDto>(Error.Validacion("orden.fecha_futura", "La fecha de fabricación no puede ser posterior a hoy."));
         }
 
+        if (comando?.OtrosCostes < 0m)
+        {
+            return Resultado.Fallo<OrdenFabricacionDto>(Error.Validacion("orden.otros_costes", "Los otros costes no pueden ser negativos."));
+        }
+
         var orden = await _ordenes.ObtenerPorIdAsync(id, ct).ConfigureAwait(false);
         if (orden is null)
         {
@@ -165,13 +188,13 @@ public sealed class DecidirOrden
         }
 
         var montaje = await _montaje.MontarAsync(empresaId,
-            new Fabricacion(orden.ProductoId, orden.Cantidad, orden.AlmacenId, fecha, orden.NumeroCompleto, comando?.Lotes ?? [], orden.Id), ct).ConfigureAwait(false);
+            new Fabricacion(orden.ProductoId, orden.Cantidad, orden.AlmacenId, fecha, orden.NumeroCompleto, comando?.Lotes ?? [], orden.Id, comando?.OtrosCostes), ct).ConfigureAwait(false);
         if (montaje.EsFallo)
         {
             return Resultado.Fallo<OrdenFabricacionDto>(montaje.Error);
         }
 
-        var terminar = orden.Terminar(_reloj.AhoraUtc, montaje.Valor);
+        var terminar = orden.Terminar(_reloj.AhoraUtc, montaje.Valor.Lotes, montaje.Valor.CosteComponentes, comando?.OtrosCostes);
         if (terminar.EsFallo)
         {
             return Resultado.Fallo<OrdenFabricacionDto>(terminar.Error);

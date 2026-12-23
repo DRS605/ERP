@@ -113,7 +113,7 @@ public sealed class GestionRecuentos
 {
     public const int MaximoLista = 1000;
 
-    private const string MotivoInventario = "INVENTARIO";
+    internal const string MotivoInventario = "INVENTARIO";
 
     private readonly IRepositorioRecuentos _recuentos;
     private readonly IRepositorioAlmacenes _almacenes;

@@ -249,7 +249,6 @@ public class EntradasStockTests
         Task<IReadOnlyList<MovimientoDto>> IRepositorioMovimientos.ListarPorProductoAsync(Guid empresaId, Guid productoId, CancellationToken ct) => throw new NotSupportedException();
         Task<IReadOnlyList<MovimientoDto>> IRepositorioMovimientos.ListarPorLoteAsync(Guid empresaId, Guid productoId, string lote, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<MovimientoDto>> ListarPorOperacionesAsync(Guid empresaId, IReadOnlyCollection<Guid> operaciones, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<IReadOnlyList<MovimientoDto>> ListarParaKardexAsync(Guid empresaId, Guid productoId, Guid? almacenId, string? lote, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<MovimientoDto>> ListarVentasPorReferenciaAsync(Guid empresaId, Guid productoId, string referencia, CancellationToken ct = default) => throw new NotSupportedException();
 
         public void Agregar(Lote lote) => Lotes.Add(lote);

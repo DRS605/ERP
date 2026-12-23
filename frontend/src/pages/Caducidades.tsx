@@ -3,8 +3,7 @@ import { api } from "../lib/cliente";
 import { DarDeBaja } from "../components/DarDeBaja";
 import { DataTable, type Columna } from "../components/DataTable";
 import { useToast } from "../lib/toast";
-import { nombreMetodo } from "../lib/existencias";
-import { cantidad, eur, eurPrecio, fecha } from "../lib/format";
+import { cantidad, eur, fecha } from "../lib/format";
 import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 
@@ -28,16 +27,6 @@ interface Caducidad {
   /** Lo que se pierde si no se vende. */
   valor?: number;
 }
-interface ValoracionLinea { productoId: string; referencia: string | null; nombre: string; cantidad: number; costeUnitario: number; valor: number; }
-interface Valoracion { metodo: string; valorTotal: number; lineas: ValoracionLinea[]; fecha: string; }
-
-const COLUMNAS_VALORACION: Columna<ValoracionLinea>[] = [
-  { clave: "codigo", titulo: "Código", render: (l) => <span className="mono">{l.referencia}</span> },
-  { clave: "articulo", titulo: "Artículo", render: (l) => <strong>{l.nombre}</strong> },
-  { clave: "cantidad", titulo: "Existencias", numerica: true, valor: (l) => l.cantidad, render: (l) => cantidad(l.cantidad) },
-  { clave: "coste", titulo: "Coste unitario", numerica: true, valor: (l) => l.costeUnitario, render: (l) => eurPrecio(l.costeUnitario) },
-  { clave: "valor", titulo: "Valor", numerica: true, valor: (l) => l.valor, render: (l) => <strong>{eur(l.valor)}</strong>, suma: (t) => eur(t) },
-];
 
 const estadoLote = (c: Caducidad) => (c.caducado ? "Caducado" : c.servible === false ? "No se sirve" : "Se sirve");
 
@@ -52,9 +41,6 @@ export function Caducidades() {
   const [dias, setDias] = useState("30");
   const [lotes, setLotes] = useState<Caducidad[] | null>(null);
   const [productos, setProductos] = useState<Producto[]>([]);
-  const [valoracion, setValoracion] = useState<Valoracion | null>(null);
-  // Vacía, las existencias de ahora mismo.
-  const [aFecha, setAFecha] = useState("");
   const [error, setError] = useState("");
   const [baja, setBaja] = useState(false);
   const ir = useIr();
@@ -68,15 +54,6 @@ export function Caducidades() {
   useEffect(() => {
     api.get<Producto[]>("/productos").then(setProductos).catch(() => setProductos([]));
   }, []);
-  useEffect(() => {
-    let vigente = true;
-    api.get<Valoracion>(`/inventario/valoracion${aFecha ? `?fecha=${aFecha}` : ""}`)
-      .then((v) => vigente && setValoracion(v))
-      .catch((e: Error) => vigente && setError(e.message));
-    return () => {
-      vigente = false;
-    };
-  }, [aFecha]);
 
   const nombreProd = useMemo(() => new Map(productos.map((p) => [p.id, p])), [productos]);
   const caducados = useMemo(() => (lotes ?? []).filter((c) => c.caducado).length, [lotes]);
@@ -96,7 +73,7 @@ export function Caducidades() {
 
   return (
     <div>
-      <h1 style={{ marginTop: 0 }}>Caducidades y valoración</h1>
+      <h1 style={{ marginTop: 0 }}>Caducidades</h1>
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 16 }}>
@@ -104,7 +81,6 @@ export function Caducidades() {
         <Kpi titulo="Ya caducados" valor={String(caducados)} tono={caducados > 0 ? "neg" : undefined} />
         <Kpi titulo="No se pueden servir" valor={String(cortos)} tono={cortos > 0 ? "neg" : undefined} />
         <Kpi titulo="Valor de esos lotes" valor={lotes ? eur(lotes.reduce((t, c) => t + (c.valor ?? 0), 0)) : "—"} />
-        {valoracion && <Kpi titulo={`Valoración a ${fecha(valoracion.fecha)}`} valor={eur(valoracion.valorTotal)} />}
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 12, flexWrap: "wrap" }}>
@@ -126,20 +102,6 @@ export function Caducidades() {
       )}
 
       {baja && <DarDeBaja onCerrar={() => setBaja(false)} />}
-      {valoracion && (
-        <>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", margin: "24px 0 10px", gap: 12, flexWrap: "wrap" }}>
-            <h2 style={{ fontSize: 16, margin: 0 }}>Valoración de existencias por {nombreMetodo(valoracion.metodo)}</h2>
-            <div>
-              <label htmlFor="cd_fecha">Valoradas a</label>
-              <input id="cd_fecha" type="date" value={aFecha || valoracion.fecha} onChange={(e) => setAFecha(e.target.value)} />
-            </div>
-          </div>
-          <div className="tarjeta-lista">
-            <DataTable nombres={["artículo", "artículos"]} exportarComo="valoracion-de-existencias" columnas={COLUMNAS_VALORACION} filas={valoracion.lineas} claveFila={(l) => l.productoId} vacio="Sin existencias a esa fecha." />
-          </div>
-        </>
-      )}
     </div>
   );
 }

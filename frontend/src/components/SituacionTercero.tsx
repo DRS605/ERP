@@ -1,3 +1,4 @@
+import { Cifra } from "./Cifra";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/cliente";
 import { eur, fecha } from "../lib/format";
@@ -37,16 +38,6 @@ function useSituacion<T>(lado: LadoSituacion, id: string) {
     };
   }, [lado, id]);
   return { datos, error };
-}
-
-function Cifra({ titulo, valor, detalle, tono }: { titulo: string; valor: string; detalle?: string | null; tono?: "neg" | "pos" | "warn" }) {
-  return (
-    <div className="cifra-riesgo">
-      <span className="cifra-titulo">{titulo}</span>
-      <strong className={tono ? `cifra-valor ${tono}` : "cifra-valor"}>{valor}</strong>
-      {detalle && <span className="cifra-detalle">{detalle}</span>}
-    </div>
-  );
 }
 
 const tonoEstado = (e: EstadoRiesgo) => (e === "Superado" ? "neg" : e === "CercaDelLimite" ? "warn" : e === "Holgado" ? "pos" : undefined);

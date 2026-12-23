@@ -2,10 +2,14 @@ using AlxorCore.Nucleo.Comun;
 
 namespace AlxorCore.Nucleo.Aplicacion;
 
-/// <summary>Las existencias de un artículo a una fecha, sumando almacenes, ubicaciones y lotes.</summary>
+/// <summary>Las existencias de un artículo a una fecha, sumando almacenes, ubicaciones y lotes. Lo que hay en almacenes con su propia cuenta va aparte.</summary>
 /// <param name="CuentaPorClase">Cuenta de existencias de su clase (300 mercaderías, 310 materias primas…), por si ni él ni su familia tienen una.</param>
 public sealed record ExistenciaValorada(
-    Guid ProductoId, string? Referencia, string Nombre, decimal Cantidad, decimal CosteUnitario, decimal Valor, string CuentaPorClase);
+    Guid ProductoId, string? Referencia, string Nombre, decimal Cantidad, decimal CosteUnitario, decimal Valor, string CuentaPorClase)
+{
+    /// <summary>La cuenta de existencias del almacén en el que están: manda sobre la del artículo. Null si no tiene.</summary>
+    public string? CuentaDeAlmacen { get; init; }
+}
 
 /// <summary>Una entrada en el almacén con lo que costó cada unidad.</summary>
 /// <param name="Documento">El albarán o la factura. Null = no se anotó.</param>

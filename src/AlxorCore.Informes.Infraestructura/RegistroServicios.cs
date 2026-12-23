@@ -26,6 +26,7 @@ public static class RegistroServicios
         servicios.AddScoped<GenerarCuadroMandoComercial>();
         servicios.AddScoped<GenerarResumenPortal>();
         servicios.AddScoped<GenerarComprasPorProveedor>();
+        servicios.AddScoped<InformesDeAlmacen>();
         servicios.AddScoped<GenerarRotacionStock>();
         servicios.AddScoped<GenerarComparativaMensual>();
         servicios.AddScoped<GenerarInformePorActividad>();

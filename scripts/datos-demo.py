@@ -441,6 +441,11 @@ def main():
         "controlarStock": True})
     llamar("POST", f"/productos/{productos['LIBRO']}/stock", {"tipo": "Entrada", "cantidad": 120, "motivo": "Primera edición"})
     llamar("PUT", f"/productos/{productos['LIBRO']}/niveles-stock", {"minimo": 20, "maximo": 150, "plazoEntregaDias": 10, "stockSeguridad": 5})
+    # Lo que había al empezar el año: con su fecha, el kardex, la rotación y lo que valían las existencias a un día tienen sentido.
+    general = llamar("GET", "/inventario/almacenes")[0]["id"]
+
+    def habia(articulo, cantidad):
+        llamar("POST", "/inventario/entrada", {"productoId": articulo, "almacenId": general, "cantidad": cantidad, "motivo": "Existencias iniciales", "fecha": f"{HOY.year}-01-01"})
     # Uno con sus envases: se vende por paquetes, se compra por cajas de 5 y llega en palés de 40 cajas. El paquete lleva su
     # EAN-13 y la caja su DUN-14. Está por debajo del mínimo: la reposición propone pedirlo en cajas a la papelería.
     papel = llamar("POST", "/productos", {
@@ -450,7 +455,7 @@ def main():
         "unidades": [{"unidad": "caja", "cantidad": 5, "tara": 0.35}, {"unidad": "palé", "cantidad": 40, "enUnidad": "caja", "tara": 22}],
         "codigosBarras": [{"codigo": "8412345671012", "principal": True}, {"codigo": "18412345671019", "unidad": "caja"}],
         "controlarStock": True})["id"]
-    llamar("POST", f"/productos/{papel}/stock", {"tipo": "Entrada", "cantidad": 12, "motivo": "Existencias iniciales"})
+    habia(papel, 12)
     llamar("PUT", f"/productos/{papel}/niveles-stock", {"minimo": 25, "maximo": 100, "plazoEntregaDias": 2, "stockSeguridad": 15})
     # Con solo el nombre y los precios: el código (LIB-0001), el IVA, la clase, el control de stock, el código de mercancía y el
     # país salen de su familia. Su margen queda por debajo del objetivo de la familia.
@@ -470,7 +475,7 @@ def main():
     variantes = llamar("POST", f"/productos/{camiseta}/variantes/combinar", {"ejes": [
         {"caracteristicaId": caracteristicas["talla"], "valores": ["S", "M", "L"]}, {"caracteristicaId": caracteristicas["color"], "valores": ["Azul marino", "Blanco"]}]})["creadas"]
     for i, v in enumerate(variantes):
-        llamar("POST", f"/productos/{v['id']}/stock", {"tipo": "Entrada", "cantidad": 10 + 5 * (i % 3), "motivo": "Existencias iniciales"})
+        habia(v["id"], 10 + 5 * (i % 3))
     # Un envase que solo se compra (sin peso ni origen: sale en «Artículos incompletos»), un lote compuesto y un artículo de baja. Sin código, toman el siguiente número.
     caja = llamar("POST", "/productos", {"nombre": "Caja de cartón 40x30x20", "clase": "Envase", "precioUnitario": 0, "precioCompra": 0.85,
                                          "codigoIva": "IVA21", "seVende": False, "codigoIntrastat": "48191000"})["id"]
@@ -502,7 +507,7 @@ def main():
         "volumen": 24.5, "unidades": [{"unidad": "palé", "cantidad": 32, "tara": 22, "volumen": 1150}], "controlarStock": True,
         "mercanciaPeligrosaId": peligrosas["contaminante"], "adrRegimen": "Completo", "adrNombreTecnico": "oxicloruro de cobre", "adrCantidad": 20})["id"]
     for articulo, cantidad in ((esmalte, 40), (fungicida, 64)):
-        llamar("POST", f"/productos/{articulo}/stock", {"tipo": "Entrada", "cantidad": cantidad, "motivo": "Existencias iniciales"})
+        habia(articulo, cantidad)
     llamar("POST", "/productos", {"nombre": "Fungicida de cobre 5 l", "referencia": "FUNG-5L", "clase": "Mercaderia", "precioUnitario": 29, "precioCompra": 18.2, "codigoIva": "IVA10", "unidad": "garrafa",
                                   "mercanciaPeligrosaId": peligrosas["contaminante"]})
     # Con plástico: la tarrina la fabrica la empresa, y al facturarla se añade el impuesto de los envases por lo que no es reciclado; el
@@ -517,7 +522,7 @@ def main():
         "nombre": "Bandeja para fruta", "referencia": "BANDEJA-F", "clase": "Envase", "precioUnitario": 0.11, "precioCompra": 0.05, "codigoIva": "IVA21", "pesoNeto": 0.012,
         "controlarStock": True, "plastico": {"clave": "Envase", "kg": 0.012, "regimen": "Sujeto", "fabricado": False}})["id"]
     for articulo, cantidad in ((film, 60), (bandeja, 5000)):
-        llamar("POST", f"/productos/{articulo}/stock", {"tipo": "Entrada", "cantidad": cantidad, "motivo": "Existencias iniciales"})
+        habia(articulo, cantidad)
     # Lo que se fabrica entra en el almacén el día en que se fabrica: de ahí sale la contabilidad de los envases.
     planta = llamar("GET", "/inventario/almacenes")[0]["id"]
     for mes, dia, cantidad, orden in ((1, 10, 12000, "OF-0107"), (7, 2, 8000, "OF-0318")):
@@ -893,7 +898,7 @@ def main():
                                          "codigoIva": "IVA10", "controlarStock": True, "seguimiento": "Lote", "diasMinimosVida": 30, "pesoNeto": 6.24})["id"]
     llamar("PUT", f"/productos/{pack}/composicion", {"tipo": "Fabricacion", "costeSegunComponentes": True, "componentes": [{"componenteId": zumo, "cantidad": 6}]})
     llamar("POST", "/inventario/montaje", {"productoId": pack, "cantidad": 3, "almacenId": general, "ubicacionId": sitios["B-01"]["ubicacionId"], "lote": "PK-001",
-                                           "caducidad": (HOY + timedelta(days=170)).isoformat()})
+                                           "caducidad": (HOY + timedelta(days=170)).isoformat(), "otrosCostes": 2.4})
     p = llamar("POST", "/pedidos-venta", {"clienteId": clientes[3], "lineas": [{"productoId": zumo, "cantidad": 12}, {"productoId": pack, "cantidad": 2}]})
     llamar("POST", f"/pedidos-venta/{p['id']}/confirmar")
     al_bar = llamar("POST", f"/pedidos-venta/{p['id']}/entregar", {"lineas": [{"lineaPedidoId": l["id"], "cantidad": l["cantidad"]} for l in p["lineas"]]})
@@ -961,6 +966,11 @@ def main():
     r = recuento(general, descripcion="Nevera", ubicacionDesde="B-01", ubicacionHasta="B-01", ciego=True)
     contar(r, [{"lineaId": r["detalle"][0]["id"], "cantidad": 5}])
     paso("3 recuentos: el de la tienda, regularizado; uno por revisar, y el de la nevera, a ciegas y a medias")
+    # Más packs, con su orden: salen los zumos y cada pack entra a lo que ha costado, con la mano de obra.
+    orden = llamar("POST", "/produccion/ordenes", {"productoId": pack, "cantidad": 2, "almacenId": general})["id"]
+    llamar("POST", f"/produccion/ordenes/{orden}/iniciar")
+    llamar("POST", f"/produccion/ordenes/{orden}/terminar", {"lotes": [{"codigo": "PK-002", "caducidad": (HOY + timedelta(days=165)).isoformat()}], "otrosCostes": 1.8})
+    paso("1 orden de fabricación terminada, con lo que ha costado cada unidad")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

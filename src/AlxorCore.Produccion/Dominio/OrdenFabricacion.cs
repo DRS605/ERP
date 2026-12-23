@@ -111,6 +111,15 @@ public sealed class OrdenFabricacion : RaizAgregadoEmpresa<Guid>
     /// <summary>Con qué lotes o números de serie entró lo fabricado. Vacío si no va por lote o aún no se ha terminado.</summary>
     public IReadOnlyList<LoteFabricado> Lotes { get; private set; } = [];
 
+    /// <summary>Lo que han costado los componentes gastados. Null si no se ha terminado, o si se terminó antes de anotarlo.</summary>
+    public decimal? CosteComponentes { get; private set; }
+
+    /// <summary>Lo que ha costado además de los componentes: mano de obra, máquina, un taller de fuera.</summary>
+    public decimal? OtrosCostes { get; private set; }
+
+    /// <summary>A lo que ha salido cada unidad, y a lo que entra en el almacén.</summary>
+    public decimal? CosteUnitario => CosteComponentes is null && OtrosCostes is null ? null : Redondeo.Precio(((CosteComponentes ?? 0m) + (OtrosCostes ?? 0m)) / Cantidad);
+
     public IReadOnlyList<ComponentePlan> Componentes => _componentes.OrderBy(c => c.Orden).ToList();
 
     public static Resultado<OrdenFabricacion> Crear(Guid empresaId, int numero, Guid productoId, string? productoNombre,
@@ -157,7 +166,7 @@ public sealed class OrdenFabricacion : RaizAgregadoEmpresa<Guid>
     }
 
     /// <summary>Marca la orden como terminada. La consumición/producción de stock la orquesta el caso de uso.</summary>
-    public Resultado Terminar(DateTimeOffset ahora, IReadOnlyList<LoteFabricado>? lotes = null)
+    public Resultado Terminar(DateTimeOffset ahora, IReadOnlyList<LoteFabricado>? lotes = null, decimal? costeComponentes = null, decimal? otrosCostes = null)
     {
         if (Estado is EstadoOrdenFabricacion.Terminada)
         {
@@ -172,6 +181,8 @@ public sealed class OrdenFabricacion : RaizAgregadoEmpresa<Guid>
         Estado = EstadoOrdenFabricacion.Terminada;
         TerminadaEn = ahora;
         Lotes = lotes ?? [];
+        CosteComponentes = costeComponentes;
+        OtrosCostes = otrosCostes is > 0m ? Redondeo.Dos(otrosCostes.Value) : null;
         return Resultado.Ok();
     }
 

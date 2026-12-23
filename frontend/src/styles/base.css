@@ -3875,3 +3875,31 @@ td .contacto-lote {
     justify-content: flex-start;
   }
 }
+
+/* ------------------------------------------------------------------ Valoración e informes de almacén (AL6b) */
+.cifras-cuatro {
+  margin: 0 0 12px;
+}
+.nota-informe {
+  margin: 0 0 12px;
+}
+.filtros-kardex {
+  margin-top: 0;
+}
+.filtros-kardex .al-final {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.filtros-kardex input[type="text"] {
+  width: 130px;
+}
+.lista-enlaces {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lista-enlaces li {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}

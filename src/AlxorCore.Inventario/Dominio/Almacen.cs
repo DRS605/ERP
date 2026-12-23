@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Resultados;
@@ -56,6 +57,9 @@ public sealed record DatosAlmacen(string? Codigo, string? Nombre)
     /// <summary>A qué centro de coste va lo que se consume de él, si el artículo no tiene el suyo.</summary>
     public Guid? CentroCosteId { get; init; }
 
+    /// <summary>A qué cuenta del grupo 3 van sus existencias al regularizarlas. Vacía = a la de cada artículo.</summary>
+    public string? CuentaExistencias { get; init; }
+
     public string? Observaciones { get; init; }
 }
 
@@ -73,6 +77,7 @@ public sealed class Almacen : RaizAgregadoEmpresaCompartible<Guid>
     public const int LongitudMaximaHorario = 120;
     public const int LongitudMaximaObservaciones = 1000;
     public const int LongitudMaximaMotivo = 200;
+    public const int LongitudMaximaCuenta = 12;
 
     private Almacen(Guid id) : base(id, Guid.Empty, Guid.Empty, false) { Codigo = null!; Nombre = null!; }
 
@@ -111,6 +116,9 @@ public sealed class Almacen : RaizAgregadoEmpresaCompartible<Guid>
     public Guid? UbicacionEntradaId { get; private set; }
 
     public Guid? CentroCosteId { get; private set; }
+
+    /// <summary>La cuenta de sus existencias, solo en la empresa del almacén. Null = la de cada artículo.</summary>
+    public string? CuentaExistencias { get; private set; }
 
     public string? Observaciones { get; private set; }
 
@@ -200,6 +208,12 @@ public sealed class Almacen : RaizAgregadoEmpresaCompartible<Guid>
             return Resultado.Fallo(email.Error);
         }
 
+        var cuenta = Texto(datos.CuentaExistencias);
+        if (cuenta is not null && (cuenta.Length > LongitudMaximaCuenta || !CuentasExistencias.Es(cuenta)))
+        {
+            return Fallo("almacen.cuenta_existencias", $"La cuenta {cuenta} no puede ser de existencias. Elige una del grupo 3 (300, 310, 350…).");
+        }
+
         Codigo = datos.Codigo.Trim();
         Nombre = datos.Nombre.Trim();
         Tipo = datos.Tipo;
@@ -214,6 +228,7 @@ public sealed class Almacen : RaizAgregadoEmpresaCompartible<Guid>
         Horario = Texto(datos.Horario);
         UbicacionEntradaId = SiHay(datos.UbicacionEntradaId);
         CentroCosteId = SiHay(datos.CentroCosteId);
+        CuentaExistencias = cuenta;
         Observaciones = Texto(datos.Observaciones);
         return Resultado.Ok();
     }

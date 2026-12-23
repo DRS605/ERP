@@ -1,3 +1,4 @@
+import { Cifra } from "../components/Cifra";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../lib/cliente";
@@ -334,16 +335,6 @@ export function ListadoTerceros() {
       {dialogo === "mailing" && listado && (
         <DialogoMailing clase={listado.clase} consulta={consulta} fecha={listado.fecha} onCerrar={() => setDialogo(null)} />
       )}
-    </div>
-  );
-}
-
-function Cifra({ titulo, valor, detalle, tono }: { titulo: string; valor: string; detalle?: string; tono?: "neg" | "warn" }) {
-  return (
-    <div className="cifra-riesgo">
-      <span className="cifra-titulo">{titulo}</span>
-      <strong className={tono ? `cifra-valor ${tono}` : "cifra-valor"}>{valor}</strong>
-      {detalle && <span className="cifra-detalle">{detalle}</span>}
     </div>
   );
 }
