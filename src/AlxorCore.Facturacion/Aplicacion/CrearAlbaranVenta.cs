@@ -18,11 +18,12 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <param name="SoloSiHay">No se hace si ahora no hay bastante de algo: el almacén no puede quedar en negativo.</param>
 /// <param name="Cargos">Los cargos y abonos propios del albarán. Los de sus pedidos y presupuestos no hace falta repetirlos.</param>
 /// <param name="OmitirCargosDefecto">Sin los que la empresa mete siempre en el precio o en el coste.</param>
+/// <param name="FormaPagoId">Cómo se cobra. Null = como digan sus pedidos. Un identificador vacío = como diga la ficha del cliente.</param>
 public sealed record CrearAlbaranVentaComando(Guid ClienteId, IReadOnlyList<LineaAlbaranComando> Lineas, DateOnly? Fecha = null, string? Referencia = null, Guid? ComercialId = null,
     Guid? AlmacenId = null, string? DireccionEnvio = null, string? Incoterm = null, Guid? TransportistaId = null, PortesFactura? Portes = null,
     string? Matricula = null, string? Conductor = null, DateOnly? FechaSalida = null, DateOnly? FechaLlegada = null,
     Guid? CentroCosteId = null, string? Observaciones = null, string? NotasInternas = null, int? Bultos = null, decimal? PesoKg = null, bool SoloSiHay = false,
-    IReadOnlyList<CargoComando>? Cargos = null, bool OmitirCargosDefecto = false);
+    IReadOnlyList<CargoComando>? Cargos = null, bool OmitirCargosDefecto = false, Guid? FormaPagoId = null);
 
 public sealed record EntregaLineaComando(Guid LineaPedidoId, decimal Cantidad);
 
@@ -41,6 +42,7 @@ public sealed class CrearAlbaranVenta
     private readonly IRepositorioAlbaranesVenta _albaranes;
     private readonly IRepositorioPedidosVenta _pedidos;
     private readonly PreparacionAlbaranes _preparacion;
+    private readonly CabecerasDeVenta _cabeceras;
     private readonly IConsultaClientes _clientes;
     private readonly ImputacionCentros _centros;
     private readonly IConsultaAlmacenes _almacenes;
@@ -53,12 +55,13 @@ public sealed class CrearAlbaranVenta
     private readonly ObtenerAlbaranVenta _obtener;
     private readonly IReloj _reloj;
 
-    public CrearAlbaranVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, PreparacionAlbaranes preparacion, IConsultaClientes clientes, ImputacionCentros centros, IConsultaAlmacenes almacenes, IStockVentas stock, IResolverSerie series, PlasticoEnVentas plastico,
+    public CrearAlbaranVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, PreparacionAlbaranes preparacion, CabecerasDeVenta cabeceras, IConsultaClientes clientes, ImputacionCentros centros, IConsultaAlmacenes almacenes, IStockVentas stock, IResolverSerie series, PlasticoEnVentas plastico,
         IUnidadDeTrabajoFacturacion unidad, EncolarSalida encolar, DespacharSalida despachar, ObtenerAlbaranVenta obtener, IReloj reloj)
     {
         _albaranes = albaranes;
         _pedidos = pedidos;
         _preparacion = preparacion;
+        _cabeceras = cabeceras;
         _clientes = clientes;
         _centros = centros;
         _almacenes = almacenes;
@@ -170,6 +173,7 @@ public sealed class CrearAlbaranVenta
         albaran.EstablecerExpedicion(c.Incoterm, c.Transportista.Id, c.Transportista.Nombre, c.Portes);
         albaran.EstablecerTransporte(d.Matricula, d.Conductor, d.FechaSalida, d.FechaLlegada);
         albaran.EstablecerCentroCoste(c.CentroCosteId);
+        albaran.EstablecerFormaPago(c.FormaPago.Id, c.FormaPago.Nombre);
         albaran.EstablecerObservaciones(c.Observaciones);
         albaran.EstablecerNotasInternas(d.NotasInternas);
         albaran.EstablecerBultos(d.Bultos, d.PesoKg);
@@ -195,24 +199,30 @@ public sealed class CrearAlbaranVenta
     private static Resultado<AlbaranVentaDto> No(Error error) => Resultado.Fallo<AlbaranVentaDto>(error);
 
     private sealed record Cabecera((Guid? Id, string? Nombre) Comercial, (Guid? Id, string? Nombre) Transportista, (Guid Id, string Nombre)? Almacen, string? DireccionEnvio, string? Incoterm,
-        PortesFactura Portes, Guid? CentroCosteId, string? Observaciones);
+        PortesFactura Portes, Guid? CentroCosteId, string? Observaciones, (Guid? Id, string? Nombre) FormaPago);
 
     /// <summary>Lo que se indica y, en lo demás, lo de sus pedidos —el primero que lo diga— o, si no sale de ninguno, lo de la ficha del cliente.</summary>
     private async Task<Resultado<Cabecera>> CabeceraAsync(Guid empresaId, CrearAlbaranVentaComando d, ClienteDto? cliente, LineasPreparadas preparadas, CancellationToken ct)
     {
         var pedidos = preparadas.PedidosQueQuedan;
-        var propone = pedidos.Count > 0 ? DeSusPedidos(pedidos) : DeSuFicha(await _preparacion.DelClienteAsync(cliente!, ct).ConfigureAwait(false));
+        var propone = pedidos.Count > 0 ? DeSusPedidos(pedidos) : DeSuFicha(await _cabeceras.DelClienteAsync(empresaId, cliente!, ct).ConfigureAwait(false));
 
-        var comercial = await _preparacion.ComercialAsync(d.ComercialId ?? propone.Comercial.Id, propone.Comercial.Id, propone.Comercial.Nombre, ct).ConfigureAwait(false);
+        var comercial = await _cabeceras.ComercialAsync(DocumentoConCabecera.Albaran, d.ComercialId ?? propone.Comercial.Id, propone.Comercial.Id, propone.Comercial.Nombre, ct).ConfigureAwait(false);
         if (comercial.EsFallo)
         {
             return Resultado.Fallo<Cabecera>(comercial.Error);
         }
 
-        var transportista = await _preparacion.TransportistaAsync(d.TransportistaId ?? propone.Transportista.Id, propone.Transportista.Id, propone.Transportista.Nombre, ct).ConfigureAwait(false);
+        var transportista = await _cabeceras.TransportistaAsync(DocumentoConCabecera.Albaran, d.TransportistaId ?? propone.Transportista.Id, propone.Transportista.Id, propone.Transportista.Nombre, ct).ConfigureAwait(false);
         if (transportista.EsFallo)
         {
             return Resultado.Fallo<Cabecera>(transportista.Error);
+        }
+
+        var formaPago = await _cabeceras.FormaPagoAsync(d.FormaPagoId ?? propone.FormaPago.Id, propone.FormaPago.Id, propone.FormaPago.Nombre, ct).ConfigureAwait(false);
+        if (formaPago.EsFallo)
+        {
+            return Resultado.Fallo<Cabecera>(formaPago.Error);
         }
 
         if (await _centros.ComprobarAsync(empresaId, d.CentroCosteId, propone.CentroCosteId, ct).ConfigureAwait(false) is { } centroNoValido)
@@ -242,7 +252,7 @@ public sealed class CrearAlbaranVenta
         }
 
         return Resultado.Ok(new Cabecera(comercial.Valor, transportista.Valor, almacen, d.DireccionEnvio ?? propone.DireccionEnvio, d.Incoterm ?? propone.Incoterm, d.Portes ?? propone.Portes,
-            d.CentroCosteId ?? propone.CentroCosteId, d.Observaciones ?? propone.Observaciones));
+            d.CentroCosteId ?? propone.CentroCosteId, d.Observaciones ?? propone.Observaciones, formaPago.Valor));
     }
 
     /// <summary>Los números que les da el cliente a esos pedidos. Null si no ha dado ninguno.</summary>
@@ -257,9 +267,10 @@ public sealed class CrearAlbaranVenta
         pedidos.Select(p => p.Incoterm).FirstOrDefault(x => x is not null),
         pedidos.Select(p => p.Portes).FirstOrDefault(x => x != PortesFactura.NoAplica, PortesFactura.NoAplica),
         pedidos.Select(p => p.CentroCosteId).FirstOrDefault(x => x is not null),
-        pedidos.Select(p => p.Observaciones).FirstOrDefault(x => x is not null));
+        pedidos.Select(p => p.Observaciones).FirstOrDefault(x => x is not null),
+        pedidos.Where(p => p.FormaPagoId is not null).Select(p => (p.FormaPagoId, p.FormaPagoNombre)).FirstOrDefault());
 
-    private static Cabecera DeSuFicha(PropuestaCabecera p) => new((p.ComercialId, p.ComercialNombre), (p.TransportistaId, p.TransportistaNombre), null, null, p.Incoterm, p.Portes, null, p.Observaciones);
+    private static Cabecera DeSuFicha(PropuestaCabecera p) => new((p.ComercialId, p.ComercialNombre), (p.TransportistaId, p.TransportistaNombre), null, null, p.Incoterm, p.Portes, null, p.Observaciones, default);
 }
 
 // ----------------------------------------------------------------------------- Lo que se puede recuperar
@@ -273,9 +284,10 @@ public sealed record LineaRecuperable(Guid Id, Guid? ProductoId, string Descripc
 /// <param name="Validez">Hasta cuándo vale el presupuesto. Null en un pedido.</param>
 /// <param name="FechaEntrega">Cuándo quiere el cliente el pedido, si se ha acordado.</param>
 /// <param name="Referencia">El número que le da el cliente al pedido.</param>
+/// <param name="FormaPagoId">Cómo se paga ese pedido. Null = como diga la ficha del cliente.</param>
 public sealed record DocumentoRecuperable(Guid Id, string Tipo, string NumeroCompleto, DateOnly Fecha, DateOnly? Validez, decimal Total, Guid? ComercialId, Guid? AlmacenId, string? DireccionEnvio,
     string? Incoterm, Guid? TransportistaId, PortesFactura Portes, Guid? CentroCosteId, string? Observaciones, IReadOnlyList<LineaRecuperable> Lineas, DateOnly? FechaEntrega = null,
-    string? Referencia = null);
+    string? Referencia = null, Guid? FormaPagoId = null);
 
 /// <summary>Con qué se empieza un albarán de un cliente.</summary>
 /// <param name="Propuesta">La cabecera que se le pone si no sale de ningún pedido.</param>
@@ -287,15 +299,15 @@ public sealed record ParaAlbaranDto(PropuestaCabecera Propuesta, IReadOnlyList<D
 public sealed class EmpezarAlbaran
 {
     private readonly IConsultaClientes _clientes;
-    private readonly PreparacionAlbaranes _preparacion;
+    private readonly CabecerasDeVenta _cabeceras;
     private readonly IRepositorioPedidosVenta _pedidos;
     private readonly IRepositorioPresupuestos _presupuestos;
     private readonly IReservasStock _reservas;
 
-    public EmpezarAlbaran(IConsultaClientes clientes, PreparacionAlbaranes preparacion, IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IReservasStock reservas)
+    public EmpezarAlbaran(IConsultaClientes clientes, CabecerasDeVenta cabeceras, IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IReservasStock reservas)
     {
         _clientes = clientes;
-        _preparacion = preparacion;
+        _cabeceras = cabeceras;
         _pedidos = pedidos;
         _presupuestos = presupuestos;
         _reservas = reservas;
@@ -321,12 +333,12 @@ public sealed class EmpezarAlbaran
             // Si no dice de qué almacén, del que lo tiene reservado.
             var almacen = p.AlmacenId ?? (await _reservas.AlmacenesReservadosAsync(empresaId, DecidirPedidoVenta.OrigenReserva, p.Id, ct).ConfigureAwait(false) is [var unico] ? unico : null);
             documentos.Add(new DocumentoRecuperable(p.Id, "Pedido", p.NumeroCompleto, p.Fecha, null, p.Total, p.ComercialId, almacen, p.DireccionEnvio, p.Incoterm, p.TransportistaId, p.Portes,
-                p.CentroCosteId, p.Observaciones, lineas, p.FechaEntrega, p.Referencia));
+                p.CentroCosteId, p.Observaciones, lineas, p.FechaEntrega, p.Referencia, p.FormaPagoId));
         }
 
         documentos.AddRange((await _presupuestos.ListarPorEntregarAsync(empresaId, clienteId, ct).ConfigureAwait(false)).Select(p => new DocumentoRecuperable(p.Id, "Presupuesto", p.NumeroCompleto, p.Fecha,
             p.Validez, p.Total, null, null, null, null, null, PortesFactura.NoAplica, null, null, p.Lineas.Where(l => l.PendienteServir > 0m).Select(l => new LineaRecuperable(l.Id, l.ProductoId, l.Descripcion,
                 l.Cantidad, l.CantidadServida, l.PendienteServir, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.ReferenciaCliente, l.Kit is not null)).ToList())).Where(p => p.Lineas.Count > 0));
-        return Resultado.Ok(new ParaAlbaranDto(await _preparacion.DelClienteAsync(cliente, ct).ConfigureAwait(false), documentos, cliente.AgrupacionAlbaran));
+        return Resultado.Ok(new ParaAlbaranDto(await _cabeceras.DelClienteAsync(empresaId, cliente, ct).ConfigureAwait(false), documentos, cliente.AgrupacionAlbaran));
     }
 }

@@ -194,7 +194,7 @@ public sealed class ImpresosTests : IClassFixture<FabricaApiPruebas>
         using var confirmacion = await PdfAsync(c, $"/pedidos-venta/{Id(pedido)}/pdf");
         var texto = Compactar(confirmacion.GetPage(1).Text);
         texto.Should().Contain("NIFB04123451").And.Contain("SeenvíaaAlmacéndeNíjar,nave4").And.Contain("Borrador,sinconfirmar");
-        texto.Should().Contain("Sumadelaslíneas1.000,00€Portes45,00€Rappel(2%)-20,00€TotalsinIVA1.025,00€");
+        texto.Should().Contain("Sumadelaslíneas1.000,00€Portes45,00€Rappel(2%)-20,00€Baseimponible1.025,00€IVA215,25€Total1.240,25€");
     }
 
     [Fact]

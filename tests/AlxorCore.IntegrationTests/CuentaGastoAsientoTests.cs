@@ -66,8 +66,8 @@ public sealed class CuentaGastoAsientoTests : IClassFixture<FabricaApiPruebas>
     private static async Task<List<PendienteDto>> PendientesAsync(HttpClient c) =>
         (await c.GetFromJsonAsync<List<PendienteDto>>("/contabilidad/pendientes"))!;
 
-    private static async Task<List<AsientoDto>> DiarioAsync(HttpClient c) =>
-        (await c.GetFromJsonAsync<List<AsientoDto>>("/contabilidad/diario?ejercicio=2026"))!;
+    private static async Task<List<AsientoDto>> DiarioAsync(HttpClient c, int ejercicio = 2026) =>
+        (await c.GetFromJsonAsync<List<AsientoDto>>($"/contabilidad/diario?ejercicio={ejercicio}"))!;
 
     private static async Task<List<CuentaDto>> PlanAsync(HttpClient c) =>
         (await c.GetFromJsonAsync<List<CuentaDto>>("/contabilidad/cuentas"))!;
@@ -236,7 +236,7 @@ public sealed class CuentaGastoAsientoTests : IClassFixture<FabricaApiPruebas>
             Lineas = new[] { new { LineaPedidoId = pedido.Lineas.Single().Id, Cantidad = 100m } },
         })).StatusCode.Should().Be(HttpStatusCode.Created);
 
-        var diario = await DiarioAsync(c);
+        var diario = await DiarioAsync(c, Ayudas.Hoy.Year);
         var albaran = diario.Single();
         albaran.Apuntes.Should().Contain(x => x.CuentaCodigo == "60100003" && x.Debe == 200m);
         albaran.Apuntes.Should().Contain(x => x.CuentaCodigo == "4009" && x.Haber == 200m);

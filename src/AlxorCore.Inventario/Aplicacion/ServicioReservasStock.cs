@@ -183,6 +183,50 @@ public sealed class ServicioReservasStock : IReservasStock
             .ToDictionary(g => g.Key, g => ConsultarDisponibilidad.Round(g.Sum(x => x.Cantidad)));
     }
 
+    public async Task AjustarOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, string? referencia, IReadOnlyList<LineaAReservar> pendiente,
+        Guid? clienteId = null, Guid? almacenId = null, bool otroAlmacen = false, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(pendiente);
+        if (string.IsNullOrWhiteSpace(origenTipo) || pendiente.Count == 0)
+        {
+            return;
+        }
+
+        var activas = await _reservas.ListarActivasPorOrigenAsync(empresaId, origenTipo, origenId, ct).ConfigureAwait(false);
+        var faltan = new List<LineaAReservar>();
+        foreach (var suyo in pendiente.GroupBy(p => p.ProductoId))
+        {
+            var falta = ConsultarDisponibilidad.Round(suyo.Sum(p => Math.Max(0m, p.Cantidad)));
+            foreach (var reserva in activas.Where(r => r.ProductoId == suyo.Key && r.Viva(_reloj.Hoy)).OrderBy(r => r.Concreta ? 0 : 1).ThenBy(r => r.CreadoEn))
+            {
+                if (falta <= 0m || (otroAlmacen && almacenId is { } sitio && reserva.AlmacenId != sitio))
+                {
+                    reserva.Resolver(EstadoReserva.Liberada, _reloj, _contexto.UsuarioId);
+                    continue;
+                }
+
+                if (reserva.Cantidad > falta)
+                {
+                    reserva.Cambiar(reserva.AlmacenId, reserva.UbicacionId, reserva.Lote, falta, reserva.VenceEl, reserva.Referencia, reserva.ClienteId, reserva.Observaciones, _reloj);
+                }
+
+                falta = ConsultarDisponibilidad.Round(falta - reserva.Cantidad);
+            }
+
+            if (falta > 0m)
+            {
+                faltan.Add(new LineaAReservar(suyo.Key, falta));
+            }
+        }
+
+        // Primero se suelta lo que sobra: lo de otro almacén no cuenta como disponible hasta que se guarda.
+        await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        if (faltan.Count > 0)
+        {
+            await ReservarParaOrigenAsync(empresaId, origenTipo, origenId, referencia, faltan, clienteId, almacenId, ct).ConfigureAwait(false);
+        }
+    }
+
     public async Task LiberarPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(origenTipo))

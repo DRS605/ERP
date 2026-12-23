@@ -30,9 +30,9 @@ public sealed class PickingEndpointsTests : IClassFixture<FabricaApiPruebas>
         })).Content.ReadFromJsonAsync<IdResp>())!.Id;
 
         // Lote L2 caduca más tarde (30 uds); lote L1 caduca antes (20 uds).
-        (await cli.PostAsJsonAsync("/inventario/entrada", new { ProductoId = prod, AlmacenId = almacen, Cantidad = 30m, Lote = "L2", Caducidad = "2027-06-01" }))
+        (await cli.PostAsJsonAsync("/inventario/entrada", new { ProductoId = prod, AlmacenId = almacen, Cantidad = 30m, Lote = "L2", Caducidad = Ayudas.Hoy.AddMonths(6).ToString("yyyy-MM-dd") }))
             .StatusCode.Should().Be(HttpStatusCode.OK);
-        (await cli.PostAsJsonAsync("/inventario/entrada", new { ProductoId = prod, AlmacenId = almacen, Cantidad = 20m, Lote = "L1", Caducidad = "2027-01-01" }))
+        (await cli.PostAsJsonAsync("/inventario/entrada", new { ProductoId = prod, AlmacenId = almacen, Cantidad = 20m, Lote = "L1", Caducidad = Ayudas.Hoy.AddMonths(1).ToString("yyyy-MM-dd") }))
             .StatusCode.Should().Be(HttpStatusCode.OK);
         return (cli, almacen, prod);
     }

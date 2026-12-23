@@ -129,7 +129,7 @@ public sealed class InformesEndpointsTests : IClassFixture<FabricaApiPruebas>
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         await EmitirFacturaAsync(cliente);
 
-        var libro = await cliente.GetFromJsonAsync<LibroResp>("/informes/libro-iva?tipo=Repercutido&desde=2026-01-01&hasta=2026-12-31");
+        var libro = await cliente.GetFromJsonAsync<LibroResp>($"/informes/libro-iva?tipo=Repercutido&desde={Ayudas.Hoy:yyyy}-01-01&hasta={Ayudas.Hoy:yyyy}-12-31");
 
         libro!.Asientos.Should().ContainSingle();
         libro.Asientos[0].Base.Should().Be(200m);
@@ -143,7 +143,7 @@ public sealed class InformesEndpointsTests : IClassFixture<FabricaApiPruebas>
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         await EmitirFacturaAsync(cliente);
 
-        var respuesta = await cliente.GetAsync(new Uri("/informes/libro-iva/csv?tipo=Repercutido&desde=2026-01-01&hasta=2026-12-31", UriKind.Relative));
+        var respuesta = await cliente.GetAsync(new Uri($"/informes/libro-iva/csv?tipo=Repercutido&desde={Ayudas.Hoy:yyyy}-01-01&hasta={Ayudas.Hoy:yyyy}-12-31", UriKind.Relative));
 
         respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
         respuesta.Content.Headers.ContentType!.MediaType.Should().Be("text/csv");

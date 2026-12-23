@@ -14,7 +14,6 @@ import { conLeida, conRecuperadas, cuerpoLineaAlbaran, existenciasPara, faltaEnL
 import type { Articulo } from "../lib/articulos";
 import type { DisponibilidadArticulo, Hueco } from "../lib/movimientosStock";
 import { AlbaranesVenta } from "./AlbaranesVenta";
-import { nombreEstadoPedido, PedidosVenta } from "./PedidosVenta";
 import { Presupuestos } from "./Presupuestos";
 
 const porServir = (id: string, productoId: string, descripcion: string, mas: Partial<LineaRecuperable> = {}): LineaRecuperable =>
@@ -61,7 +60,7 @@ const BASE: Record<string, unknown> = {
 };
 const responder = (mas: Record<string, unknown> = {}) => get.mockImplementation((r: string) => Promise.resolve({ ...BASE, ...mas }[r.split("?")[0]] ?? []));
 function montar(ruta: string) {
-  const router = createMemoryRouter([{ path: "/albaranes/:id?", element: <AlbaranesVenta /> }, { path: "/pedidos-venta/:id?", element: <PedidosVenta /> }, { path: "/presupuestos/:id?", element: <Presupuestos /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] });
+  const router = createMemoryRouter([{ path: "/albaranes/:id?", element: <AlbaranesVenta /> }, { path: "/presupuestos/:id?", element: <Presupuestos /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] });
   render(<ProveedorToast><RouterProvider router={router} /></ProveedorToast>);
   return router;
 }
@@ -261,13 +260,12 @@ describe("Albarán de venta nuevo", () => {
   });
 });
 
-describe("Entregar desde el pedido y desde el presupuesto", () => {
+describe("Entregar desde el presupuesto", () => {
   beforeEach(() => {
     [get, post, put].forEach((f) => f.mockReset());
     permisos.sin = "";
   });
   const lineaDe = (cantidad: number, cantidadServida: number) => ({ id: "x1", descripcion: "Naranja", cantidad, cantidadServida, pendienteServir: cantidad - cantidadServida, cantidadFacturada: 0, precioUnitario: 3, porcentajeDescuento: 0, codigoIva: "IVA4", porcentajeIva: 4, base: 30 });
-  const pedido = (estado: string, servida: number) => ({ id: "p1", numeroCompleto: "13", estado, clienteId: "c1", clienteNombre: "Frutas Pérez", fecha: "2026-12-01", total: 30, facturaId: null, servidoCompleto: servida >= 10, lineas: [lineaDe(10, servida)] });
   const presupuesto = (estado: string, servida: number) => ({ id: "q1", numeroCompleto: "P2026/000003", estado, clienteId: "c1", clienteNombre: "Frutas Pérez", fecha: "2026-12-01", validez: "2027-01-31", total: 31.2, baseImponible: 30, cuotaIva: 1.2, facturaId: null, pedidoVentaId: null, lineas: [lineaDe(10, servida)] });
   const abrir = async (ruta: string, documento: object) => {
     responder({ [ruta]: documento });
@@ -275,20 +273,6 @@ describe("Entregar desde el pedido y desde el presupuesto", () => {
     const dialogo = await screen.findByRole("dialog");
     return { router, dialogo };
   };
-
-  it("el pedido servido en parte lo dice y deja entregar lo que falta", async () => {
-    const { router, dialogo } = await abrir("/pedidos-venta/p1", pedido("Servido", 8));
-    expect(within(dialogo).getByText("Servido en parte")).toBeInTheDocument();
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Entregar lo que falta" }));
-    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/albaranes/nuevo?pedido=p1"));
-    expect(nombreEstadoPedido(pedido("Servido", 0))).toBe("Facturado en parte");
-    expect(nombreEstadoPedido(pedido("Servido", 10))).toBe("Servido");
-  });
-
-  it.each([["Borrador", 0], ["Facturado", 0], ["Cancelado", 0], ["Servido", 10]])("del pedido %s con %i de 10 servidos no se entrega nada", async (estado, servida) => {
-    const { dialogo } = await abrir("/pedidos-venta/p1", pedido(estado, servida));
-    expect(within(dialogo).queryByRole("button", { name: /Entregar/ })).toBeNull();
-  });
 
   it("el presupuesto se entrega sin hacer un pedido; empezado, solo se entrega lo que falta", async () => {
     const { router, dialogo } = await abrir("/presupuestos/q1", presupuesto("Borrador", 0));

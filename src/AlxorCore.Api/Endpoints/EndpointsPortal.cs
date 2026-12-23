@@ -159,7 +159,7 @@ public static class EndpointsPortal
             lineas.Add(new LineaPedidoVentaComando(null, l.Cantidad, ProductoId: p.Id));
         }
 
-        var r = await caso.EjecutarAsync(empresaId, new CrearPedidoVentaComando(clienteId, lineas, Referencia: peticion?.Referencia), ct).ConfigureAwait(false);
+        var r = await caso.EjecutarAsync(empresaId, new CrearPedidoVentaComando(clienteId, lineas, Referencia: peticion?.Referencia, Via: AlxorCore.Facturacion.Dominio.ViaPedido.Portal), ct).ConfigureAwait(false);
         if (r.EsFallo)
         {
             return ResultadosHttp.AProblema(r.Error);

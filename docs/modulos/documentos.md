@@ -60,7 +60,7 @@ que no sean PNG. Los datos se exponen en `EmpresaDto` (con dirección, contacto,
 pie y logo) y `GET /empresas/actual` los devuelve para previsualizar.
 
 Además de la factura, se generan e imprimen/envían el **presupuesto**, la **carta de porte**, el
-**pedido de venta** (confirmación de pedido, importes base; el IVA se liquida al facturar) y el
+**pedido de venta** (confirmación de pedido, con sus impuestos, cómo se paga y quién lo pidió) y el
 **albarán de venta** (nota de entrega, con hueco de «recibí conforme»).
 
 ### Cabecera de gestión en el pedido de venta y herencia (Inc ALB2)

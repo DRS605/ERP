@@ -25,6 +25,32 @@ Estados: `Borrador → Confirmado → Servido → Facturado`, más `Cancelado`.
 Cada línea guarda la cantidad, el precio, el descuento y el código de IVA, y lleva el seguimiento de lo
 **servido** y lo **facturado**. Se puede cancelar mientras no esté facturado entero.
 
+### El pedido entero, en su pantalla (V2a)
+
+**Ventas › Pedidos de venta** (`/pedidos-venta`) lista los pedidos con lo que le falta a cada uno por servir y por facturar (lo entregado sin factura), y avisa del que va con
+retraso. Se busca por estado, almacén, fechas, día de entrega, urgentes y texto (número, referencia, cliente, quien lo pidió y artículos). Cada pedido se abre a página completa.
+
+- **Cabecera.** Fecha y día de entrega, número de pedido del cliente, **quién lo ha pedido** y **por dónde ha llegado** (teléfono, correo, WhatsApp, portal, comercial, mostrador u
+  otra), **urgente**, almacén, comercial, **forma de pago**, centro de coste, dirección de envío, transportista, portes, Incoterm, observaciones (se imprimen) y **notas internas** (no).
+- **Al empezarlo** (`GET /pedidos-venta/nuevo?clienteId=`) trae lo habitual del cliente: comercial, transportista o el de su ruta, portes, Incoterm, cómo paga, sus observaciones y,
+  como día de entrega, el próximo en que sale su ruta. Enseña los pedidos que aún tiene por entregar, para no apuntarlo dos veces, y avisa si otro lleva ya el mismo número suyo.
+- **Repetir** abre uno nuevo con las mismas líneas a los precios de hoy.
+- **Guardar y confirmar** es una sola acción (`Confirmar: true`, al crearlo o al cambiarlo): si el riesgo del cliente lo para, no se guarda nada a medias.
+- **Se cambia mientras quede algo por facturar** (`PUT /pedidos-venta/{id}`, que lleva el pedido entero: lo que no se manda queda vacío; sin `Lineas` ni `Cargos`, siguen los que tiene).
+  De una línea que ya ha salido solo cambian el texto y la cantidad, sin bajar de lo entregado; para otro precio se añade otra línea. La fecha no cambia de año ni con algo entregado. Con
+  algo entregado, los cargos y abonos se quedan como estaban.
+- **Lo reservado le sigue**: al cambiar cantidades o almacén se aparta o se suelta solo la diferencia. Pedir más vuelve a pasar por el riesgo y los bloqueos del cliente; pedir menos, no.
+- **Dar por servido** (`POST …/dar-por-servido`, líneas y motivo opcionales): lo que falta ya no se entrega. Deja de reservarse, de contar en el riesgo y de sumar en el total, y si todo lo
+  demás está facturado el pedido queda facturado. Se deshace con **Volver a abrir** (`POST …/reabrir`). Si no ha salido nada, se cancela.
+- **Totales** con sus impuestos, y lo que pesa y abulta la mercancía. El impreso y la pantalla dicen lo mismo.
+
+**La forma de pago del pedido manda.** Pasa a su albarán, donde se puede cambiar, y a su factura con sus vencimientos. Vacía, es la de la ficha del cliente en el momento de facturar. Al
+facturar juntos albaranes que se pagan de distinta manera hay que decir cuál vale (`albaranventa.formas_pago`); la facturación en bloque hace una factura por cada una.
+
+Todo lo que cambia un pedido (confirmar, cancelar, entregar, facturar) espera su turno: dos personas a la vez no reservan ni entregan dos veces.
+
+Migración `PedidoVentaCompleto`. Los pedidos de antes quedan sin forma de pago propia (la del cliente), sin vía y sin nada dado por servido.
+
 ## Albarán de entrega
 
 Tercer eslabón. Documenta qué y cuánto se entrega al cliente. Al crearse actualiza las cantidades servidas
@@ -256,9 +282,14 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `GET` | `/pedidos-venta` | `factura.leer` | Lista los pedidos de venta. |
-| `GET` | `/pedidos-venta/{id}` | `factura.leer` | Pedido con sus líneas. |
-| `POST` | `/pedidos-venta` | `factura.emitir` | Crea un pedido de venta. **201** |
+| `GET` | `/pedidos-venta` | `factura.leer` | Todos los pedidos de venta, con sus líneas. |
+| `GET` | `/pedidos-venta/lista` | `factura.leer` | La lista, hasta 1.000. Filtros: `desde`, `hasta`, `entregaHasta`, `clienteId`, `estado`, `pendientes` (`DeServir`, `DeFacturar`), `urgentes`, `almacenId`, `comercialId`, `transportistaId`, `via`, `texto`. |
+| `GET` | `/pedidos-venta/nuevo?clienteId=` | `factura.leer` | Lo habitual del cliente y sus pedidos por entregar. |
+| `GET` | `/pedidos-venta/{id}` | `factura.leer` | Pedido con sus líneas, sus totales, lo reservado y lo que pesa. |
+| `POST` | `/pedidos-venta` | `factura.emitir` | Crea un pedido de venta; con `confirmar`, ya confirmado. **201** |
+| `PUT` | `/pedidos-venta/{id}` | `factura.emitir` | Cambia el pedido entero; con `confirmar`, también lo confirma. |
+| `POST` | `/pedidos-venta/{id}/dar-por-servido` | `factura.emitir` | Lo que falta de esas líneas, o de todas, ya no se entrega. |
+| `POST` | `/pedidos-venta/{id}/reabrir` | `factura.emitir` | Vuelve a estar por entregar. |
 | `POST` | `/pedidos-venta/desde-presupuesto` | `factura.emitir` | Crea un pedido copiando un presupuesto. **201** |
 | `POST` | `/pedidos-venta/{id}/confirmar` | `factura.emitir` | Confirma el pedido. |
 | `POST` | `/pedidos-venta/{id}/cancelar` | `factura.emitir` | Cancela el pedido. |

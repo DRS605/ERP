@@ -14,7 +14,6 @@ import { cuantoEs, enTotales, enumerarCargos, sumanAlPrecio, type CargosPrevisto
 import { AlbaranesVenta } from "./AlbaranesVenta";
 import { CargosDefecto } from "./CargosDefecto";
 import { Facturas } from "./Facturas";
-import { PedidosVenta } from "./PedidosVenta";
 import { Presupuestos } from "./Presupuestos";
 
 const cargo = (concepto: string, mas: Partial<DatosCargo> = {}): DatosCargo =>
@@ -109,7 +108,7 @@ describe("Los cargos y abonos de un documento nuevo", () => {
   });
 
   it("se añade uno a mano, se elige a dónde va y se ve lo que suma; al quitarlo todo vuelve a su sitio", async () => {
-    await nuevo(PedidosVenta, "+ Nuevo pedido", "c2");
+    await nuevo(Presupuestos, "+ Nuevo presupuesto", "c2");
     fireEvent.click(screen.getByRole("button", { name: "+ Añadir cargo o abono" }));
     poner("Concepto de cargo 1", "Portes");
     poner("Valor de Portes", "30");
@@ -122,12 +121,12 @@ describe("Los cargos y abonos de un documento nuevo", () => {
     poner("Reparto de Portes", "PorKilos");
     await waitFor(() => expect(totales()).toContain("Base imponible35,00 €"));
     fireEvent.click(screen.getByRole("button", { name: /^(Crear|Guardar)/ }));
-    await waitFor(() => expect(mandado(post, "/pedidos-venta")).toBeDefined());
-    expect(mandado(post, "/pedidos-venta").cargos).toEqual([cargo("Portes", { valor: 30, destino: "EnElPrecio", reparto: "PorKilos" })]);
+    await waitFor(() => expect(mandado(post, "/presupuestos")).toBeDefined());
+    expect(mandado(post, "/presupuestos").cargos).toEqual([cargo("Portes", { valor: 30, destino: "EnElPrecio", reparto: "PorKilos" })]);
   });
 
   it("al cambiar de cliente salen los del anterior y se quedan los escritos", async () => {
-    await nuevo(PedidosVenta, "+ Nuevo pedido");
+    await nuevo(Presupuestos, "+ Nuevo presupuesto");
     await screen.findByDisplayValue("Ecotasa");
     fireEvent.click(screen.getByRole("button", { name: "+ Añadir cargo o abono" }));
     poner("Concepto de cargo 2", "Descuento de campaña");
@@ -138,8 +137,8 @@ describe("Los cargos y abonos de un documento nuevo", () => {
     poner("Cliente", "c2");
     await waitFor(() => expect(screen.queryByDisplayValue("Ecotasa")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: /^(Crear|Guardar)/ }));
-    await waitFor(() => expect(mandado(post, "/pedidos-venta")).toBeDefined());
-    expect(mandado(post, "/pedidos-venta").cargos).toEqual([cargo("Descuento de campaña", { valor: 5, esAbono: true, calculo: "Porcentaje", base: "Bruto" })]);
+    await waitFor(() => expect(mandado(post, "/presupuestos")).toBeDefined());
+    expect(mandado(post, "/presupuestos").cargos).toEqual([cargo("Descuento de campaña", { valor: 5, esAbono: true, calculo: "Porcentaje", base: "Bruto" })]);
   });
 
   it("la factura empieza con todos, y quitar los de siempre los deja fuera", async () => {
@@ -157,10 +156,10 @@ describe("Los cargos y abonos de un documento nuevo", () => {
 
   it("si no se pueden saber los del cliente, los pone el servidor", async () => {
     get.mockImplementation((ruta: string) => (ruta.startsWith("/ventas/cargos/") ? Promise.reject(new Error("Sin red")) : Promise.resolve(datos[ruta] ?? datos[ruta.split("?")[0]] ?? [])));
-    await nuevo(PedidosVenta, "+ Nuevo pedido");
+    await nuevo(Presupuestos, "+ Nuevo presupuesto");
     fireEvent.click(screen.getByRole("button", { name: /^(Crear|Guardar)/ }));
-    await waitFor(() => expect(mandado(post, "/pedidos-venta")).toBeDefined());
-    expect(mandado(post, "/pedidos-venta")).toMatchObject({ cargos: [], omitirCargosDefecto: false });
+    await waitFor(() => expect(mandado(post, "/presupuestos")).toBeDefined());
+    expect(mandado(post, "/presupuestos")).toMatchObject({ cargos: [], omitirCargosDefecto: false });
   });
 
   it("enseña por qué no se puede calcular", async () => {

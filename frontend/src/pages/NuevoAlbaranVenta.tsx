@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { BuscadorCliente } from "../components/BuscadorCliente";
 import { useControlRiesgo } from "../components/ControlRiesgo";
-import { CamposAlbaran, CamposEnvio, CamposNotas, useMaestrosAlbaran } from "../components/DatosAlbaran";
+import { CamposNotas, useMaestrosVenta } from "../components/CabeceraVenta";
+import { CamposAlbaran, CamposEnvio } from "../components/DatosAlbaran";
 import { useDireccionesEnvio } from "../components/DireccionEnvio";
 import { Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
-import { LineasAlbaran } from "../components/LineasAlbaran";
+import { LineasVenta } from "../components/LineasVenta";
 import { RecuperarLineas } from "../components/RecuperarLineas";
 import { conPropuesta, cuerpoAlbaranNuevo, formularioAlbaranVacio, propuestaDeAlbaran, SIN_PROPUESTA, type AlbaranVenta, type FormularioAlbaran } from "../lib/albaranesVenta";
 import { ApiError } from "../lib/api";
@@ -31,7 +32,7 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
   const [form, setForm] = useState<FormularioAlbaran>(formularioAlbaranVacio);
   const [error, setError] = useState("");
   const [recuperando, setRecuperando] = useState(false);
-  const maestros = useMaestrosAlbaran(true);
+  const maestros = useMaestrosVenta(true);
   const { impuestos } = useImpuestos(true);
   const tiposIva = useTiposIvaEmpresa(true);
   const ivaRegimen = useMemo(() => ivaDelRegimen(cliente?.regimenIva, tiposIva), [cliente, tiposIva]);
@@ -40,7 +41,7 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
   const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", lineas: lineasPorCalcular(form.lineas, suIva), fecha: form.fecha });
 
-  const set = <K extends keyof FormularioAlbaran>(campo: K, valor: FormularioAlbaran[K]) => setForm((f) => ({ ...f, [campo]: valor }));
+  const poner = (cambio: Partial<FormularioAlbaran>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
 
   /** Con el cliente llegan su cabecera habitual y lo que tiene por servir. */
@@ -117,7 +118,7 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
                 )}
                 {cliente && (
                   <>
-                    <CamposAlbaran form={form} set={set} maestros={maestros} />
+                    <CamposAlbaran form={form} poner={poner} maestros={maestros} formaPagoCliente={para?.propuesta.formaPago?.nombre} />
                     <h3 className="seccion-ficha">Lo que se entrega</h3>
                     {varios && <p className="aviso" role="note">{varios}</p>}
                     {otros.length > 0 && (
@@ -126,15 +127,15 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
                         <button type="button" className="enlace" onClick={() => setLineas((antes) => otros.reduce((ls, d) => conRecuperadas(ls, d.lineas.map((l) => lineaRecuperada(d, l))), antes))}>{otros.length === 1 ? "Añadirlo" : "Añadirlos"}</button>
                       </p>
                     )}
-                    <LineasAlbaran lineas={form.lineas} onCambio={setLineas} clienteId={cliente.id} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen} conRecargo={!!cliente.recargoEquivalencia} cargos={cargos}
+                    <LineasVenta lineas={form.lineas} onCambio={setLineas} clienteId={cliente.id} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen} conRecargo={!!cliente.recargoEquivalencia} cargos={cargos}
                       onRecuperar={porRecuperar > 0 ? () => setRecuperando(true) : undefined} textoRecuperar={`Recuperar de sus pedidos y presupuestos (${porRecuperar})`} />
                   </>
                 )}
               </>
             ),
           },
-          { id: "envio", titulo: "Envío", contenido: <CamposEnvio form={form} set={set} maestros={maestros} direcciones={direcciones ?? []} /> },
-          { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} set={set} /> },
+          { id: "envio", titulo: "Envío", contenido: <CamposEnvio form={form} poner={poner} maestros={maestros} direcciones={direcciones ?? []} /> },
+          { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} poner={poner} salen="en el albarán y en su factura" /> },
         ]} />
       {recuperando && para && (
         <RecuperarLineas documentos={para.documentos} albaranes={para.albaranes} puestas={form.lineas} onCerrar={() => setRecuperando(false)} onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperando(false); }} />

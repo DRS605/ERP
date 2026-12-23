@@ -25,7 +25,8 @@ public sealed record PrepararEntregasComando(DateOnly? Fecha = null, DateOnly? H
 /// <summary>Un pedido que va en un albarán.</summary>
 /// <param name="Entera">Con este albarán queda entregado del todo.</param>
 /// <param name="Referencia">El número que le da el cliente.</param>
-public sealed record PedidoAEntregar(Guid Id, string NumeroCompleto, DateOnly Fecha, DateOnly? FechaEntrega, bool Entera, string? Referencia = null);
+/// <param name="Urgente">Va antes que los demás al repartir la mercancía.</param>
+public sealed record PedidoAEntregar(Guid Id, string NumeroCompleto, DateOnly Fecha, DateOnly? FechaEntrega, bool Entera, string? Referencia = null, bool Urgente = false);
 
 /// <summary>Una línea de un pedido en la propuesta, también si de ella no se entrega nada.</summary>
 /// <param name="Hay">Lo que se le puede dar de lo pendiente. Null = no sale del almacén.</param>
@@ -50,7 +51,7 @@ public sealed record PedidoFuera(Guid Id, string NumeroCompleto, DateOnly Fecha,
 public sealed record PropuestaEntregas(DateOnly Fecha, IReadOnlyList<EntregaPropuesta> Entregas, IReadOnlyList<PedidoFuera> Fuera, int MasTarde, int SinPreparar);
 
 /// <summary>
-/// Prepara los albaranes de los pedidos pendientes de servir: reparte lo que hay en el almacén empezando por lo que antes hay que entregar, y dice qué se le
+/// Prepara los albaranes de los pedidos pendientes de servir: reparte lo que hay en el almacén empezando por lo urgente y lo que antes hay que entregar, y dice qué se le
 /// daría a cada uno y qué le falta. No guarda nada.
 /// </summary>
 public sealed class PrepararEntregas
@@ -65,10 +66,11 @@ public sealed class PrepararEntregas
     private readonly IStockParaEntregar _stock;
     private readonly IConsultaProductos _productos;
     private readonly CalculoExpedicion _expedicion;
+    private readonly CabecerasDeVenta _cabeceras;
     private readonly IReloj _reloj;
 
     public PrepararEntregas(IRepositorioPedidosVenta pedidos, IConsultaClientes clientes, ControlBloqueosTercero bloqueos, IConsultaAlmacenes almacenes, IStockParaEntregar stock,
-        IConsultaProductos productos, CalculoExpedicion expedicion, IReloj reloj)
+        IConsultaProductos productos, CalculoExpedicion expedicion, CabecerasDeVenta cabeceras, IReloj reloj)
     {
         _pedidos = pedidos;
         _clientes = clientes;
@@ -77,6 +79,7 @@ public sealed class PrepararEntregas
         _stock = stock;
         _productos = productos;
         _expedicion = expedicion;
+        _cabeceras = cabeceras;
         _reloj = reloj;
     }
 
@@ -97,7 +100,7 @@ public sealed class PrepararEntregas
         var clientes = (await _clientes.ListarAsync(grupoId, incluirInactivos: true, ct: ct).ConfigureAwait(false)).ToDictionary(c => c.Id);
         var pendientes = (await _pedidos.ListarAbiertosAsync(empresaId, comando.ClienteId, ct).ConfigureAwait(false))
             .Where(p => p.Lineas.Any(l => l.PendienteServir > 0m) && Entra(comando, p, clientes.GetValueOrDefault(p.ClienteId))).ToList();
-        var tocan = pendientes.Where(p => p.ParaCuando <= hasta).OrderBy(p => p.ParaCuando).ThenBy(p => p.Fecha).ThenBy(p => p.Ejercicio).ThenBy(p => p.Numero).ToList();
+        var tocan = pendientes.Where(p => p.ParaCuando <= hasta).OrderBy(p => p.Urgente ? 0 : 1).ThenBy(p => p.ParaCuando).ThenBy(p => p.Fecha).ThenBy(p => p.Ejercicio).ThenBy(p => p.Numero).ToList();
         var fuera = new List<PedidoFuera>();
         var elegidos = await ApartarAsync(tocan, comando, clientes, fecha, fuera, ct).ConfigureAwait(false);
 
@@ -123,7 +126,9 @@ public sealed class PrepararEntregas
             }
         }
 
-        var grupos = servidos.GroupBy(s => SeJuntan(comando, clientes.GetValueOrDefault(s.Pedido.ClienteId)) ? Junta(s) : s.Pedido.Id.ToString("N"), StringComparer.Ordinal).Select(g => g.ToList()).ToList();
+        var habituales = servidos.TrueForAll(s => s.Pedido.FormaPagoId is null) ? new Dictionary<Guid, Guid>()
+            : await _cabeceras.HabitualesAsync(empresaId, servidos.Select(s => clientes.GetValueOrDefault(s.Pedido.ClienteId)).OfType<ClienteDto>().ToList(), ct).ConfigureAwait(false);
+        var grupos = servidos.GroupBy(s => SeJuntan(comando, clientes.GetValueOrDefault(s.Pedido.ClienteId)) ? Junta(s, habituales) : s.Pedido.Id.ToString("N"), StringComparer.Ordinal).Select(g => g.ToList()).ToList();
         var salen = grupos.Take(Maximo).ToList();
         var pesos = await PesosAsync(salen, ct).ConfigureAwait(false);
         var avisos = await _bloqueos.RevisarAsync(salen.Select(g => clientes.GetValueOrDefault(g[0].Pedido.ClienteId)).OfType<ClienteDto>().Select(TerceroControlado.De), ProcesoBloqueado.AlbaranesVenta, fecha, ct).ConfigureAwait(false);
@@ -190,8 +195,9 @@ public sealed class PrepararEntregas
     };
 
     /// <summary>Lo que ha de coincidir para que dos pedidos vayan en el mismo albarán.</summary>
-    private static string Junta(Servido s) => string.Join('|', s.Pedido.ClienteId, (s.Pedido.DireccionEnvio ?? string.Empty).Trim().ToUpperInvariant(), s.AlmacenId, s.Pedido.TransportistaId, s.Pedido.ComercialId,
-        s.Pedido.Incoterm, s.Pedido.Portes, s.Pedido.CentroCosteId);
+    /// <param name="habituales">Cómo paga cada cliente: es lo mismo que el pedido lo diga o no.</param>
+    private static string Junta(Servido s, IReadOnlyDictionary<Guid, Guid> habituales) => string.Join('|', s.Pedido.ClienteId, (s.Pedido.DireccionEnvio ?? string.Empty).Trim().ToUpperInvariant(), s.AlmacenId, s.Pedido.TransportistaId, s.Pedido.ComercialId,
+        s.Pedido.Incoterm, s.Pedido.Portes, s.Pedido.CentroCosteId, s.Pedido.FormaPagoId ?? (habituales.TryGetValue(s.Pedido.ClienteId, out var suya) ? suya : null));
 
     /// <summary>Los kilos de cada línea. Un kit sin peso, los de sus componentes. Null = no se sabe.</summary>
     private async Task<Dictionary<Guid, decimal?>> PesosAsync(List<List<Servido>> grupos, CancellationToken ct)
@@ -223,7 +229,7 @@ public sealed class PrepararEntregas
         var observaciones = grupo.Select(s => s.Pedido.Observaciones).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         return new EntregaPropuesta(primero.Pedido.Id.ToString("N"), primero.Pedido.ClienteId, primero.Pedido.ClienteNombre, primero.Pedido.DireccionEnvio,
             NombreDe(primero, stock), primero.Pedido.TransportistaNombre,
-            grupo.ConvertAll(s => new PedidoAEntregar(s.Pedido.Id, s.Pedido.NumeroCompleto, s.Pedido.Fecha, s.Pedido.FechaEntrega, s.Reparto.Lineas.All(l => l.Cantidad >= l.Linea.PendienteServir), s.Pedido.Referencia)),
+            grupo.ConvertAll(s => new PedidoAEntregar(s.Pedido.Id, s.Pedido.NumeroCompleto, s.Pedido.Fecha, s.Pedido.FechaEntrega, s.Reparto.Lineas.All(l => l.Cantidad >= l.Linea.PendienteServir), s.Pedido.Referencia, s.Pedido.Urgente)),
             lineas.ConvertAll(l =>
             {
                 var ficha = l.Reparto.Linea.ProductoId is { } id ? fichas.GetValueOrDefault(id) : null;

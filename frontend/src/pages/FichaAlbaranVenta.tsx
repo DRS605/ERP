@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode, type SetStateAction } from "react";
 import { useControlRiesgo } from "../components/ControlRiesgo";
-import { CamposAlbaran, CamposEnvio, CamposNotas, useMaestrosAlbaran } from "../components/DatosAlbaran";
+import { CamposNotas, nombreIncoterm, useMaestrosVenta } from "../components/CabeceraVenta";
+import { CamposAlbaran, CamposEnvio } from "../components/DatosAlbaran";
 import { EnLaFactura, FilasAparte, ResumenCargos } from "../components/CargosDocumento";
 import { DescripcionLinea } from "../components/DescripcionLinea";
 import { DialogoMotivo } from "../components/DialogoMotivo";
@@ -10,14 +11,14 @@ import { DocumentosEnlazados, Enlace } from "../components/Enlace";
 import { EnviarDocumento } from "../components/EnviarDocumento";
 import { FacturarAlbaranes, facturasEmitidas } from "../components/FacturarAlbaranes";
 import { ErrorFicha, Ficha } from "../components/Ficha";
-import { LineasAlbaran } from "../components/LineasAlbaran";
+import { LineasVenta } from "../components/LineasVenta";
 import { RecuperarLineas } from "../components/RecuperarLineas";
 import { TrazaDocumento } from "../components/TrazaDocumento";
 import { abierto, conAlgoFacturado, cuerpoAlbaran, ESTADOS_ALBARAN, facturable, formularioDeAlbaran, type AlbaranVenta, type FormularioAlbaran, type LineaAlbaran } from "../lib/albaranesVenta";
 import { cargoEscrito, cuerpoCargo, useCargosDocumento } from "../lib/cargosVenta";
 import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
-import { INCOTERMS, PORTES } from "../lib/comercioExterior";
+import { PORTES } from "../lib/comercioExterior";
 import { cantidad, eur, eurPrecio, fecha, fechaHora } from "../lib/format";
 import { etiquetaCorta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
 import { conRecuperadas, faltaEnLineas, ivaDeLinea, lineasPorCalcular, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
@@ -67,7 +68,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   const [dialogo, setDialogo] = useState<"anular" | "cerrar" | "enviar" | "facturar" | null>(null);
   const [recuperables, setRecuperables] = useState<ParaAlbaran | null>(null);
   const [cliente, setCliente] = useState<Cliente | null>(null);
-  const maestros = useMaestrosAlbaran(edita);
+  const maestros = useMaestrosVenta(edita);
   const { impuestos } = useImpuestos(edita);
   const tiposIva = useTiposIvaEmpresa(edita);
   const ivaRegimen = useMemo(() => ivaDelRegimen(cliente?.regimenIva, tiposIva), [cliente, tiposIva]);
@@ -86,7 +87,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   // Cómo quiere sus albaranes el cliente: es como se imprimen si no se dice otra cosa.
   const conPrecios = !!cliente?.albaranValorado;
 
-  const set = <K extends keyof FormularioAlbaran>(campo: K, valor: FormularioAlbaran[K]) => setForm((f) => ({ ...f, [campo]: valor }));
+  const poner = (cambio: Partial<FormularioAlbaran>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
   const guardadas = useMemo(() => formularioDeAlbaran(a).lineas, [a]);
   // Con algo facturado, los cargos y abonos ya no se cambian: no se mandan.
@@ -124,7 +125,6 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   const imprimir = (valorado: boolean) => descargarListado(`/albaranes-venta/${a.id}/pdf?valorado=${valorado}`, `Albaran-${a.numeroCompleto.replace(/\//g, "-")}.pdf`).catch((e: Error) => toast(e.message, "err"));
 
   const estado = ESTADOS_ALBARAN[a.estado];
-  const nombreIncoterm = (codigo: string | null) => codigo && `${codigo} · ${INCOTERMS.find((i) => i.codigo === codigo)?.nombre ?? ""}`.replace(/ · $/, "");
   const centro = maestros.centros.find((c) => c.id === a.centroCosteId);
   const lista = (datos: [string, ReactNode][]) => <dl className="datos-lote sin-raya">{datos.filter(([, v]) => v).map(([t, v]) => <div key={t}><dt>{t}</dt><dd>{v}</dd></div>)}</dl>;
   const suyos: [string, ReactNode][] = [
@@ -185,7 +185,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   );
 
   const envio = edita ? (
-    <CamposEnvio form={form} set={set} maestros={maestros} direcciones={direcciones ?? []} />
+    <CamposEnvio form={form} poner={poner} maestros={maestros} direcciones={direcciones ?? []} />
   ) : lista([
     ["Dirección de envío", a.direccionEnvio], ["Transportista", a.transportistaId && <Enlace a={`/transportistas/${a.transportistaId}`}>{a.transportistaNombre ?? "Transportista"}</Enlace>],
     ["Portes", a.portes !== "NoAplica" && PORTES.find((p) => p.valor === a.portes)?.nombre], ["Matrícula", a.matricula], ["Conductor", a.conductor], ["Salió el", a.fechaSalida && fecha(a.fechaSalida)],
@@ -216,12 +216,12 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
                 {a.estado === "Anulado" && <p className="aviso error" role="note">Anulado el {fechaHora(a.cerradoEn)}: {a.motivoCierre}. La mercancía volvió al almacén.</p>}
                 {a.estado === "SinFactura" && <p className="aviso" role="note">Cerrado sin factura el {fechaHora(a.cerradoEn)}: {a.motivoCierre}.</p>}
                 {sinPrecio > 0 && abierto(a.estado) && <p className="aviso" role="note">{sinPrecio === 1 ? "Hay una línea sin precio" : `Hay ${sinPrecio} líneas sin precio`}: hasta ponerlo no se puede facturar.</p>}
-                {lista([...suyos, ...(edita ? [] : [["Referencia", a.referencia], ["Comercial", a.comercialNombre], ["Centro de coste", centro && textoCentro(centro)]] as [string, ReactNode][])])}
-                {edita && <CamposAlbaran form={form} set={set} maestros={maestros} suAlmacen={a.almacenId ?? ""} almacenFijo={conCarta} />}
+                {lista([...suyos, ...(edita ? [] : [["Referencia", a.referencia], ["Comercial", a.comercialNombre], ["Forma de pago", a.formaPagoNombre ?? a.formaPagoCliente], ["Centro de coste", centro && textoCentro(centro)]] as [string, ReactNode][])])}
+                {edita && <CamposAlbaran form={form} poner={poner} maestros={maestros} formaPagoCliente={a.formaPagoCliente} suAlmacen={a.almacenId ?? ""} almacenFijo={conCarta} />}
                 <h3 className="seccion-ficha">Lo que se entregó</h3>
                 {edita && conCarta && <p className="aviso" role="note">Va en la carta de porte {a.cartas[0].numeroCompleto}, que dice qué mercancía lleva: para cambiar lo que se entrega, {a.cartas[0].envios > 1 ? "quítalo de la carta antes, o anúlala" : "anúlala antes"}.</p>}
                 {edita ? (
-                  <LineasAlbaran lineas={form.lineas} onCambio={setLineas} clienteId={a.clienteId} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
+                  <LineasVenta lineas={form.lineas} onCambio={setLineas} clienteId={a.clienteId} fecha={form.fecha} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen}
                     conRecargo={!!cliente?.recargoEquivalencia} guardadas={a.lineas} mismoAlmacen={form.almacenId === (a.almacenId ?? "")} soloPrecios={conCarta} cargos={cargos} cargosCerrados={cerrados ? a.cargos ?? [] : undefined} onRecuperar={() => void recuperar()} />
                 ) : <>{leidas}{totales}</>}
                 {a.mencionPlastico && <p className="mencion-documento">{a.mencionPlastico}</p>}
@@ -242,7 +242,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
           {
             id: "notas", titulo: "Notas",
             contenido: edita ? (
-              <CamposNotas form={form} set={set} />
+              <CamposNotas form={form} poner={poner} salen="en el albarán y en su factura" />
             ) : a.observaciones || a.notasInternas ? (
               <>
                 {a.observaciones && <><h3 className="seccion-ficha">Observaciones</h3><p className="observaciones-documento">{a.observaciones}</p></>}

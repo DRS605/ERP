@@ -113,6 +113,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("date")
                         .HasColumnName("fecha_salida");
 
+                    b.Property<Guid?>("FormaPagoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("forma_pago_id");
+
+                    b.Property<string>("FormaPagoNombre")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("forma_pago_nombre");
+
                     b.Property<string>("Incoterm")
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)")
@@ -1153,10 +1162,24 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("date")
                         .HasColumnName("fecha_entrega");
 
+                    b.Property<Guid?>("FormaPagoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("forma_pago_id");
+
+                    b.Property<string>("FormaPagoNombre")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("forma_pago_nombre");
+
                     b.Property<string>("Incoterm")
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)")
                         .HasColumnName("incoterm");
+
+                    b.Property<string>("NotasInternas")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notas_internas");
 
                     b.Property<int>("Numero")
                         .HasColumnType("integer")
@@ -1187,6 +1210,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(10)")
                         .HasColumnName("serie");
 
+                    b.Property<string>("SolicitadoPor")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("solicitado_por");
+
                     b.Property<Guid?>("TransportistaId")
                         .HasColumnType("uuid")
                         .HasColumnName("transportista_id");
@@ -1195,6 +1223,17 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("transportista_nombre");
+
+                    b.Property<bool>("Urgente")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("urgente");
+
+                    b.Property<string>("Via")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("via");
 
                     b.HasKey("Id");
 
@@ -2295,6 +2334,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(14,3)")
                                 .HasColumnName("cantidad");
 
+                            b1.Property<decimal>("CantidadAnulada")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("numeric(14,3)")
+                                .HasDefaultValue(0m)
+                                .HasColumnName("cantidad_anulada");
+
                             b1.Property<decimal>("CantidadFacturada")
                                 .HasColumnType("numeric(14,3)")
                                 .HasColumnName("cantidad_facturada");
@@ -2331,6 +2376,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<string>("Kit")
                                 .HasColumnType("jsonb")
                                 .HasColumnName("kit");
+
+                            b1.Property<string>("MotivoAnulada")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("motivo_anulada");
 
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")

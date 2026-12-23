@@ -36,6 +36,16 @@ public interface IReservasStock
     /// <summary>Reservado activo (por artículo) de un documento de origen, para saber cuánto le queda por reservar.</summary>
     Task<IReadOnlyDictionary<Guid, decimal>> ReservadoActivoPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
 
+    /// <summary>
+    /// Deja reservado para un documento lo que ahora le falta por entregar de esos artículos: suelta lo que sobra y aparta lo que falta, si lo hay. Lo que ya
+    /// tenía de un lote o de un sitio concretos es lo último que se suelta.
+    /// </summary>
+    /// <param name="pendiente">Los artículos que cambian y cuánto falta de cada uno. Cero = ya no hace falta.</param>
+    /// <param name="almacenId">El almacén del que sale. Null = de donde haya.</param>
+    /// <param name="otroAlmacen">Ahora sale de otro almacén: lo reservado en los demás no vale.</param>
+    Task AjustarOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, string? referencia, IReadOnlyList<LineaAReservar> pendiente,
+        Guid? clienteId = null, Guid? almacenId = null, bool otroAlmacen = false, CancellationToken ct = default);
+
     /// <summary>Libera todas las reservas activas de un documento de origen (al cancelar o servir por completo).</summary>
     Task LiberarPorOrigenAsync(Guid empresaId, string origenTipo, Guid origenId, CancellationToken ct = default);
 }

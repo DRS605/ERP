@@ -1021,17 +1021,23 @@ def main():
     # el segundo se queda con lo que sobre, y el del ayuntamiento es para la semana que viene.
     def para(cliente, dias, lineas, **mas):
         p = llamar("POST", "/pedidos-venta", {"clienteId": clientes[cliente], "fecha": (HOY - timedelta(days=3)).isoformat(), "fechaEntrega": (HOY + timedelta(days=dias)).isoformat(),
-                                              "lineas": [{"productoId": a, "cantidad": n} for a, n in lineas], **mas})
-        llamar("POST", f"/pedidos-venta/{p['id']}/confirmar")
+                                              "lineas": [{"productoId": a, "cantidad": n} for a, n in lineas], "confirmar": True, **mas})
+        return llamar("GET", f"/pedidos-venta/{p['id']}")
 
     llamar("PUT", f"/pedidos-venta/{zumos['id']}/fecha-entrega", {"fecha": HOY.isoformat()})
-    para(3, -1, [(papel, 2), (zumo, 6)])
+    para(3, -1, [(papel, 2), (zumo, 6)], solicitadoPor="Marisa, desde la barra", via="Telefono", urgente=True, notasInternas="Entregar antes de las 11: a mediodía no pueden atender.")
     tarrina = productos["TARRINA"]
     hay_tarrinas = int(llamar("GET", f"/inventario/disponibilidad/{tarrina}")["disponibleTotal"])
-    para(2, 0, [(tarrina, max(1, hay_tarrinas - 120)), (productos["LIBRO"], 1)], referencia="PC-2304")
-    para(0, 0, [(tarrina, 200)])
+    para(2, 0, [(tarrina, max(1, hay_tarrinas - 120)), (productos["LIBRO"], 1)], referencia="PC-2304", solicitadoPor="Compras", via="Email")
+    para(0, 0, [(tarrina, 200)], via="Comercial")
     para(4, 7, [(productos["MENU"], 95)], **comedor)
     paso("4 pedidos con su día de entrega: uno de ayer, dos de hoy que piden más tarrinas de las que hay y otro para la semana que viene")
+    # Otro a medio apuntar, que paga distinto de lo que dice su ficha, y uno del que se entregó casi todo y el resto ya no lo quieren.
+    para(2, 5, [(papel, 12), (esmalte, 6)], confirmar=False, solicitadoPor="Jorge, del taller", via="WhatsApp", formaPagoId=formas["efectivo"], observaciones="Recogen ellos en el almacén.")
+    corto = para(2, 0, [(papel, 20)], referencia="PC-2288", via="Mostrador")
+    llamar("POST", f"/pedidos-venta/{corto['id']}/entregar", {"lineas": [{"lineaPedidoId": corto["lineas"][0]["id"], "cantidad": 18}]})
+    llamar("POST", f"/pedidos-venta/{corto['id']}/dar-por-servido", {"motivo": "Con 18 les basta"})
+    paso(f"un pedido en borrador que se cobrará al contado y el {corto['numeroCompleto']}, servido con 18 de 20 y el resto dado por servido")
     # Cargos y abonos: los que se aplican siempre (la ecotasa, dentro del precio; la gestión, a la hostelería y aparte) y un presupuesto con los suyos.
     llamar("POST", "/parametros/cargos-defecto", {"concepto": "Ecotasa", "valor": 0.05, "calculo": "PorKilo", "destino": "EnElPrecio", "orden": 10})
     llamar("POST", "/parametros/cargos-defecto", {"concepto": "Gastos de gestión", "valor": 2, "codigoIva": "IVA21", "destino": "Aparte", "orden": 20, "ambito": "TipoCliente", "tipoClienteDestino": "Hostelería"})

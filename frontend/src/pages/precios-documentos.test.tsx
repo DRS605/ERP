@@ -10,7 +10,6 @@ import { conPrecios } from "../lib/preciosVenta";
 import { cuerpoLinea, lineaGuardada, totalesLineas, type LineaVenta } from "../components/EditorLineasVenta";
 import { Facturas } from "./Facturas";
 import { FacturasRecurrentes } from "./FacturasRecurrentes";
-import { PedidosVenta } from "./PedidosVenta";
 import { Presupuestos } from "./Presupuestos";
 
 const precio = (c: Partial<PrecioResuelto> = {}): PrecioResuelto => ({
@@ -93,7 +92,6 @@ describe("El precio de una línea", () => {
 describe("Los precios del cliente en los documentos", () => {
   it.each([
     ["presupuesto", Presupuestos, "+ Nuevo presupuesto", "Crear presupuesto", "/presupuestos"],
-    ["pedido", PedidosVenta, "+ Nuevo pedido", "Crear pedido", "/pedidos-venta"],
     ["factura", Facturas, "+ Nueva factura", "Emitir factura", "/facturas"],
   ] as const)("%s: cambian con el cliente y la cantidad, y dicen de dónde salen", async (_, Pantalla, boton, crear, ruta) => {
     await nuevo(Pantalla, boton);
@@ -118,7 +116,7 @@ describe("Los precios del cliente en los documentos", () => {
 
   it("si la tarifa no lo deja cambiar, el precio y el descuento salen bloqueados", async () => {
     tarifa = () => precio({ permiteCambiar: false });
-    await nuevo(PedidosVenta, "+ Nuevo pedido");
+    await nuevo(Presupuestos, "+ Nuevo presupuesto");
     await waitFor(() => expect(screen.getByLabelText("Precio de la línea 1")).toBeDisabled());
     expect(screen.getByLabelText("Descuento de la línea 1")).toBeDisabled();
     expect(screen.getByLabelText("Cantidad de la línea 1")).toBeEnabled();

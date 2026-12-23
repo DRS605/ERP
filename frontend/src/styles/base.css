@@ -905,6 +905,20 @@ html.embebida body {
 .casilla input {
   width: auto;
 }
+/* Una casilla entre los campos de una ficha: a la altura de lo que se escribe, no del rótulo. */
+.casilla-campo {
+  align-self: end;
+}
+.casilla-campo .casilla {
+  min-height: 36px;
+  margin: 0;
+}
+/* Varias marcas juntas en una celda. */
+.pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .marca-obligatorio {
   color: var(--neg);
   font-weight: 700;
@@ -1108,6 +1122,22 @@ html.embebida body {
   white-space: nowrap;
 }
 /* Un texto largo en una lista (una dirección): dos líneas y lo demás al pasar por encima. */
+/* Un aviso con una lista debajo de lo que dice. */
+.aviso.aviso-lista {
+  display: block;
+}
+.aviso-lista ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+/* Un nombre largo en una lista: el resto se lee al pasar por encima. */
+.una-linea {
+  display: block;
+  max-width: 11em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .dos-lineas {
   display: -webkit-box;
   min-width: 11em;

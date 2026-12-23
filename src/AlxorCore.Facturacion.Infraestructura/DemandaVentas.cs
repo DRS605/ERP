@@ -19,7 +19,7 @@ internal sealed class ConsultaDemandaVentas : IDemandaVentas, IMovimientosPrevis
         var filas = await _contexto.PedidosVenta.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && (p.Estado == EstadoPedidoVenta.Confirmado || p.Estado == EstadoPedidoVenta.Servido))
             .SelectMany(p => p.Lineas.Where(l => l.ProductoId != null)
-                .Select(l => new { l.ProductoId, l.Kit, p.AlmacenId, Pendiente = l.Cantidad - l.CantidadServida }))
+                .Select(l => new { l.ProductoId, l.Kit, p.AlmacenId, Pendiente = l.Cantidad - l.CantidadServida - l.CantidadAnulada }))
             .ToListAsync(ct).ConfigureAwait(false);
 
         // De un kit no hacen falta existencias suyas, sino de sus componentes.

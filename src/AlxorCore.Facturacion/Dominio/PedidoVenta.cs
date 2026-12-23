@@ -22,6 +22,27 @@ public enum EstadoPedidoVenta
     Cancelado = 5,
 }
 
+/// <summary>Por dónde ha llegado un pedido.</summary>
+public enum ViaPedido
+{
+    Telefono = 1,
+    Email = 2,
+    WhatsApp = 3,
+
+    /// <summary>Lo ha hecho el cliente en su portal.</summary>
+    Portal = 4,
+
+    /// <summary>Lo ha traído el comercial.</summary>
+    Comercial = 5,
+    Mostrador = 6,
+    Otra = 7,
+}
+
+/// <summary>Una línea de un pedido tal como ha de quedar.</summary>
+/// <param name="LineaId">La que ya tenía el pedido. Null = se añade.</param>
+/// <param name="Precio">Con los cargos y abonos que van dentro de él.</param>
+public sealed record LineaDePedido(Guid? LineaId, Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio, decimal Descuento, string CodigoIva, InstantaneaDeLinea? Instantanea = null);
+
 /// <summary>Línea de un pedido de venta, con seguimiento de lo servido y lo facturado.</summary>
 public sealed class LineaPedidoVenta
 {
@@ -67,6 +88,15 @@ public sealed class LineaPedidoVenta
     /// <summary>Parte de lo servido que no se va a facturar: su albarán se cerró sin factura (muestras, garantía…).</summary>
     public decimal CantidadSinFactura { get; private set; }
 
+    /// <summary>Lo que ya no se va a entregar: la línea se ha dado por servida con lo que había salido.</summary>
+    public decimal CantidadAnulada { get; private set; }
+
+    /// <summary>Por qué se dio por servida. Null si no se ha dicho o sigue abierta.</summary>
+    public string? MotivoAnulada { get; private set; }
+
+    /// <summary>¿Se ha entregado, facturado o dado por servido algo de ella? Entonces solo cambia cuánto se pide.</summary>
+    public bool ConMovimiento => CantidadServida > 0m || CantidadFacturada > 0m || CantidadSinFactura > 0m || CantidadAnulada > 0m;
+
     /// <summary>Lo que llevaba el kit al pedirlo, si el artículo es un kit: es lo que se sirve.</summary>
     public KitDeLinea? Kit { get; private set; }
 
@@ -93,19 +123,47 @@ public sealed class LineaPedidoVenta
     /// <summary>Lo que sale del almacén al servir esas unidades de la línea: el artículo o, si es un kit, sus componentes.</summary>
     public IEnumerable<(Guid ProductoId, decimal Cantidad)> Mercancia(decimal unidades) => MercanciaDeLinea.De(ProductoId, Kit, unidades);
 
-    /// <summary>Base imponible de la línea (con descuento aplicado).</summary>
-    public decimal Base => BaseDe(Cantidad);
+    /// <summary>Lo pedido menos lo que ya no se va a entregar: es lo que se cobra.</summary>
+    public decimal CantidadEnPie => Cantidad - CantidadAnulada;
+
+    /// <summary>Base imponible de la línea (con descuento aplicado), sin lo que ya no se va a entregar.</summary>
+    public decimal Base => BaseDe(CantidadEnPie);
 
     /// <summary>Base imponible de una parte de la línea.</summary>
     public decimal BaseDe(decimal unidades) => Redondeo.Dos(unidades * PrecioUnitario * (1m - PorcentajeDescuento / 100m));
 
-    public decimal PendienteServir => Cantidad - CantidadServida;
+    /// <summary>Lo que falta por entregar (pedido − servido − lo que ya no se va a entregar).</summary>
+    public decimal PendienteServir => Math.Max(0m, Cantidad - CantidadServida - CantidadAnulada);
 
-    /// <summary>Lo que falta por facturar de la línea (pedido − facturado − lo que no se factura).</summary>
-    public decimal PendienteFacturar => Math.Max(0m, Cantidad - CantidadFacturada - CantidadSinFactura);
+    /// <summary>Lo que falta por facturar de la línea (pedido − lo que ya no se entrega − facturado − lo que no se factura).</summary>
+    public decimal PendienteFacturar => Math.Max(0m, Cantidad - CantidadAnulada - CantidadFacturada - CantidadSinFactura);
 
     /// <summary>Lo entregado con albarán que aún hay que facturar.</summary>
     public decimal ServidoSinFacturar => Math.Max(0m, CantidadServida - CantidadFacturada - CantidadSinFactura);
+
+    /// <summary>Los cargos y abonos de este pedido que lleva dentro, sin los que venían del presupuesto.</summary>
+    internal IReadOnlyList<CargoDeLinea> CargosPropios => Cargos.Where(c => !c.Heredado).ToList();
+
+    /// <summary>Lo que guarda de su artículo, sin los cargos de este pedido.</summary>
+    internal InstantaneaDeLinea SinSusCargos() => new(Kit, ReferenciaCliente, Medidas, Cargos.Where(c => c.Heredado).ToList());
+
+    internal void Cambiar(int orden, LineaDePedido datos)
+    {
+        Orden = orden;
+        ProductoId = datos.ProductoId;
+        Descripcion = datos.Descripcion.Trim();
+        Cantidad = datos.Cantidad;
+        PrecioUnitario = Redondeo.PrecioLinea(datos.Precio);
+        PorcentajeDescuento = datos.Descuento;
+        CodigoIva = datos.CodigoIva.Trim();
+        Fijar(datos.Instantanea ?? new InstantaneaDeLinea());
+    }
+
+    /// <summary>Lo que falta por entregar ya no se entrega.</summary>
+    internal void DarPorServida(string? motivo) => (CantidadAnulada, MotivoAnulada) = (CantidadAnulada + PendienteServir, motivo);
+
+    /// <summary>Lo que no se iba a entregar vuelve a estar por servir.</summary>
+    internal void Reabrir() => (CantidadAnulada, MotivoAnulada) = (0m, null);
 
     internal void Servir(decimal cantidad) => CantidadServida = Math.Max(0m, Math.Round(CantidadServida + cantidad, 3, MidpointRounding.AwayFromZero));
 
@@ -233,6 +291,8 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     public const int LongitudMaximaDireccionEnvio = 300;
     public const int LongitudMaximaObservaciones = 1000;
     public const int LongitudMaximaReferencia = Factura.LongitudMaximaReferencia;
+    public const int LongitudMaximaSolicitante = 120;
+    public const int LongitudMaximaMotivo = 200;
 
     /// <summary>Con lo que identifica el cliente este pedido: el número que le da él. Null = no lo ha dicho.</summary>
     public string? Referencia { get; private set; }
@@ -269,6 +329,23 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
     /// <summary>Observaciones del pedido, que se imprimen en el documento. Opcional.</summary>
     public string? Observaciones { get; private set; }
+
+    /// <summary>Lo que solo se lee dentro: no se imprime ni pasa a otros documentos.</summary>
+    public string? NotasInternas { get; private set; }
+
+    /// <summary>Cómo paga este pedido. Null = como diga la ficha del cliente cuando se facture.</summary>
+    public Guid? FormaPagoId { get; private set; }
+
+    public string? FormaPagoNombre { get; private set; }
+
+    /// <summary>Quién lo ha pedido en casa del cliente. Null = no se ha dicho.</summary>
+    public string? SolicitadoPor { get; private set; }
+
+    /// <summary>Por dónde ha llegado. Null = no se ha dicho.</summary>
+    public ViaPedido? Via { get; private set; }
+
+    /// <summary>Va antes que los demás al repartir la mercancía.</summary>
+    public bool Urgente { get; private set; }
 
     /// <summary>Apunta el número que le da el cliente, o lo quita. Se puede hasta que se factura, porque va en la factura.</summary>
     public Resultado EstablecerReferencia(string? referencia)
@@ -309,12 +386,17 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
         if (fecha < Fecha)
         {
-            return Resultado.Fallo(Error.Validacion("pedidoventa.fecha_entrega", "La entrega no puede ser anterior al pedido."));
+            return Resultado.Fallo(EntregaAntesDelPedido());
         }
 
         FechaEntrega = fecha;
         return Resultado.Ok();
     }
+
+    internal static Error EntregaAntesDelPedido() => Error.Validacion("pedidoventa.fecha_entrega", "La entrega no puede ser anterior al pedido.");
+
+    internal static Error CargosYaEntregados() => Error.Conflicto("pedidoventa.cargos_entregados",
+        "El pedido ya se está entregando: sus cargos y abonos no se pueden cambiar. Los que falten se añaden al facturar.");
 
     /// <summary>Fija el comercial del pedido (id y nombre). Null/vacío = sin comercial.</summary>
     public void EstablecerComercial(Guid? comercialId, string? nombre)
@@ -376,6 +458,16 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     public void EstablecerObservaciones(string? observaciones) =>
         Observaciones = Recortar(observaciones, LongitudMaximaObservaciones);
 
+    public void EstablecerNotasInternas(string? notas) => NotasInternas = Recortar(notas, LongitudMaximaObservaciones);
+
+    /// <summary>Fija cómo paga este pedido. Null/vacío = como diga la ficha del cliente.</summary>
+    public void EstablecerFormaPago(Guid? formaPagoId, string? nombre) =>
+        (FormaPagoId, FormaPagoNombre) = formaPagoId is { } f && f != Guid.Empty ? ((Guid?)f, Recortar(nombre, LongitudMaximaTexto)) : (null, null);
+
+    /// <summary>Apunta quién lo ha pedido, por dónde ha llegado y si corre prisa.</summary>
+    public void EstablecerSolicitud(string? solicitadoPor, ViaPedido? via, bool urgente) =>
+        (SolicitadoPor, Via, Urgente) = (Recortar(solicitadoPor, LongitudMaximaSolicitante), via, urgente);
+
     private static string? Recortar(string? valor, int max)
     {
         if (string.IsNullOrWhiteSpace(valor))
@@ -408,7 +500,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     public decimal NetoLineas => Redondeo.Dos(_lineas.Sum(l => l.Base));
 
     /// <summary>Los cargos y abonos que van aparte, calculados sobre todo el pedido.</summary>
-    public IReadOnlyList<CargoAparte> CargosAparte => CalculoCargos.Aparte(Cargos.Select(c => c.Datos()), Lineas.Select(l => l.ParaCargos(l.Cantidad)).ToList());
+    public IReadOnlyList<CargoAparte> CargosAparte => CalculoCargos.Aparte(Cargos.Select(c => c.Datos()), Lineas.Select(l => l.ParaCargos(l.CantidadEnPie)).ToList());
 
     /// <summary>Lo que suman, con su signo, los que van aparte.</summary>
     public decimal TotalCargos => CargosAparte.Sum(c => c.Importe);
@@ -416,7 +508,20 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     /// <summary>Total (base) del pedido: neto de líneas más el neto de los cargos/abonos de documento.</summary>
     public decimal Total => Redondeo.Dos(NetoLineas + TotalCargos);
 
-    public bool ServidoCompleto => _lineas.Count > 0 && _lineas.All(l => l.CantidadServida >= l.Cantidad);
+    /// <summary>No queda nada por entregar: todo ha salido o se ha dado por servido.</summary>
+    public bool ServidoCompleto => _lineas.Count > 0 && _lineas.All(l => l.PendienteServir <= 0m);
+
+    /// <summary>En qué está. Como <see cref="Estado"/>, pero «Servido» solo lo es del todo: a medias dice si se ha entregado o facturado una parte.</summary>
+    public string Situacion => Estado is not EstadoPedidoVenta.Servido || ServidoCompleto ? Estado.ToString() : HayEntregas ? ServidoParcial : FacturadoParcial;
+
+    public const string ServidoParcial = "ServidoParcial";
+    public const string FacturadoParcial = "FacturadoParcial";
+
+    /// <summary>¿Se ha entregado, facturado o dado por servido algo? Entonces sus cargos y abonos y su fecha ya no cambian.</summary>
+    public bool ConMovimiento => _lineas.Any(l => l.ConMovimiento);
+
+    /// <summary>Lo que pesa y abulta lo pedido, sin lo que ya no se va a entregar.</summary>
+    public CargaDeVenta Carga => CargaDeVenta.De(_lineas.Select(l => (l.ProductoId, l.Medidas, l.Cantidad - l.CantidadAnulada)));
 
     /// <summary>Pone los cargos y abonos del pedido en lugar de los que tenía. Los que van en el precio o en el coste han de estar ya en sus líneas.</summary>
     public Resultado EstablecerCargos(IReadOnlyList<DatosCargo> cargos)
@@ -451,14 +556,9 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
         foreach (var l in lineas)
         {
-            if (string.IsNullOrWhiteSpace(l.Descripcion))
+            if (NoValida(l.Descripcion, l.Cantidad, l.Precio) is { } noVale)
             {
-                return Resultado.Fallo<PedidoVenta>(Error.Validacion("pedidoventa.descripcion_vacia", "Cada línea necesita una descripción."));
-            }
-
-            if (l.Cantidad <= 0m || l.Precio < 0m)
-            {
-                return Resultado.Fallo<PedidoVenta>(Error.Validacion("pedidoventa.linea_invalida", "Cantidad > 0 y precio ≥ 0."));
+                return Resultado.Fallo<PedidoVenta>(noVale);
             }
         }
 
@@ -470,6 +570,184 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         }
 
         return Resultado.Ok(pedido);
+    }
+
+    private static Error? NoValida(string? descripcion, decimal cantidad, decimal precio) =>
+        string.IsNullOrWhiteSpace(descripcion) ? Error.Validacion("pedidoventa.descripcion_vacia", "Cada línea necesita una descripción.")
+        : descripcion.Trim().Length > LineaAlbaranVenta.LongitudMaximaDescripcion ? Error.Validacion("pedidoventa.descripcion_larga", $"La descripción de una línea no puede pasar de {LineaAlbaranVenta.LongitudMaximaDescripcion} caracteres.")
+        : cantidad <= 0m || precio < 0m ? Error.Validacion("pedidoventa.linea_invalida", "Cantidad > 0 y precio ≥ 0.")
+        : null;
+
+    /// <summary>Mientras quede algo por facturar se le puede cambiar todo menos lo que ya se ha entregado o facturado.</summary>
+    public Resultado PuedeCambiarse() => Estado switch
+    {
+        EstadoPedidoVenta.Cancelado => Resultado.Fallo(Error.Conflicto("pedidoventa.cerrado", "El pedido está cancelado.")),
+        EstadoPedidoVenta.Facturado => Resultado.Fallo(Error.Conflicto("pedidoventa.cerrado", "El pedido ya está facturado.")),
+        _ => Resultado.Ok(),
+    };
+
+    /// <summary>Cambia el día del pedido. Su número es de un año: no puede pasar a otro.</summary>
+    public Resultado CambiarFecha(DateOnly fecha)
+    {
+        if (fecha == Fecha)
+        {
+            return Resultado.Ok();
+        }
+
+        if (PuedeCambiarse() is { EsFallo: true } no)
+        {
+            return no;
+        }
+
+        if (fecha.Year != Ejercicio)
+        {
+            return Resultado.Fallo(Error.Validacion("pedidoventa.otro_anio", $"El número {NumeroCompleto} es de {Ejercicio}: para otro año, cancélalo y haz uno nuevo."));
+        }
+
+        if (ConMovimiento)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.fecha_con_entregas", "El pedido ya se está entregando: su fecha no se puede cambiar."));
+        }
+
+        Fecha = fecha;
+        return Resultado.Ok();
+    }
+
+    /// <summary>
+    /// Deja el pedido con esas líneas: las que no estén se quitan. De lo que ya se ha entregado, facturado o dado por servido solo cambian el texto y cuánto se
+    /// pide, y no puede quedar por debajo de lo que ha salido.
+    /// </summary>
+    public Resultado CambiarLineas(IReadOnlyList<LineaDePedido> lineas)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        if (PuedeCambiarse() is { EsFallo: true } no)
+        {
+            return no;
+        }
+
+        if (lineas.Count == 0)
+        {
+            return Resultado.Fallo(Error.Validacion("pedidoventa.sin_lineas", "El pedido necesita al menos una línea: si ya no lo quieren, cancélalo."));
+        }
+
+        var suyas = _lineas.ToDictionary(l => l.Id);
+        var siguen = lineas.Select(l => l.LineaId).OfType<Guid>().ToList();
+        if (siguen.Distinct().Count() != siguen.Count || siguen.Exists(id => !suyas.ContainsKey(id)))
+        {
+            return Resultado.Fallo(Error.Validacion("pedidoventa.linea_desconocida", "Una de las líneas no es de este pedido."));
+        }
+
+        foreach (var l in lineas)
+        {
+            if (NoValida(l.Descripcion, l.Cantidad, l.Precio) is { } noVale)
+            {
+                return Resultado.Fallo(noVale);
+            }
+
+            if (l.LineaId is { } id && suyas[id] is { ConMovimiento: true } conMovimiento && NoVaConLoServido(conMovimiento, l) is { } servido)
+            {
+                return Resultado.Fallo(servido);
+            }
+        }
+
+        var fuera = _lineas.Where(l => !siguen.Contains(l.Id)).ToList();
+        if (fuera.Find(l => l.ConMovimiento) is { } yaServida)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.linea_servida", $"De «{yaServida.Descripcion}» ya se ha entregado o facturado algo: no se puede quitar. Si no se va a entregar más, dala por servida."));
+        }
+
+        fuera.ForEach(l => _lineas.Remove(l));
+        for (var i = 0; i < lineas.Count; i++)
+        {
+            var l = lineas[i];
+            if (l.LineaId is { } sigue)
+            {
+                suyas[sigue].Cambiar(i + 1, l);
+            }
+            else
+            {
+                var nueva = new LineaPedidoVenta(Guid.NewGuid(), i + 1, l.ProductoId, l.Descripcion.Trim(), l.Cantidad, Redondeo.PrecioLinea(l.Precio), l.Descuento, l.CodigoIva.Trim());
+                nueva.Fijar(l.Instantanea ?? new InstantaneaDeLinea());
+                _lineas.Add(nueva);
+            }
+        }
+
+        if (Estado is not EstadoPedidoVenta.Borrador)
+        {
+            RecalcularEstado();
+        }
+
+        return Resultado.Ok();
+    }
+
+    private static Error? NoVaConLoServido(LineaPedidoVenta suya, LineaDePedido l)
+    {
+        if (l.ProductoId != suya.ProductoId || Redondeo.PrecioLinea(l.Precio) != suya.PrecioUnitario || l.Descuento != suya.PorcentajeDescuento || !string.Equals(l.CodigoIva.Trim(), suya.CodigoIva, StringComparison.OrdinalIgnoreCase))
+        {
+            return Error.Conflicto("pedidoventa.linea_servida",
+                $"De «{suya.Descripcion}» ya se ha entregado o facturado algo: no se le puede cambiar el artículo, el precio ni el IVA. Para lo que falta, baja su cantidad y añade otra línea.");
+        }
+
+        if (l.Cantidad != suya.Cantidad && suya.CantidadAnulada > 0m)
+        {
+            return Error.Conflicto("pedidoventa.linea_cerrada", $"«{suya.Descripcion}» se dio por servida: vuelve a abrirla para cambiar cuánto se pide.");
+        }
+
+        var minimo = Math.Max(suya.CantidadServida, suya.CantidadFacturada + suya.CantidadSinFactura);
+        return l.Cantidad < minimo ? Error.Validacion("pedidoventa.menos_que_lo_servido", $"De «{suya.Descripcion}» ya han salido {minimo.EnEspanol()}: no se pueden pedir menos.") : null;
+    }
+
+    /// <summary>
+    /// Lo que falta por entregar de esas líneas ya no se entrega: ni se espera, ni se reserva, ni se factura. Si de todo el pedido no ha salido nada, lo que toca
+    /// es cancelarlo.
+    /// </summary>
+    /// <param name="lineaIds">Null = todas las que tengan algo por servir.</param>
+    public Resultado DarPorServido(IReadOnlyCollection<Guid>? lineaIds, string? motivo)
+    {
+        if (Estado is not (EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido))
+        {
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.estado", Estado is EstadoPedidoVenta.Borrador ? "El pedido está en borrador: quita la línea y guárdalo." : "El pedido ya está cerrado."));
+        }
+
+        if (lineaIds?.All(id => _lineas.Exists(l => l.Id == id)) == false)
+        {
+            return Resultado.Fallo(Error.Validacion("pedidoventa.linea_desconocida", "Una de las líneas no es de este pedido."));
+        }
+
+        var suyas = _lineas.Where(l => l.PendienteServir > 0m && lineaIds?.Contains(l.Id) != false).ToList();
+        if (suyas.Count == 0)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.nada_por_entregar", lineaIds is null ? "Al pedido no le queda nada por entregar." : "De eso ya no queda nada por entregar."));
+        }
+
+        if (_lineas.TrueForAll(l => l.CantidadServida == 0m && l.CantidadFacturada == 0m && (l.PendienteServir == 0m || suyas.Contains(l))))
+        {
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.nada_servido", "De este pedido no ha salido nada: si ya no se va a entregar, cancélalo."));
+        }
+
+        suyas.ForEach(l => l.DarPorServida(Recortar(motivo, LongitudMaximaMotivo)));
+        RecalcularEstado();
+        return Resultado.Ok();
+    }
+
+    /// <summary>Lo que se dio por servido vuelve a estar por entregar.</summary>
+    /// <param name="lineaIds">Null = todas.</param>
+    public Resultado VolverAAbrir(IReadOnlyCollection<Guid>? lineaIds)
+    {
+        if (Estado is EstadoPedidoVenta.Cancelado)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.cerrado", "El pedido está cancelado."));
+        }
+
+        var suyas = _lineas.Where(l => l.CantidadAnulada > 0m && lineaIds?.Contains(l.Id) != false).ToList();
+        if (suyas.Count == 0)
+        {
+            return Resultado.Fallo(Error.Conflicto("pedidoventa.nada_que_abrir", "No hay nada dado por servido."));
+        }
+
+        suyas.ForEach(l => l.Reabrir());
+        RecalcularEstado();
+        return Resultado.Ok();
     }
 
     /// <summary>Fija lo que cada línea guarda de su artículo, en su orden.</summary>
@@ -515,9 +793,11 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
                 return Resultado.Fallo(Error.Validacion("pedidoventa.entrega_invalida", "La cantidad entregada debe ser mayor que cero."));
             }
 
-            if (linea.CantidadServida + cantidad > linea.Cantidad)
+            if (cantidad > linea.PendienteServir)
             {
-                return Resultado.Fallo(Error.Validacion("pedidoventa.sobre_entrega", $"No puedes entregar más de lo pedido en «{linea.Descripcion}»."));
+                return Resultado.Fallo(Error.Validacion("pedidoventa.sobre_entrega", linea.CantidadAnulada > 0m
+                    ? $"«{linea.Descripcion}» se dio por servida en el pedido {NumeroCompleto}: vuelve a abrirla para entregar más."
+                    : $"No puedes entregar más de lo pedido en «{linea.Descripcion}»."));
             }
         }
 

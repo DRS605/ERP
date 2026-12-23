@@ -80,6 +80,14 @@ public sealed record AlbaranVentaDto(Guid Id, Guid? PedidoId, Guid ClienteId, st
 
     public DateTimeOffset? CerradoEn { get; init; }
 
+    /// <summary>Cómo se cobra. Null = como diga la ficha del cliente.</summary>
+    public Guid? FormaPagoId { get; init; }
+
+    public string? FormaPagoNombre { get; init; }
+
+    /// <summary>Cómo paga el cliente si el albarán no lo dice. Solo al consultar uno.</summary>
+    public string? FormaPagoCliente { get; init; }
+
     public decimal Base { get; init; }
 
     public decimal BasePendiente { get; init; }
@@ -132,6 +140,8 @@ public sealed record AlbaranVentaDto(Guid Id, Guid? PedidoId, Guid ClienteId, st
         PesoKg = a.PesoKg,
         MotivoCierre = a.MotivoCierre,
         CerradoEn = a.CerradoEn,
+        FormaPagoId = a.FormaPagoId,
+        FormaPagoNombre = a.FormaPagoNombre,
         Base = a.Base,
         BasePendiente = a.BasePendiente,
         Cargos = CargoVentaDto.De(a, a.CargosAparte, a.Lineas.Select(l => (l.Cantidad, l.PorcentajeDescuento, l.Cargos))),
@@ -142,7 +152,7 @@ public sealed record AlbaranVentaDto(Guid Id, Guid? PedidoId, Guid ClienteId, st
 /// <param name="SinPrecio">Cuántas líneas tiene sin precio.</param>
 public sealed record AlbaranVentaResumen(Guid Id, string NumeroCompleto, DateOnly Fecha, Guid ClienteId, string ClienteNombre, string? Referencia, string Estado,
     string? ComercialNombre, string? AlmacenNombre, string? TransportistaNombre, string? DireccionEnvio, int Lineas, int SinPrecio, decimal Base, decimal BasePendiente,
-    IReadOnlyList<DocumentoVinculado> Pedidos, IReadOnlyList<DocumentoVinculado> Facturas);
+    IReadOnlyList<DocumentoVinculado> Pedidos, IReadOnlyList<DocumentoVinculado> Facturas, string? FormaPagoNombre = null);
 
 /// <summary>Los albaranes que se buscan, los últimos primero.</summary>
 /// <param name="HayMas">Hay más de los que se enseñan: conviene acotar la búsqueda.</param>
@@ -210,12 +220,13 @@ public sealed record PrecioLineaAlbaranComando(Guid LineaId, decimal? PrecioUnit
 /// <param name="Fecha">Null = la que tiene.</param>
 /// <param name="AlmacenId">Null = del que salió.</param>
 /// <param name="Cargos">Null = los cargos y abonos que tiene.</param>
+/// <param name="FormaPagoId">Null = como diga la ficha del cliente.</param>
 public sealed record ModificarAlbaranVentaComando(string? Referencia = null, Guid? ComercialId = null, string? DireccionEnvio = null,
     string? Incoterm = null, Guid? TransportistaId = null, PortesFactura Portes = PortesFactura.NoAplica,
     string? Matricula = null, string? Conductor = null, DateOnly? FechaSalida = null, DateOnly? FechaLlegada = null,
     Guid? CentroCosteId = null, string? Observaciones = null, string? NotasInternas = null, int? Bultos = null, decimal? PesoKg = null,
     IReadOnlyList<PrecioLineaAlbaranComando>? Precios = null, IReadOnlyList<LineaAlbaranComando>? Lineas = null, DateOnly? Fecha = null, Guid? AlmacenId = null,
-    IReadOnlyList<CargoComando>? Cargos = null);
+    IReadOnlyList<CargoComando>? Cargos = null, Guid? FormaPagoId = null);
 
 // ----------------------------------------------------------------------------- Lo que comparten
 
@@ -288,10 +299,10 @@ public sealed class ContabilidadAlbaranes
 }
 
 /// <summary>
-/// Lo que suma un albarán con el IVA de cada línea y de cada cargo o abono y, si el cliente está en el régimen, con su recargo de equivalencia, redondeado como en la factura.
+/// Lo que suma un albarán o un pedido con el IVA de cada línea y de cada cargo o abono y, si el cliente está en el régimen, con su recargo de equivalencia, redondeado como en la factura.
 /// Recuerda los tipos y los artículos que ya ha mirado.
 /// </summary>
-public sealed class TotalesDeAlbaran
+public sealed class TotalesDeVenta
 {
     private readonly IConsultaClientes _clientes;
     private readonly IConsultaProductos _productos;
@@ -299,26 +310,37 @@ public sealed class TotalesDeAlbaran
     private readonly Dictionary<string, (decimal Iva, decimal Recargo)> _tipos = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Guid, bool> _conRecargo = [];
 
-    public TotalesDeAlbaran(IConsultaClientes clientes, IConsultaProductos productos, IResolverIvaEmpresa resolverIva)
+    public TotalesDeVenta(IConsultaClientes clientes, IConsultaProductos productos, IResolverIvaEmpresa resolverIva)
     {
         _clientes = clientes;
         _productos = productos;
         _resolverIva = resolverIva;
     }
 
-    public async Task<TotalesVenta> CalcularAsync(Guid empresaId, AlbaranVentaDto albaran, CancellationToken ct = default)
+    public Task<TotalesVenta> CalcularAsync(Guid empresaId, AlbaranVentaDto albaran, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(albaran);
-        var cliente = await _clientes.ObtenerAsync(albaran.ClienteId, ct).ConfigureAwait(false);
+        return CalcularAsync(empresaId, albaran.ClienteId, albaran.Lineas.Select(l => (l.ProductoId, l.CodigoIva, l.Base)), albaran.Cargos, ct);
+    }
+
+    public Task<TotalesVenta> CalcularAsync(Guid empresaId, PedidoVentaDto pedido, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return CalcularAsync(empresaId, pedido.ClienteId, pedido.Lineas.Select(l => (l.ProductoId, l.CodigoIva, l.Base)), pedido.Cargos, ct);
+    }
+
+    private async Task<TotalesVenta> CalcularAsync(Guid empresaId, Guid clienteId, IEnumerable<(Guid? ProductoId, string CodigoIva, decimal Base)> lineas, IReadOnlyList<CargoVentaDto> cargos, CancellationToken ct)
+    {
+        var cliente = await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false);
         var importes = new List<IvaDeTotal>();
-        foreach (var l in albaran.Lineas)
+        foreach (var l in lineas)
         {
             var (iva, recargo) = await TipoAsync(empresaId, l.CodigoIva, ct).ConfigureAwait(false);
             var suRecargo = cliente?.RecargoEquivalencia == true && recargo > 0m && await LlevaRecargoAsync(l.ProductoId, ct).ConfigureAwait(false) ? recargo : 0m;
             importes.Add(new IvaDeTotal(l.CodigoIva, iva, l.Base, Redondeo.Dos(l.Base * iva / 100m), suRecargo, Redondeo.Dos(l.Base * suRecargo / 100m)));
         }
 
-        foreach (var c in albaran.Cargos.Where(c => c.Destino == DestinoCargo.Aparte && c.Importe != 0m))
+        foreach (var c in cargos.Where(c => c.Destino == DestinoCargo.Aparte && c.Importe != 0m))
         {
             var (iva, recargo) = await TipoAsync(empresaId, c.CodigoIva, ct).ConfigureAwait(false);
             var suRecargo = cliente?.RecargoEquivalencia == true ? recargo : 0m;
@@ -386,13 +408,15 @@ public sealed class ListarAlbaranesVenta
 public sealed class ObtenerAlbaranVenta
 {
     private readonly IConsultaAlbaranesVenta _albaranes;
-    private readonly TotalesDeAlbaran _totales;
+    private readonly TotalesDeVenta _totales;
     private readonly IStockVentas _stock;
     private readonly IConsultaCartasPorte _cartas;
+    private readonly CabecerasDeVenta _cabeceras;
     private readonly IReloj _reloj;
 
-    public ObtenerAlbaranVenta(IConsultaAlbaranesVenta albaranes, TotalesDeAlbaran totales, IStockVentas stock, IConsultaCartasPorte cartas, IReloj reloj)
+    public ObtenerAlbaranVenta(IConsultaAlbaranesVenta albaranes, TotalesDeVenta totales, IStockVentas stock, IConsultaCartasPorte cartas, CabecerasDeVenta cabeceras, IReloj reloj)
     {
+        _cabeceras = cabeceras;
         _albaranes = albaranes;
         _totales = totales;
         _stock = stock;
@@ -409,6 +433,7 @@ public sealed class ObtenerAlbaranVenta
             {
                 Totales = await _totales.CalcularAsync(empresaId, albaran, ct).ConfigureAwait(false),
                 Cartas = await _cartas.DeEntregasAsync(empresaId, [albaranId], [], ct).ConfigureAwait(false),
+                FormaPagoCliente = await _cabeceras.NombreHabitualAsync(empresaId, albaran.ClienteId, ct).ConfigureAwait(false),
             }, ct).ConfigureAwait(false));
 
     /// <summary>
@@ -470,6 +495,7 @@ public sealed class GestionAlbaranesVenta
     private readonly ContabilidadAlbaranes _contabilidad;
     private readonly IRepositorioPresupuestos _presupuestos;
     private readonly PreparacionAlbaranes _preparacion;
+    private readonly CabecerasDeVenta _cabeceras;
     private readonly IConsultaClientes _clientes;
     private readonly ImputacionCentros _centros;
     private readonly IConsultaCartasPorte _cartas;
@@ -479,7 +505,7 @@ public sealed class GestionAlbaranesVenta
     private readonly ObtenerAlbaranVenta _obtener;
     private readonly IReloj _reloj;
 
-    public GestionAlbaranesVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, PreparacionAlbaranes preparacion,
+    public GestionAlbaranesVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, PreparacionAlbaranes preparacion, CabecerasDeVenta cabeceras,
         IUnidadDeTrabajoFacturacion unidad, DespacharSalida despachar, ContabilidadAlbaranes contabilidad, IConsultaClientes clientes, ImputacionCentros centros, IConsultaCartasPorte cartas,
         IConsultaAlmacenes almacenes, PlasticoEnVentas plastico, IStockVentas stock, ObtenerAlbaranVenta obtener, IReloj reloj)
     {
@@ -490,6 +516,7 @@ public sealed class GestionAlbaranesVenta
         _contabilidad = contabilidad;
         _presupuestos = presupuestos;
         _preparacion = preparacion;
+        _cabeceras = cabeceras;
         _clientes = clientes;
         _centros = centros;
         _cartas = cartas;
@@ -523,11 +550,12 @@ public sealed class GestionAlbaranesVenta
             return No(fechas);
         }
 
-        var comercial = await _preparacion.ComercialAsync(d.ComercialId, albaran.ComercialId, albaran.ComercialNombre, ct).ConfigureAwait(false);
-        var transportista = await _preparacion.TransportistaAsync(d.TransportistaId, albaran.TransportistaId, albaran.TransportistaNombre, ct).ConfigureAwait(false);
-        if (comercial.EsFallo || transportista.EsFallo)
+        var comercial = await _cabeceras.ComercialAsync(DocumentoConCabecera.Albaran, d.ComercialId, albaran.ComercialId, albaran.ComercialNombre, ct).ConfigureAwait(false);
+        var transportista = await _cabeceras.TransportistaAsync(DocumentoConCabecera.Albaran, d.TransportistaId, albaran.TransportistaId, albaran.TransportistaNombre, ct).ConfigureAwait(false);
+        var formaPago = await _cabeceras.FormaPagoAsync(d.FormaPagoId, albaran.FormaPagoId, albaran.FormaPagoNombre, ct).ConfigureAwait(false);
+        if (comercial.EsFallo || transportista.EsFallo || formaPago.EsFallo)
         {
-            return No(comercial.EsFallo ? comercial.Error : transportista.Error);
+            return No(comercial.EsFallo ? comercial.Error : transportista.EsFallo ? transportista.Error : formaPago.Error);
         }
 
         if (await _centros.ComprobarAsync(empresaId, d.CentroCosteId, albaran.CentroCosteId, ct).ConfigureAwait(false) is { } centroNoValido)
@@ -623,6 +651,7 @@ public sealed class GestionAlbaranesVenta
         albaran.EstablecerExpedicion(d.Incoterm, transportista.Valor.Id, transportista.Valor.Nombre, d.Portes);
         albaran.EstablecerTransporte(d.Matricula, d.Conductor, d.FechaSalida, d.FechaLlegada);
         albaran.EstablecerCentroCoste(d.CentroCosteId);
+        albaran.EstablecerFormaPago(formaPago.Valor.Id, formaPago.Valor.Nombre);
         albaran.EstablecerObservaciones(d.Observaciones);
         albaran.EstablecerNotasInternas(d.NotasInternas);
         albaran.EstablecerBultos(d.Bultos, d.PesoKg);

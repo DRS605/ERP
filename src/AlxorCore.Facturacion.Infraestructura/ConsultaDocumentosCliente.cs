@@ -10,9 +10,9 @@ internal sealed class ConsultaDocumentosCliente : IConsultaDocumentosCliente
 {
     private readonly FacturacionDbContext _contexto;
     private readonly IConsultaClientes _clientes;
-    private readonly TotalesDeAlbaran _totales;
+    private readonly TotalesDeVenta _totales;
 
-    public ConsultaDocumentosCliente(FacturacionDbContext contexto, IConsultaClientes clientes, TotalesDeAlbaran totales)
+    public ConsultaDocumentosCliente(FacturacionDbContext contexto, IConsultaClientes clientes, TotalesDeVenta totales)
     {
         _contexto = contexto;
         _clientes = clientes;

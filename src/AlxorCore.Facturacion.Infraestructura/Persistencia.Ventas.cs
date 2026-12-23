@@ -41,6 +41,12 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
         builder.Property(p => p.Portes).HasColumnName("portes").HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(p => p.CentroCosteId).HasColumnName("centro_coste_id");
         builder.Property(p => p.Observaciones).HasColumnName("observaciones").HasMaxLength(PedidoVenta.LongitudMaximaObservaciones);
+        builder.Property(p => p.NotasInternas).HasColumnName("notas_internas").HasMaxLength(PedidoVenta.LongitudMaximaObservaciones);
+        builder.Property(p => p.FormaPagoId).HasColumnName("forma_pago_id");
+        builder.Property(p => p.FormaPagoNombre).HasColumnName("forma_pago_nombre").HasMaxLength(PedidoVenta.LongitudMaximaTexto);
+        builder.Property(p => p.SolicitadoPor).HasColumnName("solicitado_por").HasMaxLength(PedidoVenta.LongitudMaximaSolicitante);
+        builder.Property(p => p.Via).HasColumnName("via").HasConversion<string>().HasMaxLength(20);
+        builder.Property(p => p.Urgente).HasColumnName("urgente").HasDefaultValue(false).IsRequired();
 
         builder.OwnsMany(p => p.Lineas, linea =>
         {
@@ -58,6 +64,8 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
             linea.Property(l => l.CantidadServida).HasColumnName("cantidad_servida").HasColumnType("numeric(14,3)").IsRequired();
             linea.Property(l => l.CantidadFacturada).HasColumnName("cantidad_facturada").HasColumnType("numeric(14,3)").IsRequired();
             linea.Property(l => l.CantidadSinFactura).HasColumnName("cantidad_sin_factura").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
+            linea.Property(l => l.CantidadAnulada).HasColumnName("cantidad_anulada").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
+            linea.Property(l => l.MotivoAnulada).HasColumnName("motivo_anulada").HasMaxLength(PedidoVenta.LongitudMaximaMotivo);
             linea.Property(l => l.Kit).HasColumnName("kit").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<KitDeLinea>());
             linea.Property(l => l.ReferenciaCliente).HasColumnName("referencia_cliente").HasMaxLength(InstantaneaDeLinea.LongitudMaximaReferenciaCliente);
             linea.MedidasYCargos();
@@ -83,6 +91,9 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
         builder.Ignore(p => p.FacturaIds);
         builder.Ignore(p => p.CargosAparte);
         builder.Ignore(p => p.HayEntregas);
+        builder.Ignore(p => p.Situacion);
+        builder.Ignore(p => p.ConMovimiento);
+        builder.Ignore(p => p.Carga);
 
         builder.HasIndex(p => new { p.EmpresaId, p.Ejercicio, p.Numero }).IsUnique().HasDatabaseName("ux_pedido_venta_empresa_ejercicio_numero");
         builder.Ignore(p => p.EventosDominio);
@@ -128,6 +139,8 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
         builder.Property(a => a.CentroCosteId).HasColumnName("centro_coste_id");
         builder.Property(a => a.Observaciones).HasColumnName("observaciones").HasMaxLength(AlbaranVenta.LongitudMaximaObservaciones);
         builder.Property(a => a.NotasInternas).HasColumnName("notas_internas").HasMaxLength(AlbaranVenta.LongitudMaximaObservaciones);
+        builder.Property(a => a.FormaPagoId).HasColumnName("forma_pago_id");
+        builder.Property(a => a.FormaPagoNombre).HasColumnName("forma_pago_nombre").HasMaxLength(AlbaranVenta.LongitudMaximaTexto);
         builder.Property(a => a.Bultos).HasColumnName("bultos");
         builder.Property(a => a.PesoKg).HasColumnName("peso_kg").HasColumnType("numeric(14,3)");
         builder.Property(a => a.MencionPlastico).HasColumnName("mencion_plastico").HasMaxLength(Factura.LongitudMaximaMencionPlastico);
@@ -216,6 +229,58 @@ internal sealed class RepositorioPedidosVenta : IRepositorioPedidosVenta, IConsu
             .OrderByDescending(p => p.Fecha).ThenByDescending(p => p.Numero).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
         return pedidos.Select(PedidoVentaDto.Desde).ToList();
     }
+
+    public async Task<ListaPedidosVenta> BuscarAsync(Guid empresaId, FiltroPedidosVenta filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var consulta = _contexto.PedidosVenta.AsNoTracking().Where(p => p.EmpresaId == empresaId
+            && (filtro.Desde == null || p.Fecha >= filtro.Desde)
+            && (filtro.Hasta == null || p.Fecha <= filtro.Hasta)
+            && (filtro.EntregaHasta == null || (p.FechaEntrega ?? p.Fecha) <= filtro.EntregaHasta)
+            && (filtro.ClienteId == null || p.ClienteId == filtro.ClienteId)
+            && (filtro.Estado == null || p.Estado == filtro.Estado)
+            && (!filtro.Urgentes || p.Urgente)
+            && (filtro.AlmacenId == null || p.AlmacenId == filtro.AlmacenId)
+            && (filtro.ComercialId == null || p.ComercialId == filtro.ComercialId)
+            && (filtro.TransportistaId == null || p.TransportistaId == filtro.TransportistaId)
+            && (filtro.Via == null || p.Via == filtro.Via));
+        if (filtro.Pendientes is { } pendientes)
+        {
+            consulta = consulta.Where(p => p.Estado == EstadoPedidoVenta.Confirmado || p.Estado == EstadoPedidoVenta.Servido);
+
+            // Lo mismo que PendienteServir y ServidoSinFacturar.
+            consulta = pendientes == PedidosPendientes.DeServir ? consulta.Where(p => p.Lineas.Any(l => l.Cantidad - l.CantidadServida - l.CantidadAnulada > 0m))
+                : consulta.Where(p => p.Lineas.Any(l => l.CantidadServida - l.CantidadFacturada - l.CantidadSinFactura > 0m));
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtro.Texto))
+        {
+            var patron = $"%{Literal(filtro.Texto.Trim())}%";
+            consulta = consulta.Where(p => EF.Functions.ILike(p.ClienteNombre, patron, "\\")
+                || (p.Referencia != null && EF.Functions.ILike(p.Referencia, patron, "\\"))
+                || (p.SolicitadoPor != null && EF.Functions.ILike(p.SolicitadoPor, patron, "\\"))
+                || EF.Functions.ILike(p.Serie == null ? p.Numero.ToString() : p.Serie + p.Ejercicio.ToString() + "/" + p.Numero.ToString().PadLeft(5, '0'), patron, "\\")
+                || p.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\")));
+        }
+
+        var pedidos = await consulta.OrderByDescending(p => p.Fecha).ThenByDescending(p => p.Ejercicio).ThenByDescending(p => p.Numero)
+            .Take(FiltroPedidosVenta.Maximo + 1).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+        return new ListaPedidosVenta(pedidos.Take(FiltroPedidosVenta.Maximo).Select(PedidoVentaResumen.De).ToList(), pedidos.Count > FiltroPedidosVenta.Maximo);
+    }
+
+    public async Task<string?> OtroConReferenciaAsync(Guid empresaId, Guid clienteId, string referencia, Guid salvo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(referencia);
+        var suya = Literal(referencia.Trim());
+        var otro = await _contexto.PedidosVenta.AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId && p.ClienteId == clienteId && p.Id != salvo && p.Estado != EstadoPedidoVenta.Cancelado && p.Referencia != null && EF.Functions.ILike(p.Referencia, suya, "\\"))
+            .OrderByDescending(p => p.Fecha).ThenByDescending(p => p.Numero).Select(p => new { p.Serie, p.Ejercicio, p.Numero }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return otro is null ? null : PedidoVenta.NumeroDe(otro.Serie, otro.Ejercicio, otro.Numero);
+    }
+
+    /// <summary>El texto tal cual, sin que sus «%» y «_» hagan de comodín.</summary>
+    internal static string Literal(string texto) =>
+        texto.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 
     public async Task<IReadOnlyList<PedidoVenta>> ListarAbiertosAsync(Guid empresaId, Guid? clienteId, CancellationToken ct = default) =>
         await _contexto.PedidosVenta.AsNoTracking()
@@ -313,7 +378,7 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
 
         if (!string.IsNullOrWhiteSpace(filtro.Texto))
         {
-            var patron = $"%{filtro.Texto.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal)}%";
+            var patron = $"%{RepositorioPedidosVenta.Literal(filtro.Texto.Trim())}%";
             consulta = consulta.Where(a => EF.Functions.ILike(a.ClienteNombre, patron, "\\")
                 || (a.Referencia != null && EF.Functions.ILike(a.Referencia, patron, "\\"))
                 || EF.Functions.ILike(a.Serie == null ? a.Numero.ToString() : a.Serie + a.Fecha.Year.ToString() + "/" + a.Numero.ToString().PadLeft(5, '0'), patron, "\\")
@@ -326,7 +391,7 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
         var dtos = await ConVinculosAsync(hayMas ? albaranes[..FiltroAlbaranesVenta.Maximo] : albaranes, ct).ConfigureAwait(false);
         return new ListaAlbaranesVenta(dtos.Select(a => new AlbaranVentaResumen(a.Id, a.NumeroCompleto, a.Fecha, a.ClienteId, a.ClienteNombre, a.Referencia, a.Estado,
             a.ComercialNombre, a.AlmacenNombre, a.TransportistaNombre, a.DireccionEnvio, a.Lineas.Count, a.Lineas.Count(l => l.PrecioUnitario is null), a.Base, a.BasePendiente,
-            a.Pedidos, a.Facturas)).ToList(), hayMas);
+            a.Pedidos, a.Facturas, a.FormaPagoNombre)).ToList(), hayMas);
     }
 
     /// <summary>Con sus pedidos y sus facturas.</summary>

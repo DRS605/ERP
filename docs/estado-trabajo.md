@@ -1850,7 +1850,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   presupuestos y albaranes de compra podía pasar sin avisar. Tampoco se recibe o se factura dos veces el mismo pedido de compra, ni va el mismo recibo en dos
   remesas, ni se liquida dos veces una comisión o se cierra dos veces un ejercicio. Lo que nadie ha previsto se explica con una referencia en lugar de un error
   vacío, y `/swagger` vuelve a abrirse. Ver «Varias personas a la vez» en `docs/diseno-tecnico-funcional.md`.
-- Siguiente: los documentos de venta a página completa (V2) y el diseñador de impresos.
+- **V2a Pedido de venta a página completa** ✅ — toda su cabecera (quién lo pide y por dónde, urgente, forma de pago propia, notas internas), se cambia mientras quede algo por
+  facturar y lo reservado le sigue, se confirma al guardarlo, se da por servido lo que ya no se entrega y se puede volver a abrir. Impreso y pantalla con impuestos. La forma de pago del
+  pedido llega al albarán y a la factura. Lista nueva con lo que falta por servir y por facturar. El asunto de los correos dice el número del documento, no el nombre del fichero. Migración
+  `PedidoVentaCompleto`. Ver `docs/modulos/ventas.md`. Además, 8 pruebas con fechas escritas a mano que habrían dejado de pasar el 1 de enero de 2027.
+- Siguiente: el presupuesto (V2b) y la factura (V2c) a página completa, y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

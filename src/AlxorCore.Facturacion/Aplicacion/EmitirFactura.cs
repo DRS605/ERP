@@ -308,7 +308,7 @@ public sealed class EmitirFactura
             return Resultado.Ok<(string?, CobroFactura)>((null, p.Cobro));
         }
 
-        var decision = await _controlRiesgo.ComprobarAsync(empresaId, p.Cliente.Id, p.Cliente.LimiteRiesgo, total, origen?.PedidoId, DocumentoRiesgo.Factura, origen?.YaContado ?? 0m, ct)
+        var decision = await _controlRiesgo.ComprobarAsync(empresaId, p.Cliente.Id, p.Cliente.LimiteRiesgo, total, origen?.PedidoId, DocumentoRiesgo.Factura, origen?.YaContado ?? 0m, ct: ct)
             .ConfigureAwait(false);
         if (decision.EsFallo)
         {

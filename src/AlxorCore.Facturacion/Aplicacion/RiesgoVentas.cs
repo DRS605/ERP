@@ -184,8 +184,9 @@ public sealed class ControlRiesgoVenta
     }
 
     /// <param name="yaContado">Lo que esta venta ya sumaba en lo servido sin facturar: si la empresa lo cuenta, no se suma dos veces.</param>
+    /// <param name="yaPedido">Lo que ya sumaba en lo pedido sin servir, si se está cambiando.</param>
     public async Task<Resultado<DecisionRiesgo>> ComprobarAsync(
-        Guid empresaId, Guid clienteId, decimal? limite, decimal importe, Guid? excluirPedidoId, DocumentoRiesgo documento, decimal yaContado = 0m, CancellationToken ct = default)
+        Guid empresaId, Guid clienteId, decimal? limite, decimal importe, Guid? excluirPedidoId, DocumentoRiesgo documento, decimal yaContado = 0m, decimal yaPedido = 0m, CancellationToken ct = default)
     {
         if (limite is not > 0m)
         {
@@ -197,6 +198,11 @@ public sealed class ControlRiesgoVenta
         if (yaContado != 0m && (empresa?.RiesgoIncluyeServidoSinFacturar ?? true))
         {
             riesgo = Math.Max(0m, Redondeo.Dos(riesgo - yaContado));
+        }
+
+        if (yaPedido != 0m && (empresa?.RiesgoIncluyePedidosSinServir ?? true))
+        {
+            riesgo = Math.Max(0m, Redondeo.Dos(riesgo - yaPedido));
         }
 
         var tras = Redondeo.Dos(riesgo + importe);

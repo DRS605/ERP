@@ -408,6 +408,15 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
 
     public void EstablecerNotasInternas(string? notas) => NotasInternas = Recortar(notas, LongitudMaximaObservaciones);
 
+    /// <summary>Cómo se cobra lo entregado. Null = como diga la ficha del cliente cuando se facture.</summary>
+    public Guid? FormaPagoId { get; private set; }
+
+    public string? FormaPagoNombre { get; private set; }
+
+    /// <summary>Fija cómo se cobra lo entregado. Null/vacío = como diga la ficha del cliente.</summary>
+    public void EstablecerFormaPago(Guid? formaPagoId, string? nombre) =>
+        (FormaPagoId, FormaPagoNombre) = formaPagoId is { } f && f != Guid.Empty ? ((Guid?)f, Recortar(nombre, LongitudMaximaTexto)) : (null, null);
+
     public void EstablecerReferencia(string? referencia) => Referencia = Recortar(referencia, LongitudMaximaReferencia);
 
     /// <summary>Fija los bultos y el peso bruto de la expedición. Cero o menos = sin indicar.</summary>

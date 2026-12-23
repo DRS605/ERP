@@ -11,7 +11,6 @@ vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t"
 import { cuerpoEntregas, filtrosEntregas, primeraEntrega, vaEnParte, type EntregaPropuesta, type PropuestaEntregas } from "../lib/entregasBloque";
 import { hoyIso } from "../lib/hoy";
 import { EntregasEnBloque } from "./EntregasEnBloque";
-import { PedidosVenta } from "./PedidosVenta";
 
 const entrega = (n: number, mas: Partial<EntregaPropuesta> = {}): EntregaPropuesta => ({
   clave: `k${n}`, clienteId: `c${n}`, clienteNombre: `Cliente ${n}`, destino: null, almacen: "Central", transportista: null,
@@ -44,7 +43,7 @@ let propuesta = PROPUESTA;
 let hacer: (tanda: { lineas: number[] }[]) => Promise<unknown>;
 
 function montar(ruta = "/entregas-bloque") {
-  const router = createMemoryRouter([{ path: "/entregas-bloque", element: <EntregasEnBloque /> }, { path: "/pedidos-venta/:id?", element: <PedidosVenta /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] });
+  const router = createMemoryRouter([{ path: "/entregas-bloque", element: <EntregasEnBloque /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] });
   render(<ProveedorToast><RouterProvider router={router} /></ProveedorToast>);
   return router;
 }
@@ -204,54 +203,6 @@ describe("Entregar pedidos en bloque", () => {
     expect(await screen.findByText("De los pedidos que tocan no se puede entregar ninguno.")).toBeInTheDocument();
     expect(await screen.findByText(/^Hay otro pedido para después/)).toBeInTheDocument();
     expect(boton("Hacer los albaranes")).toBeDisabled();
-  });
-});
-
-describe("Fecha de entrega del pedido", () => {
-  const pedido = (n: number, mas: object = {}) => ({ id: `p${n}`, estado: "Confirmado", numeroCompleto: `PV2026/00000${n}`, clienteId: "c1", clienteNombre: `Cliente ${n}`, fecha: "2026-12-02", fechaEntrega: null, facturaId: null, total: 242, servidoCompleto: false,
-    lineas: [{ id: `l${n}`, descripcion: "Naranja", cantidad: 10, precioUnitario: 1, codigoIva: "IVA4", base: 10, cantidadServida: 0, cantidadFacturada: 0, pendienteServir: 10 }], ...mas });
-  const pedidos = [pedido(1, { fechaEntrega: "2026-12-05" }), pedido(2, { estado: "Facturado", fechaEntrega: "2026-12-05" }), pedido(3)];
-  beforeEach(() => {
-    [get, post, put].forEach((f) => f.mockReset());
-    get.mockImplementation((r: string) => Promise.resolve(r === "/pedidos-venta" ? pedidos : pedidos.find((p) => r === `/pedidos-venta/${p.id}`) ?? []));
-  });
-
-  it("la lista la enseña, en rojo si ya ha pasado y falta algo, y lleva a entregar en bloque", async () => {
-    const router = montar("/pedidos-venta");
-    const dia = (n: string) => within(screen.getByText(n).closest("tr")!).getByText("05/12/2026");
-    await screen.findByText("PV2026/000001");
-    expect(dia("PV2026/000001")).toHaveClass("mal");
-    expect(dia("PV2026/000002")).not.toHaveClass("mal");
-    fireEvent.click(boton("Entregar en bloque"));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/entregas-bloque"));
-  });
-
-  it("se cambia mientras quede algo por entregar; si no se puede guardar, vuelve la de antes", async () => {
-    montar("/pedidos-venta/p1");
-    const campo = await screen.findByLabelText("Fecha de entrega");
-    fireEvent.blur(campo);
-    expect(put).not.toHaveBeenCalled();
-    put.mockRejectedValueOnce(new Error("El pedido es del 02/12/2026."));
-    fireEvent.change(campo, { target: { value: "2026-12-01" } });
-    fireEvent.blur(campo);
-    expect(await screen.findByText("El pedido es del 02/12/2026.")).toBeInTheDocument();
-    expect(campo).toHaveValue("2026-12-05");
-    put.mockResolvedValue(pedido(1, { fechaEntrega: "2026-12-28" }));
-    fireEvent.change(campo, { target: { value: "2026-12-28" } });
-    fireEvent.blur(campo);
-    expect(await screen.findByText("Para entregar el 28/12/2026.")).toBeInTheDocument();
-    expect(put).toHaveBeenLastCalledWith("/pedidos-venta/p1/fecha-entrega", { fecha: "2026-12-28" });
-  });
-
-  it("de un pedido ya facturado solo se lee", async () => {
-    montar("/pedidos-venta/p2");
-    expect(await screen.findByText("Para entregar el 05/12/2026")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Fecha de entrega")).toBeNull();
-  });
-
-  it("se pone al hacer el pedido", async () => {
-    montar("/pedidos-venta/nuevo");
-    expect(await screen.findByLabelText("Fecha de entrega")).toHaveAttribute("min", hoyIso());
   });
 });
 

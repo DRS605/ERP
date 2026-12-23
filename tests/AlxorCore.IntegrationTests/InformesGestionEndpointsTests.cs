@@ -253,7 +253,7 @@ public sealed class InformesGestionEndpointsTests : IClassFixture<FabricaApiPrue
         var c = await ClienteAsync(cli, "Cliente SL");
         await FacturaAsync(cli, c, "2026-04-01", 10m, prod, "Rotativo"); // vende 2 uds
 
-        var r = await cli.GetFromJsonAsync<Rotacion>("/informes/rotacion-stock?desde=2026-01-01&hasta=2026-12-31");
+        var r = await cli.GetFromJsonAsync<Rotacion>($"/informes/rotacion-stock?desde=2026-01-01&hasta={Ayudas.Hoy:yyyy}-12-31");
         var a = r!.Articulos.Single(x => x.Nombre == "Rotativo");
         a.UnidadesVendidas.Should().Be(2m);
         a.StockActual.Should().Be(98m); // 100 − 2 vendidas

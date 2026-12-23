@@ -196,6 +196,23 @@ public sealed record MedidasDeLinea(decimal? KilosPorUnidad, decimal UnidadesPor
     public decimal? Pales(decimal cantidad) => UnidadesPorPale is { } p ? cantidad / p : null;
 }
 
+/// <summary>Lo que pesa y abulta la mercancía de un documento de venta.</summary>
+/// <param name="Kilos">Los netos. Null = no se sabe de ningún artículo.</param>
+/// <param name="Pales">Null = no se sabe de ningún artículo.</param>
+/// <param name="SinPeso">Cuántas líneas de artículos no dicen lo que pesan: los kilos no las cuentan.</param>
+public sealed record CargaDeVenta(decimal? Kilos, decimal Bultos, decimal? Pales, int SinPeso)
+{
+    public static CargaDeVenta De(IEnumerable<(Guid? ProductoId, MedidasDeLinea? Medidas, decimal Cantidad)> lineas)
+    {
+        // Una línea sin medidas no lleva mercancía: es un servicio o algo escrito a mano.
+        var mercancia = lineas.Where(l => l is { ProductoId: not null, Medidas: not null, Cantidad: > 0m }).Select(l => (Medidas: l.Medidas!, l.Cantidad)).ToList();
+        var kilos = mercancia.Select(l => l.Medidas.Kilos(l.Cantidad)).ToList();
+        var pales = mercancia.Select(l => l.Medidas.Pales(l.Cantidad)).ToList();
+        return new CargaDeVenta(kilos.Exists(k => k is not null) ? kilos.Sum() : null, mercancia.Sum(l => l.Medidas.Bultos(l.Cantidad)),
+            pales.Exists(p => p is not null) ? Math.Round(pales.Sum()!.Value, 2, MidpointRounding.AwayFromZero) : null, kilos.Count(k => k is null));
+    }
+}
+
 /// <summary>Un cargo o abono que ha entrado en una línea: en su precio o en su coste.</summary>
 /// <param name="PorUnidad">Lo que suma (o resta) a cada unidad: al precio antes de su descuento, o al coste.</param>
 /// <param name="Orden">El puesto de ese cargo entre los de su documento.</param>

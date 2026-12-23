@@ -8,13 +8,11 @@ const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(),
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
 
 import { Presupuestos } from "./Presupuestos";
-import { PedidosVenta } from "./PedidosVenta";
 
 const CLIENTES = [{ id: "c1", nombre: "ACME SL" }];
 const PRODUCTOS = [{ id: "p1", nombre: "Agua 1L", referencia: "A1", precioUnitario: 10, codigoIva: "IVA21" }];
 const IMPUESTOS = [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21 }];
 const PRESUP = [{ id: "q1", numeroCompleto: "PR2026/000001", fecha: "2026-12-01", validez: "2026-12-31", clienteNombre: "ACME SL", total: 121, estado: "Pendiente", facturaId: null }];
-const PEDIDOS = [{ id: "pv1", estado: "Confirmado", numeroCompleto: "PV2026/000001", clienteId: "c1", clienteNombre: "ACME SL", fecha: "2026-12-02", facturaId: null, total: 242, servidoCompleto: false, lineas: [] }];
 
 function resp(datos: Record<string, unknown[]>) {
   return (ruta: string) => {
@@ -70,7 +68,7 @@ describe("EditorLineasVenta (cálculo)", () => {
   });
 });
 
-describe("Presupuestos y Pedidos de venta", () => {
+describe("Presupuestos", () => {
   beforeEach(() => { get.mockReset(); post.mockReset(); });
 
   it("Presupuestos lista y al crear con un artículo recalcula el total", async () => {
@@ -97,50 +95,7 @@ describe("Presupuestos y Pedidos de venta", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/pedidos-venta/desde-presupuesto", { presupuestoId: "q1" }));
   });
 
-  it("un pedido con albaranes ofrece «Facturar lo entregado» y enseña sus facturas", async () => {
-    const pedido = {
-      ...PEDIDOS[0], estado: "Servido", hayQueFacturar: true, facturaIds: ["f1"],
-      lineas: [{ id: "l1", descripcion: "Agua", cantidad: 10, precioUnitario: 10, codigoIva: "IVA21", base: 100, cantidadServida: 6, cantidadFacturada: 4, pendienteServir: 4 }],
-    };
-    const traza = [
-      { tipo: "Pedido", id: "pv1", numero: "PV2026/000001", fecha: "2026-12-02", estado: "Servido", base: 100, referencia: null, origenes: [] },
-      { tipo: "Albaran", id: "a1", numero: "ALB2026/000008", fecha: "2026-12-02", estado: "FacturadoParcial", base: 60, referencia: null, origenes: ["pv1"] },
-      { tipo: "Factura", id: "f1", numero: "F2026/000003", fecha: "2026-12-03", estado: "Emitida", base: 40, referencia: null, origenes: ["a1"] },
-    ];
-    get.mockImplementation((r: string) => r === "/pedidos-venta/pv1" ? Promise.resolve(pedido) : r === "/ventas/traza?tipo=Pedido&id=pv1" ? Promise.resolve(traza) : resp({ "/pedidos-venta": [pedido] })(r));
-    post.mockResolvedValue({});
-    montar(PedidosVenta);
-    fireEvent.click(await screen.findByText("PV2026/000001"));
-    expect(await screen.findByText("F2026/000003")).toBeInTheDocument();
-    expect((await screen.findByText("ALB2026/000008")).closest("li")).toHaveTextContent("Facturado en parte");
-    fireEvent.click(screen.getByText("Facturar lo entregado"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/pedidos-venta/pv1/facturar", {}, undefined));
-  });
-
-  it("un pedido sin nada pendiente de facturar no ofrece Facturar", async () => {
-    const pedido = {
-      ...PEDIDOS[0], estado: "Servido", hayQueFacturar: false, facturaIds: [],
-      lineas: [{ id: "l1", descripcion: "Agua", cantidad: 10, precioUnitario: 10, codigoIva: "IVA21", base: 100, cantidadServida: 6, cantidadFacturada: 6, pendienteServir: 4 }],
-    };
-    get.mockImplementation((r: string) => r === "/pedidos-venta/pv1" ? Promise.resolve(pedido) : resp({ "/pedidos-venta": [pedido] })(r));
-    montar(PedidosVenta);
-    fireEvent.click(await screen.findByText("PV2026/000001"));
-    expect(await screen.findByText("Cancelar pedido")).toBeInTheDocument();
-    expect(screen.queryByText(/^Facturar/)).not.toBeInTheDocument();
-  });
-
-  it("en un pedido nuevo el cliente potencial aparece pero no se puede elegir; en un presupuesto sí", async () => {
-    const conPotencial = (datos: Record<string, unknown[]>) => (ruta: string) =>
-      ruta === "/clientes" ? Promise.resolve([...CLIENTES, { id: "c9", nombre: "Posible SL", esPotencial: true }]) : resp(datos)(ruta);
-    get.mockImplementation(conPotencial({ "/pedidos-venta": PEDIDOS }));
-    montar(PedidosVenta);
-    await screen.findByText("PV2026/000001");
-    fireEvent.click(screen.getByText("+ Nuevo pedido"));
-    const opcion = (await screen.findByRole("option", { name: "Posible SL (potencial: solo presupuestos)" })) as HTMLOptionElement;
-    expect(opcion.disabled).toBe(true);
-  });
-
-  it("un pedido para un cliente intracomunitario muestra y envía el IVA del régimen", async () => {
+  it("para un cliente intracomunitario muestra y envía el IVA del régimen", async () => {
     const TIPOS_IVA = [
       { codigo: "IVA21", nombre: "IVA general (21%)", porcentaje: 21, clase: "Ordinario", activo: true, repercute: true },
       { codigo: "INTRA", nombre: "Entrega intracomunitaria exenta", porcentaje: 0, clase: "Intracomunitario", activo: true, repercute: false },
@@ -148,12 +103,12 @@ describe("Presupuestos y Pedidos de venta", () => {
     get.mockImplementation((ruta: string) => {
       if (ruta === "/clientes") return Promise.resolve([...CLIENTES, { id: "c7", nombre: "Vendite SRL", regimenIva: "Intracomunitario" }]);
       if (ruta === "/tipos-iva") return Promise.resolve(TIPOS_IVA);
-      return resp({ "/pedidos-venta": PEDIDOS })(ruta);
+      return resp({ "/presupuestos": PRESUP })(ruta);
     });
     post.mockResolvedValue({});
-    montar(PedidosVenta);
-    await screen.findByText("PV2026/000001");
-    fireEvent.click(screen.getByText("+ Nuevo pedido"));
+    montar(Presupuestos);
+    await screen.findByText("PR2026/000001");
+    fireEvent.click(screen.getByText("+ Nuevo presupuesto"));
     await screen.findByRole("option", { name: "Vendite SRL" });
     fireEvent.change(screen.getByLabelText("Cliente"), { target: { value: "c7" } });
     const opcion = await screen.findByRole("option", { name: /Agua 1L/ });
@@ -165,16 +120,9 @@ describe("Presupuestos y Pedidos de venta", () => {
     expect(ivaLinea.value).toBe("INTRA");
     expect(screen.getAllByText("10,00 €").length).toBeGreaterThan(0); // total sin IVA
 
-    fireEvent.click(screen.getByText("Crear pedido"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/pedidos-venta", expect.objectContaining({
+    fireEvent.click(screen.getByText("Crear presupuesto"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/presupuestos", expect.objectContaining({
       clienteId: "c7", lineas: [expect.objectContaining({ productoId: "p1", codigoIva: "INTRA" })],
     })));
-  });
-
-  it("Pedidos de venta lista sus filas", async () => {
-    get.mockImplementation(resp({ "/pedidos-venta": PEDIDOS }));
-    montar(PedidosVenta);
-    expect(await screen.findByText("PV2026/000001")).toBeInTheDocument();
-    expect(screen.getByText("Confirmado")).toBeInTheDocument();
   });
 });

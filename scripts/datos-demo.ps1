@@ -933,19 +933,27 @@ Paso "albaran $($varios.numeroCompleto) al bar con lo de dos pedidos, su presupu
 # Pedidos con su dia de entrega, para "Entregar pedidos en bloque": el del bar era para ayer; de tarrinas piden dos clientes mas de lo que hay, asi que
 # el segundo se queda con lo que sobre, y el del ayuntamiento es para la semana que viene.
 function Para([int]$cliente, [int]$dias, $lineasPedido, $mas = @{}) {
-    $cuerpo = @{ clienteId = $clientes[$cliente]; fecha = (Get-Date).AddDays(-3).ToString("yyyy-MM-dd"); fechaEntrega = (Get-Date).AddDays($dias).ToString("yyyy-MM-dd"); lineas = @($lineasPedido) }
+    $cuerpo = @{ clienteId = $clientes[$cliente]; fecha = (Get-Date).AddDays(-3).ToString("yyyy-MM-dd"); fechaEntrega = (Get-Date).AddDays($dias).ToString("yyyy-MM-dd"); lineas = @($lineasPedido); confirmar = $true }
     foreach ($k in $mas.Keys) { $cuerpo[$k] = $mas[$k] }
     $p = Call POST "/pedidos-venta" $cuerpo
-    $null = Call POST "/pedidos-venta/$($p.id)/confirmar"
+    Call GET "/pedidos-venta/$($p.id)"
 }
 $null = Call PUT "/pedidos-venta/$($zumosPedidos.id)/fecha-entrega" @{ fecha = (Get-Date).ToString("yyyy-MM-dd") }
-Para 3 -1 @(@{ productoId = $papel; cantidad = 2 }, @{ productoId = $zumo; cantidad = 6 })
+$null = Para 3 -1 @(@{ productoId = $papel; cantidad = 2 }, @{ productoId = $zumo; cantidad = 6 }) @{ solicitadoPor = "Marisa, desde la barra"; via = "Telefono"; urgente = $true
+    notasInternas = "Entregar antes de las 11: a mediodia no pueden atender." }
 $tarrina = $productos["TARRINA"]
 $hayTarrinas = [int][Math]::Floor((Call GET "/inventario/disponibilidad/$tarrina").disponibleTotal)
-Para 2 0 @(@{ productoId = $tarrina; cantidad = [Math]::Max(1, $hayTarrinas - 120) }, @{ productoId = $productos["LIBRO"]; cantidad = 1 }) @{ referencia = "PC-2304" }
-Para 0 0 @(@{ productoId = $tarrina; cantidad = 200 })
-Para 4 7 @(@{ productoId = $productos["MENU"]; cantidad = 95 }) $comedor
+$null = Para 2 0 @(@{ productoId = $tarrina; cantidad = [Math]::Max(1, $hayTarrinas - 120) }, @{ productoId = $productos["LIBRO"]; cantidad = 1 }) @{ referencia = "PC-2304"; solicitadoPor = "Compras"; via = "Email" }
+$null = Para 0 0 @(@{ productoId = $tarrina; cantidad = 200 }) @{ via = "Comercial" }
+$null = Para 4 7 @(@{ productoId = $productos["MENU"]; cantidad = 95 }) $comedor
 Paso "4 pedidos con su dia de entrega: uno de ayer, dos de hoy que piden mas tarrinas de las que hay y otro para la semana que viene"
+# Otro a medio apuntar, que paga distinto de lo que dice su ficha, y uno del que se entrego casi todo y el resto ya no lo quieren.
+$null = Para 2 5 @(@{ productoId = $papel; cantidad = 12 }, @{ productoId = $esmalte; cantidad = 6 }) @{ confirmar = $false; solicitadoPor = "Jorge, del taller"; via = "WhatsApp"; formaPagoId = $formas.efectivo
+    observaciones = "Recogen ellos en el almacen." }
+$corto = Para 2 0 @(@{ productoId = $papel; cantidad = 20 }) @{ referencia = "PC-2288"; via = "Mostrador" }
+$null = Call POST "/pedidos-venta/$($corto.id)/entregar" @{ lineas = @(@{ lineaPedidoId = $corto.lineas[0].id; cantidad = 18 }) }
+$null = Call POST "/pedidos-venta/$($corto.id)/dar-por-servido" @{ motivo = "Con 18 les basta" }
+Paso "un pedido en borrador que se cobrara al contado y el $($corto.numeroCompleto), servido con 18 de 20 y el resto dado por servido"
 # Cargos y abonos: los que se aplican siempre (la ecotasa, dentro del precio; la gestion, a la hosteleria y aparte) y un presupuesto con los suyos.
 $null = Call POST "/parametros/cargos-defecto" @{ concepto = "Ecotasa"; valor = 0.05; calculo = "PorKilo"; destino = "EnElPrecio"; orden = 10 }
 $null = Call POST "/parametros/cargos-defecto" @{ concepto = "Gastos de gestion"; valor = 2; codigoIva = "IVA21"; destino = "Aparte"; orden = 20; ambito = "TipoCliente"; tipoClienteDestino = "Hosteleria" }

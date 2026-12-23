@@ -5,9 +5,10 @@ import { vanAparte, type CargoVenta, type ControlCargos } from "../lib/cargosVen
 import { cantidad, eur, eurPrecio } from "../lib/format";
 import { etiquetaCorta, impuestosDeVenta, ivaGeneral, nombreImpuesto, type Impuesto } from "../lib/impuestos";
 import {
-  baseDeLinea, conLeida, describirLoteParaServir, existenciasPara, ivaDeLinea, lineaDeArticulo, lineaLibre, lotesParaServir, partida, precioConLosSuyos, yaSalido, type LineaEnAlbaran,
+  baseDeLinea, conLeida, describirLoteParaServir, existenciasPara, ivaDeLinea, libresPara, lineaDeArticulo, lineaLibre, lotesParaServir, partida, precioConLosSuyos, seCobran, yaSalido, type LineaEnAlbaran,
 } from "../lib/lineasAlbaran";
 import type { DisponibilidadArticulo } from "../lib/movimientosStock";
+import type { LineaPedido } from "../lib/pedidosVenta";
 import { usePorId } from "../lib/porId";
 import { conElSuyo, usePreciosVenta } from "../lib/preciosVenta";
 import type { IvaRegimen } from "../lib/regimenIva";
@@ -20,7 +21,14 @@ import { Campo } from "./Ficha";
 import { LectorCodigos } from "./LectorCodigos";
 import { SelectorIva } from "./SelectorIva";
 
+/** Un albarán dice de qué lote sale y si lo hay en el almacén; un pedido, cuánto ha salido ya y si queda libre. */
+const TEXTOS = {
+  albaran: { vacio: "Todavía no hay nada que entregar.", tabla: "Lo que se entrega" },
+  pedido: { vacio: "Todavía no se ha pedido nada.", tabla: "Lo que se pide" },
+};
+
 interface Props {
+  documento?: keyof typeof TEXTOS;
   lineas: LineaEnAlbaran[];
   onCambio: Dispatch<SetStateAction<LineaEnAlbaran[]>>;
   clienteId: string;
@@ -35,6 +43,8 @@ interface Props {
   /** Las líneas con las que se guardó el albarán, y si sigue saliendo del mismo almacén: lo que se llevaron se puede volver a servir. */
   guardadas?: LineaAlbaran[];
   mismoAlmacen?: boolean;
+  /** Las líneas con las que se guardó el pedido: lo que ha salido, lo que tienen reservado y lo que ya no se entrega. */
+  pedidas?: LineaPedido[];
   /** Lo entregado ya no se toca (va en una carta de porte): solo los precios. */
   soloPrecios?: boolean;
   /** Sus cargos y abonos. */
@@ -46,9 +56,11 @@ interface Props {
   textoRecuperar?: string;
 }
 
-/** Las líneas de un albarán que se está haciendo o cambiando: qué se entrega, de qué lote, a qué precio y si lo hay en el almacén. */
-export function LineasAlbaran({ lineas, onCambio, clienteId, fecha, almacenId, impuestos, ivaRegimen, conRecargo, guardadas, mismoAlmacen = true, soloPrecios, cargos, cargosCerrados, onRecuperar, textoRecuperar = "Recuperar de pedidos y presupuestos" }: Props) {
+/** Las líneas de un documento de venta que se está haciendo o cambiando: qué artículos, cuántos, a qué precio y si los hay en el almacén. */
+export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId, fecha, almacenId, impuestos, ivaRegimen, conRecargo, guardadas, mismoAlmacen = true, pedidas, soloPrecios, cargos, cargosCerrados, onRecuperar, textoRecuperar = "Recuperar de pedidos y presupuestos" }: Props) {
   usePreciosVenta(lineas, onCambio, clienteId, fecha);
+  const esPedido = documento === "pedido";
+  const textos = TEXTOS[documento];
   const [busquedas, setBusquedas] = useState(0);
   const [ultima, setUltima] = useState("");
   const ids = lineas.map((l) => l.productoId);
@@ -57,7 +69,7 @@ export function LineasAlbaran({ lineas, onCambio, clienteId, fecha, almacenId, i
   const hay = usePorId<DisponibilidadArticulo>(soloPrecios ? [] : ids.filter(conStock), (id) => `/inventario/disponibilidad/${id}`);
   const salido = useMemo(() => (mismoAlmacen ? yaSalido(guardadas ?? []) : []), [guardadas, mismoAlmacen]);
   const deVenta = useMemo(() => impuestosDeVenta(impuestos), [impuestos]);
-  const totales = totalesLineas(lineas.map((l) => ({ ...l, precioUnitario: precioConLosSuyos(l) ?? 0 })), impuestos, ivaRegimen, conRecargo ? ([...articulos.values()].filter(Boolean) as ProductoOpcion[]) : undefined, true);
+  const totales = totalesLineas(lineas.map((l) => ({ ...l, cantidad: seCobran(l), precioUnitario: precioConLosSuyos(l) ?? 0 })), impuestos, ivaRegimen, conRecargo ? ([...articulos.values()].filter(Boolean) as ProductoOpcion[]) : undefined, true);
 
   const cambiar = (clave: string, cambio: Partial<LineaEnAlbaran>) => onCambio((antes) => antes.map((l) => (l.clave === clave ? { ...l, ...cambio } : l)));
   function anadir(nueva: LineaEnAlbaran) {
@@ -66,9 +78,10 @@ export function LineasAlbaran({ lineas, onCambio, clienteId, fecha, almacenId, i
     setUltima(nueva.clave);
     setBusquedas((n) => n + 1);
   }
-  const conLotes = (l: LineaEnAlbaran) => !l.esKit && !!l.productoId && (!!l.lote || (conStock(l.productoId) && articulos.get(l.productoId)?.seguimiento !== "Ninguno"));
+  const conLotes = (l: LineaEnAlbaran) => !esPedido && !l.esKit && !!l.productoId && (!!l.lote || (conStock(l.productoId) && articulos.get(l.productoId)?.seguimiento !== "Ninguno"));
   const hayLotes = lineas.some(conLotes);
-  const columnas = 7 + Number(hayLotes);
+  const algoServido = !!pedidas?.some((l) => l.cantidadServida > 0);
+  const columnas = 7 + Number(hayLotes) + Number(algoServido);
 
   return (
     <>
@@ -84,12 +97,12 @@ export function LineasAlbaran({ lineas, onCambio, clienteId, fecha, almacenId, i
           </div>
         </>
       )}
-      {lineas.length === 0 ? <p className="vacio-ficha">Todavía no hay nada que entregar.</p> : (
+      {lineas.length === 0 ? <p className="vacio-ficha">{textos.vacio}</p> : (
         <div className="tabla-desplazable">
-          <table className="tabla-ficha tabla-lineas lineas-albaran" aria-label="Lo que se entrega">
+          <table className="tabla-ficha tabla-lineas lineas-albaran" aria-label={textos.tabla}>
             <thead>
               <tr>
-                <th>Artículo</th>{hayLotes && <th>Lote</th>}<th className="num">Cantidad</th><th className="num">Precio</th><th className="num">Dto. %</th>
+                <th>Artículo</th>{hayLotes && <th>Lote</th>}<th className="num">Cantidad</th>{algoServido && <th className="num">Servido</th>}<th className="num">Precio</th><th className="num">Dto. %</th>
                 <th>{nombreImpuesto(lineas.map((l) => l.codigoIva))}</th><th className="num">Base</th><th aria-label="Acciones" />
               </tr>
             </thead>
@@ -97,6 +110,10 @@ export function LineasAlbaran({ lineas, onCambio, clienteId, fecha, almacenId, i
               const articulo = articulos.get(l.productoId);
               const guardada = l.id ? guardadas?.find((g) => g.id === l.id) : undefined;
               const cerrada = l.facturada > 0;
+              // Un pedido del que ya ha salido algo: se cambia cuánto se pide, pero ni el artículo, ni el precio, ni el IVA.
+              const pedida = l.id ? pedidas?.find((g) => g.id === l.id) : undefined;
+              const precioCerrado = cerrada || !!l.movida;
+              const anulada = l.anulada ?? 0;
               const fijo = l.tarifa?.permiteCambiar === false;
               const iva = ivaDeLinea(l, impuestos, ivaRegimen);
               const calculada = cargos.linea(i);
@@ -106,12 +123,15 @@ export function LineasAlbaran({ lineas, onCambio, clienteId, fecha, almacenId, i
               const llevaLotes = conLotes(l);
               const lotes = llevaLotes ? lotesParaServir(l.productoId, hay.get(l.productoId), almacenId, salido) : [];
               const elegido = lotes.find((x) => x.lote === l.lote);
-              const stock = !soloPrecios && !cerrada && conStock(l.productoId) && hay.get(l.productoId) ? existenciasPara(l, lineas, hay.get(l.productoId), almacenId, salido) : null;
+              const seMira = !soloPrecios && !cerrada && conStock(l.productoId) && !!hay.get(l.productoId);
+              const stock = seMira && !esPedido ? existenciasPara(l, lineas, hay.get(l.productoId), almacenId, salido) : null;
               const falta = stock !== null && stock.piden > stock.hay;
+              const libres = seMira && esPedido ? libresPara(l.productoId, lineas, hay.get(l.productoId), almacenId, pedidas) : null;
+              const menosDeLoServido = Number(l.cantidad) < (l.minima ?? 0);
               const deMas = l.origen?.pendiente !== undefined && Number(l.cantidad) > l.origen.pendiente;
               const n = i + 1;
               const nombre = l.descripcion || `la línea ${n}`;
-              const puedeCantidad = !soloPrecios && !cerrada;
+              const puedeCantidad = !soloPrecios && !cerrada && anulada === 0;
               const escribirPrecio = (valor: string) => cambiar(l.clave, { precioUnitario: valor.trim() === "" ? null : Number(valor), aMano: true });
               const notas = [
                 l.origen && <span key="origen" className={deMas ? "mal" : undefined}>{l.origen.tipo === "Pedido" ? "Del pedido" : "Del presupuesto"} <span className="mono">{l.origen.numero}</span>{deMas && `, al que solo le faltan ${cantidadCon(l.origen.pendiente!, articulo?.unidad)}`}</span>,
@@ -121,6 +141,11 @@ export function LineasAlbaran({ lineas, onCambio, clienteId, fecha, almacenId, i
                       : stock.hay > 0 ? `Solo hay ${cantidadCon(stock.hay, articulo?.unidad)}: lo demás saldrá sin existencias.` : "No hay existencias: saldrá en negativo."}
                   </span>
                 ),
+                libres && libres.faltan > 0 && (
+                  <span key="libres" className="mal">{libres.hay > 0 ? `Quedan ${cantidadCon(libres.hay, articulo?.unidad)} libres` : "No queda nada libre"}: {libres.faltan === 1 ? "falta" : "faltan"} {cantidadCon(libres.faltan, articulo?.unidad)}.</span>
+                ),
+                menosDeLoServido && <span key="servido" className="mal">Ya han salido {cantidadCon(l.minima!, articulo?.unidad)}: no se pueden pedir menos.</span>,
+                anulada > 0 && <span key="anulada">Ya no se {anulada === 1 ? "entrega" : "entregan"} {cantidadCon(anulada, articulo?.unidad)}{pedida?.motivoAnulada && `: ${pedida.motivoAnulada}`}</span>,
                 cerrada && <span key="factura">Facturado {l.facturada === l.cantidad ? "" : cantidad(l.facturada)}</span>,
               ].filter(Boolean);
               return (
@@ -152,7 +177,7 @@ export function LineasAlbaran({ lineas, onCambio, clienteId, fecha, almacenId, i
                     <td data-titulo="Cantidad" className="num">
                       {puedeCantidad ? (
                         <span className="cantidad-unidad">
-                          <input type="number" step="any" min={0} className="num" aria-label={`Cantidad de ${nombre}`} aria-invalid={falta || deMas || undefined} autoFocus={!!l.productoId && l.clave === ultima} value={l.cantidad}
+                          <input type="number" step="any" min={0} className="num" aria-label={`Cantidad de ${nombre}`} aria-invalid={falta || deMas || menosDeLoServido || undefined} autoFocus={!!l.productoId && l.clave === ultima} value={l.cantidad}
                             onChange={(e) => cambiar(l.clave, { cantidad: Number(e.target.value) })}
                             onKeyDown={(e) => {
                               if (e.key !== "Enter") return;
@@ -163,7 +188,8 @@ export function LineasAlbaran({ lineas, onCambio, clienteId, fecha, almacenId, i
                         </span>
                       ) : cantidadCon(l.cantidad, articulo?.unidad)}
                     </td>
-                    {cerrada ? (
+                    {algoServido && <td data-titulo="Servido" className="num">{pedida?.cantidadServida ? cantidad(pedida.cantidadServida) : ""}</td>}
+                    {precioCerrado ? (
                       <>
                         <td data-titulo="Precio" className="num">{l.precioUnitario !== null && eurPrecio(precioConLosSuyos(l), 6)}</td>
                         <td data-titulo="Dto. %" className="num">{l.descuento ? cantidad(l.descuento) : ""}</td>
@@ -175,12 +201,12 @@ export function LineasAlbaran({ lineas, onCambio, clienteId, fecha, almacenId, i
                       </>
                     )}
                     <td data-titulo="Impuesto">
-                      {cerrada || (ivaRegimen && iva === ivaRegimen.codigo) ? <span title={ivaRegimen && iva === ivaRegimen.codigo ? ivaRegimen.nombre : undefined}>{etiquetaCorta(iva === ivaRegimen?.codigo ? ivaRegimen : impuestos.find((x) => x.codigo === iva) ?? { codigo: iva, porcentaje: 0 })}</span>
+                      {precioCerrado || (ivaRegimen && iva === ivaRegimen.codigo) ? <span title={ivaRegimen && iva === ivaRegimen.codigo ? ivaRegimen.nombre : undefined}>{etiquetaCorta(iva === ivaRegimen?.codigo ? ivaRegimen : impuestos.find((x) => x.codigo === iva) ?? { codigo: iva, porcentaje: 0 })}</span>
                         : <SelectorIva corto valor={iva} opciones={deVenta} nombre={`Impuesto de ${nombre}`} onCambio={(codigoIva) => cambiar(l.clave, { codigoIva })} />}
                     </td>
                     <td data-titulo="Base" className="num">{base === null ? <span className="mal">Sin precio</span> : eur(base)}</td>
                     <td className="acciones-fila">
-                      {puedeCantidad && (
+                      {puedeCantidad && !l.movida && (
                         <button type="button" className="btn small ghost" aria-label={`Quitar ${nombre}`} onClick={() => onCambio((antes) => antes.filter((x) => x.clave !== l.clave))}>Quitar</button>
                       )}
                     </td>
@@ -208,7 +234,7 @@ export function LineasAlbaran({ lineas, onCambio, clienteId, fecha, almacenId, i
           {cargosCerrados && (
             <>
               <ResumenCargos cargos={cargosCerrados} />
-              {cargosCerrados.length > 0 && <p className="nota-totales" role="note">Con algo ya facturado, los cargos y abonos no se cambian.</p>}
+              {cargosCerrados.length > 0 && <p className="nota-totales" role="note">Con algo ya {esPedido ? "entregado" : "facturado"}, los cargos y abonos no se cambian.</p>}
               <EnLaFactura cargos={cargos.enLaFactura} />
             </>
           )}

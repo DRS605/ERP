@@ -75,7 +75,7 @@ public sealed class GenerarPdfPedidoVenta
 
         var cliente = await _clientes.ObtenerAsync(pedido.ClienteId, ct).ConfigureAwait(false);
         var bytes = _generador.Generar(pedido, DestinatarioImpreso.De(pedido.ClienteNombre, cliente), empresa);
-        return Resultado.Ok(new DocumentoPdf($"pedido-{pedido.NumeroCompleto.Replace('/', '-')}.pdf", bytes));
+        return Resultado.Ok(new DocumentoPdf($"pedido-{pedido.NumeroCompleto.Replace('/', '-')}.pdf", bytes, $"Pedido {pedido.NumeroCompleto}"));
     }
 }
 
@@ -137,7 +137,8 @@ public sealed class GenerarPdfAlbaranVenta
             albaranes.Add(new AlbaranImpreso(a, DestinatarioImpreso.De(a.ClienteNombre, cliente), valorado ?? cliente?.AlbaranValorado ?? false));
         }
 
-        return Resultado.Ok(new DocumentoPdf(albaranes.Count == 1 ? $"albaran-{albaranes[0].Albaran.NumeroCompleto.Replace('/', '-')}.pdf" : $"albaranes-{albaranes.Count}.pdf", _generador.Generar(albaranes, empresa)));
+        return Resultado.Ok(new DocumentoPdf(albaranes.Count == 1 ? $"albaran-{albaranes[0].Albaran.NumeroCompleto.Replace('/', '-')}.pdf" : $"albaranes-{albaranes.Count}.pdf", _generador.Generar(albaranes, empresa),
+            albaranes.Count == 1 ? $"Albarán {albaranes[0].Albaran.NumeroCompleto}" : null));
     }
 }
 
@@ -174,8 +175,8 @@ public sealed class EnviarPedidoVentaPorEmail
         }
 
         await _compositor.EnviarAsync(empresaId, para.Valor,
-            $"Confirmación de pedido {pdf.Valor.NombreArchivo}",
-            "Adjuntamos la confirmación de su pedido. Quedamos a su disposición.",
+            pdf.Valor.Titulo!,
+            "Adjuntamos su pedido. Quedamos a su disposición.",
             pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
         return Resultado.Ok();
     }
@@ -214,7 +215,7 @@ public sealed class EnviarAlbaranVentaPorEmail
         }
 
         await _compositor.EnviarAsync(empresaId, para.Valor,
-            $"Albarán de entrega {pdf.Valor.NombreArchivo}",
+            pdf.Valor.Titulo!,
             "Adjuntamos el albarán de entrega de su pedido.",
             pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
         return Resultado.Ok();

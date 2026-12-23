@@ -161,10 +161,6 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         p.ConEntregas ? p.Lineas.All(l => l.CantidadServida >= l.Cantidad) ? "Entregado" : "EntregadoParcial"
         : p.Estado is not EstadoPresupuesto.Aceptado ? p.Estado.ToString() : p.PedidoVentaId is null ? "Facturado" : "EnPedido";
 
-    /// <summary>En qué está: «Servido» también es el estado del que va a medias.</summary>
-    private static string EstadoDe(PedidoVenta p) =>
-        p.Estado is not EstadoPedidoVenta.Servido || p.ServidoCompleto ? p.Estado.ToString() : p.Lineas.Any(l => l.CantidadServida > 0m) ? "ServidoParcial" : "FacturadoParcial";
-
     /// <summary>Con las rectificativas y las cartas de porte, y de dónde sale cada documento.</summary>
     private async Task<IReadOnlyList<DocumentoDeTraza>> ContarAsync(Guid empresaId, Historia h, CancellationToken ct)
     {
@@ -223,7 +219,7 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         }
 
         var documentos = h.Presupuestos.Select(p => new DocumentoDeTraza(DocumentoVenta.Presupuesto, p.Id, p.NumeroCompleto, p.Fecha, EstadoDe(p), p.BaseImponible, null, []))
-            .Concat(h.Pedidos.Select(p => new DocumentoDeTraza(DocumentoVenta.Pedido, p.Id, p.NumeroCompleto, p.Fecha, EstadoDe(p), p.Total, p.Referencia, [])))
+            .Concat(h.Pedidos.Select(p => new DocumentoDeTraza(DocumentoVenta.Pedido, p.Id, p.NumeroCompleto, p.Fecha, p.Situacion, p.Total, p.Referencia, [])))
             .Concat(h.Albaranes.Select(a => new DocumentoDeTraza(DocumentoVenta.Albaran, a.Id, a.NumeroCompleto, a.Fecha, a.Estado.ToString(), a.Base, a.Referencia, [])))
             .Concat(cartas.Select(c => new DocumentoDeTraza(DocumentoVenta.CartaPorte, c.Id, c.NumeroCompleto, c.FechaExpedicion, c.Estado.ToString(), null, null, [])))
             .Concat(facturas.Values.Select(f => new DocumentoDeTraza(f.RectificaFacturaId is null ? DocumentoVenta.Factura : DocumentoVenta.Rectificativa, f.Id, f.NumeroCompleto, f.FechaEmision,

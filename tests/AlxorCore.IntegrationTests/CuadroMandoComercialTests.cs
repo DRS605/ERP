@@ -30,7 +30,7 @@ public sealed class CuadroMandoComercialTests : IClassFixture<FabricaApiPruebas>
         var presu = (await (await cliente.PostAsJsonAsync("/presupuestos", new
         {
             ClienteId = cli.Id,
-            Validez = "2026-12-31",
+            Validez = Ayudas.Hoy.AddDays(15).ToString("yyyy-MM-dd"),
             Lineas = new[] { new { ProductoId = prod.Id, Descripcion = "Caja", Cantidad = 10m, PrecioUnitario = 100m, CodigoIva = "IVA21", PorcentajeDescuento = 0m } },
         })).Content.ReadFromJsonAsync<IdResp>())!;
 
@@ -42,7 +42,7 @@ public sealed class CuadroMandoComercialTests : IClassFixture<FabricaApiPruebas>
         });
         (await cliente.PostAsJsonAsync($"/pedidos-venta/{pedido.Id}/facturar", new { })).EnsureSuccessStatusCode();
 
-        var cm = await cliente.GetFromJsonAsync<CuadroResp>("/informes/cuadro-mando-comercial?desde=2026-01-01&hasta=2026-12-31");
+        var cm = await cliente.GetFromJsonAsync<CuadroResp>($"/informes/cuadro-mando-comercial?desde={Ayudas.Hoy:yyyy}-01-01&hasta={Ayudas.Hoy:yyyy}-12-31");
 
         var etapas = cm!.Embudo.ToDictionary(e => e.Etapa, e => e);
         etapas["Presupuestos"].Numero.Should().BeGreaterThanOrEqualTo(1);

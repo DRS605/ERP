@@ -4,12 +4,12 @@ using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using QuestPDF.Fluent;
+using QuestPDF.Infrastructure;
 
 namespace AlxorCore.Documentos.Infraestructura;
 
 /// <summary>
-/// Genera el PDF de un pedido de venta (confirmación de pedido) con QuestPDF. No es un documento fiscal: los importes van sin IVA, que
-/// se liquida al facturar.
+/// Genera el PDF de un pedido de venta (confirmación de pedido) con QuestPDF, con su total con IVA: lo que el cliente va a pagar. No es una factura.
 /// </summary>
 internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
 {
@@ -21,6 +21,9 @@ internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
 
         var color = PlantillaImpreso.ColorMarca(emisor);
         var hayDescuentos = pedido.Lineas.Any(l => l.PorcentajeDescuento != 0m);
+        var totales = pedido.Totales;
+        var porcentajes = totales?.Desglose.GroupBy(d => d.CodigoIva, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Porcentaje, StringComparer.OrdinalIgnoreCase) ?? [];
+        var impuesto = pedido.Lineas.Any(l => Impuesto.EsIgic(l.CodigoIva)) ? "IGIC" : "IVA";
         return Document.Create(contenedor => contenedor.Page(pagina =>
         {
             PlantillaImpreso.Hoja(pagina);
@@ -38,6 +41,8 @@ internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
                 [
                     ("Entrega", PlantillaImpreso.Dia(pedido.FechaEntrega)),
                     ("Su referencia", pedido.Referencia),
+                    ("Pedido por", pedido.SolicitadoPor),
+                    ("Forma de pago", pedido.FormaPagoNombre ?? pedido.FormaPagoCliente),
                     ("Comercial", pedido.ComercialNombre),
                     ("Almacén", pedido.AlmacenNombre),
                     ("Transportista", pedido.TransportistaNombre),
@@ -46,24 +51,52 @@ internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
                 ]);
 
                 LineasImpreso.Escribir(col.Item(),
-                    [new("Cantidad", 60), new("Precio", 70), .. hayDescuentos ? [new ColumnaImpresa("Dto.", 44)] : Array.Empty<ColumnaImpresa>(), new("Base", 76)],
+                    [new("Cantidad", 60), new("Precio", 70), .. hayDescuentos ? [new ColumnaImpresa("Dto.", 44)] : Array.Empty<ColumnaImpresa>(), new(impuesto, 46), new("Base", 76)],
                     pedido.Lineas.Select(l => new LineaImpresa(
-                        c => PlantillaImpreso.EscribirDescripcion(c, l.Descripcion, l.ReferenciaCliente, l.Kit, l.Cantidad),
+                        c => Descripcion(c, l),
                         [
-                            Redondeo.Formatear(l.Cantidad), Redondeo.FormatearPrecio(l.PrecioUnitario),
+                            (l.Cantidad - l.CantidadAnulada).EnEspanol(), Redondeo.FormatearPrecio(l.PrecioUnitario),
                             .. hayDescuentos ? [PlantillaImpreso.Descuento(l.PorcentajeDescuento)] : Array.Empty<string>(),
+                            porcentajes.TryGetValue(l.CodigoIva, out var iva) ? ContenidoLegalFactura.Porcentaje(iva) : string.Empty,
                             Redondeo.Formatear(l.Base),
                         ])));
 
                 // Cada cargo y abono, con lo que suma o resta: sin ellos, el total no sale de las líneas.
-                PlantillaImpreso.EscribirCierre(col, color, null, PlantillaImpreso.SumaConCargos(pedido.Total - pedido.TotalCargos, pedido.Cargos), "Total sin IVA", pedido.Total);
+                var suma = PlantillaImpreso.SumaConCargos(pedido.Total - pedido.TotalCargos, pedido.Cargos);
+                if (totales is null)
+                {
+                    PlantillaImpreso.EscribirCierre(col, color, null, suma, "Total sin IVA", pedido.Total);
+                }
+                else
+                {
+                    PlantillaImpreso.EscribirCierre(col, color,
+                        totales.Desglose.Select(d => new LineaCuadroImpuestos(d.Porcentaje, d.Base, d.Cuota, d.PorcentajeRecargo, d.Recargo, Impuesto.EsIgic(d.CodigoIva))).ToList(),
+                        [
+                            .. suma,
+                            ("Base imponible", totales.Base),
+                            (impuesto, totales.Iva),
+                            .. totales.Recargo != 0m ? [("Recargo de equivalencia", totales.Recargo)] : Array.Empty<(string, decimal)>(),
+                        ],
+                        "Total", totales.Total);
+                }
 
                 PlantillaImpreso.EscribirNota(col, "Observaciones", pedido.Observaciones);
                 PlantillaImpreso.EscribirMencion(col, pedido.MencionPlastico);
-                PlantillaImpreso.EscribirMencion(col, "Confirmación de pedido. Los importes son base imponible; el IVA se aplicará en la factura.");
+                PlantillaImpreso.EscribirMencion(col, pedido.Estado == nameof(EstadoPedidoVenta.Borrador) ? "No tiene carácter de factura." : "Confirmación de pedido. No tiene carácter de factura.");
             });
 
             pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor));
         })).GeneratePdf();
     }
+
+    /// <summary>La descripción y, si no se va a entregar entera, cuánto se pidió.</summary>
+    private static void Descripcion(IContainer celda, LineaPedidoVentaDto linea) =>
+        celda.Column(col =>
+        {
+            PlantillaImpreso.EscribirDescripcion(col.Item(), linea.Descripcion, linea.ReferenciaCliente, linea.Kit, linea.Cantidad - linea.CantidadAnulada);
+            if (linea.CantidadAnulada > 0m)
+            {
+                col.Item().Text($"De {linea.Cantidad.EnEspanol()} que se pidieron, ya no se entregan {linea.CantidadAnulada.EnEspanol()}.").FontSize(8).FontColor(PlantillaImpreso.Gris);
+            }
+        });
 }

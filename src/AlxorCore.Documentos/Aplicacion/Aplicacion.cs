@@ -154,7 +154,7 @@ public sealed class GenerarPdfFactura
         var datos = await DatosAsync(empresaId, facturaId, ct).ConfigureAwait(false);
         return datos.EsFallo
             ? Resultado.Fallo<DocumentoPdf>(datos.Error)
-            : Resultado.Ok(new DocumentoPdf($"{datos.Valor.Factura.NumeroCompleto.Replace('/', '-')}.pdf", _generador.Generar(datos.Valor.Factura, datos.Valor.Empresa)));
+            : Resultado.Ok(new DocumentoPdf($"{datos.Valor.Factura.NumeroCompleto.Replace('/', '-')}.pdf", _generador.Generar(datos.Valor.Factura, datos.Valor.Empresa), $"Factura {datos.Valor.Factura.NumeroCompleto}"));
     }
 
     /// <summary>El QR tributario de una factura, para quien la imprime sin su PDF (el ticket de la caja). Null dentro del resultado = no lleva.</summary>
@@ -210,7 +210,8 @@ public sealed class GenerarPdfFactura
 }
 
 /// <summary>PDF generado (nombre de archivo y contenido).</summary>
-public sealed record DocumentoPdf(string NombreArchivo, byte[] Contenido);
+/// <param name="Titulo">Cómo se llama al enviarlo por correo: «Factura F2026/00012». Null = no se envía con su nombre.</param>
+public sealed record DocumentoPdf(string NombreArchivo, byte[] Contenido, string? Titulo = null);
 
 /// <summary>Caso de uso: generar el PDF de un presupuesto.</summary>
 public sealed class GenerarPdfPresupuesto
@@ -246,7 +247,7 @@ public sealed class GenerarPdfPresupuesto
 
         var cliente = await _clientes.ObtenerAsync(presupuesto.ClienteId, ct).ConfigureAwait(false);
         var bytes = _generador.Generar(presupuesto, DestinatarioImpreso.De(presupuesto.ClienteNombre, cliente), empresa);
-        return Resultado.Ok(new DocumentoPdf($"{presupuesto.NumeroCompleto.Replace('/', '-')}.pdf", bytes));
+        return Resultado.Ok(new DocumentoPdf($"{presupuesto.NumeroCompleto.Replace('/', '-')}.pdf", bytes, $"Presupuesto {presupuesto.NumeroCompleto}"));
     }
 }
 
@@ -284,7 +285,7 @@ public sealed class EnviarPresupuestoPorEmail
         }
 
         await _compositor.EnviarAsync(empresaId, para.Valor,
-            $"Presupuesto {pdf.Valor.NombreArchivo}",
+            pdf.Valor.Titulo!,
             "Adjuntamos nuestro presupuesto. Quedamos a su disposición para cualquier duda.",
             pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
         return Resultado.Ok();
@@ -325,7 +326,7 @@ public sealed class EnviarFacturaPorEmail
         }
 
         await _compositor.EnviarAsync(empresaId, para.Valor,
-            $"Factura {pdf.Valor.NombreArchivo}",
+            pdf.Valor.Titulo!,
             "Adjuntamos su factura. Gracias por su confianza.",
             pdf.Valor.Contenido, pdf.Valor.NombreArchivo, ct).ConfigureAwait(false);
         return Resultado.Ok();

@@ -14,11 +14,13 @@ public sealed record LineaAlbaranAFacturar(Guid LineaAlbaranId, decimal Cantidad
 /// <param name="Observaciones">Null = las de los albaranes.</param>
 /// <param name="Referencia">Null = la que tenga todo lo que se factura: el número que da el cliente a su pedido o la referencia del albarán.</param>
 /// <param name="TotalPrevisto">El total que se ha enseñado antes de emitirla. Si ya no saldría ese, no se emite.</param>
+/// <param name="FormaPagoId">Null = la de los albaranes, que ha de ser la misma en todos o, si no la dicen, la del cliente.</param>
 /// <param name="SinCargosFijosDe">Los pedidos, presupuestos y albaranes cuyos cargos de importe fijo van en otra factura.</param>
 public sealed record FacturarAlbaranesComando(IReadOnlyList<Guid> AlbaranIds, DateOnly? FechaEmision = null, int? DiasVencimiento = null, Guid? FormaPagoId = null,
     IReadOnlyList<LineaAlbaranAFacturar>? Lineas = null, string? Serie = null, string? Observaciones = null, string? Referencia = null,
     decimal? TotalPrevisto = null, IReadOnlyList<Guid>? SinCargosFijosDe = null);
 
+/// <param name="FormaPagoId">Null = la del pedido o, si no la dice, la del cliente.</param>
 public sealed record FacturarPedidoVentaComando(DateOnly? FechaEmision = null, int? DiasVencimiento = null, Guid? FormaPagoId = null);
 
 /// <summary>
@@ -33,10 +35,12 @@ public sealed class FacturarAlbaranesVenta
     private readonly EmitirFactura _emitir;
     private readonly CalculoPendienteFacturar _pendiente;
     private readonly IReservasStock _reservas;
+    private readonly CabecerasDeVenta _cabeceras;
+    private readonly AlxorCore.Terceros.Aplicacion.IConsultaClientes _clientes;
     private readonly IReloj _reloj;
 
     public FacturarAlbaranesVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, EmitirFactura emitir, CalculoPendienteFacturar pendiente,
-        IReservasStock reservas, IReloj reloj)
+        IReservasStock reservas, CabecerasDeVenta cabeceras, AlxorCore.Terceros.Aplicacion.IConsultaClientes clientes, IReloj reloj)
     {
         _albaranes = albaranes;
         _pedidos = pedidos;
@@ -44,6 +48,8 @@ public sealed class FacturarAlbaranesVenta
         _emitir = emitir;
         _pendiente = pendiente;
         _reservas = reservas;
+        _cabeceras = cabeceras;
+        _clientes = clientes;
         _reloj = reloj;
     }
 
@@ -130,6 +136,12 @@ public sealed class FacturarAlbaranesVenta
             return No(elegidas.Error);
         }
 
+        var formaPago = await FormaPagoAsync(empresaId, albaranes, comando.FormaPagoId, ct).ConfigureAwait(false);
+        if (formaPago.EsFallo)
+        {
+            return No(formaPago.Error);
+        }
+
         var lineas = elegidas.Valor;
         var pedidos = (await _pedidos.ListarPorIdsAsync(empresaId, lineas.Select(l => l.Linea.PedidoId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false)).ToDictionary(p => p.Id);
 
@@ -141,7 +153,25 @@ public sealed class FacturarAlbaranesVenta
         var conFijos = pedidos.Values.Concat<IDocumentoConCargos>(presupuestos).Concat(lineas.Select(l => l.Albaran).Distinct())
             .Where(d => d.CargosFijosPendientes() && comando.SinCargosFijosDe?.Contains(d.Id) != true).Select(d => d.Id).ToHashSet();
         var origen = new OrigenFactura(yaContado, factura => Anotar(factura.Id, lineas, documentos, conFijos), TotalPrevisto: comando.TotalPrevisto, Cargos: Cargos(lineas, documentos, conFijos));
-        return Resultado.Ok<(EmitirFacturaComando, OrigenFactura, IReadOnlyCollection<PedidoVenta>)>((Comando(comando, fecha, albaranes, lineas, pedidos), origen, pedidos.Values));
+        return Resultado.Ok<(EmitirFacturaComando, OrigenFactura, IReadOnlyCollection<PedidoVenta>)>((Comando(comando with { FormaPagoId = formaPago.Valor }, fecha, albaranes, lineas, pedidos), origen, pedidos.Values));
+    }
+
+    /// <summary>Cómo se cobra la factura: como se diga o como digan los albaranes, si coinciden. Null = como diga la ficha del cliente.</summary>
+    private async Task<Resultado<Guid?>> FormaPagoAsync(Guid empresaId, IReadOnlyList<AlbaranVenta> albaranes, Guid? dicha, CancellationToken ct)
+    {
+        var primero = albaranes[0];
+        if (dicha is not null || albaranes.All(a => a.FormaPagoId == primero.FormaPagoId))
+        {
+            return Resultado.Ok(dicha ?? primero.FormaPagoId);
+        }
+
+        // La del cliente es la misma, se haya puesto en el albarán o no.
+        var habitual = await _clientes.ObtenerAsync(primero.ClienteId, ct).ConfigureAwait(false) is { } cliente ? await _cabeceras.HabitualAsync(empresaId, cliente, ct).ConfigureAwait(false) : null;
+        return albaranes.FirstOrDefault(a => (a.FormaPagoId ?? habitual?.Id) != (primero.FormaPagoId ?? habitual?.Id)) is not { } otro ? Resultado.Ok<Guid?>(null)
+            : Resultado.Fallo<Guid?>(Error.Validacion("albaranventa.formas_pago",
+                $"El albarán {primero.NumeroCompleto} se cobra {Como(primero)} y el {otro.NumeroCompleto}, {Como(otro)}: elige cómo se cobra la factura."));
+
+        string Como(AlbaranVenta a) => (a.FormaPagoNombre ?? habitual?.Nombre) is { } nombre ? $"con «{nombre}»" : "sin forma de pago";
     }
 
     /// <summary>Las líneas que se facturan y cuánto de cada una, por albarán, con las de cada pedido seguidas.</summary>
@@ -336,7 +366,7 @@ public sealed class FacturarPedidoVenta
             x.Cantidad, x.Linea.Descripcion, x.Linea.PrecioUnitario, x.Linea.CodigoIva, x.Linea.PorcentajeDescuento, x.Linea.ProductoId,
             CantidadEntregada: x.CantidadEntregada) { Instantanea = x.Linea.Instantanea(), Origen = new OrigenDeLinea(null, new PedidoDeLinea(pedido.Id, pedido.NumeroCompleto), pedido.Referencia) }).ToList();
         var factura = await _emitir.DePedidoAsync(empresaId, new EmitirFacturaComando(
-            pedido.ClienteId, lineas, comando.FechaEmision, null, null, null, comando.DiasVencimiento, false, comando.FormaPagoId,
+            pedido.ClienteId, lineas, comando.FechaEmision, null, null, null, comando.DiasVencimiento, false, comando.FormaPagoId ?? pedido.FormaPagoId,
             CentroCosteId: pedido.CentroCosteId,
             Referencia: pedido.Referencia,
             Observaciones: pedido.Observaciones ?? string.Empty,

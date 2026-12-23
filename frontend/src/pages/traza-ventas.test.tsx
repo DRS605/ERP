@@ -1,4 +1,4 @@
-// V1b5 en React: la cadena de documentos de una venta, el número de pedido del cliente y lo que de ello lleva la factura.
+// V1b5 en React: la cadena de documentos de una venta y lo que de ella lleva la factura.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
@@ -11,7 +11,6 @@ vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: (p: string) => p !== p
 import { TrazaDocumento } from "../components/TrazaDocumento";
 import { pasosDeTraza, type DocumentoDeTraza, type TipoDocumentoVenta } from "../lib/trazaVenta";
 import { Facturas } from "./Facturas";
-import { PedidosVenta } from "./PedidosVenta";
 
 const doc = (tipo: TipoDocumentoVenta, id: string, estado: string, origenes: string[] = [], mas: Partial<DocumentoDeTraza> = {}): DocumentoDeTraza =>
   ({ tipo, id, numero: id.toUpperCase(), fecha: "2026-12-04", estado, base: 100, referencia: null, origenes, ...mas });
@@ -23,7 +22,7 @@ const TRAZA = [
 
 let respuestas: Record<string, unknown> = {};
 function montar(elemento: React.JSX.Element, ruta = "/") {
-  const router = createMemoryRouter([{ path: "/", element: elemento }, { path: "/facturas/:id?", element: <Facturas /> }, { path: "/pedidos-venta/:id?", element: <PedidosVenta /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] });
+  const router = createMemoryRouter([{ path: "/", element: elemento }, { path: "/facturas/:id?", element: <Facturas /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: [ruta] });
   render(<ProveedorToast><RouterProvider router={router} /></ProveedorToast>);
   return router;
 }
@@ -72,40 +71,6 @@ describe("Documentos relacionados", () => {
     get.mockRejectedValue(new Error("Sin conexión."));
     montar(<TrazaDocumento tipo="Factura" id="f2" />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Sin conexión.");
-  });
-});
-
-describe("El número de pedido del cliente", () => {
-  const PEDIDO = { id: "p1", numeroCompleto: "PV2026/000001", estado: "Confirmado", clienteId: "c1", clienteNombre: "ACME SL", fecha: "2026-12-02", total: 121, referencia: "PO-77", servidoCompleto: false, hayQueFacturar: false, facturaIds: [], lineas: [] };
-
-  it("se ve en la lista, se cambia en el pedido y, si el servidor no lo admite, vuelve el que había", async () => {
-    Object.assign(respuestas, { "/pedidos-venta": [PEDIDO], "/pedidos-venta/p1": PEDIDO });
-    put.mockImplementation((_: string, c: { referencia: string | null }) => Promise.resolve({ ...PEDIDO, referencia: c.referencia }));
-    montar(<p />, "/pedidos-venta");
-    expect(await screen.findByText("PO-77")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("PV2026/000001"));
-    const campo = await screen.findByLabelText("Su número de pedido");
-    expect(campo).toHaveValue("PO-77");
-    fireEvent.blur(campo);
-    expect(put).not.toHaveBeenCalled();
-    fireEvent.change(campo, { target: { value: " PO-78 " } });
-    fireEvent.blur(campo);
-    await waitFor(() => expect(put).toHaveBeenCalledWith("/pedidos-venta/p1/referencia", { referencia: "PO-78" }));
-    expect(await screen.findByText("Su pedido es el PO-78.")).toBeInTheDocument();
-    put.mockRejectedValue(new Error("El pedido ya está facturado."));
-    fireEvent.change(campo, { target: { value: "otro" } });
-    fireEvent.blur(campo);
-    expect(await screen.findByText("El pedido ya está facturado.")).toBeInTheDocument();
-    expect(campo).toHaveValue("PO-78");
-  });
-
-  it("quien no puede cambiarlo lo ve escrito", async () => {
-    permisos.sin = "factura.emitir";
-    Object.assign(respuestas, { "/pedidos-venta": [PEDIDO], "/pedidos-venta/p1": PEDIDO });
-    montar(<p />, "/pedidos-venta");
-    fireEvent.click(await screen.findByText("PV2026/000001"));
-    expect(await screen.findByText("Su pedido PO-77")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Su número de pedido")).toBeNull();
   });
 });
 

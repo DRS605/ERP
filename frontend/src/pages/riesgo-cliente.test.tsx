@@ -191,48 +191,53 @@ describe("Riesgo en la ficha del cliente", () => {
 });
 
 describe("Control de riesgo al vender", () => {
-  const PEDIDO = { id: "pv1", estado: "Borrador", numeroCompleto: "PV2026/000009", clienteId: "c1", clienteNombre: "ACME SL", fecha: "2026-12-20", total: 1210, lineas: [], facturaIds: [] };
+  const PEDIDO = {
+    id: "pv1", estado: "Borrador", situacion: "Borrador", numeroCompleto: "PV2026/000009", clienteId: "c1", clienteNombre: "ACME SL", fecha: "2026-12-20", total: 1210, facturaIds: [], portes: "NoAplica", urgente: false,
+    servidoCompleto: false, puedeCambiarse: true, conMovimiento: false, hayQueFacturar: false, cargos: [], totales: null, carga: null,
+    lineas: [{
+      id: "l1", productoId: null, descripcion: "Montaje", cantidad: 1, precioUnitario: 1210, porcentajeDescuento: 0, codigoIva: "IVA21", base: 1210, cantidadServida: 0, cantidadFacturada: 0, cantidadSinFactura: 0,
+      cantidadAnulada: 0, pendienteServir: 1, reservado: null, conMovimiento: false,
+    }],
+  };
+  const CONFIRMADO = { ...PEDIDO, estado: "Confirmado", situacion: "Confirmado" };
 
-  function abrirPedido() {
+  async function confirmarPedido() {
     get.mockImplementation((r: string) =>
-      r === "/pedidos-venta/pv1" ? Promise.resolve(PEDIDO) : r === "/pedidos-venta" ? Promise.resolve([PEDIDO]) : Promise.resolve([]));
+      Promise.resolve(r === "/pedidos-venta/pv1" ? PEDIDO : r.startsWith("/pedidos-venta/lista") ? { pedidos: [{ ...PEDIDO, base: 1210, porServir: 1210, porFacturar: 1210, lineas: 1 }], hayMas: false } : []));
     montar(<PedidosVenta />);
+    fireEvent.click(await screen.findByText("PV2026/000009"));
+    fireEvent.click(await screen.findByText("Confirmar pedido"));
   }
 
   it("si la empresa bloquea, quien tiene permiso puede vender igualmente", async () => {
     entrarCon(["factura.emitir", "riesgo.forzar"]);
-    post.mockRejectedValueOnce(new ApiError("El cliente supera su límite de riesgo (1.000,00 €).", 409, "riesgo.superado"));
-    post.mockResolvedValueOnce({ ...PEDIDO, estado: "Confirmado", avisoRiesgo: "Se ha seguido adelante con el permiso para forzar el riesgo." });
-    abrirPedido();
-    fireEvent.click(await screen.findByText("PV2026/000009"));
-    fireEvent.click(await screen.findByText("Confirmar"));
+    put.mockRejectedValueOnce(new ApiError("El cliente supera su límite de riesgo (1.000,00 €).", 409, "riesgo.superado"));
+    put.mockResolvedValueOnce({ ...CONFIRMADO, avisoRiesgo: "Se ha seguido adelante con el permiso para forzar el riesgo." });
+    await confirmarPedido();
 
     const dialogo = await screen.findByRole("alertdialog", { name: "Límite de riesgo superado" });
     expect(dialogo).toHaveTextContent("supera su límite de riesgo");
     fireEvent.click(within(dialogo).getByText("Vender igualmente"));
 
-    await waitFor(() => expect(post).toHaveBeenLastCalledWith("/pedidos-venta/pv1/confirmar", {}, { "X-Forzar-Riesgo": "true" }));
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith("/pedidos-venta/pv1", expect.objectContaining({ confirmar: true }), { "X-Forzar-Riesgo": "true" }));
     expect(await screen.findByRole("alertdialog", { name: "Aviso de riesgo" })).toHaveTextContent("forzar el riesgo");
   });
 
   it("sin permiso para forzar solo explica el bloqueo", async () => {
     entrarCon(["factura.emitir"]);
-    post.mockRejectedValueOnce(new ApiError("El cliente supera su límite de riesgo.", 409, "riesgo.superado"));
-    abrirPedido();
-    fireEvent.click(await screen.findByText("PV2026/000009"));
-    fireEvent.click(await screen.findByText("Confirmar"));
+    put.mockRejectedValueOnce(new ApiError("El cliente supera su límite de riesgo.", 409, "riesgo.superado"));
+    await confirmarPedido();
 
     const dialogo = await screen.findByRole("alertdialog", { name: "Límite de riesgo superado" });
     expect(within(dialogo).queryByText("Vender igualmente")).not.toBeInTheDocument();
     fireEvent.click(within(dialogo).getByText("Cerrar"));
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(put).toHaveBeenCalledTimes(1);
   });
 
   it("si la empresa solo avisa, el aviso queda a la vista hasta leerlo", async () => {
-    post.mockResolvedValueOnce({ ...PEDIDO, estado: "Confirmado", avisoRiesgo: "El cliente supera su límite de riesgo. Su factura se cobrará al contado." });
-    abrirPedido();
-    fireEvent.click(await screen.findByText("PV2026/000009"));
-    fireEvent.click(await screen.findByText("Confirmar"));
+    entrarCon(["factura.emitir"]);
+    put.mockResolvedValueOnce({ ...CONFIRMADO, avisoRiesgo: "El cliente supera su límite de riesgo. Su factura se cobrará al contado." });
+    await confirmarPedido();
     const aviso = await screen.findByRole("alertdialog", { name: "Aviso de riesgo" });
     expect(aviso).toHaveTextContent("al contado");
     fireEvent.click(within(aviso).getByText("Entendido"));

@@ -13,7 +13,7 @@ import { PERMISO_FORZAR_RIESGO, type useControlRiesgo } from "./ControlRiesgo";
 import { Campo } from "./Ficha";
 import { Modal } from "./Modal";
 
-type AFacturar = Pick<ResumenAlbaran, "id" | "numeroCompleto" | "fecha" | "clienteId" | "clienteNombre" | "estado" | "basePendiente" | "referencia" | "pedidos">;
+type AFacturar = Pick<ResumenAlbaran, "id" | "numeroCompleto" | "fecha" | "clienteId" | "clienteNombre" | "estado" | "basePendiente" | "referencia" | "pedidos" | "formaPagoNombre">;
 export interface FacturaHecha { id: string; numeroCompleto: string; total: number }
 
 interface Props {
@@ -51,6 +51,9 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
   // Con un solo albarán de un solo pedido no hay nada que repartir.
   const cabenVarias = enOrden.length > 1 || enOrden[0].pedidos.length > 1;
   const repartidas = agrupacion !== "TodoJunto" && !parte;
+  // Si no se elige, se cobra como se acordó en el pedido o en el albarán y, si no se dijo nada, como paga el cliente.
+  const acordadas = [...new Set(enOrden.map((a) => a.formaPagoNombre ?? ""))];
+  const sinElegir = acordadas.length > 1 ? (repartidas ? "La de cada albarán" : "La de los albaranes") : acordadas[0] ? `La acordada: ${acordadas[0]}` : "La del cliente";
 
   useEffect(() => {
     api.get<FormaPago[]>("/formas-pago?uso=cobros").then((l) => setFormas(Array.isArray(l) ? l : [])).catch(() => undefined);
@@ -142,7 +145,7 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
         <Campo etiqueta="Fecha de la factura" id="fa_fecha" obligatorio><input id="fa_fecha" type="date" value={dia} onChange={(e) => setDia(e.target.value)} /></Campo>
         <Campo etiqueta="Forma de pago" id="fa_forma" ancho={deFactura.length > 1 ? 2 : 4}>
           <select id="fa_forma" value={formaPagoId} onChange={(e) => setFormaPagoId(e.target.value)}>
-            <option value="">La del cliente</option>
+            <option value="">{sinElegir}</option>
             {formas.filter((f) => f.activo).map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}
           </select>
         </Campo>

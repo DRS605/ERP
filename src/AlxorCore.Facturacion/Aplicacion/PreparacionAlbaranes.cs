@@ -40,9 +40,6 @@ internal sealed record EntregaDeArticulo(Guid ProductoId, decimal Cantidad, IRea
 internal sealed record EntregaDePedidos(IReadOnlyList<(PedidoVenta Pedido, IReadOnlyList<EntregaDeArticulo> Mercancia)> Salen,
     IReadOnlyList<(PedidoVenta Pedido, IReadOnlyList<LineaAReservar> Mercancia)> Vuelven);
 
-/// <summary>Lo habitual en un cliente: lo que llevan sus documentos si no se dice otra cosa.</summary>
-public sealed record PropuestaCabecera(Guid? ComercialId, string? ComercialNombre, Guid? TransportistaId, string? TransportistaNombre, string? Incoterm, PortesFactura Portes, string? Observaciones);
-
 /// <summary>Con qué salió la mercancía de un albarán.</summary>
 internal static class EntregaDeAlbaran
 {
@@ -58,9 +55,6 @@ public sealed class PreparacionAlbaranes
     private readonly IConsultaProductos _productos;
     private readonly LineasDeVenta _lineasDeVenta;
     private readonly IIvaPorClase _ivaPorClase;
-    private readonly IRepositorioComerciales _comerciales;
-    private readonly IRepositorioTransportistas _transportistas;
-    private readonly PropuestaTransportista _propuestaTransportista;
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly IStockVentas _stock;
     private readonly IReservasStock _reservas;
@@ -70,7 +64,7 @@ public sealed class PreparacionAlbaranes
     private readonly CargosDeVenta _cargos;
 
     public PreparacionAlbaranes(IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, IConsultaProductos productos, LineasDeVenta lineasDeVenta, IIvaPorClase ivaPorClase,
-        IRepositorioComerciales comerciales, IRepositorioTransportistas transportistas, PropuestaTransportista propuestaTransportista, ControlBloqueosTercero bloqueos, IStockVentas stock, IReservasStock reservas,
+        ControlBloqueosTercero bloqueos, IStockVentas stock, IReservasStock reservas,
         IStockParaEntregar paraEntregar, CalculoPendienteFacturar pendiente, ControlRiesgoVenta riesgo, CargosDeVenta cargos)
     {
         _pedidos = pedidos;
@@ -78,9 +72,6 @@ public sealed class PreparacionAlbaranes
         _productos = productos;
         _lineasDeVenta = lineasDeVenta;
         _ivaPorClase = ivaPorClase;
-        _comerciales = comerciales;
-        _transportistas = transportistas;
-        _propuestaTransportista = propuestaTransportista;
         _bloqueos = bloqueos;
         _stock = stock;
         _reservas = reservas;
@@ -462,48 +453,6 @@ public sealed class PreparacionAlbaranes
             : await _bloqueos.ClienteAsync(cliente, ProcesoBloqueado.AlbaranesVenta, fecha, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Lo habitual en un cliente: su comercial, si sigue de alta, su transportista o el de su ruta, sus portes, su Incoterm y sus observaciones.</summary>
-    internal async Task<PropuestaCabecera> DelClienteAsync(ClienteDto cliente, CancellationToken ct)
-    {
-        var comercial = cliente.ComercialId is { } id ? await _comerciales.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) : null;
-        comercial = comercial is { Activo: true } ? comercial : null;
-        var transportista = await _propuestaTransportista.ParaClienteAsync(cliente, ct).ConfigureAwait(false);
-        return new PropuestaCabecera(comercial?.Id, comercial?.Nombre, transportista?.Id, transportista?.Nombre, cliente.Incoterm, CondicionesVentaCliente.Portes(cliente), cliente.ObservacionesDocumentos);
-    }
-
-    /// <param name="actual">El que ya lleva el albarán o trae el pedido: se respeta aunque ahora esté de baja.</param>
-    internal async Task<Resultado<(Guid? Id, string? Nombre)>> ComercialAsync(Guid? elegido, Guid? actual, string? nombre, CancellationToken ct)
-    {
-        if (elegido is not { } id || id == Guid.Empty)
-        {
-            return Resultado.Ok<(Guid?, string?)>((null, null));
-        }
-
-        return id == actual ? Resultado.Ok<(Guid?, string?)>((actual, nombre)) : await _comerciales.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) switch
-        {
-            null => Resultado.Fallo<(Guid?, string?)>(Error.Validacion("albaranventa.comercial", "No existe ese comercial.")),
-            { Activo: false } deBaja => Resultado.Fallo<(Guid?, string?)>(Error.Validacion("albaranventa.comercial_de_baja", $"El comercial «{deBaja.Nombre}» está de baja: elige otro o deja el albarán sin comercial.")),
-            var otro => Resultado.Ok<(Guid?, string?)>((otro.Id, otro.Nombre)),
-        };
-    }
-
-    /// <param name="actual">El que ya lleva el albarán o trae el pedido: se respeta aunque ahora esté de baja.</param>
-    internal async Task<Resultado<(Guid? Id, string? Nombre)>> TransportistaAsync(Guid? elegido, Guid? actual, string? nombre, CancellationToken ct)
-    {
-        if (elegido is not { } id || id == Guid.Empty)
-        {
-            return Resultado.Ok<(Guid?, string?)>((null, null));
-        }
-
-        return id == actual ? Resultado.Ok<(Guid?, string?)>((actual, nombre)) : await _transportistas.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) switch
-        {
-            null => Resultado.Fallo<(Guid?, string?)>(Error.Validacion("albaranventa.transportista", "No existe ese transportista.")),
-            { Activo: false } deBaja => Resultado.Fallo<(Guid?, string?)>(Error.Validacion("albaranventa.transportista_de_baja",
-                $"El transportista «{deBaja.Nombre}» está de baja: elige otro o deja el albarán sin transportista.")),
-            var otro => Resultado.Ok<(Guid?, string?)>((otro.Id, otro.Nombre)),
-        };
-    }
-
     internal static Error? FechasNoValidas(DateOnly? salida, DateOnly? llegada) =>
         salida is { } s && llegada is { } l && l < s ? Error.Validacion("albaranventa.fechas", "La llegada no puede ser anterior a la salida.") : null;
 
@@ -576,7 +525,7 @@ public sealed class PreparacionAlbaranes
             return Resultado.Ok<string?>(null);
         }
 
-        var decision = await _riesgo.ComprobarAsync(albaran.EmpresaId, cliente.Id, cliente.LimiteRiesgo, importe, null, DocumentoRiesgo.Albaran, antes, ct).ConfigureAwait(false);
+        var decision = await _riesgo.ComprobarAsync(albaran.EmpresaId, cliente.Id, cliente.LimiteRiesgo, importe, null, DocumentoRiesgo.Albaran, antes, ct: ct).ConfigureAwait(false);
         return decision.EsFallo ? Resultado.Fallo<string?>(decision.Error) : Resultado.Ok(decision.Valor.Aviso);
     }
 

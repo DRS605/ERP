@@ -143,7 +143,7 @@ public sealed class CargosEnElPrecioTests : IClassFixture<FabricaApiPruebas>
         }
 
         (await TextoPdfAsync(c, $"/presupuestos/{presupuesto.Id}/pdf")).Should().Contain("Suma de las líneas 446,00").And.Contain("Portes 30,00").And.Contain("Envases (10 bultos a 0,50) 5,00").And.Contain("Base imponible 481,00");
-        (await TextoPdfAsync(c, $"/pedidos-venta/{pedido.Id}/pdf")).Should().Contain("Envases (10 bultos a 0,50) 5,00").And.Contain("Total sin IVA 481,00");
+        (await TextoPdfAsync(c, $"/pedidos-venta/{pedido.Id}/pdf")).Should().Contain("Envases (10 bultos a 0,50) 5,00").And.Contain("Base imponible 481,00");
     }
 
     [Fact]
