@@ -40,14 +40,14 @@ public static class EndpointsCatalogo
 
         productos.MapGet("/siguiente-codigo", async (string? prefijo, Guid? familiaId, IContextoEmpresa contexto, IRepositorioProductos repositorio, IConsultaFamilias familias, CancellationToken ct) =>
             {
-                if (contexto.GrupoId is not { } grupoId)
+                if (contexto.GrupoId is null)
                 {
                     return SinEmpresa();
                 }
 
                 var inicio = prefijo?.Trim()
                     ?? (familiaId is { } id ? (await familias.ObtenerAsync(id, ct).ConfigureAwait(false))?.Efectivos.PrefijoArticulos : null) ?? "";
-                return Results.Ok(new SiguienteCodigoDto(await repositorio.SiguienteCodigoAsync(grupoId, inicio, ct).ConfigureAwait(false)));
+                return Results.Ok(new SiguienteCodigoDto(await repositorio.CodigoPropuestoAsync(inicio, ct).ConfigureAwait(false)));
             })
             .WithSummary("Código que tomará el siguiente artículo que se dé de alta sin código: con el prefijo indicado o con el de su familia.")
             .RequierePermiso(Permisos.ProductoLeer);

@@ -601,6 +601,8 @@ internal sealed class UnidadDeTrabajoCatalogo : IUnidadDeTrabajoCatalogo
         return await _contexto.GuardarCambiosAsync(ct).ConfigureAwait(false);
     }
 
+    public Task BloquearAsync(string clave, CancellationToken ct = default) => _contexto.BloquearAsync(clave, ct);
+
     public void Olvidar() => _contexto.ChangeTracker.Clear();
 }
 
@@ -778,6 +780,7 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
     public async Task<string?> NombreConCodigoAsync(Guid grupoId, string codigo, Guid? excluir, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(codigo);
+        await _contexto.BloquearAsync(Turnos.Articulos(grupoId), ct).ConfigureAwait(false);
         var exacto = EscaparLike(codigo);
         return await _contexto.Productos
             .Where(p => EF.Functions.ILike(p.Referencia!, exacto, "\\") && (excluir == null || p.Id != excluir))
@@ -786,6 +789,12 @@ internal sealed class RepositorioProductos : IRepositorioProductos, IConsultaPro
     }
 
     public async Task<string> SiguienteCodigoAsync(Guid grupoId, string prefijo, CancellationToken ct = default)
+    {
+        await _contexto.BloquearAsync(Turnos.Articulos(grupoId), ct).ConfigureAwait(false);
+        return await CodigoPropuestoAsync(prefijo, ct).ConfigureAwait(false);
+    }
+
+    public async Task<string> CodigoPropuestoAsync(string prefijo, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(prefijo);
         var patron = EscaparLike(prefijo) + "%";

@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Aplicacion;
 using System.Globalization;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
@@ -91,6 +92,7 @@ public sealed class GuardarFormaPago
             return Resultado.Fallo<FormaPagoDto>(codigo.Error);
         }
 
+        await _unidad.BloquearAsync(Turnos.De("forma_pago", empresaId), ct).ConfigureAwait(false);
         var todas = await _formas.ListarAsync(empresaId, incluirInactivas: true, ct).ConfigureAwait(false);
         FormaPago forma;
         if (id is { } formaId)

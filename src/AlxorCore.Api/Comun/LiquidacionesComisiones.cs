@@ -2,6 +2,7 @@ using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -147,6 +148,8 @@ public sealed class LiquidacionesComisiones
             return Resultado.Fallo<LiquidacionComisionesDto>(PeriodoAlReves());
         }
 
+        // Antes de ver lo pendiente: la misma comisión no puede liquidarse dos veces a la vez.
+        await _unidad.BloquearAsync(Turnos.Comisiones(empresaId), ct).ConfigureAwait(false);
         var pendientes = await CalcularAsync(empresaId, [comercial], peticion.Desde, peticion.Hasta, ct).ConfigureAwait(false);
         var fecha = peticion.Fecha ?? Hoy();
         var numero = await _liquidaciones.SiguienteNumeroAsync(empresaId, fecha.Year, ct).ConfigureAwait(false);

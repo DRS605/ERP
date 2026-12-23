@@ -115,7 +115,7 @@ public static class EndpointsFichasArticulo
                 return Resultado.Fallo<IReadOnlyList<CampoDto>>(SinEmpresa);
             }
 
-            var libro = await editor.AbrirAsync(grupoId, empresaId, ct).ConfigureAwait(false);
+            var libro = await editor.AbrirAsync(grupoId, empresaId, ct: ct).ConfigureAwait(false);
             return Resultado.Ok<IReadOnlyList<CampoDto>>(libro.Campos.Select(c => new CampoDto(c.Clave, c.Nombre, c.Grupo, c.Clase, c.Ayuda, Opciones(c, libro.Maestros), c.EnBloque, c.Exportable)).ToList());
         }
 
@@ -126,7 +126,7 @@ public static class EndpointsFichasArticulo
                 return Resultado.Fallo<byte[]>(SinEmpresa);
             }
 
-            var libro = await editor.AbrirAsync(grupoId, empresaId, ct).ConfigureAwait(false);
+            var libro = await editor.AbrirAsync(grupoId, empresaId, ct: ct).ConfigureAwait(false);
             var campos = libro.Campos.Where(c => c.Exportable).ToList();
             return Resultado.Ok(EscritorExcel.Crear(new HojaExcel("Artículos", Columnas(campos, libro.Maestros), []), Explicacion(libro)));
         }
@@ -149,7 +149,7 @@ public static class EndpointsFichasArticulo
                 return Resultado.Fallo<byte[]>(elegidos.Error);
             }
 
-            var libro = await editor.AbrirAsync(grupoId, empresaId, ct).ConfigureAwait(false);
+            var libro = await editor.AbrirAsync(grupoId, empresaId, ct: ct).ConfigureAwait(false);
             var campos = libro.Campos.Where(c => c.Exportable && (p.Grupos is null || p.Grupos.Contains(c.Grupo) || c.Clave is CamposArticulo.Codigo or "nombre")).ToList();
             var filas = elegidos.Valor.Where(libro.Articulos.ContainsKey).Select(id => libro.Ficha(libro.Articulos[id]))
                 .Select(f => (IReadOnlyList<object?>)campos.Select(c => c.Leer(f, libro.Maestros)).ToList()).ToList();
@@ -163,7 +163,7 @@ public static class EndpointsFichasArticulo
                 return Resultado.Fallo<LecturaArticulosDto>(SinEmpresa);
             }
 
-            var campos = (await editor.AbrirAsync(grupoId, empresaId, ct).ConfigureAwait(false)).Campos;
+            var campos = (await editor.AbrirAsync(grupoId, empresaId, ct: ct).ConfigureAwait(false)).Campos;
             LectorArticulos fichero;
             try
             {

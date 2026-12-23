@@ -660,6 +660,9 @@ public sealed class RecibirMercancia
     public async Task<Resultado<AlbaranDto>> EjecutarAsync(Guid empresaId, Guid pedidoId, RecibirMercanciaComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
+
+        // Antes de leer el pedido: lo mismo no se puede recibir dos veces a la vez.
+        await _unidad.BloquearAsync(Turnos.Compras(empresaId), ct).ConfigureAwait(false);
         var pedido = await _pedidos.ObtenerPorIdAsync(pedidoId, ct).ConfigureAwait(false);
         if (pedido is null)
         {
@@ -921,6 +924,9 @@ public sealed class FacturarPedido
     public async Task<Resultado<PedidoDto>> EjecutarAsync(Guid empresaId, Guid pedidoId, FacturarPedidoComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
+
+        // Antes de leer el pedido: lo mismo no se puede facturar dos veces a la vez.
+        await _unidad.BloquearAsync(Turnos.Compras(empresaId), ct).ConfigureAwait(false);
         var pedido = await _pedidos.ObtenerPorIdAsync(pedidoId, ct).ConfigureAwait(false);
         if (pedido is null)
         {
@@ -944,30 +950,41 @@ public sealed class FacturarPedido
         // El nº de la factura va en su propio campo del gasto (y en la referencia contable), no en el concepto.
         var concepto = $"Compra a {pedido.ProveedorTexto}";
         var fecha = comando.FechaFactura ?? _reloj.Hoy;
-        foreach (var grupo in reparto.Valor)
+        var registrados = 0;
+        try
         {
-            // El reparto por artículos lleva lo que ya se recibió en albaranes. Si la empresa contabiliza albaranes, ese
-            // importe ya se reconoció contra 4009; la factura lo regulariza en lugar de volver a llevarlo a gasto
-            // (si no, se ignora).
-            var datos = new DatosContabilizacion(pedido.ProveedorId, pedido.ProveedorTexto, concepto, fecha, grupo.Base,
-                grupo.CodigoIva, comando.PorcentajeIrpf, NumeroFactura: comando.NumeroFacturaProveedor, Lineas: grupo.Reparto, CentroCosteId: pedido.CentroCosteId);
-            var contabilizado = await _contabilizador.ContabilizarAsync(empresaId, datos, Guid.Empty, ct).ConfigureAwait(false);
-            if (contabilizado.EsFallo)
+            foreach (var grupo in reparto.Valor)
             {
-                return Resultado.Fallo<PedidoDto>(contabilizado.Error);
+                // El reparto por artículos lleva lo que ya se recibió en albaranes. Si la empresa contabiliza albaranes, ese
+                // importe ya se reconoció contra 4009; la factura lo regulariza en lugar de volver a llevarlo a gasto
+                // (si no, se ignora).
+                var datos = new DatosContabilizacion(pedido.ProveedorId, pedido.ProveedorTexto, concepto, fecha, grupo.Base,
+                    grupo.CodigoIva, comando.PorcentajeIrpf, NumeroFactura: comando.NumeroFacturaProveedor, Lineas: grupo.Reparto, CentroCosteId: pedido.CentroCosteId);
+                var contabilizado = await _contabilizador.ContabilizarAsync(empresaId, datos, Guid.Empty, ct).ConfigureAwait(false);
+                if (contabilizado.EsFallo)
+                {
+                    return Resultado.Fallo<PedidoDto>(contabilizado.Error);
+                }
+
+                var facturado = pedido.Facturar(contabilizado.Valor.GastoId, grupo.Lineas);
+                if (facturado.EsFallo)
+                {
+                    return Resultado.Fallo<PedidoDto>(facturado.Error);
+                }
+
+                registrados++;
             }
 
-            var facturado = pedido.Facturar(contabilizado.Valor.GastoId, grupo.Lineas);
-            if (facturado.EsFallo)
-            {
-                return Resultado.Fallo<PedidoDto>(facturado.Error);
-            }
-
-            // Se guarda tras cada gasto: si el siguiente no pudiera registrarse, el pedido ya sabe qué se facturó.
-            await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+            return Resultado.Ok(PedidoDto.Desde(pedido));
         }
-
-        return Resultado.Ok(PedidoDto.Desde(pedido));
+        finally
+        {
+            // De una vez, para no ceder el turno a medias. Y pase lo que pase: si uno no se ha podido registrar, el pedido sabe qué se facturó antes.
+            if (registrados > 0)
+            {
+                await _unidad.GuardarCambiosAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+        }
     }
 }
 

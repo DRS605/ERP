@@ -105,6 +105,9 @@ public interface IRepositorioClientes
     /// <summary>Siguiente código de cliente libre del grupo (máximo numérico + 1; «1» si no hay ninguno).</summary>
     Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default);
 
+    /// <summary>El código que se daría ahora, para enseñarlo en una ficha nueva: no espera turno ni lo guarda para nadie.</summary>
+    Task<string> CodigoPropuestoAsync(Guid grupoId, CancellationToken ct = default);
+
     /// <summary>¿Ya existe ese código de cliente en el grupo (excluyendo opcionalmente un cliente)?</summary>
     Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default);
 }

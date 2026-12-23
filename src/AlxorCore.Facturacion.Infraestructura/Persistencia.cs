@@ -1,3 +1,4 @@
+using System.Globalization;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
@@ -351,11 +352,7 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
         // mismo «último registro» y encadenarían las dos con él. Se toma un bloqueo de transacción por
         // empresa que dura hasta que se guarda el nuevo registro (GuardarCambiosAsync confirma la
         // transacción); la otra petición espera y lee ya el registro nuevo.
-        await _contexto.AbrirTransaccionAsync(ct).ConfigureAwait(false);
-        var clave = "verifactu:" + empresaId.ToString("N");
-        await _contexto.Database
-            .ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({clave}, 0))", ct)
-            .ConfigureAwait(false);
+        await _contexto.BloquearAsync(Turnos.De("verifactu", empresaId), ct).ConfigureAwait(false);
 
         // El último registro es el extremo de la cadena: el alta o la anulación cuya huella no es la
         // «anterior» de ningún otro registro. No depende de los relojes (varias instancias de la API pueden
@@ -642,10 +639,11 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
 
     public async Task<long> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {
-        var count = await _contexto.Presupuestos
-            .Where(p => p.EmpresaId == empresaId && p.Fecha.Year == ejercicio)
-            .CountAsync(ct).ConfigureAwait(false);
-        return count + 1;
+        await _contexto.BloquearAsync(Turnos.De("presupuesto", empresaId), ct).ConfigureAwait(false);
+        var prefijo = Presupuesto.PrefijoNumero(ejercicio);
+        var ultimo = await _contexto.Presupuestos.Where(p => p.EmpresaId == empresaId && EF.Functions.Like(p.NumeroCompleto, prefijo + "%"))
+            .MaxAsync(p => (string?)p.NumeroCompleto, ct).ConfigureAwait(false);
+        return ultimo is null ? 1 : long.Parse(ultimo.AsSpan(prefijo.Length), CultureInfo.InvariantCulture) + 1;
     }
 
     public async Task<PresupuestoDto?> ObtenerAsync(Guid id, CancellationToken ct = default)

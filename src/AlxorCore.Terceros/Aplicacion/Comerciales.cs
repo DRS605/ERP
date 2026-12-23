@@ -86,6 +86,9 @@ public interface IRepositorioComerciales
 
     Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default);
 
+    /// <summary>El código que se daría ahora, para enseñarlo en una ficha nueva: no espera turno ni lo guarda para nadie.</summary>
+    Task<string> CodigoPropuestoAsync(Guid grupoId, CancellationToken ct = default);
+
     /// <summary>Cuántos clientes atiende cada comercial (los de baja incluidos).</summary>
     Task<IReadOnlyDictionary<Guid, int>> ClientesPorComercialAsync(Guid grupoId, CancellationToken ct = default);
 
@@ -525,5 +528,5 @@ public sealed class SiguienteCodigoComercial
 
     public SiguienteCodigoComercial(IRepositorioComerciales repositorio) => _repositorio = repositorio;
 
-    public Task<string> EjecutarAsync(Guid grupoId, CancellationToken ct = default) => _repositorio.SiguienteCodigoAsync(grupoId, ct);
+    public Task<string> EjecutarAsync(Guid grupoId, CancellationToken ct = default) => _repositorio.CodigoPropuestoAsync(grupoId, ct);
 }

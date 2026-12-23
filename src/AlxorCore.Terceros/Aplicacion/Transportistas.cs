@@ -126,6 +126,9 @@ public interface IRepositorioTransportistas
 
     Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default);
 
+    /// <summary>El código que se daría ahora, para enseñarlo en una ficha nueva: no espera turno ni lo guarda para nadie.</summary>
+    Task<string> CodigoPropuestoAsync(Guid grupoId, CancellationToken ct = default);
+
     /// <summary>Rutas, clientes y proveedores que tienen asignado cada transportista (los que no tienen nada no aparecen).</summary>
     Task<IReadOnlyDictionary<Guid, UsoMaestroTransportista>> UsosAsync(CancellationToken ct = default);
 
@@ -495,7 +498,7 @@ public sealed class SiguienteCodigoTransportista
 
     public SiguienteCodigoTransportista(IRepositorioTransportistas repositorio) => _repositorio = repositorio;
 
-    public Task<string> EjecutarAsync(Guid grupoId, CancellationToken ct = default) => _repositorio.SiguienteCodigoAsync(grupoId, ct);
+    public Task<string> EjecutarAsync(Guid grupoId, CancellationToken ct = default) => _repositorio.CodigoPropuestoAsync(grupoId, ct);
 }
 
 /// <summary>

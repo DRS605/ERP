@@ -162,6 +162,9 @@ public sealed record ImpuestoDto(string Codigo, string Nombre, TipoImpuesto Tipo
 /// <summary>Repositorio de productos (escritura).</summary>
 public interface IRepositorioProductos : ICodigosDeArticulos
 {
+    /// <summary>El código que se daría ahora con ese prefijo, para enseñarlo: quien lo guarde puede encontrarse con el siguiente.</summary>
+    Task<string> CodigoPropuestoAsync(string prefijo, CancellationToken ct = default);
+
     Task<Producto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
 
     void Agregar(Producto producto);

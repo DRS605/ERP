@@ -52,6 +52,8 @@ public sealed class FakeUnidadDeTrabajo : AlxorCore.Identidad.Aplicacion.Puertos
 {
     public int Confirmaciones { get; private set; }
 
+    public Task BloquearAsync(string clave, CancellationToken ct = default) => Task.CompletedTask;
+
     public Task<int> GuardarCambiosAsync(CancellationToken ct = default)
     {
         Confirmaciones++;

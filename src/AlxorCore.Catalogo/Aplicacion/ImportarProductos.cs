@@ -60,7 +60,7 @@ public sealed class ImportarProductos
     {
         ArgumentNullException.ThrowIfNull(filas);
         ArgumentNullException.ThrowIfNull(opciones);
-        var libro = await _editor.AbrirAsync(grupoId, empresaId, ct).ConfigureAwait(false);
+        var libro = await _editor.AbrirAsync(grupoId, empresaId, !previsualizar, ct).ConfigureAwait(false);
         var codigos = new CodigosEnMemoria(libro.Articulos.Values);
         var vistas = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var fichas = new List<FichaEscrita>();

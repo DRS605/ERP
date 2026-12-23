@@ -60,7 +60,7 @@ public static class EndpointsTerceros
                     return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
                 }
 
-                return Results.Ok(new { codigo = await repo.SiguienteCodigoAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false) });
+                return Results.Ok(new { codigo = await repo.CodigoPropuestoAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false) });
             })
             .WithSummary("Siguiente código de cliente libre del grupo.")
             .RequierePermiso(Permisos.ClienteLeer);
@@ -237,7 +237,7 @@ public static class EndpointsTerceros
                     return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
                 }
 
-                return Results.Ok(new { codigo = await repo.SiguienteCodigoAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false) });
+                return Results.Ok(new { codigo = await repo.CodigoPropuestoAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false) });
             })
             .WithSummary("Siguiente código de proveedor libre del grupo.")
             .RequierePermiso(Permisos.CompraLeer);
@@ -268,7 +268,7 @@ public static class EndpointsTerceros
                     return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
                 }
 
-                return Results.Ok(new { codigo = await repo.SiguienteCodigoAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false) });
+                return Results.Ok(new { codigo = await repo.CodigoPropuestoAsync(contexto.GrupoId.Value, ct).ConfigureAwait(false) });
             })
             .WithSummary("Siguiente código de agricultor libre del grupo.")
             .RequierePermiso(Permisos.CompraLeer);

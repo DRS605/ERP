@@ -1,5 +1,6 @@
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -232,6 +233,7 @@ internal sealed class RepositorioPedidosVenta : IRepositorioPedidosVenta, IConsu
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {
+        await _contexto.BloquearAsync(Turnos.De("pedido_venta", empresaId), ct).ConfigureAwait(false);
         var max = await _contexto.PedidosVenta.Where(p => p.EmpresaId == empresaId && p.Ejercicio == ejercicio)
             .Select(p => (int?)p.Numero).MaxAsync(ct).ConfigureAwait(false);
         return (max ?? 0) + 1;
@@ -246,9 +248,7 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
 
     public async Task BloquearAsync(Guid empresaId, CancellationToken ct = default)
     {
-        await _contexto.AbrirTransaccionAsync(ct).ConfigureAwait(false);
-        var clave = "albaranes:" + empresaId.ToString("N");
-        await _contexto.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({clave}, 0))", ct).ConfigureAwait(false);
+        await _contexto.BloquearAsync(Turnos.De("albaranes", empresaId), ct).ConfigureAwait(false);
     }
 
     public void Agregar(AlbaranVenta albaran) => _contexto.AlbaranesVenta.Add(albaran);
@@ -354,6 +354,7 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {
+        await BloquearAsync(empresaId, ct).ConfigureAwait(false);
         var max = await _contexto.AlbaranesVenta.Where(a => a.EmpresaId == empresaId && a.Fecha.Year == ejercicio)
             .Select(a => (int?)a.Numero).MaxAsync(ct).ConfigureAwait(false);
         return (max ?? 0) + 1;
@@ -539,6 +540,7 @@ internal sealed class RepositorioCartasPorte : IRepositorioCartasPorte, IConsult
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, string? serie, int ejercicio, CancellationToken ct = default)
     {
+        await _contexto.BloquearAsync(Turnos.De("carta_porte", empresaId), ct).ConfigureAwait(false);
         var s = string.IsNullOrWhiteSpace(serie) ? null : serie.Trim().ToUpperInvariant();
         var max = await _contexto.CartasPorte
             .Where(c => c.EmpresaId == empresaId && c.Serie == s && c.Ejercicio == ejercicio)

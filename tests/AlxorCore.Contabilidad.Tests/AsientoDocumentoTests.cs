@@ -257,6 +257,8 @@ public sealed class AsientoDocumentoTests
 
         public string? Nombre(string codigo) => _cuentas.GetValueOrDefault(codigo)?.Nombre;
 
+        public Task BloquearAsync(Guid empresaId, CancellationToken ct = default) => Task.CompletedTask;
+
         public Task<IReadOnlyList<CuentaDto>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<CuentaDto>>(_cuentas.Values.Select(c => new CuentaDto(c.Id, c.Codigo, c.Nombre, c.Grupo)).ToList());
 
@@ -296,6 +298,7 @@ public sealed class AsientoDocumentoTests
     private sealed class SinGuardar : IUnidadDeTrabajoContabilidad
     {
         public Task<int> GuardarCambiosAsync(CancellationToken ct = default) => Task.FromResult(0);
+        public Task BloquearAsync(string clave, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     private sealed class Reloj : IReloj

@@ -175,7 +175,7 @@ public sealed class CrearPresupuesto
 
         var validez = hoy.AddDays(Math.Max(0, datos.DiasValidez));
         var numero = await _presupuestos.SiguienteNumeroAsync(empresaId, hoy.Year, ct).ConfigureAwait(false);
-        var numeroCompleto = $"P{hoy.Year}/{numero:000000}";
+        var numeroCompleto = $"{Presupuesto.PrefijoNumero(hoy.Year)}{numero:000000}";
 
         var presupuesto = Presupuesto.Crear(empresaId, numeroCompleto, cliente.Id, cliente.Nombre, hoy, validez, conCargos.Valor.Lineas, _reloj, conCargos.Valor.Cargos);
         if (presupuesto.EsFallo)

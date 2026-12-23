@@ -264,6 +264,8 @@ internal sealed class RepositorioCuentas : IRepositorioCuentas
 
     public void Agregar(Cuenta cuenta) => _contexto.Cuentas.Add(cuenta);
 
+    public Task BloquearAsync(Guid empresaId, CancellationToken ct = default) => _contexto.BloquearAsync(Turnos.Contabilidad(empresaId), ct);
+
     public async Task<IReadOnlySet<string>> CodigosExistentesAsync(Guid empresaId, CancellationToken ct = default)
     {
         var codigos = await _contexto.Cuentas.Where(c => c.EmpresaId == empresaId).Select(c => c.Codigo).ToListAsync(ct).ConfigureAwait(false);
@@ -309,14 +311,14 @@ internal sealed class RepositorioAsientos : IRepositorioAsientos
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {
+        await _contexto.BloquearAsync(Turnos.Contabilidad(empresaId), ct).ConfigureAwait(false);
         var maxBd = await _contexto.Asientos.Where(a => a.EmpresaId == empresaId && a.Ejercicio == ejercicio)
             .Select(a => (int?)a.Numero).MaxAsync(ct).ConfigureAwait(false) ?? 0;
 
         // También cuenta los asientos ya añadidos pero aún NO guardados en esta unidad de trabajo. Así,
         // al crear varios asientos en un mismo lote —contabilizar varios pendientes de una vez, el cierre
         // de ejercicio, la amortización— cada uno recibe un número distinto sin necesidad de guardar entre
-        // medias (antes colisionaban en el índice único). La colisión entre peticiones concurrentes sigue
-        // respaldada por el índice único «ux_asiento_empresa_ejercicio_numero» (imposible duplicar).
+        // medias (antes colisionaban en el índice único).
         var maxLocal = _contexto.ChangeTracker.Entries<Asiento>()
             .Where(e => e.State == EntityState.Added && e.Entity.EmpresaId == empresaId && e.Entity.Ejercicio == ejercicio)
             .Select(e => e.Entity.Numero)

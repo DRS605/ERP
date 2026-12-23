@@ -120,8 +120,14 @@ public sealed class EditorDeFichas
     }
 
     /// <summary>Carga el catálogo y los maestros que hacen falta para leer sus fichas.</summary>
-    public async Task<LibroDeFichas> AbrirAsync(Guid grupoId, Guid empresaId, CancellationToken ct = default)
+    /// <param name="paraEscribir">Se van a guardar: nadie más da de alta artículos ni cambia sus códigos mientras tanto.</param>
+    public async Task<LibroDeFichas> AbrirAsync(Guid grupoId, Guid empresaId, bool paraEscribir = false, CancellationToken ct = default)
     {
+        if (paraEscribir)
+        {
+            await _unidad.BloquearAsync(Turnos.Articulos(grupoId), ct).ConfigureAwait(false);
+        }
+
         var articulos = await _articulos.ListarAsync(grupoId, incluirInactivos: true, ct: ct).ConfigureAwait(false);
         var peligrosas = articulos.Select(a => a.MercanciaPeligrosaId).OfType<Guid>().Distinct().ToList();
         var maestros = new MaestrosDeFicha(await _iva.ObtenerAsync(ct).ConfigureAwait(false), new IndiceDeFamilias(await _familias.ListarAsync(ct).ConfigureAwait(false)),
@@ -177,7 +183,7 @@ public sealed class EditorDeFichas
             // Una ficha con error puede haberse quedado a medias: se olvida todo y se escriben solo las buenas.
             malas.ForEach(m => conError[m.Fila] = m);
             _unidad.Olvidar();
-            libro = await AbrirAsync(grupoId, empresaId, ct).ConfigureAwait(false);
+            libro = await AbrirAsync(grupoId, empresaId, paraEscribir: true, ct).ConfigureAwait(false);
         }
     }
 

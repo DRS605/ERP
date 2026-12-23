@@ -36,7 +36,7 @@ public sealed class ModificarArticulos
     {
         ArgumentNullException.ThrowIfNull(articulos);
         ArgumentNullException.ThrowIfNull(valores);
-        var libro = await _editor.AbrirAsync(grupoId, empresaId, ct).ConfigureAwait(false);
+        var libro = await _editor.AbrirAsync(grupoId, empresaId, !previsualizar, ct).ConfigureAwait(false);
         if (Revisar(libro, articulos, valores, exigeAlguno: true) is { } error)
         {
             return Resultado.Fallo<ResultadoImportacionArticulos>(error);
@@ -55,7 +55,7 @@ public sealed class ModificarArticulos
         ArgumentNullException.ThrowIfNull(articulos);
         ArgumentNullException.ThrowIfNull(nombre);
         ArgumentNullException.ThrowIfNull(valores);
-        var libro = await _editor.AbrirAsync(grupoId, empresaId, ct).ConfigureAwait(false);
+        var libro = await _editor.AbrirAsync(grupoId, empresaId, !previsualizar, ct).ConfigureAwait(false);
         if (Revisar(libro, articulos, valores, exigeAlguno: false) is { } error)
         {
             return Resultado.Fallo<ResultadoImportacionArticulos>(error);

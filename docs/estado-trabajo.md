@@ -1846,7 +1846,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   bultos y pasan de un documento a otro sin volver a ponerse. La pantalla los calcula mientras se escribe y dice en cuánto queda cada línea. Los que la empresa aplica
   siempre tienen su página, **Cargos y abonos**, para todos los clientes, los de un tipo o uno. Hasta ahora solo los admitían el pedido y la factura, siempre aparte.
   Migración `CargosEnElPrecio`. Ver `docs/modulos/cargos-abonos.md`.
-- Siguiente: altas a la vez sin choques de numeración, los documentos a página completa (V2) y el diseñador de impresos.
+- **Varias personas a la vez** ✅ — cada número y cada código se da por turno: dos altas a la vez ya no chocan (error 500) ni se llevan el mismo número, que en
+  presupuestos y albaranes de compra podía pasar sin avisar. Tampoco se recibe o se factura dos veces el mismo pedido de compra, ni va el mismo recibo en dos
+  remesas, ni se liquida dos veces una comisión o se cierra dos veces un ejercicio. Lo que nadie ha previsto se explica con una referencia en lugar de un error
+  vacío, y `/swagger` vuelve a abrirse. Ver «Varias personas a la vez» en `docs/diseno-tecnico-funcional.md`.
+- Siguiente: los documentos de venta a página completa (V2) y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

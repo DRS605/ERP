@@ -1,4 +1,5 @@
 using AlxorCore.Contabilidad.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -219,6 +220,7 @@ public sealed class CerrarEjercicio
 
     public async Task<Resultado<CierreEjercicioDto>> EjecutarAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {
+        await _unidad.BloquearAsync(Turnos.Contabilidad(empresaId), ct).ConfigureAwait(false);
         if (await _asientos.TieneCierreAsync(empresaId, ejercicio, ct).ConfigureAwait(false))
         {
             return Resultado.Fallo<CierreEjercicioDto>(Error.Conflicto("cierre.ya_cerrado", $"El ejercicio {ejercicio} ya está cerrado."));

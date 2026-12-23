@@ -40,6 +40,8 @@ public sealed class ProcesarBuzonTests
     {
         public int Guardados { get; private set; }
 
+        public Task BloquearAsync(string clave, CancellationToken ct = default) => Task.CompletedTask;
+
         public Task<int> GuardarCambiosAsync(CancellationToken ct = default)
         {
             Guardados++;

@@ -96,10 +96,15 @@ public static class SubcuentasTerceros
             return raiz;
         }
 
-        var existente = await cuentas.ObtenerPorTerceroAsync(empresaId, terceroId, ct).ConfigureAwait(false);
-        if (existente is not null)
+        if (await cuentas.ObtenerPorTerceroAsync(empresaId, terceroId, ct).ConfigureAwait(false) is { } suya)
         {
-            return existente.Codigo;
+            return suya.Codigo;
+        }
+
+        await cuentas.BloquearAsync(empresaId, ct).ConfigureAwait(false);
+        if (await cuentas.ObtenerPorTerceroAsync(empresaId, terceroId, ct).ConfigureAwait(false) is { } reciente)
+        {
+            return reciente.Codigo;
         }
 
         var codigos = await cuentas.CodigosExistentesAsync(empresaId, ct).ConfigureAwait(false);
@@ -237,6 +242,7 @@ public sealed class AsignarSubcuentaTercero
         }
 
         var preferida = comando.CuentaPreferida?.Trim();
+        await _cuentas.BloquearAsync(empresaId, ct).ConfigureAwait(false);
         var actual = await _cuentas.ObtenerPorTerceroAsync(empresaId, comando.TerceroId, ct).ConfigureAwait(false);
 
         // Código objetivo: el que indique el usuario, o el actual, o el siguiente autonumerado.

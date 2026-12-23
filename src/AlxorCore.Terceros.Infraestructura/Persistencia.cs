@@ -171,6 +171,12 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
 
     public async Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default)
     {
+        await _contexto.BloquearAsync(Turnos.De("cliente", grupoId), ct).ConfigureAwait(false);
+        return await CodigoPropuestoAsync(grupoId, ct).ConfigureAwait(false);
+    }
+
+    public async Task<string> CodigoPropuestoAsync(Guid grupoId, CancellationToken ct = default)
+    {
         var codigos = await _contexto.Clientes.Where(c => c.Codigo != null).Select(c => c.Codigo!).ToListAsync(ct).ConfigureAwait(false);
         codigos.AddRange(_contexto.Clientes.Local.Where(c => c.Codigo != null).Select(c => c.Codigo!)); // altas aún sin guardar (importación)
         long maximo = 0;
@@ -185,8 +191,11 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
         return await _formato.FormatearAsync(grupoId, "cliente", maximo + 1, ct).ConfigureAwait(false);
     }
 
-    public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
-        _contexto.Clientes.AnyAsync(c => c.Codigo == codigo && (exceptoId == null || c.Id != exceptoId), ct);
+    public async Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default)
+    {
+        await _contexto.BloquearAsync(Turnos.De("cliente", grupoId), ct).ConfigureAwait(false);
+        return await _contexto.Clientes.AnyAsync(c => c.Codigo == codigo && (exceptoId == null || c.Id != exceptoId), ct).ConfigureAwait(false);
+    }
 
     public async Task<ClienteDto?> ObtenerAsync(Guid clienteId, CancellationToken ct = default)
     {
@@ -346,6 +355,12 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
 
     public async Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default)
     {
+        await _contexto.BloquearAsync(Turnos.De("proveedor", grupoId), ct).ConfigureAwait(false);
+        return await CodigoPropuestoAsync(grupoId, ct).ConfigureAwait(false);
+    }
+
+    public async Task<string> CodigoPropuestoAsync(Guid grupoId, CancellationToken ct = default)
+    {
         var codigos = await _contexto.Proveedores.Where(p => p.Codigo != null).Select(p => p.Codigo!).ToListAsync(ct).ConfigureAwait(false);
         codigos.AddRange(_contexto.Proveedores.Local.Where(p => p.Codigo != null).Select(p => p.Codigo!)); // altas aún sin guardar (importación)
         long maximo = 0;
@@ -360,8 +375,11 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
         return await _formato.FormatearAsync(grupoId, "proveedor", maximo + 1, ct).ConfigureAwait(false);
     }
 
-    public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
-        _contexto.Proveedores.AnyAsync(p => p.Codigo == codigo && (exceptoId == null || p.Id != exceptoId), ct);
+    public async Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default)
+    {
+        await _contexto.BloquearAsync(Turnos.De("proveedor", grupoId), ct).ConfigureAwait(false);
+        return await _contexto.Proveedores.AnyAsync(p => p.Codigo == codigo && (exceptoId == null || p.Id != exceptoId), ct).ConfigureAwait(false);
+    }
 
     public async Task<ProveedorDto?> ObtenerAsync(Guid proveedorId, CancellationToken ct = default)
     {
@@ -523,6 +541,12 @@ internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsu
 
     public async Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default)
     {
+        await _contexto.BloquearAsync(Turnos.De("agricultor", grupoId), ct).ConfigureAwait(false);
+        return await CodigoPropuestoAsync(grupoId, ct).ConfigureAwait(false);
+    }
+
+    public async Task<string> CodigoPropuestoAsync(Guid grupoId, CancellationToken ct = default)
+    {
         var codigos = await _contexto.Agricultores.Where(a => a.Codigo != null).Select(a => a.Codigo!).ToListAsync(ct).ConfigureAwait(false);
         long maximo = 0;
         foreach (var cod in codigos)
@@ -536,8 +560,11 @@ internal sealed class RepositorioAgricultores : IRepositorioAgricultores, IConsu
         return await _formato.FormatearAsync(grupoId, "agricultor", maximo + 1, ct).ConfigureAwait(false);
     }
 
-    public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
-        _contexto.Agricultores.AnyAsync(a => a.Codigo == codigo && (exceptoId == null || a.Id != exceptoId), ct);
+    public async Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default)
+    {
+        await _contexto.BloquearAsync(Turnos.De("agricultor", grupoId), ct).ConfigureAwait(false);
+        return await _contexto.Agricultores.AnyAsync(a => a.Codigo == codigo && (exceptoId == null || a.Id != exceptoId), ct).ConfigureAwait(false);
+    }
 
     public Task<Agricultor?> DeProveedorAsync(Guid proveedorId, CancellationToken ct = default) =>
         _contexto.Agricultores.SingleOrDefaultAsync(a => a.ProveedorId == proveedorId, ct);
@@ -730,10 +757,19 @@ internal sealed class RepositorioTransportistas : IRepositorioTransportistas
         return _contexto.Transportistas.AnyAsync(t => EF.Functions.ILike(t.Nombre, patron, "\\") && (exceptoId == null || t.Id != exceptoId), ct);
     }
 
-    public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
-        _contexto.Transportistas.AnyAsync(t => t.Codigo == codigo && (exceptoId == null || t.Id != exceptoId), ct);
+    public async Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default)
+    {
+        await _contexto.BloquearAsync(Turnos.De("transportista", grupoId), ct).ConfigureAwait(false);
+        return await _contexto.Transportistas.AnyAsync(t => t.Codigo == codigo && (exceptoId == null || t.Id != exceptoId), ct).ConfigureAwait(false);
+    }
 
     public async Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default)
+    {
+        await _contexto.BloquearAsync(Turnos.De("transportista", grupoId), ct).ConfigureAwait(false);
+        return await CodigoPropuestoAsync(grupoId, ct).ConfigureAwait(false);
+    }
+
+    public async Task<string> CodigoPropuestoAsync(Guid grupoId, CancellationToken ct = default)
     {
         var codigos = await _contexto.Transportistas.Where(t => t.Codigo != null).Select(t => t.Codigo!).ToListAsync(ct).ConfigureAwait(false);
         long maximo = 0;
@@ -996,10 +1032,19 @@ internal sealed class RepositorioComerciales : IRepositorioComerciales
     public Task<Comercial?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Comerciales.SingleOrDefaultAsync(c => c.Id == id, ct);
 
-    public Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default) =>
-        _contexto.Comerciales.AnyAsync(c => c.Codigo == codigo && (exceptoId == null || c.Id != exceptoId), ct);
+    public async Task<bool> ExisteCodigoAsync(Guid grupoId, string codigo, Guid? exceptoId, CancellationToken ct = default)
+    {
+        await _contexto.BloquearAsync(Turnos.De("comercial", grupoId), ct).ConfigureAwait(false);
+        return await _contexto.Comerciales.AnyAsync(c => c.Codigo == codigo && (exceptoId == null || c.Id != exceptoId), ct).ConfigureAwait(false);
+    }
 
     public async Task<string> SiguienteCodigoAsync(Guid grupoId, CancellationToken ct = default)
+    {
+        await _contexto.BloquearAsync(Turnos.De("comercial", grupoId), ct).ConfigureAwait(false);
+        return await CodigoPropuestoAsync(grupoId, ct).ConfigureAwait(false);
+    }
+
+    public async Task<string> CodigoPropuestoAsync(Guid grupoId, CancellationToken ct = default)
     {
         var codigos = await _contexto.Comerciales.Where(c => c.Codigo != null).Select(c => c.Codigo!).ToListAsync(ct).ConfigureAwait(false);
         long maximo = 0;

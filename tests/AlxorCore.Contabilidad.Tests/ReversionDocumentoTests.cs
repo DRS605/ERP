@@ -100,5 +100,6 @@ public sealed class ReversionDocumentoTests
     private sealed class FakeUoW : IUnidadDeTrabajoContabilidad
     {
         public Task<int> GuardarCambiosAsync(CancellationToken ct = default) => Task.FromResult(0);
+        public Task BloquearAsync(string clave, CancellationToken ct = default) => Task.CompletedTask;
     }
 }

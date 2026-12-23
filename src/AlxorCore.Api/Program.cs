@@ -182,8 +182,13 @@ builder.Services.AddHealthChecks()
 
 // --- OpenAPI (API First) ---
 builder.Services.AddEndpointsApiExplorer();
+// También fuera de desarrollo: una petición mal escrita se explica en lugar de contestar un 400 vacío.
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
+
 builder.Services.AddSwaggerGen(opciones =>
 {
+    // Hay registros con el mismo nombre en varios módulos.
+    opciones.CustomSchemaIds(t => t.ToString().Replace('+', '.'));
     opciones.SwaggerDoc("v1", new OpenApiInfo
     {
         Title = "Core Evolution API",
@@ -235,6 +240,7 @@ else
 // Identificador de correlación y cabeceras de seguridad: lo antes posible en el pipeline.
 app.UseMiddleware<AlxorCore.Api.Comun.MiddlewareCorrelacion>();
 app.UseMiddleware<AlxorCore.Api.Comun.MiddlewareCabecerasSeguridad>();
+app.UseMiddleware<AlxorCore.Api.Comun.MiddlewareErrores>();
 
 if (!app.Environment.IsDevelopment())
 {
@@ -278,6 +284,9 @@ app.UseMiddleware<AlxorCore.Api.Comun.MiddlewareZonaHoraria>();
 
 // Auditoría: registra las operaciones que modifican datos (tras autenticar, para conocer al autor).
 app.UseMiddleware<AlxorCore.Api.Comun.MiddlewareAuditoria>();
+
+// Otra vez, por dentro de la auditoría: lo que falla también queda anotado, con su estado.
+app.UseMiddleware<AlxorCore.Api.Comun.MiddlewareErrores>();
 app.UseMiddleware<AlxorCore.Api.Comun.MiddlewareAvisos>();
 
 app.MapGet("/salud", () => Results.Ok(new { estado = "ok" }))

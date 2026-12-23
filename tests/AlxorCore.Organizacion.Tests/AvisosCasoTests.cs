@@ -259,5 +259,6 @@ public class AvisosCasoTests
     private sealed class UnidadTrabajoFalsa : IUnidadDeTrabajoOrganizacion
     {
         public Task<int> GuardarCambiosAsync(CancellationToken ct = default) => Task.FromResult(0);
+        public Task BloquearAsync(string clave, CancellationToken ct = default) => Task.CompletedTask;
     }
 }

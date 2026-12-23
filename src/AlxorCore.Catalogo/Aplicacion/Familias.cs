@@ -362,6 +362,7 @@ public sealed class CrearFamilia
     public async Task<Resultado<FamiliaDto>> EjecutarAsync(Guid grupoId, DatosFamilia datos, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(datos);
+        await _unidadDeTrabajo.BloquearAsync(Turnos.De("familia", grupoId), ct).ConfigureAwait(false);
         var todas = await _familias.ListarTodasAsync(grupoId, ct).ConfigureAwait(false);
         var porId = todas.ToDictionary(f => f.Id);
         if ((ReglasFamilia.Padre(datos.PadreId, true, porId) ?? ReglasFamilia.Unica(todas, null, datos.Codigo, datos.Nombre, datos.PadreId, true)
@@ -438,6 +439,7 @@ public sealed class ActualizarFamilia
             return Resultado.Fallo<FamiliaDto>(ReglasFamilia.NoEncontrada);
         }
 
+        await _unidadDeTrabajo.BloquearAsync(Turnos.De("familia", familia.GrupoId), ct).ConfigureAwait(false);
         var todas = await _familias.ListarTodasAsync(familia.GrupoId, ct).ConfigureAwait(false);
         var porId = todas.ToDictionary(f => f.Id);
         var anterior = familia.Nombre;

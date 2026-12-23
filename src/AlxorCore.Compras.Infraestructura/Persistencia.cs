@@ -244,6 +244,7 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, Guid? proveedorId, CancellationToken ct = default)
     {
+        await _contexto.BloquearAsync(Turnos.Compras(empresaId), ct).ConfigureAwait(false);
         var query = _contexto.Pedidos.AsNoTracking().Where(p => p.EmpresaId == empresaId && p.Ejercicio == ejercicio);
         query = proveedorId is null
             ? query.Where(p => p.ProveedorId == null)
@@ -329,6 +330,7 @@ internal sealed class RepositorioAlbaranes : IRepositorioAlbaranes
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {
+        await _contexto.BloquearAsync(Turnos.Compras(empresaId), ct).ConfigureAwait(false);
         var desde = new DateOnly(ejercicio, 1, 1);
         var hasta = new DateOnly(ejercicio, 12, 31);
         var max = await _contexto.Albaranes.AsNoTracking()

@@ -536,6 +536,9 @@ public sealed class GenerarRemesaAdeudos
                 $"El identificador de acreedor de la empresa ({empresa.IdentificadorAcreedor}) no es válido: corrígelo en Ajustes → Datos de cobro antes de remesar."));
         }
 
+        // Antes de mirar lo que está sin remesar: el mismo recibo no puede ir en dos remesas hechas a la vez.
+        await _unidad.BloquearAsync(Turnos.Remesas(empresaId), ct).ConfigureAwait(false);
+
         // Qué vencimientos de cada documento: todos (null) o solo los elegidos.
         var seleccion = new Dictionary<(TipoDocumentoTesoreria Tipo, Guid Id), HashSet<int>?>();
         foreach (var id in facturaIds)

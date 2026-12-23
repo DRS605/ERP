@@ -130,6 +130,9 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
     public string NumeroCompleto { get; private set; }
 
+    /// <summary>Lo que va delante del número: «P2026/».</summary>
+    public static string PrefijoNumero(int ejercicio) => $"P{ejercicio}/";
+
     public Guid ClienteId { get; private set; }
 
     public string ClienteNombre { get; private set; }

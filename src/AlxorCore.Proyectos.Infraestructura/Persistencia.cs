@@ -122,6 +122,7 @@ internal sealed class RepositorioProyectos : IRepositorioProyectos
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {
+        await _ctx.BloquearAsync(Turnos.De("proyecto", empresaId), ct).ConfigureAwait(false);
         var max = await _ctx.Proyectos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && p.Ejercicio == ejercicio)
             .MaxAsync(p => (int?)p.Numero, ct).ConfigureAwait(false);

@@ -92,6 +92,7 @@ internal sealed class RepositorioLiquidacionesComisiones : IRepositorioLiquidaci
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {
+        await _contexto.BloquearAsync(Turnos.Comisiones(empresaId), ct).ConfigureAwait(false);
         var max = await _contexto.LiquidacionesComisiones.Where(l => l.EmpresaId == empresaId && l.Ejercicio == ejercicio)
             .Select(l => (int?)l.Numero).MaxAsync(ct).ConfigureAwait(false);
         return (max ?? 0) + 1;

@@ -45,6 +45,9 @@ public interface IRepositorioCuentas
 
     void Agregar(Cuenta cuenta);
 
+    /// <summary>Espera a que nadie más esté creando cuentas de la empresa, y las siguientes esperan a que esta guarde.</summary>
+    Task BloquearAsync(Guid empresaId, CancellationToken ct = default);
+
     Task<IReadOnlySet<string>> CodigosExistentesAsync(Guid empresaId, CancellationToken ct = default);
 
     /// <summary>Subcuenta individual enlazada a un tercero (con seguimiento para poder mutarla). Null si no tiene.</summary>
@@ -237,6 +240,14 @@ internal static class SembradorPlan
     public static async Task<int> AsegurarAsync(Guid empresaId, IRepositorioCuentas cuentas, CancellationToken ct)
     {
         var existentes = await cuentas.CodigosExistentesAsync(empresaId, ct).ConfigureAwait(false);
+        if (PlanBasico.Cuentas.All(c => existentes.Contains(c.Codigo)))
+        {
+            return 0;
+        }
+
+        // Falta alguna: puede estar creándolas otro a la vez.
+        await cuentas.BloquearAsync(empresaId, ct).ConfigureAwait(false);
+        existentes = await cuentas.CodigosExistentesAsync(empresaId, ct).ConfigureAwait(false);
         var creadas = 0;
         foreach (var (codigo, nombre) in PlanBasico.Cuentas)
         {

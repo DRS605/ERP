@@ -336,6 +336,29 @@ resultado se pasa al caso de uso `Actualizar…` como siempre.
 - Al rehacer cada ficha en su módulo, sus demás `PUT` (zonas, transportistas, tarifas…) pasan a la
   misma semántica.
 
+### Varias personas a la vez
+
+Lo que depende de lo último que hay guardado —el siguiente número, si un código ya existe, qué queda por recibir— se lee
+**después de esperar turno**: `IUnidadDeTrabajo.BloquearAsync(clave)` abre la transacción que confirmará el siguiente
+`GuardarCambiosAsync` y coge un cerrojo de PostgreSQL (`pg_advisory_xact_lock`) que se suelta al guardar o al terminar la petición. Quien
+llega después espera y lee ya lo del primero. Las claves están en `Turnos` (`src/AlxorCore.Nucleo/Aplicacion/Turnos.cs`), siempre de una
+empresa o de un grupo: nadie espera por lo que haga otra empresa.
+
+- **Números**: presupuesto, pedido, albarán, carta de porte, liquidación de comisiones, pedido y albarán de compra, orden de fabricación,
+  proyecto, remesa, asiento, documentos de almacén y recuentos. Facturas y recibos usan la serie (`IServicioNumeracion`, un `UPDATE …
+  RETURNING`).
+- **Códigos**: clientes, proveedores, comerciales, transportistas, agricultores, artículos, familias, formas de pago y subcuentas. El que
+  propone una ficha nueva (`CodigoPropuestoAsync`) no espera ni se guarda para nadie: se da al grabar.
+- **Lo que solo puede hacerse una vez**: recibir o facturar un pedido de compra, remesar un recibo, liquidar una comisión, cerrar un
+  ejercicio, entregar un pedido y facturar un albarán.
+- Un módulo coge un turno suyo cada vez y no llama a otro que lo vuelva a pedir. Lo que importa muchas fichas lo coge antes de leer el
+  catálogo; la vista previa no lo coge. Se esperan dos minutos como mucho.
+
+Si aun así dos personas guardan lo mismo, el índice único lo para y `MiddlewareErrores` contesta un 409 que se entiende («Otra persona
+acaba de usar ese código. Pon otro.»). Lo que nadie ha previsto es un 500 con una referencia, que es la del registro (`X-Correlation-Id`).
+
+`AltasALaVezTests` da ocho altas a la vez de cada cosa y comprueba que no se repite ni falta ningún número.
+
 ### Factura impresa: contenido legal
 
 El contenido obligatorio de la factura impresa (RD 1619/2012) se calcula en

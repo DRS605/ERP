@@ -12,6 +12,8 @@ namespace AlxorCore.Persistencia;
 /// </summary>
 public abstract class DbContextBase : DbContext, IUnidadDeTrabajo
 {
+    private static readonly TimeSpan EsperaDelTurno = TimeSpan.FromMinutes(2);
+
     private readonly IPublicadorEventos _publicadorEventos;
 
     // Transacción abierta por AbrirTransaccionAsync: la confirma el siguiente GuardarCambiosAsync. Si no se
@@ -69,5 +71,23 @@ public abstract class DbContextBase : DbContext, IUnidadDeTrabajo
         }
 
         _transaccionPropia = await Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task BloquearAsync(string clave, CancellationToken ct = default)
+    {
+        await AbrirTransaccionAsync(ct).ConfigureAwait(false);
+
+        // Quien lo tiene puede estar importando miles de fichas: se espera más que a una consulta.
+        var espera = Database.GetCommandTimeout();
+        Database.SetCommandTimeout(EsperaDelTurno);
+        try
+        {
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({clave}, 0))", ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            Database.SetCommandTimeout(espera);
+        }
     }
 }

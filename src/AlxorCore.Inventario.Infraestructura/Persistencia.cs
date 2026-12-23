@@ -39,13 +39,6 @@ public sealed class InventarioDbContext : DbContextEmpresaBase, IUnidadDeTrabajo
     public DbSet<DocumentoAlmacen> DocumentosAlmacen => Set<DocumentoAlmacen>();
     public DbSet<MensajeSalida> MensajesSalida => Set<MensajeSalida>();
 
-    /// <summary>Espera a que nadie más tenga esa clave y se la queda hasta que se guarde.</summary>
-    internal async Task BloquearAsync(string clave, CancellationToken ct)
-    {
-        await AbrirTransaccionAsync(ct).ConfigureAwait(false);
-        await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({clave}, 0))", ct).ConfigureAwait(false);
-    }
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);

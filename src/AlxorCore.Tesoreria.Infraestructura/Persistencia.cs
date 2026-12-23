@@ -332,6 +332,7 @@ internal sealed class RepositorioRemesas : IRepositorioRemesas, IConsultaUsoMand
 
     public async Task<int> SiguienteNumeroAsync(Guid empresaId, CancellationToken ct = default)
     {
+        await _contexto.BloquearAsync(Turnos.Remesas(empresaId), ct).ConfigureAwait(false);
         var ultimo = await _contexto.Remesas.Where(r => r.EmpresaId == empresaId).MaxAsync(r => (int?)r.Numero, ct).ConfigureAwait(false);
         return (ultimo ?? 0) + 1;
     }
