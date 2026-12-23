@@ -21,6 +21,8 @@ public sealed class PresupuestoPorPartesTests
         public IReadOnlyList<string> Avisos => _dichos;
 
         public void Avisar(string texto) => _dichos.Add(texto);
+
+        public IReadOnlyList<string> Recoger() => throw new NotSupportedException();
     }
 
     /// <summary>10 naranjas y 5 limones, con el montaje aparte.</summary>

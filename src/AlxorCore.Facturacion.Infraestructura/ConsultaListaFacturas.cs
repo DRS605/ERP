@@ -41,6 +41,7 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                 || f.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\")
                     || (l.PedidoNumero != null && EF.Functions.ILike(l.PedidoNumero, patron, "\\"))
                     || (l.AlbaranNumero != null && EF.Functions.ILike(l.AlbaranNumero, patron, "\\"))
+                    || (l.PresupuestoNumero != null && EF.Functions.ILike(l.PresupuestoNumero, patron, "\\"))
                     || (l.SuReferencia != null && EF.Functions.ILike(l.SuReferencia, patron, "\\"))));
         }
 
@@ -73,7 +74,8 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                 x.Factura.ClienteId, x.Factura.ClienteNombre, x.Factura.ClienteNif, x.Factura.BaseImponible, x.Factura.Total, x.Factura.FormaPagoNombre, x.Factura.ComercialNombre,
                 x.Factura.Referencia, x.Factura.EnviadaEn, x.Cobrado,
                 Vencimientos = x.Factura.Vencimientos.Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList(),
-                Origenes = x.Factura.Lineas.Where(l => l.PedidoNumero != null || l.AlbaranNumero != null).OrderBy(l => l.Orden).Select(l => new { l.PedidoNumero, l.AlbaranNumero }).ToList(),
+                Origenes = x.Factura.Lineas.Where(l => l.PedidoNumero != null || l.AlbaranNumero != null || l.PresupuestoNumero != null).OrderBy(l => l.Orden)
+                    .Select(l => new { l.PedidoNumero, l.AlbaranNumero, l.PresupuestoNumero }).ToList(),
             })
             .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
@@ -88,7 +90,10 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                 CobroDeFactura.Situacion(f.Estado.ToString(), pendiente, proximo < hoy), f.BaseImponible, f.Total, f.Cobrado, pendiente, proximo, f.FormaPagoNombre, f.ComercialNombre,
                 f.Referencia, f.EnviadaEn,
                 f.Origenes.Select(o => o.PedidoNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
-                f.Origenes.Select(o => o.AlbaranNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList());
+                f.Origenes.Select(o => o.AlbaranNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList())
+            {
+                Presupuestos = f.Origenes.Select(o => o.PresupuestoNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
+            };
         }).ToList(), elegidas.Count > FiltroListaFacturas.Maximo);
     }
 }

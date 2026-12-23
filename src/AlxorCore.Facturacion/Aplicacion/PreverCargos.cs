@@ -11,8 +11,9 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <param name="PrecioUnitario">Sin los cargos y abonos del documento. Null = el que le toca al cliente.</param>
 /// <param name="DeOtroDocumento">Viene de un pedido o de un presupuesto: los cargos que la empresa aplica siempre ya le entraron allí.</param>
 /// <param name="SinPrecio">Se le pondrá después.</param>
+/// <param name="PrecioFijo">Ya se entregó a ese precio: ningún cargo entra en él.</param>
 public sealed record LineaPorCalcular(decimal Cantidad, string? Descripcion = null, decimal? PrecioUnitario = null, string? CodigoIva = null, decimal? PorcentajeDescuento = null, Guid? ProductoId = null,
-    bool DeOtroDocumento = false, bool SinPrecio = false);
+    bool DeOtroDocumento = false, bool SinPrecio = false, bool PrecioFijo = false);
 
 /// <summary>Lo que se lleva escrito de un documento de venta.</summary>
 /// <param name="RecargoEquivalencia">Se le factura con recargo aunque no lo diga su ficha.</param>
@@ -86,7 +87,7 @@ public sealed class PreverCargos
             return Resultado.Fallo<CargosPrevistos>(cargos.Error);
         }
 
-        var reparto = CargosDeVenta.Repartir(resueltas.Valor.Select((l, i) => CargosDeVenta.ParaCargos(l, !pedidas[i].DeOtroDocumento) is var p && pedidas[i].SinPrecio ? p with { Precio = null } : p).ToList(), cargos.Valor);
+        var reparto = CargosDeVenta.Repartir(resueltas.Valor.Select((l, i) => CargosDeVenta.ParaCargos(l, !pedidas[i].DeOtroDocumento) with { PrecioFijo = pedidas[i].PrecioFijo } is var p && pedidas[i].SinPrecio ? p with { Precio = null } : p).ToList(), cargos.Valor);
         if (reparto.EsFallo)
         {
             return Resultado.Fallo<CargosPrevistos>(reparto.Error);

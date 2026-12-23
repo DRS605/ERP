@@ -36,11 +36,10 @@ public sealed class FacturarAlbaranesVenta
     private readonly CalculoPendienteFacturar _pendiente;
     private readonly IReservasStock _reservas;
     private readonly CabecerasDeVenta _cabeceras;
-    private readonly AlxorCore.Terceros.Aplicacion.IConsultaClientes _clientes;
     private readonly IReloj _reloj;
 
     public FacturarAlbaranesVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, EmitirFactura emitir, CalculoPendienteFacturar pendiente,
-        IReservasStock reservas, CabecerasDeVenta cabeceras, AlxorCore.Terceros.Aplicacion.IConsultaClientes clientes, IReloj reloj)
+        IReservasStock reservas, CabecerasDeVenta cabeceras, IReloj reloj)
     {
         _albaranes = albaranes;
         _pedidos = pedidos;
@@ -49,7 +48,6 @@ public sealed class FacturarAlbaranesVenta
         _pendiente = pendiente;
         _reservas = reservas;
         _cabeceras = cabeceras;
-        _clientes = clientes;
         _reloj = reloj;
     }
 
@@ -136,7 +134,8 @@ public sealed class FacturarAlbaranesVenta
             return No(elegidas.Error);
         }
 
-        var formaPago = await FormaPagoAsync(empresaId, albaranes, comando.FormaPagoId, ct).ConfigureAwait(false);
+        var formaPago = comando.FormaPagoId is { } dicha ? Resultado.Ok<Guid?>(dicha)
+            : await _cabeceras.FormaPagoComunAsync(empresaId, primero.ClienteId, albaranes.Select(a => ($"El albarán {a.NumeroCompleto}", a.FormaPagoId, a.FormaPagoNombre)).ToList(), "albaranventa.formas_pago", ct).ConfigureAwait(false);
         if (formaPago.EsFallo)
         {
             return No(formaPago.Error);
@@ -146,32 +145,12 @@ public sealed class FacturarAlbaranesVenta
         var pedidos = (await _pedidos.ListarPorIdsAsync(empresaId, lineas.Select(l => l.Linea.PedidoId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false)).ToDictionary(p => p.Id);
 
         var presupuestos = await _presupuestos.ListarPorIdsAsync(empresaId, lineas.Where(l => l.Linea.PedidoId is null).Select(l => l.Linea.PresupuestoId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
-        var documentos = new DocumentosDeEntregas(pedidos.Values, presupuestos);
+        var documentos = new DocumentosEnFactura(lineas, [], [], pedidos.Values, presupuestos, lineas.Count, comando.SinCargosFijosDe);
 
         // Lo que estos albaranes ya sumaban en el riesgo del cliente deja de estar pendiente de facturar: no se cuenta dos veces.
-        var yaContado = await _pendiente.ImporteAsync(empresaId, PendienteVentas.De(lineas, documentos), ct).ConfigureAwait(false);
-        var conFijos = pedidos.Values.Concat<IDocumentoConCargos>(presupuestos).Concat(lineas.Select(l => l.Albaran).Distinct())
-            .Where(d => d.CargosFijosPendientes() && comando.SinCargosFijosDe?.Contains(d.Id) != true).Select(d => d.Id).ToHashSet();
-        var origen = new OrigenFactura(yaContado, factura => Anotar(factura.Id, lineas, documentos, conFijos), TotalPrevisto: comando.TotalPrevisto, Cargos: Cargos(lineas, documentos, conFijos));
+        var yaContado = await _pendiente.ImporteAsync(empresaId, documentos.YaEntregado(), ct).ConfigureAwait(false);
+        var origen = new OrigenFactura(yaContado, factura => documentos.Anotar(factura.Id), TotalPrevisto: comando.TotalPrevisto, Cargos: documentos.Cargos());
         return Resultado.Ok<(EmitirFacturaComando, OrigenFactura, IReadOnlyCollection<PedidoVenta>)>((Comando(comando with { FormaPagoId = formaPago.Valor }, fecha, albaranes, lineas, pedidos), origen, pedidos.Values));
-    }
-
-    /// <summary>Cómo se cobra la factura: como se diga o como digan los albaranes, si coinciden. Null = como diga la ficha del cliente.</summary>
-    private async Task<Resultado<Guid?>> FormaPagoAsync(Guid empresaId, IReadOnlyList<AlbaranVenta> albaranes, Guid? dicha, CancellationToken ct)
-    {
-        var primero = albaranes[0];
-        if (dicha is not null || albaranes.All(a => a.FormaPagoId == primero.FormaPagoId))
-        {
-            return Resultado.Ok(dicha ?? primero.FormaPagoId);
-        }
-
-        // La del cliente es la misma, se haya puesto en el albarán o no.
-        var habitual = await _clientes.ObtenerAsync(primero.ClienteId, ct).ConfigureAwait(false) is { } cliente ? await _cabeceras.HabitualAsync(empresaId, cliente, ct).ConfigureAwait(false) : null;
-        return albaranes.FirstOrDefault(a => (a.FormaPagoId ?? habitual?.Id) != (primero.FormaPagoId ?? habitual?.Id)) is not { } otro ? Resultado.Ok<Guid?>(null)
-            : Resultado.Fallo<Guid?>(Error.Validacion("albaranventa.formas_pago",
-                $"El albarán {primero.NumeroCompleto} se cobra {Como(primero)} y el {otro.NumeroCompleto}, {Como(otro)}: elige cómo se cobra la factura."));
-
-        string Como(AlbaranVenta a) => (a.FormaPagoNombre ?? habitual?.Nombre) is { } nombre ? $"con «{nombre}»" : "sin forma de pago";
     }
 
     /// <summary>Las líneas que se facturan y cuánto de cada una, por albarán, con las de cada pedido seguidas.</summary>
@@ -225,12 +204,7 @@ public sealed class FacturarAlbaranesVenta
         var escritaAMano = Igual(x => x.Referencia) && pedidos.Values.All(p => p.Referencia is null) && albaranes.All(x => x.PedidoIds.All(id => facturados.Contains(id)));
         return new EmitirFacturaComando(
             a.ClienteId,
-            lineas.Select(l => new LineaComando(l.Cantidad, l.Linea.Descripcion, l.Linea.PrecioUnitario, l.Linea.CodigoIva, l.Linea.PorcentajeDescuento, l.Linea.ProductoId, l.Linea.CosteUnitario,
-                CantidadEntregada: l.Cantidad)
-            {
-                Instantanea = l.Linea.Instantanea(),
-                Origen = new OrigenDeLinea(new AlbaranDeLinea(l.Albaran.Id, l.Albaran.NumeroCompleto, l.Albaran.Fecha), Pedido(l, pedidos), SuReferencia(l, pedidos)),
-            }).ToList(),
+            lineas.Select(l => DocumentosEnFactura.Linea(l, l.Linea.PedidoId is { } id ? pedidos.GetValueOrDefault(id) : null)).ToList(),
             fecha,
             FechaOperacion: albaranes.Max(x => x.Fecha),
             Serie: comando.Serie,
@@ -247,62 +221,11 @@ public sealed class FacturarAlbaranesVenta
             Portes: Igual(x => x.Portes) ? a.Portes : null);
     }
 
-    private static PedidoDeLinea? Pedido(EntregaAFacturar l, IReadOnlyDictionary<Guid, PedidoVenta> pedidos) =>
-        l.Linea.PedidoId is { } id && pedidos.TryGetValue(id, out var p) ? new PedidoDeLinea(p.Id, p.NumeroCompleto) : null;
-
     private static string? SuReferencia(EntregaAFacturar l, IReadOnlyDictionary<Guid, PedidoVenta> pedidos) =>
         SuReferencia(l.Albaran, l.Linea.PedidoId is { } id ? pedidos.GetValueOrDefault(id) : null);
 
     /// <summary>El número que le da el cliente a su pedido o, si no lo ha dicho, la referencia del albarán, salvo que en él vaya lo de varios pedidos.</summary>
     internal static string? SuReferencia(AlbaranVenta albaran, PedidoVenta? pedido) => pedido?.Referencia ?? (albaran.PedidoIds.Count < 2 ? albaran.Referencia : null);
-
-    /// <summary>
-    /// Los cargos y abonos que van aparte de los pedidos, de los presupuestos que se entregaron sin pedido y de los propios albaranes, cada uno sobre lo suyo.
-    /// Los de importe fijo solo van en la primera factura; los demás, en todas. Si la factura lleva algo más, dicen de qué documento son.
-    /// </summary>
-    private static List<CargoAparte> Cargos(IReadOnlyList<EntregaAFacturar> entregas, DocumentosDeEntregas documentos, HashSet<Guid> conFijos)
-    {
-        var fuentes = documentos.Repartir(entregas).Select(x => (x.Documento, x.Entregas))
-            .Concat(entregas.GroupBy(e => e.Albaran).Select(g => (Documento: (IDocumentoConCargos)g.Key, Entregas: (IReadOnlyList<EntregaAFacturar>)g.ToList())));
-        var cargos = new List<CargoAparte>();
-        foreach (var (documento, suyas) in fuentes)
-        {
-            var deQuien = suyas.Count == entregas.Count ? string.Empty : $" ({documento switch { PedidoVenta => "pedido", Presupuesto => "presupuesto", _ => "albarán" }} {documento.NumeroCompleto})";
-            cargos.AddRange(documento.CargosDe(suyas.Select(e => e.ParaCargos()).ToList(), conFijos.Contains(documento.Id))
-                .Select(c => c with { Cargo = c.Cargo with { Concepto = c.Cargo.Concepto + deQuien } }));
-        }
-
-        return cargos;
-    }
-
-    /// <summary>Anota la factura en los albaranes, en sus pedidos y en los presupuestos.</summary>
-    private static Resultado Anotar(Guid facturaId, IReadOnlyList<EntregaAFacturar> lineas, DocumentosDeEntregas documentos, HashSet<Guid> conFijos)
-    {
-        foreach (var suyas in lineas.GroupBy(l => l.Albaran))
-        {
-            if (suyas.Key.Facturar(facturaId, suyas.Select(l => (l.Linea.Id, l.Cantidad)).ToList(), conFijos.Contains(suyas.Key.Id)) is { EsFallo: true } no)
-            {
-                return no;
-            }
-        }
-
-        foreach (var presupuesto in documentos.Presupuestos.Where(p => conFijos.Contains(p.Id)))
-        {
-            presupuesto.AnotarCargosFijos(facturaId);
-        }
-
-        foreach (var pedido in documentos.Pedidos)
-        {
-            var suyas = lineas.Where(l => l.Linea.PedidoId == pedido.Id && l.Linea.LineaPedidoId is not null).GroupBy(l => l.Linea.LineaPedidoId!.Value)
-                .Select(g => new LineaAFacturarPedido(pedido.Lineas.Single(l => l.Id == g.Key), g.Sum(l => l.Cantidad), g.Sum(l => l.Cantidad))).ToList();
-            if (pedido.Facturar(facturaId, suyas, conFijos.Contains(pedido.Id)) is { EsFallo: true } no)
-            {
-                return no;
-            }
-        }
-
-        return Resultado.Ok();
-    }
 }
 
 /// <summary>

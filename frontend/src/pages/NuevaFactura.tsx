@@ -1,0 +1,262 @@
+import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import { BuscadorCliente } from "../components/BuscadorCliente";
+import { CampoAlmacen, CampoCentro, CampoComercial, CamposEnvio, CamposNotas, useMaestrosVenta } from "../components/CabeceraVenta";
+import { CobroFacturaNueva } from "../components/CobroFacturaNueva";
+import { useControlRiesgo } from "../components/ControlRiesgo";
+import { useDireccionesEnvio } from "../components/DireccionEnvio";
+import { EnCurso } from "../components/DocumentoLeido";
+import { TotalDocumento } from "../components/EditorLineasVenta";
+import { Enlace } from "../components/Enlace";
+import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
+import { LineasVenta } from "../components/LineasVenta";
+import { RecuperarLineas } from "../components/RecuperarLineas";
+import { TotalesFactura } from "../components/TotalesFactura";
+import { conPropuesta, laDelCliente, NINGUNO } from "../lib/cabeceraVenta";
+import { cargoEscrito, useCargosDocumento, type DatosCargo } from "../lib/cargosVenta";
+import { api } from "../lib/cliente";
+import {
+  avisoFacturasSeparadas, avisoVariosMeses, cabeceraCopiada, copiaDeFactura, cuerpoFinal, cuerpoLineaFactura, cuerpoPrevio, documentosDe, faltaEnFactura, formularioNuevaVacio, pagosDistintos, propuestaDeFactura,
+  recuperadasDeAnulada, seCalcula, sinPropuesta, useFacturaPrevista, type ControlPrevista, type FacturaNuevaPrevista, type FormularioNueva, type ParaFactura,
+} from "../lib/facturaNueva";
+import { faltaPorRepartir, type Factura } from "../lib/facturas";
+import { eur } from "../lib/format";
+import { useImpuestos } from "../lib/impuestos";
+import { conRecuperadas, ivaDeLinea, lineaRecuperada, lineasPorCalcular, type LineaEnAlbaran } from "../lib/lineasAlbaran";
+import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
+import { useSeriesDeFactura } from "../lib/series";
+import type { Actividad, Cliente } from "../lib/tipos";
+
+/** La que se acaba de hacer: emitida o, si por su importe tiene que verla otra persona, pendiente de que la apruebe. */
+export type FacturaHecha = Pick<Factura, "id" | "numeroCompleto" | "estado" | "total">;
+
+interface Props {
+  /** Con qué se abre: ?cliente=, ?albaran= (uno o varios, separados por comas), ?pedido= o ?presupuesto= con lo que se factura, o ?copia= con la factura que se repite. */
+  consulta: URLSearchParams;
+  onHecha: (factura: FacturaHecha) => void;
+  onCerrar: () => void;
+}
+/** De qué se puede empezar, y dónde se lee de quién es. */
+const DE_DONDE = { albaran: "/albaranes-venta", pedido: "/pedidos-venta", presupuesto: "/presupuestos", copia: "/facturas" };
+
+/** Una factura nueva: lo entregado en sus albaranes, lo que se entrega con ella de sus pedidos y presupuestos y lo que se añada del catálogo o a mano. Sus importes los calcula el servidor a la vez que se escribe. */
+export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
+  const riesgo = useControlRiesgo();
+  const [cliente, setCliente] = useState<Cliente | null>(null);
+  const [para, setPara] = useState<ParaFactura | null>(null);
+  const [form, setForm] = useState<FormularioNueva>(formularioNuevaVacio);
+  const [copiada, setCopiada] = useState<{ numero: string; recuperada: boolean } | null>(null);
+  const [error, setError] = useState("");
+  const [recuperando, setRecuperando] = useState(false);
+  const [actividades, setActividades] = useState<Actividad[]>([]);
+  const maestros = useMaestrosVenta(true);
+  const series = useSeriesDeFactura(form.fechaEmision);
+  const { impuestos } = useImpuestos(true);
+  const tiposIva = useTiposIvaEmpresa(true);
+  const ivaRegimen = useMemo(() => ivaDelRegimen(cliente?.regimenIva, tiposIva), [cliente, tiposIva]);
+  const direcciones = useDireccionesEnvio(cliente?.sujetoId);
+  useEffect(() => void api.get<Actividad[]>("/actividades/visibles?area=Ventas").then((l) => setActividades(Array.isArray(l) ? l : [])).catch(() => undefined), []);
+
+  const poner = (cambio: Partial<FormularioNueva>) => setForm((f) => ({ ...f, ...cambio }));
+  const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
+  const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
+  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", lineas: lineasPorCalcular(form.lineas, suIva), fecha: form.fechaEmision, esFactura: true, recargoEquivalencia: form.recargo });
+  const documentos = useMemo(() => para?.documentos ?? [], [para]);
+
+  /** Con el cliente llegan lo habitual en él y todo lo que se le puede facturar. */
+  async function empezar(c: Cliente, pedidos: string[] = []): Promise<ParaFactura | null> {
+    setError("");
+    if (c.esPotencial) {
+      setError(`${c.nombre} es un cliente potencial: solo se le hacen presupuestos.`);
+      return null;
+    }
+    try {
+      const suyo = await api.get<ParaFactura>(`/facturas/nueva?clienteId=${c.id}`);
+      const suyos = (suyo.documentos ?? []).filter((x) => pedidos.includes(x.id));
+      const impedimentos = suyos.map((d) => d.impedimento).filter(Boolean);
+      if (suyos.length < pedidos.length) setError(pedidos.length === 1 ? "De ese documento no queda nada por facturar." : "De alguno de esos documentos ya no queda nada por facturar.");
+      else if (impedimentos.length > 0) setError(impedimentos.join(" "));
+      setPara(suyo);
+      setCliente(c);
+      setForm((f) => ({
+        ...f, irpf: String(suyo.porcentajeIrpf ?? 0), prontoPago: String(suyo.descuentoProntoPago ?? 0), recargo: !!suyo.recargoEquivalencia,
+        lineas: conRecuperadas(f.lineas, suyos.filter((d) => !d.impedimento).flatMap((d) => d.lineas.map((l) => lineaRecuperada(d, l)))),
+      }));
+      return suyo;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se ha podido empezar la factura.");
+      return null;
+    }
+  }
+  useEffect(() => {
+    async function abrir() {
+      const de = (Object.keys(DE_DONDE) as (keyof typeof DE_DONDE)[]).find((k) => consulta.get(k));
+      const cuales = de ? consulta.get(de)!.split(",") : [];
+      const suCliente = de ? (await api.get<{ clienteId: string }>(`${DE_DONDE[de]}/${cuales[0]}`)).clienteId : consulta.get("cliente");
+      if (!suCliente) return;
+      const c = await api.get<Cliente>(`/clientes/${suCliente}`);
+      if (de !== "copia") return void (await empezar(c, cuales));
+      const [f, deSiempre] = await Promise.all([api.get<Factura>(`/facturas/${consulta.get("copia")}`), api.get<DatosCargo[]>(`/ventas/cargos/cliente/${c.id}`).catch(() => [])]);
+      const suyo = await empezar(c);
+      if (!suyo) return;
+      const recuperadas = recuperadasDeAnulada(f, suyo.documentos ?? []);
+      const conEllas = recuperadas.size === 0 ? null
+        : await api.post<FacturaNuevaPrevista>("/facturas/prever", { clienteId: c.id, formaPagoId: NINGUNO, lineas: [...recuperadas.values()].map((l) => cuerpoLineaFactura(l, (x) => x.codigoIva)) }).catch(() => null);
+      const { lineas, abonos } = copiaDeFactura(f, Array.isArray(deSiempre) ? deSiempre : [], recuperadas, conEllas?.anadidas?.map((a) => a.descripcion));
+      setCopiada({ numero: f.numeroCompleto, recuperada: recuperadas.size > 0 });
+      poner({ ...cabeceraCopiada(f), lineas });
+      if (abonos.length > 0) cargos.cambiar((antes) => [...antes, ...abonos.map(cargoEscrito)]);
+    }
+    abrir().catch((e: Error) => setError(e.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /** Lo que salía de sus documentos se quita; los artículos sueltos se quedan, con los precios del otro cliente. */
+  function otroCliente() {
+    setCliente(null);
+    setPara(null);
+    setForm((f) => ({ ...f, plazos: null, cuentaId: null, actividadId: "", sinCargosFijosDe: [], lineas: f.lineas.filter((l) => !l.origen).map((l) => (l.aMano ? l : { ...l, tarifa: undefined })) }));
+  }
+
+  // La cabecera propuesta cambia con los documentos que se recuperan: se pone donde no se haya escrito otra cosa.
+  const suyos = [...new Set(form.lineas.map((l) => l.origen?.id ?? ""))].join();
+  const suyas = form.lineas.map((l) => l.origen?.lineaId ?? "").join();
+  const propuesta = useMemo(() => (para ? propuestaDeFactura(para, form.lineas, form.fechaEmision) : sinPropuesta(form.fechaEmision)), [para, suyos, suyas, form.fechaEmision]); // eslint-disable-line react-hooks/exhaustive-deps
+  const anterior = useRef(propuesta);
+  useEffect(() => {
+    const antes = anterior.current;
+    anterior.current = propuesta;
+    setForm((f) => conPropuesta<FormularioNueva, typeof propuesta>(f, antes, propuesta));
+  }, [propuesta]);
+  const eligePago = !!para && !form.formaPagoId && pagosDistintos(documentosDe(form.lineas, documentos), para.propuesta.formaPago);
+
+  // Cómo queda, mientras se escribe.
+  const seFacturan = form.lineas.filter(seCalcula);
+  const conCargos = cargos.cuerpo();
+  const cuerpo = cliente && seFacturan.length > 0
+    ? { ...cuerpoPrevio(cliente.id, { ...form, lineas: seFacturan }, suIva, eligePago), ...conCargos, cargos: conCargos.cargos.map((c) => ({ ...c, concepto: c.concepto || "Sin nombre" })) } : null;
+  const previa = useFacturaPrevista(cuerpo);
+  const { prevista } = previa;
+
+  async function emitir() {
+    if (!cliente) throw new ErrorFicha("Elige a quién se factura.", "factura");
+    const falta = faltaEnFactura(form.lineas);
+    if (falta) throw new ErrorFicha(falta, "factura");
+    const entera = { ...cuerpoPrevio(cliente.id, form, suIva, eligePago), ...cargos.cuerpo(), ...cuerpoFinal(form) };
+    // Si acaba de cambiar algo, se calcula de nuevo: se emite por lo que hay escrito.
+    const total = previa.alDia && prevista ? prevista.total : (await api.post<FacturaNuevaPrevista>("/facturas/prever", { ...entera, vencimientos: null })).total;
+    if (form.plazos?.some((p) => !p.fecha)) throw new ErrorFicha("Pon la fecha de cada vencimiento.", "cobro");
+    if (form.plazos && faltaPorRepartir(form.plazos, total) !== 0) throw new ErrorFicha(`Los vencimientos tienen que sumar ${eur(total)}.`, "cobro");
+    try {
+      await riesgo.ejecutar((cabeceras) => api.post<FacturaHecha>("/facturas", { ...entera, totalPrevisto: total }, cabeceras), onHecha);
+    } catch (e) {
+      previa.repetir();
+      throw e;
+    }
+  }
+
+  const sinTraer = documentos.filter((d) => d.tipo === "Albarán" && !form.lineas.some((l) => l.origen?.id === d.id));
+  const actividadHabitual = actividades.find((a) => a.id === para?.actividadNegocioId)?.nombre;
+  const avisos = [para && avisoFacturasSeparadas(para.facturas, form.lineas, documentos), avisoVariosMeses(form.lineas, documentos)].filter(Boolean);
+  const cabecera = { form, poner, maestros };
+  // Sin «Guardar» ni su atajo: emitirla no tiene vuelta atrás y se hace pulsando su botón.
+  return (
+    <>
+      <Ficha titulo="Nueva factura" soloLectura onCerrar={onCerrar} onGuardar={() => undefined} principal={{ texto: prevista?.necesitaAprobacion ? "Pedir su aprobación" : "Emitir factura", onHacer: emitir }}
+        subtitulo={cliente && <><span>{cliente.nombre}</span>{prevista && <span className={previa.alDia ? undefined : "calculando"}>· {eur(prevista.total)}</span>}</>}
+        pestanas={[
+          {
+            id: "factura", titulo: "Factura",
+            contenido: (
+              <>
+                {error && <p className="aviso error" role="alert">{error}</p>}
+                {cliente ? (
+                  <p className="elegido-documento">
+                    <span>Cliente</span> <strong><Enlace a={`/clientes/${cliente.id}`}>{cliente.nombre}</Enlace></strong> <span className="mono">{cliente.codigo}</span>
+                    <button type="button" className="btn small ghost" onClick={otroCliente}>Cambiar</button>
+                  </p>
+                ) : (
+                  <div className="rejilla"><Campo etiqueta="Cliente" id="fn_cliente" ancho={4}><BuscadorCliente id="fn_cliente" autoFocus onElegir={(c) => void empezar(c)} /></Campo></div>
+                )}
+                {cliente && (
+                  <>
+                    <EnCurso uno="Tiene un albarán sin facturar" varios="albaranes sin facturar" ruta="/albaranes" documentos={sinTraer.map((d) => ({ ...d, referencia: d.referencia ?? null }))} detalle={(d) => `: ${eur(d.total)}`} />
+                    <div className="rejilla">
+                      <Campo etiqueta="Fecha de la factura" id="fn_emision"><input id="fn_emision" type="date" value={form.fechaEmision} onChange={(e) => poner({ fechaEmision: e.target.value })} /></Campo>
+                      <Campo etiqueta="Fecha de la operación" id="fn_operacion"><input id="fn_operacion" type="date" max={form.fechaEmision} value={form.fechaOperacion} onChange={(e) => poner({ fechaOperacion: e.target.value })} /></Campo>
+                      <Campo etiqueta="Su número de pedido o referencia" id="fn_suya"><input id="fn_suya" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
+                      <Campo etiqueta="Forma de pago" id="dv_pago">
+                        {/* Con otra forma de pago vence otro día y puede ingresarse en otra cuenta. */}
+                        <SelectorMaestro id="dv_pago" valor={form.formaPagoId} opciones={maestros.formasPago} onCambio={(formaPagoId) => poner({ formaPagoId, plazos: null, cuentaId: null })} vacioTexto={eligePago ? "Elige cómo se cobra" : laDelCliente(para?.propuesta.formaPago?.nombre)} />
+                      </Campo>
+                      {series.length > 1 && (
+                        <Campo etiqueta="Serie" id="fn_serie">
+                          <select id="fn_serie" value={form.serie} onChange={(e) => poner({ serie: e.target.value })}>
+                            <option value="">{!form.serie && prevista?.serie ? `La del cliente · ${prevista.serie}` : "La del cliente"}</option>
+                            {series.map((s) => <option key={s} value={s}>{s}</option>)}
+                          </select>
+                        </Campo>
+                      )}
+                      <CampoComercial {...cabecera} />
+                      {actividades.length > 0 && <Campo etiqueta="Actividad" id="fn_actividad"><SelectorMaestro id="fn_actividad" valor={form.actividadId} opciones={actividades} onCambio={(actividadId) => poner({ actividadId })} vacioTexto={para?.actividadNegocioId ? laDelCliente(actividadHabitual) : "Sin actividad"} /></Campo>}
+                      <CampoCentro {...cabecera} />
+                      <CampoAlmacen {...cabecera} />
+                    </div>
+                    <h3 className="seccion-ficha">Lo que se factura</h3>
+                    {copiada && <p className="aviso" role="note"><span>Es lo mismo que la {copiada.numero}{copiada.recuperada ? ": lo que salía de sus albaranes, pedidos y presupuestos se ha vuelto a recuperar de ellos." : ", con los precios de hoy."}</span></p>}
+                    {avisos.map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
+                    <LineasVenta documento="factura" lineas={form.lineas} onCambio={setLineas} clienteId={cliente.id} fecha={form.fechaEmision} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen} conRecargo={form.recargo}
+                      cargos={cargos} onRecuperar={documentos.length > 0 ? () => setRecuperando(true) : undefined} textoRecuperar={`Recuperar de sus albaranes, pedidos y presupuestos (${documentos.length})`}
+                      pie={<ComoQueda previa={previa} form={form} poner={poner} recargoFijo={!!para?.recargoEquivalencia} errorCargos={cargos.error} />} />
+                  </>
+                )}
+              </>
+            ),
+          },
+          { id: "cobro", titulo: "Vencimientos y cobro", contenido: <CobroFacturaNueva form={form} poner={poner} prevista={prevista} /> },
+          { id: "envio", titulo: "Envío", contenido: <CamposEnvio {...cabecera} direcciones={direcciones ?? []} /> },
+          { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} poner={poner} salen="en la factura" /> },
+        ]} />
+      {recuperando && (
+        <RecuperarLineas para="factura" documentos={documentos} puestas={form.lineas} onCerrar={() => setRecuperando(false)} onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperando(false); }} />
+      )}
+      {riesgo.dialogo}
+    </>
+  );
+}
+
+/** Lo que se le descuenta o se le retiene, los cargos de sus documentos y lo que suma todo, como lo calcula el servidor. */
+function ComoQueda({ previa: { prevista: p, error, alDia }, form, poner, recargoFijo, errorCargos }: {
+  previa: ControlPrevista;
+  form: FormularioNueva;
+  poner: (cambio: Partial<FormularioNueva>) => void;
+  /** El cliente está en recargo de equivalencia: no se le puede quitar. */
+  recargoFijo: boolean;
+  errorCargos: string;
+}) {
+  const cobrar = (documentoId: string, si: boolean) => poner({ sinCargosFijosDe: si ? form.sinCargosFijosDe.filter((x) => x !== documentoId) : [...form.sinCargosFijosDe, documentoId] });
+  return (
+    <>
+      {p?.cargosFijos.map((c) => (
+        <label key={c.documentoId} className="casilla">
+          <input type="checkbox" checked={!form.sinCargosFijosDe.includes(c.documentoId)} onChange={(e) => cobrar(c.documentoId, e.target.checked)} />
+          Cobrar ahora {c.conceptos.join(", ")} del {c.tipo} {c.numero}: {eur(c.importe)}
+        </label>
+      ))}
+      <div className="rejilla ajustes-factura">
+        <Campo etiqueta="Descuento por pronto pago, %" id="fn_pronto"><input id="fn_pronto" type="number" step="any" min={0} max={100} className="num" value={form.prontoPago} onChange={(e) => poner({ prontoPago: e.target.value })} /></Campo>
+        <Campo etiqueta="Retención de IRPF, %" id="fn_irpf"><input id="fn_irpf" type="number" step="any" min={0} max={100} className="num" value={form.irpf} onChange={(e) => poner({ irpf: e.target.value })} /></Campo>
+        <div className="campo ancho-2 casilla-campo"><label className="casilla"><input type="checkbox" checked={form.recargo} disabled={recargoFijo} onChange={(e) => poner({ recargo: e.target.checked })} />Recargo de equivalencia</label></div>
+      </div>
+      {error && error !== errorCargos && <p className="aviso error" role="alert">{error}</p>}
+      {p?.impedimento && <p className="aviso error" role="alert">{p.impedimento}</p>}
+      {p?.necesitaAprobacion && <p className="aviso" role="note">Por su importe tiene que aprobarla otra persona: hasta entonces no se emite.</p>}
+      {p?.avisos.map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
+      {p ? (
+        <TotalesFactura base={p.base} impuestos={p.impuestos} cuota={p.iva} recargo={p.recargo} porcentajeIrpf={p.porcentajeIrpf} retencion={p.retencion} total={p.total} calculando={!alDia}>
+          {p.anadidas.length > 0 && <TotalDocumento etiqueta="Suma de las líneas" valor={eur(p.netoLineas)} />}
+          {p.anadidas.map((a, i) => <TotalDocumento key={i} etiqueta={a.descripcion} valor={eur(a.base)} />)}
+        </TotalesFactura>
+      ) : !error && <p className="nota-totales" role="status">Los importes se calculan al poner cantidad y precio.</p>}
+      {p?.mencionFiscal && <p className="mencion-documento">{p.mencionFiscal}</p>}
+    </>
+  );
+}

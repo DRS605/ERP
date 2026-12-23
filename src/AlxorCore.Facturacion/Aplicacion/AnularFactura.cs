@@ -163,9 +163,16 @@ public sealed class AnularFactura
             }
         }
 
-        foreach (var presupuesto in await _presupuestos.ListarPorFacturaAsync(factura.Id, ct).ConfigureAwait(false))
+        // El presupuesto que se facturó entero vuelve a estar pendiente; al que se facturó en parte se le devuelve esa parte.
+        var ofrecidas = factura.Lineas.Where(l => l is { PresupuestoId: not null, LineaPresupuestoId: not null }).ToLookup(l => l.PresupuestoId!.Value, l => (l.LineaPresupuestoId!.Value, l.Cantidad));
+        foreach (var presupuesto in (await _presupuestos.ListarPorFacturaAsync(factura.Id, ct).ConfigureAwait(false))
+            .UnionBy(await _presupuestos.ListarPorIdsAsync(empresaId, ofrecidas.Select(o => o.Key).ToList(), ct).ConfigureAwait(false), p => p.Id))
         {
-            presupuesto.Reabrir(factura.Id);
+            if (!presupuesto.Reabrir(factura.Id))
+            {
+                presupuesto.DeshacerEntrega([.. ofrecidas[presupuesto.Id]]);
+            }
+
             presupuesto.LiberarCargosFijos(factura.Id);
         }
 

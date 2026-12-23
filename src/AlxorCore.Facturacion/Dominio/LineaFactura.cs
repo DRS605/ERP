@@ -49,6 +49,9 @@ public sealed class LineaFactura : EntidadBase<Guid>
         AlbaranFecha = datos.Origen?.Albaran?.Fecha;
         PedidoId = datos.Origen?.Pedido?.Id;
         PedidoNumero = datos.Origen?.Pedido?.Numero;
+        PresupuestoId = datos.Origen?.Presupuesto?.Id;
+        PresupuestoNumero = datos.Origen?.Presupuesto?.Numero;
+        LineaPresupuestoId = datos.Origen?.Presupuesto?.LineaId;
         SuReferencia = string.IsNullOrWhiteSpace(datos.Origen?.SuReferencia) ? null : datos.Origen.SuReferencia.Trim();
 
         if (datos.PreciosConIvaIncluido)
@@ -123,6 +126,13 @@ public sealed class LineaFactura : EntidadBase<Guid>
     public Guid? PedidoId { get; private set; }
 
     public string? PedidoNumero { get; private set; }
+
+    /// <summary>El presupuesto en el que se ofreció, su número y cuál de sus líneas. Null si pasó por un pedido o un albarán, o no se ofreció en ninguno.</summary>
+    public Guid? PresupuestoId { get; private set; }
+
+    public string? PresupuestoNumero { get; private set; }
+
+    public Guid? LineaPresupuestoId { get; private set; }
 
     /// <summary>Con lo que lo identifica el cliente: el número de su pedido o la referencia del albarán.</summary>
     public string? SuReferencia { get; private set; }

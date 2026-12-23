@@ -228,7 +228,7 @@ public sealed class CargosDeVenta
     }
 
     internal static LineaParaCargos ParaCargos(NuevaLinea l, bool deAqui = true) =>
-        new(l.Descripcion, l.Cantidad, Precio(l), l.PorcentajeDescuento, l.Instantanea?.Medidas, deAqui, l.PrecioEnUnidadPrecio is null ? null : l.FactorPrecio);
+        new(l.Descripcion, l.Cantidad, Precio(l), l.PorcentajeDescuento, l.Instantanea?.Medidas, deAqui, l.PrecioEnUnidadPrecio is null ? null : l.FactorPrecio, l.Origen?.Albaran is not null);
 
     private static decimal Precio(NuevaLinea l) => Redondeo.PrecioLinea(l.PrecioEnUnidadPrecio is { } pactado ? pactado * l.FactorPrecio : l.PrecioUnitario);
 

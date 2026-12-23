@@ -1867,7 +1867,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   referencia y las notas internas, sin tocar lo declarado; lo que ya va en una remesa se queda como está. La cuenta sale en el PDF y en la factura electrónica, que lleva también cada
   vencimiento. Se anota cuándo se envió y a quién. La lista se filtra en el servidor y dice lo que falta por cobrar, qué ha vencido y qué está sin enviar. Migración `GestionFactura`.
   Ver «La factura en pantalla» en `docs/modulos/facturacion.md`.
-- Siguiente: la factura nueva a página completa, recuperando líneas (V2c2), y el diseñador de impresos.
+- **V2c2 La factura nueva a página completa** ✅ — en la misma factura caben líneas de **varios albaranes, pedidos y presupuestos** del cliente y otras nuevas, eligiendo cuánto de cada una.
+  Lleva toda la cabecera, los **vencimientos a mano**, la cuenta de cobro, el envío y los cargos, y enseña a cada cambio cómo quedará: totales, impuestos, serie, avisos y lo que impide emitirla.
+  Un presupuesto se puede facturar por partes. Copiar una factura anulada recupera sus líneas de los mismos documentos. Sustituye a la ventana de antes. Migración
+  `LineasFacturaDePresupuesto`. Ver «Hacer una factura nueva» en `docs/modulos/facturacion.md`.
+- Siguiente: facturar a otro cliente que el de la entrega, con divisa e idioma en los documentos de venta (V2d), y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

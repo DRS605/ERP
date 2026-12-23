@@ -151,7 +151,9 @@ de la AEAT (`GeneradorXmlVerifactu`).
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `POST` | `/facturas` | permiso `factura.emitir` | Emite una factura. **201** |
+| `GET` | `/facturas/nueva?clienteId=` | permiso `factura.emitir` | Lo habitual del cliente y lo que se le puede facturar: sus albaranes, sus pedidos y sus presupuestos. |
+| `POST` | `/facturas/prever` | permiso `factura.emitir` | Cómo quedaría, con las mismas comprobaciones que al emitirla. No guarda nada ni gasta número. |
+| `POST` | `/facturas` | permiso `factura.emitir` | Emite una factura. **201**. Si por su importe la tiene que aprobar otra persona, responde con la solicitud y se emite al aprobarla. |
 | `GET` | `/facturas` | permiso `factura.leer` | Lista de facturas de la empresa. |
 | `GET` | `/facturas/buscar` | permiso `factura.leer` | Búsqueda paginada: `texto` (nº/cliente/NIF), `estado`, `desde`/`hasta`, `importeMin`/`importeMax`, `clienteId`, `pagina`, `tamanoPagina`. |
 | `GET` | `/facturas/lista` | permiso `factura.leer` | La lista de la pantalla, filtrada en la base de datos y con lo que se ha cobrado de cada una: `desde`, `hasta`, `clienteId`, `comercialId`, `tipo`, `situacion`, `sinEnviar`, `texto`. Hasta 1.000; `hayMas` dice si se han quedado fuera. |
@@ -173,6 +175,34 @@ de la AEAT (`GeneradorXmlVerifactu`).
 
 La lista se filtra en el servidor por situación, tipo, comercial, fechas y texto (número, cliente, NIF, referencia, pedidos, albaranes y lo que se vendió), y suma el
 total y lo pendiente sin contar anuladas ni rectificadas.
+
+### Hacer una factura nueva
+
+**Ventas › Facturas › Nueva factura** (`/facturas/nuevo`) la escribe a página completa. Al elegir el cliente ofrece todo lo que se le puede facturar y en la misma factura
+caben **líneas de varios documentos y líneas nuevas**:
+
+| De un… | Se factura | Precio | Mercancía |
+|---|---|---|---|
+| Albarán | Lo que queda por facturar de cada línea | El del albarán: ya se entregó a ese | Ya salió |
+| Pedido confirmado | Lo que queda por servir | El del pedido, o el que se ponga si la tarifa deja cambiarlo | Sale con la factura y se libera lo que tenía reservado |
+| Presupuesto abierto | Lo que queda del presupuesto | El que se ofreció | Sale con la factura |
+| Línea nueva | Lo que se escriba | El que le toca al cliente | Sale con la factura |
+
+- Cada línea guarda de qué documento sale (`AlbaranId`, `PedidoId`, `PresupuestoId` y su línea), así que la traza y lo pendiente cuadran solos. Al anular la factura todo vuelve a
+  estar por facturar.
+- **Cabecera**: si sus documentos coinciden en la forma de pago, el almacén, el envío, el transportista, el comercial o el centro de coste, se pone esa; si no, la de la ficha del
+  cliente. Si se cobran de forma distinta hay que decir cómo se cobra (`factura.formas_pago`). Lo que se escribe en la factura manda siempre.
+- **Cargos**: a los de la factura se suman los de cada documento, sobre lo que se factura de él. Los de importe fijo se cobran una sola vez por documento y, si lo que se factura es una
+  parte, se puede dejar para otra (`SinCargosFijosDe`). Un cargo que va dentro del precio no entra en lo que ya se entregó.
+- **Fechas**: la operación es del día de la última entrega y no se mezclan entregas de meses distintos (art. 13 del Reglamento de facturación).
+- **Vencimientos y cuenta de cobro**: los que dan la forma de pago y los días del cliente, o los que se escriban, con las mismas reglas que en una factura emitida.
+- **Totales**: los calcula el servidor a cada cambio (`/facturas/prever`), y con ellos la serie, los avisos de riesgo, lo que impide emitirla y si la tiene que aprobar otra persona.
+  La pantalla manda al emitir el total que enseñaba (`TotalPrevisto`): si ya no es ese porque alguien ha cambiado algo, no se emite (409 `factura.total_distinto`).
+- Se emite solo con su botón: como no se puede borrar, no vale Ctrl + S.
+
+Se puede abrir con algo puesto: `?cliente=`, `?albaran=` (uno o varios, separados por comas), `?pedido=`, `?presupuesto=` o `?copia=`. **Copiar** una factura toma los precios de hoy de
+los artículos; si la copiada está **anulada**, recupera sus líneas de los mismos documentos, que vuelven a estar por facturar. Desde **Facturar** en un albarán,
+«Añadir algo más a la factura» trae aquí lo elegido.
 
 ### Lo que se puede cambiar de una factura emitida
 
@@ -290,7 +320,8 @@ El presupuesto, sus estados, sus versiones y su API están en `ventas.md`. Aquí
 - **Aceptar facturando** (`POST /presupuestos/{id}/aceptar`): `AceptarPresupuesto` construye un `EmitirFacturaComando` con sus líneas, sus cargos y su cabecera y **reutiliza el caso de
   uso de emisión** (`EmitirFactura`), de modo que la factura aplica todos los invariantes fiscales (numeración correlativa, congelado de datos, VeriFactu, F1–F5). El presupuesto
   queda `Aceptado` con su `factura_id`. Se pueden indicar la **serie**, el **vencimiento** y la fecha.
-- **Solo entero**: con algo suyo en un pedido o en un albarán ya no se factura directamente; se factura desde ellos.
+- **Aceptarlo así es siempre entero**: con algo suyo en un pedido o en un albarán ya no se puede. Para facturar una parte, o varios a la vez, se recuperan sus líneas en una factura
+  nueva (ver «Hacer una factura nueva»).
 - **Reabrir**: vuelve a estar pendiente, como antes de aceptarlo, si se anula esa factura.
 - Su **PDF** deja claro que no es una factura: sin numeración fiscal ni VeriFactu, y con el día hasta el que vale.
 
@@ -306,8 +337,8 @@ La cabecera de factura admite dos textos libres, pensados para el día a día de
 
 Ambos se fijan con `Factura.EstablecerReferenciaObservaciones`, que recorta y normaliza (trim,
 `null` si quedan vacíos). Viajan en `EmitirFacturaComando` (opcionales, compatibles hacia atrás),
-se exponen en `FacturaDto` y se rellenan en el modal de factura con ayuda por tooltip; al **copiar**
-una factura se arrastran como punto de partida.
+se exponen en `FacturaDto` y se escriben en la factura nueva. Si sale de albaranes, pedidos o
+presupuestos, se proponen las suyas.
 
 ## Comercial de la venta
 
@@ -321,8 +352,8 @@ La factura guarda el **comercial/agente** al que se atribuye la venta, congelado
 El nombre se copia del maestro de comerciales en el momento de emitir, de modo que el documento y
 los listados muestran quién vendió aunque después cambie el comercial del cliente o su nombre. La
 **liquidación de comisiones** usa este dato congelado de la factura y solo cae al comercial actual
-del cliente en facturas antiguas que aún no lo tienen (compatibilidad hacia atrás). En el modal de
-factura hay un desplegable *Comercial* («— Según el cliente —» por defecto); el PDF imprime una
+del cliente en facturas antiguas que aún no lo tienen (compatibilidad hacia atrás). En la factura
+nueva se puede elegir otro, o ninguno; el PDF imprime una
 línea *Comercial* en la cabecera y la ficha de la factura lo muestra junto a la referencia.
 
 ## Almacén de salida y dirección de envío
@@ -338,9 +369,8 @@ La factura guarda, como dimensión **logística** (no fiscal, no altera importes
 
 Ambos se fijan con `Factura.EstablecerEnvio` y viajan en `EmitirFacturaComando`
 (`AlmacenId`, `DireccionEnvio`). El PDF imprime el *Almacén* en la cabecera y un bloque *Enviar a*
-bajo el cliente; el modal de factura ofrece el desplegable de almacén y un cuadro de dirección de
-envío, y la ficha de detalle los muestra. *Mejora futura: autocompletar la dirección de envío
-eligiéndola entre las direcciones del sujeto del cliente.*
+bajo el cliente; en la factura nueva se elige el almacén y la dirección, entre las del cliente o
+escribiéndola, y la ficha los muestra en **Entrega**.
 
 ## Condición de entrega: Incoterm, transportista y portes
 
@@ -359,7 +389,7 @@ Se fijan con `Factura.EstablecerExpedicion` y viajan en `EmitirFacturaComando` (
 `TransportistaId`, `Portes`). Si el comando no trae Incoterm o portes (`null`), se toman de la ficha
 del cliente (T3a, ver `terceros.md`); `Incoterm: ""` deja la factura sin Incoterm aunque la ficha lo
 tenga. La lista de Incoterms es `Nucleo.Comun.Incoterms`. El PDF imprime *Entrega*, *Transportista* y *Portes* en la cabecera; el
-modal ofrece los tres selectores y la ficha de detalle los muestra. El **importe** de los portes, si se
+factura nueva los pide en **Entrega** y la ficha los muestra. El **importe** de los portes, si se
 cobra, se sigue añadiendo como un **cargo** de documento (ver `cargos-abonos.md`), que puede ir aparte o dentro del precio.
 
 ## Régimen de IVA del cliente
@@ -384,7 +414,7 @@ pago (X%)» con el IVA de la primera línea de producto, de modo que reduce **ba
 mismo motor que los cargos (una sola fuente de cálculo). Como los vencimientos se reparten sobre el
 total, el descuento también reduce los importes de la **cartera**. El porcentaje se conserva en la
 cabecera (`Factura.EstablecerProntoPago`, acotado a 0–100) para el documento: el PDF imprime *Pronto
-pago: X%* en la cabecera (además de la línea de abono en el detalle) y el modal ofrece el campo del
+pago: X%* en la cabecera (además de la línea de abono en el detalle) y la factura nueva pide el
 porcentaje. Si el comando no lo trae (`null`), se aplica el de la ficha del cliente; `0` lo quita.
 Lo mismo con las **observaciones**: `null` toma las «observaciones para documentos» de la ficha y `""`
 deja la factura sin ellas. *Variante futura: pronto pago condicional (descuento solo si se cobra antes
@@ -399,6 +429,8 @@ de una fecha).*
   `UPDATE` sobre una fila inexistente).
 - La cuenta de cobro (`cuenta_cobro_id`, `cuenta_cobro_iban`, `cuenta_cobro_banco`), el envío (`enviada_en`, `enviada_a`) y las `notas_internas` van en `factura`
   (migración `GestionFactura`). Las facturas anteriores se quedan sin cuenta ni fecha de envío: no se sabe qué se les dijo.
+- El presupuesto del que sale una línea (`presupuesto_id`, `linea_presupuesto_id`, `presupuesto_numero`) va en `linea_factura`, junto al del albarán y el pedido (migración
+  `LineasFacturaDePresupuesto`).
 - Índice único de número: `(empresa_id, prefijo, ejercicio, numero)`.
 - Índice de barrido de vencidas: `(empresa_id, activa, proxima_emision)`.
 - El repositorio ofrece escritura (`IRepositorioFacturas`) y consultas (`IConsultaFacturas`), que

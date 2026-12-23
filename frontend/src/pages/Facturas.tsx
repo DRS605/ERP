@@ -3,7 +3,6 @@ import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { DocumentosJuntos } from "../components/DocumentosJuntos";
 import { FichaEnPagina } from "../components/Ficha";
 import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
-import { NuevaFactura } from "../components/NuevaFactura";
 import { api } from "../lib/cliente";
 import { consultaDe } from "../lib/documentosAlmacen";
 import {
@@ -15,6 +14,7 @@ import { sesion } from "../lib/sesion";
 import type { Opcion } from "../lib/tipos";
 import { useToast } from "../lib/toast";
 import { FichaFactura } from "./FichaFactura";
+import { NuevaFactura, type FacturaHecha } from "./NuevaFactura";
 
 /** Las facturas emitidas: qué se ha facturado, a quién y qué falta por cobrar. Cada una se abre a página completa (/facturas/{id}). */
 export function Facturas() {
@@ -61,8 +61,18 @@ export function Facturas() {
   const juntas = facturas.filter((f) => elegidas.has(f.id)).reverse();
   const marcar = useCallback((claves: string[], si: boolean) => setElegidas((antes) => marcarFilas(antes, claves, si)), []);
   const poner = (cambio: Partial<FiltrosFacturas>) => setFiltros((f) => ({ ...f, ...cambio }));
+  function hecha(f: FacturaHecha) {
+    if (f.estado === "PendienteAprobacion") {
+      toast(`Se ha pedido la aprobación de la factura, de ${eur(f.total)}. Se emitirá cuando la aprueben.`, "ok");
+      return cerrar();
+    }
+    toast(`Factura ${f.numeroCompleto} emitida.`, "ok");
+    cargar();
+    abrir({ id: f.id });
+  }
 
   const conPedido = facturas.some((f) => f.pedidos?.length || f.referencia);
+  const conPresupuesto = facturas.some((f) => f.presupuestos?.length);
   const conAlbaran = facturas.some((f) => f.albaranes?.length);
   const columnas = useMemo<Columna<FacturaEnLista>[]>(() => [
     {
@@ -78,6 +88,7 @@ export function Facturas() {
       clave: "pedidos", titulo: "Pedido", valor: (f: FacturaEnLista) => [...(f.pedidos ?? []), f.referencia ?? ""].filter(Boolean).join(" "),
       render: (f: FacturaEnLista) => <><span className="mono">{unosCuantos(f.pedidos)}</span>{f.referencia && <span className="dato-menor">Su ref. {f.referencia}</span>}</>,
     }] : []),
+    ...(conPresupuesto ? [{ clave: "presupuestos", titulo: "Presupuesto", valor: (f: FacturaEnLista) => (f.presupuestos ?? []).join(" "), render: (f: FacturaEnLista) => <span className="mono">{unosCuantos(f.presupuestos)}</span> }] : []),
     ...(conAlbaran ? [{ clave: "albaranes", titulo: "Albarán", valor: (f: FacturaEnLista) => (f.albaranes ?? []).join(" "), render: (f: FacturaEnLista) => <span className="mono">{unosCuantos(f.albaranes)}</span> }] : []),
     { clave: "estado", titulo: "Estado", filtro: "opciones", valor: (f) => situacionFactura(f).nombre, render: (f) => { const s = situacionFactura(f); return <span className={`pill ${s.clase}`}>{s.nombre}</span>; } },
     { clave: "vence", titulo: "Vence", valor: (f) => f.proximoVencimiento ?? "", render: (f) => (f.proximoVencimiento ? <span className={f.situacion === "Vencida" ? "mal" : undefined}>{fecha(f.proximoVencimiento)}</span> : "") },
@@ -91,7 +102,7 @@ export function Facturas() {
       render: (f) => (f.situacion === "Anulada" || f.situacion === "Rectificada" ? <s className="muted">{eur(f.total)}</s> : <strong>{eur(f.total)}</strong>),
     },
     { clave: "pendiente", titulo: "Pendiente", numerica: true, valor: (f) => f.pendiente, suma: (t) => eur(t), render: (f) => (f.pendiente ? eur(f.pendiente) : "") },
-  ], [conPedido, conAlbaran, elegidas, marcar]);
+  ], [conPedido, conPresupuesto, conAlbaran, elegidas, marcar]);
   const tabla = useTabla(columnas, facturas);
 
   return (
@@ -100,6 +111,10 @@ export function Facturas() {
       {ficha?.registro ? (
         <FichaEnPagina {...navegacion(tabla.visibles)}>
           <FichaFactura key={ficha.apertura} id={ficha.registro.id} onCerrar={cerrar} onCambio={cargar} onAbrir={(id) => abrir({ id })} />
+        </FichaEnPagina>
+      ) : ficha ? (
+        <FichaEnPagina>
+          <NuevaFactura key={ficha.apertura} consulta={ficha.consulta} onCerrar={cerrar} onHecha={hecha} />
         </FichaEnPagina>
       ) : (
         <div>
@@ -146,7 +161,6 @@ export function Facturas() {
                 vacio={Object.values(filtros).some(Boolean) ? "Ninguna coincide con la búsqueda." : "Aún no hay facturas."} />
             </div>
           )}
-          {ficha && <NuevaFactura key={ficha.apertura} onCerrar={cerrar} onHecha={(f) => { cargar(); if (f?.id) abrir({ id: f.id }); else cerrar(); }} />}
         </div>
       )}
     </>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/cliente";
 import {
   CUENTA_DE_LA_EMPRESA, faltaPorRepartir, plazoEscrito, textoCuenta, type CobroFactura, type CuentaCobro, type Factura, type FormularioFactura, type PlazoEscrito,
@@ -12,7 +12,29 @@ import { DatosDocumento } from "./DocumentoLeido";
 import { Enlace } from "./Enlace";
 import { Campo, SelectorMaestro } from "./Ficha";
 
-interface CuentaPropia { id: string; alias: string; iban: string; banco?: string | null; activa: boolean }
+export interface CuentaPropia { id: string; alias: string; iban: string; banco?: string | null; activa: boolean }
+/** Las cuentas de la empresa en las que se puede ingresar. */
+export function useCuentasPropias(activo: boolean): CuentaPropia[] {
+  const [cuentas, setCuentas] = useState<CuentaPropia[]>([]);
+  useEffect(() => {
+    if (activo) api.get<CuentaPropia[]>("/tesoreria/cuentas-bancarias/opciones").then((l) => setCuentas(Array.isArray(l) ? l.filter((c) => c.activa) : [])).catch(() => undefined);
+  }, [activo]);
+  return cuentas;
+}
+/** «Cobros · ES12 … · CaixaBank» */
+export const nombreCuenta = (c: CuentaPropia) => [c.alias, textoCuenta({ iban: c.iban })].join(" · ");
+
+/** Añade otro vencimiento con lo que falte por repartir, y dice cuánto falta o sobra. */
+export function PieVencimientos({ plazos, total, otraFecha, onCambio, children }: { plazos: PlazoEscrito[]; total: number; otraFecha: string; onCambio: (plazos: PlazoEscrito[]) => void; children?: ReactNode }) {
+  const falta = faltaPorRepartir(plazos, total);
+  return (
+    <div className="pie-vencimientos">
+      <button type="button" className="btn small secondary" onClick={() => onCambio([...plazos, plazoEscrito({ fecha: plazos[plazos.length - 1]?.fecha ?? otraFecha, importe: falta > 0 ? falta : 0 })])}>+ Añadir un vencimiento</button>
+      {children}
+      {falta !== 0 && <span className="mal" role="alert">{falta > 0 ? `Faltan ${eur(falta)} por repartir.` : `Suman ${eur(-falta)} de más.`}</span>}
+    </div>
+  );
+}
 
 interface Props {
   factura: Factura;
@@ -31,15 +53,11 @@ interface Props {
 /** Cuándo y cómo se cobra una factura, y lo que ya se ha cobrado. Lo que va en una remesa no se toca: es el recibo que tiene el banco. */
 export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edita, puedeCobrar, onCambio }: Props) {
   const toast = useToast();
-  const [cuentas, setCuentas] = useState<CuentaPropia[]>([]);
+  const cuentas = useCuentasPropias(edita);
   const [deshacer, setDeshacer] = useState<CobroFactura["cobros"][number] | null>(null);
-  useEffect(() => {
-    if (edita) api.get<CuentaPropia[]>("/tesoreria/cuentas-bancarias/opciones").then((l) => setCuentas(Array.isArray(l) ? l : [])).catch(() => undefined);
-  }, [edita]);
 
   const plazo = (p: PlazoEscrito) => cobro?.vencimientos.find((v) => v.numero === p.numero);
   const ponerPlazo = (clave: string, cambio: Partial<PlazoEscrito>) => poner({ plazos: form.plazos.map((p) => (p.clave === clave ? { ...p, ...cambio } : p)) });
-  const falta = faltaPorRepartir(form.plazos, f.total);
 
   /** Otra forma de pago trae sus vencimientos y dice si hay que ingresar en una cuenta. */
   async function cambiarForma(formaPagoId: string) {
@@ -60,7 +78,7 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
   const formas: Opcion[] = !f.formaPagoId || formasPago.some((x) => x.id === f.formaPagoId) ? formasPago : [...formasPago, { id: f.formaPagoId, nombre: f.formaPagoNombre ?? "" }];
   const cuenta = f.cuentaCobro;
   const suya = !cuenta ? null : cuenta.cuentaId ?? CUENTA_DE_LA_EMPRESA;
-  const otras = cuentas.filter((c) => c.activa && c.id !== suya);
+  const otras = cuentas.filter((c) => c.id !== suya);
   const situacion = (v: NonNullable<ReturnType<typeof plazo>>) =>
     v.remesaNumero !== null && !v.remesaCobrada ? <Enlace a={`/remesas?remesa=${v.remesaId}`}>En la remesa {v.remesaNumero}</Enlace>
     : v.pendiente <= 0 ? <span className="pill ok">Cobrado</span>
@@ -78,7 +96,7 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
             <select id="fc_cuenta" value={form.cuentaId} onChange={(e) => poner({ cuentaId: e.target.value })}>
               <option value="">No se le dice ninguna cuenta</option>
               {cuenta && suya && <option value={suya}>{textoCuenta(cuenta)}</option>}
-              {otras.map((c) => <option key={c.id} value={c.id}>{[c.alias, textoCuenta({ iban: c.iban })].join(" · ")}</option>)}
+              {otras.map((c) => <option key={c.id} value={c.id}>{nombreCuenta(c)}</option>)}
             </select>
           </Campo>
         </div>
@@ -106,12 +124,7 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
           </tbody>
         </table>
       </div>
-      {edita && (
-        <div className="pie-vencimientos">
-          <button type="button" className="btn small secondary" onClick={() => poner({ plazos: [...form.plazos, plazoEscrito({ fecha: form.plazos[form.plazos.length - 1]?.fecha ?? f.fechaVencimiento, importe: falta > 0 ? falta : 0 })] })}>+ Añadir un vencimiento</button>
-          {falta !== 0 && <span className="mal" role="alert">{falta > 0 ? `Faltan ${eur(falta)} por repartir.` : `Suman ${eur(-falta)} de más.`}</span>}
-        </div>
-      )}
+      {edita && <PieVencimientos plazos={form.plazos} total={f.total} otraFecha={f.fechaVencimiento} onCambio={(plazos) => poner({ plazos })} />}
 
       <div className="cabecera-cobros">
         <h3 className="seccion-ficha">Cobros</h3>

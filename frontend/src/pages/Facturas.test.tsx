@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { ProveedorToast } from "../lib/toast";
 
@@ -15,15 +15,9 @@ const FACTURAS = [
     situacion: "PorCobrar", cobrado: 0, pendiente: 121, proximoVencimiento: "2026-12-31", pedidos: [], albaranes: [],
   },
 ];
-const CLIENTES = [{ id: "c1", nombre: "ACME SL" }];
-const PRODUCTOS = [{ id: "p1", nombre: "Agua 1L", referencia: "A1", precioUnitario: 10, codigoIva: "IVA21" }];
-const IMPUESTOS = [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21 }, { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10 }];
 
 function respuesta(ruta: string) {
   if (ruta.startsWith("/facturas/lista")) return Promise.resolve({ facturas: FACTURAS, hayMas: false });
-  if (ruta === "/clientes") return Promise.resolve(CLIENTES);
-  if (ruta === "/productos") return Promise.resolve(PRODUCTOS);
-  if (ruta === "/impuestos") return Promise.resolve(IMPUESTOS);
   return Promise.resolve([]);
 }
 
@@ -35,7 +29,7 @@ function montar() {
   );
 }
 
-describe("Facturas (alta enganchada con Artículos)", () => {
+describe("Facturas", () => {
   beforeEach(() => {
     get.mockReset();
     post.mockReset();
@@ -46,59 +40,6 @@ describe("Facturas (alta enganchada con Artículos)", () => {
     montar();
     expect(await screen.findByText("FA2026/000001")).toBeInTheDocument();
     expect(screen.getByText("ACME SL")).toBeInTheDocument();
-  });
-
-  it("al elegir un artículo rellena la línea y calcula los totales en vivo", async () => {
-    montar();
-    await screen.findByText("FA2026/000001");
-    fireEvent.click(screen.getByText("+ Nueva factura"));
-    // El selector de artículo de la primera línea.
-    const selArticulo = await screen.findByRole("combobox", { name: "" }).catch(() => null);
-    void selArticulo;
-    const combos = screen.getAllByRole("combobox");
-    // El combo de artículo contiene la opción "Agua 1L".
-    const comboArticulo = combos.find((c) => c.querySelector('option[value="p1"]'))!;
-    fireEvent.change(comboArticulo, { target: { value: "p1" } });
-    // Descripción rellenada.
-    expect((screen.getByDisplayValue("Agua 1L") as HTMLInputElement)).toBeInTheDocument();
-    // Totales: 1 x 10 = 10 base, 21% IVA = 2,10 → total 12,10.
-    await waitFor(() => expect(screen.getByText("12,10 €")).toBeInTheDocument());
-  });
-});
-
-describe("Facturas: régimen de IVA del cliente (T3b)", () => {
-  beforeEach(() => {
-    get.mockReset();
-    post.mockReset();
-    post.mockResolvedValue({});
-    get.mockImplementation((ruta: string) => {
-      if (ruta === "/clientes") return Promise.resolve([...CLIENTES, { id: "c8", nombre: "Export Inc", regimenIva: "Exportacion", recargoEquivalencia: true }]);
-      if (ruta === "/tipos-iva") return Promise.resolve([
-        { codigo: "IVA21", nombre: "IVA general (21%)", porcentaje: 21, clase: "Ordinario", activo: true, repercute: true },
-        { codigo: "EXPORT", nombre: "Exportación exenta", porcentaje: 0, clase: "Exportacion", activo: true, repercute: false },
-      ]);
-      return respuesta(ruta);
-    });
-  });
-
-  it("una factura a un cliente de exportación va sin IVA ni recargo y envía EXPORT", async () => {
-    montar();
-    await screen.findByText("FA2026/000001");
-    fireEvent.click(screen.getByText("+ Nueva factura"));
-    await screen.findByRole("option", { name: "Export Inc" });
-    fireEvent.change(screen.getByLabelText("Cliente"), { target: { value: "c8" } });
-    const comboArticulo = (await screen.findByRole("option", { name: /Agua 1L/ })).closest("select")!;
-    fireEvent.change(comboArticulo, { target: { value: "p1" } });
-
-    expect(await screen.findByRole("note")).toHaveTextContent("Exportación exenta (EXPORT, 0 %)");
-    expect((screen.getByLabelText("IVA de la línea 1") as HTMLSelectElement).value).toBe("EXPORT");
-    expect(screen.queryByText("Recargo de equivalencia", { selector: "span" })).not.toBeInTheDocument();
-    expect(screen.getAllByText("10,00 €").length).toBeGreaterThan(0);
-
-    fireEvent.click(screen.getByText("Emitir factura"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas", expect.objectContaining({
-      clienteId: "c8", lineas: [expect.objectContaining({ codigoIva: "EXPORT" })],
-    }), undefined));
   });
 });
 

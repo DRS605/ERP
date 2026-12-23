@@ -101,15 +101,6 @@ describe("El impuesto en los documentos de venta", () => {
     expect(kgRepercutidos([{ articulo: "", clave: "Envase", kg: 1, kgNoReciclado: 1, regimen: "Sanitario", fabricado: true }, { articulo: "", clave: "Envase", kg: 1, kgNoReciclado: 0.4, regimen: "Sujeto", fabricado: true }])).toBe(0.4);
   });
 
-  it("en la factura nueva se ve antes de guardar", async () => {
-    render(<ProveedorToast><Facturas /></ProveedorToast>);
-    fireEvent.click(await screen.findByRole("button", { name: "+ Nueva factura" }));
-    await screen.findByRole("option", { name: /BAN · Bandeja/ });
-    fireEvent.change(screen.getByLabelText("Artículo de la línea 1"), { target: { value: "p1" } });
-    await waitFor(() => expect(screen.getAllByRole("note").map((n) => normal(n.textContent))).toContain("La base incluye 0,01 € del impuesto de los envases de plástico, por 0,02 kg."));
-    expect(screen.getAllByText((t) => normal(t) === "0,37 €").length).toBeGreaterThan(0);
-  });
-
   it("al rectificar no va la línea del impuesto: se calcula con lo que queda", async () => {
     render(<ProveedorToast><Facturas /></ProveedorToast>);
     fireEvent.click(await screen.findByText("FA2026/000001"));

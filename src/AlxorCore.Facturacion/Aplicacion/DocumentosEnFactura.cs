@@ -1,0 +1,148 @@
+using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Resultados;
+
+namespace AlxorCore.Facturacion.Aplicacion;
+
+/// <summary>Lo que se factura de una línea de un pedido sin haberla entregado: la mercancía sale con la factura.</summary>
+/// <param name="ParaCargos">Con el precio al que se factura.</param>
+internal sealed record PedidoAFacturar(PedidoVenta Pedido, LineaPedidoVenta Linea, decimal Cantidad, LineaParaCargos ParaCargos);
+
+/// <summary>Lo que se factura de una línea de un presupuesto que no ha pasado por un pedido ni por un albarán.</summary>
+/// <param name="ParaCargos">Con el precio al que se factura.</param>
+internal sealed record PresupuestoAFacturar(Presupuesto Presupuesto, LineaPresupuesto Linea, decimal Cantidad, LineaParaCargos ParaCargos);
+
+/// <summary>Los cargos y abonos de importe fijo de un documento que se factura: solo se cobran una vez.</summary>
+/// <param name="Tipo">«pedido», «presupuesto» o «albarán».</param>
+/// <param name="Importe">Lo que suman; negativo si son abonos.</param>
+/// <param name="SeCobran">Van en esta factura.</param>
+public sealed record CargosFijosDeDocumento(Guid DocumentoId, string Tipo, string Numero, IReadOnlyList<string> Conceptos, decimal Importe, bool SeCobran);
+
+/// <summary>
+/// Lo que lleva una factura de otros documentos —lo entregado con albaranes, lo pedido que sale con ella y lo ofrecido en presupuestos—, con los cargos y
+/// abonos que le tocan a cada uno y lo que hay que anotar en ellos.
+/// </summary>
+internal sealed class DocumentosEnFactura
+{
+    private readonly IReadOnlyList<EntregaAFacturar> _entregas;
+    private readonly IReadOnlyList<PedidoAFacturar> _directas;
+    private readonly IReadOnlyList<PresupuestoAFacturar> _ofrecidas;
+    private readonly DocumentosDeEntregas _deEntregas;
+    private readonly Dictionary<Guid, PedidoVenta> _pedidos;
+    private readonly int _lineas;
+    private readonly HashSet<Guid> _conFijos;
+
+    /// <param name="pedidos">Los de todas las líneas, también los de las que se entregaron.</param>
+    /// <param name="presupuestos">Los de todas las líneas, también los que se entregaron sin pasar por un pedido.</param>
+    /// <param name="lineas">Cuántas lleva la factura, con las que no salen de ningún documento.</param>
+    /// <param name="sinCargosFijosDe">Los documentos cuyos cargos de importe fijo se cobran en otra.</param>
+    public DocumentosEnFactura(IReadOnlyList<EntregaAFacturar> entregas, IReadOnlyList<PedidoAFacturar> directas, IReadOnlyList<PresupuestoAFacturar> ofrecidas, IReadOnlyCollection<PedidoVenta> pedidos,
+        IReadOnlyCollection<Presupuesto> presupuestos, int lineas, IReadOnlyCollection<Guid>? sinCargosFijosDe)
+    {
+        (_entregas, _directas, _ofrecidas, _lineas) = (entregas, directas, ofrecidas, lineas);
+        _deEntregas = new DocumentosDeEntregas(pedidos, presupuestos);
+        _pedidos = pedidos.ToDictionary(p => p.Id);
+        _conFijos = Todos().Where(d => d.CargosFijosPendientes() && sinCargosFijosDe?.Contains(d.Id) != true).Select(d => d.Id).ToHashSet();
+    }
+
+    public IReadOnlyCollection<PedidoVenta> Pedidos => _pedidos.Values;
+
+    private IEnumerable<IDocumentoConCargos> Todos() => _deEntregas.Pedidos.Concat<IDocumentoConCargos>(_deEntregas.Presupuestos).Concat(_entregas.Select(e => e.Albaran).Distinct());
+
+    /// <summary>Lo que la entrega ya sumaba en el riesgo del cliente, sin IVA: deja de estar pendiente de facturar.</summary>
+    public IReadOnlyList<BasePorIva> YaEntregado() => PendienteVentas.De(_entregas, _deEntregas);
+
+    /// <summary>Lo que ya sumaba, sin IVA y a su precio, en lo pedido sin servir.</summary>
+    public IReadOnlyList<BasePorIva> YaPedido()
+    {
+        var bases = new SumaPorIva();
+        foreach (var suyas in _directas.GroupBy(d => d.Pedido))
+        {
+            foreach (var d in suyas)
+            {
+                bases.Sumar(d.Linea.CodigoIva, d.Linea.BaseDe(d.Cantidad));
+            }
+
+            // Los de importe fijo ya cuentan con lo entregado, si la factura lleva también algo de eso.
+            bases.Sumar(suyas.Key.CargosDe(suyas.Select(d => d.Linea.ParaCargos(d.Cantidad)).ToList(), _conFijos.Contains(suyas.Key.Id) && !_entregas.Any(e => e.Linea.PedidoId == suyas.Key.Id)));
+        }
+
+        return bases.Bases();
+    }
+
+    /// <summary>De cada documento, lo que se factura de él: primero los pedidos y presupuestos, después los albaranes.</summary>
+    private IEnumerable<(IDocumentoConCargos Documento, List<LineaParaCargos> Lineas)> Fuentes() =>
+        _deEntregas.Repartir(_entregas).SelectMany(x => x.Entregas.Select(e => (x.Documento, Linea: e.ParaCargos())))
+            .Concat(_directas.Select(d => ((IDocumentoConCargos)d.Pedido, d.ParaCargos)))
+            .Concat(_ofrecidas.Select(o => ((IDocumentoConCargos)o.Presupuesto, o.ParaCargos)))
+            .Concat(_entregas.Select(e => ((IDocumentoConCargos)e.Albaran, e.ParaCargos())))
+            .GroupBy(x => x.Item1).Select(g => (g.Key, g.Select(x => x.Item2).ToList()));
+
+    /// <summary>
+    /// Los cargos y abonos que van aparte de los pedidos, de los presupuestos que no pasaron por un pedido y de los propios albaranes, cada uno sobre lo suyo.
+    /// Los de importe fijo solo van en la primera factura; los demás, en todas. Si la factura lleva algo más, dicen de qué documento son.
+    /// </summary>
+    public IReadOnlyList<CargoAparte> Cargos() => Fuentes().SelectMany(f =>
+    {
+        var deQuien = f.Lineas.Count == _lineas ? string.Empty : $" ({Tipo(f.Documento)} {f.Documento.NumeroCompleto})";
+        return f.Documento.CargosDe(f.Lineas, _conFijos.Contains(f.Documento.Id)).Select(c => c with { Cargo = c.Cargo with { Concepto = c.Cargo.Concepto + deQuien } });
+    }).ToList();
+
+    /// <summary>Los documentos con cargos de importe fijo por cobrar, y si se cobran en esta factura.</summary>
+    public IReadOnlyList<CargosFijosDeDocumento> CargosFijos() => Todos().Where(d => d.CargosFijosPendientes()).Select(d =>
+    {
+        var suyos = d.Cargos.Select(c => c.Datos()).Where(c => c is { Destino: DestinoCargo.Aparte, EsFijo: true }).ToList();
+        return new CargosFijosDeDocumento(d.Id, Tipo(d), d.NumeroCompleto, suyos.ConvertAll(c => c.Concepto), suyos.Sum(c => c.EsAbono ? -c.Valor : c.Valor), _conFijos.Contains(d.Id));
+    }).ToList();
+
+    private static string Tipo(IDocumentoConCargos documento) => documento switch { PedidoVenta => "pedido", Presupuesto => "presupuesto", _ => "albarán" };
+
+    /// <summary>Anota la factura en los albaranes, en los presupuestos y en los pedidos.</summary>
+    public Resultado Anotar(Guid facturaId)
+    {
+        foreach (var suyas in _entregas.GroupBy(e => e.Albaran))
+        {
+            var lineas = suyas.GroupBy(e => e.Linea.Id).Select(g => (g.Key, g.Sum(e => e.Cantidad))).ToList();
+            if (suyas.Key.Facturar(facturaId, lineas, _conFijos.Contains(suyas.Key.Id)) is { EsFallo: true } no)
+            {
+                return no;
+            }
+        }
+
+        foreach (var suyas in _ofrecidas.GroupBy(o => o.Presupuesto))
+        {
+            if (suyas.Key.RegistrarEntrega(suyas.GroupBy(o => o.Linea.Id).Select(g => (g.Key, g.Sum(o => o.Cantidad))).ToList()) is { EsFallo: true } no)
+            {
+                return no;
+            }
+        }
+
+        foreach (var presupuesto in _deEntregas.Presupuestos.Where(p => _conFijos.Contains(p.Id)))
+        {
+            presupuesto.AnotarCargosFijos(facturaId);
+        }
+
+        foreach (var pedido in Pedidos)
+        {
+            // De una línea puede ir en la misma factura lo que ya se entregó y lo que sale con ella.
+            var suyas = _entregas.Where(e => e.Linea.PedidoId == pedido.Id && e.Linea.LineaPedidoId is not null).Select(e => (LineaId: e.Linea.LineaPedidoId!.Value, e.Cantidad, Entregada: e.Cantidad))
+                .Concat(_directas.Where(d => d.Pedido == pedido).Select(d => (LineaId: d.Linea.Id, d.Cantidad, Entregada: 0m)))
+                .GroupBy(l => l.LineaId).Select(g => new LineaAFacturarPedido(pedido.Lineas.Single(l => l.Id == g.Key), g.Sum(l => l.Cantidad), g.Sum(l => l.Entregada))).ToList();
+            if (pedido.Facturar(facturaId, suyas, _conFijos.Contains(pedido.Id)) is { EsFallo: true } no)
+            {
+                return no;
+            }
+        }
+
+        return Resultado.Ok();
+    }
+
+    /// <summary>La línea de la factura que cobra lo entregado: con lo que dice su albarán.</summary>
+    /// <param name="descripcion">Null = la del albarán.</param>
+    public static LineaComando Linea(EntregaAFacturar e, PedidoVenta? pedido, string? descripcion = null) =>
+        new(e.Cantidad, descripcion ?? e.Linea.Descripcion, e.Linea.PrecioUnitario, e.Linea.CodigoIva, e.Linea.PorcentajeDescuento, e.Linea.ProductoId, e.Linea.CosteUnitario, CantidadEntregada: e.Cantidad)
+        {
+            Instantanea = e.Linea.Instantanea(),
+            Origen = new OrigenDeLinea(new AlbaranDeLinea(e.Albaran.Id, e.Albaran.NumeroCompleto, e.Albaran.Fecha), pedido is null ? null : new PedidoDeLinea(pedido.Id, pedido.NumeroCompleto),
+                FacturarAlbaranesVenta.SuReferencia(e.Albaran, pedido)),
+        };
+}

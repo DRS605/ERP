@@ -50,7 +50,8 @@ beforeEach(() => {
     "/clientes/buscar": { elementos: [{ id: "c1", codigo: "C-1", nombre: "Frutas Pérez" }, { id: "c2", codigo: "C-2", nombre: "Bar Sol" }] }, "/productos/buscar": { elementos: [NARANJA] }, "/productos/p1": NARANJA,
     "/presupuestos/nuevo": { propuesta: { comercialId: null, transportistaId: null, incoterm: null, portes: "NoAplica", observaciones: null, formaPago: null, proximoReparto: null }, diasValidez: 30, abiertos: [] },
     "/presupuestos/x": { id: "x", numeroCompleto: "X-1", clienteId: "c1", clienteNombre: "Frutas Pérez", fecha: "2026-12-01", validez: "2026-12-31", estado: "Borrador", situacion: "Borrador", abierto: true, versiones: [], cabecera: null, lineas: [], cargos: [], total: 0 },
-    "/facturas/x": facturaDePrueba({ id: "x" }),
+    "/facturas/x": facturaDePrueba({ id: "x" }), "/clientes/c1": { id: "c1", codigo: "C-1", nombre: "Frutas Pérez" },
+    "/facturas/nueva": { propuesta: { comercialId: null, transportistaId: null, incoterm: null, portes: "NoAplica", observaciones: null, formaPago: null }, documentos: [], facturas: "TodoJunto", actividadNegocioId: null, porcentajeIrpf: 0, descuentoProntoPago: 0, recargoEquivalencia: false },
     "/ventas/cargos/cliente/c1": [ECOTASA, GESTION], "/ventas/cargos/cliente/c2": [],
   };
   get.mockImplementation((ruta: string) => Promise.resolve(datos[ruta] ?? datos[ruta.split("?")[0]] ?? []));
@@ -58,23 +59,21 @@ beforeEach(() => {
   put.mockResolvedValue({ id: "x", numeroCompleto: "X-1" });
 });
 
-const montar = (C: () => React.JSX.Element) => render(<ProveedorToast><C /></ProveedorToast>);
 const poner = (etiqueta: string | RegExp, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
 const mandado = (metodo: typeof post, ruta: string) => metodo.mock.calls.filter(([r]) => r === ruta).pop()?.[1] as { cargos: DatosCargo[] | null; omitirCargosDefecto?: boolean; lineas: { precioUnitario: number }[] };
 const totales = () => document.querySelector(".totales-documento")!.textContent!.replace(/\u00a0/g, " ");
-async function nuevaFactura() {
-  montar(Facturas);
-  fireEvent.click(await screen.findByRole("button", { name: "+ Nueva factura" }));
-  await screen.findByRole("option", { name: /Naranja/ });
-  await screen.findByRole("option", { name: "Frutas Pérez" });
-  poner("Cliente", "c1");
-  poner("Artículo de la línea 1", "p1");
-  poner("Cantidad de la línea 1", "10");
-  poner("Precio de la línea 1", "3");
-}
 async function elegir(etiqueta: string, nombre: RegExp) {
   poner(etiqueta, "a");
   fireEvent.mouseDown(await screen.findByRole("option", { name: nombre }));
+}
+async function nuevaFactura() {
+  render(<ProveedorToast><RouterProvider router={createMemoryRouter([{ path: "/facturas/:id?", element: <Facturas /> }], { initialEntries: ["/facturas/nuevo"] })} /></ProveedorToast>);
+  await screen.findByLabelText("Cliente");
+  await elegir("Cliente", /Frutas Pérez/);
+  await screen.findByLabelText("Fecha de la factura");
+  await elegir("Añadir un artículo", /Naranja/);
+  await screen.findByLabelText("Cantidad de Naranja");
+  poner("Cantidad de Naranja", "10");
 }
 async function nuevoPresupuesto(cliente = /Frutas Pérez/) {
   render(<ProveedorToast><RouterProvider router={createMemoryRouter([{ path: "/presupuestos/:id?", element: <Presupuestos /> }], { initialEntries: ["/presupuestos/nuevo"] })} /></ProveedorToast>);
@@ -164,11 +163,12 @@ describe("Los cargos y abonos de un documento nuevo", () => {
     await nuevaFactura();
     expect(await screen.findByDisplayValue("Gestión")).toBeInTheDocument();
     expect(screen.queryByText(/En la factura se añade/)).toBeNull();
-    await waitFor(() => expect(totales()).toContain("Gestión2,00 €"));
+    await waitFor(() => expect(mandado(post, "/facturas/prever")).toMatchObject({ cargos: [ECOTASA, GESTION], omitirCargosDefecto: true }));
+    expect(screen.getByText(/Queda en/).textContent!.replace(/\u00a0/g, " ")).toBe("Queda en 3,50 € con Ecotasa +0,50 €. ");
     fireEvent.click(screen.getByRole("button", { name: "Quitar Ecotasa" }));
     fireEvent.click(screen.getByRole("button", { name: "Quitar Gestión" }));
-    await waitFor(() => expect(totales()).toContain("Base imponible30,00 €"));
-    fireEvent.click(screen.getByRole("button", { name: /^(Crear|Guardar|Emitir)/ }));
+    await waitFor(() => expect(mandado(post, "/facturas/prever")).toMatchObject({ cargos: [], omitirCargosDefecto: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Emitir factura" }));
     await waitFor(() => expect(mandado(post, "/facturas")).toBeDefined());
     expect(mandado(post, "/facturas")).toMatchObject({ cargos: [], omitirCargosDefecto: true });
   });

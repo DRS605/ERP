@@ -88,13 +88,21 @@ public sealed record NuevaLinea(
 /// <param name="Albaran">Con el que se entregó. Null si la mercancía sale con la factura.</param>
 /// <param name="Pedido">Null si no se pidió con un pedido.</param>
 /// <param name="SuReferencia">Con la que lo identifica el cliente: el número de su pedido o, si no lo dijo, la referencia del albarán.</param>
-public sealed record OrigenDeLinea(AlbaranDeLinea? Albaran, PedidoDeLinea? Pedido, string? SuReferencia);
+/// <param name="Presupuesto">El que se factura sin haber pasado por un pedido ni por un albarán.</param>
+public sealed record OrigenDeLinea(AlbaranDeLinea? Albaran, PedidoDeLinea? Pedido, string? SuReferencia, PresupuestoDeLinea? Presupuesto = null)
+{
+    /// <summary>Ya se comprobó al pedirlo o al entregarlo: se factura aunque después se haya dado de baja el cliente, el artículo…</summary>
+    public bool YaVendido => Albaran is not null || Pedido is not null;
+}
 
 /// <summary>El albarán con el que se entregó lo que factura una línea.</summary>
 public sealed record AlbaranDeLinea(Guid Id, string Numero, DateOnly Fecha);
 
 /// <summary>El pedido con el que se pidió lo que factura una línea.</summary>
 public sealed record PedidoDeLinea(Guid Id, string Numero);
+
+/// <summary>La línea del presupuesto en el que se ofreció lo que factura otra.</summary>
+public sealed record PresupuestoDeLinea(Guid Id, string Numero, Guid LineaId);
 
 /// <summary>Se ha emitido una factura.</summary>
 public sealed record FacturaEmitida(

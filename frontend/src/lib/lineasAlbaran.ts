@@ -16,9 +16,9 @@ import type { PropuestaCabecera } from "./cabeceraVenta";
 import type { CondicionPortes } from "./tipos";
 import { cantidadCon } from "./unidades";
 
-export type TipoOrigen = "Pedido" | "Presupuesto";
+export type TipoOrigen = "Albarán" | "Pedido" | "Presupuesto";
 
-/** La línea de un pedido o de un presupuesto que se entrega con esta. */
+/** La línea de un pedido o de un presupuesto que se entrega con esta, o la de un albarán que se factura. */
 export interface OrigenLinea {
   tipo: TipoOrigen;
   id: string;
@@ -28,6 +28,8 @@ export interface OrigenLinea {
   pendiente?: number;
   /** De una línea guardada de un pedido, lo que es del presupuesto. Lo demás se pidió de más. */
   tomaba?: number;
+  /** De lo entregado, el pedido del que salió. */
+  pedido?: string | null;
 }
 
 export interface LineaEnAlbaran extends PrecioDeLinea {
@@ -97,9 +99,14 @@ export interface LineaRecuperable {
   codigoIva: string;
   referenciaCliente: string | null;
   esKit: boolean;
+  /** De lo entregado, el pedido del que salió y con qué número lo pidió el cliente. */
+  pedidoNumero?: string | null;
+  suReferencia?: string | null;
+  /** Se entregó sin precio y aún no lo tiene. */
+  sinPrecio?: boolean;
 }
 
-/** Un pedido con algo por servir o un presupuesto abierto. */
+/** Un pedido con algo por servir, un presupuesto abierto o, para facturarlo, un albarán. */
 export interface DocumentoRecuperable {
   id: string;
   tipo: TipoOrigen;
@@ -127,6 +134,8 @@ export interface DocumentoRecuperable {
   notasInternas?: string | null;
   /** De un presupuesto, los cargos y abonos aparte que pasan al pedido. */
   cargos?: CargoVenta[];
+  /** Por qué aún no se puede facturar un albarán. */
+  impedimento?: string | null;
 }
 
 /** GET /albaranes-venta/nuevo: con qué se empieza un albarán de un cliente. */
@@ -139,7 +148,7 @@ export interface ParaAlbaran {
 
 export const lineaRecuperada = (d: Pick<DocumentoRecuperable, "id" | "tipo" | "numeroCompleto">, l: LineaRecuperable, cantidad = l.pendienteServir): LineaEnAlbaran => ({
   ...SUELTA, clave: clave(), productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad, precioUnitario: l.precioUnitario, descuento: l.porcentajeDescuento, codigoIva: l.codigoIva, fijado: true,
-  esKit: l.esKit, referenciaCliente: l.referenciaCliente, origen: { tipo: d.tipo, id: d.id, lineaId: l.id, numero: d.numeroCompleto, pendiente: l.pendienteServir },
+  esKit: l.esKit, referenciaCliente: l.referenciaCliente, origen: { tipo: d.tipo, id: d.id, lineaId: l.id, numero: d.numeroCompleto, pendiente: l.pendienteServir, ...(l.pedidoNumero && { pedido: l.pedidoNumero }) },
 });
 
 /** El cliente quiere un albarán por pedido y aquí van varios. Null si no hay nada que decir. */
@@ -174,7 +183,7 @@ export function conRecuperadas(lineas: LineaEnAlbaran[], nuevas: LineaEnAlbaran[
 /** Las líneas con lo leído: suma en la que ya lleva ese artículo con ese lote, o se añade. */
 export function conLeida(lineas: LineaEnAlbaran[], leido: ArticuloLeido): LineaEnAlbaran[] {
   const lote = (leido.producto.seguimiento === "Serie" ? leido.serie ?? leido.lote : leido.lote) ?? "";
-  const i = lineas.findIndex((l) => l.productoId === leido.producto.id && l.lote === lote && l.facturada === 0);
+  const i = lineas.findIndex((l) => l.productoId === leido.producto.id && l.lote === lote && l.facturada === 0 && l.origen?.tipo !== "Albarán");
   return i >= 0 ? lineas.map((l, j) => (j === i ? { ...l, cantidad: redondo((Number(l.cantidad) || 0) + leido.cantidad) } : l))
     : [...lineas, lineaDeArticulo(leido.producto, leido.cantidad, lote, leido.delCliente?.nombre)];
 }
@@ -284,7 +293,7 @@ export const lineasPorCalcular = (lineas: LineaEnAlbaran[], iva: (l: LineaEnAlba
     const { productoId, descripcion, precioUnitario, porcentajeDescuento, codigoIva, sinPrecio } = cuerpoLineaAlbaran(l, iva(l));
     return {
       productoId, descripcion: descripcion ?? (productoId ? null : "Sin describir"), cantidad: seCobran(l), precioUnitario: precioUnitario === null ? null : precioConLosSuyos(l), porcentajeDescuento, codigoIva, sinPrecio,
-      deOtroDocumento: l.conLosDeSiempre ?? !!l.origen,
+      deOtroDocumento: l.conLosDeSiempre ?? !!l.origen, ...(l.origen?.tipo === "Albarán" && { precioFijo: true }),
     };
   });
 

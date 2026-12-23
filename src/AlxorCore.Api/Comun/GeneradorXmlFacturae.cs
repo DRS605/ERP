@@ -376,12 +376,12 @@ public static class GeneradorXmlFacturae
     /// <summary>Lo que admite el esquema en una referencia. Un número de pedido más largo no se recorta: va como información de la línea.</summary>
     private const int MaximoReferencia = 20;
 
-    /// <summary>El pedido nuestro, el del cliente y el albarán de los que sale la línea, en el orden del esquema.</summary>
+    /// <summary>El pedido nuestro o, si no lo hubo, el presupuesto, el pedido del cliente y el albarán de los que sale la línea, en el orden del esquema.</summary>
     private static void EscribirOrigen(XmlWriter w, LineaFacturaDto l)
     {
-        if (l.PedidoNumero is { Length: > 0 and <= MaximoReferencia })
+        if ((l.PedidoNumero ?? l.PresupuestoNumero) is { Length: > 0 and <= MaximoReferencia } nuestro)
         {
-            El(w, "IssuerTransactionReference", l.PedidoNumero);
+            El(w, "IssuerTransactionReference", nuestro);
         }
 
         if (l.SuReferencia is { Length: > 0 and <= MaximoReferencia })

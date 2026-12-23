@@ -121,7 +121,7 @@ public sealed class GestionFacturas
             : await _cuentas.ElegidaAsync(empresaId, elegida.CuentaId, ct).ConfigureAwait(false);
         if (comando.CuentaCobro is not null && cuenta is null)
         {
-            return Resultado.Fallo<FacturaDto>(Error.Validacion("factura.cuenta_cobro", "Esa cuenta no es de la empresa o está de baja: elige otra."));
+            return Resultado.Fallo<FacturaDto>(CuentaNoValida());
         }
 
         if (factura.CambiarFormaDeCobro(comando.FormaPagoId, forma.Valor, cuenta) is { EsFallo: true } noForma)
@@ -193,4 +193,6 @@ public sealed class GestionFacturas
     }
 
     private static Error NoExiste() => Error.NoEncontrado("factura.no_encontrada", "La factura no existe.");
+
+    internal static Error CuentaNoValida() => Error.Validacion("factura.cuenta_cobro", "Esa cuenta no es de la empresa o está de baja: elige otra.");
 }

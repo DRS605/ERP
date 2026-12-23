@@ -200,9 +200,13 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Property(l => l.AlbaranFecha).HasColumnName("albaran_fecha");
             linea.Property(l => l.PedidoId).HasColumnName("pedido_id");
             linea.Property(l => l.PedidoNumero).HasColumnName("pedido_numero").HasMaxLength(CartaPorte.LongitudMaximaAlbaran);
+            linea.Property(l => l.PresupuestoId).HasColumnName("presupuesto_id");
+            linea.Property(l => l.PresupuestoNumero).HasColumnName("presupuesto_numero").HasMaxLength(CartaPorte.LongitudMaximaAlbaran);
+            linea.Property(l => l.LineaPresupuestoId).HasColumnName("linea_presupuesto_id");
             linea.Property(l => l.SuReferencia).HasColumnName("su_referencia").HasMaxLength(AlbaranVenta.LongitudMaximaReferencia);
             linea.HasIndex(l => l.AlbaranId).HasDatabaseName("ix_linea_factura_albaran").HasFilter("albaran_id IS NOT NULL");
             linea.HasIndex(l => l.PedidoId).HasDatabaseName("ix_linea_factura_pedido").HasFilter("pedido_id IS NOT NULL");
+            linea.HasIndex(l => l.PresupuestoId).HasDatabaseName("ix_linea_factura_presupuesto").HasFilter("presupuesto_id IS NOT NULL");
             linea.Property(l => l.EsImpuestoPlastico).HasColumnName("es_impuesto_plastico").HasDefaultValue(false).IsRequired();
             linea.Property(l => l.Plastico).HasColumnName("plastico").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
                 .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<PlasticoDeLinea>(), AlxorCore.Persistencia.ConversionJson.ComparadorLista<PlasticoDeLinea>());
@@ -455,6 +459,7 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
                 (f.ClienteNif != null && EF.Functions.ILike(f.ClienteNif, patron)) ||
                 (f.Referencia != null && EF.Functions.ILike(f.Referencia, patron)) ||
                 f.Lineas.Any(l => (l.AlbaranNumero != null && EF.Functions.ILike(l.AlbaranNumero, patron)) || (l.PedidoNumero != null && EF.Functions.ILike(l.PedidoNumero, patron))
+                    || (l.PresupuestoNumero != null && EF.Functions.ILike(l.PresupuestoNumero, patron))
                     || (l.SuReferencia != null && EF.Functions.ILike(l.SuReferencia, patron))));
         }
 

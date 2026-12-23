@@ -31,6 +31,8 @@ export interface FacturaEnLista {
   enviadaEn: string | null;
   pedidos: string[];
   albaranes: string[];
+  /** Los que se facturaron sin pasar por un pedido ni por un albarán. */
+  presupuestos?: string[];
 }
 export interface ListaFacturas {
   facturas: FacturaEnLista[];
@@ -101,8 +103,14 @@ export interface LineaFactura {
   albaranFecha?: string | null;
   pedidoId?: string | null;
   pedidoNumero?: string | null;
+  /** De qué presupuesto sale, si no pasó por un pedido ni por un albarán. */
+  presupuestoId?: string | null;
+  presupuestoNumero?: string | null;
   suReferencia?: string | null;
 }
+
+/** Lo que va a un mismo tipo de IVA o de IGIC. */
+export interface ImpuestoFactura { porcentajeIva: number; base: number; cuotaIva: number; porcentajeRecargo: number; cuotaRecargo: number; esIgic: boolean }
 
 export interface CuentaCobro {
   /** Null si es la de los datos de la empresa. */
@@ -138,12 +146,13 @@ export interface Factura {
   retencionIrpf: number;
   recargoTotal: number;
   total: number;
-  impuestos?: { porcentajeIva: number; base: number; cuotaIva: number; porcentajeRecargo: number; cuotaRecargo: number; esIgic: boolean }[];
+  impuestos?: ImpuestoFactura[];
   lineas: LineaFactura[];
   referencia?: string | null;
   observaciones?: string | null;
   notasInternas?: string | null;
   comercialNombre?: string | null;
+  actividadNegocioId?: string | null;
   almacenId?: string | null;
   almacenNombre?: string | null;
   direccionEnvio?: string | null;
@@ -200,8 +209,8 @@ export function domicilioDestinatario(f: Pick<Factura, "clienteCalle" | "cliente
   return lineas;
 }
 
-/** Dos líneas salen del mismo albarán y del mismo pedido. */
-export const mismoOrigen = (a: LineaFactura, b?: LineaFactura) => !!b && a.albaranId === b.albaranId && a.pedidoId === b.pedidoId && a.suReferencia === b.suReferencia;
+/** Dos líneas salen del mismo albarán, del mismo pedido y del mismo presupuesto. */
+export const mismoOrigen = (a: LineaFactura, b?: LineaFactura) => !!b && a.albaranId === b.albaranId && a.pedidoId === b.pedidoId && a.presupuestoId === b.presupuestoId && a.suReferencia === b.suReferencia;
 
 export const textoCuenta = (c: { iban: string; banco?: string | null }) => [formatearIban(c.iban), c.banco].filter(Boolean).join(" · ");
 

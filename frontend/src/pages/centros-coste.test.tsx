@@ -2,6 +2,7 @@
 // el análisis por centro.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { ProveedorToast } from "../lib/toast";
 
 const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
@@ -44,7 +45,8 @@ const RESPUESTAS: Record<string, unknown> = {
   "/familias/1/cuentas": { cuentas: [], heredadas: [], centroCosteId: "c1", centroCoste: TALLER, centroHeredado: null },
   "/familias/2/cuentas": { cuentas: [], heredadas: [], centroCosteId: null, centroCoste: null, centroHeredado: { ...TALLER, origen: "Bebidas" } },
   "/familias/3/cuentas": { cuentas: [], heredadas: [], centroCosteId: "c9", centroCoste: VIEJO, centroHeredado: null },
-  "/clientes": [{ id: "cl1", nombre: "ACME SL" }],
+  "/clientes/cl1": { id: "cl1", codigo: "1", nombre: "ACME SL" },
+  "/facturas/nueva?clienteId=cl1": { propuesta: { comercialId: null, transportistaId: null, incoterm: null, portes: "NoAplica", observaciones: null }, documentos: [], facturas: "TodoJunto", porcentajeIrpf: 0, descuentoProntoPago: 0, recargoEquivalencia: false },
   "/facturas/lista": { hayMas: false, facturas: [{ ...FACTURA, situacion: "PorCobrar", cobrado: 0, pendiente: 484 }] },
   "/facturas/f1": FACTURA,
   "/gastos": [GASTO],
@@ -112,6 +114,12 @@ describe("Centro de coste por defecto de una familia", () => {
 });
 
 describe("Centro de coste en facturas y gastos", () => {
+  async function nuevaFactura() {
+    post.mockImplementation((ruta: string) => Promise.resolve(ruta === "/facturas" ? FACTURA : {}));
+    render(<ProveedorToast><RouterProvider router={createMemoryRouter([{ path: "/facturas/:id?", element: <Facturas /> }], { initialEntries: ["/facturas/nuevo?cliente=cl1"] })} /></ProveedorToast>);
+    await screen.findByLabelText("Fecha de la factura");
+  }
+
   it("la factura enseña cuánto va a cada centro", async () => {
     montar(Facturas);
     fireEvent.click(await screen.findByText("FA2026/000001"));
@@ -120,13 +128,12 @@ describe("Centro de coste en facturas y gastos", () => {
   });
 
   it("una factura nueva va según sus artículos o al centro que se elija", async () => {
-    montar(Facturas);
-    fireEvent.click(await screen.findByText("+ Nueva factura"));
+    await nuevaFactura();
     const centro = await screen.findByLabelText("Centro de coste");
-    expect(elegida(centro)).toBe("Según los artículos");
-    await screen.findByRole("option", { name: "ACME SL" });
-    fireEvent.change(screen.getByLabelText("Cliente"), { target: { value: "cl1" } });
-    fireEvent.change(screen.getByLabelText("Descripción"), { target: { value: "Reparación" } });
+    expect(elegida(centro)).toBe("El de cada artículo");
+    fireEvent.click(screen.getByRole("button", { name: "Línea sin artículo" }));
+    fireEvent.change(screen.getByLabelText("Descripción de la línea 1"), { target: { value: "Reparación" } });
+    fireEvent.change(screen.getByLabelText("Precio de Reparación"), { target: { value: "50" } });
     fireEvent.change(centro, { target: { value: "c2" } });
     fireEvent.click(screen.getByText("Emitir factura"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas", expect.objectContaining({ centroCosteId: "c2" }), undefined));
@@ -147,9 +154,7 @@ describe("Centro de coste en facturas y gastos", () => {
 
   it("quien no puede ver los centros factura sin elegirlo", async () => {
     permisos.contabilidad = false;
-    montar(Facturas);
-    fireEvent.click(await screen.findByText("+ Nueva factura"));
-    await screen.findByLabelText("Cliente");
+    await nuevaFactura();
     expect(screen.queryByLabelText("Centro de coste")).toBeNull();
     expect(get).not.toHaveBeenCalledWith("/centros-coste?soloActivos=true");
   });

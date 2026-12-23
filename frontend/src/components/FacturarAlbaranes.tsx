@@ -7,6 +7,8 @@ import type { FormaPago } from "../lib/formasPago";
 import { cantidad, eur, eurPrecio, fecha } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
 import { redondear } from "../lib/redondeo";
+import { useIr } from "../lib/ruta";
+import { useSeriesDeFactura } from "../lib/series";
 import { sesion } from "../lib/sesion";
 import type { Cliente } from "../lib/tipos";
 import { PERMISO_FORZAR_RIESGO, type useControlRiesgo } from "./ControlRiesgo";
@@ -37,7 +39,6 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
   const [referencia, setReferencia] = useState("");
   const [observaciones, setObservaciones] = useState("");
   const [formas, setFormas] = useState<FormaPago[]>([]);
-  const [series, setSeries] = useState<{ tipoDocumento: string; ejercicio: number; prefijo: string }[]>([]);
   const [parte, setParte] = useState(false);
   const [lineas, setLineas] = useState<{ albaran: AlbaranVenta; linea: LineaAlbaran }[] | null>(null);
   const [escrito, setEscrito] = useState<Record<string, string>>({});
@@ -47,6 +48,7 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
   const [forzar, setForzar] = useState(false);
   const [hechas, setHechas] = useState<FacturaHecha[]>([]);
   const ids = enOrden.map((a) => a.id).join(",");
+  const ir = useIr();
   const clienteId = enOrden[0].clienteId;
   // Con un solo albarán de un solo pedido no hay nada que repartir.
   const cabenVarias = enOrden.length > 1 || enOrden[0].pedidos.length > 1;
@@ -57,7 +59,6 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
 
   useEffect(() => {
     api.get<FormaPago[]>("/formas-pago?uso=cobros").then((l) => setFormas(Array.isArray(l) ? l : [])).catch(() => undefined);
-    api.get<typeof series>("/series").then((l) => setSeries(Array.isArray(l) ? l : [])).catch(() => undefined);
   }, []);
   // Se empieza como dice su ficha.
   useEffect(() => {
@@ -90,7 +91,7 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
     };
   }, [parte, ids]);
 
-  const deFactura = [...new Set(series.filter((s) => s.tipoDocumento === "Factura" && s.ejercicio === Number(dia.slice(0, 4))).map((s) => s.prefijo))];
+  const deFactura = useSeriesDeFactura(dia);
   const ahora = (l: LineaAlbaran) => (l.id in escrito ? numeroDe(escrito[l.id]) ?? 0 : l.pendienteFacturar);
   const baseDe = (l: LineaAlbaran) => redondear(ahora(l) * (l.precioUnitario ?? 0) * (1 - l.porcentajeDescuento / 100));
   const base = parte && lineas ? lineas.reduce((t, x) => t + baseDe(x.linea), 0) : enOrden.reduce((t, a) => t + a.basePendiente, 0);
@@ -168,7 +169,10 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
         <Campo etiqueta="Observaciones" id="fa_obs" ancho={repartidas || !cabenVarias ? 4 : 2}><input id="fa_obs" value={observaciones} onChange={(e) => setObservaciones(e.target.value)} /></Campo>
       </div>
       <p className="nota-campo">{repartidas ? "Cada factura lleva la referencia de su pedido." : "La referencia y las observaciones que no escribas son las de los pedidos y los albaranes."}</p>
-      <label className="casilla"><input type="checkbox" checked={parte} onChange={(e) => setParte(e.target.checked)} />Facturar solo una parte</label>
+      <div className="botones-lineas">
+        <label className="casilla"><input type="checkbox" checked={parte} onChange={(e) => setParte(e.target.checked)} />Facturar solo una parte</label>
+        {ir && hechas.length === 0 && <button type="button" className="btn small terciario" onClick={() => ir(`/facturas/nuevo?albaran=${ids}`)}>Añadir algo más a la factura</button>}
+      </div>
       {meses > 1 && !repartidas && <p className="aviso" role="note">Hay entregas de {meses} meses distintos. Una factura solo puede reunir las de un mismo mes natural: factura las de cada mes por separado.</p>}
       {repartidas && fallo && <p className="aviso error" role="alert">{fallo}</p>}
       {repartidas && (porRiesgo || forzar) && sesion.tienePermiso(PERMISO_FORZAR_RIESGO) && <label className="casilla"><input type="checkbox" checked={forzar} onChange={(e) => setForzar(e.target.checked)} />Facturar aunque supere su límite de riesgo</label>}

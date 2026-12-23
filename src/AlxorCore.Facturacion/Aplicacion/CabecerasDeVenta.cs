@@ -157,6 +157,28 @@ public sealed class CabecerasDeVenta
         };
     }
 
+    /// <summary>Cómo se cobra algo que sale de varios documentos: como digan, si coinciden. Null = como diga la ficha del cliente, que es la misma se haya puesto en ellos o no.</summary>
+    /// <param name="documentos">Cuál es cada uno («El albarán A2026/3»), su forma de pago y cómo se llama.</param>
+    internal async Task<Resultado<Guid?>> FormaPagoComunAsync(Guid empresaId, Guid clienteId, IReadOnlyList<(string Cual, Guid? FormaPagoId, string? Nombre)> documentos, string codigoError, CancellationToken ct)
+    {
+        var primero = documentos[0];
+        if (documentos.All(d => d.FormaPagoId == primero.FormaPagoId))
+        {
+            return Resultado.Ok(primero.FormaPagoId);
+        }
+
+        var habitual = await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false) is { } cliente ? await HabitualAsync(empresaId, cliente, ct).ConfigureAwait(false) : null;
+        foreach (var otro in documentos.Where(d => (d.FormaPagoId ?? habitual?.Id) != (primero.FormaPagoId ?? habitual?.Id)))
+        {
+            var suyo = $"{char.ToLowerInvariant(otro.Cual[0])}{otro.Cual[1..]}";
+            return Resultado.Fallo<Guid?>(Error.Validacion(codigoError, $"{primero.Cual} se cobra {Como(primero.Nombre)} y {suyo}, {Como(otro.Nombre)}: elige cómo se cobra la factura."));
+        }
+
+        return Resultado.Ok<Guid?>(null);
+
+        string Como(string? nombre) => (nombre ?? habitual?.Nombre) is { } suya ? $"con «{suya}»" : "sin forma de pago";
+    }
+
     private static Error NoCobra(FormaPagoDto forma) =>
         Error.Validacion("forma_pago.uso_incompatible", $"La forma de pago «{forma.Nombre}» es solo para pagos a proveedores; elige una de cobro.");
 }

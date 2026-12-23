@@ -223,7 +223,7 @@ public interface IRepositorioPresupuestos
 {
     Task<Presupuesto?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
 
-    /// <summary>Presupuestos (con seguimiento) que acabaron en la factura indicada.</summary>
+    /// <summary>Presupuestos (con seguimiento) que se facturaron enteros con esa factura o cobraron con ella sus cargos de importe fijo.</summary>
     Task<IReadOnlyList<Presupuesto>> ListarPorFacturaAsync(Guid facturaId, CancellationToken ct = default);
 
     /// <summary>Esos presupuestos, para cambiarlos.</summary>
@@ -459,7 +459,11 @@ public sealed class AceptarPresupuesto
 
         var caducado = presupuesto.Caducado(_reloj.Hoy);
         var lineas = presupuesto.Lineas
-            .Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.PrecioUnitario, l.CodigoIva, l.PorcentajeDescuento, l.ProductoId) { Instantanea = l.Instantanea() })
+            .Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.PrecioUnitario, l.CodigoIva, l.PorcentajeDescuento, l.ProductoId)
+            {
+                Instantanea = l.Instantanea(),
+                Origen = new OrigenDeLinea(null, null, presupuesto.Cabecera?.Referencia, new PresupuestoDeLinea(presupuesto.Id, presupuesto.NumeroCompleto, l.Id)),
+            })
             .ToList();
 
         // Los que entran en el precio ya están en el de cada línea.

@@ -288,13 +288,23 @@ public sealed class CrearAlbaranVenta
 
 // ----------------------------------------------------------------------------- Lo que se puede recuperar
 
-/// <param name="CantidadServida">Lo entregado; de un presupuesto, también lo que ya está en pedidos.</param>
-/// <param name="PendienteServir">Lo que falta por entregar; de un presupuesto, sin lo que ya está en pedidos ni lo que se ha dado por cerrado.</param>
+/// <param name="CantidadServida">Lo entregado; de un presupuesto, también lo que ya está en pedidos; de un albarán, lo facturado.</param>
+/// <param name="PendienteServir">Lo que falta por entregar; de un presupuesto, sin lo que ya está en pedidos ni lo que se ha dado por cerrado; de un albarán, lo que falta por facturar.</param>
 public sealed record LineaRecuperable(Guid Id, Guid? ProductoId, string Descripcion, decimal Cantidad, decimal CantidadServida, decimal PendienteServir, decimal PrecioUnitario,
-    decimal PorcentajeDescuento, string CodigoIva, string? ReferenciaCliente, bool EsKit);
+    decimal PorcentajeDescuento, string CodigoIva, string? ReferenciaCliente, bool EsKit)
+{
+    /// <summary>De un albarán, el pedido que se entregó con esta línea.</summary>
+    public string? PedidoNumero { get; init; }
 
-/// <summary>Un pedido con algo por servir o un presupuesto abierto, con lo que su cabecera propone para el albarán.</summary>
-/// <param name="Tipo">«Pedido» o «Presupuesto».</param>
+    /// <summary>De un albarán, si se entregó sin precio y aún no lo tiene.</summary>
+    public bool SinPrecio { get; init; }
+
+    /// <summary>De un albarán, con qué número lo identifica el cliente: el de su pedido o el del albarán.</summary>
+    public string? SuReferencia { get; init; }
+}
+
+/// <summary>Un pedido con algo por servir, un presupuesto abierto o un albarán sin facturar, con lo que su cabecera propone para el documento al que va.</summary>
+/// <param name="Tipo">«Pedido», «Presupuesto» o «Albarán».</param>
 /// <param name="Validez">Hasta cuándo vale el presupuesto. Null en un pedido.</param>
 /// <param name="FechaEntrega">Cuándo quiere el cliente el pedido, si se ha acordado.</param>
 /// <param name="Referencia">El número que le da el cliente.</param>
@@ -310,6 +320,9 @@ public sealed record DocumentoRecuperable(Guid Id, string Tipo, string NumeroCom
 
     /// <summary>De un presupuesto, los cargos y abonos aparte que han de llevar los pedidos que salgan de él. Sin importe: depende de lo que lleve cada uno.</summary>
     public IReadOnlyList<CargoVentaDto> Cargos { get; init; } = [];
+
+    /// <summary>Por qué no se puede facturar todavía un albarán.</summary>
+    public string? Impedimento { get; init; }
 }
 
 /// <summary>Con qué se empieza un albarán de un cliente.</summary>

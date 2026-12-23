@@ -5,13 +5,13 @@ import { CobroDeFactura } from "../components/CobroDeFactura";
 import { DescripcionLinea } from "../components/DescripcionLinea";
 import { DialogoMotivo } from "../components/DialogoMotivo";
 import { DatosDocumento } from "../components/DocumentoLeido";
-import { TotalDocumento } from "../components/EditorLineasVenta";
 import { Enlace } from "../components/Enlace";
 import { EnviarDocumento } from "../components/EnviarDocumento";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { metodoDeMedio, RegistrarCobro } from "../components/RegistrarCobro";
 import { RegistroFiscal } from "../components/RegistroFiscal";
 import { RectificarFactura } from "../components/RectificarFactura";
+import { TotalesFactura } from "../components/TotalesFactura";
 import { TrazaDocumento } from "../components/TrazaDocumento";
 import { consultaDocumentos } from "../lib/cartasPorte";
 import { api } from "../lib/cliente";
@@ -115,6 +115,7 @@ function Emitida({ factura: f, cobro, onCerrar, onCambio, onAbrir }: { factura: 
             {/* La rectificativa se corrige con otra rectificativa, no se anula. */}
             {edita && f.tipo !== "Rectificativa" && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular…</button>}
             {edita && f.tipo === "Ordinaria" && <button type="button" className="btn small terciario" onClick={() => setDialogo("rectificar")}>Rectificar…</button>}
+            {puede && ir && f.tipo === "Ordinaria" && f.clienteId && <button type="button" className="btn small terciario" onClick={() => ir(`/facturas/nuevo?copia=${f.id}`)}>Copiar</button>}
             {ir && conCarta && <button type="button" className="btn small terciario" onClick={() => ir(`/cartas-porte/nuevo?${consultaDocumentos({ albaranes: [], facturas: [f.id] })}`)}>Carta de porte</button>}
             {f.tipo !== "Simplificada" && f.clienteNif && <button type="button" className="btn small terciario" onClick={() => bajar("facturae.xml")}>Factura electrónica</button>}
             {puede && f.estado !== "Anulada" && <button type="button" className="btn small terciario" onClick={() => setDialogo("enviar")}>Enviar</button>}
@@ -144,7 +145,7 @@ function Emitida({ factura: f, cobro, onCerrar, onCambio, onAbrir }: { factura: 
                 )}
                 <h3 className="seccion-ficha">Lo que se factura</h3>
                 <Lineas factura={f} />
-                <Totales factura={f} />
+                <TotalesFactura base={f.baseImponible} impuestos={f.impuestos} cuota={f.cuotaIva} nombre={nombreImpuesto(f.lineas.map((l) => l.codigoIva))} recargo={f.recargoTotal} porcentajeIrpf={f.porcentajeIrpf} retencion={f.retencionIrpf} total={f.total} />
                 <CentrosDocumento partes={f.centrosCoste} />
                 {f.mencionFiscal && <p className="mencion-documento">{f.mencionFiscal}</p>}
                 {f.mencionPlastico && <p className="mencion-documento">{f.mencionPlastico}</p>}
@@ -195,7 +196,7 @@ function Emitida({ factura: f, cobro, onCerrar, onCambio, onAbrir }: { factura: 
   );
 }
 
-/** Lo que se factura, con el albarán y el pedido de los que sale cada parte. */
+/** Lo que se factura, con el albarán, el pedido o el presupuesto de los que sale cada parte. */
 function Lineas({ factura: f }: { factura: Factura }) {
   const conDto = f.lineas.some((l) => l.porcentajeDescuento);
   return (
@@ -207,7 +208,7 @@ function Lineas({ factura: f }: { factura: Factura }) {
         <tbody>
           {f.lineas.map((l, i) => (
             <Fragment key={i}>
-              {(l.albaranId || l.pedidoId) && !mismoOrigen(l, f.lineas[i - 1]) && <tr className="origen-lineas"><td colSpan={conDto ? 6 : 5}><Origen linea={l} /></td></tr>}
+              {(l.albaranId || l.pedidoId || l.presupuestoId) && !mismoOrigen(l, f.lineas[i - 1]) && <tr className="origen-lineas"><td colSpan={conDto ? 6 : 5}><Origen linea={l} /></td></tr>}
               <tr>
                 <td data-titulo="Descripción"><DescripcionLinea linea={l} a={l.productoId ? `/productos/${l.productoId}` : null} /></td>
                 <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
@@ -229,22 +230,8 @@ function Origen({ linea: l }: { linea: LineaFactura }) {
     <>
       {l.albaranId && <>Albarán <Enlace a={`/albaranes/${l.albaranId}`} className="mono">{l.albaranNumero}</Enlace>{l.albaranFecha && ` del ${fecha(l.albaranFecha)}`}</>}
       {l.pedidoId && <>{l.albaranId && " · "}Pedido <Enlace a={`/pedidos-venta/${l.pedidoId}`} className="mono">{l.pedidoNumero}</Enlace></>}
+      {l.presupuestoId && <>{(l.albaranId || l.pedidoId) && " · "}Presupuesto <Enlace a={`/presupuestos/${l.presupuestoId}`} className="mono">{l.presupuestoNumero}</Enlace></>}
       {l.suReferencia && ` · Su ref. ${l.suReferencia}`}
     </>
-  );
-}
-
-function Totales({ factura: f }: { factura: Factura }) {
-  const tipos = f.impuestos ?? [];
-  const deUno = (i: (typeof tipos)[number]) => `${i.esIgic ? "IGIC" : "IVA"} ${cantidad(i.porcentajeIva)} %${tipos.length > 1 ? ` de ${eur(i.base)}` : ""}`;
-  return (
-    <div className="totales-documento">
-      <TotalDocumento etiqueta="Base imponible" valor={eur(f.baseImponible)} />
-      {tipos.length > 0 ? tipos.map((i) => <TotalDocumento key={`${i.porcentajeIva}${i.esIgic}`} etiqueta={deUno(i)} valor={eur(i.cuotaIva)} />)
-        : <TotalDocumento etiqueta={nombreImpuesto(f.lineas.map((l) => l.codigoIva))} valor={eur(f.cuotaIva)} />}
-      {!!f.recargoTotal && <TotalDocumento etiqueta="Recargo de equivalencia" valor={eur(f.recargoTotal)} />}
-      {!!f.retencionIrpf && <TotalDocumento etiqueta={`Retención IRPF ${cantidad(f.porcentajeIrpf)} %`} valor={`−${eur(f.retencionIrpf)}`} />}
-      <TotalDocumento etiqueta="Total" valor={eur(f.total)} fuerte />
-    </div>
   );
 }

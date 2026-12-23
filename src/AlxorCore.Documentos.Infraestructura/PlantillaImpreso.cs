@@ -540,7 +540,7 @@ internal static class PlantillaImpreso
     /// <summary>De dónde sale lo de una línea: «Albarán ALB2026/00012 del 03/12/2026 · Pedido PV2026/00031 · Su ref.: 4500123». Null = de ningún documento.</summary>
     public static string? Origen(LineaFacturaDto l)
     {
-        if (l.AlbaranNumero is null && l.PedidoNumero is null)
+        if (l is { AlbaranNumero: null, PedidoNumero: null, PresupuestoNumero: null })
         {
             return null;
         }
@@ -549,6 +549,7 @@ internal static class PlantillaImpreso
         {
             l.AlbaranNumero is null ? null : $"Albarán {l.AlbaranNumero}{(l.AlbaranFecha is { } dia ? $" del {dia:dd/MM/yyyy}" : "")}",
             l.PedidoNumero is null ? null : $"Pedido {l.PedidoNumero}",
+            l.PresupuestoNumero is null ? null : $"Presupuesto {l.PresupuestoNumero}",
             SuReferencia(l.SuReferencia),
         };
         return string.Join(" · ", partes.OfType<string>());

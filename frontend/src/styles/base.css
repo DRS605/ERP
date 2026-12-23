@@ -3958,7 +3958,7 @@ td .contacto-lote {
   min-width: 5.5em;
 }
 .lineas-albaran input.num:not(.corto) {
-  width: 5.4em;
+  width: 7.4em;
 }
 .lineas-albaran .cantidad-unidad input.num:not(.corto) {
   width: 4.8em;
@@ -3972,7 +3972,7 @@ td .contacto-lote {
   white-space: nowrap;
 }
 .tabla-lineas input.num.corto {
-  width: 4.2em;
+  width: 5em;
 }
 .elegido-documento {
   display: flex;

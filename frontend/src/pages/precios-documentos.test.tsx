@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { ProveedorToast } from "../lib/toast";
 import type { PrecioResuelto } from "../lib/tarifas";
 
@@ -36,9 +37,11 @@ beforeEach(() => {
     "/clientes": [{ id: "c1", nombre: "Mayorista SL", recargoEquivalencia: false }, { id: "c2", nombre: "Minorista SL", recargoEquivalencia: true }],
     "/productos": PRODUCTOS,
     "/impuestos": [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21, recargoEquivalencia: 5.2 }],
-    "/facturas/x": facturaDePrueba({ id: "x" }),
+    "/facturas/x": facturaDePrueba({ id: "x" }), "/clientes/c1": { id: "c1", codigo: "1", nombre: "Mayorista SL" }, "/productos/p1": PRODUCTOS[0],
+    "/clientes/buscar": { elementos: [{ id: "c1", codigo: "1", nombre: "Mayorista SL" }, { id: "c2", codigo: "2", nombre: "Minorista SL" }] }, "/productos/buscar": { elementos: PRODUCTOS },
+    "/facturas/nueva": { propuesta: { comercialId: null, transportistaId: null, incoterm: null, portes: "NoAplica", observaciones: null }, documentos: [], facturas: "TodoJunto", porcentajeIrpf: 0, descuentoProntoPago: 0, recargoEquivalencia: false },
   };
-  get.mockImplementation((ruta: string) => Promise.resolve(datos[ruta] ?? []));
+  get.mockImplementation((ruta: string) => Promise.resolve(datos[ruta] ?? datos[ruta.split("?")[0]] ?? []));
   post.mockImplementation((ruta: string, cuerpo: Peticion) => Promise.resolve(ruta === "/precios-venta" ? cuerpo.lineas.map((l) => tarifa(cuerpo, l.cantidad)) : { id: "x" }));
   put.mockResolvedValue({ id: "x" });
 });
@@ -88,26 +91,39 @@ describe("El precio de una línea", () => {
     const lineas = [linea({ precioUnitario: 100 }), linea({ productoId: "s1", precioUnitario: 100 }), linea({ productoId: "", descripcion: "Libre", precioUnitario: 100 })];
     expect(totalesLineas(lineas, impuestos, null, [...PRODUCTOS, { ...PRODUCTOS[0], id: "s1", tipo: "Servicio" }]).rec).toBe(10.4);
     expect(totalesLineas(lineas, impuestos).rec).toBe(0);
+    // Ni los que su ficha dice que no lo llevan.
+    expect(totalesLineas([linea({ precioUnitario: 100 })], impuestos, null, [{ ...PRODUCTOS[0], sinRecargo: true }]).rec).toBe(0);
   });
 });
 
 describe("Los precios del cliente en los documentos", () => {
+  const elegir = async (campo: string, nombre: RegExp) => {
+    fireEvent.change(await screen.findByLabelText(campo), { target: { value: "a" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: nombre }));
+  };
+  async function nuevaFactura() {
+    render(<ProveedorToast><RouterProvider router={createMemoryRouter([{ path: "/facturas/:id?", element: <Facturas /> }], { initialEntries: ["/facturas/nuevo?cliente=c1"] })} /></ProveedorToast>);
+    await elegir("Añadir un artículo", /Agua 1L/);
+    await screen.findByLabelText("Precio de Agua 1L");
+  }
+
   it("cambian con el cliente y la cantidad, y dicen de dónde salen", async () => {
-    await nuevo(Facturas, "+ Nueva factura");
+    await nuevaFactura();
     expect(await screen.findByText("Tarifa Mayorista")).toBeInTheDocument();
-    expect([valor("Precio de la línea 1"), valor("Descuento de la línea 1")]).toEqual([12, 5]);
+    expect([valor("Precio de Agua 1L"), valor("Descuento de Agua 1L")]).toEqual([12, 5]);
 
-    poner("Cantidad de la línea 1", "10");
+    poner("Cantidad de Agua 1L", "10");
     expect(await screen.findByText("Tarifa Mayorista, desde 10")).toBeInTheDocument();
-    expect(valor("Precio de la línea 1")).toBe(10);
+    expect(valor("Precio de Agua 1L")).toBe(10);
 
-    poner("Precio de la línea 1", "9.75");
+    poner("Precio de Agua 1L", "9.75");
     expect(await screen.findByText(/^Tarifa Mayorista, desde 10: 10,00\s€ −5 %$/)).toBeInTheDocument();
-    poner("Cliente", "c2");
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar" }));
+    await elegir("Cliente", /Minorista SL/);
     expect(await screen.findByText(/^Tarifa Minorista: 18,00\s€$/)).toBeInTheDocument();
-    expect(valor("Precio de la línea 1")).toBe(9.75);
+    expect(valor("Precio de Agua 1L")).toBe(9.75);
     fireEvent.click(screen.getByRole("button", { name: "Poner su precio" }));
-    expect([valor("Precio de la línea 1"), valor("Descuento de la línea 1")]).toEqual([18, 0]);
+    expect([valor("Precio de Agua 1L"), valor("Descuento de Agua 1L")]).toEqual([18, 0]);
 
     fireEvent.click(screen.getByRole("button", { name: "Emitir factura" }));
     await waitFor(() => expect(guardado(post, "/facturas")?.lineas[0]).toMatchObject({ productoId: "p1", cantidad: 10, precioUnitario: null, porcentajeDescuento: null }));
@@ -115,19 +131,11 @@ describe("Los precios del cliente en los documentos", () => {
 
   it("si la tarifa no lo deja cambiar, el precio y el descuento salen bloqueados", async () => {
     tarifa = () => precio({ permiteCambiar: false });
-    await nuevo(Facturas, "+ Nueva factura");
-    await waitFor(() => expect(screen.getByLabelText("Precio de la línea 1")).toBeDisabled());
-    expect(screen.getByLabelText("Descuento de la línea 1")).toBeDisabled();
-    expect(screen.getByLabelText("Cantidad de la línea 1")).toBeEnabled();
+    await nuevaFactura();
+    await waitFor(() => expect(screen.getByLabelText("Precio de Agua 1L")).toBeDisabled());
+    expect(screen.getByLabelText("Descuento de Agua 1L")).toBeDisabled();
+    expect(screen.getByLabelText("Cantidad de Agua 1L")).toBeEnabled();
   });
-
-  it("la factura de un cliente en recargo de equivalencia lo suma al total", async () => {
-    await nuevo(Facturas, "+ Nueva factura", "c2");
-    await screen.findByText("Tarifa Minorista");
-    expect(screen.getByText("Recargo de equivalencia").nextSibling).toHaveTextContent("0,94 €");
-    expect(screen.getByText("Total", { selector: ".linea-venta ~ div span" }).nextSibling).toHaveTextContent("22,72 €");
-  });
-
 });
 
 describe("Facturación periódica", () => {

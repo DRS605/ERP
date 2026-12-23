@@ -1,4 +1,4 @@
-import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import type { LineaAlbaran } from "../lib/albaranesVenta";
 import type { Articulo } from "../lib/articulos";
 import { vanAparte, type CargoVenta, type ControlCargos } from "../lib/cargosVenta";
@@ -21,12 +21,15 @@ import { Campo } from "./Ficha";
 import { LectorCodigos } from "./LectorCodigos";
 import { SelectorIva } from "./SelectorIva";
 
-/** Un albarán dice de qué lote sale y si lo hay en el almacén; un pedido, cuánto ha salido ya y si queda libre. En un presupuesto las existencias aún no cuentan. */
+/** Un albarán dice de qué lote sale y si lo hay en el almacén; una factura, si lo hay para lo que no se entregó antes; un pedido, cuánto ha salido ya y si queda libre. En un presupuesto las existencias aún no cuentan. */
 const TEXTOS = {
   albaran: { vacio: "Todavía no hay nada que entregar.", tabla: "Lo que se entrega" },
   pedido: { vacio: "Todavía no se ha pedido nada.", tabla: "Lo que se pide" },
   presupuesto: { vacio: "Todavía no se ofrece nada.", tabla: "Lo que se ofrece" },
+  factura: { vacio: "Todavía no se factura nada.", tabla: "Lo que se factura" },
 };
+/** Qué le falta a la línea del documento del que se recupera. */
+const LE_FALTAN = { "Albarán": "por facturar", Pedido: "por entregar", Presupuesto: "por entregar" };
 
 interface Props {
   documento?: keyof typeof TEXTOS;
@@ -55,19 +58,23 @@ interface Props {
   /** Abre lo que se puede traer de pedidos y presupuestos. */
   onRecuperar?: () => void;
   textoRecuperar?: string;
+  /** Sus totales, si no son los de las líneas con sus cargos. */
+  pie?: ReactNode;
 }
 
 /** Las líneas de un documento de venta que se está haciendo o cambiando: qué artículos, cuántos, a qué precio y si los hay en el almacén. */
-export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId, fecha, almacenId, impuestos, ivaRegimen, conRecargo, guardadas, mismoAlmacen = true, pedidas, soloPrecios, cargos, cargosCerrados, onRecuperar, textoRecuperar = "Recuperar de pedidos y presupuestos" }: Props) {
+export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId, fecha, almacenId, impuestos, ivaRegimen, conRecargo, guardadas, mismoAlmacen = true, pedidas, soloPrecios, cargos, cargosCerrados, onRecuperar, textoRecuperar = "Recuperar de pedidos y presupuestos", pie }: Props) {
   usePreciosVenta(lineas, onCambio, clienteId, fecha);
-  const [esPedido, esAlbaran] = [documento === "pedido", documento === "albaran"];
+  const [esPedido, esAlbaran, esFactura] = [documento === "pedido", documento === "albaran", documento === "factura"];
+  // Lo que se factura de un albarán ya salió del almacén.
+  const porSalir = useMemo(() => lineas.filter((l) => l.origen?.tipo !== "Albarán"), [lineas]);
   const textos = TEXTOS[documento];
   const [busquedas, setBusquedas] = useState(0);
   const [ultima, setUltima] = useState("");
   const ids = lineas.map((l) => l.productoId);
   const articulos = usePorId<Articulo>(ids, (id) => `/productos/${id}`);
   const conStock = (id: string) => articulos.get(id)?.controlarStock === true && !articulos.get(id)?.esCompuesto;
-  const hay = usePorId<DisponibilidadArticulo>(soloPrecios || documento === "presupuesto" ? [] : ids.filter(conStock), (id) => `/inventario/disponibilidad/${id}`);
+  const hay = usePorId<DisponibilidadArticulo>(soloPrecios || documento === "presupuesto" ? [] : porSalir.map((l) => l.productoId).filter(conStock), (id) => `/inventario/disponibilidad/${id}`);
   const salido = useMemo(() => (mismoAlmacen ? yaSalido(guardadas ?? []) : []), [guardadas, mismoAlmacen]);
   const deVenta = useMemo(() => impuestosDeVenta(impuestos), [impuestos]);
   const totales = totalesLineas(lineas.map((l) => ({ ...l, cantidad: seCobran(l), precioUnitario: precioConLosSuyos(l) ?? 0 })), impuestos, ivaRegimen, conRecargo ? ([...articulos.values()].filter(Boolean) as ProductoOpcion[]) : undefined, true);
@@ -113,7 +120,8 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
               const cerrada = l.facturada > 0;
               // Un pedido del que ya ha salido algo: se cambia cuánto se pide, pero ni el artículo, ni el precio, ni el IVA.
               const pedida = l.id ? pedidas?.find((g) => g.id === l.id) : undefined;
-              const precioCerrado = cerrada || !!l.movida;
+              const entregada = l.origen?.tipo === "Albarán";
+              const precioCerrado = cerrada || !!l.movida || entregada;
               const anulada = l.anulada ?? 0;
               const fijo = l.tarifa?.permiteCambiar === false;
               const iva = ivaDeLinea(l, impuestos, ivaRegimen);
@@ -124,8 +132,8 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
               const llevaLotes = conLotes(l);
               const lotes = llevaLotes ? lotesParaServir(l.productoId, hay.get(l.productoId), almacenId, salido) : [];
               const elegido = lotes.find((x) => x.lote === l.lote);
-              const seMira = !soloPrecios && !cerrada && conStock(l.productoId) && !!hay.get(l.productoId);
-              const stock = seMira && esAlbaran ? existenciasPara(l, lineas, hay.get(l.productoId), almacenId, salido) : null;
+              const seMira = !soloPrecios && !cerrada && !entregada && conStock(l.productoId) && !!hay.get(l.productoId);
+              const stock = seMira && (esAlbaran || esFactura) ? existenciasPara(l, porSalir, hay.get(l.productoId), almacenId, salido) : null;
               const falta = stock !== null && stock.piden > stock.hay;
               const libres = seMira && esPedido ? libresPara(l.productoId, lineas, hay.get(l.productoId), almacenId, pedidas) : null;
               const menosDeLoServido = Number(l.cantidad) < (l.minima ?? 0);
@@ -139,8 +147,8 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
               const notas = [
                 l.origen && (
                   <span key="origen" className={seExcede ? "mal" : undefined}>
-                    {l.origen.tipo === "Pedido" ? "Del pedido" : "Del presupuesto"} <span className="mono">{l.origen.numero}</span>
-                    {deMas && (seExcede ? `, al que solo le faltan ${cantidadCon(l.origen.pendiente!, articulo?.unidad)}` : `, donde quedaban ${cantidadCon(l.origen.pendiente!, articulo?.unidad)}: el resto va al mismo precio`)}
+                    Del {l.origen.tipo.toLowerCase()} <span className="mono">{l.origen.numero}</span>{l.origen.pedido && <>, pedido <span className="mono">{l.origen.pedido}</span></>}
+                    {deMas && (seExcede ? `, al que solo le faltan ${cantidadCon(l.origen.pendiente!, articulo?.unidad)}${esFactura ? ` ${LE_FALTAN[l.origen.tipo]}` : ""}` : `, donde quedaban ${cantidadCon(l.origen.pendiente!, articulo?.unidad)}: el resto va al mismo precio`)}
                   </span>
                 ),
                 falta && (
@@ -237,8 +245,8 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
       {lineas.length > 0 && (
         <>
           {!cargosCerrados && <CargosDocumento control={cargos} impuestos={impuestos} ivaRegimen={ivaRegimen} />}
-          <TotalesEscritos totales={totales} previstos={cargos.previstos} alDia={cargos.alDia}
-            impuesto={nombreImpuesto([...lineas.map((l) => ivaDeLinea(l, impuestos, ivaRegimen)), ...vanAparte(cargos.lista).map((c) => codigoIvaEfectivo(c.codigoIva, impuestos, ivaRegimen))])} />
+          {pie ?? <TotalesEscritos totales={totales} previstos={cargos.previstos} alDia={cargos.alDia}
+            impuesto={nombreImpuesto([...lineas.map((l) => ivaDeLinea(l, impuestos, ivaRegimen)), ...vanAparte(cargos.lista).map((c) => codigoIvaEfectivo(c.codigoIva, impuestos, ivaRegimen))])} />}
           {cargosCerrados && (
             <>
               <ResumenCargos cargos={cargosCerrados} />
@@ -248,7 +256,7 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
           )}
         </>
       )}
-      {totales.plastico.cuota > 0 && <p className="nota-totales" role="note">En la factura se añaden {eur(totales.plastico.cuota)} del impuesto de los envases de plástico, por {cantidad(totales.plastico.kg)} kg.</p>}
+      {!pie && totales.plastico.cuota > 0 && <p className="nota-totales" role="note">En la factura se añaden {eur(totales.plastico.cuota)} del impuesto de los envases de plástico, por {cantidad(totales.plastico.kg)} kg.</p>}
     </>
   );
 }

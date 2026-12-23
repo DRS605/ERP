@@ -16,10 +16,11 @@ import {
 import { eur, fecha } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
 import { leerLista, leerMaestrosFiltro, SIN_MAESTROS_FILTRO, type MaestrosFiltro, type Opcion } from "../lib/maestrosFiltro";
+import { seriesDeFactura, type SerieDocumento } from "../lib/series";
 import { sesion } from "../lib/sesion";
 import { useTandas, type Proceso } from "../lib/tandas";
 
-interface Maestros extends MaestrosFiltro { formas: Opcion[]; series: { tipoDocumento: string; ejercicio: number; prefijo: string }[] }
+interface Maestros extends MaestrosFiltro { formas: Opcion[]; series: SerieDocumento[] }
 const SIN_MAESTROS: Maestros = { ...SIN_MAESTROS_FILTRO, formas: [], series: [] };
 
 const facturas = (n: number) => (n === 1 ? "1 factura" : `${n} facturas`);
@@ -46,7 +47,7 @@ export function FacturacionEnBloque() {
   const emision = useTandas<FacturaPropuesta, FacturaDeBloque>(DE_CADA_VEZ);
 
   useEffect(() => {
-    void Promise.all([leerMaestrosFiltro(), leerLista<Opcion>("/formas-pago?uso=cobros"), leerLista<Maestros["series"][number]>("/series")])
+    void Promise.all([leerMaestrosFiltro(), leerLista<Opcion>("/formas-pago?uso=cobros"), leerLista<SerieDocumento>("/series")])
       .then(([m, formas, series]) => setMaestros({ ...m, formas, series }));
   }, []);
 
@@ -77,7 +78,7 @@ export function FacturacionEnBloque() {
   const abrir = (clave: string) => setAbiertas((antes) => marcarFilas(antes, [clave], !antes.has(clave)));
   const porRiesgo = propuestas.filter((f) => f.codigoImpedimento === "riesgo.superado").length;
   const puedeForzar = sesion.tienePermiso(PERMISO_FORZAR_RIESGO);
-  const deFactura = [...new Set(maestros.series.filter((s) => s.tipoDocumento === "Factura" && s.ejercicio === Number(filtros.fechaEmision.slice(0, 4))).map((s) => s.prefijo))];
+  const deFactura = seriesDeFactura(maestros.series, filtros.fechaEmision);
   const conMas = [filtros.desde, filtros.tipoCliente, filtros.zonaId, filtros.comercialId, filtros.almacenId, filtros.serie, filtros.formaPagoId].filter(Boolean).length;
   const enCurso = propuestas.filter((f) => f.peticion !== null && !f.periodoTerminado).length;
 

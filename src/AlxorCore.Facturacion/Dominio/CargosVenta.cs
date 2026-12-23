@@ -224,7 +224,9 @@ public sealed record CargoDeLinea(string Concepto, DestinoCargo Destino, decimal
 /// <param name="Medidas">Null si la línea no lleva mercancía: los cargos no entran en su precio.</param>
 /// <param name="DeAqui">Se ha escrito en este documento; no viene de otro. Los cargos por defecto solo entran en estas.</param>
 /// <param name="FactorPrecio">Si el precio se pactó en otra unidad, cuántas de ellas tiene cada una de la línea.</param>
-public sealed record LineaParaCargos(string Descripcion, decimal Cantidad, decimal? Precio, decimal Descuento, MedidasDeLinea? Medidas, bool DeAqui = true, decimal? FactorPrecio = null)
+/// <param name="PrecioFijo">Ya se entregó a ese precio: ningún cargo entra en él.</param>
+public sealed record LineaParaCargos(string Descripcion, decimal Cantidad, decimal? Precio, decimal Descuento, MedidasDeLinea? Medidas, bool DeAqui = true, decimal? FactorPrecio = null,
+    bool PrecioFijo = false)
 {
     public decimal Neto => Redondeo.Dos(Cantidad * (Precio ?? 0m) * (1m - (Descuento / 100m)));
 
@@ -377,7 +379,7 @@ public static class CalculoCargos
             for (var i = 0; i < _lineas.Count; i++)
             {
                 var l = _lineas[i];
-                if (l.Medidas is null || l.Cantidad <= 0m || l.Precio < 0m || (d.PorDefecto && !l.DeAqui) || (enElPrecio && (l.Precio is null || l.Descuento >= 100m)))
+                if (l.Medidas is null || l.Cantidad <= 0m || l.Precio < 0m || (d.PorDefecto && !l.DeAqui) || (enElPrecio && (l.Precio is null || l.PrecioFijo || l.Descuento >= 100m)))
                 {
                     continue;
                 }

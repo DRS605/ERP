@@ -52,6 +52,7 @@ Un presupuesto se puede ir pidiendo en **varios pedidos**, y un pedido puede lle
 - **Se puede pedir más de lo que se ofreció**, al mismo precio. Del presupuesto solo cuenta lo que quedaba.
 - **Lo que falta** de cada línea es lo ofrecido menos lo que ya está en pedidos, lo entregado sin pedido y lo dado por cerrado. Si se baja la cantidad del pedido, se quita la línea o se
   cancela, vuelve a estar por pedir. «Dar por servido» un pedido no lo devuelve: esa parte ya no la espera el cliente.
+- **También se factura una parte**, sin pedido ni albarán, recuperando sus líneas en una factura nueva (ver «Hacer una factura nueva» en `facturacion.md`).
 - **Pedido y albarán directo conviven**: parte puede ir en pedidos y parte entregarse sin pasar por ellos.
 - **Dar por cerrado** (`POST /presupuestos/{id}/cerrar`, líneas y motivo opcionales): el cliente ya no quiere lo que falta. Deja de ofrecerse al hacer pedidos y albaranes, y el presupuesto
   pasa a «En pedido» o «Entregado». Se deshace con **Volver a abrir**. Si no se ha aceptado nada, se rechaza.
@@ -178,6 +179,7 @@ la cantidad que se diga de cada línea.
 
 - Las líneas van agrupadas por albarán, y la factura guarda de cuál es cada una (`LineaFactura.AlbaranId`, número y
   fecha). El impreso y la pantalla dicen «Albarán X del dd/mm/aaaa».
+- Si en la misma factura va **algo más** (un artículo suelto, un pedido, un presupuesto), «Añadir algo más a la factura» lleva los albaranes elegidos a una factura nueva.
 - La cabecera de la factura es lo que los albaranes tienen en común; lo que no coincide lo pone la ficha del cliente.
 - La fecha de operación es la de la última entrega. La factura no puede ser anterior a ella.
 - Los cargos de cada pedido, de cada presupuesto y de cada albarán van sobre lo que se factura de él. Los de importe fijo, una sola vez.

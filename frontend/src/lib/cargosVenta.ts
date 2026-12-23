@@ -104,6 +104,8 @@ export interface LineaPorCalcular {
   codigoIva: string;
   /** Viene de un pedido o de un presupuesto, que ya le puso los que la empresa aplica siempre. */
   deOtroDocumento?: boolean;
+  /** Ya se entregó a ese precio: ningún cargo entra en él. */
+  precioFijo?: boolean;
   sinPrecio?: boolean;
 }
 export interface LineaCalculada { precioUnitario: number | null; base: number; coste: number; cargos: CargoDeLinea[] }

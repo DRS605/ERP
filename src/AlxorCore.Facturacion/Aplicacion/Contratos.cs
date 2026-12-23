@@ -25,6 +25,11 @@ public sealed record LineaFacturaDto(
 
     public string? PedidoNumero { get; init; }
 
+    /// <summary>El presupuesto que se factura sin haber pasado por un pedido ni por un albarán.</summary>
+    public Guid? PresupuestoId { get; init; }
+
+    public string? PresupuestoNumero { get; init; }
+
     /// <summary>El número de pedido del cliente o la referencia del albarán.</summary>
     public string? SuReferencia { get; init; }
 }
@@ -129,7 +134,10 @@ public sealed record FacturaDto(
             l.CosteUnitario, l.Margen, l.PorcentajeRecargo, l.CuotaRecargo,
             l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.FactorPrecio, l.ProductoId, l.PorcentajeComision, l.ImporteComision, l.Kit, l.ReferenciaCliente,
             l.Plastico.Count == 0 ? null : l.Plastico, l.EsImpuestoPlastico)
-            { AlbaranId = l.AlbaranId, AlbaranNumero = l.AlbaranNumero, AlbaranFecha = l.AlbaranFecha, PedidoId = l.PedidoId, PedidoNumero = l.PedidoNumero, SuReferencia = l.SuReferencia }).ToList(),
+        {
+            AlbaranId = l.AlbaranId, AlbaranNumero = l.AlbaranNumero, AlbaranFecha = l.AlbaranFecha, PedidoId = l.PedidoId, PedidoNumero = l.PedidoNumero,
+            PresupuestoId = l.PresupuestoId, PresupuestoNumero = l.PresupuestoNumero, SuReferencia = l.SuReferencia,
+        }).ToList(),
         MencionFiscal: f.MencionFiscal, CentroCosteId: f.CentroCosteId, Referencia: f.Referencia, Observaciones: f.Observaciones,
         ComercialId: f.ComercialId, ComercialNombre: f.ComercialNombre,
         AlmacenId: f.AlmacenId, AlmacenNombre: f.AlmacenNombre, DireccionEnvio: f.DireccionEnvio,

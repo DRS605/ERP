@@ -955,6 +955,15 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         return Resultado.Ok(lineas);
     }
 
+    /// <summary>¿Se puede facturar algo que aún no se ha entregado? La mercancía sale con la factura.</summary>
+    public Resultado PuedeFacturarseSinEntregar() => Estado switch
+    {
+        EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido => Resultado.Ok(),
+        EstadoPedidoVenta.Borrador => Resultado.Fallo(Error.Conflicto("pedidoventa.no_confirmado", $"Confirma el pedido {NumeroCompleto} antes de facturarlo.")),
+        EstadoPedidoVenta.Cancelado => Resultado.Fallo(Error.Conflicto("pedidoventa.cancelado", $"El pedido {NumeroCompleto} está cancelado.")),
+        _ => Resultado.Fallo(Error.Conflicto("pedidoventa.ya_facturado", $"El pedido {NumeroCompleto} ya está facturado.")),
+    };
+
     /// <summary>
     /// Registra la factura emitida con lo que facturó de cada línea. Lo que no tenía albarán (venta
     /// directa) queda servido por la propia factura. El pedido pasa a <c>Facturado</c> cuando ya no queda

@@ -80,7 +80,8 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         return new Historia(
             [.. presupuesto is null ? [] : new[] { presupuesto }, .. origenes.Count == 0 ? [] : await Presupuestos(empresaId).Where(p => origenes.Contains(p.Id)).ToListAsync(ct).ConfigureAwait(false)],
             pedidos, albaranes,
-            await Facturas(empresaId).Where(f => facturas.Contains(f.Id) || (delPresupuesto != null && f.PresupuestoId == delPresupuesto) || f.Lineas.Any(l => l.PedidoId != null && ids.Contains(l.PedidoId.Value)))
+            await Facturas(empresaId).Where(f => facturas.Contains(f.Id) || (delPresupuesto != null && (f.PresupuestoId == delPresupuesto || f.Lineas.Any(l => l.PresupuestoId == delPresupuesto)))
+                    || f.Lineas.Any(l => l.PedidoId != null && ids.Contains(l.PedidoId.Value)))
                 .ToListAsync(ct).ConfigureAwait(false), Suya);
     }
 
@@ -97,7 +98,7 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         var facturas = await Facturas(empresaId).Where(f => suyas.Contains(f.Id) || f.Lineas.Any(l => l.AlbaranId != null && ids.Contains(l.AlbaranId.Value))).ToListAsync(ct).ConfigureAwait(false);
         var (presupuestos, pedidos) = await OrigenesAsync(empresaId,
             albaranes.SelectMany(a => a.PedidoIds).Concat(facturas.Where(f => directas.Contains(f.Id)).SelectMany(f => f.Lineas).Select(l => l.PedidoId).OfType<Guid>()).Distinct().ToList(),
-            albaranes.SelectMany(a => a.PresupuestoIds).Concat(facturas.Where(f => directas.Contains(f.Id)).Select(f => f.PresupuestoId).OfType<Guid>()).Distinct().ToList(), directas, ct).ConfigureAwait(false);
+            albaranes.SelectMany(a => a.PresupuestoIds).Concat(facturas.Where(f => directas.Contains(f.Id)).SelectMany(PresupuestosDe)).Distinct().ToList(), directas, ct).ConfigureAwait(false);
         return new Historia(presupuestos, pedidos, albaranes, facturas, (_, _) => true);
     }
 
@@ -142,7 +143,7 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         var suyas = albaranes.SelectMany(a => a.Lineas.Where(l => Suya(a, l))).ToList();
         var (presupuestos, pedidos) = await OrigenesAsync(empresaId,
             suyas.Select(l => l.PedidoId).Concat(facturas.SelectMany(f => f.Lineas).Select(l => l.PedidoId)).OfType<Guid>().Distinct().ToList(),
-            suyas.Select(l => l.PresupuestoId).Concat(facturas.Select(f => f.PresupuestoId)).OfType<Guid>().Distinct().ToList(), ids, ct).ConfigureAwait(false);
+            suyas.Select(l => l.PresupuestoId).OfType<Guid>().Concat(facturas.SelectMany(PresupuestosDe)).Distinct().ToList(), ids, ct).ConfigureAwait(false);
         return new Historia(presupuestos, pedidos, albaranes, facturas, Suya);
     }
 
@@ -156,6 +157,9 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
             : await Presupuestos(empresaId).Where(p => ids.Contains(p.Id) || (p.FacturaId != null && facturaIds.Contains(p.FacturaId.Value))).ToListAsync(ct).ConfigureAwait(false);
         return (presupuestos, pedidos);
     }
+
+    /// <summary>Los presupuestos que ha facturado sin pasar por un pedido ni por un albarán, enteros o por partes.</summary>
+    private static IEnumerable<Guid> PresupuestosDe(Factura f) => f.Lineas.Select(l => l.PresupuestoId).Append(f.PresupuestoId).OfType<Guid>().Distinct();
 
     private static IEnumerable<Guid> FacturasDe(AlbaranVenta a, Func<AlbaranVenta, LineaAlbaranVenta, bool> suya)
     {
@@ -196,7 +200,7 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
 
         foreach (var (f, l) in facturas.Values.SelectMany(f => f.Lineas.Select(l => (f, l))))
         {
-            Enlazar(l.AlbaranId ?? l.PedidoId, f.Id);
+            Enlazar(l.AlbaranId ?? l.PedidoId ?? l.PresupuestoId, f.Id);
         }
 
         // Un pedido se une a su factura directamente solo si no se entregó con ninguno de los albaranes que ella lleva.

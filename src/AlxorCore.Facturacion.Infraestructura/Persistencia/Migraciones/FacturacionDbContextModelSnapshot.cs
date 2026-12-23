@@ -2061,6 +2061,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("jsonb")
                                 .HasColumnName("kit");
 
+                            b1.Property<Guid?>("LineaPresupuestoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("linea_presupuesto_id");
+
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")
                                 .HasColumnName("orden");
@@ -2105,6 +2109,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(18,6)")
                                 .HasColumnName("precio_unitario");
 
+                            b1.Property<Guid?>("PresupuestoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("presupuesto_id");
+
+                            b1.Property<string>("PresupuestoNumero")
+                                .HasMaxLength(40)
+                                .HasColumnType("character varying(40)")
+                                .HasColumnName("presupuesto_numero");
+
                             b1.Property<Guid?>("ProductoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");
@@ -2136,6 +2149,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.HasIndex("PedidoId")
                                 .HasDatabaseName("ix_linea_factura_pedido")
                                 .HasFilter("pedido_id IS NOT NULL");
+
+                            b1.HasIndex("PresupuestoId")
+                                .HasDatabaseName("ix_linea_factura_presupuesto")
+                                .HasFilter("presupuesto_id IS NOT NULL");
 
                             b1.HasIndex("factura_id");
 

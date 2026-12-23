@@ -19,7 +19,15 @@ public static class EndpointsFacturacion
         var facturas = rutas.MapGroup("/facturas").WithTags("Facturas");
 
         facturas.MapPost("", EmitirAsync)
-            .WithSummary("Emite una factura.")
+            .WithSummary("Emite una factura, con líneas nuevas o de los albaranes, los pedidos y los presupuestos del cliente.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
+        facturas.MapPost("/prever", PreverAsync)
+            .WithSummary("Cómo quedaría una factura: importes, impuestos, cargos, vencimientos, cuenta de cobro y lo que impide emitirla. No guarda nada.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
+        facturas.MapGet("/nueva", EmpezarAsync)
+            .WithSummary("Con qué se empieza una factura de un cliente: su cabecera habitual y sus albaranes, pedidos y presupuestos por facturar.")
             .RequierePermiso(Permisos.FacturaEmitir);
 
         facturas.MapGet("", ListarAsync)
@@ -323,7 +331,7 @@ public static class EndpointsFacturacion
     }
 
     private static async Task<IResult> EmitirAsync(EmitirFacturaComando comando, IContextoEmpresa contexto, System.Security.Claims.ClaimsPrincipal usuario,
-        AlxorCore.Organizacion.Aplicacion.CasosDeUso.IConsultaVisibilidad visibilidad, EmitirFactura caso, CancellationToken ct)
+        AlxorCore.Organizacion.Aplicacion.CasosDeUso.IConsultaVisibilidad visibilidad, NuevaFactura caso, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(comando);
         if (contexto.EmpresaId is null)
@@ -341,9 +349,19 @@ public static class EndpointsFacturacion
         // El usuario que emite es el solicitante: si la factura supera el umbral, quedará pendiente de
         // aprobación (no se emite) y no podrá aprobársela él mismo (segregación de funciones).
         var solicitante = usuario.ObtenerUsuarioId() ?? Guid.Empty;
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, solicitante, ct).ConfigureAwait(false);
+        var resultado = await caso.EmitirAsync(contexto.EmpresaId.Value, comando, solicitante, ct).ConfigureAwait(false);
         return resultado.EsCorrecto ? resultado.ACreado($"/facturas/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
     }
+
+    private static async Task<IResult> PreverAsync(EmitirFacturaComando comando, IContextoEmpresa contexto, System.Security.Claims.ClaimsPrincipal usuario, NuevaFactura caso, CancellationToken ct) =>
+        contexto.EmpresaId is { } empresa
+            ? (await caso.PreverAsync(empresa, comando, usuario.ObtenerUsuarioId() ?? Guid.Empty, ct).ConfigureAwait(false)).AOk()
+            : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+
+    private static async Task<IResult> EmpezarAsync(Guid clienteId, IContextoEmpresa contexto, NuevaFactura caso, CancellationToken ct) =>
+        contexto.EmpresaId is { } empresa
+            ? (await caso.EmpezarAsync(empresa, clienteId, ct).ConfigureAwait(false)).AOk()
+            : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
 
     private static async Task<IResult> ListarAsync(IContextoEmpresa contexto, ListarFacturas caso, CancellationToken ct)
     {

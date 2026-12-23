@@ -155,6 +155,15 @@ describe("Lo que se puede hacer con una factura", () => {
     await waitFor(() => expect(screen.getByText(/corregidos:/)).toHaveTextContent("42,41"));
   });
 
+  it("dice de qué presupuesto sale lo que se facturó de él, y se puede copiar", async () => {
+    servir({ ...FACTURA, lineas: [{ ...FACTURA.lineas[0], presupuestoId: "q1", presupuestoNumero: "P2026/000009", suReferencia: "Aula" }] });
+    Object.assign(respuestas, { "/clientes/c1": { id: "c1", nombre: "ACME SL" }, "/facturas/nueva": { propuesta: { comercialId: null, transportistaId: null, incoterm: null, portes: "NoAplica", observaciones: null }, documentos: [], facturas: "TodoJunto" } });
+    const router = montar();
+    expect((await screen.findByText("P2026/000009")).closest("td")).toHaveTextContent("Presupuesto P2026/000009 · Su ref. Aula");
+    fireEvent.click(screen.getByRole("button", { name: "Copiar" }));
+    await waitFor(() => expect(`${router.state.location.pathname}${router.state.location.search}`).toBe("/facturas/nuevo?copia=f1"));
+  });
+
   it("al rectificarla se abre la rectificativa", async () => {
     post.mockResolvedValue({ id: "r1", numeroCompleto: "R2026/000001" });
     respuestas["/facturas/r1"] = facturaDePrueba({ id: "r1", numeroCompleto: "R2026/000001", tipo: "Rectificativa", rectificaFacturaId: "f1", rectificaNumero: "FA2026/000001", rectificaFecha: "2026-12-01", motivoRectificacion: "Precio" });
