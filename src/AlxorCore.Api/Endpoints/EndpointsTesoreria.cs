@@ -115,6 +115,21 @@ public static class EndpointsTesoreria
             .WithTags("Tesorería").WithSummary("Cómo va el cobro de una factura: lo que falta de cada vencimiento, en qué remesa va y los cobros hechos.")
             .RequierePermiso(Permisos.FacturaLeer);
 
+        rutas.MapPost("/facturas/{id:guid}/devolver", async (Guid id, DevolverSaldoComando comando, IContextoEmpresa contexto, SaldosAFavor caso, CancellationToken ct) =>
+                contexto.EmpresaId is not { } empresaId ? SinEmpresaRemesa() : (await caso.DevolverAsync(empresaId, id, comando, ct).ConfigureAwait(false)).ASinContenido())
+            .WithTags("Tesorería").WithSummary("Apunta el dinero que se le devuelve al cliente de una factura en la que tiene saldo a favor.")
+            .RequierePermiso(Permisos.CobroRegistrar);
+
+        rutas.MapGet("/facturas/{id:guid}/compensables", async (Guid id, IContextoEmpresa contexto, SaldosAFavor caso, CancellationToken ct) =>
+                contexto.EmpresaId is not { } empresaId ? SinEmpresaRemesa() : (await caso.CompensablesAsync(empresaId, id, ct).ConfigureAwait(false)).AOk())
+            .WithTags("Tesorería").WithSummary("Las facturas del cliente con las que se puede compensar una: si tiene saldo a favor, las que le falta por pagar, y al revés.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        rutas.MapPost("/facturas/{id:guid}/compensar", async (Guid id, CompensarFacturaComando comando, IContextoEmpresa contexto, SaldosAFavor caso, CancellationToken ct) =>
+                contexto.EmpresaId is not { } empresaId ? SinEmpresaRemesa() : (await caso.CompensarAsync(empresaId, id, comando, ct).ConfigureAwait(false)).ASinContenido())
+            .WithTags("Tesorería").WithSummary("Descuenta de unas facturas el saldo a favor que el cliente tiene en otra. No mueve dinero.")
+            .RequierePermiso(Permisos.CobroRegistrar);
+
         rutas.MapGet("/gastos/{id:guid}/saldo", SaldoGastoAsync)
             .WithTags("Tesorería").WithSummary("Saldo de un gasto.")
             .RequierePermiso(Permisos.GastoLeer);

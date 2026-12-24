@@ -40,9 +40,16 @@ public sealed record MovimientoRegistrado(Guid MovimientoId, Guid EmpresaId, dec
 /// Movimiento de tesorería: un cobro (contra una factura) o un pago (contra un gasto), total o
 /// parcial. El estado de saldo del documento se deriva de la suma de sus movimientos, no se fija a
 /// mano (invariante P2). El caso de uso impide el sobrepago (invariante P1).
+/// <para>
+/// Un cobro en negativo es dinero que se le devuelve al cliente. Y si a una factura se le descuenta lo que otra le debe al cliente, no entra ni sale
+/// dinero: son dos movimientos del mismo importe, uno en cada factura y con signos contrarios, unidos por su <see cref="CompensacionId"/>.
+/// </para>
 /// </summary>
 public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
 {
+    /// <summary>Con el que se apunta lo que se descuenta de otra factura.</summary>
+    public const string MetodoCompensacion = "Compensación";
+
     private Movimiento(Guid id)
         : base(id, Guid.Empty)
     {
@@ -84,6 +91,9 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
     /// <summary>Los euros que han entrado o salido de verdad.</summary>
     public decimal ImporteBanco => Importe + DiferenciaCambio;
 
+    /// <summary>Une los dos movimientos con los que una factura se descuenta de otra. Null si es dinero que ha entrado o salido.</summary>
+    public Guid? CompensacionId { get; private set; }
+
     public DateOnly Fecha { get; private set; }
 
     public string? Metodo { get; private set; }
@@ -93,7 +103,11 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
     /// <param name="importe">Lo que salda del documento, en euros.</param>
     /// <param name="enDivisa">Lo que se ha pagado en otra moneda y su diferencia de cambio.</param>
     public static Resultado<Movimiento> Crear(
-        Guid empresaId, TipoDocumentoTesoreria tipoDocumento, Guid documentoId, SentidoMovimiento sentido, decimal importe, DateOnly fecha, string? metodo, IReloj reloj, CobroEnDivisa? enDivisa = null)
+        Guid empresaId, TipoDocumentoTesoreria tipoDocumento, Guid documentoId, SentidoMovimiento sentido, decimal importe, DateOnly fecha, string? metodo, IReloj reloj, CobroEnDivisa? enDivisa = null) =>
+        Apuntar(empresaId, tipoDocumento, documentoId, sentido, importe, fecha, metodo, reloj, enDivisa, signo: 1);
+
+    private static Resultado<Movimiento> Apuntar(
+        Guid empresaId, TipoDocumentoTesoreria tipoDocumento, Guid documentoId, SentidoMovimiento sentido, decimal importe, DateOnly fecha, string? metodo, IReloj reloj, CobroEnDivisa? enDivisa, int signo)
     {
         ArgumentNullException.ThrowIfNull(reloj);
 
@@ -103,15 +117,46 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
         }
 
         var movimiento = new Movimiento(
-            Guid.NewGuid(), empresaId, tipoDocumento, documentoId, sentido, Redondeo.Dos(importe), fecha,
+            Guid.NewGuid(), empresaId, tipoDocumento, documentoId, sentido, signo * Redondeo.Dos(importe), fecha,
             string.IsNullOrWhiteSpace(metodo) ? null : metodo.Trim(), reloj.AhoraUtc)
         {
             Divisa = enDivisa?.Divisa,
-            ImporteDivisa = enDivisa is null ? null : Redondeo.Dos(enDivisa.Importe),
-            DiferenciaCambio = Redondeo.Dos(enDivisa?.Diferencia ?? 0m),
+            ImporteDivisa = enDivisa is null ? null : signo * Redondeo.Dos(enDivisa.Importe),
+            DiferenciaCambio = signo * Redondeo.Dos(enDivisa?.Diferencia ?? 0m),
         };
         movimiento.RegistrarEvento(new MovimientoRegistrado(movimiento.Id, empresaId, movimiento.Importe, reloj.AhoraUtc));
         return Resultado.Ok(movimiento);
+    }
+
+    /// <summary>Dinero que se le devuelve al cliente de una factura en la que tiene saldo a favor. Los importes van en positivo.</summary>
+    /// <param name="importe">Lo que salda del documento, en euros.</param>
+    /// <param name="enDivisa">Lo que se le ha devuelto en otra moneda y los euros que han salido de más o de menos.</param>
+    public static Resultado<Movimiento> Devolver(Guid empresaId, Guid facturaId, decimal importe, DateOnly fecha, string? metodo, IReloj reloj, CobroEnDivisa? enDivisa = null) =>
+        Apuntar(empresaId, TipoDocumentoTesoreria.Factura, facturaId, SentidoMovimiento.Cobro, importe, fecha, metodo, reloj, enDivisa, signo: -1);
+
+    /// <summary>
+    /// Descuenta de una factura lo que otra le debe al cliente. No mueve dinero. Si no van en euros, lo que vale lo compensado al cambio de cada una puede no
+    /// ser lo mismo: eso es la diferencia de cambio, y queda en la que está a favor del cliente.
+    /// </summary>
+    /// <param name="aFavorId">La factura en la que el cliente tiene saldo a favor.</param>
+    /// <param name="pendienteId">La que tiene por pagar.</param>
+    public static Resultado<(Movimiento AFavor, Movimiento Pendiente)> Compensar(
+        Guid empresaId, Guid aFavorId, ImporteCompensado aFavor, Guid pendienteId, ImporteCompensado pendiente, string? divisa, DateOnly fecha, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(aFavor);
+        ArgumentNullException.ThrowIfNull(pendiente);
+
+        CobroEnDivisa? Suya(ImporteCompensado i, decimal diferencia) => divisa is null ? null : new CobroEnDivisa(divisa, i.EnDivisa ?? 0m, diferencia);
+        var cobro = Crear(empresaId, TipoDocumentoTesoreria.Factura, pendienteId, SentidoMovimiento.Cobro, pendiente.Euros, fecha, MetodoCompensacion, reloj, Suya(pendiente, 0m));
+        // Se deja de cobrar lo de una para dejar de deber lo de la otra: entre las dos, por el banco no pasa nada.
+        var abono = Devolver(empresaId, aFavorId, aFavor.Euros, fecha, MetodoCompensacion, reloj, Suya(aFavor, pendiente.Euros - aFavor.Euros));
+        if (cobro.EsFallo || abono.EsFallo)
+        {
+            return Resultado.Fallo<(Movimiento, Movimiento)>(cobro.EsFallo ? cobro.Error : abono.Error);
+        }
+
+        cobro.Valor.CompensacionId = abono.Valor.CompensacionId = Guid.NewGuid();
+        return Resultado.Ok((abono.Valor, cobro.Valor));
     }
 
     /// <summary>
@@ -128,9 +173,14 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
         DocumentoId = documentoId;
     }
 
-    /// <summary>Deriva el estado de saldo de un documento a partir de su total y lo ya liquidado (P2).</summary>
+    /// <summary>Deriva el estado de saldo de un documento a partir de su total y lo ya liquidado (P2). El de un abono, que está en negativo, igual.</summary>
     public static EstadoSaldo DerivarEstado(decimal total, decimal liquidado)
     {
+        if (total < 0m)
+        {
+            (total, liquidado) = (-total, -liquidado);
+        }
+
         if (liquidado <= 0)
         {
             return EstadoSaldo.Pendiente;

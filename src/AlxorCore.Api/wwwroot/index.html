@@ -2180,7 +2180,7 @@
         const imp=`<span class="${a.importe<0?'neg':''}">${eur(a.importe)}</span>`;
         let acc;
         if(a.hecho){ acc='<span class="pill ok">Registrado</span>'; }
-        else if(a.sugerencia){ acc=`<button class="btn small" onclick="concRegistrar(${i})">${a.sugerencia.tipo==='Cobro'?'Registrar cobro':'Registrar pago'}</button><br><small class="muted">${a.sugerencia.documento}</small>`; }
+        else if(a.sugerencia){ acc=`<button class="btn small" onclick="concRegistrar(${i})">${a.sugerencia.tipo==='Cobro'?'Registrar cobro':a.sugerencia.tipo==='Devolucion'?'Apuntar devolución':'Registrar pago'}</button><br><small class="muted">${a.sugerencia.documento}</small>`; }
         else { acc='<span class="muted">Sin casar</span>'; }
         return `<tr><td class="muted">${fdate(a.fecha)}</td><td>${a.concepto}</td><td class="num"><strong>${imp}</strong></td><td class="right">${acc}</td></tr>`;
       }).join("");
@@ -2190,6 +2190,7 @@
     async function concRegistrar(i){ const a=_concApuntes.apuntes[i]; if(!a||!a.sugerencia)return;
       try{
         if(a.sugerencia.tipo==='Cobro') await api("/cobros",{method:"POST",body:JSON.stringify({facturaId:a.sugerencia.documentoId,importe:a.importe,fecha:a.fecha,metodo:"Transferencia"})});
+        else if(a.sugerencia.tipo==='Devolucion') await api("/facturas/"+a.sugerencia.documentoId+"/devolver",{method:"POST",body:JSON.stringify({importe:-a.importe,fecha:a.fecha,metodo:"Transferencia"})});
         else await api("/pagos",{method:"POST",body:JSON.stringify({gastoId:a.sugerencia.documentoId,importe:-a.importe,fecha:a.fecha,metodo:"Transferencia"})});
         a.hecho=true; concPintar(); toast("Movimiento registrado","ok");
       }catch(e){ toast(e.message,"err"); } }
@@ -4704,7 +4705,7 @@
         const pend=anulada?0:(s.pendiente??f.total), liq=anulada?0:(s.liquidado||0);
         const cobrada=!anulada&&s.estado==="Liquidado";
         const vencida=!anulada&&!cobrada&&pend>0&&f.fechaVencimiento<hoy;
-        const estado=anulada?f.estado:(cobrada?"Cobrada":(s.estado==="Parcial"?"Parcial":"Pendiente"));
+        const estado=anulada?f.estado:pend<0?"A favor":(cobrada?"Cobrada":(s.estado==="Parcial"?"Parcial":"Pendiente"));
         if(!anulada&&!cobrada){ totalPend+=pend; if(vencida){ totalVenc+=pend; nVenc++; } }
         return { id:f.id, numero:f.numeroCompleto, cliente:f.clienteNombre, vencimiento:f.fechaVencimiento,
           total:f.total, cobrado:liq, pendiente:pend, estado, vencida, cobrada };
@@ -4717,7 +4718,7 @@
         {k:"cobrado",label:"Cobrado",tipo:"eur",agg:"suma"},
         {k:"pendiente",label:"Pendiente",tipo:"eur",agg:"suma",render:r=>`<strong>${eur(r.pendiente)}</strong>`},
         {k:"estado",label:"Estado",tipo:"texto",grupo:true,render:r=>`<span class="pill ${_pillCobro(r.estado)}">${r.estado}</span>`},
-        {k:"acc",label:"",tipo:"texto",valor:()=>"",render:r=>(!r.cobrada&&r.estado!=="Anulada"&&r.estado!=="Rectificada")?`<button class="btn small secondary" onclick="modalCobro('${r.id}','${cpEscapar(r.numero)}',${r.pendiente})">Cobrar</button>`:''},
+        {k:"acc",label:"",tipo:"texto",valor:()=>"",render:r=>(!r.cobrada&&r.pendiente>0&&r.estado!=="Anulada"&&r.estado!=="Rectificada")?`<button class="btn small secondary" onclick="modalCobro('${r.id}','${cpEscapar(r.numero)}',${r.pendiente})">Cobrar</button>`:''},
       ];
       const kpis=`<div class="kpis" style="grid-template-columns:repeat(2,1fr);max-width:560px">
         <div class="kpi"><div class="lbl">Pendiente de cobro</div><div class="val">${eur(totalPend)}</div></div>
@@ -5189,8 +5190,9 @@
     }
     function panelAging(a){
       const filas=a.tramos.map(t=>`<tr><td>${t.tramo}</td><td class="num">${t.numDocumentos}</td><td class="num">${eur(t.importe)}</td></tr>`).join("");
-      const cuerpo=a.totalPendiente>0
-        ?`<table><thead><tr><th>Antigüedad</th><th class="num">Documentos</th><th class="num">Pendiente</th></tr></thead><tbody>${filas}<tr><td><strong>Total pendiente</strong></td><td></td><td class="num"><strong>${eur(a.totalPendiente)}</strong></td></tr></tbody></table>`
+      const aFavor=a.aFavor>0?`<tr><td>A favor de los clientes</td><td></td><td class="num">${eur(-a.aFavor)}</td></tr><tr><td><strong>Neto</strong></td><td></td><td class="num"><strong>${eur(a.totalPendiente-a.aFavor)}</strong></td></tr>`:"";
+      const cuerpo=a.totalPendiente>0||a.aFavor>0
+        ?`<table><thead><tr><th>Antigüedad</th><th class="num">Documentos</th><th class="num">Pendiente</th></tr></thead><tbody>${filas}<tr><td><strong>Total pendiente</strong></td><td></td><td class="num"><strong>${eur(a.totalPendiente)}</strong></td></tr>${aFavor}</tbody></table>`
         :'<p class="muted">Sin saldos pendientes de cobro.</p>';
       return panel(`Cartera de cobro · antigüedad a ${fdate(a.aLaFecha)}`,cuerpo);
     }

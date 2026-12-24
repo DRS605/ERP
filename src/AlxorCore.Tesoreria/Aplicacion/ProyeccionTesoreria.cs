@@ -138,7 +138,8 @@ public sealed class ProyectarTesoreria
             {
                 foreach (var v in CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, liquidado.GetValueOrDefault(f.Id, 0m), vencimientos))
                 {
-                    Añadir(v.Fecha, v.Pendiente, esEntrada: true);
+                    // Lo que el cliente tiene a favor habrá que devolvérselo.
+                    Añadir(v.Fecha, Math.Abs(v.Pendiente), esEntrada: v.Pendiente > 0m);
                 }
             }
         }

@@ -58,8 +58,10 @@ internal sealed class ConfiguracionMovimiento : IEntityTypeConfiguration<Movimie
         builder.Property(m => m.ImporteDivisa).HasColumnName("importe_divisa").HasColumnType("numeric(18,2)");
         builder.Property(m => m.DiferenciaCambio).HasColumnName("diferencia_cambio").HasColumnType("numeric(14,2)").HasDefaultValue(0m).IsRequired();
         builder.Property(m => m.CreadoEn).HasColumnName("creado_en").IsRequired();
+        builder.Property(m => m.CompensacionId).HasColumnName("compensacion_id");
 
         builder.HasIndex(m => new { m.EmpresaId, m.TipoDocumento, m.DocumentoId }).HasDatabaseName("ix_movimiento_documento");
+        builder.HasIndex(m => m.CompensacionId).HasDatabaseName("ix_movimiento_compensacion").HasFilter("compensacion_id IS NOT NULL");
         builder.Ignore(m => m.EventosDominio);
         builder.Ignore(m => m.ImporteBanco);
     }
@@ -399,6 +401,9 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos, IConsult
 
     public Task<Movimiento?> ObtenerAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Movimientos.FirstOrDefaultAsync(m => m.Id == id, ct);
+
+    public async Task<IReadOnlyList<Movimiento>> DeCompensacionesAsync(IReadOnlyCollection<Guid> compensaciones, CancellationToken ct = default) =>
+        await _contexto.Movimientos.Where(m => m.CompensacionId != null && compensaciones.Contains(m.CompensacionId.Value)).ToListAsync(ct).ConfigureAwait(false);
 
     public void Eliminar(Movimiento movimiento) => _contexto.Movimientos.Remove(movimiento);
 

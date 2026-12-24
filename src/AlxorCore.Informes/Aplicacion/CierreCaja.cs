@@ -22,7 +22,8 @@ public sealed class GenerarCierreCaja
 
     public async Task<CierreCajaDto> EjecutarAsync(Guid empresaId, DateOnly dia, CancellationToken ct = default)
     {
-        var movimientos = await _tesoreria.ListarPorPeriodoAsync(empresaId, dia, dia, ct).ConfigureAwait(false);
+        // Lo que se descuenta de otra factura no pasa por la caja.
+        var movimientos = (await _tesoreria.ListarPorPeriodoAsync(empresaId, dia, dia, ct).ConfigureAwait(false)).Where(m => !m.EsCompensacion).ToList();
 
         var cobros = movimientos.Where(m => m.Sentido == "Cobro").ToList();
         var pagos = movimientos.Where(m => m.Sentido == "Pago").ToList();

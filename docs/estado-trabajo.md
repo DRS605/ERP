@@ -1892,7 +1892,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   y sus correos: los textos, los números, las fechas y el país. Los artículos, las formas de pago y los cargos llevan su nombre en cada idioma (también al importar), y la factura se queda con los que
   tenía. Siempre se puede sacar en español. A quien paga desde fuera se le dan el banco y el BIC. De paso, la factura, el presupuesto y el ticket enseñan las cantidades con sus tres decimales, que
   salían redondeadas a dos. Migraciones `IdiomaDelCliente`, `NombreDelArticuloEnIdiomas`, `FormaPagoEnIdiomas` e `IdiomaDeLosDocumentos`. Ver `docs/modulos/idiomas-documentos.md`.
-- Siguiente: rectificativas y devoluciones (V3), y el diseñador de impresos.
+- **V3b Lo que un cliente tiene a favor** ✅ — una factura cobrada que luego se rectifica a menos dejaba dinero del cliente sin forma de saldarlo. Ahora sale como **A favor del cliente** en la factura, la
+  lista, la cartera y su portal, y se le **devuelve** o se **descuenta de otras facturas** que tenga por pagar, entero o por partes. El descuento no pasa por caja, se puede deshacer y respeta lo que ya va en una
+  remesa. La conciliación reconoce la devolución en el extracto y la previsión la cuenta como dinero que sale. Migración `CompensacionDeFacturas`. Ver «Lo que el cliente tiene a favor» en
+  `docs/modulos/tesoreria.md`.
+- Siguiente: las rectificativas completas (V3a), el IVA de los impagados, las devoluciones y las reclamaciones, y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

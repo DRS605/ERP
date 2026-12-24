@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/cliente";
-import { conSuSigno } from "../lib/cobros";
+import { conSuSigno, type Compensables } from "../lib/cobros";
 import {
   CUENTA_DE_LA_EMPRESA, faltaPorRepartir, plazoEscrito, textoCuenta, type CobroFactura, type CuentaCobro, type Factura, type FormularioFactura, type PlazoEscrito,
 } from "../lib/facturas";
@@ -10,9 +10,11 @@ import { esEuro, importeEn, useDinero, useMonedaEnUso } from "../lib/moneda";
 import type { Opcion } from "../lib/tipos";
 import { useToast } from "../lib/toast";
 import { Confirmacion } from "./BajaTercero";
+import { CompensarFactura } from "./CompensarFactura";
 import { DatosDocumento } from "./DocumentoLeido";
 import { Enlace } from "./Enlace";
 import { Campo, SelectorMaestro } from "./Ficha";
+import { METODOS_COBRO, RegistrarCobro } from "./RegistrarCobro";
 
 export interface CuentaPropia { id: string; alias: string; iban: string; banco?: string | null; activa: boolean }
 /** Las cuentas de la empresa en las que se puede ingresar. */
@@ -39,6 +41,8 @@ export function PieVencimientos({ plazos, total, otraFecha, onCambio, children }
   );
 }
 
+const nombreMetodo = (metodo: string | null) => METODOS_COBRO.find((m) => m.valor === metodo)?.nombre ?? metodo ?? "";
+
 interface Props {
   factura: Factura;
   cobro: CobroFactura | null;
@@ -49,7 +53,7 @@ interface Props {
   edita: boolean;
   /** Se pueden deshacer sus cobros. */
   puedeCobrar: boolean;
-  /** Se ha deshecho un cobro. */
+  /** Se ha deshecho un cobro, se le ha devuelto dinero o se ha descontado de otra factura. */
   onCambio: () => void;
 }
 
@@ -61,6 +65,17 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
   const euro = esEuro(divisa);
   const { dinero } = useDinero();
   const [deshacer, setDeshacer] = useState<CobroFactura["cobros"][number] | null>(null);
+  const [saldando, setSaldando] = useState<"devolver" | "descontar" | null>(null);
+  const pendiente = cobro?.pendiente ?? 0;
+  // Las otras facturas del cliente con las que se puede saldar esta.
+  const [compensables, setCompensables] = useState<Compensables | null>(null);
+  useEffect(() => {
+    setCompensables(null);
+    if (!puedeCobrar || !pendiente || !f.clienteId) return;
+    let vigente = true;
+    api.get<Compensables>(`/facturas/${f.id}/compensables`).then((c) => vigente && setCompensables(c?.facturas?.length ? c : null)).catch(() => undefined);
+    return () => { vigente = false; };
+  }, [f.id, f.clienteId, puedeCobrar, pendiente]);
 
   const plazo = (p: PlazoEscrito) => cobro?.vencimientos.find((v) => v.numero === p.numero);
   /** Lo que es un vencimiento en la moneda de la factura. */
@@ -89,7 +104,8 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
   const otras = cuentas.filter((c) => c.id !== suya);
   const situacion = (v: NonNullable<ReturnType<typeof plazo>>) =>
     v.remesaNumero !== null && !v.remesaCobrada ? <Enlace a={`/remesas?remesa=${v.remesaId}`}>En la remesa {v.remesaNumero}</Enlace>
-    : v.pendiente <= 0 ? <span className="pill ok">Cobrado</span>
+    : v.pendiente < 0 ? <span className="pill info">A favor del cliente</span>
+    : v.pendiente === 0 ? <span className="pill ok">Cobrado</span>
     : v.vencido ? <span className="pill err">Vencido</span>
     : v.pendiente < v.importe ? <span className="pill info">Cobrado en parte</span> : <span className="pill warn">Por cobrar</span>;
 
@@ -136,8 +152,16 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
 
       <div className="cabecera-cobros">
         <h3 className="seccion-ficha">Cobros</h3>
-        {cobro && cobro.pendiente > 0 && <span>Pendiente: <strong>{dinero(cobro.pendienteDivisa ?? cobro.pendiente)}</strong></span>}
+        {cobro && pendiente !== 0 && <span>{pendiente > 0 ? "Pendiente" : "A favor del cliente"}: <strong>{dinero(Math.abs(cobro.pendienteDivisa ?? pendiente))}</strong></span>}
       </div>
+      {puedeCobrar && (pendiente < 0 || compensables) && (
+        <div className="acciones-saldo">
+          {compensables && (
+            <button type="button" className="btn small secondary" onClick={() => setSaldando("descontar")}>{compensables.aFavor ? "Descontar de otra factura" : "Descontar lo que tiene a favor en otra factura"}</button>
+          )}
+          {pendiente < 0 && <button type="button" className="btn small secondary" onClick={() => setSaldando("devolver")}>Devolver al cliente</button>}
+        </div>
+      )}
       {!cobro ? null : cobro.cobros.length === 0 ? <p>Sin cobros registrados.</p> : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha" aria-label="Cobros de la factura">
@@ -146,11 +170,11 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
               {cobro.cobros.map((c) => (
                 <tr key={c.id}>
                   <td data-titulo="Fecha">{fecha(c.fecha)}</td>
-                  <td data-titulo="Método">{c.remesaNumero !== null ? `Remesa ${c.remesaNumero}` : c.metodo ?? ""}</td>
+                  <td data-titulo="Método">{c.remesaNumero !== null ? `Remesa ${c.remesaNumero}` : c.compensadaCon ? <>{c.importe < 0 ? "Descontado de" : "Descontado con"} <Enlace a={`/facturas/${c.compensadaCon.id}`} className="mono">{c.compensadaCon.numeroCompleto}</Enlace></> : c.importe < 0 ? `Devuelto al cliente${c.metodo ? ` · ${nombreMetodo(c.metodo)}` : ""}` : nombreMetodo(c.metodo)}</td>
                   <td data-titulo="Importe" className="num">{dinero(c.importeDivisa ?? c.importe)}</td>
                   {!euro && (
                     <>
-                      <td data-titulo="En el banco" className="num">{eur(c.importe + (c.diferenciaCambio ?? 0))}</td>
+                      <td data-titulo="En el banco" className="num">{c.compensadaCon ? "" : eur(c.importe + (c.diferenciaCambio ?? 0))}</td>
                       <td data-titulo="Diferencia de cambio" className="num">{c.diferenciaCambio ? conSuSigno(c.diferenciaCambio) : ""}</td>
                     </>
                   )}
@@ -162,10 +186,16 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
         </div>
       )}
       {deshacer && (
-        <Confirmacion titulo="Deshacer el cobro" textoAceptar="Deshacer" peligro onCancelar={() => setDeshacer(null)}
-          onAceptar={async () => { await api.del(`/tesoreria/movimientos/${deshacer.id}`); setDeshacer(null); toast("Cobro deshecho.", "ok"); onCambio(); }}>
-          Los {dinero(deshacer.importeDivisa ?? deshacer.importe)} del {fecha(deshacer.fecha)} vuelven a estar por cobrar.
+        <Confirmacion titulo={deshacer.compensadaCon ? "Deshacer el descuento" : deshacer.importe < 0 ? "Deshacer la devolución" : "Deshacer el cobro"} textoAceptar="Deshacer" peligro onCancelar={() => setDeshacer(null)}
+          onAceptar={async () => { await api.del(`/tesoreria/movimientos/${deshacer.id}`); setDeshacer(null); toast(deshacer.compensadaCon ? "Descuento deshecho." : deshacer.importe < 0 ? "Devolución deshecha." : "Cobro deshecho.", "ok"); onCambio(); }}>
+          Los {dinero(Math.abs(deshacer.importeDivisa ?? deshacer.importe))} del {fecha(deshacer.fecha)}{" "}
+          {deshacer.compensadaCon ? `dejan de estar descontados: ${deshacer.importe < 0 ? "vuelven a estar a favor del cliente aquí y por cobrar" : "vuelven a estar por cobrar aquí y a favor del cliente"} en ${deshacer.compensadaCon.numeroCompleto}.`
+            : deshacer.importe < 0 ? "vuelven a estar a favor del cliente." : "vuelven a estar por cobrar."}
         </Confirmacion>
+      )}
+      {saldando === "descontar" && compensables && <CompensarFactura factura={f} compensables={compensables} onCerrar={() => setSaldando(null)} onHecho={() => { setSaldando(null); onCambio(); }} />}
+      {saldando === "devolver" && cobro && (
+        <RegistrarCobro devolver factura={f} plazos={[cobro]} onCerrar={() => setSaldando(null)} onHecho={() => { setSaldando(null); onCambio(); }} />
       )}
     </>
   );

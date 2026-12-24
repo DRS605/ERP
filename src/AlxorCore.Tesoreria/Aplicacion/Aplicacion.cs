@@ -24,10 +24,19 @@ public sealed record MovimientoDto(Guid Id, string Sentido, decimal Importe, Dat
     /// <summary>Los euros que han entrado o salido de verdad.</summary>
     public decimal ImporteBanco => Importe + DiferenciaCambio;
 
+    /// <summary>Se ha descontado de otra factura: no ha entrado ni salido dinero.</summary>
+    public bool EsCompensacion { get; init; }
+
     public static MovimientoDto Desde(Movimiento m)
     {
         ArgumentNullException.ThrowIfNull(m);
-        return new MovimientoDto(m.Id, m.Sentido.ToString(), m.Importe, m.Fecha, m.Metodo) { Divisa = m.Divisa, ImporteDivisa = m.ImporteDivisa, DiferenciaCambio = m.DiferenciaCambio };
+        return new MovimientoDto(m.Id, m.Sentido.ToString(), m.Importe, m.Fecha, m.Metodo) 
+        {
+            Divisa = m.Divisa,
+            ImporteDivisa = m.ImporteDivisa,
+            DiferenciaCambio = m.DiferenciaCambio,
+            EsCompensacion = m.CompensacionId is not null,
+        };
     }
 }
 
@@ -58,6 +67,9 @@ public interface IRepositorioMovimientos
     Task<IReadOnlyList<Movimiento>> ListarAsync(TipoDocumentoTesoreria tipo, Guid documentoId, CancellationToken ct = default);
 
     Task<Movimiento?> ObtenerAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Los movimientos de unas compensaciones: los dos de cada una.</summary>
+    Task<IReadOnlyList<Movimiento>> DeCompensacionesAsync(IReadOnlyCollection<Guid> compensaciones, CancellationToken ct = default);
 
     void Eliminar(Movimiento movimiento);
 }
@@ -188,7 +200,7 @@ public sealed class RegistrarCobro
         if (enDivisa > deuda.Pendiente || salda > deuda.PendienteEuros)
         {
             return Resultado.Fallo<SaldoDto>(Error.Conflicto("movimiento.sobrepago",
-                $"El importe supera lo pendiente de la factura {factura.NumeroCompleto}: quedan {Redondeo.Formatear(deuda.Pendiente)} {factura.Divisa}."));
+                $"El importe supera lo pendiente de la factura {factura.NumeroCompleto}: quedan {Redondeo.Formatear(Math.Max(0m, deuda.Pendiente))} {factura.Divisa}."));
         }
 
         var movimiento = Movimiento.Crear(empresaId, TipoDocumentoTesoreria.Factura, factura.Id, SentidoMovimiento.Cobro, salda, fecha, comando.Metodo, _reloj,
@@ -295,7 +307,10 @@ public sealed record CobroVencimientoDto(int Numero, DateOnly Fecha, decimal Imp
     public decimal? PendienteDivisa { get; init; }
 }
 
-/// <summary>Un cobro que se ha hecho de la factura.</summary>
+/// <summary>Una factura con la que se ha compensado otra.</summary>
+public sealed record FacturaCompensadaDto(Guid Id, string NumeroCompleto);
+
+/// <summary>Un cobro que se ha hecho de la factura. En negativo, dinero que se le ha devuelto al cliente.</summary>
 /// <param name="RemesaNumero">La remesa con la que se cobró: para deshacerlo se devuelve su recibo.</param>
 public sealed record CobroHechoDto(Guid Id, DateOnly Fecha, decimal Importe, string? Metodo, int? RemesaNumero)
 {
@@ -304,9 +319,13 @@ public sealed record CobroHechoDto(Guid Id, DateOnly Fecha, decimal Importe, str
 
     /// <summary>Los euros que entraron en el banco de más o de menos que los que salda.</summary>
     public decimal DiferenciaCambio { get; init; }
+
+    /// <summary>La factura de la que se ha descontado. Null si es dinero que ha entrado o salido.</summary>
+    public FacturaCompensadaDto? CompensadaCon { get; init; }
 }
 
 /// <summary>Cómo va el cobro de una factura, en euros.</summary>
+/// <param name="Pendiente">Lo que falta por cobrar. En negativo, lo que el cliente tiene a favor.</param>
 public sealed record CobroFacturaDto(decimal Total, decimal Cobrado, decimal Pendiente, SituacionFactura Situacion, IReadOnlyList<CobroVencimientoDto> Vencimientos, IReadOnlyList<CobroHechoDto> Cobros)
 {
     /// <summary>La moneda de la factura.</summary>
@@ -366,18 +385,38 @@ public sealed class ConsultarSaldo
                 PendienteDivisa = enDivisa is null ? null : vale ? enDivisa[p.Numero] : 0m,
             };
         }).ToList();
-        var falta = vale ? Math.Max(0m, Redondeo.Dos(factura.Total - cobrado)) : 0m;
+        var faltaDivisa = factura.EnDivisa is not { } deEsta ? (decimal?)null : vale ? Redondeo.Dos(deEsta.Total - cobradoDivisa) : 0m;
+        // En otra moneda está pagada cuando lo está en la suya, aunque en euros baile un céntimo.
+        var falta = !vale || faltaDivisa == 0m ? 0m : Redondeo.Dos(factura.Total - cobrado);
+        var compensadas = await CompensadasAsync(facturaId, cobros, ct).ConfigureAwait(false);
         return Resultado.Ok(new CobroFacturaDto(factura.Total, cobrado, falta, CobroDeFactura.Situacion(factura.Estado, falta, vencimientos.Exists(v => v.Vencido)), vencimientos,
             cobros.OrderBy(m => m.Fecha).Select(m => new CobroHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, recibos.Find(l => l.MovimientoId == m.Id)?.RemesaNumero)
             {
                 ImporteDivisa = m.ImporteDivisa,
                 DiferenciaCambio = m.DiferenciaCambio,
+                CompensadaCon = m.CompensacionId is { } c ? compensadas.GetValueOrDefault(c) : null,
             }).ToList())
         {
             Divisa = factura.Divisa,
-            PendienteDivisa = factura.EnDivisa is not { } deEsta ? null : vale ? Math.Max(0m, Redondeo.Dos(deEsta.Total - cobradoDivisa)) : 0m,
+            PendienteDivisa = faltaDivisa,
             DiferenciaCambio = Redondeo.Dos(cobros.Sum(m => m.DiferenciaCambio)),
         });
+    }
+
+    /// <summary>La otra factura de cada compensación.</summary>
+    private async Task<Dictionary<Guid, FacturaCompensadaDto>> CompensadasAsync(Guid facturaId, IReadOnlyList<Movimiento> cobros, CancellationToken ct)
+    {
+        var compensaciones = cobros.Select(m => m.CompensacionId).OfType<Guid>().Distinct().ToList();
+        var resultado = new Dictionary<Guid, FacturaCompensadaDto>();
+        foreach (var otro in compensaciones.Count == 0 ? [] : await _movimientos.DeCompensacionesAsync(compensaciones, ct).ConfigureAwait(false))
+        {
+            if (otro.DocumentoId != facturaId && await _facturas.ObtenerAsync(otro.DocumentoId, ct).ConfigureAwait(false) is { } factura)
+            {
+                resultado[otro.CompensacionId!.Value] = new FacturaCompensadaDto(factura.Id, factura.NumeroCompleto);
+            }
+        }
+
+        return resultado;
     }
 
     public async Task<Resultado<SaldoDto>> DeFacturaAsync(Guid facturaId, CancellationToken ct = default)
@@ -419,7 +458,7 @@ public sealed class ConsultarSaldo
 }
 
 /// <summary>
-/// Caso de uso: deshacer un cobro o un pago registrado por error (o para poder anular su documento).
+/// Caso de uso: deshacer un cobro, una devolución, una compensación o un pago registrado por error (o para poder anular su documento).
 /// Borra el movimiento; el saldo y el estado del documento se recalculan solos porque se derivan de
 /// los movimientos que quedan.
 /// </summary>
@@ -451,7 +490,12 @@ public sealed class DeshacerMovimiento
                 $"Este cobro es de la remesa de adeudos nº {linea.RemesaNumero}: devuelve el adeudo desde la remesa."));
         }
 
-        _movimientos.Eliminar(movimiento);
+        // Una compensación se deshace en las dos facturas.
+        foreach (var suyo in movimiento.CompensacionId is { } compensacion ? await _movimientos.DeCompensacionesAsync([compensacion], ct).ConfigureAwait(false) : [movimiento])
+        {
+            _movimientos.Eliminar(suyo);
+        }
+
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok();
     }

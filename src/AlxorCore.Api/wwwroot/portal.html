@@ -92,7 +92,7 @@ window.repetirPedido=repetirPedido;
   const nombre=claim("nombre"); if(nombre){ document.getElementById("titulo").textContent=nombre; }
   let r; try{ r=await api("/portal/resumen"); }catch{ app.innerHTML='<div class="aviso">El acceso no es válido o ha caducado. Pide a tu proveedor un enlace nuevo.</div>'; return; }
   const fil=(r.facturas||[]).map(f=>{
-    return `<tr><td><strong>${esc(f.numeroCompleto)}</strong></td><td class="muted">${fdate(f.fechaEmision)}</td><td class="muted ${f.vencida?'vencida':''}">${fdate(f.fechaVencimiento)}</td><td class="num">${f.totalDivisa!=null?`${eur(f.totalDivisa,f.divisa)}<br><span class="muted" style="font-size:11px">${eur(f.total)}</span>`:eur(f.total)}</td><td class="num ${f.pendiente>0?'pend':''}">${f.pendiente<=0?"Cobrada":f.pendienteDivisa!=null?`${eur(f.pendienteDivisa,f.divisa)}<br><span class="muted" style="font-size:11px">${eur(f.pendiente)}</span>`:eur(f.pendiente)}</td><td class="num"><button class="btn" onclick="pdf('/portal/facturas/${f.id}/pdf')">PDF</button></td></tr>`;
+    return `<tr><td><strong>${esc(f.numeroCompleto)}</strong></td><td class="muted">${fdate(f.fechaEmision)}</td><td class="muted ${f.vencida?'vencida':''}">${fdate(f.fechaVencimiento)}</td><td class="num">${f.totalDivisa!=null?`${eur(f.totalDivisa,f.divisa)}<br><span class="muted" style="font-size:11px">${eur(f.total)}</span>`:eur(f.total)}</td><td class="num ${f.pendiente>0?'pend':''}">${f.pendiente===0?(f.estado==="Emitida"?"Pagada":f.estado):f.pendiente<0?`<span class="muted">A su favor</span><br>${eur(-(f.pendienteDivisa??f.pendiente),f.pendienteDivisa!=null?f.divisa:"EUR")}`:f.pendienteDivisa!=null?`${eur(f.pendienteDivisa,f.divisa)}<br><span class="muted" style="font-size:11px">${eur(f.pendiente)}</span>`:eur(f.pendiente)}</td><td class="num"><button class="btn" onclick="pdf('/portal/facturas/${f.id}/pdf')">PDF</button></td></tr>`;
   }).join("");
   const facturas=(r.facturas&&r.facturas.length)
     ? `<table><thead><tr><th>Número</th><th>Fecha</th><th>Vencimiento</th><th class="num">Total</th><th class="num">Pendiente</th><th></th></tr></thead><tbody>${fil}</tbody></table>`
@@ -113,7 +113,7 @@ window.repetirPedido=repetirPedido;
     <div class="panel"><h2>Estado de cuenta</h2>
       <div class="kpis">
         <div class="tile"><div class="l">Total facturado</div><div class="v">${eur(r.totalFacturado)}</div></div>
-        <div class="tile"><div class="l">Pendiente de pago</div><div class="v" style="color:${r.totalPendiente>0?'#b7791f':'inherit'}">${eur(r.totalPendiente)}</div></div>
+        <div class="tile"><div class="l">${r.totalPendiente<0?"A su favor":"Pendiente de pago"}</div><div class="v" style="color:${r.totalPendiente>0?'#b7791f':'inherit'}">${eur(Math.abs(r.totalPendiente))}</div></div>
       </div></div>
     <div class="panel"><h2>Facturas</h2>${facturas}</div>
     <div class="panel"><h2>Pedidos</h2>${filasDoc(r.pedidos,"pedidos","pedidos",CATALOGO.length>0)}</div>

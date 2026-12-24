@@ -80,7 +80,7 @@ El portal no es solo consulta: el cliente puede **hacer pedidos** (self-service 
 - `IConsultaDocumentosCliente` (Facturación) lista los documentos del cliente y comprueba pertenencia.
 - `GenerarResumenPortal` (Informes) cruza las facturas con lo liquidado en Tesorería
   (`IConsultaTesoreria.LiquidadoPorDocumentosAsync`) para el pendiente; las anuladas/rectificadas no
-  cuentan como deuda.
+  cuentan como deuda. Lo que el cliente tiene a favor en una factura lo ve en negativo y como «A su favor».
 - Los PDF reutilizan los generadores de Documentos (factura, pedido, albarán, presupuesto).
 
 ## Tests

@@ -8,7 +8,7 @@ import type { CondicionPortes } from "./tipos";
 
 // ---------------------------------------------------------------------------- La lista
 
-export type SituacionFactura = "PorCobrar" | "Vencida" | "Cobrada" | "Rectificada" | "Anulada";
+export type SituacionFactura = "PorCobrar" | "Vencida" | "Cobrada" | "AFavor" | "Rectificada" | "Anulada";
 export type TipoFactura = "Ordinaria" | "Rectificativa" | "Simplificada";
 
 export interface FacturaEnLista {
@@ -28,6 +28,7 @@ export interface FacturaEnLista {
   divisa?: string;
   totalDivisa?: number | null;
   cobrado: number;
+  /** En negativo, lo que el cliente tiene a favor. */
   pendiente: number;
   /** Lo que falta en su moneda, si no son euros. */
   pendienteDivisa?: number | null;
@@ -58,6 +59,7 @@ export function situacionFactura(f: { situacion: SituacionFactura; cobrado: numb
     case "Anulada": return { nombre: "Anulada", clase: "err" };
     case "Rectificada": return { nombre: "Rectificada", clase: "" };
     case "Cobrada": return { nombre: "Cobrada", clase: "ok" };
+    case "AFavor": return { nombre: "A favor del cliente", clase: "info" };
     case "Vencida": return { nombre: "Vencida", clase: "err" };
     default: return f.cobrado > 0 ? { nombre: "Cobrada en parte", clase: "info" } : { nombre: "Por cobrar", clase: "warn" };
   }
@@ -76,7 +78,7 @@ export interface FiltrosFacturas {
   hasta: string;
 }
 export const SITUACIONES_FILTRO_FACTURA = [
-  { valor: "PorCobrar", nombre: "Por cobrar" }, { valor: "Vencida", nombre: "Vencidas" }, { valor: "Cobrada", nombre: "Cobradas" },
+  { valor: "PorCobrar", nombre: "Por cobrar" }, { valor: "Vencida", nombre: "Vencidas" }, { valor: "Cobrada", nombre: "Cobradas" }, { valor: "AFavor", nombre: "A favor del cliente" },
   { valor: "sinEnviar", nombre: "Sin enviar al cliente" }, { valor: "Rectificada", nombre: "Rectificadas" }, { valor: "Anulada", nombre: "Anuladas" },
 ];
 export const TIPOS_FILTRO_FACTURA = [{ valor: "Ordinaria", nombre: "Facturas" }, { valor: "Rectificativa", nombre: "Rectificativas" }, { valor: "Simplificada", nombre: "Tickets" }];
@@ -224,10 +226,11 @@ export const loQueSuma = (f: { total: number; divisa?: string; enDivisa?: { tota
 export interface CobroFactura {
   total: number;
   cobrado: number;
+  /** En negativo, lo que el cliente tiene a favor. */
   pendiente: number;
   situacion: SituacionFactura;
   vencimientos: { numero: number; fecha: string; importe: number; pendiente: number; pendienteDivisa?: number | null; vencido: boolean; remesaId: string | null; remesaNumero: number | null; remesaCobrada: boolean }[];
-  cobros: { id: string; fecha: string; importe: number; metodo: string | null; remesaNumero: number | null; importeDivisa?: number | null; diferenciaCambio?: number }[];
+  cobros: { id: string; fecha: string; importe: number; metodo: string | null; remesaNumero: number | null; importeDivisa?: number | null; diferenciaCambio?: number; compensadaCon?: { id: string; numeroCompleto: string } | null }[];
   /** Lo que falta en la moneda de la factura, si no es el euro. */
   pendienteDivisa?: number | null;
   /** Lo ganado o perdido con el cambio en sus cobros. */

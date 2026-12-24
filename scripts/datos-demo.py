@@ -877,6 +877,14 @@ def main():
     vender_fuera(bandeja, 3000, max(inicio, HOY - timedelta(days=3)))
     tarrinas = llamar("POST", "/facturas", {"clienteId": clientes[3], "lineas": [{"productoId": productos["TARRINA"], "cantidad": 1000}]})
     llamar("POST", f"/facturas/{tarrinas['id']}/rectificar", {"motivo": "Devuelve 200 tarrinas", "lineas": [{"productoId": productos["TARRINA"], "cantidad": 800}]})
+    # Las tarrinas se pagaron al contado, así que lo de esas 200 queda a favor del cliente. En la otra ya está descontado de su siguiente factura.
+    carteles = llamar("POST", "/facturas", {"clienteId": clientes[0], "lineas": [{"descripcion": "Cartel de feria", "cantidad": 10, "precioUnitario": 12, "codigoIva": "IVA21"}]})
+    llamar("POST", "/cobros", {"facturaId": carteles["id"], "importe": carteles["total"], "metodo": "Transferencia"})
+    menos_carteles = llamar("POST", f"/facturas/{carteles['id']}/rectificar", {"motivo": "Llegaron ocho", "lineas": [{"descripcion": "Cartel de feria", "cantidad": 8, "precioUnitario": 12, "codigoIva": "IVA21"}]})
+    lona = llamar("POST", "/facturas", {"clienteId": clientes[0], "lineas": [{"descripcion": "Lona para la entrada", "cantidad": 1, "precioUnitario": 90, "codigoIva": "IVA21"}]})
+    a_favor = round(carteles["total"] - menos_carteles["total"], 2)
+    llamar("POST", f"/facturas/{menos_carteles['id']}/compensar", {"facturas": [{"facturaId": lona["id"], "importe": a_favor}]})
+    paso(f"2 facturas cobradas que luego bajan: una deja dinero a favor del cliente y lo de la otra ({a_favor:.2f} €) se descuenta de la {lona['numeroCompleto']}")
     llamar("POST", "/inventario/salida", {"productoId": productos["TARRINA"], "almacenId": general, "cantidad": 250, "motivo": "Rotas en la envasadora"})
     paso(f"modelo 592 del trimestre anterior presentado y pagado ({presentada['resultado']:.2f} €) y, en este, otra compra en Francia, una devolución y unas roturas por apuntar, y una venta a Portugal para el A22"
          .replace(".", ",", 1))

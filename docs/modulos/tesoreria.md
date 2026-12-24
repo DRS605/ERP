@@ -6,7 +6,8 @@ del **saldo** de cada documento.
 ## Reglas (invariantes)
 
 - **P1 — Sin sobrepago**: la suma de movimientos de un documento no puede superar su total. El caso
-  de uso lo comprueba antes de registrar (devuelve 409).
+  de uso lo comprueba antes de registrar (devuelve 409). Sí puede quedar por encima si la factura baja después de
+  cobrada: lo que sobra es del cliente (ver «Lo que el cliente tiene a favor»).
 - **P2 — Estado derivado**: el estado (`Pendiente` / `Parcial` / `Liquidado`) se **calcula** a partir
   del total y de lo liquidado, nunca se fija a mano.
 - **P3 — Solo se cobra la factura vigente**: una factura anulada no se debe y una rectificada se cobra
@@ -33,7 +34,10 @@ del **saldo** de cada documento.
 |---|---|---|---|
 | `POST` | `/cobros` | permiso `cobro.registrar` | Registra un cobro de una factura. Si va en otra moneda, `importeDivisa` es lo que ha pagado e `importe`, los euros que han entrado (0 = al cambio del día). |
 | `POST` | `/pagos` | permiso `pago.registrar` | Registra un pago de un gasto. |
-| `DELETE` | `/tesoreria/movimientos/{id}` | permiso `cobro.registrar` | Deshace un cobro o un pago. **204** |
+| `DELETE` | `/tesoreria/movimientos/{id}` | permiso `cobro.registrar` | Deshace un cobro o un pago. Si es un descuento entre facturas, en las dos. **204** |
+| `POST` | `/facturas/{id}/devolver` | permiso `cobro.registrar` | Apunta el dinero que se devuelve al cliente: `{ importe, fecha?, metodo?, importeDivisa? }`. 409 si es más de lo que tiene a favor o no tiene nada. **204** |
+| `GET` | `/facturas/{id}/compensables` | permiso `factura.leer` | De qué facturas del mismo cliente y moneda se puede descontar, y lo que hay en cada una. |
+| `POST` | `/facturas/{id}/compensar` | permiso `cobro.registrar` | Descuenta de unas facturas lo que hay a favor en otra: `{ facturas: [{ facturaId, importe }], fecha? }`. **204** |
 | `GET` | `/facturas/{id}/saldo` | permiso `factura.leer` | Total, liquidado, pendiente y estado. |
 | `GET` | `/facturas/{id}/cobro` | permiso `factura.leer` | Lo que falta de cada vencimiento, en qué remesa va y los cobros. |
 | `GET` | `/tesoreria/diferencias-cambio?desde=&hasta=` | permiso `factura.leer` | Los cobros con diferencia de cambio de un periodo, con su cuenta, lo ganado y lo perdido (V2d2c). |
@@ -83,6 +87,34 @@ Cada `Movimiento` guarda:
   informe da el dato para hacerlo.
 - Las comisiones que descuenta el banco en una transferencia de fuera no se separan: cuentan como diferencia de cambio.
 - Los pagos a proveedores van todavía en euros.
+
+## Lo que el cliente tiene a favor (V3b)
+
+Una factura cobrada que luego se rectifica a menos se queda con más cobrado de lo que vale: esa diferencia es del
+cliente. Su saldo sale en negativo y su situación es **A favor del cliente**. Hay dos formas de saldarlo, y las dos
+admiten hacerlo por partes:
+
+- **Devolverle el dinero** (`POST /facturas/{id}/devolver`). Es un cobro en negativo de esa factura, con su fecha y su
+  método: resta en el cierre de caja, en el saldo de partida de la proyección y en lo cobrado del periodo.
+- **Descontarlo de otras facturas** que tenga por pagar (`POST /facturas/{id}/compensar`), de una o de varias a la vez.
+  Vale en los dos sentidos: desde la que está a favor o desde la que falta por pagar.
+
+Descontar no mueve dinero. Son **dos movimientos unidos** por `CompensacionId`, uno en negativo en la factura que está a
+favor y otro igual en positivo en la otra, con el método «Compensación»; no salen en el cierre de caja. Al deshacer uno
+se deshacen los dos.
+
+- Solo entre facturas del **mismo cliente** y de la **misma moneda** (409 `compensacion.otro_cliente` y
+  `compensacion.otra_divisa`). No se descuenta más de lo que hay a favor ni de lo que falta por pagar en cada una (409
+  `compensacion.excesiva` y `movimiento.sobrepago`). Si algo falla no se apunta nada.
+- Lo que ya va en una **remesa** sin cobrar no se ofrece ni se puede descontar (409 `factura.en_remesa`).
+- En **otra moneda** se devuelve o se descuenta en la suya. Si las dos facturas tenían cambios distintos, los euros no
+  son los mismos: la diferencia de cambio se apunta en la que está a favor y sale en su informe.
+- Varias personas a la vez, también con las mismas facturas cruzadas, esperan turno.
+- Una factura con dinero apuntado, aunque sea devuelto, no se anula hasta deshacerlo.
+
+Se hace desde la pestaña *Vencimientos y cobros* de la factura o desde **Tesorería › Cobros**, que lleva una segunda
+lista con las facturas en las que se le debe dinero a un cliente. Esas facturas no se restan de lo pendiente: van aparte
+en la cartera, en la antigüedad y en el portal del cliente, que lo ve como «A su favor». La previsión las cuenta como dinero que sale.
 
 ## Previsión de tesorería
 
@@ -135,16 +167,18 @@ bancarias). Columnas `saldo_actual` y `saldo_actualizado_en` (migración `SaldoC
 fechas `AAMMDD`. Para cada apunte propone una **casación automática**:
 
 - **Abono** (haber, importe positivo) → la **factura emitida** cuyo importe **pendiente** coincide.
-- **Cargo** (debe, importe negativo) → el **gasto** cuyo importe pendiente coincide.
+- **Cargo** (debe, importe negativo) → el **gasto** cuyo importe pendiente coincide o, si no lo hay, la factura en la
+  que un cliente tiene justo eso a favor.
 
 La casación es solo una sugerencia (por importe exacto, sin reutilizar un documento para dos
 apuntes). Cada sugerencia lleva `tipo`:
 
 - `"Cobro"`: `documentoId` es una factura.
 - `"Pago"`: `documentoId` es un gasto.
+- `"Devolucion"`: `documentoId` es la factura en la que el cliente tenía dinero a favor.
 
-El usuario la confirma registrando el cobro o el pago con los endpoints habituales: `/cobros` con
-`facturaId`, o `/pagos` con `gastoId`. En los dos casos el importe va en positivo. Las dos UI se guían
+El usuario la confirma registrando el movimiento con los endpoints habituales: `/cobros` con
+`facturaId`, `/pagos` con `gastoId` o `/facturas/{id}/devolver`. En todos el importe va en positivo. Las dos UI se guían
 por ese `tipo`. No se persiste el extracto: es una ayuda de conciliación, no un libro contable.
 
 ## Remesas de adeudos (SEPA Norma 19 y Cuaderno 19)
@@ -226,6 +260,7 @@ Esquema **`tesoreria`**:
 
 - `movimiento` (RLS por empresa): un movimiento referencia el documento por tipo (Factura/Gasto) e id. La migración
   `CobrosEnDivisa` le añade `divisa`, `importe_divisa` y `diferencia_cambio`; lo que ya había queda en euros y sin diferencia.
+  `CompensacionDeFacturas` le añade `compensacion_id`, el mismo en los dos movimientos de un descuento entre facturas.
 - `remesa_adeudos` (RLS por empresa; único por `empresa_id, numero`) y su hija
   `linea_remesa_adeudos` (índice único parcial `ux_linea_remesa_vencimiento_vivo` sobre
   `tipo_documento, documento_id, numero_vencimiento` donde `estado = 'Incluida'`). Migración
@@ -235,7 +270,10 @@ Esquema **`tesoreria`**:
 
 ## Tests
 
-- **Unitarios**: validación de importe y derivación del estado de saldo; qué euros salda lo que se paga en otra moneda.
+- **Unitarios**: validación de importe y derivación del estado de saldo; qué euros salda lo que se paga en otra moneda;
+  devoluciones, descuentos entre facturas y lo que queda a favor en cada vencimiento.
 - **Integración**: cobro parcial → total (Parcial → Liquidado), rechazo de sobrepago (409),
   consulta de saldo y pago de un gasto. En dólares: cobro parcial y final con ganancia y pérdida, por vencimientos, al
   cambio del día, en lista, cartera, portal, cierre de caja e informe; al rectificar y al deshacer; y varios a la vez.
+  Lo que está a favor (`SaldosAFavorEndpointsTests`): devolverlo y descontarlo por partes y en los dos sentidos, en dólares
+  con cambios distintos, desde la conciliación, lo que va en una remesa, varios a la vez y deshacerlo.

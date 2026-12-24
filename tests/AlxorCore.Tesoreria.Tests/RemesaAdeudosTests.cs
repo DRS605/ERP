@@ -138,5 +138,9 @@ public class RemesaAdeudosTests
 
         // Plazo 2 cobrado por remesa y 30 a mano: el cobro manual va al plazo 1.
         RepartoVencimientos.Calcular(plazos, 130m, new Dictionary<int, decimal> { [2] = 100m }).Select(p => p.Pendiente).Should().Equal(70m, 0m, 100m);
+        // Lo que se ha cobrado de más queda a favor del cliente.
+        RepartoVencimientos.Calcular(plazos, 320m).Select(p => p.Pendiente).Should().Equal(0m, 0m, -20m);
+        // Un abono, del que ya se han devuelto 30.
+        RepartoVencimientos.Calcular([new VencimientoFacturaDto(1, Hoy, -100m)], -30m).Single().Pendiente.Should().Be(-70m);
     }
 }

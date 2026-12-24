@@ -118,7 +118,8 @@ const CATALOGO: DefInforme[] = [
     extraer: (d) => lista(d, "articulos"), totales: false },
   { clave: "aging-cartera", etiqueta: "Aging de cartera", categoria: "Tesorería", ruta: "/informes/aging-cartera", filtro: "ninguno",
     columnas: [col("tramo", "Tramo"), col("numDocumentos", "Documentos", "numero"), col("importe", "Importe", "moneda")],
-    extraer: (d) => lista(d, "tramos") },
+    // Lo que tienen a favor los clientes va en su fila y en negativo: el total es lo que deben entre todos.
+    extraer: (d) => [...lista(d, "tramos"), ...(Number(d.aFavor) > 0 ? [{ tramo: "A favor de los clientes", numDocumentos: null, importe: -Number(d.aFavor) }] : [])] },
   { clave: "cierre-caja", etiqueta: "Cierre de caja (diario)", categoria: "Tesorería", ruta: "/informes/cierre-caja", filtro: "dia",
     columnas: [col("metodo", "Método"), col("numero", "Operaciones", "numero"), col("importe", "Importe", "moneda")],
     extraer: (d) => lista(d, "cobrosPorMetodo") },

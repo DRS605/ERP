@@ -4470,6 +4470,12 @@ section > .seccion-ficha:first-child:has(+ .tarjeta-lista) {
   justify-content: space-between;
   gap: 16px;
 }
+.acciones-saldo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
 .registro-fiscal {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 190px;

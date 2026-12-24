@@ -183,6 +183,19 @@ describe("Tesorería (2): pagos, financiación, previsión, conciliación, remes
     expect(post).not.toHaveBeenCalledWith("/cobros", expect.anything());
   });
 
+  it("Conciliación apunta la devolución de lo que un cliente tenía a favor", async () => {
+    post.mockImplementation((r: string) => {
+      if (r === "/tesoreria/conciliacion") return Promise.resolve({ cuenta: "ES12", desde: null, hasta: null, saldoInicial: null, saldoFinal: 0, apuntes: [{ fecha: "2026-12-11", importe: -48.4, concepto: "ABONO CLIENTE", sugerencia: { tipo: "Devolucion", documentoId: "f9", documento: "RE2026/000001 · ACME", pendiente: 48.4 } }] });
+      return Promise.resolve({});
+    });
+    montar(Conciliacion);
+    fireEvent.change(screen.getByLabelText(/Extracto bancario/), { target: { value: "contenido n43" } });
+    fireEvent.click(screen.getByText("Analizar extracto"));
+    expect((await screen.findByText("RE2026/000001 · ACME")).parentElement).toHaveTextContent("Devolución al cliente de");
+    fireEvent.click(screen.getByText("Casar"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas/f9/devolver", { importe: 48.4, fecha: "2026-12-11", metodo: "Transferencia" }));
+  });
+
   it("Remesas selecciona vencimientos libres y genera el fichero SEPA de adeudos", async () => {
     const createURL = vi.fn(() => "blob:x");
     Object.defineProperty(URL, "createObjectURL", { value: createURL, configurable: true });

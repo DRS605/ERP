@@ -28,6 +28,15 @@ public class DeudaEnDivisaTests
     }
 
     [Fact]
+    public void Lo_que_queda_despues_de_pagar_una_parte_salda_justo_lo_que_faltaba()
+    {
+        var queda = Deuda.Menos(25m);
+        queda.Pendiente.Should().Be(Deuda.Pendiente - 25m);
+        (Deuda.EurosQueSalda(25m) + queda.PendienteEuros).Should().Be(Deuda.PendienteEuros);
+        Deuda.Menos(Deuda.Pendiente).Plazos.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Un_plazo_ya_pagado_no_cuenta()
     {
         var deuda = Deuda with { Plazos = [new PlazoEnDivisa(0m, 0m), new PlazoEnDivisa(16.3m, 13.58m)] };

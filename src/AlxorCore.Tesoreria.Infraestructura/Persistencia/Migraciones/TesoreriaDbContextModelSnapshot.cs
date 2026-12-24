@@ -165,6 +165,10 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("CompensacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("compensacion_id");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
@@ -218,6 +222,10 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("tipo_documento");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CompensacionId")
+                        .HasDatabaseName("ix_movimiento_compensacion")
+                        .HasFilter("compensacion_id IS NOT NULL");
 
                     b.HasIndex("EmpresaId", "TipoDocumento", "DocumentoId")
                         .HasDatabaseName("ix_movimiento_documento");

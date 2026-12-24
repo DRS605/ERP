@@ -24,6 +24,8 @@ por separado.
 - **Cartera detallada** (`/informes/cartera-vencimientos`): lista cada plazo pendiente de cobro con su
   número (`2/3`), cliente, fecha, importe, pendiente, días vencido y tramo. Es la cartera multiplazo:
   una factura a 30/60/90 aparece como tres líneas que se van saldando por orden.
+- Las dos dan aparte lo que los clientes tienen **a favor** (`aFavor`): facturas cobradas de más tras rectificarlas. No se
+  resta de lo pendiente (ver «Lo que el cliente tiene a favor» en [Tesorería](tesoreria.md)).
 - Ambas usan `CarteraMultiplazo.PendientePorVencimiento`, que imputa lo cobrado FIFO y cae con elegancia a
   un único vencimiento (la `FechaVencimiento` + total) para facturas antiguas sin vencimientos guardados.
 - **Remesas** (Tesorería): calculan el pendiente de cada plazo con `RepartoVencimientos`, que primero

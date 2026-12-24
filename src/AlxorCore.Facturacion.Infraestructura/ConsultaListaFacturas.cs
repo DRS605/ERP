@@ -61,7 +61,11 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
         {
             SituacionFactura.PorCobrar => filas.Where(x => x.Factura.Estado == EstadoFactura.Emitida && x.Factura.Total > x.Cobrado),
             SituacionFactura.Vencida => filas.Where(x => x.Factura.Estado == EstadoFactura.Emitida && x.Factura.Total > x.Cobrado && x.Vencido > x.Cobrado),
-            SituacionFactura.Cobrada => filas.Where(x => x.Factura.Estado == EstadoFactura.Emitida && x.Factura.Total <= x.Cobrado),
+            // En otra moneda manda lo pagado en la suya.
+            SituacionFactura.Cobrada => filas.Where(x => x.Factura.Estado == EstadoFactura.Emitida && x.Factura.Total <= x.Cobrado
+                && (x.Factura.TotalDivisa == null ? x.Factura.Total == x.Cobrado : x.Factura.TotalDivisa >= x.CobradoDivisa)),
+            SituacionFactura.AFavor => filas.Where(x => x.Factura.Estado == EstadoFactura.Emitida && x.Factura.Total < x.Cobrado
+                && (x.Factura.TotalDivisa == null || x.Factura.TotalDivisa < x.CobradoDivisa)),
             SituacionFactura.Rectificada => filas.Where(x => x.Factura.Estado == EstadoFactura.Rectificada),
             SituacionFactura.Anulada => filas.Where(x => x.Factura.Estado == EstadoFactura.Anulada),
             _ => filas,
@@ -84,8 +88,9 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
         return new ListaFacturasDto(elegidas.Take(FiltroListaFacturas.Maximo).Select(f =>
         {
             var vale = f.Estado == EstadoFactura.Emitida;
-            var pendiente = vale ? Math.Max(0m, f.Total - f.Cobrado) : 0m;
-            var proximo = pendiente == 0m ? null : CarteraMultiplazo
+            var pendienteDivisa = f.TotalDivisa is not { } total ? (decimal?)null : vale ? total - f.CobradoDivisa : 0m;
+            var pendiente = !vale || pendienteDivisa == 0m ? 0m : f.Total - f.Cobrado;
+            var proximo = pendiente <= 0m ? null : CarteraMultiplazo
                 .PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, f.Cobrado, new Dictionary<Guid, IReadOnlyList<VencimientoFacturaDto>> { [f.Id] = f.Vencimientos })
                 .Where(v => v.Pendiente > 0m).Select(v => (DateOnly?)v.Fecha).FirstOrDefault();
             return new FacturaEnLista(f.Id, f.NumeroCompleto, f.TipoFactura.ToString(), f.FechaEmision, f.FechaOperacion, f.ClienteId, f.ClienteNombre, f.ClienteNif,
@@ -97,7 +102,7 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                 Presupuestos = f.Origenes.Select(o => o.PresupuestoNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
                 Divisa = f.Divisa,
                 TotalDivisa = f.TotalDivisa,
-                PendienteDivisa = f.TotalDivisa is not { } total ? null : pendiente == 0m ? 0m : Math.Max(0m, total - f.CobradoDivisa),
+                PendienteDivisa = pendienteDivisa,
                 EntregadoA = f.Origenes.Select(o => o.EntregadoANombre).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
             };
         }).ToList(), elegidas.Count > FiltroListaFacturas.Maximo);

@@ -776,6 +776,14 @@ ComprarFilm 25 (NoAntes ($dia.AddDays(-12))) "BL-7902"
 VenderFuera $bandeja 3000 (NoAntes ($dia.AddDays(-3)))
 $tarrinas = Call POST "/facturas" @{ clienteId = $clientes[3]; lineas = @(@{ productoId = $productos["TARRINA"]; cantidad = 1000 }) }
 $null = Call POST "/facturas/$($tarrinas.id)/rectificar" @{ motivo = "Devuelve 200 tarrinas"; lineas = @(@{ productoId = $productos["TARRINA"]; cantidad = 800 }) }
+# Las tarrinas se pagaron al contado, asi que lo de esas 200 queda a favor del cliente. En la otra ya esta descontado de su siguiente factura.
+$carteles = Call POST "/facturas" @{ clienteId = $clientes[0]; lineas = @(@{ descripcion = "Cartel de feria"; cantidad = 10; precioUnitario = 12; codigoIva = "IVA21" }) }
+$null = Call POST "/cobros" @{ facturaId = $carteles.id; importe = $carteles.total; metodo = "Transferencia" }
+$menosCarteles = Call POST "/facturas/$($carteles.id)/rectificar" @{ motivo = "Llegaron ocho"; lineas = @(@{ descripcion = "Cartel de feria"; cantidad = 8; precioUnitario = 12; codigoIva = "IVA21" }) }
+$lona = Call POST "/facturas" @{ clienteId = $clientes[0]; lineas = @(@{ descripcion = "Lona para la entrada"; cantidad = 1; precioUnitario = 90; codigoIva = "IVA21" }) }
+$aFavor = [Math]::Round($carteles.total - $menosCarteles.total, 2)
+$null = Call POST "/facturas/$($menosCarteles.id)/compensar" @{ facturas = @(@{ facturaId = $lona.id; importe = $aFavor }) }
+Paso "2 facturas cobradas que luego bajan: una deja dinero a favor del cliente y lo de la otra ($aFavor EUR) se descuenta de la $($lona.numeroCompleto)"
 $null = Call POST "/inventario/salida" @{ productoId = $productos["TARRINA"]; almacenId = $general; cantidad = 250; motivo = "Rotas en la envasadora" }
 Paso "modelo 592 del trimestre anterior presentado y pagado y, en este, otra compra en Francia, una devolucion y unas roturas por apuntar, y una venta a Portugal para el A22"
 # Y un pedido con mas papel del que hay: en Reposicion sale junto con lo que falta por sus niveles, en una sola compra.

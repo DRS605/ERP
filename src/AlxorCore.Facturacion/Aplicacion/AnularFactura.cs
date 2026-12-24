@@ -104,7 +104,7 @@ public sealed class AnularFactura
         if (factura.Estado == EstadoFactura.Emitida)
         {
             var cobrado = await _cobros.TotalCobradoFacturaAsync(empresaId, facturaId, ct).ConfigureAwait(false);
-            if (cobrado > 0m)
+            if (cobrado != 0m)
             {
                 return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.con_cobros",
                     $"La factura tiene cobros registrados ({cobrado:F2} €). Deshaz los cobros antes de anularla, o emite una rectificativa."));

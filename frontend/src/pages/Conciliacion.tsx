@@ -3,9 +3,10 @@ import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
 
-/** El servidor propone «Cobro» (abono que casa con una factura pendiente) o «Pago» (cargo que casa con un gasto). */
-interface Sugerencia { tipo: "Cobro" | "Pago"; documentoId: string; documento: string; pendiente: number; }
+/** El servidor propone «Cobro» (abono que casa con una factura pendiente), «Pago» (cargo que casa con un gasto) o «Devolucion» (cargo que casa con lo que un cliente tiene a favor). */
+interface Sugerencia { tipo: "Cobro" | "Pago" | "Devolucion"; documentoId: string; documento: string; pendiente: number; }
 interface Apunte { fecha: string; importe: number; concepto: string; sugerencia: Sugerencia | null; }
+const QUE_ES = { Cobro: { de: "Cobro de ", hecho: "Cobro registrado." }, Pago: { de: "Pago de ", hecho: "Pago registrado." }, Devolucion: { de: "Devolución al cliente de ", hecho: "Devolución apuntada." } };
 interface Conciliacion {
   cuenta: string;
   desde: string | null;
@@ -39,12 +40,15 @@ export function Conciliacion() {
     if (!s) return;
     const importe = Math.min(Math.abs(apunte.importe), s.pendiente);
     const cuerpo = { importe, fecha: apunte.fecha || null, metodo: "Transferencia" };
-    const esCobro = s.tipo === "Cobro";
-    const ok = esCobro
-      ? await api.post("/cobros", { facturaId: s.documentoId, ...cuerpo }).then(() => true).catch((e: Error) => { toast(e.message, "err"); return false; })
-      : await api.post("/pagos", { gastoId: s.documentoId, ...cuerpo }).then(() => true).catch((e: Error) => { toast(e.message, "err"); return false; });
-    if (!ok) return;
-    toast(esCobro ? "Cobro registrado." : "Pago registrado.", "ok");
+    try {
+      if (s.tipo === "Cobro") await api.post("/cobros", { facturaId: s.documentoId, ...cuerpo });
+      else if (s.tipo === "Pago") await api.post("/pagos", { gastoId: s.documentoId, ...cuerpo });
+      else await api.post(`/facturas/${s.documentoId}/devolver`, cuerpo);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "No se ha podido apuntar.", "err");
+      return;
+    }
+    toast(QUE_ES[s.tipo].hecho, "ok");
     setCasados((prev) => new Set(prev).add(idx));
   }
 
@@ -94,7 +98,7 @@ export function Conciliacion() {
                     <td style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600, color: a.importe < 0 ? "var(--neg)" : undefined }}>{eur(a.importe)}</td>
                     <td style={{ padding: "8px 12px" }}>
                       {a.sugerencia ? (
-                        <span>{a.sugerencia.tipo === "Cobro" ? "Cobro de " : "Pago de "}<strong>{a.sugerencia.documento}</strong> · {eur(a.sugerencia.pendiente)}</span>
+                        <span>{QUE_ES[a.sugerencia.tipo].de}<strong>{a.sugerencia.documento}</strong> · {eur(a.sugerencia.pendiente)}</span>
                       ) : (
                         <span className="muted">Sin coincidencia</span>
                       )}

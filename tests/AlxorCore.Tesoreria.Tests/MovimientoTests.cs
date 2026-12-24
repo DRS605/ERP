@@ -47,6 +47,38 @@ public class MovimientoTests
     }
 
     [Fact]
+    public void Lo_que_se_devuelve_al_cliente_es_un_cobro_en_negativo()
+    {
+        var hoy = new DateOnly(2026, 1, 5);
+        var enEuros = Movimiento.Devolver(Guid.NewGuid(), Guid.NewGuid(), 20m, hoy, "Efectivo", Reloj).Valor;
+        (enEuros.Importe, enEuros.ImporteBanco, enEuros.Sentido, enEuros.CompensacionId).Should().Be((-20m, -20m, SentidoMovimiento.Cobro, null));
+
+        // Se devuelven 10,50 dólares que valían 8,40 € y le han costado 9 al banco: se pierden 0,60.
+        var enDolares = Movimiento.Devolver(Guid.NewGuid(), Guid.NewGuid(), 8.4m, hoy, null, Reloj, new CobroEnDivisa("USD", 10.5m, 0.6m)).Valor;
+        (enDolares.Importe, enDolares.ImporteDivisa, enDolares.DiferenciaCambio, enDolares.ImporteBanco).Should().Be((-8.4m, -10.5m, -0.6m, -9m));
+
+        Movimiento.Devolver(Guid.NewGuid(), Guid.NewGuid(), 0m, hoy, null, Reloj).EsFallo.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Compensar_son_dos_movimientos_unidos_que_no_mueven_dinero()
+    {
+        var (empresa, aFavor, pendiente, hoy) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), new DateOnly(2026, 1, 5));
+
+        var enEuros = Movimiento.Compensar(empresa, aFavor, new ImporteCompensado(30m), pendiente, new ImporteCompensado(30m), null, hoy, Reloj).Valor;
+        (enEuros.AFavor.DocumentoId, enEuros.AFavor.Importe, enEuros.Pendiente.DocumentoId, enEuros.Pendiente.Importe).Should().Be((aFavor, -30m, pendiente, 30m));
+        enEuros.AFavor.CompensacionId.Should().NotBeNull().And.Be(enEuros.Pendiente.CompensacionId);
+        enEuros.AFavor.Metodo.Should().Be(Movimiento.MetodoCompensacion);
+
+        // 50 dólares que valían 40 € en la que está a favor y 45,45 € en la otra.
+        var enDolares = Movimiento.Compensar(empresa, aFavor, new ImporteCompensado(40m, 50m), pendiente, new ImporteCompensado(45.45m, 50m), "USD", hoy, Reloj).Valor;
+        (enDolares.AFavor.ImporteDivisa, enDolares.AFavor.DiferenciaCambio, enDolares.Pendiente.ImporteDivisa, enDolares.Pendiente.DiferenciaCambio).Should().Be((-50m, -5.45m, 50m, 0m));
+        (enDolares.AFavor.ImporteBanco + enDolares.Pendiente.ImporteBanco).Should().Be(0m);
+
+        Movimiento.Compensar(empresa, aFavor, new ImporteCompensado(0m), pendiente, new ImporteCompensado(0m), null, hoy, Reloj).EsFallo.Should().BeTrue();
+    }
+
+    [Fact]
     public void Reasignar_exige_documento_de_destino()
     {
         var mov = Movimiento.Crear(Guid.NewGuid(), TipoDocumentoTesoreria.Factura, Guid.NewGuid(), SentidoMovimiento.Cobro, 50m, new DateOnly(2026, 1, 5), null, Reloj).Valor;
@@ -59,6 +91,9 @@ public class MovimientoTests
     [InlineData(100, 40, EstadoSaldo.Parcial)]
     [InlineData(100, 100, EstadoSaldo.Liquidado)]
     [InlineData(100, 120, EstadoSaldo.Liquidado)]
+    [InlineData(-100, 0, EstadoSaldo.Pendiente)]
+    [InlineData(-100, -40, EstadoSaldo.Parcial)]
+    [InlineData(-100, -100, EstadoSaldo.Liquidado)]
     public void DerivarEstado_del_saldo(decimal total, decimal liquidado, EstadoSaldo esperado)
     {
         Movimiento.DerivarEstado(total, liquidado).Should().Be(esperado);

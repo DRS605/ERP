@@ -21,6 +21,15 @@ export function eurosQueSalda(plazos: PlazoPendiente[], enDivisa: number): numbe
 /** «+3,20 €», «−3,20 €» */
 export const conSuSigno = (n: number) => `${n > 0 ? "+" : ""}${eur(n)}`;
 
+/** Con qué facturas del cliente se puede compensar una (GET /facturas/{id}/compensables). Los importes van en la moneda de todas, en positivo. */
+export interface Compensables {
+  /** La que se mira tiene saldo a favor del cliente, y las demás están por pagar. Si no, al revés. */
+  aFavor: boolean;
+  saldo: number;
+  divisa: string;
+  facturas: { id: string; numeroCompleto: string; tipo: string; fechaEmision: string; vencimiento: string | null; total: number; saldo: number }[];
+}
+
 /** Un cobro con diferencia de cambio (GET /tesoreria/diferencias-cambio). */
 export interface DiferenciaCambio {
   id: string;

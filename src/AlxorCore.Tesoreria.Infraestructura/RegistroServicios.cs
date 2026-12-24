@@ -34,6 +34,7 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioPrevisiones, RepositorioPrevisiones>();
 
         servicios.AddScoped<RegistrarCobro>();
+        servicios.AddScoped<SaldosAFavor>();
         servicios.AddScoped<ListarDiferenciasCambio>();
         servicios.AddScoped<DeshacerMovimiento>();
         servicios.AddScoped<RegistrarPago>();

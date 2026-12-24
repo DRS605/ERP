@@ -56,7 +56,7 @@ describe("Informes: hub de reporting", () => {
     get.mockImplementation((r: string) => {
       if (r === "/clientes" || r === "/proveedores") return Promise.resolve([]);
       if (r.startsWith("/informes/vistas")) return Promise.resolve([]);
-      if (r.startsWith("/informes/aging-cartera")) return Promise.resolve({ aLaFecha: "2026-12-17", totalPendiente: 500, tramos: [{ tramo: "Por vencer", numDocumentos: 2, importe: 500 }] });
+      if (r.startsWith("/informes/aging-cartera")) return Promise.resolve({ aLaFecha: "2026-12-17", totalPendiente: 500, aFavor: 60.5, tramos: [{ tramo: "Por vencer", numDocumentos: 2, importe: 500 }] });
       return Promise.resolve([]);
     });
     post.mockResolvedValue({});
@@ -64,6 +64,7 @@ describe("Informes: hub de reporting", () => {
     fireEvent.click(screen.getByRole("button", { name: "Aging de cartera" }));
     fireEvent.click(screen.getByText("Generar"));
     expect(await screen.findByText("Por vencer")).toBeInTheDocument();
+    expect((await screen.findByText("A favor de los clientes")).closest("tr")!.textContent!.replace(/\u00a0/g, " ")).toContain("−60,50 €");
     fireEvent.click(screen.getByText("Guardar vista"));
     fireEvent.change(await screen.findByLabelText("Nombre"), { target: { value: "Mi aging" } });
     fireEvent.click(screen.getByText("Guardar"));

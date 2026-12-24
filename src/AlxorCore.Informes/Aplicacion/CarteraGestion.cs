@@ -119,8 +119,8 @@ public sealed class GenerarPeriodoMedio
         var cobradoPorId = await _tesoreria.LiquidadoPorDocumentosAsync(
             TipoDocumentoTesoreria.Factura, facturas.Select(f => f.Id).ToList(), ct).ConfigureAwait(false);
         var ventas = Redondeo.Dos(facturas.Sum(f => f.Total));
-        var pendienteCobro = Redondeo.Dos(facturas.Sum(f =>
-            Math.Max(0m, f.Total - (cobradoPorId.TryGetValue(f.Id, out var c) ? c : 0m))));
+        // Lo que se le debe a un cliente por un abono rebaja lo pendiente, igual que el abono rebaja las ventas.
+        var pendienteCobro = Math.Max(0m, Redondeo.Dos(facturas.Sum(f => f.Total - (cobradoPorId.TryGetValue(f.Id, out var c) ? c : 0m))));
         var diasCobro = ventas > 0m ? Redondeo.Dos(pendienteCobro / ventas * dias) : 0m;
 
         // Pago: gastos del periodo (no anulados), con lo pagado en Tesorería.
@@ -146,7 +146,8 @@ public sealed class GenerarPeriodoMedio
 public sealed record TramoAgingDto(string Tramo, int NumDocumentos, decimal Importe);
 
 /// <summary>Aging (antigüedad) de la cartera de cobro pendiente, clasificada por tramos de vencimiento.</summary>
-public sealed record AgingCarteraDto(DateOnly ALaFecha, decimal TotalPendiente, IReadOnlyList<TramoAgingDto> Tramos);
+/// <param name="AFavor">Lo que los clientes tienen a favor, que no está descontado de lo pendiente.</param>
+public sealed record AgingCarteraDto(DateOnly ALaFecha, decimal TotalPendiente, IReadOnlyList<TramoAgingDto> Tramos, decimal AFavor = 0m);
 
 /// <summary>
 /// Caso de uso: aging de la <b>cartera de cobro</b>. Toma las facturas con saldo pendiente (total −
@@ -180,6 +181,7 @@ public sealed class GenerarAgingCartera
         var vencimientos = await _facturas.VencimientosPorFacturaAsync(empresaId, ids, ct).ConfigureAwait(false);
 
         var acumulado = new Dictionary<string, TramoAgingDto>();
+        var aFavor = 0m;
         foreach (var f in facturas)
         {
             var cobrado = liquidado.TryGetValue(f.Id, out var l) ? l : 0m;
@@ -189,6 +191,7 @@ public sealed class GenerarAgingCartera
             {
                 if (p.Pendiente <= 0m)
                 {
+                    aFavor -= p.Pendiente;
                     continue;
                 }
 
@@ -202,7 +205,7 @@ public sealed class GenerarAgingCartera
             .Select(t => acumulado.TryGetValue(t, out var v) ? v : new TramoAgingDto(t, 0, 0m))
             .ToList();
 
-        return new AgingCarteraDto(hoy, Redondeo.Dos(tramos.Sum(t => t.Importe)), tramos);
+        return new AgingCarteraDto(hoy, Redondeo.Dos(tramos.Sum(t => t.Importe)), tramos, Redondeo.Dos(aFavor));
     }
 
     private static string Clasificar(int diasVencido) => diasVencido switch
@@ -223,8 +226,17 @@ public sealed record LineaCarteraVencimientoDto(
     int Numero, int TotalPlazos, DateOnly Fecha, decimal Importe, decimal Pendiente, int DiasVencido, string Tramo,
     string Divisa = DivisasConocidas.Euro, decimal? PendienteDivisa = null);
 
+/// <summary>Lo que un cliente tiene a favor en una factura, por devolverle o por descontar de otra.</summary>
+/// <param name="Importe">En euros y en positivo.</param>
+/// <param name="ImporteDivisa">En la moneda de la factura. Null si es el euro.</param>
+public sealed record SaldoAFavorDto(Guid FacturaId, string NumeroCompleto, Guid? ClienteId, string ClienteNombre, DateOnly FechaEmision, decimal Importe, string Divisa, decimal? ImporteDivisa);
+
 /// <summary>Cartera de cobro detallada por vencimientos pendientes.</summary>
-public sealed record CarteraVencimientosDto(DateOnly ALaFecha, decimal TotalPendiente, IReadOnlyList<LineaCarteraVencimientoDto> Vencimientos);
+/// <param name="AFavor">Las facturas en las que se le debe dinero al cliente, que no están descontadas de lo pendiente.</param>
+public sealed record CarteraVencimientosDto(DateOnly ALaFecha, decimal TotalPendiente, IReadOnlyList<LineaCarteraVencimientoDto> Vencimientos, IReadOnlyList<SaldoAFavorDto> AFavor)
+{
+    public decimal TotalAFavor => Redondeo.Dos(AFavor.Sum(x => x.Importe));
+}
 
 /// <summary>
 /// Caso de uso: cartera de cobro <b>detallada por vencimientos</b>. Lista cada plazo pendiente de cobro de
@@ -259,9 +271,16 @@ public sealed class GenerarCarteraVencimientos
         var enDivisa = await _tesoreria.LiquidadoDivisaPorDocumentosAsync(TipoDocumentoTesoreria.Factura, facturas.Where(f => f.TotalDivisa is not null).Select(f => f.Id).ToList(), ct).ConfigureAwait(false);
 
         var lineas = new List<LineaCarteraVencimientoDto>();
+        var aFavor = new List<SaldoAFavorDto>();
         foreach (var f in facturas)
         {
             var cobrado = liquidado.TryGetValue(f.Id, out var l) ? l : 0m;
+            if (f.Total < cobrado)
+            {
+                aFavor.Add(new SaldoAFavorDto(f.Id, f.NumeroCompleto, f.ClienteId, f.ClienteNombre, f.FechaEmision, Redondeo.Dos(cobrado - f.Total), f.Divisa,
+                    f.TotalDivisa is { } suyo ? Redondeo.Dos(enDivisa.GetValueOrDefault(f.Id) - suyo) : null));
+            }
+
             var pendientes = CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, cobrado, vencimientos);
             var enSuMoneda = f.TotalDivisa is { } total
                 ? CarteraMultiplazo.PendientePorVencimiento(f.Id, total, f.FechaVencimiento, enDivisa.GetValueOrDefault(f.Id), vencimientos, enDivisa: true).ToDictionary(v => v.Numero, v => v.Pendiente)
@@ -282,7 +301,8 @@ public sealed class GenerarCarteraVencimientos
         }
 
         lineas = lineas.OrderBy(x => x.Fecha).ThenBy(x => x.NumeroCompleto).ToList();
-        return new CarteraVencimientosDto(hoy, Redondeo.Dos(lineas.Sum(x => x.Pendiente)), lineas);
+        return new CarteraVencimientosDto(hoy, Redondeo.Dos(lineas.Sum(x => x.Pendiente)), lineas,
+            aFavor.OrderBy(x => x.FechaEmision).ThenBy(x => x.NumeroCompleto, StringComparer.Ordinal).ToList());
     }
 
     private static string Clasificar(int diasVencido) => diasVencido switch

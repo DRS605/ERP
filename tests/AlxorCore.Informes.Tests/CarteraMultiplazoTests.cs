@@ -38,6 +38,21 @@ public class CarteraMultiplazoTests
     }
 
     [Fact]
+    public void Lo_que_el_cliente_tiene_a_favor_va_en_negativo_en_el_ultimo()
+    {
+        var venc = ConVencimientos(
+            new VencimientoFacturaDto(1, new DateOnly(2025, 2, 1), 60m),
+            new VencimientoFacturaDto(2, new DateOnly(2025, 3, 1), 40m));
+        CarteraMultiplazo.PendientePorVencimiento(Factura, 100m, new DateOnly(2025, 3, 1), 121m, venc).Select(p => p.Pendiente).Should().Equal(0m, -21m);
+
+        // Un abono sin saldar, y otro del que ya se ha devuelto una parte.
+        var abono = ConVencimientos(new VencimientoFacturaDto(1, new DateOnly(2025, 2, 1), -100m));
+        CarteraMultiplazo.PendientePorVencimiento(Factura, -100m, new DateOnly(2025, 2, 1), 0m, abono).Single().Pendiente.Should().Be(-100m);
+        CarteraMultiplazo.PendientePorVencimiento(Factura, -100m, new DateOnly(2025, 2, 1), -30m, abono).Single().Pendiente.Should().Be(-70m);
+        CarteraMultiplazo.PendientePorVencimiento(Factura, -100m, new DateOnly(2025, 2, 1), -100m, abono).Single().Pendiente.Should().Be(0m);
+    }
+
+    [Fact]
     public void Un_cobro_total_deja_todos_los_vencimientos_a_cero()
     {
         var venc = ConVencimientos(

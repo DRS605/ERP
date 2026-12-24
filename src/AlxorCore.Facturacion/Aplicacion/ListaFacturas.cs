@@ -12,6 +12,9 @@ public enum SituacionFactura
     /// <summary>No le falta nada por cobrar.</summary>
     Cobrada,
 
+    /// <summary>Se le debe dinero al cliente: es un abono, o pagó más de lo que ahora vale.</summary>
+    AFavor,
+
     /// <summary>La sustituye una rectificativa.</summary>
     Rectificada,
 
@@ -19,6 +22,7 @@ public enum SituacionFactura
 }
 
 /// <summary>Una factura en la lista.</summary>
+/// <param name="Pendiente">Lo que falta por cobrar. En negativo, lo que el cliente tiene a favor.</param>
 /// <param name="ProximoVencimiento">Cuándo vence lo primero que le falta por cobrar.</param>
 public sealed record FacturaEnLista(Guid Id, string NumeroCompleto, string Tipo, DateOnly FechaEmision, DateOnly FechaOperacion, Guid? ClienteId, string ClienteNombre, string? ClienteNif,
     SituacionFactura Situacion, decimal BaseImponible, decimal Total, decimal Cobrado, decimal Pendiente, DateOnly? ProximoVencimiento, string? FormaPagoNombre, string? ComercialNombre,
@@ -63,12 +67,12 @@ public interface IConsultaListaFacturas
 public static class CobroDeFactura
 {
     /// <param name="estado">El de la factura: si no vale, da igual lo que se haya cobrado.</param>
-    /// <param name="pendiente">Lo que falta por cobrar.</param>
+    /// <param name="pendiente">Lo que falta por cobrar. En negativo, lo que el cliente tiene a favor.</param>
     /// <param name="vencida">Ha vencido algo que no se ha cobrado.</param>
     public static SituacionFactura Situacion(string estado, decimal pendiente, bool vencida) => estado switch
     {
         nameof(Dominio.EstadoFactura.Anulada) => SituacionFactura.Anulada,
         nameof(Dominio.EstadoFactura.Rectificada) => SituacionFactura.Rectificada,
-        _ => pendiente <= 0m ? SituacionFactura.Cobrada : vencida ? SituacionFactura.Vencida : SituacionFactura.PorCobrar,
+        _ => pendiente < 0m ? SituacionFactura.AFavor : pendiente == 0m ? SituacionFactura.Cobrada : vencida ? SituacionFactura.Vencida : SituacionFactura.PorCobrar,
     };
 }

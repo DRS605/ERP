@@ -34,6 +34,12 @@ public static class CarteraMultiplazo
             resultado.Add(new VencimientoPendiente(v.Numero, v.Fecha, v.Importe, Redondeo.Dos(v.Importe - aplicado)));
         }
 
+        // Lo que se ha cobrado de más, o un abono que aún no se ha descontado ni devuelto: lo que el cliente tiene a favor va en negativo en el último.
+        if (restante != 0m && resultado.Count > 0)
+        {
+            resultado[^1] = resultado[^1] with { Pendiente = Redondeo.Dos(resultado[^1].Pendiente - restante) };
+        }
+
         return resultado;
     }
 }

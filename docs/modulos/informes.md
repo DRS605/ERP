@@ -275,7 +275,8 @@ gestión*) que agrega los datos que ya exponen los demás módulos, sin persiste
   documentos de un cliente (facturas/cobros) o proveedor (gastos/pagos) con total, liquidado y
   pendiente.
 - **Aging de cartera** (`GET /informes/aging-cartera`): antigüedad del saldo **pendiente de cobro** a
-  día de hoy, clasificado por tramos de vencimiento (por vencer, 1-30, 31-60, 61-90, más de 90 días).
+  día de hoy, clasificado por tramos de vencimiento (por vencer, 1-30, 31-60, 61-90, más de 90 días). Lo que los
+  clientes tienen a favor va en su fila, en negativo.
 - **Periodo medio de cobro y pago** (`GET /informes/periodo-medio?desde=&hasta=`): el **DSO** (periodo
   medio de cobro) y el **DPO** (periodo medio de pago) del periodo, en días, con la fórmula clásica
   `saldo pendiente ÷ flujo × días del periodo` (DSO sobre ventas/cobros, DPO sobre compras/pagos), y el

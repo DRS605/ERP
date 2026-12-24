@@ -8,6 +8,7 @@ namespace AlxorCore.Informes.Aplicacion;
 
 /// <summary>Una factura del cliente en el portal, con lo pendiente de cobro y si ya ha vencido sin pagarse.</summary>
 /// <param name="Total">En euros, como lo pendiente.</param>
+/// <param name="Pendiente">En negativo, lo que tiene a su favor.</param>
 /// <param name="TotalDivisa">El total en la moneda de la factura. Null si es el euro.</param>
 /// <param name="PendienteDivisa">Lo pendiente en la moneda de la factura.</param>
 public sealed record FacturaPortalDto(
@@ -59,9 +60,9 @@ public sealed class GenerarResumenPortal
         var lineas = facturas.Select(f =>
         {
             var cuenta = EstadosVenta.Cuenta(f.Estado);
-            var pendiente = cuenta ? Redondeo.Dos(Math.Max(0m, f.Total - liquidado.GetValueOrDefault(f.Id, 0m))) : 0m;
-            return new FacturaPortalDto(f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaVencimiento, f.Total, pendiente, f.Estado, pendiente > 0m && f.FechaVencimiento < _reloj.Hoy, f.Divisa, f.TotalDivisa,
-                f.TotalDivisa is not { } total ? null : pendiente == 0m ? 0m : Redondeo.Dos(Math.Max(0m, total - liquidadoDivisa.GetValueOrDefault(f.Id))));
+            var pendienteDivisa = f.TotalDivisa is not { } total ? (decimal?)null : cuenta ? Redondeo.Dos(total - liquidadoDivisa.GetValueOrDefault(f.Id)) : 0m;
+            var pendiente = !cuenta || pendienteDivisa == 0m ? 0m : Redondeo.Dos(f.Total - liquidado.GetValueOrDefault(f.Id, 0m));
+            return new FacturaPortalDto(f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaVencimiento, f.Total, pendiente, f.Estado, pendiente > 0m && f.FechaVencimiento < _reloj.Hoy, f.Divisa, f.TotalDivisa, pendienteDivisa);
         }).ToList();
 
         var totalFacturado = Redondeo.Dos(facturas.Where(f => EstadosVenta.Cuenta(f.Estado)).Sum(f => f.Total));

@@ -173,6 +173,7 @@ public static class ParserNorma43
 }
 
 /// <summary>Sugerencia de conciliación de un apunte con un documento pendiente.</summary>
+/// <param name="Tipo">«Cobro» de una factura, «Pago» de un gasto o «Devolucion» de lo que un cliente tiene a favor en una factura.</param>
 public sealed record SugerenciaConciliacion(string Tipo, Guid DocumentoId, string Documento, decimal Pendiente);
 
 /// <summary>Apunte del extracto con su posible casación automática.</summary>
@@ -185,8 +186,9 @@ public sealed record ConciliacionDto(
 
 /// <summary>
 /// Caso de uso: lee un extracto Norma 43 y propone, para cada apunte, la factura (abono) o el gasto
-/// (cargo) pendiente cuyo importe pendiente coincide exactamente. El usuario confirma cada casación
-/// registrando el cobro o el pago con los endpoints habituales.
+/// (cargo) pendiente cuyo importe pendiente coincide exactamente. Un cargo puede ser también lo que se le
+/// devuelve a un cliente que tiene saldo a favor. El usuario confirma cada casación registrando el cobro,
+/// el pago o la devolución con los endpoints habituales.
 /// </summary>
 public sealed class ConciliarExtracto
 {
@@ -209,7 +211,9 @@ public sealed class ConciliarExtracto
             return Resultado.Fallo<ConciliacionDto>(extracto.Error);
         }
 
-        var pendientesCobro = await PendientesFacturasAsync(empresaId, ct).ConfigureAwait(false);
+        var facturas = await PendientesFacturasAsync(empresaId, ct).ConfigureAwait(false);
+        var pendientesCobro = facturas.FindAll(f => f.Pendiente > 0m);
+        var aFavor = facturas.FindAll(f => f.Pendiente < 0m);
         var pendientesPago = await PendientesGastosAsync(empresaId, ct).ConfigureAwait(false);
 
         var apuntes = new List<ApunteConciliadoDto>();
@@ -235,6 +239,11 @@ public sealed class ConciliarExtracto
                     sugerencia = new SugerenciaConciliacion("Pago", g.Id, g.Nombre, g.Pendiente);
                     pendientesPago.RemoveAt(idx);
                 }
+                else if (aFavor.FindIndex(p => p.Pendiente == Redondeo.Dos(apunte.Importe)) is >= 0 and var suya)
+                {
+                    sugerencia = new SugerenciaConciliacion("Devolucion", aFavor[suya].Id, aFavor[suya].Nombre, -aFavor[suya].Pendiente);
+                    aFavor.RemoveAt(suya);
+                }
             }
 
             apuntes.Add(new ApunteConciliadoDto(apunte.Fecha, apunte.Importe, apunte.Concepto, sugerencia));
@@ -244,6 +253,7 @@ public sealed class ConciliarExtracto
         return Resultado.Ok(new ConciliacionDto(e.Cuenta, e.Desde, e.Hasta, e.SaldoInicial, e.SaldoFinal, apuntes));
     }
 
+    /// <summary>Lo que falta por cobrar de cada factura, en negativo si es el cliente el que tiene algo a favor.</summary>
     private async Task<List<(Guid Id, string Nombre, decimal Pendiente)>> PendientesFacturasAsync(Guid empresaId, CancellationToken ct)
     {
         var facturas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
@@ -252,7 +262,7 @@ public sealed class ConciliarExtracto
         {
             var liquidado = await _movimientos.SumaAsync(TipoDocumentoTesoreria.Factura, f.Id, ct).ConfigureAwait(false);
             var pendiente = Redondeo.Dos(f.Total - liquidado);
-            if (pendiente > 0)
+            if (pendiente != 0)
             {
                 pendientes.Add((f.Id, $"{f.NumeroCompleto} · {f.ClienteNombre}", pendiente));
             }

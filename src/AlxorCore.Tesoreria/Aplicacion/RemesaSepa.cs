@@ -84,13 +84,19 @@ public static class RepartoVencimientos
         cobradoPorRemesa ??= new Dictionary<int, decimal>();
 
         var ordenados = vencimientos.OrderBy(v => v.Fecha).ThenBy(v => v.Numero).ToList();
-        var pendientes = ordenados.ToDictionary(v => v.Numero, v => Math.Max(0m, v.Importe - cobradoPorRemesa.GetValueOrDefault(v.Numero)));
-        var libre = Math.Max(0m, liquidado - cobradoPorRemesa.Values.Sum());
+        var pendientes = ordenados.ToDictionary(v => v.Numero, v => v.Importe < 0m ? v.Importe : Math.Max(0m, v.Importe - cobradoPorRemesa.GetValueOrDefault(v.Numero)));
+        var libre = liquidado - cobradoPorRemesa.Values.Sum();
         foreach (var v in ordenados)
         {
-            var aplicado = Math.Min(libre, pendientes[v.Numero]);
+            var aplicado = Math.Max(0m, Math.Min(libre, pendientes[v.Numero]));
             pendientes[v.Numero] -= aplicado;
             libre -= aplicado;
+        }
+
+        // Lo que se ha cobrado de más, o lo que falta por devolver de un abono: a favor del cliente, en negativo en el último.
+        if (libre != 0m && ordenados.Count > 0)
+        {
+            pendientes[ordenados[^1].Numero] -= libre;
         }
 
         return ordenados.Select(v => new PendienteVencimiento(v.Numero, v.Fecha, v.Importe, Redondeo.Dos(pendientes[v.Numero]))).ToList();

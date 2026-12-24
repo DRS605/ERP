@@ -19,6 +19,23 @@ public sealed record DeudaEnDivisa(string Divisa, IReadOnlyList<PlazoEnDivisa> P
     /// <summary>Los euros de la factura que salda un importe en su moneda.</summary>
     public decimal EurosQueSalda(decimal enDivisa) => Repartir(enDivisa, Plazos.Select(p => (p.Pendiente, p.PendienteEuros)));
 
+    /// <summary>Lo que queda después de pagar una parte, en su moneda.</summary>
+    public DeudaEnDivisa Menos(decimal enDivisa)
+    {
+        var quedan = new List<PlazoEnDivisa>();
+        foreach (var p in Plazos)
+        {
+            var suyo = Math.Min(enDivisa, p.Pendiente);
+            enDivisa -= suyo;
+            if (suyo < p.Pendiente)
+            {
+                quedan.Add(new PlazoEnDivisa(p.Pendiente - suyo, p.PendienteEuros - Repartir(suyo, [(p.Pendiente, p.PendienteEuros)])));
+            }
+        }
+
+        return this with { Plazos = quedan };
+    }
+
     /// <summary>Lo que son en su moneda unos euros que se han cobrado sin decir más: al cambio de la factura.</summary>
     public decimal EnSuMoneda(decimal euros) => Repartir(euros, Plazos.Select(p => (p.PendienteEuros, p.Pendiente)));
 
@@ -46,3 +63,6 @@ public sealed record DeudaEnDivisa(string Divisa, IReadOnlyList<PlazoEnDivisa> P
 /// <param name="Importe">Lo que se ha pagado, en su moneda.</param>
 /// <param name="Diferencia">Los euros que han entrado de más (positiva) o de menos (negativa) que los que salda.</param>
 public sealed record CobroEnDivisa(string Divisa, decimal Importe, decimal Diferencia);
+
+/// <summary>Lo que se compensa de una factura: los euros que valía en ella y, si no va en euros, lo que es en su moneda.</summary>
+public sealed record ImporteCompensado(decimal Euros, decimal? EnDivisa = null);
