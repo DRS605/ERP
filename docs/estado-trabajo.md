@@ -1935,6 +1935,10 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
 - **V4b3 Factura de un ticket y devoluciones en la caja** ✅ — quien se llevó un ticket vuelve a por su **factura**: de uno o de varios a la vez, dando de alta al cliente ahí mismo si hace falta. No vuelve a contar la venta ni el IVA, y el 347, las
   ventas por cliente y el riesgo pasan a quien la tiene. Lo que se corrige después se corrige en el ticket y sale sola la factura que se lo dice al cliente. **Devolver** en la caja mete la mercancía en el almacén, hace el abono y da el dinero, de
   una vez, descontando lo que aún debiera; a un cliente conocido se le puede dejar a favor. Las últimas ventas se buscan por número, por cliente o leyendo el QR del ticket. Migración `FacturaACambioDeTickets`. Ver `docs/modulos/puesto-de-venta.md`.
+- **V4c1 Importes que se declaran en VeriFactu y en el SII** ✅ — una factura con retención declaraba lo que paga el cliente (con el IRPF ya restado) y una
+  con recargo de equivalencia no sumaba el recargo a la cuota. Ahora el registro, su huella, el QR y el SII llevan la base más el IVA y el recargo.
+  Los registros ya hechos no se tocan: siguen mostrando lo que declararon. Una rectificativa por diferencias lleva también el recargo que devuelve.
+  Migración `ImporteDeclaradoEnVerifactu`. Tests: `VerifactuTests` y `VerifactuXmlEndpointsTests`.
 - Siguiente: lo que falta de cargos y series (V4), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

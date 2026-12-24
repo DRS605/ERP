@@ -651,6 +651,15 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     public string? TipoOperacion { get; private set; }
     public string? EstadoEnvioAeat { get; private set; }
 
+    /// <summary>
+    /// El importe total que lleva su registro VeriFactu: la base con el IVA y el recargo. La retención de IRPF no lo baja, porque es solo cómo se paga. Null en
+    /// los registros anteriores a que se guardara, que llevan el total de la factura.
+    /// </summary>
+    public decimal? ImporteRegistrado { get; private set; }
+
+    /// <summary>La cuota total que lleva su registro VeriFactu: el IVA y el recargo. Null en los anteriores a que se guardara, que llevan solo el IVA.</summary>
+    public decimal? CuotaRegistrada { get; private set; }
+
     /// <summary>Instante de generación del registro VeriFactu, parte de la huella.</summary>
     public DateTimeOffset? FechaHoraGenRegistro { get; private set; }
 
@@ -695,8 +704,10 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         HuellaAnterior = huellaAnterior;
         FechaHoraGenRegistro = generadoEn.ToUniversalTime();
         HusoGenRegistro = (int)generadoEn.Offset.TotalMinutes;
+        CuotaRegistrada = CuotaIva + RecargoTotal;
+        ImporteRegistrado = BaseImponible + CuotaRegistrada;
         Huella = Verifactu.CalcularHuella(
-            nifEmisor, NumeroCompleto, FechaEmision, CodigoTipo, CuotaIva, Total, huellaAnterior, generadoEn);
+            nifEmisor, NumeroCompleto, FechaEmision, CodigoTipo, CuotaRegistrada.Value, ImporteRegistrado.Value, huellaAnterior, generadoEn);
         IdRegistro = Id.ToString("N");
         EstadoEnvioAeat = "Registrado";
     }

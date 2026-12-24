@@ -195,7 +195,7 @@ sin rehacer esta generación. Descarga el fichero `application/xml`; requiere el
 ### Libro de facturas expedidas
 
 El periodo es el mes en que se devenga el IVA. Si la operación fue otro día que la factura, el registro lleva `FechaOperacion`. Las
-facturas anuladas no se envían.
+facturas anuladas no se envían. `ImporteTotal` es la base con sus impuestos, sin restar la retención de IRPF.
 
 ### Libro de facturas recibidas
 

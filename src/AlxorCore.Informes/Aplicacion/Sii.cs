@@ -169,7 +169,7 @@ public sealed class GenerarSii
             }
 
             w.WriteElementString("ClaveRegimenEspecialOTrascendencia", NsLr, "01"); // régimen general
-            w.WriteElementString("ImporteTotal", NsLr, Importe(f.Total));
+            w.WriteElementString("ImporteTotal", NsLr, Importe(f.ImporteConImpuestos));
             w.WriteElementString("DescripcionOperacion", NsLr, "Venta");
 
             // De una factura simplificada, y de la que la corrige, solo si se sabe quién es.

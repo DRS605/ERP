@@ -908,6 +908,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("cuota_iva_divisa");
 
+                    b.Property<decimal?>("CuotaRegistrada")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("cuota_registrada");
+
                     b.Property<decimal>("DescuentoProntoPago")
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("descuento_pronto_pago");
@@ -1054,6 +1058,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.Property<string>("Impago")
                         .HasColumnType("jsonb")
                         .HasColumnName("impago");
+
+                    b.Property<decimal?>("ImporteRegistrado")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("importe_registrado");
 
                     b.Property<string>("Incoterm")
                         .HasMaxLength(3)

@@ -63,6 +63,18 @@ public class VerifactuTests
     }
 
     [Fact]
+    public void Se_declara_lo_que_vale_la_factura_con_sus_impuestos_y_no_lo_que_se_cobra()
+    {
+        var factura = Factura.Emitir(Guid.NewGuid(), new NumeroFactura("FA", 2026, 1), Fecha, Fecha, Cliente,
+            [new NuevaLinea("Mercancía", 1m, 100m, "IVA21", 21m, PorcentajeRecargo: 5.2m)], 15m, Reloj).Valor;
+        factura.RegistrarVerifactu("B44531218", null, Reloj.AhoraUtc);
+
+        factura.Total.Should().Be(111.20m, "el cliente retiene 15 € y paga lo demás");
+        (factura.CuotaRegistrada, factura.ImporteRegistrado).Should().Be((26.20m, 126.20m));
+        factura.Huella.Should().Be(Verifactu.CalcularHuella("B44531218", factura.NumeroCompleto, Fecha, "F1", 26.20m, 126.20m, null, Reloj.AhoraUtc));
+    }
+
+    [Fact]
     public void UrlCotejo_incluye_nif_numero_fecha_e_importe()
     {
         var url = Verifactu.UrlCotejo("B44531218", "FA2026/000001", Fecha, 121m);

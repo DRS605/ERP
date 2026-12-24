@@ -129,6 +129,10 @@ Orden HAC/1177/2024):
   AEAT: `IDEmisorFactura`, `NumSerieFactura`, `FechaExpedicionFactura`, `TipoFactura` (F1 ordinaria /
   F2 simplificada / R1 a R5 rectificativa), `CuotaTotal`, `ImporteTotal`, `Huella` (la anterior) y
   `FechaHoraHusoGenRegistro`. El cálculo vive en `AlxorCore.Facturacion.Dominio.Verifactu`.
+- **Importes**: `CuotaTotal` es el IVA más el recargo de equivalencia, e `ImporteTotal` la base más esa cuota. La retención de IRPF no se resta: es
+  un modo de cobrar, no parte de la venta, así que en una factura con retención el importe declarado es mayor que el que paga el cliente. Son los
+  mismos en la huella, el XML y el QR, y se guardan en `cuota_registrada` e `importe_registrado`. Los registros hechos antes de estas columnas las
+  tienen vacías y siguen mostrando lo que declararon, para que su huella y su QR cuadren.
 - **Hora y huso**: el registro declara la hora de la empresa con su huso (`2026-07-23T00:30:00+02:00`), la misma en la huella y en el
   XML. El instante se guarda en UTC y el huso aparte (`huso_gen_registro` y `huso_anulacion`, en minutos), así que la huella se puede volver
   a calcular siempre. Los registros anteriores a esta columna se declararon en UTC (huso 0) y siguen siendo válidos.

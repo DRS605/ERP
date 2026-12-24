@@ -13,7 +13,7 @@ public sealed class VerifactuXmlEndpointsTests : IClassFixture<FabricaApiPruebas
     public VerifactuXmlEndpointsTests(FabricaApiPruebas fabrica) => _fabrica = fabrica;
 
     private sealed record ClienteResp(Guid Id);
-    private sealed record FacturaResp(Guid Id, string NumeroCompleto, string? Huella);
+    private sealed record FacturaResp(Guid Id, string NumeroCompleto, string? Huella, decimal Total);
 
     [Fact]
     public async Task El_xml_de_alta_contiene_los_campos_clave_y_la_huella()
@@ -39,6 +39,28 @@ public sealed class VerifactuXmlEndpointsTests : IClassFixture<FabricaApiPruebas
         xml.Should().Contain("<ImporteTotal>121.00</ImporteTotal>");
         xml.Should().Contain("<PrimerRegistro>S</PrimerRegistro>"); // primera factura de la cadena
         xml.Should().Contain("<Huella>" + factura.Huella + "</Huella>");
+    }
+
+    [Fact]
+    public async Task Se_declara_el_importe_con_el_recargo_y_sin_quitar_la_retencion()
+    {
+        var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        var clienteId = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Minorista", NifFiscal = "12345678Z", RecargoEquivalencia = true })).Content.ReadFromJsonAsync<ClienteResp>())!.Id;
+        var respuesta = await cliente.PostAsJsonAsync("/facturas", new
+        {
+            ClienteId = clienteId,
+            PorcentajeIrpf = 15m,
+            Lineas = new[] { new { Cantidad = 1m, Descripcion = "Mercancía", PrecioUnitario = 100m, CodigoIva = "IVA21" } },
+        });
+        var factura = await respuesta.Content.ReadFromJsonAsync<FacturaResp>();
+        factura!.Total.Should().Be(111.20m, "el cliente retiene 15 € y paga lo demás");
+
+        var xml = await cliente.GetStringAsync($"/facturas/{factura.Id}/verifactu.xml");
+        xml.Should().Contain("<CuotaTotal>26.20</CuotaTotal>").And.Contain("<ImporteTotal>126.20</ImporteTotal>").And.Contain("<CuotaRecargoEquivalencia>5.20</CuotaRecargoEquivalencia>");
+
+        var hoy = Ayudas.Hoy;
+        var sii = await cliente.GetStringAsync($"/informes/sii?tipo=Emitidas&ejercicio={hoy.Year}&periodo={hoy.Month:00}");
+        sii.Should().Contain("<siiLR:ImporteTotal>126.20</siiLR:ImporteTotal>");
     }
 
     [Fact]

@@ -201,6 +201,8 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         // Campos VeriFactu/SII reservados (nullable, sin lógica en el MVP).
         builder.Property(f => f.Huella).HasColumnName("huella").HasMaxLength(128);
         builder.Property(f => f.HuellaAnterior).HasColumnName("huella_anterior").HasMaxLength(128);
+        builder.Property(f => f.ImporteRegistrado).HasColumnName("importe_registrado").HasColumnType("numeric(14,2)");
+        builder.Property(f => f.CuotaRegistrada).HasColumnName("cuota_registrada").HasColumnType("numeric(14,2)");
         builder.Property(f => f.IdRegistro).HasColumnName("id_registro").HasMaxLength(64);
         builder.Property(f => f.TipoOperacion).HasColumnName("tipo_operacion").HasMaxLength(20);
         builder.Property(f => f.EstadoEnvioAeat).HasColumnName("estado_envio_aeat").HasMaxLength(20);

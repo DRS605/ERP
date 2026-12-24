@@ -171,6 +171,12 @@ public sealed record FacturaDto(
     string? MencionPlastico = null,
     DateOnly? FechaDevengo = null)
 {
+    /// <summary>El importe total que lleva su registro VeriFactu, y su código QR: con los impuestos y sin quitar la retención.</summary>
+    public decimal? ImporteRegistrado { get; init; }
+
+    /// <summary>La cuota total que lleva su registro VeriFactu: el IVA y el recargo.</summary>
+    public decimal? CuotaRegistrada { get; init; }
+
     /// <summary>Lo que anota la oficina: ni se imprime ni sale al cliente.</summary>
     public string? NotasInternas { get; init; }
 
@@ -319,6 +325,8 @@ public sealed record FacturaDto(
         CanjeadaEnNumero = f.CanjeadaEnNumero,
         DevolucionVentaId = f.DevolucionVentaId,
         DevolucionVentaNumero = f.DevolucionVentaNumero,
+        ImporteRegistrado = f.ImporteRegistrado,
+        CuotaRegistrada = f.CuotaRegistrada,
         NotasInternas = f.NotasInternas,
         PeriodoDesde = f.PeriodoDesde,
         PeriodoHasta = f.PeriodoHasta,
@@ -432,6 +440,9 @@ public sealed record FacturaResumen(
 
     /// <summary>Cuándo se le mandó al cliente por última vez.</summary>
     public DateTimeOffset? EnviadaEn { get; init; }
+
+    /// <summary>Lo que vale la operación con sus impuestos, que es lo que se declara: la retención de IRPF no lo baja, porque es solo cómo se paga.</summary>
+    public decimal ImporteConImpuestos => Total + RetencionIrpf;
 
     /// <summary>Base de las líneas que no llevan IGIC.</summary>
     public decimal BaseSinIgic => BaseImponible - BaseIgic;

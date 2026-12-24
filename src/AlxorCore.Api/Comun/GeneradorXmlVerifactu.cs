@@ -79,7 +79,7 @@ public static class GeneradorXmlVerifactu
             w.WriteElementString("CuotaRepercutida", cuota.ToString("F2", Inv));
 
             var recargo = Redondear(grupo.Sum(l => l.CuotaRecargo));
-            if (recargo > 0m)
+            if (recargo != 0m)
             {
                 w.WriteElementString("TipoRecargoEquivalencia", grupo.First().PorcentajeRecargo.ToString("F2", Inv));
                 w.WriteElementString("CuotaRecargoEquivalencia", recargo.ToString("F2", Inv));
@@ -90,8 +90,8 @@ public static class GeneradorXmlVerifactu
 
         w.WriteEndElement();
 
-        w.WriteElementString("CuotaTotal", factura.CuotaIva.ToString("F2", Inv));
-        w.WriteElementString("ImporteTotal", factura.Total.ToString("F2", Inv));
+        w.WriteElementString("CuotaTotal", (factura.CuotaRegistrada ?? factura.CuotaIva).ToString("F2", Inv));
+        w.WriteElementString("ImporteTotal", (factura.ImporteRegistrado ?? factura.Total).ToString("F2", Inv));
 
         // Encadenamiento: primer registro o huella del anterior.
         w.WriteStartElement("Encadenamiento");
