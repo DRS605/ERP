@@ -13,14 +13,14 @@ alcance a día de hoy.
 | **Huella (hash) y encadenamiento** | ✅ | SHA-256 sobre la cadena canónica AEAT de alta y de anulación (verificada con los ejemplos oficiales); cada registro encadena la huella del anterior de la empresa. Alta en `Factura.RegistrarVerifactu`, anulación en `Factura.Anular` (`Verifactu.CalcularHuellaAnulacion`). La cadena incluye altas **y** anulaciones y no se bifurca: `UltimaHuellaAsync` bloquea la cadena de la empresa hasta guardar el registro. |
 | **Registro de facturación de alta** | ✅ | Se genera al emitir; XML de `RegistroAlta` descargable en `GET /facturas/{id}/verifactu.xml`. |
 | **Registro de anulación** | ✅ | `POST /facturas/{id}/anular` con motivo obligatorio: estado → `Anulada`, huella de anulación encadenada. **No borra** la factura. |
-| **Facturas rectificativas** | ✅ | `POST /facturas/{id}/rectificar` (tipo **R1** por sustitución): referencia a la original, motivo obligatorio, la original queda `Rectificada`. |
+| **Facturas rectificativas** | ✅ | `POST /facturas/rectificar` (**R1**, **R4** o **R5** según la causa), por sustitución o por diferencias: referencia a cada factura que corrige y su causa. |
 | **QR de cotejo y leyenda** | ✅ | Según la modalidad de la empresa: no VERI*FACTU (QR `ValidarQRNoVerifactu`, sin leyenda; por defecto), VERI*FACTU (QR `ValidarQR` + leyenda) o SII (sin QR ni leyenda). En la factura A4 y en el ticket. |
 | **Numeración correlativa sin huecos** | ✅ | Asignación atómica por serie/ejercicio (bloqueo de fila). |
 
 ## Anular vs. rectificar (guía rápida)
 
 - **Rectificar**: cuando hay que **corregir importes/datos** de una factura correcta pero equivocada.
-  Emite una rectificativa R1 encadenada; la original pasa a `Rectificada`.
+  Emite una rectificativa encadenada; la original pasa a `Rectificada` o, si solo se corrige lo que cambia, sigue valiendo.
 - **Anular**: cuando la factura **no debió existir** (duplicada, emitida por error). No se borra:
   pasa a `Anulada`, con motivo y registro de anulación encadenado. Solo desde `Emitida` (una
   rectificada o ya anulada, no).

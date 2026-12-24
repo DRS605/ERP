@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useParams } from "react-router-dom";
 import { EnSuMoneda } from "../components/CampoDivisa";
 import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { DocumentosJuntos } from "../components/DocumentosJuntos";
@@ -10,18 +11,21 @@ import {
   filtrosApi, loQueSuma, filtrosDeConsulta, nombreTipoFactura, SITUACIONES_FILTRO_FACTURA, situacionFactura, TIPOS_FILTRO_FACTURA, unosCuantos, type FacturaEnLista, type FiltrosFacturas, type ListaFacturas,
 } from "../lib/facturas";
 import { eur, fecha } from "../lib/format";
+import { rutaRectificar } from "../lib/rectificar";
 import { RutaFicha, useConsulta, useFichaDeLista, useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import type { Opcion } from "../lib/tipos";
 import { useToast } from "../lib/toast";
 import { FichaFactura } from "./FichaFactura";
 import { NuevaFactura, type FacturaHecha } from "./NuevaFactura";
+import { RectificarFactura } from "./RectificarFactura";
 
-/** Las facturas emitidas: qué se ha facturado, a quién y qué falta por cobrar. Cada una se abre a página completa (/facturas/{id}). */
+/** Las facturas emitidas: qué se ha facturado, a quién y qué falta por cobrar. Cada una se abre a página completa (/facturas/{id}) y se corrige en la suya (/facturas/{id}/rectificar). */
 export function Facturas() {
   const toast = useToast();
   const ir = useIr();
   const inicial = useConsulta();
+  const { id: abierta, accion } = useParams();
   const [lista, setLista] = useState<ListaFacturas | null>(null);
   const [error, setError] = useState("");
   const [filtros, setFiltros] = useState<FiltrosFacturas>(() => filtrosDeConsulta(inicial));
@@ -60,6 +64,9 @@ export function Facturas() {
 
   // Se imprimen de la más antigua a la más nueva, al revés que en la lista.
   const juntas = facturas.filter((f) => elegidas.has(f.id)).reverse();
+  // Con una sola rectificativa se corrigen varias facturas de un cliente en la misma moneda.
+  const seCorrigen = juntas.length > 0 && juntas.every((f) => f.clienteId && f.clienteId === juntas[0].clienteId && (f.divisa ?? "EUR") === (juntas[0].divisa ?? "EUR") && (juntas.length === 1 || f.tipo !== "Simplificada")
+    && f.situacion !== "Anulada" && f.situacion !== "Rectificada" && f.total > 0);
   const marcar = useCallback((claves: string[], si: boolean) => setElegidas((antes) => marcarFilas(antes, claves, si)), []);
   const poner = (cambio: Partial<FiltrosFacturas>) => setFiltros((f) => ({ ...f, ...cambio }));
   function hecha(f: FacturaHecha) {
@@ -81,7 +88,9 @@ export function Facturas() {
       render: (f) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[f.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir ${f.numeroCompleto}`} /></span>,
     },
     { clave: "fecha", titulo: "Emisión", valor: (f) => f.fechaEmision, render: (f) => fecha(f.fechaEmision) },
-    { clave: "num", titulo: "Número", valor: (f) => f.numeroCompleto, render: (f) => <><strong className="mono entero">{f.numeroCompleto}</strong>{f.tipo !== "Ordinaria" && <span className="dato-menor">{nombreTipoFactura(f.tipo)}</span>}</> },
+    { clave: "num", titulo: "Número", valor: (f) => f.numeroCompleto, render: (f) => <><strong className="mono entero">{f.numeroCompleto}</strong>{f.tipo !== "Ordinaria" && <span className="dato-menor">{nombreTipoFactura(f.tipo)}{!!f.corrige?.length && <> de <span className="mono">{unosCuantos(f.corrige)}</span></>}</span>}{!!f.corregidaPor?.length && <span className="dato-menor">Corregida por <span className="mono">{unosCuantos(f.corregidaPor)}</span></span>}</> },
+    { clave: "corrige", titulo: "Corrige a", soloExportar: true, valor: (f) => (f.corrige ?? []).join(", "), render: () => null },
+    { clave: "corregida", titulo: "Corregida por", soloExportar: true, valor: (f) => (f.corregidaPor ?? []).join(", "), render: () => null },
     { clave: "tipo", titulo: "Tipo", soloExportar: true, valor: (f) => nombreTipoFactura(f.tipo), render: () => null }, // Se busca arriba.
     { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (f) => f.clienteNombre, render: (f) => <>{f.clienteNombre}{!!f.entregadoA?.length && <span className="dato-menor">Entregado a {f.entregadoA.length > 2 ? `${f.entregadoA.length} clientes` : f.entregadoA.join(" y ")}</span>}</> },
     { clave: "recibe", titulo: "Entregado a", soloExportar: true, valor: (f) => (f.entregadoA ?? []).join(", "), render: () => null },
@@ -110,9 +119,14 @@ export function Facturas() {
   return (
     <>
       <RutaFicha base="/facturas" {...ruta} />
-      {ficha?.registro ? (
+      {accion === "rectificar" && abierta && ir ? (
+        <FichaEnPagina>
+          <RectificarFactura key={abierta + inicial.toString()} facturas={[abierta, ...inicial.getAll("con")]} onCerrar={() => ir(`/facturas/${abierta}`)}
+            onHecha={(f) => { toast(`Rectificativa ${f.numeroCompleto} emitida.`, "ok"); setElegidas(new Set()); cargar(); ir(`/facturas/${f.id}`); }} />
+        </FichaEnPagina>
+      ) : ficha?.registro ? (
         <FichaEnPagina {...navegacion(tabla.visibles)}>
-          <FichaFactura key={ficha.apertura} id={ficha.registro.id} onCerrar={cerrar} onCambio={cargar} onAbrir={(id) => abrir({ id })} />
+          <FichaFactura key={ficha.apertura} id={ficha.registro.id} onCerrar={cerrar} onCambio={cargar} />
         </FichaEnPagina>
       ) : ficha ? (
         <FichaEnPagina>
@@ -154,6 +168,7 @@ export function Facturas() {
             <div className="barra-elegidos" role="toolbar" aria-label="Con las facturas elegidas">
               <strong>{juntas.length === 1 ? "1 elegida" : `${juntas.length} elegidas`} · {eur(juntas.reduce((t, f) => t + f.total, 0))}</strong>
               <DocumentosJuntos clase="factura" documentos={juntas} />
+              {puede && ir && seCorrigen && <button type="button" className="btn small secondary" onClick={() => ir(rutaRectificar(juntas.map((f) => f.id)))}>{juntas.length === 1 ? "Rectificar" : "Rectificar juntas"}</button>}
               <button type="button" className="btn small terciario" onClick={() => setElegidas(new Set())}>Quitar la selección</button>
             </div>
           )}

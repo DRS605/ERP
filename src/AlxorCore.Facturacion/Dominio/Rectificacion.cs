@@ -88,12 +88,23 @@ public sealed record ImportesFactura(decimal Base, decimal Iva, decimal Recargo,
 public sealed record FacturaRectificada(
     Guid Id, string Numero, DateOnly Fecha, DateOnly FechaDevengo, string ClienteNombre, string? ClienteNif, ImportesFactura Importes, ImportesFactura? EnDivisa = null)
 {
+    /// <summary>Lo que le cambia a esta una rectificativa por diferencias, en euros: negativo si baja. Null si la sustituye entera.</summary>
+    public ImportesFactura? Cambia { get; init; }
+
+    /// <summary>Lo mismo en su moneda. Null si es el euro.</summary>
+    public ImportesFactura? CambiaEnDivisa { get; init; }
+
     public static FacturaRectificada De(Factura factura)
     {
         ArgumentNullException.ThrowIfNull(factura);
         return new FacturaRectificada(factura.Id, factura.NumeroCompleto, factura.FechaEmision, factura.FechaDevengo, factura.ClienteNombre, factura.ClienteNif, factura.Importes, factura.ImportesDivisa);
     }
 }
+
+/// <summary>Lo que corrige una línea de una rectificativa.</summary>
+/// <param name="FacturaId">De qué factura. Null si es de todas las que corrige: un descuento por lo que suman.</param>
+/// <param name="LineaId">Cuál de sus líneas. Null si no estaba en ella.</param>
+public sealed record LineaRectificada(Guid? FacturaId, Guid? LineaId);
 
 /// <summary>Por qué se rectifica.</summary>
 /// <param name="Motivo">La explicación, si hace falta más que la causa.</param>
@@ -105,6 +116,13 @@ public static class ReglasRectificacion
 {
     /// <summary>Pasado este plazo desde que se devengó el impuesto ya no se puede rectificar (LIVA art. 89.Uno, Reglamento de facturación art. 15.3).</summary>
     public const int AniosParaRectificar = 4;
+
+    /// <summary>Es una factura simplificada, o corrige a una: sus precios llevan el IVA dentro y se rectifica con la clave R5.</summary>
+    public static bool EsDeTicket(Factura factura)
+    {
+        ArgumentNullException.ThrowIfNull(factura);
+        return factura.CodigoTipo is "F2" or nameof(TipoRectificativa.R5);
+    }
 
     /// <summary>La clave que le toca a una causa.</summary>
     /// <param name="deTicket">Corrige una factura simplificada: siempre R5.</param>
@@ -130,6 +148,59 @@ public static class ReglasRectificacion
         CausaRectificacion.ErrorImporte => "Cantidad, precio o descuento equivocados",
         _ => "Otra causa",
     };
+
+    /// <summary>Null si se puede corregir esa factura: tiene que valer y no ser ya una corrección por diferencias, que solo dice lo que cambió de otra.</summary>
+    public static Error? SePuedeCorregir(Factura factura)
+    {
+        ArgumentNullException.ThrowIfNull(factura);
+        return factura switch
+        {
+            { Estado: not EstadoFactura.Emitida } => Error.Conflicto("factura.no_rectificable", "Solo una factura emitida puede rectificarse."),
+            { MetodoRectificacion: MetodoRectificacion.Diferencias } => Error.Conflicto("rectificativa.es_diferencia",
+                $"La {factura.NumeroCompleto} solo lleva lo que cambia de {(factura.Rectificadas.Count == 1 ? $"la {factura.Rectificadas[0].Numero}: corrige esa" : "otras: corrige esas")}."),
+            _ => null,
+        };
+    }
+
+    /// <summary>Null si una sola rectificativa por diferencias puede corregirlas todas: del mismo cliente, en la misma moneda y con la misma retención.</summary>
+    public static Error? SePuedenCorregirJuntas(IReadOnlyList<Factura> facturas)
+    {
+        ArgumentNullException.ThrowIfNull(facturas);
+        if (facturas.Count == 0)
+        {
+            return Error.Validacion("rectificativa.sin_facturas", "Di qué factura se corrige.");
+        }
+
+        if (facturas.Select(SePuedeCorregir).FirstOrDefault(e => e is not null) is { } noSePuede)
+        {
+            return noSePuede;
+        }
+
+        var primera = facturas[0];
+        if (facturas.Count == 1)
+        {
+            return null;
+        }
+
+        if (primera.ClienteId is null || facturas.Any(f => f.ClienteId != primera.ClienteId))
+        {
+            return Error.Validacion("rectificativa.varios_clientes", "Una rectificativa solo puede corregir varias facturas si son del mismo cliente.");
+        }
+
+        if (facturas.Any(f => f.Divisa != primera.Divisa || f.Cambio != primera.Cambio))
+        {
+            return Error.Validacion("rectificativa.varias_monedas", "Las facturas están en monedas o con cambios distintos: corrígelas por separado.");
+        }
+
+        if (facturas.Any(f => f.PorcentajeIrpf != primera.PorcentajeIrpf))
+        {
+            return Error.Validacion("rectificativa.varias_retenciones", "Las facturas llevan retenciones distintas: corrígelas por separado.");
+        }
+
+        return facturas.Any(f => EsDeTicket(f) != EsDeTicket(primera))
+            ? Error.Validacion("rectificativa.tickets_y_facturas", "Los tickets se corrigen aparte de las demás facturas.")
+            : null;
+    }
 
     /// <summary>Null si los datos valen.</summary>
     internal static Error? Comprobar(DatosRectificacion datos, bool deTicket)

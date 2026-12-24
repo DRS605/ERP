@@ -158,6 +158,8 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.MetodoRectificacion).HasColumnName("metodo_rectificacion").HasMaxLength(20).HasConversion<string>();
         builder.Property(f => f.Rectificadas).HasColumnName("rectificadas").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
             .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<FacturaRectificada>(), AlxorCore.Persistencia.ConversionJson.ComparadorLista<FacturaRectificada>());
+        builder.HasIndex(f => f.Rectificadas).HasMethod("gin").HasOperators("jsonb_path_ops").HasDatabaseName("ix_factura_rectificadas").HasFilter("metodo_rectificacion IS NOT NULL");
+        builder.Property(f => f.VuelveMercancia).HasColumnName("vuelve_mercancia");
         builder.Ignore(f => f.SustituyeA);
         builder.Ignore(f => f.CodigoTipo);
         builder.Ignore(f => f.Importes);
@@ -230,6 +232,8 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Property(l => l.PresupuestoNumero).HasColumnName("presupuesto_numero").HasMaxLength(CartaPorte.LongitudMaximaAlbaran);
             linea.Property(l => l.LineaPresupuestoId).HasColumnName("linea_presupuesto_id");
             linea.Property(l => l.SuReferencia).HasColumnName("su_referencia").HasMaxLength(AlbaranVenta.LongitudMaximaReferencia);
+            linea.Property(l => l.RectificaFacturaId).HasColumnName("rectifica_factura_id");
+            linea.Property(l => l.RectificaLineaId).HasColumnName("rectifica_linea_id");
             linea.Property(l => l.EntregadoAId).HasColumnName("entregado_a_id");
             linea.Property(l => l.EntregadoANombre).HasColumnName("entregado_a_nombre").HasMaxLength(200);
             linea.HasIndex(l => l.EntregadoAId).HasDatabaseName("ix_linea_factura_entregado_a").HasFilter("entregado_a_id IS NOT NULL");
@@ -379,6 +383,24 @@ internal sealed class RepositorioFacturasRecurrentes : IRepositorioFacturasRecur
     }
 }
 
+/// <summary>Las rectificativas que corrigen unas facturas: las que ocupan su lugar y las que solo llevan lo que cambia.</summary>
+internal static class CorreccionesDe
+{
+    public static async Task<IReadOnlyList<Guid>> IdsAsync(FacturacionDbContext contexto, Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct)
+    {
+        if (facturaIds.Count == 0)
+        {
+            return [];
+        }
+
+        // Una columna jsonb no se compara desde LINQ. Así, además, usa su índice.
+        var buscadas = facturaIds.Select(id => $"[{{\"id\":\"{id}\"}}]").ToArray();
+        return await contexto.Database.SqlQuery<Guid>(
+            $"SELECT DISTINCT f.id AS \"Value\" FROM unnest({buscadas}) b JOIN facturacion.factura f ON f.rectificadas @> b::jsonb WHERE f.empresa_id = {empresaId} AND f.metodo_rectificacion IS NOT NULL")
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+}
+
 internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFacturas, IConsultaSugerenciasVenta
 {
     private readonly FacturacionDbContext _contexto;
@@ -389,6 +411,14 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
         _contexto.Facturas.SingleOrDefaultAsync(f => f.Id == id, ct);
 
     public void Agregar(Factura factura) => _contexto.Facturas.Add(factura);
+
+    public async Task<IReadOnlyList<Factura>> ListarDiferenciasAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(facturaIds);
+        var ids = await CorreccionesDe.IdsAsync(_contexto, empresaId, facturaIds, ct).ConfigureAwait(false);
+        return ids.Count == 0 ? [] : await _contexto.Facturas.Where(f => ids.Contains(f.Id) && f.MetodoRectificacion == MetodoRectificacion.Diferencias)
+            .OrderBy(f => f.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+    }
 
     public Task<DateOnly?> UltimaFechaAsync(Guid empresaId, string serie, int ejercicio, CancellationToken ct = default) =>
         _contexto.Facturas.Where(f => f.EmpresaId == empresaId && f.Prefijo == serie && f.Ejercicio == ejercicio).MaxAsync(f => (DateOnly?)f.FechaEmision, ct);
@@ -432,7 +462,9 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             return null;
         }
 
-        return FacturaDto.Desde(factura);
+        var ids = await CorreccionesDe.IdsAsync(_contexto, factura.EmpresaId, [facturaId], ct).ConfigureAwait(false);
+        var correcciones = ids.Count == 0 ? [] : await _contexto.Facturas.AsNoTracking().Where(f => ids.Contains(f.Id)).OrderBy(f => f.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
+        return FacturaDto.Desde(factura) with { Correcciones = correcciones.ConvertAll(c => CorreccionDeFactura.De(c, facturaId)) };
     }
 
     private static FacturaResumen Resumen(Factura f)

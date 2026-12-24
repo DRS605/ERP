@@ -32,7 +32,7 @@ public sealed record CompensablesDto(bool AFavor, decimal Saldo, string Divisa, 
 /// Lo que un cliente tiene a favor en una factura: un abono, o una rectificativa por menos de lo que ya había pagado. Se le devuelve el dinero o se le
 /// descuenta de otra factura suya.
 /// </summary>
-public sealed class SaldosAFavor
+public sealed class SaldosAFavor : ICompensacionAbonos
 {
     private readonly IConsultaFacturas _facturas;
     private readonly IRepositorioMovimientos _movimientos;
@@ -176,10 +176,10 @@ public sealed class SaldosAFavor
     }
 
     /// <summary>
-    /// Descuenta un abono recién hecho de lo que falte por pagar de la factura que corrige. Lo que ya se había pagado, o va en una remesa, se queda a favor del cliente.
+    /// Descuenta un abono recién hecho de lo que falte por pagar de las facturas que corrige: de cada una lo suyo y, si alguna ya estaba pagada, de las otras. Lo que ya se había pagado, o va en una remesa, se queda a favor del cliente.
     /// </summary>
     /// <returns>Lo compensado, en la moneda de las dos.</returns>
-    public async Task<decimal> DescontarAbonoAsync(Guid empresaId, Guid abonoId, IReadOnlyList<Guid> corregidas, CancellationToken ct = default)
+    public async Task<decimal> DescontarAbonoAsync(Guid empresaId, Guid abonoId, IReadOnlyList<ParteDeAbono> corregidas, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(corregidas);
         var abono = await CuentaAsync(empresaId, abonoId, ct).ConfigureAwait(false);
@@ -188,17 +188,24 @@ public sealed class SaldosAFavor
             return 0m;
         }
 
-        var (queda, con) = (abono.Valor.Saldo, new List<FacturaQueCompensa>());
-        foreach (var id in corregidas)
+        var deben = new List<(Guid Id, decimal Falta, decimal Quita)>();
+        foreach (var parte in corregidas)
         {
-            var cuenta = await CuentaAsync(empresaId, id, ct).ConfigureAwait(false);
-            if (cuenta.EsFallo || cuenta.Valor.AFavor || Math.Min(queda, cuenta.Valor.Saldo) is not (> 0m and var importe))
+            if (await CuentaAsync(empresaId, parte.FacturaId, ct).ConfigureAwait(false) is { EsCorrecto: true, Valor: { AFavor: false, Saldo: > 0m and var falta } })
             {
-                continue;
+                deben.Add((parte.FacturaId, falta, Math.Max(0m, parte.Importe)));
             }
+        }
 
-            con.Add(new FacturaQueCompensa(id, importe));
-            queda -= importe;
+        var queda = abono.Valor.Saldo;
+        var importes = deben.ConvertAll(d => Tomar(Math.Min(d.Falta, d.Quita)));
+        var con = deben.Select((d, i) => new FacturaQueCompensa(d.Id, importes[i] + Tomar(d.Falta - importes[i]))).Where(c => c.Importe > 0m).ToList();
+
+        decimal Tomar(decimal hasta)
+        {
+            var toma = Math.Min(queda, hasta);
+            queda -= toma;
+            return toma;
         }
 
         return con.Count > 0 && (await CompensarAsync(empresaId, abonoId, new CompensarFacturaComando(con), ct).ConfigureAwait(false)).EsCorrecto ? con.Sum(c => c.Importe) : 0m;

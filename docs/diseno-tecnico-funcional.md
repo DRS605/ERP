@@ -372,9 +372,9 @@ El contenido obligatorio de la factura impresa (RD 1619/2012) se calcula en
 | Fecha de la operación | 6.1.l | Solo si difiere de la fecha de expedición |
 | Descuentos no incluidos en el precio | 6.1.f | Columna «Dto.» si alguna línea lo lleva |
 | Base y cuota por tipo impositivo | 6.2 | Cuadro Base · % IVA · Cuota IVA (· % RE · Cuota RE) |
-| Rectificativa | 15 | Factura rectificada (número y fecha), motivo, modalidad (por sustitución) e importe de la rectificación |
+| Rectificativa | 15 | Factura rectificada (número y fecha), motivo, modalidad (por sustitución o por diferencias) e importe de la rectificación |
 
-- La rectificativa guarda cómo era la factura que corrige (`Factura.Rectificadas`): número, fechas, cliente e importes.
+- La rectificativa guarda cómo era cada factura que corrige (`Factura.Rectificadas`): número, fechas, cliente, importes y, si es por diferencias, lo que le cambia.
 - Una factura anulada sale marcada «ANULADA», con su motivo.
 - Todos los PDF desactivan las ligaduras tipográficas (`PlantillaImpreso.Legible`). Con ellas,
   «fi» y «ti» se dibujan como un glifo y el texto extraído del PDF sale partido, lo que rompe la

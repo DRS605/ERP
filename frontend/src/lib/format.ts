@@ -54,5 +54,5 @@ export const fechaHora = (iso: string | null | undefined): string =>
 
 /** Formatea una cantidad sin decimales innecesarios (2 → "2", 1.5 → "1,5"). */
 export function cantidad(n: number): string {
-  return new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(Number(n) || 0);
+  return new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(Number(n) || 0).replace("-", "−");
 }

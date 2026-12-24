@@ -186,8 +186,11 @@ de la AEAT (`GeneradorXmlVerifactu`).
 | `GET` | `/facturas/{id}/cobro` | permiso `factura.leer` | Lo pendiente de cada vencimiento, la remesa en la que va y los cobros. |
 | `PUT` | `/facturas/{id}/gestion` | permiso `factura.emitir` | Cambia lo que no se declara: referencia, notas internas, forma de pago, cuenta de cobro y vencimientos. |
 | `GET` | `/facturas/{id}/vencimientos/propuesta` | permiso `factura.leer` | Los vencimientos y la cuenta que daría otra forma de pago (`formaPagoId`). |
-| `POST` | `/facturas/{id}/rectificar` | permiso `factura.emitir` | Emite una rectificativa de esa factura. **201** |
-| `POST` | `/facturas/{id}/anular` | permiso `factura.emitir` | Anula la factura (motivo obligatorio). **409** si tiene cobros o es una rectificativa. |
+| `GET` | `/facturas/rectificar/propuesta?ids=` | permiso `factura.emitir` | Cómo están hoy una o varias facturas, línea a línea, para corregirlas. |
+| `POST` | `/facturas/rectificar/prever` | permiso `factura.emitir` | Cómo saldría la rectificativa: líneas, importes, reparto y avisos. No guarda nada ni gasta número. |
+| `POST` | `/facturas/rectificar` | permiso `factura.emitir` | Emite una rectificativa de una o varias facturas, entera o solo con lo que cambia (`Metodo`). **201** |
+| `POST` | `/facturas/{id}/rectificar` | permiso `factura.emitir` | Emite una rectificativa que ocupa el lugar de esa factura. **201** |
+| `POST` | `/facturas/{id}/anular` | permiso `factura.emitir` | Anula la factura (motivo obligatorio). **409** si tiene cobros, si es una rectificativa o si ya se ha corregido. |
 
 ## La factura en pantalla
 
@@ -232,6 +235,12 @@ los artículos; si la copiada está **anulada**, recupera sus líneas de los mis
 Lo que recibe un cliente y paga otro se factura al que paga, y en cada línea consta quién lo recibió. En la factura nueva, el diálogo de recuperar deja ver solo lo de una tienda.
 Ver «Se entrega a uno y se factura a otro» en `ventas.md`.
 
+### Rectificar en pantalla
+
+**Rectificar**, en la ficha de la factura o con una o varias marcadas en la lista, abre `/facturas/{id}/rectificar`. En **Qué se corrige** están las líneas como quedan hoy, para cambiar
+lo que esté mal, y debajo lo que valen, lo que valdrán y la diferencia. **Así sale** enseña la rectificativa tal como se va a emitir, con lo que le toca a cada factura. La original
+y la rectificativa se enlazan la una a la otra en la ficha y en la lista.
+
 ### Lo que se puede cambiar de una factura emitida
 
 Lo que se declara no se toca: para eso está la rectificativa. Sí se cambia lo que solo afecta a cobrarla o a encontrarla (`GestionFacturas`):
@@ -250,9 +259,18 @@ enviar tienen su filtro en la lista.
 
 ## Rectificativas
 
-Una **factura rectificativa** corrige a otra (invariante **F6**) y lleva su propia serie (por defecto `R`). Se emite **por sustitución**: con todas las líneas como
-deben quedar. Genera su registro **VeriFactu** encadenado y marca la **original como `Rectificada`**. Se puede rectificar cualquiera que esté **emitida**: una factura, un
-ticket u otra rectificativa.
+Una **factura rectificativa** corrige a otra (invariante **F6**), lleva su propia serie (por defecto `R`) y genera su registro **VeriFactu** encadenado. Se puede rectificar
+cualquiera que esté **emitida**, una factura, un ticket u otra rectificativa, de dos formas (`MetodoRectificacion`):
+
+| | Solo lo que cambia (`Diferencias`) | La factura entera otra vez (`Sustitucion`) |
+|---|---|---|
+| Qué lleva | Las diferencias: lo que se quita, en negativo; lo que se añade, en positivo | Todas las líneas como deben quedar |
+| La original | **Sigue valiendo**, con lo que le quite o le ponga la rectificativa | Queda `Rectificada`: la nueva ocupa su lugar |
+| Cuántas corrige | Una o varias del mismo cliente (RD 1619/2012, art. 15.4) | Una |
+| Lo que se debe | Lo que baja se descuenta de lo que falte por cobrar de las corregidas y el resto queda **a favor del cliente**. Lo que sube se cobra aparte | Los cobros y los plazos pasan a la nueva |
+| Datos del cliente | No los cambia (`rectificativa.datos_cliente`) | Con esa causa, los de su ficha de hoy |
+
+La pantalla propone la primera para lo que se acuerda después de vender (devoluciones, descuentos, precios) y la segunda para los errores. Se puede elegir la otra.
 
 **Por qué se rectifica** (`CausaRectificacion`) decide con qué clave se declara y en qué trimestre va la diferencia (`ReglasRectificacion`):
 
@@ -275,15 +293,31 @@ ticket u otra rectificativa.
 **Qué se dice de ella:**
 
 - **Impreso**: a cuál corrige, por qué y el **importe de la rectificación** (base, IVA y total), que es obligatorio al sustituir (RD 1619/2012, art. 15.5).
-- **VeriFactu** y **SII**: `TipoRectificativa` S, `FacturasRectificadas` e `ImporteRectificacion`. La de un ticket (R5), sin destinatario.
+  Si corrige varias, las nombra a todas con lo que le toca a cada una.
+- **VeriFactu** y **SII**: `TipoRectificativa` S con `ImporteRectificacion`, o I sin él, y `FacturasRectificadas`. La de un ticket (R5), sin destinatario.
 - **Facturae**: el bloque `Corrective` con el código de su causa y el trimestre en que se declaró la original.
 - **349**: si la original se declaró en otro trimestre, un registro de rectificación (ver [modelo 349](modelo-349.md)).
+
+**Solo lo que cambia:**
+
+- Se dice **cómo debe quedar** cada línea y el programa escribe la diferencia (`FacturaVigente`): si solo cambia la cantidad, una línea con lo que falta o sobra; si cambian el precio,
+  el descuento o el IVA, quita la que había y pone la buena. Cada línea guarda qué factura y qué línea corrige (`RectificaFacturaId`, `RectificaLineaId`).
+- Una factura se puede corregir así **tantas veces como haga falta**: cada una parte de cómo la dejaron las anteriores. Mientras tenga alguna, no se anula ni se sustituye entera
+  (`factura.corregida`, `rectificativa.ya_corregida`), y la que solo lleva diferencias no se corrige a sí misma: se vuelve a corregir la factura (`rectificativa.es_diferencia`).
+- Se pueden añadir **artículos que faltaban**, con el IVA del régimen del cliente, y **descuentos** en euros o en %, de una factura o de todas las que se corrigen. Uno de todas
+  (un rápel) se reparte por lo que queda en cada una con ese IVA (`RepartoRectificacion`); si llevan varios, la pantalla lo parte entre ellos.
+- **Ninguna queda en negativo**, ni en total ni con uno de sus IVA (`rectificativa.quita_de_mas`): no se devuelve un IVA que no se ha cobrado.
+- Varias facturas juntas tienen que ser del mismo cliente, moneda, cambio y retención, y todas tickets o ninguna. Si la corrección sube la cuota por un error y son de trimestres distintos,
+  va cada una por su lado (`rectificativa.varios_periodos`).
+- **La mercancía** que se quita vuelve al almacén, a su lote, salvo que se diga que no vuelve (`VuelveMercancia`). Un cambio de precio no la mueve. El impuesto de los envases de plástico
+  se devuelve con ellos.
+- Dos personas no corrigen a la vez lo mismo: la segunda espera y ve lo que ha dejado la primera.
 
 **Cada venta se queda en su mes.** En los impuestos, los libros, las ventas, los márgenes, las comisiones, el panel y los objetivos, la original cuenta en su fecha y la
 rectificativa solo por la **diferencia**, en la suya (`EfectoDeFacturas`). Lo que ya se declaró o se cerró no cambia al corregirlo después. Si cambia de cliente, se le
 quita entera a uno y se le pone entera al otro. Las que se hicieron antes de guardar la causa están como R1.
 
-Fuera de la factura, la rectificativa **sustituye** a la original en todo lo que esta había movido:
+Fuera de la factura, la que va **entera** ocupa el lugar de la original en todo lo que esta había movido. La que lleva **solo lo que cambia** se suma a ella, como otra factura más:
 
 | Dónde | Qué hace la rectificativa |
 |---|---|

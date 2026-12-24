@@ -61,7 +61,7 @@ internal sealed class VentasPlastico : IVentasPlastico
                 : DeFactura(d.Factura, p, d.Linea.CantidadQueMueveStock)))
             .Where(o => !soloFuera || o.FueraDeEspana));
 
-        // Una rectificativa sustituye a la original: si vende más, lo de más se entrega con ella.
+        // Si una rectificativa vende más, lo de más se entrega con ella.
         foreach (var (rectificativa, original) in await RectificativasAsync(empresaId, desde, hasta, ct).ConfigureAwait(false))
         {
             resultado.AddRange(Diferencias(rectificativa, original).Where(d => d.Cantidad > 0m && (!soloFuera || EstaFuera(rectificativa.Pais))).Select(d => DeFactura(rectificativa, d.Plastico, d.Cantidad)));
@@ -92,7 +92,7 @@ internal sealed class VentasPlastico : IVentasPlastico
 
     public async Task<IReadOnlyList<RectificacionPlastico>> RectificacionesAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
         (await RectificativasAsync(empresaId, desde, hasta, ct).ConfigureAwait(false))
-            .SelectMany(x => Diferencias(x.Rectificativa, x.Original).Where(d => d.Cantidad < 0m && d.Plastico.SeRepercute)
+            .SelectMany(x => Diferencias(x.Rectificativa, x.Original).Where(d => d.Cantidad < 0m && d.Plastico.SeRepercute && x.Rectificativa.VuelveMercancia != false)
                 .GroupBy(d => d.Plastico.ProductoId)
                 .Select(g => new RectificacionPlastico(x.Rectificativa.Id, x.Rectificativa.NumeroCompleto, x.Rectificativa.FechaEmision, x.Original.NumeroCompleto,
                     g.Key, g.First().Plastico.Articulo, g.First().Plastico.Clave, g.Sum(d => -d.Cantidad * d.Plastico.Kg), g.Sum(d => -d.Cantidad * d.Plastico.KgNoReciclado),
@@ -104,16 +104,16 @@ internal sealed class VentasPlastico : IVentasPlastico
         // La que lo quita todo ya no lleva plástico: se buscan todas las del periodo y se miran las que corrigen una con él.
         var rectificativas = await _contexto.Facturas.AsNoTracking()
             .Where(f => f.EmpresaId == empresaId && f.TipoFactura == TipoFactura.Rectificativa && f.Estado != EstadoFactura.Anulada
-                && f.FechaEmision >= desde && f.FechaEmision <= hasta && f.RectificaFacturaId != null)
+                && f.FechaEmision >= desde && f.FechaEmision <= hasta && f.MetodoRectificacion != null)
             .ToListAsync(ct).ConfigureAwait(false);
         if (rectificativas.Count == 0)
         {
             return [];
         }
 
-        var ids = rectificativas.ConvertAll(r => r.RectificaFacturaId!.Value);
+        var ids = rectificativas.SelectMany(r => r.Rectificadas).Select(r => r.Id).Distinct().ToList();
         var originales = await _contexto.Facturas.AsNoTracking().Where(f => f.EmpresaId == empresaId && ids.Contains(f.Id)).ToDictionaryAsync(f => f.Id, ct).ConfigureAwait(false);
-        return rectificativas.Where(r => originales.ContainsKey(r.RectificaFacturaId!.Value)).Select(r => (r, originales[r.RectificaFacturaId!.Value]))
+        return rectificativas.SelectMany(r => r.Rectificadas.Where(o => originales.ContainsKey(o.Id)).Select(o => (r, originales[o.Id])))
             .Where(x => ConPlastico(x.r) || ConPlastico(x.Item2)).ToList();
 
         static bool ConPlastico(Factura f) => f.Lineas.Any(l => l.Plastico.Count > 0);
@@ -125,6 +125,19 @@ internal sealed class VentasPlastico : IVentasPlastico
     /// </summary>
     private static IEnumerable<(PlasticoDeLinea Plastico, decimal Cantidad)> Diferencias(Factura rectificativa, Factura original)
     {
+        if (rectificativa.MetodoRectificacion == MetodoRectificacion.Diferencias)
+        {
+            foreach (var suyas in rectificativa.Lineas.Where(l => l.RectificaFacturaId == original.Id && l is { ProductoId: not null, PrecioUnitario: >= 0m, Plastico.Count: > 0 }).GroupBy(l => l.ProductoId))
+            {
+                foreach (var p in suyas.First().Plastico.Where(_ => suyas.Sum(l => l.Cantidad) != 0m))
+                {
+                    yield return (p, suyas.Sum(l => l.Cantidad));
+                }
+            }
+
+            yield break;
+        }
+
         var nuevas = PorArticulo(rectificativa);
         var antiguas = PorArticulo(original);
         foreach (var id in nuevas.Keys.Union(antiguas.Keys))

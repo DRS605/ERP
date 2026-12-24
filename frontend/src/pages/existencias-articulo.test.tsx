@@ -74,10 +74,10 @@ describe("Existencias del artículo", () => {
       "A-01 | L0 | 30/11/2026Caducado | 01/12/2026 | 5 | Etiquetas",
       "Tienda | 7 | 0 | 0 | 7",
     ]);
-    expect(texto(screen.getByLabelText("Existencias en esta empresa"))).toBe("27 ud en existencias3 ud en reservas5 ud sin poder servirse19 ud para servir-3 ud cuando se cierre lo pendiente");
+    expect(texto(screen.getByLabelText("Existencias en esta empresa"))).toBe("27 ud en existencias3 ud en reservas5 ud sin poder servirse19 ud para servir−3 ud cuando se cierre lo pendiente");
     expect(filas(await screen.findByRole("table", { name: "Reservas del artículo" }))).toEqual(["20/12/2026 | Central | L2 | PV2026/7Bar Paco | 3 ud | Vigente | CambiarLiberar"]);
     expect(filas(screen.getByRole("table", { name: "Documentos pendientes del artículo" }))).toEqual([
-      "18/12/2026 | PC2026/1Pedido de compra | Lácteos del Norte | Central | +5 | 27", "20/12/2026 | PV2026/7Pedido de venta | Bar Paco | -30 | 3 | -3",
+      "18/12/2026 | PC2026/1Pedido de compra | Lácteos del Norte | Central | +5 | 27", "20/12/2026 | PV2026/7Pedido de venta | Bar Paco | −30 | 3 | −3",
     ]);
     expect(texto(screen.getByText(/faltarán/))).toBe("22 ud para servir + 5 por recibir − 30 pedidos por clientes: faltarán 3 ud.");
     expect(await screen.findByText("Factura · F2026/9")).toBeInTheDocument();

@@ -169,7 +169,7 @@ describe("Existencias de la empresa", () => {
     await screen.findByText("Naranja");
     expect(screen.getAllByRole("columnheader").map((c) => texto(c).replace("↕", "")).filter(Boolean)).toEqual(["Artículo", "Hay", "En reservas", "No se sirve", "Disponible", "Por recibir", "Por servir", "Quedará", "Coste", "Valor"]);
     expect(filas().slice(0, 2)).toEqual([
-      "NaranjaNAR | 100 kg | 22 | 10 | 68 | 5 | 90 | 5 | 0,50 € | 50,00 € | Reservar", "CajaCAJ | 12 ud | 12 | 20 | -8Mínimo 15 | 2,00 € | 24,00 € | Reservar",
+      "NaranjaNAR | 100 kg | 22 | 10 | 68 | 5 | 90 | 5 | 0,50 € | 50,00 € | Reservar", "CajaCAJ | 12 ud | 12 | 20 | −8Mínimo 15 | 2,00 € | 24,00 € | Reservar",
     ]);
     expect(texto(document.querySelector("tfoot") as HTMLElement)).toContain("74,00 €");
     fireEvent.click(screen.getByText("Naranja"));

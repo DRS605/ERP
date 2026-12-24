@@ -233,4 +233,21 @@ public class Modelo349Tests
         m.Operadores.Should().ContainSingle(o => o.BaseImponible == 700m);
         m.Rectificaciones.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task Un_descuento_de_varias_facturas_corrige_cada_trimestre_en_lo_suyo()
+    {
+        var aleman = Cliente("DE-1", "DE", "DE111111111", "Abono GmbH");
+        var tercero = FacturaDe(aleman, new DateOnly(2025, 8, 10), 1000m);
+        var cuarto = FacturaDe(aleman, new DateOnly(2025, 11, 10), 500m);
+        var primero = FacturaDe(aleman, new DateOnly(2026, 1, 20), 300m);
+        AlxorCore.Facturacion.Dominio.FacturaRectificada Cambia(FacturaResumen f, decimal cuanto) =>
+            new(f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaDevengo, f.ClienteNombre, f.ClienteNif, AlxorCore.Facturacion.Dominio.ImportesFactura.Cero) { Cambia = new(cuanto, 0m, 0m, 0m, cuanto) };
+        var rappel = FacturaDe(aleman, new DateOnly(2026, 2, 1), -180m) with { Tipo = "Rectificativa", Rectificadas = [Cambia(tercero, -100m), Cambia(cuarto, -50m), Cambia(primero, -30m)] };
+
+        var m = await CasoCon([aleman], [tercero, cuarto, primero, rappel]).EjecutarAsync(Empresa, 2026, 1);
+        m.Operadores.Should().ContainSingle(o => o.BaseImponible == 270m);
+        m.Rectificaciones.Should().Equal(
+            new Modelo349RectificacionDto("E", "DE111111111", "Abono GmbH", 2025, "3T", 900m, 1000m), new Modelo349RectificacionDto("E", "DE111111111", "Abono GmbH", 2025, "4T", 450m, 500m));
+    }
 }

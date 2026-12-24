@@ -94,7 +94,7 @@ describe("Entradas y salidas por periodo", () => {
     expect(within(tabla).getByText("Compras")).toBeInTheDocument();
     expect(within(tabla).getByText("Bajas")).toBeInTheDocument();
     expect(within(tabla).queryByText("Traspasos")).toBeNull();
-    expect(within(tabla).getByText("-30")).toHaveClass("neg");
+    expect(within(tabla).getByText("−30")).toHaveClass("neg");
     fireEvent.click(screen.getByText("Euros"));
     expect((await within(screen.getByRole("table")).findAllByText("−60,00 €")).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByText("PDF"));
@@ -143,7 +143,7 @@ describe("Kardex del artículo", () => {
   it("enseña cada movimiento con su coste y lo que va quedando, y lleva a su documento", async () => {
     respuestas["/inventario/kardex/p1"] = KARDEX;
     montar("/productos/p1", <KardexArticulo articulo={ARTICULO} />);
-    expect(await screen.findByLabelText("Resumen del kardex")).toHaveTextContent("Había0 ud0,00 €Ha entrado170 ud480,00 €Ha salido-10 ud−30,00 €Queda160 ud450,00 €, por precio medio ponderado");
+    expect(await screen.findByLabelText("Resumen del kardex")).toHaveTextContent("Había0 ud0,00 €Ha entrado170 ud480,00 €Ha salido−10 ud−30,00 €Queda160 ud450,00 €, por precio medio ponderado");
     expect(screen.getByText("+170")).toBeInTheDocument();
     expect(screen.queryByText("Lote")).toBeNull();
     fireEvent.click(screen.getByText("SAL2026-1"));

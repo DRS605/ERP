@@ -22,7 +22,7 @@ Estado miembro**:
   factura o, si se hace más tarde, el 15 del mes siguiente al del envío (ver [Informes](informes.md#a-qué-periodo-va-cada-venta-v1b2)).
 - **Rectificaciones**: una rectificativa de una factura que se declaró en otro trimestre no resta en este. Va aparte, diciendo qué ejercicio y periodo corrige, cuánto es
   ahora **todo** lo de ese operador en aquel periodo (`BaseRectificada`) y cuánto se había declarado (`BaseAnterior`), contando lo que ya se hubiera corregido antes. Si es del
-  mismo trimestre, simplemente se declara lo que queda.
+  mismo trimestre, simplemente se declara lo que queda. La que corrige facturas de varios trimestres, un rápel, corrige cada uno en lo suyo.
 - Un operador con **base negativa** en el trimestre por abonos sueltos, que no dicen qué factura corrigen, no entra en el fichero. Se devuelve en `Negativos` y la
   pantalla lo avisa: hay que hacer la rectificativa de la factura que toque.
 

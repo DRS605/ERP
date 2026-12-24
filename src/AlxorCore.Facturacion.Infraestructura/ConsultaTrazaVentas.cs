@@ -116,17 +116,14 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
 
     private async Task<Historia?> DeFacturaAsync(Guid empresaId, Guid id, CancellationToken ct)
     {
-        // De una rectificativa interesa la historia de la factura que rectifica.
+        // De una rectificativa interesa la historia de las facturas que rectifica.
         var facturas = new List<Factura>();
-        for (Guid? busca = id; busca is { } esta && facturas.TrueForAll(f => f.Id != esta);)
+        for (List<Guid> buscan = [id]; buscan.Count > 0;)
         {
-            if (await Facturas(empresaId).SingleOrDefaultAsync(f => f.Id == esta, ct).ConfigureAwait(false) is not { } factura)
-            {
-                break;
-            }
-
-            facturas.Add(factura);
-            busca = factura.RectificaFacturaId;
+            var estas = buscan;
+            var leidas = await Facturas(empresaId).Where(f => estas.Contains(f.Id)).ToListAsync(ct).ConfigureAwait(false);
+            facturas.AddRange(leidas);
+            buscan = leidas.SelectMany(f => f.Rectificadas).Select(r => r.Id).Distinct().Where(r => facturas.TrueForAll(f => f.Id != r)).ToList();
         }
 
         if (facturas.Count == 0)
@@ -173,8 +170,8 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         var facturas = h.Facturas.ToDictionary(f => f.Id);
         for (var nuevas = facturas.Keys.ToList(); nuevas.Count > 0;)
         {
-            var de = nuevas;
-            nuevas = (await Facturas(empresaId).Where(f => f.RectificaFacturaId != null && de.Contains(f.RectificaFacturaId.Value)).ToListAsync(ct).ConfigureAwait(false))
+            var suyas = await CorreccionesDe.IdsAsync(_contexto, empresaId, nuevas, ct).ConfigureAwait(false);
+            nuevas = suyas.Count == 0 ? [] : (await Facturas(empresaId).Where(f => suyas.Contains(f.Id)).ToListAsync(ct).ConfigureAwait(false))
                 .Where(f => facturas.TryAdd(f.Id, f)).Select(f => f.Id).ToList();
         }
 
@@ -220,7 +217,11 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         h.Presupuestos.ForEach(p => Enlazar(p.Id, p.FacturaId));
         foreach (var f in facturas.Values)
         {
-            Enlazar(f.RectificaFacturaId, f.Id);
+            foreach (var r in f.Rectificadas)
+            {
+                Enlazar(r.Id, f.Id);
+            }
+
             Enlazar(f.PresupuestoId, f.Id);
         }
 
@@ -234,7 +235,7 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
             .Concat(h.Pedidos.Select(p => new DocumentoDeTraza(DocumentoVenta.Pedido, p.Id, p.NumeroCompleto, p.Fecha, p.Situacion, p.Total, p.Referencia, []) { Divisa = p.Divisa }))
             .Concat(h.Albaranes.Select(a => new DocumentoDeTraza(DocumentoVenta.Albaran, a.Id, a.NumeroCompleto, a.Fecha, a.Estado.ToString(), a.Base, a.Referencia, []) { Divisa = a.Divisa }))
             .Concat(cartas.Select(c => new DocumentoDeTraza(DocumentoVenta.CartaPorte, c.Id, c.NumeroCompleto, c.FechaExpedicion, c.Estado.ToString(), null, null, [])))
-            .Concat(facturas.Values.Select(f => new DocumentoDeTraza(f.RectificaFacturaId is null ? DocumentoVenta.Factura : DocumentoVenta.Rectificativa, f.Id, f.NumeroCompleto, f.FechaEmision,
+            .Concat(facturas.Values.Select(f => new DocumentoDeTraza(f.TipoFactura == TipoFactura.Rectificativa ? DocumentoVenta.Rectificativa : DocumentoVenta.Factura, f.Id, f.NumeroCompleto, f.FechaEmision,
                 f.Estado.ToString(), f.BaseDivisa ?? f.BaseImponible, f.Referencia, []) { Divisa = f.Divisa }))
             .OrderBy(d => d.Tipo).ThenBy(d => d.Fecha).ThenBy(d => d.Numero, StringComparer.Ordinal).ToList();
         var origenes = enlaces.ToLookup(e => e.A, e => e.De);

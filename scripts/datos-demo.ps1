@@ -755,7 +755,7 @@ function NoDespues($f) { if ($f -gt $dia) { $dia.ToString("yyyy-MM-dd") } else {
 function NoAntes($f) { if ($f -lt $inicio) { $inicio } else { $f } }
 $frances = (Call POST "/proveedores" @{ nombre = "Films du Midi SARL"; nifIva = "FR12345678901"; pais = "FR"; poblacion = "Perpignan"; calle = "Avenue de l'Espace 12"; codigoPostal = "66000"
     regimenIva = "Intracomunitario" }).id
-$portugues = (Call POST "/clientes" @{ nombre = "Embalagens do Douro Lda"; nifIva = "PT501964843"; pais = "PT"; poblacion = "Vila Nova de Gaia"; calle = "Rua do Cais 40"; codigoPostal = "4400-111" }).id
+$portugues = (Call POST "/clientes" @{ nombre = "Embalagens do Douro Lda"; nifIva = "PT501964843"; pais = "PT"; regimenIva = "Intracomunitario"; poblacion = "Vila Nova de Gaia"; calle = "Rua do Cais 40"; codigoPostal = "4400-111" }).id
 function ComprarFilm($cantidad, $salida, $referencia) {
     $p = Call POST "/compras/pedidos" @{ proveedorId = $frances; fecha = $salida.ToString("yyyy-MM-dd")
         lineas = @(@{ productoId = $film; descripcion = "Film estirable 500 mm"; cantidad = $cantidad; precioUnitario = 6.4 }) }
@@ -765,17 +765,22 @@ function ComprarFilm($cantidad, $salida, $referencia) {
     $null = Call POST "/compras/pedidos/$($p.id)/facturar" @{ numeroFacturaProveedor = $referencia.Replace("BL", "FA"); fechaFactura = (NoDespues ($salida.AddDays(5))) }
 }
 function VenderFuera($articulo, $cantidad, $cuando) {
-    $null = Call POST "/facturas" @{ clienteId = $portugues; fechaEmision = $cuando.ToString("yyyy-MM-dd"); diasVencimiento = 60; lineas = @(@{ productoId = $articulo; cantidad = $cantidad }) }
+    Call POST "/facturas" @{ clienteId = $portugues; fechaEmision = $cuando.ToString("yyyy-MM-dd"); diasVencimiento = 60; lineas = @(@{ productoId = $articulo; cantidad = $cantidad }) }
 }
 ComprarFilm 60 ($anterior.AddDays(20)) "BL-7741"
-VenderFuera $film 15 ($anterior.AddDays(72))
+$una = VenderFuera $film 15 ($anterior.AddDays(72))
 $presentada = Call POST "/impuesto-plastico/presentadas" @{ actividad = "Adquirente"; ejercicio = $anterior.Year; periodo = $trimestre; fecha = (NoDespues ($inicio.AddDays(11))); destino = "Ingresar"
     justificante = "5921234567890" }
 $null = Call POST "/impuesto-plastico/presentadas/$($presentada.id)/pago" @{ fecha = (NoDespues ($inicio.AddDays(18))) }
 ComprarFilm 25 (NoAntes ($dia.AddDays(-12))) "BL-7902"
-VenderFuera $bandeja 3000 (NoAntes ($dia.AddDays(-3)))
+$otra = VenderFuera $bandeja 3000 (NoAntes ($dia.AddDays(-3)))
+# Un descuento por lo que suman las dos, de trimestres distintos: una sola rectificativa con lo que cambia, y el 349 corrige el trimestre que ya se declaro.
+$rapel = Call POST "/facturas/rectificar" @{ facturaIds = @($una.id, $otra.id); metodo = "Diferencias"; causa = "DescuentoPosterior"; motivo = "Rapel del semestre"
+    lineas = @(@{ descripcion = "Rapel del semestre"; cantidad = 1; precioUnitario = -25 }) }
+Paso "rectificativa $($rapel.numeroCompleto): un descuento de 25 EUR repartido entre las facturas $($una.numeroCompleto) y $($otra.numeroCompleto) a Portugal"
 $tarrinas = Call POST "/facturas" @{ clienteId = $clientes[3]; lineas = @(@{ productoId = $productos["TARRINA"]; cantidad = 1000 }) }
-$null = Call POST "/facturas/$($tarrinas.id)/rectificar" @{ causa = "DevolucionMercancia"; motivo = "Devuelve 200 tarrinas"; lineas = @(@{ productoId = $productos["TARRINA"]; cantidad = 800 }) }
+$null = Call POST "/facturas/rectificar" @{ facturaIds = @($tarrinas.id); metodo = "Diferencias"; causa = "DevolucionMercancia"; motivo = "Devuelve 200 tarrinas"
+    lineas = @(@{ lineaId = @($tarrinas.lineas)[0].id; cantidad = 800 }) }
 # Las tarrinas se pagaron al contado, asi que lo de esas 200 queda a favor del cliente. En la otra ya esta descontado de su siguiente factura.
 $carteles = Call POST "/facturas" @{ clienteId = $clientes[0]; lineas = @(@{ descripcion = "Cartel de feria"; cantidad = 10; precioUnitario = 12; codigoIva = "IVA21" }) }
 $null = Call POST "/cobros" @{ facturaId = $carteles.id; importe = $carteles.total; metodo = "Transferencia" }

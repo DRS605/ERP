@@ -125,7 +125,7 @@ describe("Documentos de almacén", () => {
     // Solo está en un sitio: no hace falta elegirlo.
     await waitFor(() => expect(screen.getByLabelText("Qué se ha contado, línea 1")).toHaveValue("u1|"));
     escribir("Hay de verdad, línea 1", "0");
-    expect(screen.getByText("-10 paquetes")).toBeInTheDocument();
+    expect(screen.getByText("−10 paquetes")).toBeInTheDocument();
     escribir("Hay de verdad, línea 1", "10");
     expect(screen.getByText("Cuadra")).toBeInTheDocument();
     escribir("Hay de verdad, línea 1", "0");

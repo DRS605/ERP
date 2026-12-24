@@ -3,7 +3,7 @@ import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ProveedorToast } from "../lib/toast";
 
-// El impuesto de los envases de plástico: la ficha del artículo y del cliente, lo que suma al facturar y la rectificativa.
+// El impuesto de los envases de plástico: la ficha del artículo y del cliente, y lo que suma al facturar.
 const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
 vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
@@ -101,20 +101,11 @@ describe("El impuesto en los documentos de venta", () => {
     expect(kgRepercutidos([{ articulo: "", clave: "Envase", kg: 1, kgNoReciclado: 1, regimen: "Sanitario", fabricado: true }, { articulo: "", clave: "Envase", kg: 1, kgNoReciclado: 0.4, regimen: "Sujeto", fabricado: true }])).toBe(0.4);
   });
 
-  it("al rectificar no va la línea del impuesto: se calcula con lo que queda", async () => {
+  it("la factura dice lo que va exento", async () => {
     render(<ProveedorToast><Facturas /></ProveedorToast>);
     fireEvent.click(await screen.findByText("FA2026/000001"));
     expect(await screen.findByText("Impuesto especial (Ley 7/2022): 1 kg exentos.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Rectificar…" }));
-    fireEvent.change(await screen.findByLabelText("Cant."), { target: { value: "500" } });
-    // 500 × 0,30 = 150 €, y 10 kg de plástico: 4,50 €. Con su IVA, 186,95 €.
-    expect(await screen.findByText((t) => normal(t) === "186,95 €")).toBeInTheDocument();
-    expect(normal(screen.getByRole("note").textContent)).toBe("Con 4,50 € del impuesto de los envases de plástico, que se calcula con lo que queda.");
-    fireEvent.change(screen.getByLabelText("Por qué se rectifica"), { target: { value: "DevolucionMercancia" } });
-    fireEvent.click(screen.getByRole("button", { name: "Emitir rectificativa" }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas/f1/rectificar", expect.objectContaining({ lineas: [expect.objectContaining({ productoId: "p1", cantidad: 500 })] })));
   });
-
 });
 
 describe("El cliente en el impuesto del plástico", () => {

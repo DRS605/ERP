@@ -40,23 +40,26 @@ internal static class ComisionesFactura
     }
 
     /// <summary>
-    /// Rectificativa: cada línea conserva el % con el que se vendió el artículo en la factura original; una línea nueva
-    /// toma la regla del comercial de la original. Sin comercial en la original, no hay comisión.
+    /// Rectificativa: cada línea conserva el % de la que corrige o, si no se sabe cuál es, el que tuvo su artículo; una línea nueva
+    /// toma la regla del comercial. Sin comercial, no hay comisión.
     /// </summary>
-    public static async Task FijarComoAsync(Factura rectificativa, Factura original, Comercial? comercial, IConsultaProductos productos, IConsultaFamilias? familias,
+    /// <param name="corrige">Las facturas que corrige y las rectificativas que ya les habían añadido líneas.</param>
+    public static async Task FijarComoAsync(Factura rectificativa, IReadOnlyList<Factura> corrige, Comercial? comercial, IConsultaProductos productos, IConsultaFamilias? familias,
         CancellationToken ct)
     {
-        if (original.ComercialId is null)
+        if (rectificativa.ComercialId is null)
         {
             rectificativa.FijarComisiones(_ => null);
             return;
         }
 
-        var deOriginal = original.Lineas
+        var lineas = corrige.SelectMany(f => f.Lineas).ToList();
+        var deLinea = lineas.ToDictionary(l => l.Id, l => l.PorcentajeComision);
+        var deOriginal = lineas
             .Where(l => l.ProductoId is not null && l.PorcentajeComision is not null)
             .GroupBy(l => l.ProductoId!.Value)
             .ToDictionary(g => g.Key, g => g.First().PorcentajeComision!.Value);
-        var general = original.Lineas.FirstOrDefault(l => l.ProductoId is null && l.PorcentajeComision is not null)?.PorcentajeComision;
+        var general = lineas.Find(l => l.ProductoId is null && l.PorcentajeComision is not null)?.PorcentajeComision;
 
         var articulos = new Dictionary<Guid, DatosComision>();
         if (comercial is not null)
@@ -69,6 +72,11 @@ internal static class ComisionesFactura
 
         rectificativa.FijarComisiones(l =>
         {
+            if (l.RectificaLineaId is { } suya && deLinea.TryGetValue(suya, out var exacto))
+            {
+                return exacto;
+            }
+
             if (l.ProductoId is { } p && deOriginal.TryGetValue(p, out var pct))
             {
                 return pct;
@@ -79,7 +87,7 @@ internal static class ComisionesFactura
                 return general;
             }
 
-            return comercial is null ? null : Comision(comercial, original.ClienteId, l.ProductoId, articulos);
+            return comercial is null ? null : Comision(comercial, l.EntregadoAId ?? rectificativa.ClienteId, l.ProductoId, articulos);
         });
     }
 

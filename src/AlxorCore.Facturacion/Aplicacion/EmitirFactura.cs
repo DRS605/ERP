@@ -51,6 +51,9 @@ public sealed record LineaComando(
 
     public Guid? LineaPresupuestoId { get; init; }
 
+    /// <summary>En una rectificativa, la línea de la factura original que corrige: conserva su coste, su comisión y quién lo recibió.</summary>
+    public Guid? LineaFacturaId { get; init; }
+
     /// <summary>Lo que guardaba de su artículo la línea del documento del que sale esta. Null = lo que diga ahora el catálogo. No se admite de fuera.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public InstantaneaDeLinea? Instantanea { get; init; }
@@ -58,6 +61,10 @@ public sealed record LineaComando(
     /// <summary>El albarán, el pedido o el presupuesto de los que sale. No se admite de fuera.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public OrigenDeLinea? Origen { get; init; }
+
+    /// <summary>Lo que corrige, si va en una rectificativa. No se admite de fuera.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public LineaRectificada? Rectifica { get; init; }
 
     internal bool SaleDeOtroDocumento => LineaAlbaranId is not null || LineaPedidoId is not null || LineaPresupuestoId is not null;
 
@@ -1023,7 +1030,7 @@ internal static class ResolucionLineasFactura
             resueltas.Add(new NuevaLinea(
                 descripcion, linea.Cantidad, precio.Value, codigoResuelto, porcentaje, descuento, linea.ProductoId, coste ?? 0m, porcentajeRecargo, preciosConIvaIncluido,
                 linea.UnidadPrecio, linea.PrecioEnUnidadPrecio, linea.FactorPrecio, CantidadEntregada: linea.CantidadEntregada,
-                Instantanea: linea.ProductoId is { } id ? DeArticulo(id, linea.Instantanea) : linea.Instantanea, Origen: linea.Origen));
+                Instantanea: linea.ProductoId is { } id ? DeArticulo(id, linea.Instantanea) : linea.Instantanea, Origen: linea.Origen, Rectifica: linea.Rectifica));
         }
 
         return Resultado.Ok(resueltas);

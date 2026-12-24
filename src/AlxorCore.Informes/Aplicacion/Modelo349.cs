@@ -118,11 +118,11 @@ public sealed class GenerarModelo349
             : null;
 
         // Lo de cada factura, con el trimestre en que se declaró la operación: el de la primera, si es una rectificativa.
-        var porId = facturas.ToDictionary(f => f.Id);
+        Dictionary<Guid, FacturaResumen> porId = facturas.ToDictionary(f => f.Id);
         DateOnly DeLaOperacion(FacturaResumen f)
         {
             var vistas = new HashSet<Guid>();
-            while (f.RectificaFacturaId is { } id && vistas.Add(f.Id) && porId.TryGetValue(id, out var anterior))
+            while (f.SustituyeA is { } id && vistas.Add(f.Id) && porId.GetValueOrDefault(id) is { } anterior)
             {
                 f = anterior;
             }
@@ -130,11 +130,16 @@ public sealed class GenerarModelo349
             return f.FechaDevengo;
         }
 
+        // Una rectificativa que solo lleva lo que cambia puede corregir facturas de varios trimestres: a cada uno, lo suyo.
+        IEnumerable<((int Anio, int Trimestre) DeQue, decimal Base)> PorTrimestre(FacturaResumen f) => f.SustituyeA is null && f.Rectificadas.Count > 0
+            ? f.Rectificadas.Select(r => (Trimestre(porId.GetValueOrDefault(r.Id) is { } original ? DeLaOperacion(original) : r.FechaDevengo), r.Cambia?.Base ?? 0m))
+            : [(Trimestre(DeLaOperacion(f)), f.BaseImponible)];
+
         var ventas = EfectoDeFacturas.Calcular(facturas)
             .Where(f => f.FechaDevengo <= hasta)
             .Select(f => (Factura: f, Operador: ClienteIntra(f)))
             .Where(x => x.Operador is not null)
-            .Select(x => (x.Factura.FechaDevengo, Base: x.Factura.BaseImponible, NifIva: x.Operador!.Value.NifIva!, x.Operador.Value.Ficha.Nombre, DeQue: Trimestre(DeLaOperacion(x.Factura))))
+            .SelectMany(x => PorTrimestre(x.Factura).Select(p => (x.Factura.FechaDevengo, p.Base, NifIva: x.Operador!.Value.NifIva!, x.Operador!.Value.Ficha.Nombre, p.DeQue)))
             .ToList();
         var este = Trimestre(desde);
         var delPeriodo = ventas.Where(v => v.FechaDevengo >= desde).ToLookup(v => v.DeQue == este);

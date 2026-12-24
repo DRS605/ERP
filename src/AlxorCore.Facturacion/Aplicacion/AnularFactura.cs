@@ -88,6 +88,7 @@ public sealed class AnularFactura
     {
         ArgumentNullException.ThrowIfNull(comando);
 
+        await _unidadDeTrabajo.BloquearAsync(Turnos.De("rectificar", facturaId), ct).ConfigureAwait(false);
         await _albaranes.BloquearAsync(empresaId, ct).ConfigureAwait(false);
         var factura = await _facturas.ObtenerPorIdAsync(facturaId, ct).ConfigureAwait(false);
         if (factura is null)
@@ -103,6 +104,12 @@ public sealed class AnularFactura
 
         if (factura.Estado == EstadoFactura.Emitida)
         {
+            if (await _facturas.ListarDiferenciasAsync(empresaId, [facturaId], ct).ConfigureAwait(false) is [var correccion, ..])
+            {
+                return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.corregida",
+                    $"La factura ya está corregida por la {correccion.NumeroCompleto}: para dejarla sin efecto, rectifícala también y quita lo que queda."));
+            }
+
             var cobrado = await _cobros.TotalCobradoFacturaAsync(empresaId, facturaId, ct).ConfigureAwait(false);
             if (cobrado != 0m)
             {

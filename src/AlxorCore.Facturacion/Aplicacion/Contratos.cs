@@ -15,6 +15,9 @@ public sealed record LineaFacturaDto(
     Guid? ProductoId = null, decimal? PorcentajeComision = null, decimal ImporteComision = 0m, KitDeLinea? Kit = null, string? ReferenciaCliente = null,
     IReadOnlyList<PlasticoDeLinea>? Plastico = null, bool EsImpuestoPlastico = false)
 {
+    /// <summary>Con el que se dice qué línea corrige una rectificativa.</summary>
+    public Guid Id { get; init; }
+
     /// <summary>El precio, la base y las cuotas en la moneda de la factura. Null si es en euros.</summary>
     public decimal? PrecioDivisa { get; init; }
 
@@ -48,6 +51,9 @@ public sealed record LineaFacturaDto(
     public Guid? EntregadoAId { get; init; }
 
     public string? EntregadoANombre { get; init; }
+
+    /// <summary>La factura que corrige, si es de una rectificativa que corrige varias.</summary>
+    public string? RectificaNumero { get; init; }
 }
 
 /// <summary>
@@ -180,6 +186,12 @@ public sealed record FacturaDto(
     /// <summary>Qué corrige y en cuánto. Null si no es una rectificativa.</summary>
     public RectificacionDto? Rectificacion { get; init; }
 
+    /// <summary>Las rectificativas que la corrigen a ella.</summary>
+    public IReadOnlyList<CorreccionDeFactura> Correcciones { get; init; } = [];
+
+    /// <summary>Si es una rectificativa que quita mercancía, si volvió al almacén.</summary>
+    public bool? VuelveMercancia { get; init; }
+
     /// <summary>El idioma en el que la recibe el cliente. Null = en español.</summary>
     public string? Idioma { get; init; }
 
@@ -233,9 +245,11 @@ public sealed record FacturaDto(
             l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.FactorPrecio, l.ProductoId, l.PorcentajeComision, l.ImporteComision, l.Kit, l.ReferenciaCliente,
             l.Plastico.Count == 0 ? null : l.Plastico, l.EsImpuestoPlastico)
         {
+            Id = l.Id,
             AlbaranId = l.AlbaranId, AlbaranNumero = l.AlbaranNumero, AlbaranFecha = l.AlbaranFecha, PedidoId = l.PedidoId, PedidoNumero = l.PedidoNumero,
             PresupuestoId = l.PresupuestoId, PresupuestoNumero = l.PresupuestoNumero, SuReferencia = l.SuReferencia,
             EntregadoAId = l.EntregadoAId, EntregadoANombre = l.EntregadoANombre,
+            RectificaNumero = f.Rectificadas.Count > 1 ? f.Rectificadas.FirstOrDefault(r => r.Id == l.RectificaFacturaId)?.Numero : null,
             PrecioDivisa = l.PrecioDivisa, BaseDivisa = l.BaseDivisa, CuotaIvaDivisa = l.CuotaIvaDivisa, CuotaRecargoDivisa = l.CuotaRecargoDivisa,
         }).ToList(),
         MencionFiscal: f.MencionFiscal, CentroCosteId: f.CentroCosteId, Referencia: f.Referencia, Observaciones: f.Observaciones,
@@ -255,6 +269,7 @@ public sealed record FacturaDto(
     {
         CodigoTipo = f.CodigoTipo,
         Rectificacion = RectificacionDto.De(f),
+        VuelveMercancia = f.VuelveMercancia,
         NotasInternas = f.NotasInternas,
         EnviadaEn = f.EnviadaEn,
         EnviadaA = f.EnviadaA,
@@ -434,6 +449,9 @@ public interface IRepositorioFacturas
     /// se encadenen con el mismo anterior: llámalo justo antes de generar el registro y guarda después.
     /// </summary>
     Task<string?> UltimaHuellaAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>Las rectificativas por diferencias que corrigen alguna de esas facturas.</summary>
+    Task<IReadOnlyList<Factura>> ListarDiferenciasAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default);
 
     /// <summary>La fecha más reciente de las facturas de una serie en un ejercicio. Null si no hay ninguna.</summary>
     Task<DateOnly?> UltimaFechaAsync(Guid empresaId, string serie, int ejercicio, CancellationToken ct = default);

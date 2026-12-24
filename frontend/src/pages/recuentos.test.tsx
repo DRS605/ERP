@@ -135,7 +135,7 @@ describe("Contar", () => {
     escribir("Contado Naranja, A-01", "8");
     fireEvent.keyDown(primero, { key: "Enter" });
     expect(document.activeElement).toBe(screen.getByLabelText("Contado Naranja, A-02"));
-    expect(filas(tabla)[0]).toContain("-2 kg");
+    expect(filas(tabla)[0]).toContain("−2 kg");
     expect(screen.getByText("0 de 3 contadas · 1 sin guardar")).toBeInTheDocument();
     escribir("Observaciones Zumo, A-01 · lote V", "Rota una");
 
@@ -212,7 +212,7 @@ describe("Revisar y regularizar", () => {
     rutas["/inventario/recuentos/r1"] = REVISAR();
     abrir("/recuentos/r1");
     const tabla = await screen.findByRole("table", { name: "Lo que no cuadra" });
-    expect(filas(tabla)).toEqual(["NaranjaNAR | A-01 | 10 kg | 7 kgantes 8 | -3 kg | −6,00 € | Luis"]);
+    expect(filas(tabla)).toEqual(["NaranjaNAR | A-01 | 10 kg | 7 kgantes 8 | −3 kg | −6,00 € | Luis"]);
     fireEvent.click(screen.getByLabelText("Contar otra vez Naranja, A-01"));
     pulsar("Contar otra vez la marcada");
     await waitFor(() => expect(post).toHaveBeenCalledWith("/inventario/recuentos/r1/reabrir", { lineas: ["l1"] }));

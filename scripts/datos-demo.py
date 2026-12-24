@@ -859,24 +859,29 @@ def main():
     anterior = date(inicio.year - 1, 10, 1) if inicio.month == 1 else date(inicio.year, inicio.month - 3, 1)
     frances = llamar("POST", "/proveedores", {"nombre": "Films du Midi SARL", "nifIva": "FR12345678901", "pais": "FR", "poblacion": "Perpignan", "calle": "Avenue de l'Espace 12", "codigoPostal": "66000",
                                               "regimenIva": "Intracomunitario"})["id"]
-    portugues = llamar("POST", "/clientes", {"nombre": "Embalagens do Douro Lda", "nifIva": "PT501964843", "pais": "PT", "poblacion": "Vila Nova de Gaia", "calle": "Rua do Cais 40", "codigoPostal": "4400-111"})["id"]
+    portugues = llamar("POST", "/clientes", {"nombre": "Embalagens do Douro Lda", "nifIva": "PT501964843", "pais": "PT", "regimenIva": "Intracomunitario", "poblacion": "Vila Nova de Gaia", "calle": "Rua do Cais 40", "codigoPostal": "4400-111"})["id"]
     def comprar_film(cantidad, salida, referencia):
         p = llamar("POST", "/compras/pedidos", {"proveedorId": frances, "fecha": salida.isoformat(), "lineas": [{"productoId": film, "descripcion": "Film estirable 500 mm", "cantidad": cantidad, "precioUnitario": 6.4}]})
         llamar("POST", f"/compras/pedidos/{p['id']}/confirmar")
         llamar("POST", f"/compras/pedidos/{p['id']}/recibir", {"referencia": referencia, "almacenId": general, "fechaSalida": salida.isoformat(), "lineas": [{"lineaPedidoId": p["lineas"][0]["id"], "cantidad": cantidad}]})
         llamar("POST", f"/compras/pedidos/{p['id']}/facturar", {"numeroFacturaProveedor": referencia.replace("BL", "FA"), "fechaFactura": min(salida + timedelta(days=5), HOY).isoformat()})
     def vender_fuera(articulo, cantidad, dia):
-        llamar("POST", "/facturas", {"clienteId": portugues, "fechaEmision": dia.isoformat(), "diasVencimiento": 60, "lineas": [{"productoId": articulo, "cantidad": cantidad}]})
+        return llamar("POST", "/facturas", {"clienteId": portugues, "fechaEmision": dia.isoformat(), "diasVencimiento": 60, "lineas": [{"productoId": articulo, "cantidad": cantidad}]})
     comprar_film(60, anterior + timedelta(days=20), "BL-7741")
-    vender_fuera(film, 15, anterior + timedelta(days=72))
+    una = vender_fuera(film, 15, anterior + timedelta(days=72))
     presentada = llamar("POST", "/impuesto-plastico/presentadas", {
         "actividad": "Adquirente", "ejercicio": anterior.year, "periodo": f"{(anterior.month - 1) // 3 + 1}T", "fecha": min(inicio + timedelta(days=11), HOY).isoformat(), "destino": "Ingresar",
         "justificante": "5921234567890"})
     llamar("POST", f"/impuesto-plastico/presentadas/{presentada['id']}/pago", {"fecha": min(inicio + timedelta(days=18), HOY).isoformat()})
     comprar_film(25, max(inicio, HOY - timedelta(days=12)), "BL-7902")
-    vender_fuera(bandeja, 3000, max(inicio, HOY - timedelta(days=3)))
+    otra = vender_fuera(bandeja, 3000, max(inicio, HOY - timedelta(days=3)))
+    # Un descuento por lo que suman las dos, de trimestres distintos: una sola rectificativa con lo que cambia, y el 349 corrige el trimestre que ya se declaró.
+    rapel = llamar("POST", "/facturas/rectificar", {"facturaIds": [una["id"], otra["id"]], "metodo": "Diferencias", "causa": "DescuentoPosterior", "motivo": "Rápel del semestre",
+        "lineas": [{"descripcion": "Rápel del semestre", "cantidad": 1, "precioUnitario": -25}]})
+    paso(f"rectificativa {rapel['numeroCompleto']}: un descuento de 25 € repartido entre las facturas {una['numeroCompleto']} y {otra['numeroCompleto']} a Portugal")
     tarrinas = llamar("POST", "/facturas", {"clienteId": clientes[3], "lineas": [{"productoId": productos["TARRINA"], "cantidad": 1000}]})
-    llamar("POST", f"/facturas/{tarrinas['id']}/rectificar", {"causa": "DevolucionMercancia", "motivo": "Devuelve 200 tarrinas", "lineas": [{"productoId": productos["TARRINA"], "cantidad": 800}]})
+    llamar("POST", "/facturas/rectificar", {"facturaIds": [tarrinas["id"]], "metodo": "Diferencias", "causa": "DevolucionMercancia", "motivo": "Devuelve 200 tarrinas",
+        "lineas": [{"lineaId": tarrinas["lineas"][0]["id"], "cantidad": 800}]})
     # Las tarrinas se pagaron al contado, así que lo de esas 200 queda a favor del cliente. En la otra ya está descontado de su siguiente factura.
     carteles = llamar("POST", "/facturas", {"clienteId": clientes[0], "lineas": [{"descripcion": "Cartel de feria", "cantidad": 10, "precioUnitario": 12, "codigoIva": "IVA21"}]})
     llamar("POST", "/cobros", {"facturaId": carteles["id"], "importe": carteles["total"], "metodo": "Transferencia"})

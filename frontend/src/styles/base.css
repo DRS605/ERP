@@ -4503,17 +4503,55 @@ section > .seccion-ficha:first-child:has(+ .tarjeta-lista) {
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
-.linea-rectificada {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+/* Corregir una factura: cada línea como está hoy y cómo ha de quedar, y lo que cambia en total. */
+.metodo-rectificar {
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  margin-top: 14px;
 }
-.linea-rectificada .btn {
-  align-self: end;
+.cabecera-corregida {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 6px 14px;
+  margin-top: 6px;
 }
-.total-dialogo {
-  margin: 14px 0 0;
-  text-align: right;
+.nota-corregida {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+.tabla-lineas tr.linea-cambiada td {
+  background: var(--accent-soft);
+}
+.tabla-lineas input.num.precio,
+.tabla-lineas .cantidad-unidad input.num.precio {
+  width: 7.5em;
+}
+.tabla-lineas .cantidad-unidad select {
+  min-width: 0;
+  width: auto;
+}
+.linea-quitada {
+  text-decoration: line-through;
+}
+.mas-facturas {
+  margin: 12px 0 0;
+}
+.tabla-ficha.cambio-importes {
+  max-width: 620px;
+  margin-left: auto;
+}
+.cambio-importes tbody th {
+  background: none;
+  font-weight: 500;
+  color: inherit;
+}
+.cambio-importes .fila-total th {
+  font-weight: 700;
+  border-bottom: 0;
+}
+.cambio-importes td.num {
+  white-space: nowrap;
 }
 @media (max-width: 760px) {
   .registro-fiscal {

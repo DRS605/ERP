@@ -78,13 +78,17 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
             {
                 x.Factura.Id, x.Factura.NumeroCompleto, x.Factura.TipoFactura, x.Factura.Estado, x.Factura.FechaEmision, x.Factura.FechaOperacion, x.Factura.FechaVencimiento,
                 x.Factura.ClienteId, x.Factura.ClienteNombre, x.Factura.ClienteNif, x.Factura.BaseImponible, x.Factura.Total, x.Factura.FormaPagoNombre, x.Factura.ComercialNombre,
-                x.Factura.Referencia, x.Factura.EnviadaEn, x.Factura.Divisa, x.Factura.TotalDivisa, x.Cobrado, x.CobradoDivisa,
+                x.Factura.Referencia, x.Factura.EnviadaEn, x.Factura.Divisa, x.Factura.TotalDivisa, x.Cobrado, x.CobradoDivisa, x.Factura.Rectificadas,
                 Vencimientos = x.Factura.Vencimientos.Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe, v.ImporteDivisa)).ToList(),
                 Origenes = x.Factura.Lineas.Where(l => l.PedidoNumero != null || l.AlbaranNumero != null || l.PresupuestoNumero != null).OrderBy(l => l.Orden)
                     .Select(l => new { l.PedidoNumero, l.AlbaranNumero, l.PresupuestoNumero, l.EntregadoANombre }).ToList(),
             })
             .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
+        var correcciones = await CorreccionesDe.IdsAsync(_contexto, empresaId, elegidas.Select(f => f.Id).ToList(), ct).ConfigureAwait(false);
+        var corrigen = correcciones.Count == 0 ? null
+            : (await _contexto.Facturas.AsNoTracking().Where(f => correcciones.Contains(f.Id)).OrderBy(f => f.CreadoEn).Select(f => new { f.NumeroCompleto, f.Rectificadas }).ToListAsync(ct).ConfigureAwait(false))
+                .SelectMany(c => c.Rectificadas.Select(r => (r.Id, c.NumeroCompleto))).ToLookup(c => c.Id, c => c.NumeroCompleto);
         return new ListaFacturasDto(elegidas.Take(FiltroListaFacturas.Maximo).Select(f =>
         {
             var vale = f.Estado == EstadoFactura.Emitida;
@@ -103,6 +107,8 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                 Divisa = f.Divisa,
                 TotalDivisa = f.TotalDivisa,
                 PendienteDivisa = pendienteDivisa,
+                Corrige = f.Rectificadas.Select(r => r.Numero).ToList(),
+                CorregidaPor = corrigen?[f.Id].ToList() ?? [],
                 EntregadoA = f.Origenes.Select(o => o.EntregadoANombre).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
             };
         }).ToList(), elegidas.Count > FiltroListaFacturas.Maximo);

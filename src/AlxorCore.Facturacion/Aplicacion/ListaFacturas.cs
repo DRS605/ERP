@@ -42,6 +42,12 @@ public sealed record FacturaEnLista(Guid Id, string NumeroCompleto, string Tipo,
 
     /// <summary>Lo que falta por cobrar en su moneda. Null si es el euro.</summary>
     public decimal? PendienteDivisa { get; init; }
+
+    /// <summary>Las rectificativas que la corrigen.</summary>
+    public IReadOnlyList<string> CorregidaPor { get; init; } = [];
+
+    /// <summary>Las facturas que corrige, si es una rectificativa.</summary>
+    public IReadOnlyList<string> Corrige { get; init; } = [];
 }
 
 /// <param name="HayMas">Hay más de las que se enseñan: conviene acotar la búsqueda.</param>

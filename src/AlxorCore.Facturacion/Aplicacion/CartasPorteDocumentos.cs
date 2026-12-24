@@ -231,7 +231,7 @@ public sealed class CartaDesdeDocumentos
             return No("factura_no_existe", "La factura indicada no existe.");
         }
 
-        if (f.RectificaFacturaId is not null)
+        if (f.Rectificacion is not null)
         {
             return No("factura_rectificativa", $"{f.NumeroCompleto} es una rectificativa: no entrega mercancía.");
         }

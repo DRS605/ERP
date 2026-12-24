@@ -22,9 +22,8 @@ public static class PlasticoDocumento
     /// <summary>Kilos no reciclados que se repercuten por una unidad de la línea.</summary>
     public static decimal KgRepercutidos(IReadOnlyList<PlasticoDeLinea>? plastico) => plastico?.Where(p => p.SeRepercute).Sum(p => p.KgNoReciclado) ?? 0m;
 
-    /// <summary>El impuesto que se repercute por esa cantidad de la línea.</summary>
-    public static decimal CuotaRepercutida(IReadOnlyList<PlasticoDeLinea>? plastico, decimal cantidad) =>
-        cantidad <= 0m ? 0m : ImpuestoPlastico.Cuota(cantidad * KgRepercutidos(plastico));
+    /// <summary>El impuesto que se repercute por esa cantidad de la línea. En negativo, el que se deja de repercutir.</summary>
+    public static decimal CuotaRepercutida(IReadOnlyList<PlasticoDeLinea>? plastico, decimal cantidad) => ImpuestoPlastico.Cuota(cantidad * KgRepercutidos(plastico));
 
     /// <summary>
     /// Las líneas de una factura con la del impuesto detrás: los kilos por su tipo, una por cada tipo de IVA, porque el impuesto lleva el de
@@ -34,10 +33,10 @@ public static class PlasticoDocumento
     {
         ArgumentNullException.ThrowIfNull(lineas);
         var impuesto = lineas
-            .Where(l => l is { Cantidad: > 0m, Plastico: not null })
+            .Where(l => l.Plastico is not null)
             .GroupBy(l => (l.CodigoIva, l.PorcentajeIva, l.PorcentajeRecargo))
             .Select(g => (Iva: g.Key, Kg: ImpuestoPlastico.Kg(g.Sum(l => l.Cantidad * KgRepercutidos(l.Plastico)))))
-            .Where(g => g.Kg > 0m)
+            .Where(g => g.Kg != 0m)
             .Select(g => new NuevaLinea(DescripcionLineaImpuesto, g.Kg, ImpuestoPlastico.EurosPorKg, g.Iva.CodigoIva, g.Iva.PorcentajeIva,
                 // Lo repercutido se ingresa: no deja margen.
                 CosteUnitario: ImpuestoPlastico.EurosPorKg, PorcentajeRecargo: g.Iva.PorcentajeRecargo,

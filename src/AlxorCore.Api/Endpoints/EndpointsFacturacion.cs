@@ -72,6 +72,29 @@ public static class EndpointsFacturacion
             .WithSummary("Emite un ticket (factura simplificada) desde el TPV.")
             .RequierePermiso(Permisos.FacturaEmitir);
 
+        facturas.MapGet("/rectificar/propuesta", async (Guid[] ids, IContextoEmpresa contexto, EmitirRectificativa caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresa ? (await caso.ProponerAsync(empresa, ids, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("Cómo están hoy unas facturas, con lo que ya les han corregido, para decir cómo han de quedar.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
+        facturas.MapPost("/rectificar/prever", async (RectificarFacturasComando comando, IContextoEmpresa contexto, EmitirRectificativa caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresa ? (await caso.PreverAsync(empresa, comando, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
+            .WithSummary("La rectificativa que saldría, sin emitirla.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
+        facturas.MapPost("/rectificar", async (RectificarFacturasComando comando, IContextoEmpresa contexto, EmitirRectificativa caso, CancellationToken ct) =>
+            {
+                if (contexto.EmpresaId is not { } empresa)
+                {
+                    return SinEmpresa();
+                }
+
+                var resultado = await caso.EjecutarAsync(empresa, comando, ct).ConfigureAwait(false);
+                return resultado.EsCorrecto ? resultado.ACreado($"/facturas/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
+            })
+            .WithSummary("Emite una rectificativa que corrige una o varias facturas de un cliente, entera o solo con lo que cambia.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
         facturas.MapPost("/{id:guid}/rectificar", RectificarAsync)
             .WithSummary("Emite una factura rectificativa que corrige a esta factura.")
             .RequierePermiso(Permisos.FacturaEmitir);

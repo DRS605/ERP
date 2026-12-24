@@ -57,6 +57,8 @@ public sealed class LineaFactura : EntidadBase<Guid>
         EntregadoAId = datos.Origen?.Entregado?.Id;
         EntregadoANombre = datos.Origen?.Entregado?.Nombre;
         SuReferencia = string.IsNullOrWhiteSpace(datos.Origen?.SuReferencia) ? null : datos.Origen.SuReferencia.Trim();
+        RectificaFacturaId = datos.Rectifica?.FacturaId;
+        RectificaLineaId = datos.Rectifica?.LineaId;
 
         if (datos.PreciosConIvaIncluido)
         {
@@ -162,6 +164,12 @@ public sealed class LineaFactura : EntidadBase<Guid>
 
     public string? EntregadoANombre { get; private set; }
 
+    /// <summary>Si va en una rectificativa, la factura que corrige. Null si es de todas las que corrige la rectificativa, o en las anteriores a que se guardara.</summary>
+    public Guid? RectificaFacturaId { get; private set; }
+
+    /// <summary>Si va en una rectificativa, la línea que corrige. Null si no estaba en la factura que corrige.</summary>
+    public Guid? RectificaLineaId { get; private set; }
+
     /// <summary>
     /// Cantidad que esta línea mueve en el almacén: la vendida que no se había entregado ya. Las líneas sin
     /// artículo y los abonos (precio negativo) no mueven stock.
@@ -196,6 +204,20 @@ public sealed class LineaFactura : EntidadBase<Guid>
 
     /// <summary>La línea vende mercancía de un artículo (no es texto libre ni un abono con precio negativo).</summary>
     public bool EsVentaDeMercancia => ProductoId is not null && Cantidad > 0m && PrecioUnitario >= 0m;
+
+    /// <summary>Lo que una rectificativa por diferencias quita, o añade, de la mercancía que se vendió: el artículo o, si es un kit, sus componentes.</summary>
+    internal IEnumerable<(Guid ProductoId, decimal Cantidad)> MercanciaQueCambia => PrecioUnitario < 0m ? []
+        : MercanciaDeLinea.De(ProductoId, Kit, Math.Abs(Cantidad)).Select(m => (m.ProductoId, Math.Sign(Cantidad) * m.Cantidad));
+
+    /// <summary>La misma línea con otra cantidad, para corregirla en una rectificativa.</summary>
+    /// <param name="moneda">La de la factura.</param>
+    /// <param name="conIvaIncluido">Es de un ticket: su precio se redondea con el IVA dentro.</param>
+    internal NuevaLinea Copia(decimal cantidad, MonedaDocumento moneda, bool conIvaIncluido, LineaRectificada rectifica) => new(
+        Descripcion, cantidad, PrecioDocumento, CodigoIva, PorcentajeIva, PorcentajeDescuento, ProductoId,
+        // Lo que cuestan sus cargos se vuelve a sumar al crearla.
+        CosteUnitario - moneda.PrecioAEuros(CalculoCargos.EnElCoste(Cargos)), PorcentajeRecargo, conIvaIncluido, UnidadPrecio, PrecioEnUnidadPrecio, FactorPrecio,
+        PermiteImporteNegativo: PrecioDocumento < 0m, Instantanea: Instantanea(), Plastico: Plastico,
+        Origen: EntregadoAId is { } id ? new OrigenDeLinea(null, null, null, Entregado: new ReceptorDeLinea(id, EntregadoANombre ?? string.Empty)) : null, Rectifica: rectifica);
 
     /// <summary>Base imponible de la línea (cantidad × precio − descuento).</summary>
     public decimal Base { get; private set; }

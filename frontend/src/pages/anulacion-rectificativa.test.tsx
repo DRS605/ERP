@@ -8,8 +8,7 @@ vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t"
 
 import { Facturas } from "./Facturas";
 
-// B0-8: desde la ficha de la factura se ven y se deshacen los cobros, se anula y se rectifica con todas
-// las líneas (y su artículo).
+// B0-8: desde la ficha de la factura se ven y se deshacen los cobros y se anula. Rectificarla tiene su página (rectificar-factura.test.tsx).
 const RESUMEN = [
   {
     id: "f1", numeroCompleto: "FA2026-7", clienteNombre: "Cliente SL", clienteNif: "B12345674", fechaEmision: "2026-12-01", estado: "Emitida", tipo: "Ordinaria", total: 363, baseImponible: 300, cuotaIva: 63, retencionIrpf: 0,
@@ -61,7 +60,7 @@ beforeEach(() => {
   del.mockResolvedValue(undefined);
 });
 
-describe("Ficha de factura: cobros, anulación y rectificativa", () => {
+describe("Ficha de factura: cobros y anulación", () => {
   it("lista los cobros con el pendiente y deshace uno", async () => {
     await abrirDetalle();
     expect(screen.getByText("Cobrada en parte")).toBeInTheDocument();
@@ -96,29 +95,6 @@ describe("Ficha de factura: cobros, anulación y rectificativa", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("rectifica partiendo de todas las líneas y conserva el artículo de cada una", async () => {
-    await abrirDetalle();
-    fireEvent.click(screen.getByText("Rectificar…"));
-    await screen.findByRole("dialog", { name: "Rectificar FA2026-7" });
-    expect((screen.getByLabelText("Descripción", { selector: "#rc_desc_1" }) as HTMLInputElement).value).toBe("Portes");
-
-    fireEvent.change(screen.getByLabelText("Por qué se rectifica"), { target: { value: "CambioDePrecio" } });
-    expect(screen.getByLabelText("Clave para Hacienda")).toHaveValue("R1");
-    fireEvent.change(screen.getByLabelText("Explicación, si hace falta"), { target: { value: "Precio pactado" } });
-    fireEvent.change(document.getElementById("rc_prec_0")!, { target: { value: "18" } });
-    fireEvent.click(screen.getByText("Emitir rectificativa"));
-
-    await waitFor(() => expect(post).toHaveBeenCalled());
-    expect(post.mock.calls[0][0]).toBe("/facturas/f1/rectificar");
-    expect(post.mock.calls[0][1]).toEqual({
-      causa: "CambioDePrecio", tipo: null, motivo: "Precio pactado",
-      lineas: [
-        { productoId: "p1", descripcion: "Saco de pienso", cantidad: 10, precioUnitario: 18, porcentajeDescuento: 0, codigoIva: "IVA21" },
-        { productoId: null, descripcion: "Portes", cantidad: 1, precioUnitario: 100, porcentajeDescuento: 0, codigoIva: "IVA21" },
-      ],
-    });
-  });
-
   it("una rectificativa no se anula: se corrige con otra", async () => {
     get.mockImplementation((ruta: string) =>
       ruta === "/facturas/f1" ? Promise.resolve({ ...DETALLE, tipo: "Rectificativa" }) : respuesta(ruta));
@@ -126,6 +102,5 @@ describe("Ficha de factura: cobros, anulación y rectificativa", () => {
     fireEvent.click(await screen.findByText("FA2026-7"));
     await screen.findByRole("heading", { name: "Factura rectificativa FA2026-7" });
     expect(screen.queryByText("Anular…")).toBeNull();
-    expect(screen.getByText("Rectificar…")).toBeInTheDocument();
   });
 });

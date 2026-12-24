@@ -64,6 +64,7 @@ public sealed record IvaDeTotal(string CodigoIva, decimal Porcentaje, decimal Ba
 
 /// <summary>Datos de una línea nueva al emitir (entrada del caso de uso). El precio y los cargos van en la moneda del documento; el coste, en euros.</summary>
 /// <param name="EnEuros">El precio está en euros aunque el documento esté en otra moneda: es un impuesto que se ingresa en euros.</param>
+/// <param name="Rectifica">Si va en una rectificativa, lo que corrige.</param>
 public sealed record NuevaLinea(
     string Descripcion,
     decimal Cantidad,
@@ -84,7 +85,8 @@ public sealed record NuevaLinea(
     IReadOnlyList<PlasticoDeLinea>? Plastico = null,
     bool ImpuestoPlastico = false,
     OrigenDeLinea? Origen = null,
-    bool EnEuros = false);
+    bool EnEuros = false,
+    LineaRectificada? Rectifica = null);
 
 /// <summary>De dónde sale lo que factura una línea.</summary>
 /// <param name="Albaran">Con el que se entregó. Null si la mercancía sale con la factura.</param>

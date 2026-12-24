@@ -105,16 +105,14 @@ public static class ContenidoLegalFactura
         return causa is null || motivo is null ? causa ?? motivo : $"{causa}. {motivo}";
     }
 
-    /// <summary>
-    /// Modalidad de la rectificación. Hoy solo se emite por sustitución: los importes de la rectificativa
-    /// reemplazan a los de la factura rectificada.
-    /// </summary>
+    /// <summary>Modalidad de la rectificación: si sus importes ocupan el lugar de los de la original o se suman a ellos.</summary>
     public static string? ModalidadRectificacion(FacturaDto factura)
     {
         ArgumentNullException.ThrowIfNull(factura);
-        return EsRectificativa(factura)
-            ? "Rectificación por sustitución: estos importes sustituyen a los de la factura rectificada."
-            : null;
+        return !EsRectificativa(factura) ? null
+            : factura.Rectificacion is not { Metodo: MetodoRectificacion.Diferencias } r ? "Rectificación por sustitución: estos importes sustituyen a los de la factura rectificada."
+            : r.Facturas.Count == 1 ? "Rectificación por diferencias: estos importes se suman a los de la factura rectificada, que sigue valiendo."
+            : "Rectificación por diferencias: estos importes se suman a los de las facturas rectificadas, que siguen valiendo.";
     }
 
     /// <summary>

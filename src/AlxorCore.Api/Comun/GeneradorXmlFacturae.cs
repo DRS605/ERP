@@ -228,14 +228,14 @@ public static class GeneradorXmlFacturae
                 w, factura, grupo.Key.Codigo, grupo.Key.Porcentaje,
                 (grupo.Sum(l => l.BaseDivisa ?? l.Base), grupo.Sum(l => l.Base)),
                 (grupo.Sum(l => l.CuotaIvaDivisa ?? l.CuotaIva), grupo.Sum(l => l.CuotaIva)),
-                grupo.Where(l => l.CuotaRecargo > 0m).Select(l => l.PorcentajeRecargo).DefaultIfEmpty(0m).First(),
+                grupo.Where(l => l.CuotaRecargo != 0m).Select(l => l.PorcentajeRecargo).DefaultIfEmpty(0m).First(),
                 (grupo.Sum(l => l.CuotaRecargoDivisa ?? l.CuotaRecargo), grupo.Sum(l => l.CuotaRecargo)));
         }
 
         w.WriteEndElement();
 
         // Retención de IRPF (impuesto retenido a nivel de factura).
-        if (factura.RetencionIrpf > 0m)
+        if (factura.RetencionIrpf != 0m)
         {
             Ini(w, "TaxesWithheld");
             EscribirTax(w, factura, "04", factura.PorcentajeIrpf, (factura.EnDivisa?.Base ?? factura.BaseImponible, factura.BaseImponible),
@@ -261,14 +261,15 @@ public static class GeneradorXmlFacturae
 
         var original = r.Facturas[0];
         var (codigo, motivo) = Motivo(factura, r, original);
-        var inicio = new DateOnly(original.FechaDevengo.Year, ((DevengoIva.Trimestre(original.FechaDevengo) - 1) * 3) + 1, 1);
+        var inicio = Trimestre(r.Facturas.Min(f => f.FechaDevengo));
+        var fin = Trimestre(r.Facturas.Max(f => f.FechaDevengo)).AddMonths(3).AddDays(-1);
         Ini(w, "Corrective");
         El(w, "InvoiceNumber", original.Numero);
         El(w, "ReasonCode", codigo);
         El(w, "ReasonDescription", motivo);
         Ini(w, "TaxPeriod");
         El(w, "StartDate", inicio.ToString("yyyy-MM-dd", Inv));
-        El(w, "EndDate", inicio.AddMonths(3).AddDays(-1).ToString("yyyy-MM-dd", Inv));
+        El(w, "EndDate", fin.ToString("yyyy-MM-dd", Inv));
         w.WriteEndElement();
         var sustituye = r.Metodo == MetodoRectificacion.Sustitucion;
         El(w, "CorrectionMethod", sustituye ? "01" : "02");
@@ -281,6 +282,8 @@ public static class GeneradorXmlFacturae
 
         El(w, "InvoiceIssueDate", original.Fecha.ToString("yyyy-MM-dd", Inv));
         w.WriteEndElement();
+
+        static DateOnly Trimestre(DateOnly dia) => new(dia.Year, ((DevengoIva.Trimestre(dia) - 1) * 3) + 1, 1);
     }
 
     /// <summary>El código de Facturae de la causa y su descripción, que tiene que ser la suya literal.</summary>
@@ -299,7 +302,8 @@ public static class GeneradorXmlFacturae
     /// <summary>Cuándo y cómo se paga: cada vencimiento con su importe y, si hay que ingresar, en qué cuenta. Sin saber cómo se paga no se escribe.</summary>
     private static void EscribirCobro(XmlWriter w, FacturaDto factura, MedioPago? medio)
     {
-        if (CodigoMedio(medio, factura.CuentaCobro is not null) is not { } codigo)
+        // Lo que se le abona al cliente no tiene plazos ni cuenta en los que pagarlo.
+        if (factura.Total < 0m || CodigoMedio(medio, factura.CuentaCobro is not null) is not { } codigo)
         {
             return;
         }
@@ -392,7 +396,7 @@ public static class GeneradorXmlFacturae
             El(w, "UnitPriceWithoutTax", Precio(precio));
             El(w, "TotalCost", Dec(totalCoste));
 
-            if (descuento > 0m)
+            if (descuento != 0m)
             {
                 Ini(w, "DiscountsAndRebates");
                 Ini(w, "Discount");

@@ -457,7 +457,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         BaseImponible = Redondeo.Dos(_lineas.Sum(l => l.Base));
         CuotaIva = Redondeo.Dos(_lineas.Sum(l => l.CuotaIva));
         RecargoTotal = Redondeo.Dos(_lineas.Sum(l => l.CuotaRecargo));
-        RecargoEquivalencia = RecargoTotal > 0m;
+        RecargoEquivalencia = RecargoTotal != 0m;
         RetencionIrpf = Redondeo.Dos(BaseImponible * PorcentajeIrpf / 100m);
         Total = Redondeo.Dos(BaseImponible + CuotaIva + RecargoTotal - RetencionIrpf);
         if (!moneda.EsEuro)
@@ -511,6 +511,13 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
     /// <summary>Las facturas que corrige, como estaban entonces. Vacía si no es una rectificativa.</summary>
     public IReadOnlyList<FacturaRectificada> Rectificadas { get; private set; } = [];
+
+    /// <summary>
+    /// Si es una rectificativa que quita mercancía, si volvió al almacén. Null si no quita ninguna o si es anterior a que se guardara (volvía siempre).
+    /// </summary>
+    public bool? VuelveMercancia { get; private set; }
+
+    public void AnotarSiVuelveMercancia(bool vuelve) => VuelveMercancia = vuelve;
 
     /// <summary>La factura cuyo lugar ocupa: en las ventas y en los impuestos cuenta solo por la diferencia con ella.</summary>
     public Guid? SustituyeA => MetodoRectificacion == Dominio.MetodoRectificacion.Sustitucion ? RectificaFacturaId : null;
@@ -842,16 +849,10 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         ArgumentNullException.ThrowIfNull(datos);
         ArgumentNullException.ThrowIfNull(reloj);
 
-        var deTicket = original.CodigoTipo is "F2" or nameof(Dominio.TipoRectificativa.R5);
-        if (ReglasRectificacion.Comprobar(datos, deTicket) is { } noValen)
+        var deTicket = ReglasRectificacion.EsDeTicket(original);
+        if ((ReglasRectificacion.Comprobar(datos, deTicket) ?? FechaAnterior(fechaEmision, original)) is { } noValen)
         {
             return Resultado.Fallo<Factura>(noValen);
-        }
-
-        if (fechaEmision < original.FechaEmision)
-        {
-            return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.fecha_anterior",
-                $"La rectificativa no puede llevar una fecha anterior a la de la factura que corrige ({original.FechaEmision.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)})."));
         }
 
         if (lineas.Count == 0)
@@ -890,6 +891,94 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         if (!ReglasRectificacion.ModificaLaBase(datos.Causa) && factura.CuotaIva + factura.RecargoTotal > original.CuotaIva + original.RecargoTotal)
         {
             factura.FechaDevengo = original.FechaDevengo;
+        }
+
+        factura.RegistrarEvento(new FacturaEmitida(factura.Id, empresaId, factura.NumeroCompleto, factura.Total, reloj.AhoraUtc));
+        return Resultado.Ok(factura);
+    }
+
+    private static Error? FechaAnterior(DateOnly fechaEmision, Factura original) => fechaEmision >= original.FechaEmision ? null
+        : Error.Validacion("rectificativa.fecha_anterior",
+            $"La rectificativa no puede llevar una fecha anterior a la de la factura que corrige ({original.FechaEmision.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}).");
+
+    /// <summary>
+    /// Emite una <b>factura rectificativa por diferencias</b>: lleva solo lo que cambia, en negativo si baja, de una o de varias facturas del mismo cliente.
+    /// Las corregidas siguen valiendo. La operación es la de la más reciente; el impuesto que cambia, del periodo en que se rectifica.
+    /// </summary>
+    /// <param name="lineas">Las diferencias, cada una con lo que corrige.</param>
+    /// <param name="vigentes">Las facturas que corrige como están hoy, de la más antigua a la más reciente.</param>
+    public static Resultado<Factura> EmitirPorDiferencias(
+        Guid empresaId,
+        NumeroFactura numero,
+        DateOnly fechaEmision,
+        ClienteFacturado cliente,
+        IReadOnlyList<NuevaLinea> lineas,
+        IReadOnlyList<FacturaVigente> vigentes,
+        DatosRectificacion datos,
+        IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(numero);
+        ArgumentNullException.ThrowIfNull(cliente);
+        ArgumentNullException.ThrowIfNull(lineas);
+        ArgumentNullException.ThrowIfNull(vigentes);
+        ArgumentNullException.ThrowIfNull(datos);
+        ArgumentNullException.ThrowIfNull(reloj);
+
+        var corrige = vigentes.Select(f => f.Factura).ToList();
+        if ((ReglasRectificacion.SePuedenCorregirJuntas(corrige) ?? ReglasRectificacion.Comprobar(datos, corrige.Count > 0 && ReglasRectificacion.EsDeTicket(corrige[0]))
+            ?? corrige.Select(f => FechaAnterior(fechaEmision, f)).FirstOrDefault(e => e is not null)) is { } noValen)
+        {
+            return Resultado.Fallo<Factura>(noValen);
+        }
+
+        if (datos.Causa == Dominio.CausaRectificacion.ErrorDatosCliente)
+        {
+            return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.datos_cliente", "Para corregir los datos del cliente hay que hacer la factura entera otra vez, con los buenos."));
+        }
+
+        var cambian = lineas.Where(l => l.Cantidad != 0m).ToList();
+        if (cambian.Count == 0)
+        {
+            return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.sin_cambios", "No se ha cambiado nada: di cómo tiene que quedar cada línea."));
+        }
+
+        foreach (var linea in cambian)
+        {
+            // Una diferencia puede ir en negativo; lo demás, como en cualquier factura.
+            if (ValidarLinea(linea with { Cantidad = Math.Abs(linea.Cantidad) }) is { } error)
+            {
+                return Resultado.Fallo<Factura>(error);
+            }
+        }
+
+        var ultima = corrige[^1];
+        var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, corrige.Max(f => f.FechaOperacion), fechaEmision, cliente, ultima.PorcentajeIrpf, reloj.AhoraUtc, ultima.Moneda)
+        {
+            FechaDevengo = fechaEmision,
+            TipoFactura = TipoFactura.Rectificativa,
+            RectificaFacturaId = corrige.Count == 1 ? ultima.Id : null,
+            MotivoRectificacion = string.IsNullOrWhiteSpace(datos.Motivo) ? null : datos.Motivo.Trim(),
+            CausaRectificacion = datos.Causa,
+            TipoRectificativa = datos.Tipo ?? ReglasRectificacion.TipoDe(datos.Causa, ReglasRectificacion.EsDeTicket(ultima)),
+            MetodoRectificacion = Dominio.MetodoRectificacion.Diferencias,
+        };
+        factura.PonerLineas(cambian);
+        factura.Rectificadas = RepartoRectificacion.Repartir(factura, vigentes);
+        if (RepartoRectificacion.QuitaDeMas(factura, vigentes) is { } deMas)
+        {
+            return Resultado.Fallo<Factura>(deMas);
+        }
+
+        // Lo que se cobró de menos por un error de hecho es impuesto del periodo de la original, no del de hoy (LIVA art. 89.Cinco).
+        if (!ReglasRectificacion.ModificaLaBase(datos.Causa) && factura.CuotaIva + factura.RecargoTotal > 0m)
+        {
+            if (corrige.DistinctBy(f => (f.FechaDevengo.Year, DevengoIva.Trimestre(f.FechaDevengo))).Count() > 1)
+            {
+                return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.varios_periodos",
+                    "Lo que se cobró de menos por un error va en la declaración de IVA de cada factura, y estas son de trimestres distintos: haz una rectificativa para cada trimestre."));
+            }
+
+            factura.FechaDevengo = ultima.FechaDevengo;
         }
 
         factura.RegistrarEvento(new FacturaEmitida(factura.Id, empresaId, factura.NumeroCompleto, factura.Total, reloj.AhoraUtc));

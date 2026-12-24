@@ -11,7 +11,6 @@ import { EnviarDocumento } from "../components/EnviarDocumento";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { metodoDeMedio, RegistrarCobro } from "../components/RegistrarCobro";
 import { RegistroFiscal } from "../components/RegistroFiscal";
-import { RectificarFactura } from "../components/RectificarFactura";
 import { TotalesFactura } from "../components/TotalesFactura";
 import { TrazaDocumento } from "../components/TrazaDocumento";
 import { consultaDocumentos } from "../lib/cartasPorte";
@@ -26,6 +25,8 @@ import { EN_ESPANOL, nombreDeIdioma } from "../lib/idiomas";
 import { etiquetaCorta, nombreImpuesto } from "../lib/impuestos";
 import { descargarListado } from "../lib/listadoTerceros";
 import { ContextoMoneda, dineroEn, monedaDe, textoMoneda, useDinero } from "../lib/moneda";
+import { rutaRectificar } from "../lib/rectificar";
+import { redondear } from "../lib/redondeo";
 import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
@@ -35,12 +36,10 @@ interface Props {
   onCerrar: () => void;
   /** Ha cambiado sin cerrarse: la lista se refresca. */
   onCambio: () => void;
-  /** Abre otra factura: la rectificativa que se acaba de hacer. */
-  onAbrir: (id: string) => void;
 }
 
 /** Una factura emitida: lo que dice, cuándo y cómo se cobra, de dónde sale y su registro ante Hacienda. Lo que ya se ha declarado no se toca; el cobro, la referencia y las notas sí. */
-export function FichaFactura({ id, onCerrar, onCambio, onAbrir }: Props) {
+export function FichaFactura({ id, onCerrar, onCambio }: Props) {
   const [factura, setFactura] = useState<Factura | null>(null);
   const [cobro, setCobro] = useState<CobroFactura | null>(null);
   const [error, setError] = useState("");
@@ -54,10 +53,10 @@ export function FichaFactura({ id, onCerrar, onCambio, onAbrir }: Props) {
     const espera = error ? <p className="aviso error" role="alert">{error}</p> : <p className="vacio-ficha">Cargando…</p>;
     return <Ficha titulo="Factura" pestanas={[{ id: "factura", titulo: "Factura", contenido: espera }]} onGuardar={() => undefined} onCerrar={onCerrar} soloLectura />;
   }
-  return <Emitida factura={factura} cobro={cobro} onCerrar={onCerrar} onAbrir={onAbrir} onCambio={async () => { await leer(); onCambio(); }} />;
+  return <Emitida factura={factura} cobro={cobro} onCerrar={onCerrar} onCambio={async () => { await leer(); onCambio(); }} />;
 }
 
-function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Factura; cobro: CobroFactura | null; onCerrar: () => void; onCambio: () => Promise<void>; onAbrir: (id: string) => void }) {
+function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cobro: CobroFactura | null; onCerrar: () => void; onCambio: () => Promise<void> }) {
   const toast = useToast();
   const ir = useIr();
   // Se ve en la moneda en la que la paga el cliente. Lo que se declara y se cobra va en euros.
@@ -69,7 +68,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
   const puedeCobrar = vale && sesion.tienePermiso("cobro.registrar");
   const edita = puede && vale;
   const [form, setForm] = useState<FormularioFactura>(() => formularioDeFactura(f));
-  const [dialogo, setDialogo] = useState<"anular" | "rectificar" | "enviar" | null>(null);
+  const [dialogo, setDialogo] = useState<"anular" | "enviar" | null>(null);
   const [cobrando, setCobrando] = useState(false);
   const [formasPago, setFormasPago] = useState<FormaPago[]>([]);
   useEffect(() => setForm(formularioDeFactura(f)), [f]);
@@ -91,6 +90,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
     setCobrando(true);
   }
 
+  const correcciones = f.correcciones ?? [];
   const nombre = `${f.tipo === "Rectificativa" ? "Factura rectificativa" : nombreTipoFactura(f.tipo)} ${f.numeroCompleto}`;
   const bajar = (que: "pdf" | "facturae.xml", consulta = "") =>
     void descargarListado(`/facturas/${f.id}/${que}${consulta}`, `${que === "pdf" ? "Factura" : "Facturae"}-${f.numeroCompleto.replace(/\//g, "-")}.${que === "pdf" ? "pdf" : "xml"}`).catch((e: Error) => toast(e.message, "err"));
@@ -123,9 +123,9 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
         subtitulo={<><span>{f.clienteNombre}</span><span>· {fecha(f.fechaEmision)}</span><span>· {dinero(f.total)}</span><span className={`pill ${situacion.clase}`}>{situacion.nombre}</span></>}
         acciones={
           <>
-            {/* La rectificativa se corrige con otra rectificativa, no se anula. */}
-            {edita && f.tipo !== "Rectificativa" && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular…</button>}
-            {edita && <button type="button" className="btn small terciario" onClick={() => setDialogo("rectificar")}>Rectificar…</button>}
+            {/* La rectificativa se corrige con otra rectificativa, no se anula. Y una factura corregida en parte, tampoco: se le quita lo que queda. */}
+            {edita && f.tipo !== "Rectificativa" && correcciones.length === 0 && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular…</button>}
+            {edita && ir && f.rectificacion?.metodo !== "Diferencias" && <button type="button" className="btn small terciario" onClick={() => ir(rutaRectificar([f.id]))}>Rectificar</button>}
             {puede && ir && f.tipo === "Ordinaria" && f.clienteId && <button type="button" className="btn small terciario" onClick={() => ir(`/facturas/nuevo?copia=${f.id}`)}>Copiar</button>}
             {ir && conCarta && <button type="button" className="btn small terciario" onClick={() => ir(`/cartas-porte/nuevo?${consultaDocumentos({ albaranes: [], facturas: [f.id] })}`)}>Carta de porte</button>}
             {f.tipo !== "Simplificada" && f.clienteNif && <button type="button" className="btn small terciario" onClick={() => bajar("facturae.xml")}>Factura electrónica</button>}
@@ -140,16 +140,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
             contenido: (
               <>
                 {f.estado === "Anulada" && <p className="aviso error" role="note"><span>Esta factura está anulada.{f.motivoAnulacion && ` Motivo de la anulación: ${f.motivoAnulacion}`}</span></p>}
-                {f.estado === "Rectificada" && <p className="aviso" role="note">La sustituye su rectificativa, que hereda sus vencimientos y sus cobros.</p>}
-                {f.tipo === "Rectificativa" && (
-                  <p className="aviso" role="note">
-                    <span>
-                      Rectifica a la factura {f.rectificaNumero && f.rectificaFacturaId ? <Enlace a={`/facturas/${f.rectificaFacturaId}`} className="mono">{f.rectificaNumero}</Enlace> : f.rectificaNumero ?? "anterior"}
-                      {f.rectificaFecha && ` del ${fecha(f.rectificaFecha)}`}.{motivoRectificacion(f) && ` Motivo: ${motivoRectificacion(f)}`}
-                      {f.rectificacion && <span className="dato-menor">Importe de la rectificación: {dinero(f.rectificacion.importe.total)}, con una base de {dinero(f.rectificacion.importe.base)}. Se declara con la clave {f.rectificacion.tipo}.</span>}
-                    </span>
-                  </p>
-                )}
+                <NotasRectificacion factura={f} />
                 <DatosDocumento datos={datos} />
                 {edita && (
                   <div className="rejilla">
@@ -200,13 +191,59 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
           La factura no se borra: queda <strong>anulada</strong>, se revierte su asiento y vuelve al almacén la mercancía vendida.{!!cobro?.cobros.length && " Antes deshaz sus cobros."}
         </DialogoMotivo>
       )}
-      {dialogo === "rectificar" && <RectificarFactura factura={f} onCerrar={() => setDialogo(null)} onHecha={(r) => { setDialogo(null); void onCambio(); if (r?.id) onAbrir(r.id); }} />}
       {dialogo === "enviar" && <EnviarDocumento que={`la factura ${f.numeroCompleto}`} ruta={`/facturas/${f.id}`} idioma={f.idioma} onCerrar={() => setDialogo(null)} onEnviado={() => void onCambio()} />}
       {cobrando && cobro && (
         <RegistrarCobro factura={f} plazos={cobro.vencimientos} soloElPrimero metodo={metodoDeMedio(formasPago.find((x) => x.id === f.formaPagoId)?.medio)} onCerrar={() => setCobrando(false)}
           onHecho={() => { setCobrando(false); void onCambio(); }} />
       )}
     </ContextoMoneda.Provider>
+  );
+}
+
+/** A qué factura corrige o qué rectificativas la corrigen a ella, y en cuánto. */
+function NotasRectificacion({ factura: f }: { factura: Factura }) {
+  const { dinero } = useDinero();
+  const correcciones = f.correcciones ?? [];
+  const enlace = (x: { id: string; numero: string }) => <Enlace a={`/facturas/${x.id}`} className="mono">{x.numero}</Enlace>;
+  if (f.estado === "Rectificada") {
+    const [suya] = correcciones;
+    return <p className="aviso" role="note"><span>La sustituye {suya ? <>la {enlace(suya)} del {fecha(suya.fecha)}</> : "su rectificativa"}, que hereda sus vencimientos y sus cobros.</span></p>;
+  }
+
+  if (f.tipo !== "Rectificativa") {
+    if (correcciones.length === 0) return null;
+    return (
+      <p className="aviso" role="note">
+        <span>
+          Corregida en parte por {correcciones.map((c, i) => <Fragment key={c.id}>{i > 0 && (i === correcciones.length - 1 ? " y " : ", ")}la {enlace(c)} del {fecha(c.fecha)}, de {dinero(c.cambia?.total)}</Fragment>)}. Lo demás sigue valiendo.
+          <span className="dato-menor">Con todo, quedan {dinero(redondear(correcciones.reduce((t, c) => t + (c.cambia?.total ?? 0), f.total)))}.</span>
+        </span>
+      </p>
+    );
+  }
+
+  const r = f.rectificacion;
+  const motivo = motivoRectificacion(f);
+  if (r?.metodo === "Diferencias") {
+    return (
+      <div className="aviso" role="note">
+        <span>
+          Lleva solo lo que cambia de {r.facturas.length === 1 ? <>la factura {enlace(r.facturas[0])} del {fecha(r.facturas[0].fecha)}, que por lo demás sigue valiendo</> : `${r.facturas.length} facturas, que por lo demás siguen valiendo`}.{motivo && ` Motivo: ${motivo}`}
+          {r.facturas.length > 1 && r.facturas.map((x) => <span key={x.id} className="dato-menor">{enlace(x)} del {fecha(x.fecha)}: {dinero(x.cambia?.total)}</span>)}
+          <span className="dato-menor">Se declara con la clave {r.tipo}.{f.vuelveMercancia === false && " La mercancía no ha vuelto al almacén."}</span>
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <p className="aviso" role="note">
+      <span>
+        Rectifica a la factura {f.rectificaNumero && f.rectificaFacturaId ? enlace({ id: f.rectificaFacturaId, numero: f.rectificaNumero }) : f.rectificaNumero ?? "anterior"}
+        {f.rectificaFecha && ` del ${fecha(f.rectificaFecha)}`}.{motivo && ` Motivo: ${motivo}`}
+        {r && <span className="dato-menor">Importe de la rectificación: {dinero(r.importe.total)}, con una base de {dinero(r.importe.base)}. Se declara con la clave {r.tipo}.{f.vuelveMercancia === false && " La mercancía no ha vuelto al almacén."}</span>}
+      </span>
+    </p>
   );
 }
 
@@ -225,7 +262,7 @@ function Lineas({ factura: f }: { factura: Factura }) {
             <Fragment key={i}>
               {(l.albaranId || l.pedidoId || l.presupuestoId) && !mismoOrigen(l, f.lineas[i - 1]) && <tr className="origen-lineas"><td colSpan={conDto ? 6 : 5}><Origen linea={l} conReceptor={!f.entregadoA} /></td></tr>}
               <tr>
-                <td data-titulo="Descripción"><DescripcionLinea linea={l} a={l.productoId ? `/productos/${l.productoId}` : null} /></td>
+                <td data-titulo="Descripción"><DescripcionLinea linea={l} a={l.productoId ? `/productos/${l.productoId}` : null} />{l.rectificaNumero && <span className="dato-menor">Corrige la <span className="mono">{l.rectificaNumero}</span></span>}</td>
                 <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
                 <td data-titulo="Precio" className="num">{unitario(l.precioUnitario, 6)}</td>
                 {conDto && <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>}

@@ -615,13 +615,14 @@ internal static class PlantillaImpreso
     /// <param name="conReceptor">Con el cliente que lo recibió, cuando la factura lleva lo de varios.</param>
     public static string? Origen(TextosImpreso t, LineaFacturaDto l, bool conReceptor)
     {
-        if (l is { AlbaranNumero: null, PedidoNumero: null, PresupuestoNumero: null })
+        if (l is { AlbaranNumero: null, PedidoNumero: null, PresupuestoNumero: null, RectificaNumero: null })
         {
             return null;
         }
 
         var partes = new[]
         {
+            l.RectificaNumero is null ? null : t.Con("Factura {0}", l.RectificaNumero),
             l.AlbaranNumero is null ? null : l.AlbaranFecha is { } dia ? t.Con("Albarán {0} del {1}", l.AlbaranNumero, t.Dia(dia)) : t.Con("Albarán {0}", l.AlbaranNumero),
             l.PedidoNumero is null ? null : t.Con("Pedido {0}", l.PedidoNumero),
             l.PresupuestoNumero is null ? null : t.Con("Presupuesto {0}", l.PresupuestoNumero),

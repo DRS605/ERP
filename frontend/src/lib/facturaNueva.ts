@@ -1,8 +1,6 @@
 // La factura que se está escribiendo: qué se propone según el cliente y los documentos de los que sale, qué se manda y cómo quedaría.
-import { useEffect, useState } from "react";
 import { escrito, NINGUNO, type CabeceraVenta, type PropuestaCabecera } from "./cabeceraVenta";
 import { vanAparte, type DatosCargo } from "./cargosVenta";
-import { api } from "./cliente";
 import type { AgrupacionFactura } from "./facturacionBloque";
 import { CUENTA_DE_LA_EMPRESA, type CuentaCobro, type Factura, type ImportesFactura, type ImpuestoFactura, type LineaFactura, type PlazoEscrito, type Vencimiento } from "./facturas";
 import { cantidad } from "./format";
@@ -10,6 +8,7 @@ import { hoyIso } from "./hoy";
 import { cuerpoLineaAlbaran, lineaRecuperada, quedaPorEntregar, type DocumentoRecuperable, type LineaEnAlbaran, type LineaRecuperable, type TipoOrigen } from "./lineasAlbaran";
 import { cuerpoMoneda } from "./moneda";
 import type { ClientePagador } from "./pagadorVenta";
+import { usePrevisto } from "./previsto";
 import { redondear } from "./redondeo";
 
 /** GET /facturas/nueva: con qué se empieza una factura de un cliente. */
@@ -187,30 +186,12 @@ export interface FacturaNuevaPrevista {
   /** Los cargos y abonos de importe fijo de sus documentos: solo se cobran una vez. */
   cargosFijos: { documentoId: string; tipo: string; numero: string; conceptos: string[]; importe: number; seCobran: boolean }[];
 }
-interface Calculo { pedido: string; prevista: FacturaNuevaPrevista | null; error: string }
-const SIN_CALCULAR: Calculo = { pedido: "", prevista: null, error: "" };
 
 /**
  * Cómo quedaría lo que hay escrito, calculado por el servidor igual que al emitirla.
  * @param cuerpo Null mientras no hay nada que calcular.
  */
-export function useFacturaPrevista(cuerpo: object | null) {
-  const [calculo, setCalculo] = useState<Calculo>(SIN_CALCULAR);
-  const [vez, setVez] = useState(0);
-  const pedido = cuerpo ? JSON.stringify(cuerpo) : "";
-  useEffect(() => {
-    if (!pedido) { setCalculo(SIN_CALCULAR); return; }
-    let vigente = true;
-    const espera = setTimeout(() => {
-      api.post<FacturaNuevaPrevista>("/facturas/prever", JSON.parse(pedido))
-        .then((p) => { if (vigente) setCalculo({ pedido, prevista: Array.isArray(p?.vencimientos) ? p : null, error: "" }); })
-        // Los importes de antes se quedan a la vista, apagados, mientras se corrige lo que falla.
-        .catch((e: Error) => { if (vigente) setCalculo((antes) => ({ pedido, prevista: antes.prevista, error: e.message })); });
-    }, 300);
-    return () => { vigente = false; clearTimeout(espera); };
-  }, [pedido, vez]);
-  return { prevista: pedido ? calculo.prevista : null, error: pedido ? calculo.error : "", alDia: !!pedido && calculo.pedido === pedido && !calculo.error, repetir: () => setVez((n) => n + 1) };
-}
+export const useFacturaPrevista = (cuerpo: object | null) => usePrevisto<FacturaNuevaPrevista>("/facturas/prever", cuerpo, (p) => Array.isArray(p?.vencimientos));
 export type ControlPrevista = ReturnType<typeof useFacturaPrevista>;
 
 // ---------------------------------------------------------------------------- Otra igual

@@ -155,7 +155,7 @@ describe("La ficha de un lote", () => {
     expect(await screen.findByRole("table", { name: "Dónde está" })).toHaveTextContent("CentralA-0140 kgLa ubicación A-01 está bloqueada");
     expect(screen.getByRole("table", { name: "Reservas del lote" })).toHaveTextContent("20/12/2026CentralP2026/000003Bar Paco4 kgVigenteCambiarLiberar");
     fireEvent.click(screen.getByRole("tab", { name: "Movimientos" }));
-    expect((await screen.findByText("A2026/000004")).closest("tr")).toHaveTextContent("-6040");
+    expect((await screen.findByText("A2026/000004")).closest("tr")).toHaveTextContent("−6040");
   });
 
   it("la trazabilidad dice de quién vino, a quién ha llegado y deja bloquear lo que queda", async () => {

@@ -1901,7 +1901,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   factura electrónica y el 349 dicen a qué factura corrige y cuánto. **Cada venta se queda en su mes**: antes, rectificar una factura de un trimestre ya declarado lo cambiaba y se llevaba la venta
   al mes de la rectificativa. Se respeta el cierre de periodo, y se avisa de los cuatro años y de lo que toca regularizar en un trimestre presentado. También se corrigen desde la pantalla los
   tickets y las propias rectificativas. Migración `CausaYTipoDeLasRectificativas`. Ver «Rectificativas» en `docs/modulos/facturacion.md`.
-- Siguiente: las rectificativas por diferencias y de varias facturas (V3a2), el IVA de los impagados, las devoluciones y las reclamaciones, y el diseñador de impresos.
+- **V3a2 Rectificar solo lo que cambia, y varias facturas a la vez** ✅ — hasta ahora corregir una línea obligaba a hacer la factura entera otra vez. Ahora se dice cómo debe quedar cada línea y la
+  rectificativa lleva **solo la diferencia**: la original sigue valiendo, con sus cobros, y lo que baja se descuenta de lo que falte por cobrar o queda a favor del cliente. Una sola puede corregir **varias facturas**
+  (un rápel del trimestre, en euros o en %), con lo que le toca a cada una en el impreso, en VERI*FACTU, el SII, la factura electrónica y el 349. Se añaden artículos que faltaban, se dice si la mercancía
+  vuelve, y ninguna factura puede quedar en negativo, ni con uno de sus IVA. Rectificar tiene **pantalla propia**, con la vista previa de cómo sale. Migración `LoQueCorrigeCadaRectificativa`. Ver
+  «Rectificativas» en `docs/modulos/facturacion.md`.
+- Siguiente: el IVA de los impagados (V3c), las devoluciones (V3d) y las reclamaciones (V3e), y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

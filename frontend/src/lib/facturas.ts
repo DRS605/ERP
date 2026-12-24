@@ -44,6 +44,10 @@ export interface FacturaEnLista {
   entregadoA?: string[];
   /** Los que se facturaron sin pasar por un pedido ni por un albarán. */
   presupuestos?: string[];
+  /** Las rectificativas que la corrigen. */
+  corregidaPor?: string[];
+  /** Las que corrige, si es una rectificativa. */
+  corrige?: string[];
 }
 export interface ListaFacturas {
   facturas: FacturaEnLista[];
@@ -124,6 +128,8 @@ export interface LineaFactura {
   /** De qué presupuesto sale, si no pasó por un pedido ni por un albarán. */
   presupuestoId?: string | null;
   presupuestoNumero?: string | null;
+  /** En una rectificativa de varias facturas, la que corrige. */
+  rectificaNumero?: string | null;
   suReferencia?: string | null;
 }
 
@@ -207,6 +213,10 @@ export interface Factura extends ConMoneda {
   mencionPlastico?: string | null;
   motivoRectificacion?: string | null;
   rectificacion?: Rectificacion | null;
+  /** Las rectificativas que la corrigen a ella. */
+  correcciones?: CorreccionFactura[];
+  /** Si es una rectificativa que quita mercancía, si volvió al almacén. */
+  vuelveMercancia?: boolean | null;
   motivoAnulacion?: string | null;
   rectificaFacturaId?: string | null;
   rectificaNumero?: string | null;
@@ -233,15 +243,19 @@ export const CAUSAS_RECTIFICACION: { valor: CausaRectificacion; nombre: string; 
 const DE_TICKET = [{ valor: "R5" as const, nombre: "R5 · Corrige una factura simplificada" }];
 const DE_FACTURA = [{ valor: "R1" as const, nombre: "R1 · Error de derecho o cambia lo que vale la venta" }, { valor: "R4" as const, nombre: "R4 · Las demás" }];
 /** Las claves que se pueden elegir al corregir una factura. Un ticket, y lo que lo corrige, siempre con la suya. */
-export const tiposRectificativa = (f: Pick<Factura, "tipo" | "rectificacion">): { valor: TipoRectificativa; nombre: string }[] =>
-  f.tipo === "Simplificada" || f.rectificacion?.tipo === "R5" ? DE_TICKET : DE_FACTURA;
+export const tiposRectificativa = (deTicket: boolean): { valor: TipoRectificativa; nombre: string }[] => (deTicket ? DE_TICKET : DE_FACTURA);
+/** Con la factura entera otra vez, que ocupa el lugar de la original, o solo con lo que cambia. */
+export type MetodoRectificacion = "Sustitucion" | "Diferencias";
+/** Una rectificativa que corrige a una factura, y en cuánto, en la moneda de la factura. Sin importe si la sustituye entera. */
+export interface CorreccionFactura { id: string; numero: string; fecha: string; metodo: MetodoRectificacion; cambia: ImportesFactura | null }
 /** Lo que una rectificativa corrige y en cuánto. */
 export interface Rectificacion {
   tipo: TipoRectificativa;
   causa?: CausaRectificacion | null;
   causaNombre?: string | null;
-  metodo: "Sustitucion" | "Diferencias";
-  facturas: { id: string; numero: string; fecha: string; clienteNombre: string; clienteNif?: string | null }[];
+  metodo: MetodoRectificacion;
+  /** Con lo que le cambia a cada una, si solo lleva lo que cambia. */
+  facturas: { id: string; numero: string; fecha: string; clienteNombre: string; clienteNif?: string | null; cambia?: ImportesFactura | null; cambiaEnDivisa?: ImportesFactura | null }[];
   /** Lo que se rectifica: la diferencia con lo que había. */
   importe: ImportesFactura;
   importeDivisa?: ImportesFactura | null;
@@ -256,7 +270,9 @@ export const enSuMoneda = (f: Factura): Factura => (!f.enDivisa ? f : {
   ...f, baseImponible: f.enDivisa.base, cuotaIva: f.enDivisa.iva, recargoTotal: f.enDivisa.recargo, retencionIrpf: f.enDivisa.retencion, total: f.enDivisa.total, impuestos: f.impuestosDivisa ?? undefined,
   lineas: f.lineas.map((l) => ({ ...l, precioUnitario: l.precioDivisa ?? l.precioUnitario, base: l.baseDivisa ?? l.base })),
   vencimientos: f.vencimientos?.map((v) => ({ ...v, importe: v.importeDivisa ?? v.importe })),
-  rectificacion: f.rectificacion && { ...f.rectificacion, importe: f.rectificacion.importeDivisa ?? f.rectificacion.importe },
+  rectificacion: f.rectificacion && {
+    ...f.rectificacion, importe: f.rectificacion.importeDivisa ?? f.rectificacion.importe, facturas: f.rectificacion.facturas.map((x) => ({ ...x, cambia: x.cambiaEnDivisa ?? x.cambia })),
+  },
 });
 /** Lo que suma, en su moneda: «1.210,00 USD». */
 export const loQueSuma = (f: { total: number; divisa?: string; enDivisa?: { total: number } | null }) => dineroEn(f.divisa).dinero(f.enDivisa?.total ?? f.total);

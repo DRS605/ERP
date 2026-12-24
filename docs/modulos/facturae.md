@@ -90,7 +90,8 @@ Las **rectificativas** salen con su clase (`OR`) y el bloque `Corrective`: a qu�
 | Otra, o las de antes de guardar la causa | 10 |
 | Las demás | 16 |
 
-La explicación que se escribió va en `AdditionalReasonDescription`.
+La explicación que se escribió va en `AdditionalReasonDescription`. Si corrige varias facturas, como el bloque solo admite una, lleva la primera, el periodo que abarcan todas y sus
+números en esa explicación.
 
 ## Persistencia
 

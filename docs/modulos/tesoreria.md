@@ -12,8 +12,8 @@ del **saldo** de cada documento.
   del total y de lo liquidado, nunca se fija a mano.
 - **P3 — Solo se cobra la factura vigente**: una factura anulada no se debe y una rectificada se cobra
   en su rectificativa, así que ninguna de las dos admite cobros (409 `factura.no_cobrable`) ni entra en
-  la remesa SEPA ni en el Cuaderno 19 (se omiten con su motivo). Al rectificar, los cobros de la
-  original **pasan a la rectificativa**.
+  la remesa SEPA ni en el Cuaderno 19 (se omiten con su motivo). Al rectificarla entera, los cobros de la
+  original **pasan a la rectificativa**. Si solo se corrige lo que cambia, la original se sigue cobrando y el abono se descuenta de lo que falte.
 - **P4 — Un cobro o pago se puede deshacer**: `DELETE /tesoreria/movimientos/{id}` lo borra y el saldo
   del documento se recalcula solo (P2). Es el paso previo para anular una factura cobrada. El cobro de
   una **remesa** no se borra así (409 `movimiento.de_remesa`): se devuelve el adeudo desde la remesa.

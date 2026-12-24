@@ -942,6 +942,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(120)")
                         .HasColumnName("transportista_nombre");
 
+                    b.Property<bool?>("VuelveMercancia")
+                        .HasColumnType("boolean")
+                        .HasColumnName("vuelve_mercancia");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PresupuestoId")
@@ -951,6 +955,13 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.HasIndex("RectificaFacturaId")
                         .HasDatabaseName("ix_factura_rectifica")
                         .HasFilter("rectifica_factura_id IS NOT NULL");
+
+                    b.HasIndex("Rectificadas")
+                        .HasDatabaseName("ix_factura_rectificadas")
+                        .HasFilter("metodo_rectificacion IS NOT NULL");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Rectificadas"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Rectificadas"), new[] { "jsonb_path_ops" });
 
                     b.HasIndex("EmpresaId", "FechaEmision")
                         .HasDatabaseName("ix_factura_empresa_fecha");
@@ -2323,6 +2334,14 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<Guid?>("ProductoId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("producto_id");
+
+                            b1.Property<Guid?>("RectificaFacturaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("rectifica_factura_id");
+
+                            b1.Property<Guid?>("RectificaLineaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("rectifica_linea_id");
 
                             b1.Property<string>("ReferenciaCliente")
                                 .HasMaxLength(60)

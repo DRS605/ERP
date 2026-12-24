@@ -85,8 +85,8 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                 PlantillaImpreso.EscribirDatos(col, color,
                 [
                     (t["Fecha de la operación"], ContenidoLegalFactura.FechaOperacionDistinta(factura) ? t.Dia(factura.FechaOperacion) : null),
-                    (t["Vencimiento"], factura.Vencimientos is { Count: > 1 } ? null : t.Dia(factura.FechaVencimiento)),
-                    (t["Forma de pago"], factura.FormaPagoNombre),
+                    (t["Vencimiento"], factura.Total < 0m || factura.Vencimientos is { Count: > 1 } ? null : t.Dia(factura.FechaVencimiento)),
+                    (t["Forma de pago"], factura.Total < 0m ? null : factura.FormaPagoNombre),
                     (t["Pronto pago"], factura.DescuentoProntoPago > 0m ? t.Porcentaje(factura.DescuentoProntoPago) : null),
                     (t["Su referencia"], factura.Referencia),
                     (t["Comercial"], factura.ComercialNombre),
@@ -102,15 +102,30 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                 {
                     PlantillaImpreso.EscribirAviso(col, PlantillaImpreso.Tinta, aviso =>
                     {
-                        aviso.Line(string.IsNullOrWhiteSpace(factura.RectificaNumero) ? t["Rectifica a una factura anterior"]
-                            : factura.RectificaFecha is { } dia ? t.Con("Rectifica a la factura {0} de {1}", factura.RectificaNumero, t.Dia(dia))
-                            : t.Con("Rectifica a la factura {0}", factura.RectificaNumero)).SemiBold();
+                        var porDiferencias = factura.Rectificacion?.Metodo == MetodoRectificacion.Diferencias;
+                        if (factura.Rectificacion is { Facturas.Count: > 1 } varias)
+                        {
+                            // Hay que decir cuáles son todas (art. 15.4), y así se sabe cuánto le toca a cada una.
+                            aviso.Line(t["Rectifica a las facturas:"]).SemiBold();
+                            foreach (var f in varias.Facturas)
+                            {
+                                aviso.Line(t.Con("Factura {0} de {1}: {2}", f.Numero, t.Dia(f.Fecha), t.Importe((f.CambiaEnDivisa ?? f.Cambia ?? ImportesFactura.Cero).Total, factura.Divisa)));
+                            }
+                        }
+                        else
+                        {
+                            aviso.Line(string.IsNullOrWhiteSpace(factura.RectificaNumero) ? t["Rectifica a una factura anterior"]
+                                : factura.RectificaFecha is { } dia ? t.Con("Rectifica a la factura {0} de {1}", factura.RectificaNumero, t.Dia(dia))
+                                : t.Con("Rectifica a la factura {0}", factura.RectificaNumero)).SemiBold();
+                        }
+
                         if (ContenidoLegalFactura.MotivoRectificacion(factura, causa => t[causa]) is { } motivo)
                         {
                             aviso.Line(t.Con("Motivo: {0}", motivo));
                         }
 
-                        if (factura.Rectificacion is { } r)
+                        // Por diferencias, el importe de la rectificación es el de la propia factura.
+                        if (!porDiferencias && factura.Rectificacion is { } r)
                         {
                             aviso.Line(t.Con("Importe de la rectificación: {0}", ImporteRectificacion(t, impuesto, r.Importe, factura)));
                         }
