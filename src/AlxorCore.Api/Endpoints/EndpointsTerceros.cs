@@ -952,7 +952,9 @@ public static class EndpointsTerceros
                 AgrupacionFactura: ImportacionCsv.AgrupacionFactura(fila.Campo("agrupacion factura", "agrupacion facturas", "agrupar facturas", "agrupacion")),
                 PeriodicidadFactura: ImportacionCsv.PeriodicidadFactura(fila.Campo("periodicidad factura", "periodicidad facturas", "periodicidad")),
                 Divisa: fila.Campo("divisa", "moneda"),
-                Idioma: fila.Campo("idioma", "lengua", "idioma documentos"));
+                Idioma: fila.Campo("idioma", "lengua", "idioma documentos"),
+                EsParticular: ImportacionCsv.Si(fila.Campo("particular", "es particular", "consumidor final")),
+                EsVinculado: ImportacionCsv.Si(fila.Campo("vinculado", "empresa vinculada", "parte vinculada")));
             filas.Add(new FilaImportacionCliente(fila.Numero, datos, fila.Campo("se factura a", "facturar a", "cliente factura", "codigo cliente factura")));
         }
 

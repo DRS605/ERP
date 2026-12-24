@@ -48,6 +48,12 @@ export interface FacturaEnLista {
   corregidaPor?: string[];
   /** Las que corrige, si es una rectificativa. */
   corrige?: string[];
+  /** Las rectificativas con las que se ha recuperado su IVA porque el cliente no la paga. */
+  ivaRecuperadoCon?: string[];
+  /** Las que lo han vuelto a repercutir después. */
+  ivaRepercutidoCon?: string[];
+  /** En una de esas, si lo recupera o lo vuelve a repercutir. */
+  recuperaIva?: boolean | null;
 }
 export interface ListaFacturas {
   facturas: FacturaEnLista[];
@@ -58,7 +64,9 @@ export interface ListaFacturas {
 export const nombreTipoFactura = (tipo: string) => (tipo === "Rectificativa" ? "Rectificativa" : tipo === "Simplificada" ? "Ticket" : "Factura");
 
 /** En qué está, con el color de su etiqueta. */
-export function situacionFactura(f: { situacion: SituacionFactura; cobrado: number }): { nombre: string; clase: string } {
+export function situacionFactura(f: { situacion: SituacionFactura; cobrado: number; recuperaIva?: boolean | null }): { nombre: string; clase: string } {
+  // No es dinero que se cobre: lo que se debe sigue en la factura.
+  if (f.recuperaIva && f.situacion === "Cobrada") return { nombre: "Recupera el IVA", clase: "ok" };
   switch (f.situacion) {
     case "Anulada": return { nombre: "Anulada", clase: "err" };
     case "Rectificada": return { nombre: "Rectificada", clase: "" };
@@ -225,7 +233,7 @@ export interface Factura extends ConMoneda {
 }
 
 /** Por qué se rectifica una factura. */
-export type CausaRectificacion = "DevolucionMercancia" | "DevolucionEnvases" | "DescuentoPosterior" | "CambioDePrecio" | "OperacionSinEfecto" | "ErrorIva" | "ErrorDatosCliente" | "ErrorImporte" | "Otra";
+export type CausaRectificacion = "Concurso" | "Impago" | "DevolucionMercancia" | "DevolucionEnvases" | "DescuentoPosterior" | "CambioDePrecio" | "OperacionSinEfecto" | "ErrorIva" | "ErrorDatosCliente" | "ErrorImporte" | "Otra";
 /** La clave con la que se declara a Hacienda. */
 export type TipoRectificativa = "R1" | "R2" | "R3" | "R4" | "R5";
 /** Las causas, con lo que las distingue: las que cambian lo que vale la venta (artículo 80 de la Ley del IVA) o el impuesto van con la clave R1; las demás, con la R4. */
@@ -247,7 +255,7 @@ export const tiposRectificativa = (deTicket: boolean): { valor: TipoRectificativ
 /** Con la factura entera otra vez, que ocupa el lugar de la original, o solo con lo que cambia. */
 export type MetodoRectificacion = "Sustitucion" | "Diferencias";
 /** Una rectificativa que corrige a una factura, y en cuánto, en la moneda de la factura. Sin importe si la sustituye entera. */
-export interface CorreccionFactura { id: string; numero: string; fecha: string; metodo: MetodoRectificacion; cambia: ImportesFactura | null }
+export interface CorreccionFactura { id: string; numero: string; fecha: string; metodo: MetodoRectificacion; cambia: ImportesFactura | null; /** No corrige la venta: recupera su IVA, o lo vuelve a repercutir. */ deImpago?: boolean }
 /** Lo que una rectificativa corrige y en cuánto. */
 export interface Rectificacion {
   tipo: TipoRectificativa;
@@ -259,6 +267,11 @@ export interface Rectificacion {
   /** Lo que se rectifica: la diferencia con lo que había. */
   importe: ImportesFactura;
   importeDivisa?: ImportesFactura | null;
+  /** Recupera el IVA de lo que el cliente no ha pagado, o lo vuelve a repercutir. */
+  deImpago?: boolean;
+  /** La que lo recuperó, si lo vuelve a repercutir. */
+  vuelveARepercutirId?: string | null;
+  comunicacionAeat?: { fecha: string; justificante: string | null } | null;
 }
 
 /** La causa y su explicación, o lo que haya de las dos. */

@@ -60,6 +60,8 @@ public static class RegistroServicios
         servicios.AddScoped<NuevaFactura>();
         servicios.AddScoped<EmitirTicket>();
         servicios.AddScoped<EmitirRectificativa>();
+        servicios.AddScoped<RecuperarIvaImpagado>();
+        servicios.AddScoped<SeguimientoDeImpagos>();
         servicios.AddScoped<AnularFactura>();
         servicios.AddScoped<ListarFacturas>();
         servicios.AddScoped<BuscarFacturas>();

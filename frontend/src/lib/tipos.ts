@@ -97,10 +97,30 @@ export interface Cliente {
   /** Lo que se le vende se factura a otro cliente, que es quien lo paga. */
   facturarAId?: string | null;
   facturarANombre?: string | null;
+  /** No es empresa ni profesional: cambia cuándo se recupera el IVA de lo que no paga. */
+  esParticular?: boolean;
+  /** Vinculado a la empresa: el IVA de lo que no paga no se recupera. */
+  esVinculado?: boolean;
+  /** Su concurso de acreedores, si lo ha habido. */
+  concurso?: ConcursoCliente | null;
   /** En la que se le hacen los documentos. Null: en euros. */
   divisa?: string | null;
   /** En el que se le hacen los documentos y los correos. Null: en español. */
   idioma?: string | null;
+}
+
+/** Por qué se ha concluido un concurso. Con las tres primeras hay que volver a repercutirle el IVA que se recuperó. */
+export type ConclusionConcurso = "Revocado" | "Pagado" | "Desistimiento" | "Otra";
+export interface ConcursoCliente {
+  /** La del auto que lo declara y la del día en que se publicó en el BOE, desde la que corre el plazo. */
+  fechaAuto: string;
+  fechaPublicacion: string;
+  juzgado?: string | null;
+  procedimiento?: string | null;
+  administrador?: string | null;
+  administradorEmail?: string | null;
+  fechaConclusion?: string | null;
+  conclusion?: ConclusionConcurso | null;
 }
 
 /** Régimen de IVA del cliente (mismos valores que RegimenIvaCliente del servidor). */

@@ -118,7 +118,7 @@ public sealed class GenerarPeriodoMedio
             .ToList();
         var cobradoPorId = await _tesoreria.LiquidadoPorDocumentosAsync(
             TipoDocumentoTesoreria.Factura, facturas.Select(f => f.Id).ToList(), ct).ConfigureAwait(false);
-        var ventas = Redondeo.Dos(facturas.Sum(f => f.Total));
+        var ventas = Redondeo.Dos(facturas.Where(f => !f.EsDeImpago).Sum(f => f.Total));
         // Lo que se le debe a un cliente por un abono rebaja lo pendiente, igual que el abono rebaja las ventas.
         var pendienteCobro = Math.Max(0m, Redondeo.Dos(facturas.Sum(f => f.Total - (cobradoPorId.TryGetValue(f.Id, out var c) ? c : 0m))));
         var diasCobro = ventas > 0m ? Redondeo.Dos(pendienteCobro / ventas * dias) : 0m;

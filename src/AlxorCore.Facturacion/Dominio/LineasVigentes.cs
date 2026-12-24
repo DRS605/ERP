@@ -25,8 +25,10 @@ public sealed class FacturaVigente
         ArgumentNullException.ThrowIfNull(factura);
         ArgumentNullException.ThrowIfNull(correcciones);
         Factura = factura;
-        Correcciones = correcciones.Where(c => c.MetodoRectificacion == MetodoRectificacion.Diferencias && c.Estado == EstadoFactura.Emitida && c.Rectificadas.Any(r => r.Id == factura.Id))
-            .OrderBy(c => c.CreadoEn).ToList();
+        var suyas = correcciones.Where(c => c.MetodoRectificacion == MetodoRectificacion.Diferencias && c.Estado == EstadoFactura.Emitida && c.Rectificadas.Any(r => r.Id == factura.Id))
+            .OrderBy(c => c.CreadoEn).ToLookup(c => c.EsDeImpago);
+        Correcciones = suyas[false].ToList();
+        DeImpago = suyas[true].ToList();
         var cambios = Correcciones.SelectMany(c => c.Lineas).Where(l => l.RectificaFacturaId == factura.Id && !l.EsImpuestoPlastico).ToList();
         var porLinea = cambios.Where(l => l.RectificaLineaId is not null).ToLookup(l => l.RectificaLineaId!.Value);
         Lineas = factura.Lineas.Where(l => !l.EsImpuestoPlastico).Concat(cambios.Where(l => l.RectificaLineaId is null)).Select(l => Hoy(l, porLinea[l.Id])).ToList();
@@ -36,6 +38,12 @@ public sealed class FacturaVigente
 
     /// <summary>Las rectificativas por diferencias que la corrigen, de la primera a la última.</summary>
     public IReadOnlyList<Factura> Correcciones { get; }
+
+    /// <summary>Las que recuperan su IVA porque el cliente no la paga, y las que lo vuelven a repercutir. No cambian lo que se vendió.</summary>
+    public IReadOnlyList<Factura> DeImpago { get; }
+
+    /// <summary>La base cuyo IVA se ha recuperado por impago, en la moneda de la factura y en positivo.</summary>
+    public decimal BaseRecuperada => -DeImpago.Sum(r => EnSuMoneda(r).Base);
 
     /// <summary>Sus líneas y las que le han añadido, sin la del impuesto de los envases de plástico, que sale de ellas.</summary>
     public IReadOnlyList<LineaVigente> Lineas { get; }
@@ -47,8 +55,7 @@ public sealed class FacturaVigente
     public ImportesFactura Importes => Correcciones.Aggregate(Factura.Importes, (suma, c) => suma.Mas(Suyo(c).Cambia ?? ImportesFactura.Cero));
 
     /// <summary>Lo mismo en su moneda.</summary>
-    public ImportesFactura ImportesDocumento => Correcciones.Aggregate(Factura.ImportesDivisa ?? Factura.Importes,
-        (suma, c) => suma.Mas((Factura.Moneda.EsEuro ? Suyo(c).Cambia : Suyo(c).CambiaEnDivisa) ?? ImportesFactura.Cero));
+    public ImportesFactura ImportesDocumento => Correcciones.Aggregate(Factura.ImportesDivisa ?? Factura.Importes, (suma, c) => suma.Mas(EnSuMoneda(c)));
 
     /// <summary>Lo que hay que escribir para que una línea quede como debe. Vacío si no cambia.</summary>
     /// <param name="cantidad">La que ha de quedar.</param>
@@ -74,6 +81,24 @@ public sealed class FacturaVigente
 
     internal decimal HoyCon(string codigoIva) => Lineas.Where(l => l.Linea.CodigoIva == codigoIva).Sum(l => l.Base);
 
+    /// <summary>
+    /// La base de cada tipo de IVA como está hoy, en su moneda. Lo que le toca de un descuento hecho a varias facturas a la vez se reparte entre los tipos que
+    /// llevaba ese descuento.
+    /// </summary>
+    internal IReadOnlyList<BaseDeIva> Bases()
+    {
+        var suyas = Factura.Lineas.Concat(Correcciones.SelectMany(c => c.Lineas).Where(l => l.RectificaFacturaId == Factura.Id)).ToList();
+        var comunes = Correcciones.SelectMany(c => c.Lineas).Where(l => l.RectificaFacturaId is null).Select(l => l.CodigoIva).ToHashSet();
+        var bases = suyas.GroupBy(l => (l.CodigoIva, l.PorcentajeIva, l.PorcentajeRecargo))
+            .Select(g => new BaseDeIva(g.Key.CodigoIva, g.Key.PorcentajeIva, g.Key.PorcentajeRecargo, g.Sum(l => l.BaseDocumento))).ToList();
+        var falta = ImportesDocumento.Base - bases.Sum(b => b.Base);
+        var reparten = bases.Where(b => b.Base > 0m && (comunes.Count == 0 || comunes.Contains(b.CodigoIva))).ToList();
+        var total = reparten.Sum(b => b.Base);
+        return falta == 0m || total == 0m ? bases : bases.ConvertAll(b => reparten.Contains(b) ? b with { Base = Redondeo.Dos(b.Base + (falta * b.Base / total)) } : b);
+    }
+
+    private ImportesFactura EnSuMoneda(Factura correccion) => (Factura.Moneda.EsEuro ? Suyo(correccion).Cambia : Suyo(correccion).CambiaEnDivisa) ?? ImportesFactura.Cero;
+
     private FacturaRectificada Suyo(Factura correccion) => correccion.Rectificadas.First(r => r.Id == Factura.Id);
 
     private static LineaVigente Hoy(LineaFactura linea, IEnumerable<LineaFactura> cambios)
@@ -82,6 +107,13 @@ public sealed class FacturaVigente
             .Select(g => new LineaVigente(linea.Id, g.Sum(l => l.Cantidad), g.Last())).ToList();
         return precios.FindLast(p => p.Cantidad != 0m) ?? precios[^1];
     }
+}
+
+/// <summary>Lo que suma una factura con un tipo de IVA.</summary>
+internal sealed record BaseDeIva(string CodigoIva, decimal PorcentajeIva, decimal PorcentajeRecargo, decimal Base)
+{
+    /// <summary>¿Es IVA que se puede recuperar? El IGIC tiene sus propias reglas.</summary>
+    public bool ConIva => PorcentajeIva > 0m && Base > 0m && !Impuesto.EsIgic(CodigoIva);
 }
 
 /// <summary>Lo que una rectificativa por diferencias le cambia a cada una de las facturas que corrige.</summary>

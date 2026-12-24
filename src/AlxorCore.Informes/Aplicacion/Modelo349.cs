@@ -135,7 +135,7 @@ public sealed class GenerarModelo349
             ? f.Rectificadas.Select(r => (Trimestre(porId.GetValueOrDefault(r.Id) is { } original ? DeLaOperacion(original) : r.FechaDevengo), r.Cambia?.Base ?? 0m))
             : [(Trimestre(DeLaOperacion(f)), f.BaseImponible)];
 
-        var ventas = EfectoDeFacturas.Calcular(facturas)
+        var ventas = EfectoDeFacturas.DeVentas(facturas)
             .Where(f => f.FechaDevengo <= hasta)
             .Select(f => (Factura: f, Operador: ClienteIntra(f)))
             .Where(x => x.Operador is not null)

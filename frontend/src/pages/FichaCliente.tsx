@@ -13,6 +13,7 @@ import { faltaObligatorio, PestanaCamposPersonalizados, useCamposPersonalizados,
 import { SeccionRegistro, useBajaTercero } from "../components/BajaTercero";
 import { MarcaBloqueo, PestanaBloqueos, useBloqueos } from "../components/BloqueosTercero";
 import { PestanaCondicionesEmpresa, useCondicionesEmpresa } from "../components/CondicionesEmpresa";
+import { CamposConcurso, concursoEscrito, cuerpoConcurso, revisarConcurso, type ConcursoEscrito } from "../components/ConcursoCliente";
 import { FacturadosAEl, SeFacturaA, useFacturadosA } from "../components/SeFacturaA";
 import { PreciosEspeciales } from "../components/PreciosEspeciales";
 import { ReferenciasDelCliente } from "../components/ReferenciasCliente";
@@ -74,6 +75,9 @@ interface Formulario {
   declaracionPlastico: string;
   /** El otro cliente al que se factura lo suyo. */
   facturarA: ClientePagador | null;
+  esParticular: boolean;
+  esVinculado: boolean;
+  concurso: ConcursoEscrito | null;
 }
 
 const vacio: Formulario = {
@@ -84,6 +88,7 @@ const vacio: Formulario = {
   dir3OficinaContable: "", dir3OrganoGestor: "", dir3UnidadTramitadora: "",
   esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", albaranValorado: false, agrupacionFactura: "TodoJunto", agrupacionAlbaran: "Indiferente", periodicidadFactura: "Mensual", observaciones: "", observacionesDocumentos: "",
   regimenIva: "General", excluirModelo347: false, informarPlastico: false, exencionPlastico: "", declaracionPlastico: "", facturarA: null,
+  esParticular: false, esVinculado: false, concurso: null,
 };
 
 function desde(c: Cliente): Formulario {
@@ -130,6 +135,9 @@ function desde(c: Cliente): Formulario {
     exencionPlastico: c.exencionPlastico ?? "",
     declaracionPlastico: c.declaracionPlastico ?? "",
     facturarA: c.facturarAId ? { id: c.facturarAId, nombre: c.facturarANombre ?? "" } : null,
+    esParticular: !!c.esParticular,
+    esVinculado: !!c.esVinculado,
+    concurso: c.concurso ? concursoEscrito(c.concurso) : null,
   };
 }
 
@@ -186,6 +194,9 @@ function cuerpo(f: Formulario) {
     exencionPlastico: f.exencionPlastico || null,
     declaracionPlastico: f.exencionPlastico ? ref(f.declaracionPlastico) : null,
     facturarAId: f.facturarA?.id ?? null,
+    esParticular: f.esParticular && !f.esAdministracionPublica,
+    esVinculado: f.esVinculado,
+    concurso: cuerpoConcurso(f.concurso),
   };
 }
 
@@ -270,6 +281,8 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
     if (errorNif) throw new ErrorFicha(errorNif, "datos");
     const irpf = numero(form.porcentajeIrpfDefecto);
     if (Number.isNaN(irpf) || irpf < 0 || irpf > 60) throw new ErrorFicha("La retención de IRPF debe estar entre 0 y 60 %.", "fiscal");
+    const falloConcurso = revisarConcurso(form.concurso);
+    if (falloConcurso) throw new ErrorFicha(falloConcurso, "fiscal");
     const falloRiesgo = riesgo.revisar(!editando);
     if (falloRiesgo) throw new ErrorFicha(falloRiesgo.mensaje, falloRiesgo.pestana);
     const prontoPago = numero(form.descuentoProntoPago.trim() || "0");
@@ -306,7 +319,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
         : await api.post<Cliente>("/clientes", { ...cuerpo(form), iban: ibanPredeterminado(bancos.filas, "cobros"), ...riesgo.cuerpoAlta() });
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : "No se pudo guardar.";
-      throw new ErrorFicha(mensaje, /riesgo/i.test(mensaje) ? "riesgo" : pestanaDeError(mensaje));
+      throw new ErrorFicha(mensaje, /riesgo/i.test(mensaje) ? "riesgo" : /concurs|particular/i.test(mensaje) ? "fiscal" : pestanaDeError(mensaje));
     }
     if (!mismoSujeto) {
       await guardarBancosDeFicha(bancos, guardado?.sujetoId ?? editando?.sujetoId ?? sujetoContacto, editando ? undefined : {
@@ -373,6 +386,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
       {editando.nombreComercial && <span>· {editando.nombre}</span>}
       {editando.activo === false && <span className="pill err">{editando.fechaBaja ? `De baja desde ${fecha(editando.fechaBaja)}` : "De baja"}</span>}
       {editando.esPotencial && <span className="pill warn">Potencial</span>}
+      {editando.concurso && !editando.concurso.fechaConclusion && <span className="pill err">En concurso</span>}
       <MarcaBloqueo rol="cliente" lista={bloqueos.lista} />
       {riesgo.datos && (riesgo.datos.estado === "Superado" || riesgo.datos.estado === "CercaDelLimite") && (
         <span className={`pill ${ESTADOS_RIESGO[riesgo.datos.estado].clase}`}>{ESTADOS_RIESGO[riesgo.datos.estado].nombre}</span>
@@ -592,10 +606,24 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
                 Excluir del modelo 347
               </label>
             </div>
-            <div className="campo ancho-6">
+            <div className="campo ancho-3 campo-casilla">
               <label className="casilla" htmlFor="c_aapp">
                 <input id="c_aapp" type="checkbox" checked={form.esAdministracionPublica} onChange={(e) => set("esAdministracionPublica", e.target.checked)} />
                 Administración pública (factura electrónica por FACe)
+              </label>
+            </div>
+            {!form.esAdministracionPublica && (
+              <div className="campo ancho-3 campo-casilla">
+                <label className="casilla" htmlFor="c_particular">
+                  <input id="c_particular" type="checkbox" checked={form.esParticular} onChange={(e) => set("esParticular", e.target.checked)} />
+                  Es un particular
+                </label>
+              </div>
+            )}
+            <div className="campo ancho-3 campo-casilla">
+              <label className="casilla" htmlFor="c_vinculado">
+                <input id="c_vinculado" type="checkbox" checked={form.esVinculado} onChange={(e) => set("esVinculado", e.target.checked)} />
+                Vinculado a la empresa
               </label>
             </div>
             {form.esAdministracionPublica && (
@@ -611,6 +639,8 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
                 </Campo>
               </>
             )}
+            <h3 className="seccion-ficha">Concurso de acreedores</h3>
+            <CamposConcurso valor={form.concurso} onCambio={(concurso) => set("concurso", concurso)} />
             <h3 className="seccion-ficha">Impuesto de los envases de plástico</h3>
             <Campo etiqueta="Exención de lo que nos compra" id="c_plastico" ancho={4}>
               <select id="c_plastico" value={form.exencionPlastico} onChange={(e) => set("exencionPlastico", e.target.value as RegimenPlastico | "")}>

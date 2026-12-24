@@ -73,6 +73,7 @@ import { Integraciones } from "./pages/Integraciones";
 import { Auditoria } from "./pages/Auditoria";
 import { Implantacion } from "./pages/Implantacion";
 import { ImpuestoPlastico } from "./pages/ImpuestoPlastico";
+import { IvaImpagados } from "./pages/IvaImpagados";
 import { Avisos } from "./pages/Avisos";
 import { FacturasRecurrentes } from "./pages/FacturasRecurrentes";
 import { Consolidacion } from "./pages/Consolidacion";
@@ -159,6 +160,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/codigos-barras", element: <CodigosBarras /> },
   { path: "/margenes", element: <Margenes /> },
   { path: "/impuesto-plastico", element: <ImpuestoPlastico /> },
+  { path: "/iva-impagados", element: <IvaImpagados /> },
   { path: "/solicitudes-compra", element: <SolicitudesCompra /> },
   { path: "/reposicion", element: <Reposicion /> },
   { path: "/aprovisionamiento", element: <Navigate to="/reposicion" replace /> },

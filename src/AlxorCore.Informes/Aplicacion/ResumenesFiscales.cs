@@ -92,7 +92,7 @@ public sealed class GenerarResumenesFiscales
         var (desde, hasta) = RangoTrimestre(anio, trimestre);
         return new ResumenTrimestralDto(
             Calcular303(anio, trimestre, emitidas, gastos, compensaciones),
-            Calcular130(anio, trimestre, emitidas, gastos),
+            Calcular130(anio, trimestre, emitidas.Where(f => !f.EsDeImpago).ToList(), gastos),
             ImpuestoIndirecto.Resumir(desde, hasta, emitidas, gastos));
     }
 

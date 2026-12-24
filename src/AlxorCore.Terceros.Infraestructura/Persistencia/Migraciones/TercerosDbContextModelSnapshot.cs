@@ -334,6 +334,10 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("comercial_id");
 
+                    b.Property<string>("Concurso")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("concurso");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
@@ -375,9 +379,21 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("boolean")
                         .HasColumnName("es_administracion_publica");
 
+                    b.Property<bool>("EsParticular")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("es_particular");
+
                     b.Property<bool>("EsPotencial")
                         .HasColumnType("boolean")
                         .HasColumnName("es_potencial");
+
+                    b.Property<bool>("EsVinculado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("es_vinculado");
 
                     b.Property<bool>("ExcluirModelo347")
                         .HasColumnType("boolean")

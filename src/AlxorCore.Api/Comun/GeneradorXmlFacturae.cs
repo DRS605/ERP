@@ -291,6 +291,8 @@ public static class GeneradorXmlFacturae
     {
         CausaRectificacion.DevolucionEnvases => ("82", "Base imponible modificada por devolución de envases / embalajes"),
         CausaRectificacion.DescuentoPosterior => ("83", "Base imponible modificada por descuentos y bonificaciones"),
+        CausaRectificacion.Concurso => ("85", "Base imponible modificada cuotas repercutidas no satisfechas. Auto de declaración de concurso"),
+        CausaRectificacion.Impago => ("80", "Cálculo de cuotas repercutidas"),
         CausaRectificacion.ErrorIva => ("11", "Porcentaje impositivo a aplicar"),
         CausaRectificacion.ErrorDatosCliente when factura.ClienteNif != original.ClienteNif => ("07", "Identificación fiscal Receptor"),
         CausaRectificacion.ErrorDatosCliente when factura.ClienteNombre != original.ClienteNombre => ("05", "Nombre y apellidos/Razón Social-Receptor"),

@@ -130,6 +130,12 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                             aviso.Line(t.Con("Importe de la rectificación: {0}", ImporteRectificacion(t, impuesto, r.Importe, factura)));
                         }
 
+                        // El total resta la base entera, pero lo único que cambia de lo que debe es el impuesto.
+                        if (ContenidoLegalFactura.ImpuestoDeImpago(factura) is { } suyo)
+                        {
+                            aviso.Line(t.Con(suyo < 0m ? "Lo que debe baja solo en el impuesto: {0}" : "A pagar con esta factura: {0}", t.Importe(Math.Abs(suyo), factura.Divisa))).SemiBold();
+                        }
+
                         aviso.Span(t[ContenidoLegalFactura.ModalidadRectificacion(factura)!]).FontSize(8.5f);
                     });
                 }

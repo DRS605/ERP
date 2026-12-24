@@ -54,6 +54,11 @@ internal static class DocumentoContableVenta
         return documento is { BaseImponible: 0m, CuotaIva: 0m, CuotaRecargo: 0m, RetencionIrpf: 0m, Total: 0m, Lineas: null or { Count: 0 } } ? null : documento;
     }
 
+    /// <summary>Una rectificativa que recupera el IVA de un impago, o lo vuelve a repercutir: solo el impuesto contra el cliente. La venta y lo que debe de ella siguen igual.</summary>
+    public static DocumentoContabilizable DeImpago(Factura r, string? tipoCliente) => new(
+        SentidoContable.Venta, OrigenesContabilizacion.FacturaVenta, r.Id, $"{r.NumeroCompleto} ({(r.VuelveARepercutirId is null ? "IVA recuperado" : "IVA repercutido de nuevo")} de {Corregidas(r)})",
+        r.ClienteId, r.ClienteNombre, r.FechaEmision, 0m, CodigoIva(r), r.CuotaIva, 0m, 0m, r.CuotaIva + r.RecargoTotal, TipoTercero: tipoCliente, CuotaRecargo: r.RecargoTotal);
+
     private static string Corregidas(Factura r) => r.Rectificadas.Count <= 3 ? string.Join(", ", r.Rectificadas.Select(f => f.Numero))
         : $"{string.Join(", ", r.Rectificadas.Take(2).Select(f => f.Numero))} y {r.Rectificadas.Count - 2} más";
 

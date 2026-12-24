@@ -441,7 +441,7 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos, IConsult
     }
 
     public async Task<decimal> TotalEnBancoAsync(TipoDocumentoTesoreria tipo, CancellationToken ct = default) =>
-        await _contexto.Movimientos.Where(m => m.TipoDocumento == tipo).SumAsync(m => (decimal?)(m.Importe + m.DiferenciaCambio), ct).ConfigureAwait(false) ?? 0m;
+        await _contexto.Movimientos.Where(m => m.TipoDocumento == tipo && m.CompensacionId == null).SumAsync(m => (decimal?)(m.Importe + m.DiferenciaCambio), ct).ConfigureAwait(false) ?? 0m;
 
     public async Task<IReadOnlyList<MovimientoDto>> ListarPorPeriodoAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {

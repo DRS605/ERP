@@ -1629,7 +1629,10 @@ fieldset.ficha-campos {
   }
   .acciones-lista .segmentado {
     max-width: 100%;
-    overflow-x: auto;
+    flex-wrap: wrap;
+  }
+  .acciones-lista .segmentado button {
+    flex: 1 1 auto;
   }
 }
 .segunda-linea {
@@ -4475,6 +4478,14 @@ section > .seccion-ficha:first-child:has(+ .tarjeta-lista) {
   flex-wrap: wrap;
   gap: 8px;
   margin: 8px 0 12px;
+}
+/* En qué está el IVA de una factura sin cobrar: su etiqueta, cuánto y hasta cuándo, en una línea que se parte si no cabe. */
+.situacion-iva {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin: 8px 0;
 }
 .registro-fiscal {
   display: grid;

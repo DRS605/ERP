@@ -105,11 +105,24 @@ public static class ContenidoLegalFactura
         return causa is null || motivo is null ? causa ?? motivo : $"{causa}. {motivo}";
     }
 
+    /// <summary>
+    /// En una rectificativa por impago, lo que cambia de verdad para el cliente: solo el impuesto, que deja de deberle a la empresa porque lo recupera de Hacienda (en
+    /// negativo), o que vuelve a deberle. Null en las demás. En la moneda de la factura.
+    /// </summary>
+    public static decimal? ImpuestoDeImpago(FacturaDto factura)
+    {
+        ArgumentNullException.ThrowIfNull(factura);
+        return factura.Rectificacion is { DeImpago: true } ? factura.CuotaIva + factura.RecargoTotal : null;
+    }
+
     /// <summary>Modalidad de la rectificación: si sus importes ocupan el lugar de los de la original o se suman a ellos.</summary>
     public static string? ModalidadRectificacion(FacturaDto factura)
     {
         ArgumentNullException.ThrowIfNull(factura);
         return !EsRectificativa(factura) ? null
+            : factura.Rectificacion is { DeImpago: true } de ? de.VuelveARepercutirId is null
+                ? "La base imponible y el impuesto de la factura rectificada se modifican solo ante Hacienda: el importe sin impuestos se sigue debiendo entero."
+                : "Se vuelve a repercutir el impuesto que se había recuperado. El importe sin impuestos ya se debía en la factura rectificada."
             : factura.Rectificacion is not { Metodo: MetodoRectificacion.Diferencias } r ? "Rectificación por sustitución: estos importes sustituyen a los de la factura rectificada."
             : r.Facturas.Count == 1 ? "Rectificación por diferencias: estos importes se suman a los de la factura rectificada, que sigue valiendo."
             : "Rectificación por diferencias: estos importes se suman a los de las facturas rectificadas, que siguen valiendo.";

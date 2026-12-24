@@ -35,6 +35,7 @@ public static class RegistroServicios
 
         servicios.AddScoped<RegistrarCobro>();
         servicios.AddScoped<SaldosAFavor>();
+        servicios.AddScoped<IvaDeImpagados>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.ICompensacionAbonos>(sp => sp.GetRequiredService<SaldosAFavor>());
         servicios.AddScoped<ListarDiferenciasCambio>();
         servicios.AddScoped<DeshacerMovimiento>();

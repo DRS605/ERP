@@ -1,7 +1,9 @@
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
+using AlxorCore.Terceros.Aplicacion;
 
 namespace AlxorCore.Documentos.Aplicacion;
 
@@ -26,10 +28,12 @@ public sealed class DestinatariosDocumento
     private readonly IConsultaPedidosVenta _pedidos;
     private readonly IConsultaAlbaranesVenta _albaranes;
     private readonly IDestinatariosCorreo _destinatarios;
+    private readonly IConsultaClientes _clientes;
 
     public DestinatariosDocumento(IConsultaFacturas facturas, IConsultaPresupuestos presupuestos, IConsultaPedidosVenta pedidos,
-        IConsultaAlbaranesVenta albaranes, IDestinatariosCorreo destinatarios)
+        IConsultaAlbaranesVenta albaranes, IDestinatariosCorreo destinatarios, IConsultaClientes clientes)
     {
+        _clientes = clientes;
         _facturas = facturas;
         _presupuestos = presupuestos;
         _pedidos = pedidos;
@@ -55,10 +59,21 @@ public sealed class DestinatariosDocumento
             return Resultado.Fallo<IReadOnlyList<DestinatarioCorreo>>(cliente.Error);
         }
 
-        return cliente.Valor is { } clienteId
-            ? Resultado.Ok(await _destinatarios.DeClienteAsync(clienteId, UsoDe(documento), ct).ConfigureAwait(false))
-            : Resultado.Ok<IReadOnlyList<DestinatarioCorreo>>([]);
+        if (cliente.Valor is not { } clienteId)
+        {
+            return Resultado.Ok<IReadOnlyList<DestinatarioCorreo>>([]);
+        }
+
+        var suyos = await _destinatarios.DeClienteAsync(clienteId, UsoDe(documento), ct).ConfigureAwait(false);
+        return Resultado.Ok(await AdministradorAsync(documento, id, clienteId, ct).ConfigureAwait(false) is { } administrador && suyos.All(d => d.Email != administrador.Email) ? [.. suyos, administrador] : suyos);
     }
+
+    /// <summary>La rectificativa con la que se recupera el IVA por un concurso hay que mandársela también a su administrador (Reglamento del IVA art. 24.1). Null en lo demás.</summary>
+    private async Task<DestinatarioCorreo?> AdministradorAsync(DocumentoCorreo documento, Guid id, Guid clienteId, CancellationToken ct) =>
+        documento == DocumentoCorreo.Factura
+        && await _facturas.ObtenerAsync(id, ct).ConfigureAwait(false) is { Rectificacion.Causa: CausaRectificacion.Concurso }
+        && await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false) is { Concurso: { AdministradorEmail: { Length: > 0 } email } concurso }
+            ? new DestinatarioCorreo(email, concurso.Administrador, "Administrador concursal", true) : null;
 
     /// <summary>
     /// Direcciones a las que enviar: las escritas (una o varias separadas por coma o punto y coma, todas

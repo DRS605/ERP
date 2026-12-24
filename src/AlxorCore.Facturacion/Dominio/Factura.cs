@@ -522,6 +522,18 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     /// <summary>La factura cuyo lugar ocupa: en las ventas y en los impuestos cuenta solo por la diferencia con ella.</summary>
     public Guid? SustituyeA => MetodoRectificacion == Dominio.MetodoRectificacion.Sustitucion ? RectificaFacturaId : null;
 
+    /// <summary>Recupera el IVA de lo que el cliente no paga, o lo vuelve a repercutir. No cambia la venta: no toca las existencias, las comisiones ni las ventas.</summary>
+    public bool EsDeImpago => TipoRectificativa is Dominio.TipoRectificativa.R2 or Dominio.TipoRectificativa.R3;
+
+    /// <summary>La rectificativa con la que se recuperó el IVA que esta vuelve a repercutir. Null si no es eso.</summary>
+    public Guid? VuelveARepercutirId { get; private set; }
+
+    /// <summary>Lo que se ha hecho para cobrarla: hace falta para recuperar su IVA. Null si no se ha anotado nada.</summary>
+    public SeguimientoImpago? Impago { get; private set; }
+
+    /// <summary>Cuándo se le comunicó a Hacienda esta rectificativa por impago. Null si no se ha hecho.</summary>
+    public ComunicacionAeat? ComunicacionAeat { get; private set; }
+
     /// <summary>La clave con la que se declara: F1, F2 (simplificada) o de R1 a R5.</summary>
     public string CodigoTipo => TipoRectificativa?.ToString() ?? Verifactu.TipoCodigo(TipoFactura);
 
@@ -895,6 +907,221 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
         factura.RegistrarEvento(new FacturaEmitida(factura.Id, empresaId, factura.NumeroCompleto, factura.Total, reloj.AhoraUtc));
         return Resultado.Ok(factura);
+    }
+
+    /// <summary>
+    /// Emite la rectificativa con la que se recupera el IVA de lo que el cliente no ha pagado de una o varias facturas (LIVA art. 80, apartados Tres y Cuatro).
+    /// Baja la base y la cuota de lo que debe; ni la venta ni lo que él debe de ella cambian.
+    /// </summary>
+    /// <param name="creditos">De cada factura, lo que se debe, de la más antigua a la más reciente.</param>
+    /// <param name="porConcurso">Porque el cliente está en concurso. Si no, porque es incobrable.</param>
+    public static Resultado<Factura> EmitirPorImpago(
+        Guid empresaId, NumeroFactura numero, DateOnly fechaEmision, ClienteFacturado cliente, IReadOnlyList<CreditoImpagado> creditos, bool porConcurso, string? motivo, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(creditos);
+        if (creditos.Any(c => c.Credito <= 0m) || creditos.Count == 0)
+        {
+            return Resultado.Fallo<Factura>(Error.Validacion("impago.sin_importe", "No hay nada por cobrar cuyo IVA se pueda recuperar."));
+        }
+
+        var facturas = creditos.Select(c => c.Factura).ToList();
+        var lineas = new List<NuevaLinea>();
+        foreach (var credito in creditos)
+        {
+            var suyas = credito.Lineas();
+            const decimal Centimos = 0.05m;
+            var conIva = credito.Factura.Bases().Where(b => b.ConIva).Sum(b => b.Base);
+            if (suyas.Count == 0 || credito.Factura.BaseRecuperada - suyas.Sum(l => l.Cantidad * l.PrecioUnitario) > conIva + Centimos)
+            {
+                return Resultado.Fallo<Factura>(Error.Conflicto("impago.ya_recuperado", $"De la {credito.Factura.Factura.NumeroCompleto} no queda IVA por recuperar."));
+            }
+
+            lineas.AddRange(suyas);
+        }
+
+        return DeImpago(empresaId, numero, fechaEmision, cliente, facturas, lineas, porConcurso ? Dominio.CausaRectificacion.Concurso : Dominio.CausaRectificacion.Impago, motivo, null,
+            creditos.ToDictionary(c => c.Factura.Factura.Id, c => c.Credito), reloj);
+    }
+
+    /// <summary>
+    /// Emite la que vuelve a repercutir el IVA que se recuperó con otra: se ha llegado a un acuerdo con el cliente, se ha desistido de cobrarle, ha pagado siendo
+    /// un particular o su concurso se ha concluido sin que haga falta (LIVA art. 80.Tres y 80.Cuatro.C).
+    /// </summary>
+    /// <param name="facturas">Las que corregía, como están hoy.</param>
+    /// <param name="cobrado">Lo que ha pagado, con el IVA. Null = se vuelve a repercutir todo.</param>
+    public static Resultado<Factura> EmitirDeNuevo(
+        Guid empresaId, NumeroFactura numero, DateOnly fechaEmision, Factura recuperacion, IReadOnlyList<FacturaVigente> facturas, decimal? cobrado, string? motivo, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(recuperacion);
+        ArgumentNullException.ThrowIfNull(facturas);
+        if (!recuperacion.EsDeImpago || recuperacion.VuelveARepercutirId is not null || recuperacion.Estado != EstadoFactura.Emitida)
+        {
+            return Resultado.Fallo<Factura>(Error.Conflicto("impago.no_recuperado", $"Con la {recuperacion.NumeroCompleto} no se ha recuperado el IVA de ningún impago."));
+        }
+
+        if (cobrado is <= 0m)
+        {
+            return Resultado.Fallo<Factura>(Error.Validacion("impago.cobrado", "Lo que ha pagado el cliente ha de ser mayor que cero."));
+        }
+
+        var queda = recuperacion.LoQueQuedaRecuperado(facturas);
+        var credito = queda.Sum(q => q.Credito);
+        if (queda.Count == 0 || credito <= 0m)
+        {
+            return Resultado.Fallo<Factura>(Error.Conflicto("impago.ya_repercutido", $"El IVA que se recuperó con la {recuperacion.NumeroCompleto} ya se ha vuelto a repercutir."));
+        }
+
+        var parte = cobrado is { } c ? Math.Min(1m, c / credito) : 1m;
+        var lineas = queda.SelectMany(q => q.Bases.Select(b => CreditoImpagado.Linea(q.Factura, b, Redondeo.Dos(b.Base * parte)))).Where(l => l.Cantidad != 0m).ToList();
+        if (lineas.Count == 0)
+        {
+            return Resultado.Fallo<Factura>(Error.Validacion("impago.cobrado", "Lo que ha pagado el cliente no llega a un céntimo de IVA."));
+        }
+
+        var cliente = new ClienteFacturado(recuperacion.ClienteId, recuperacion.ClienteNombre, recuperacion.ClienteNif, recuperacion.ClienteCalle, recuperacion.ClienteCodigoPostal,
+            recuperacion.ClientePoblacion, recuperacion.ClienteProvincia, recuperacion.Pais, recuperacion.ActividadNegocioId);
+        return DeImpago(empresaId, numero, fechaEmision, cliente, facturas, lineas, recuperacion.CausaRectificacion!.Value, motivo, recuperacion,
+            queda.ToDictionary(q => q.Factura.Id, q => -Redondeo.Dos(q.Credito * parte)), reloj);
+    }
+
+    /// <summary>De una rectificativa por impago, lo que no se ha vuelto a repercutir: por factura y por tipo de IVA.</summary>
+    /// <param name="facturas">Las que corrige, como están hoy.</param>
+    internal IReadOnlyList<RecuperadoDeFactura> LoQueQuedaRecuperado(IReadOnlyList<FacturaVigente> facturas)
+    {
+        var devueltas = facturas.SelectMany(f => f.DeImpago).Where(r => r.VuelveARepercutirId == Id).DistinctBy(r => r.Id).ToList();
+        return facturas.Select(f =>
+        {
+            var suya = f.Factura.Id;
+            var bases = devueltas.Prepend(this).SelectMany(r => r.Lineas).Where(l => l.RectificaFacturaId == suya)
+                .GroupBy(l => (l.CodigoIva, l.PorcentajeIva, l.PorcentajeRecargo))
+                .Select(g => new BaseDeIva(g.Key.CodigoIva, g.Key.PorcentajeIva, g.Key.PorcentajeRecargo, -g.Sum(l => l.BaseDocumento))).Where(b => b.Base > 0m).ToList();
+            return new RecuperadoDeFactura(f.Factura, devueltas.Prepend(this).Sum(r => r.Rectificadas.FirstOrDefault(x => x.Id == suya)?.Credito ?? 0m), bases);
+        }).Where(q => q.Bases.Count > 0).ToList();
+    }
+
+    private static Resultado<Factura> DeImpago(Guid empresaId, NumeroFactura numero, DateOnly fechaEmision, ClienteFacturado cliente, IReadOnlyList<FacturaVigente> facturas, List<NuevaLinea> lineas,
+        CausaRectificacion causa, string? motivo, Factura? recuperacion, Dictionary<Guid, decimal> creditos, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(numero);
+        ArgumentNullException.ThrowIfNull(cliente);
+        ArgumentNullException.ThrowIfNull(reloj);
+        var corrige = facturas.Select(f => f.Factura).ToList();
+        if ((corrige.Select(ReglasRectificacion.SePuedeCorregir).FirstOrDefault(e => e is not null) ?? ReglasRectificacion.MotivoLargo(motivo)
+            ?? (recuperacion is null ? corrige : [.. corrige, recuperacion]).Select(f => FechaAnterior(fechaEmision, f)).FirstOrDefault(e => e is not null)) is { } noValen)
+        {
+            return Resultado.Fallo<Factura>(noValen);
+        }
+
+        var ultima = corrige[^1];
+        if (corrige.Any(f => f.ClienteId is null || f.ClienteId != ultima.ClienteId))
+        {
+            return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.varios_clientes", "Una rectificativa solo puede corregir varias facturas si son del mismo cliente."));
+        }
+
+        if (corrige.Any(f => f.Divisa != ultima.Divisa || f.Cambio != ultima.Cambio))
+        {
+            return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.varias_monedas", "Las facturas están en monedas o con cambios distintos: corrígelas por separado."));
+        }
+
+        if (corrige.Exists(ReglasRectificacion.EsDeTicket))
+        {
+            return Resultado.Fallo<Factura>(Error.Validacion("impago.ticket", "De una factura simplificada no se puede recuperar el IVA: no dice quién es el cliente."));
+        }
+
+        // Lo que se le retiene al pagar no lo ha retenido, y eso no cambia: va sin retención.
+        var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, corrige.Max(f => f.FechaOperacion), fechaEmision, cliente, 0m, reloj.AhoraUtc, ultima.Moneda)
+        {
+            FechaDevengo = fechaEmision,
+            TipoFactura = TipoFactura.Rectificativa,
+            RectificaFacturaId = corrige.Count == 1 ? ultima.Id : null,
+            MotivoRectificacion = string.IsNullOrWhiteSpace(motivo) ? null : motivo.Trim(),
+            CausaRectificacion = causa,
+            TipoRectificativa = ReglasRectificacion.TipoDe(causa, false),
+            MetodoRectificacion = Dominio.MetodoRectificacion.Diferencias,
+            VuelveARepercutirId = recuperacion?.Id,
+        };
+        factura.PonerLineas(lineas);
+        factura.Rectificadas = RepartoRectificacion.Repartir(factura, facturas).Select(r => r with { Credito = creditos.GetValueOrDefault(r.Id) }).ToList();
+        factura.RegistrarEvento(new FacturaEmitida(factura.Id, empresaId, factura.NumeroCompleto, factura.Total, reloj.AhoraUtc));
+        return Resultado.Ok(factura);
+    }
+
+    /// <summary>Anota que se le ha reclamado el cobro al cliente.</summary>
+    public Resultado<ReclamacionCobro> AnotarReclamacion(DateOnly fecha, MedioReclamacion medio, string? referencia, string? notas, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (Estado != EstadoFactura.Emitida || TipoFactura == TipoFactura.Rectificativa && MetodoRectificacion == Dominio.MetodoRectificacion.Diferencias)
+        {
+            return Resultado.Fallo<ReclamacionCobro>(Error.Conflicto("impago.no_reclamable", $"La {NumeroCompleto} no está pendiente de cobro."));
+        }
+
+        static string? Texto(string? texto) => string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
+        var reclamacion = new ReclamacionCobro(Guid.NewGuid(), fecha, medio, Texto(referencia), Texto(notas));
+        if (ReglasIvaImpagado.Comprobar(reclamacion, reloj.Hoy) is { } noVale)
+        {
+            return Resultado.Fallo<ReclamacionCobro>(noVale);
+        }
+
+        if (fecha < FechaEmision)
+        {
+            return Resultado.Fallo<ReclamacionCobro>(Error.Validacion("impago.fecha_reclamacion", "No se le puede haber reclamado antes de hacerle la factura."));
+        }
+
+        Impago = new SeguimientoImpago([.. (Impago?.Reclamaciones ?? []).Append(reclamacion).OrderBy(r => r.Fecha)], Impago?.Garantizado ?? 0m);
+        return Resultado.Ok(reclamacion);
+    }
+
+    public Resultado QuitarReclamacion(Guid reclamacionId)
+    {
+        if (Impago is not { } hecho || !hecho.Reclamaciones.Any(r => r.Id == reclamacionId))
+        {
+            return Resultado.Fallo(Error.NoEncontrado("impago.reclamacion_no_encontrada", "La reclamación no existe."));
+        }
+
+        Impago = hecho with { Reclamaciones = hecho.Reclamaciones.Where(r => r.Id != reclamacionId).ToList() };
+        return Resultado.Ok();
+    }
+
+    /// <summary>Dice qué parte de lo que se debe está avalada o asegurada, en su moneda.</summary>
+    public Resultado EstablecerGarantizado(decimal importe)
+    {
+        if (importe < 0m || importe > Math.Max(0m, TotalDocumento))
+        {
+            return Resultado.Fallo(Error.Validacion("impago.garantizado", $"Lo garantizado va de 0 a lo que suma la factura ({Moneda.Formatear(Math.Max(0m, TotalDocumento))})."));
+        }
+
+        Impago = new SeguimientoImpago(Impago?.Reclamaciones ?? [], Redondeo.Dos(importe));
+        return Resultado.Ok();
+    }
+
+    /// <summary>Anota que se le ha comunicado a Hacienda esta rectificativa por impago.</summary>
+    public Resultado AnotarComunicacion(DateOnly? fecha, string? justificante, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (!EsDeImpago || VuelveARepercutirId is not null)
+        {
+            return Resultado.Fallo(Error.Conflicto("impago.no_recuperado", $"Con la {NumeroCompleto} no se ha recuperado el IVA de ningún impago."));
+        }
+
+        if (fecha is not { } dia)
+        {
+            ComunicacionAeat = null;
+            return Resultado.Ok();
+        }
+
+        if (dia < FechaEmision || dia > reloj.Hoy)
+        {
+            return Resultado.Fallo(Error.Validacion("impago.fecha_comunicacion", "La comunicación a Hacienda va entre la fecha de la rectificativa y hoy."));
+        }
+
+        var registro = string.IsNullOrWhiteSpace(justificante) ? null : justificante.Trim();
+        if (registro?.Length > Dominio.ComunicacionAeat.LongitudMaximaJustificante)
+        {
+            return Resultado.Fallo(Error.Validacion("impago.justificante", $"El justificante admite hasta {Dominio.ComunicacionAeat.LongitudMaximaJustificante} caracteres."));
+        }
+
+        ComunicacionAeat = new ComunicacionAeat(dia, registro);
+        return Resultado.Ok();
     }
 
     private static Error? FechaAnterior(DateOnly fechaEmision, Factura original) => fechaEmision >= original.FechaEmision ? null

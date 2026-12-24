@@ -1906,7 +1906,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   (un rápel del trimestre, en euros o en %), con lo que le toca a cada una en el impreso, en VERI*FACTU, el SII, la factura electrónica y el 349. Se añaden artículos que faltaban, se dice si la mercancía
   vuelve, y ninguna factura puede quedar en negativo, ni con uno de sus IVA. Rectificar tiene **pantalla propia**, con la vista previa de cómo sale. Migración `LoQueCorrigeCadaRectificativa`. Ver
   «Rectificativas» en `docs/modulos/facturacion.md`.
-- Siguiente: el IVA de los impagados (V3c), las devoluciones (V3d) y las reclamaciones (V3e), y el diseñador de impresos.
+- **V3c El IVA de las facturas que no se cobran** ✅ — la pantalla **IVA de impagados** dice de qué facturas se puede recuperar el IVA que ya se ingresó, hasta cuándo y qué falta (reclamarla, esperar, el
+  certificado de un ente público), por concurso del cliente (R2) o por incobrable (R3). Se eligen y sale la rectificativa: el cliente sigue debiendo la base y solo deja de deber el impuesto, en su factura, en el
+  asiento y en el 303. Después recuerda lo que queda (mandársela, comunicárselo a Hacienda con el modelo 952) y, si hay un acuerdo o el concurso se concluye, lo vuelve a repercutir. La ficha del cliente lleva
+  su concurso y si es un particular o está vinculado. Migraciones `DatosDeImpagoDelCliente` e `IvaDeImpagados`. Ver `docs/modulos/iva-impagados.md`.
+- Siguiente: las devoluciones (V3d) y las reclamaciones (V3e), y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

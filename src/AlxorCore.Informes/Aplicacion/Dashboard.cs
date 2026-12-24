@@ -37,13 +37,15 @@ public sealed class ObtenerDashboard
     {
         var hoy = _reloj.Hoy;
 
-        var facturas = EfectoDeFacturas.Calcular(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false));
+        var todas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
+        var facturas = EfectoDeFacturas.DeVentas(todas);
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(g => EstadosGasto.Computa(g.Estado)).ToList();
 
         var facturasMes = facturas.Where(f => f.FechaEmision.Year == hoy.Year && f.FechaEmision.Month == hoy.Month).ToList();
         var gastosMes = gastos.Where(g => g.Fecha.Year == hoy.Year && g.Fecha.Month == hoy.Month).ToList();
 
-        var totalFacturado = facturas.Sum(f => f.Total);
+        // Lo pendiente sale de todo lo que se ha apuntado, también de las que recuperan el IVA de un impago.
+        var totalFacturado = EfectoDeFacturas.Calcular(todas).Sum(f => f.Total);
         var totalGastos = gastos.Sum(g => g.Total);
         var cobrado = await _tesoreria.TotalLiquidadoAsync(TipoDocumentoTesoreria.Factura, ct).ConfigureAwait(false);
         var pagado = await _tesoreria.TotalLiquidadoAsync(TipoDocumentoTesoreria.Gasto, ct).ConfigureAwait(false);

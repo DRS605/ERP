@@ -39,6 +39,7 @@ public static class CatalogoAjustes
     public const string VentasIvaDefecto = "ventas.iva_defecto";
     public const string VentasDiasValidezPresupuesto = "ventas.dias_validez_presupuesto";
     public const string VentasImpuestoPlasticoAparte = "ventas.impuesto_plastico_aparte";
+    public const string IvaGranEmpresa = "iva.gran_empresa";
     public const string ComprasPrecioProveedorAlRecibir = "compras.precio_proveedor_al_recibir";
     public const string ComprasCosteFichaAlRecibir = "compras.coste_ficha_al_recibir";
     public const string TransporteDireccionDeca = "transporte.direccion_deca";
@@ -58,6 +59,7 @@ public static class CatalogoAjustes
         new DefinicionAjuste(VentasIvaDefecto, "Ventas", TipoAjuste.Texto, "IVA21", "Código de IVA por defecto en las líneas de venta sin IVA ni artículo (p. ej. IVA21, IVA10, IVA4)."),
         new DefinicionAjuste(VentasDiasValidezPresupuesto, "Ventas", TipoAjuste.Entero, "30", "Días que vale un presupuesto nuevo si no se dice otra cosa."),
         new DefinicionAjuste(VentasImpuestoPlasticoAparte, "Ventas", TipoAjuste.Booleano, "true", "El impuesto de los envases de plástico que fabrica la empresa se añade en una línea aparte de la factura. Si no, se entiende incluido en el precio y la factura solo dice cuánto es."),
+        new DefinicionAjuste(IvaGranEmpresa, "Impuestos", TipoAjuste.Booleano, "false", "La empresa vendió más de 6.010.121,04 € el año anterior: para recuperar el IVA de una factura que no se cobra hay que esperar un año en vez de seis meses. Si lo que se facturó con el ERP ya pasa de esa cifra se tiene en cuenta aunque no se marque."),
         new DefinicionAjuste(ComprasPrecioProveedorAlRecibir, "Compras", TipoAjuste.Booleano, "true", "Al recibir mercancía, un precio distinto al del proveedor en el pedido pasa a ser su precio en la ficha del artículo (se puede cambiar en cada recepción)."),
         new DefinicionAjuste(ComprasCosteFichaAlRecibir, "Compras", TipoAjuste.Booleano, "false", "Al recibir mercancía del proveedor habitual, lo que ha costado pasa a ser el precio de compra de la ficha del artículo."),
         new DefinicionAjuste(TransporteDireccionDeca, "Transporte", TipoAjuste.DireccionWeb, "", "Dirección de internet de este ERP (https://…) desde la que un agente o el conductor descarga el DeCA al leer su código QR. Los ya emitidos se quedan con la que tenían."),

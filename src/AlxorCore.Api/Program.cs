@@ -348,6 +348,7 @@ app.MapearAvisos();
 app.MapearPortal();
 app.MapearAuditoria();
 app.MapearDivisas();
+app.MapearIvaImpagados();
 app.MapearAprobaciones();
 app.MapearIntegraciones();
 app.MapearPersonalizacion();

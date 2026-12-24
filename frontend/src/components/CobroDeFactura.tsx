@@ -12,6 +12,7 @@ import { useToast } from "../lib/toast";
 import { Confirmacion } from "./BajaTercero";
 import { CompensarFactura } from "./CompensarFactura";
 import { DatosDocumento } from "./DocumentoLeido";
+import { IvaDeLaFactura } from "./DetalleIvaImpagado";
 import { Enlace } from "./Enlace";
 import { Campo, SelectorMaestro } from "./Ficha";
 import { METODOS_COBRO, RegistrarCobro } from "./RegistrarCobro";
@@ -41,6 +42,8 @@ export function PieVencimientos({ plazos, total, otraFecha, onCambio, children }
   );
 }
 
+/** Lo apunta la rectificativa que recupera el IVA, o la que lo vuelve a repercutir: no es dinero y no se deshace suelto. */
+const deImpago = (metodo: string | null) => metodo === "IVA recuperado" || metodo === "Se debe en la factura";
 const nombreMetodo = (metodo: string | null) => METODOS_COBRO.find((m) => m.valor === metodo)?.nombre ?? metodo ?? "";
 
 interface Props {
@@ -170,21 +173,22 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
               {cobro.cobros.map((c) => (
                 <tr key={c.id}>
                   <td data-titulo="Fecha">{fecha(c.fecha)}</td>
-                  <td data-titulo="Método">{c.remesaNumero !== null ? `Remesa ${c.remesaNumero}` : c.compensadaCon ? <>{c.importe < 0 ? "Descontado de" : "Descontado con"} <Enlace a={`/facturas/${c.compensadaCon.id}`} className="mono">{c.compensadaCon.numeroCompleto}</Enlace></> : c.importe < 0 ? `Devuelto al cliente${c.metodo ? ` · ${nombreMetodo(c.metodo)}` : ""}` : nombreMetodo(c.metodo)}</td>
+                  <td data-titulo="Método">{deImpago(c.metodo) ? <>{c.metodo}{c.compensadaCon && <> <Enlace a={`/facturas/${c.compensadaCon.id}`} className="mono">{c.compensadaCon.numeroCompleto}</Enlace></>}</> : c.remesaNumero !== null ? `Remesa ${c.remesaNumero}` : c.compensadaCon ? <>{c.importe < 0 ? "Descontado de" : "Descontado con"} <Enlace a={`/facturas/${c.compensadaCon.id}`} className="mono">{c.compensadaCon.numeroCompleto}</Enlace></> : c.importe < 0 ? `Devuelto al cliente${c.metodo ? ` · ${nombreMetodo(c.metodo)}` : ""}` : nombreMetodo(c.metodo)}</td>
                   <td data-titulo="Importe" className="num">{dinero(c.importeDivisa ?? c.importe)}</td>
                   {!euro && (
                     <>
-                      <td data-titulo="En el banco" className="num">{c.compensadaCon ? "" : eur(c.importe + (c.diferenciaCambio ?? 0))}</td>
+                      <td data-titulo="En el banco" className="num">{c.compensadaCon || deImpago(c.metodo) ? "" : eur(c.importe + (c.diferenciaCambio ?? 0))}</td>
                       <td data-titulo="Diferencia de cambio" className="num">{c.diferenciaCambio ? conSuSigno(c.diferenciaCambio) : ""}</td>
                     </>
                   )}
-                  {puedeCobrar && <td className="acciones-fila">{c.remesaNumero === null && <button type="button" className="btn small terciario peligro" onClick={() => setDeshacer(c)}>Deshacer</button>}</td>}
+                  {puedeCobrar && <td className="acciones-fila">{c.remesaNumero === null && !deImpago(c.metodo) && <button type="button" className="btn small terciario peligro" onClick={() => setDeshacer(c)}>Deshacer</button>}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      {f.clienteId && f.estado === "Emitida" && f.tipo !== "Simplificada" && pendiente > 0 && <IvaDeLaFactura facturaId={f.id} version={cobro} onCambio={onCambio} />}
       {deshacer && (
         <Confirmacion titulo={deshacer.compensadaCon ? "Deshacer el descuento" : deshacer.importe < 0 ? "Deshacer la devolución" : "Deshacer el cobro"} textoAceptar="Deshacer" peligro onCancelar={() => setDeshacer(null)}
           onAceptar={async () => { await api.del(`/tesoreria/movimientos/${deshacer.id}`); setDeshacer(null); toast(deshacer.compensadaCon ? "Descuento deshecho." : deshacer.importe < 0 ? "Devolución deshecha." : "Cobro deshecho.", "ok"); onCambio(); }}>

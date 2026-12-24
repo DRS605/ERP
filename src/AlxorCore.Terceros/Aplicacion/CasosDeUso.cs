@@ -54,7 +54,10 @@ public sealed record DatosCliente(
     AgrupacionAlbaran AgrupacionAlbaran = AgrupacionAlbaran.Indiferente,
     Guid? FacturarAId = null,
     string? Divisa = null,
-    string? Idioma = null);
+    string? Idioma = null,
+    bool EsParticular = false,
+    bool EsVinculado = false,
+    ConcursoCliente? Concurso = null);
 
 /// <summary>Caso de uso: crear un cliente en la empresa activa.</summary>
 public sealed class CrearCliente
@@ -205,6 +208,11 @@ public sealed class CrearCliente
         if (dir3.EsFallo)
         {
             return dir3;
+        }
+
+        if (cliente.EstablecerImpago(datos.EsParticular, datos.EsVinculado, datos.Concurso) is { EsFallo: true } impago)
+        {
+            return impago;
         }
 
         var plastico = cliente.EstablecerImpuestoPlastico(datos.InformarPlastico, datos.ExencionPlastico, datos.DeclaracionPlastico);

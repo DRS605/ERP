@@ -789,6 +789,24 @@ $lona = Call POST "/facturas" @{ clienteId = $clientes[0]; lineas = @(@{ descrip
 $aFavor = [Math]::Round($carteles.total - $menosCarteles.total, 2)
 $null = Call POST "/facturas/$($menosCarteles.id)/compensar" @{ facturas = @(@{ facturaId = $lona.id; importe = $aFavor }) }
 Paso "2 facturas cobradas que luego bajan: una deja dinero a favor del cliente y lo de la otra ($aFavor EUR) se descuenta de la $($lona.numeroCompleto)"
+# Lo que no se cobra: a un hotel ya se le reclamo y se ha recuperado el IVA de una factura, le falta reclamar otra y la ultima aun es reciente; y una tienda acaba de entrar en concurso.
+function Hace($dias) { (Get-Date).AddDays(-$dias).ToString("yyyy-MM-dd") }
+function VenderA($cliente, $dias, $concepto, $precio) {
+    Call POST "/facturas" @{ clienteId = $cliente; fechaEmision = (Hace $dias); diasVencimiento = 30; lineas = @(@{ descripcion = $concepto; cantidad = 1; precioUnitario = $precio; codigoIva = "IVA21" }) }
+}
+$hotel = (Call POST "/clientes" @{ nombre = "Hotel Mirador del Cabo SA"; nifFiscal = "A28123453"; calle = "Paseo del Faro 1"; codigoPostal = "12598"; poblacion = "Peniscola"; provincia = "Castellon"
+    email = "contabilidad@miradordelcabo.example" }).id
+$quiebra = (Call POST "/clientes" @{ nombre = "Regalos Turia SL"; nifFiscal = "B98765431"; calle = "Calle de la Paz 14"; codigoPostal = "46003"; poblacion = "Valencia"; provincia = "Valencia"
+    email = "hola@regalosturia.example" }).id
+$impagada = VenderA $hotel 240 "Folletos de temporada" 1800
+$null = VenderA $hotel 205 "Cartas del restaurante" 640
+$null = VenderA $hotel 120 "Tarjetones de boda" 310
+$null = VenderA $quiebra 75 "Bolsas impresas" 950
+$null = Call PUT "/clientes/$quiebra" @{ concurso = @{ fechaAuto = (Hace 35); fechaPublicacion = (Hace 28); juzgado = "Juzgado de lo Mercantil n. 2 de Valencia"; procedimiento = "318/2026"; administrador = "Lucia Ferrer"
+    administradorEmail = "concurso.turia@ferrerabogados.example" } }
+$null = Call POST "/iva-impagados/reclamaciones" @{ facturaIds = @($impagada.id); fecha = (Hace 60); medio = "Fehaciente"; referencia = "NB20461187"; notas = "Burofax entregado y sin respuesta" }
+$recuperada = @((Call POST "/iva-impagados" @{ facturaIds = @($impagada.id); fecha = (Hace 6) }).hechas)[0]
+Paso "4 facturas que no se cobran: con la $($recuperada.numero) se ha recuperado el IVA de una, otra se puede recuperar porque el cliente esta en concurso, otra hay que reclamarla y otra aun es reciente"
 $null = Call POST "/inventario/salida" @{ productoId = $productos["TARRINA"]; almacenId = $general; cantidad = 250; motivo = "Rotas en la envasadora" }
 Paso "modelo 592 del trimestre anterior presentado y pagado y, en este, otra compra en Francia, una devolucion y unas roturas por apuntar, y una venta a Portugal para el A22"
 # Y un pedido con mas papel del que hay: en Reposicion sale junto con lo que falta por sus niveles, en una sola compra.

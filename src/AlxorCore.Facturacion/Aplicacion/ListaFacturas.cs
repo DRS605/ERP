@@ -46,6 +46,15 @@ public sealed record FacturaEnLista(Guid Id, string NumeroCompleto, string Tipo,
     /// <summary>Las rectificativas que la corrigen.</summary>
     public IReadOnlyList<string> CorregidaPor { get; init; } = [];
 
+    /// <summary>Las rectificativas que recuperan su IVA porque no se cobra. No la corrigen: se sigue debiendo.</summary>
+    public IReadOnlyList<string> IvaRecuperadoCon { get; init; } = [];
+
+    /// <summary>Las que lo han vuelto a repercutir después.</summary>
+    public IReadOnlyList<string> IvaRepercutidoCon { get; init; } = [];
+
+    /// <summary>En una rectificativa por impago, si recupera el IVA o lo vuelve a repercutir. Null en las demás.</summary>
+    public bool? RecuperaIva { get; init; }
+
     /// <summary>Las facturas que corrige, si es una rectificativa.</summary>
     public IReadOnlyList<string> Corrige { get; init; } = [];
 }

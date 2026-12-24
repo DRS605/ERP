@@ -578,6 +578,40 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         return Resultado.Ok();
     }
 
+    /// <summary>Es un particular: no actúa como empresario ni profesional.</summary>
+    public bool EsParticular { get; private set; }
+
+    /// <summary>Es una persona o entidad vinculada a la empresa (art. 79.Cinco de la Ley del IVA): de un socio, del mismo grupo...</summary>
+    public bool EsVinculado { get; private set; }
+
+    /// <summary>Su concurso de acreedores. Null si no está ni ha estado en concurso.</summary>
+    public ConcursoCliente? Concurso { get; private set; }
+
+    /// <summary>Lo que hace falta saber de él para recuperar el IVA de lo que no pague.</summary>
+    public Resultado EstablecerImpago(bool esParticular, bool esVinculado, ConcursoCliente? concurso)
+    {
+        if (esParticular && EsAdministracionPublica)
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.particular", "Una Administración pública no es un particular."));
+        }
+
+        if (concurso is not null && concurso != Concurso)
+        {
+            var revisado = ConcursoCliente.Revisar(concurso);
+            if (revisado.EsFallo)
+            {
+                return Resultado.Fallo(revisado.Error);
+            }
+
+            concurso = revisado.Valor;
+        }
+
+        EsParticular = esParticular;
+        EsVinculado = esVinculado;
+        Concurso = concurso;
+        return Resultado.Ok();
+    }
+
     /// <summary>Pide que la factura diga el impuesto ya pagado por los envases de plástico que no fabrica la empresa (art. 82.9.b de la Ley 7/2022).</summary>
     public bool InformarPlastico { get; private set; }
 

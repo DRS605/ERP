@@ -79,6 +79,15 @@ public sealed record RectificacionDto(string Tipo, CausaRectificacion? Causa, Me
     /// <summary>Lo que cambia en la moneda de la factura. Null si es el euro.</summary>
     public ImportesFactura? ImporteDivisa { get; init; }
 
+    /// <summary>No corrige la venta: recupera el IVA de lo que el cliente no paga, o lo vuelve a repercutir.</summary>
+    public bool DeImpago { get; init; }
+
+    /// <summary>La rectificativa cuyo IVA vuelve a repercutir. Null si no es de esas.</summary>
+    public Guid? VuelveARepercutirId { get; init; }
+
+    /// <summary>De una por impago, cuándo se le comunicó a Hacienda.</summary>
+    public ComunicacionAeat? ComunicacionAeat { get; init; }
+
     internal static RectificacionDto? De(Factura f)
     {
         if (f.TipoFactura != TipoFactura.Rectificativa || f.Rectificadas.Count == 0)
@@ -92,6 +101,9 @@ public sealed record RectificacionDto(string Tipo, CausaRectificacion? Causa, Me
         return new RectificacionDto(f.CodigoTipo, f.CausaRectificacion, f.MetodoRectificacion ?? MetodoRectificacion.Sustitucion, f.Rectificadas, antes, porDiferencias ? f.Importes : f.Importes.Menos(antes))
         {
             ImporteDivisa = f.ImportesDivisa is not { } suyo ? null : porDiferencias ? suyo : suyo.Menos(antesDivisa),
+            DeImpago = f.EsDeImpago,
+            VuelveARepercutirId = f.VuelveARepercutirId,
+            ComunicacionAeat = f.ComunicacionAeat,
         };
     }
 }
@@ -359,6 +371,21 @@ public sealed record FacturaResumen(
 
     public bool EsRectificativa => Tipo == "Rectificativa";
 
+    /// <summary>Recupera el IVA de un impago, o lo vuelve a repercutir. Es de los impuestos, no de las ventas.</summary>
+    public bool EsDeImpago => CodigoTipo is nameof(TipoRectificativa.R2) or nameof(TipoRectificativa.R3);
+
+    /// <summary>Si es de un impago, la rectificativa cuyo IVA vuelve a repercutir.</summary>
+    public Guid? VuelveARepercutirId { get; init; }
+
+    /// <summary>Las reclamaciones de cobro y lo que está garantizado. Null si no se ha anotado nada.</summary>
+    public SeguimientoImpago? Impago { get; init; }
+
+    /// <summary>Si es de un impago, cuándo se le comunicó a Hacienda.</summary>
+    public ComunicacionAeat? ComunicacionAeat { get; init; }
+
+    /// <summary>Cuándo se le mandó al cliente por última vez.</summary>
+    public DateTimeOffset? EnviadaEn { get; init; }
+
     /// <summary>Base de las líneas que no llevan IGIC.</summary>
     public decimal BaseSinIgic => BaseImponible - BaseIgic;
 
@@ -374,6 +401,11 @@ public sealed record FacturaResumen(
 /// <remarks>Si la rectificativa cambia de cliente (nombre o NIF), se le quita entera al de antes y se le pone entera al de ahora.</remarks>
 public static class EfectoDeFacturas
 {
+    /// <summary>Lo que pone cada una en las ventas. Recuperar el IVA de un impago no es vender menos.</summary>
+    /// <param name="facturas">Todas las de la empresa, como en <see cref="Calcular"/>.</param>
+    public static IReadOnlyList<FacturaResumen> DeVentas(IReadOnlyCollection<FacturaResumen> facturas) => Calcular((facturas ?? []).Where(f => !f.EsDeImpago).ToList());
+
+    /// <summary>Lo que pone cada una en los impuestos.</summary>
     /// <param name="facturas">Todas las de la empresa: hacen falta las corregidas, sean de la fecha que sean.</param>
     public static IReadOnlyList<FacturaResumen> Calcular(IReadOnlyCollection<FacturaResumen> facturas)
     {
@@ -449,6 +481,9 @@ public interface IRepositorioFacturas
     /// se encadenen con el mismo anterior: llámalo justo antes de generar el registro y guarda después.
     /// </summary>
     Task<string?> UltimaHuellaAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>Las que existen, en cualquier orden.</summary>
+    Task<IReadOnlyList<Factura>> ListarPorIdsAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default);
 
     /// <summary>Las rectificativas por diferencias que corrigen alguna de esas facturas.</summary>
     Task<IReadOnlyList<Factura>> ListarDiferenciasAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default);

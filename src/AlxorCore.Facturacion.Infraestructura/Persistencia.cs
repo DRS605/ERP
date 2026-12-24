@@ -160,6 +160,10 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<FacturaRectificada>(), AlxorCore.Persistencia.ConversionJson.ComparadorLista<FacturaRectificada>());
         builder.HasIndex(f => f.Rectificadas).HasMethod("gin").HasOperators("jsonb_path_ops").HasDatabaseName("ix_factura_rectificadas").HasFilter("metodo_rectificacion IS NOT NULL");
         builder.Property(f => f.VuelveMercancia).HasColumnName("vuelve_mercancia");
+        builder.Property(f => f.VuelveARepercutirId).HasColumnName("vuelve_a_repercutir_id");
+        builder.Property(f => f.Impago).HasColumnName("impago").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<SeguimientoImpago>());
+        builder.Property(f => f.ComunicacionAeat).HasColumnName("comunicacion_aeat").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<ComunicacionAeat>());
+        builder.Ignore(f => f.EsDeImpago);
         builder.Ignore(f => f.SustituyeA);
         builder.Ignore(f => f.CodigoTipo);
         builder.Ignore(f => f.Importes);
@@ -412,6 +416,9 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
 
     public void Agregar(Factura factura) => _contexto.Facturas.Add(factura);
 
+    public async Task<IReadOnlyList<Factura>> ListarPorIdsAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default) =>
+        facturaIds is not { Count: > 0 } ? [] : await _contexto.Facturas.Where(f => f.EmpresaId == empresaId && facturaIds.Contains(f.Id)).ToListAsync(ct).ConfigureAwait(false);
+
     public async Task<IReadOnlyList<Factura>> ListarDiferenciasAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(facturaIds);
@@ -476,6 +483,7 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             igic.Sum(l => l.Base), igic.Sum(l => l.CuotaIva), igic.Count > 0 && igic.Count == f.Lineas.Count)
         {
             ClientePais = f.Pais,
+            ConRetencion = f.RetencionIrpf != 0m || f.Rectificadas.Any(r => r.Importes.Retencion != 0m),
             FechaOperacion = f.FechaOperacion,
             FechaDevengo = f.FechaDevengo,
             Referencia = f.Referencia,
@@ -485,6 +493,10 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             SustituyeA = f.SustituyeA,
             CodigoTipo = f.CodigoTipo,
             Rectificadas = f.Rectificadas,
+            VuelveARepercutirId = f.VuelveARepercutirId,
+            Impago = f.Impago,
+            ComunicacionAeat = f.ComunicacionAeat,
+            EnviadaEn = f.EnviadaEn,
             Pedidos = f.Lineas.Select(l => l.PedidoNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
             Albaranes = f.Lineas.Select(l => l.AlbaranNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
         };
@@ -567,7 +579,8 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
     public async Task<IReadOnlyList<LineaMargenDto>> ListarLineasMargenAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {
         var facturas = await _contexto.Facturas
-            .Where(f => f.EmpresaId == empresaId && f.Estado != EstadoFactura.Anulada && f.FechaEmision >= desde && f.FechaEmision <= hasta)
+            .Where(f => f.EmpresaId == empresaId && f.Estado != EstadoFactura.Anulada && f.FechaEmision >= desde && f.FechaEmision <= hasta
+                && f.CausaRectificacion != CausaRectificacion.Concurso && f.CausaRectificacion != CausaRectificacion.Impago)
             .ToListAsync(ct).ConfigureAwait(false);
 
         // Una rectificativa que ocupa el lugar de otra cuenta por la diferencia (EfectoDeFacturas): sus líneas menos las de aquella, que puede ser de otra fecha.
@@ -584,7 +597,8 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
     public async Task<IReadOnlyList<SugerenciaVentaDto>> ArticulosFrecuentesDeClienteAsync(Guid empresaId, Guid clienteId, int limite, CancellationToken ct = default)
     {
         var facturas = await _contexto.Facturas.AsNoTracking()
-            .Where(f => f.EmpresaId == empresaId && (f.ClienteId == clienteId || f.Lineas.Any(l => l.EntregadoAId == clienteId)) && f.Estado == EstadoFactura.Emitida)
+            .Where(f => f.EmpresaId == empresaId && (f.ClienteId == clienteId || f.Lineas.Any(l => l.EntregadoAId == clienteId)) && f.Estado == EstadoFactura.Emitida
+                && f.CausaRectificacion != CausaRectificacion.Concurso && f.CausaRectificacion != CausaRectificacion.Impago)
             .ToListAsync(ct).ConfigureAwait(false);
 
         // Lo que recibe él, se le facture a él o a otro.
@@ -606,11 +620,13 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
     public async Task<IReadOnlyList<TotalCentroFactura>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)
     {
         // Una factura va entera a su centro o, si está repartida por artículos, cada parte al suyo. De lo que pone una rectificativa se quita lo de la que sustituye.
+        // La que recupera el IVA de un impago no es una venta de menos.
         var (anulada, sustitucion) = (nameof(EstadoFactura.Anulada), nameof(MetodoRectificacion.Sustitucion));
+        var (concurso, impago) = (nameof(CausaRectificacion.Concurso), nameof(CausaRectificacion.Impago));
         return await _contexto.Database.SqlQuery<TotalCentroFactura>($"""
             WITH f AS (
                 SELECT id, rectifica_factura_id, metodo_rectificacion, centro_coste_id, base_imponible, reparto_centros FROM facturacion.factura
-                WHERE empresa_id = {empresaId} AND estado <> {anulada}
+                WHERE empresa_id = {empresaId} AND estado <> {anulada} AND (causa_rectificacion IS NULL OR causa_rectificacion NOT IN ({concurso}, {impago}))
                   AND ({desde}::date IS NULL OR fecha_emision >= {desde}) AND ({hasta}::date IS NULL OR fecha_emision <= {hasta})
             ), suman AS (
                 SELECT centro_coste_id, base_imponible, reparto_centros, 1 AS signo FROM f

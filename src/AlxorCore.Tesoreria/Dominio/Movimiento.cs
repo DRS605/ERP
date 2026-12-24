@@ -50,6 +50,15 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
     /// <summary>Con el que se apunta lo que se descuenta de otra factura.</summary>
     public const string MetodoCompensacion = "Compensación";
 
+    /// <summary>El IVA de lo que el cliente no paga, que se ha recuperado de Hacienda y deja de deberle a la empresa.</summary>
+    public const string MetodoIvaRecuperado = "IVA recuperado";
+
+    /// <summary>En una rectificativa por impago, la base: no se le perdona, la sigue debiendo en la factura que corrige.</summary>
+    public const string MetodoSeSigueDebiendo = "Se debe en la factura";
+
+    /// <summary>Lo ha apuntado una rectificativa por impago: no se deshace suelto.</summary>
+    public bool EsDeImpago => CompensacionId is not null && Metodo is MetodoIvaRecuperado or MetodoSeSigueDebiendo;
+
     private Movimiento(Guid id)
         : base(id, Guid.Empty)
     {
@@ -141,15 +150,15 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
     /// <param name="aFavorId">La factura en la que el cliente tiene saldo a favor.</param>
     /// <param name="pendienteId">La que tiene por pagar.</param>
     public static Resultado<(Movimiento AFavor, Movimiento Pendiente)> Compensar(
-        Guid empresaId, Guid aFavorId, ImporteCompensado aFavor, Guid pendienteId, ImporteCompensado pendiente, string? divisa, DateOnly fecha, IReloj reloj)
+        Guid empresaId, Guid aFavorId, ImporteCompensado aFavor, Guid pendienteId, ImporteCompensado pendiente, string? divisa, DateOnly fecha, IReloj reloj, string metodo = MetodoCompensacion)
     {
         ArgumentNullException.ThrowIfNull(aFavor);
         ArgumentNullException.ThrowIfNull(pendiente);
 
         CobroEnDivisa? Suya(ImporteCompensado i, decimal diferencia) => divisa is null ? null : new CobroEnDivisa(divisa, i.EnDivisa ?? 0m, diferencia);
-        var cobro = Crear(empresaId, TipoDocumentoTesoreria.Factura, pendienteId, SentidoMovimiento.Cobro, pendiente.Euros, fecha, MetodoCompensacion, reloj, Suya(pendiente, 0m));
+        var cobro = Crear(empresaId, TipoDocumentoTesoreria.Factura, pendienteId, SentidoMovimiento.Cobro, pendiente.Euros, fecha, metodo, reloj, Suya(pendiente, 0m));
         // Se deja de cobrar lo de una para dejar de deber lo de la otra: entre las dos, por el banco no pasa nada.
-        var abono = Devolver(empresaId, aFavorId, aFavor.Euros, fecha, MetodoCompensacion, reloj, Suya(aFavor, pendiente.Euros - aFavor.Euros));
+        var abono = Devolver(empresaId, aFavorId, aFavor.Euros, fecha, metodo, reloj, Suya(aFavor, pendiente.Euros - aFavor.Euros));
         if (cobro.EsFallo || abono.EsFallo)
         {
             return Resultado.Fallo<(Movimiento, Movimiento)>(cobro.EsFallo ? cobro.Error : abono.Error);
@@ -157,6 +166,21 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
 
         cobro.Valor.CompensacionId = abono.Valor.CompensacionId = Guid.NewGuid();
         return Resultado.Ok((abono.Valor, cobro.Valor));
+    }
+
+    /// <summary>Quita de una rectificativa por impago lo que se sigue debiendo en las facturas que corrige. No mueve dinero.</summary>
+    /// <param name="aFavor">La rectificativa está a favor del cliente. Si no, es la que vuelve a repercutir el impuesto.</param>
+    public static Resultado<Movimiento> SeSigueDebiendo(Guid empresaId, Guid rectificativaId, bool aFavor, ImporteCompensado importe, string? divisa, DateOnly fecha, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(importe);
+        var hecho = Apuntar(empresaId, TipoDocumentoTesoreria.Factura, rectificativaId, SentidoMovimiento.Cobro, importe.Euros, fecha, MetodoSeSigueDebiendo, reloj,
+            divisa is null ? null : new CobroEnDivisa(divisa, importe.EnDivisa ?? 0m, 0m), aFavor ? -1 : 1);
+        if (hecho.EsCorrecto)
+        {
+            hecho.Valor.CompensacionId = Guid.NewGuid();
+        }
+
+        return hecho;
     }
 
     /// <summary>

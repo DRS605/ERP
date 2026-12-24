@@ -201,7 +201,11 @@ public sealed class EmitirRectificativa
         }
 
         var correcciones = await _facturas.ListarDiferenciasAsync(empresaId, ids, ct).ConfigureAwait(false);
-        return Resultado.Ok(facturas.OrderBy(f => f.FechaEmision).ThenBy(f => f.CreadoEn).Select(f => new FacturaVigente(f, correcciones)).ToList());
+        var vigentes = facturas.OrderBy(f => f.FechaEmision).ThenBy(f => f.CreadoEn).Select(f => new FacturaVigente(f, correcciones)).ToList();
+        return vigentes.Find(f => f.BaseRecuperada != 0m) is { } recuperada
+            ? Resultado.Fallo<List<FacturaVigente>>(Error.Conflicto("rectificativa.iva_recuperado",
+                $"El IVA de la {recuperada.Factura.NumeroCompleto} se recuperó por impago con la {recuperada.DeImpago[^1].NumeroCompleto}: antes de corregirla hay que volver a repercutirlo, desde «IVA de impagados»."))
+            : Resultado.Ok(vigentes);
     }
 
     private static Error? NoSePuedeRehacer(IReadOnlyList<FacturaVigente> facturas) => facturas switch

@@ -91,10 +91,12 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
   }
 
   const correcciones = f.correcciones ?? [];
+  // Con el IVA recuperado porque no la pagan, no se corrige sin volver a repercutirlo.
+  const ivaRecuperado = correcciones.some((c) => c.deImpago) && redondear(correcciones.reduce((t, c) => t + (c.deImpago ? c.cambia?.base ?? 0 : 0), 0)) !== 0;
   const nombre = `${f.tipo === "Rectificativa" ? "Factura rectificativa" : nombreTipoFactura(f.tipo)} ${f.numeroCompleto}`;
   const bajar = (que: "pdf" | "facturae.xml", consulta = "") =>
     void descargarListado(`/facturas/${f.id}/${que}${consulta}`, `${que === "pdf" ? "Factura" : "Facturae"}-${f.numeroCompleto.replace(/\//g, "-")}.${que === "pdf" ? "pdf" : "xml"}`).catch((e: Error) => toast(e.message, "err"));
-  const situacion = cobro ? situacionFactura(cobro) : { nombre: f.estado, clase: vale ? "ok" : f.estado === "Anulada" ? "err" : "" };
+  const situacion = cobro ? situacionFactura({ ...cobro, recuperaIva: f.rectificacion?.deImpago && !f.rectificacion.vuelveARepercutirId }) : { nombre: f.estado, clase: vale ? "ok" : f.estado === "Anulada" ? "err" : "" };
   // Lo que se factura sin albarán se entrega con la factura.
   const conCarta = f.tipo === "Ordinaria" && f.estado !== "Anulada" && f.lineas.some((l) => l.productoId && !l.albaranId);
   const pendiente = cobro?.pendiente ?? 0;
@@ -125,7 +127,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
           <>
             {/* La rectificativa se corrige con otra rectificativa, no se anula. Y una factura corregida en parte, tampoco: se le quita lo que queda. */}
             {edita && f.tipo !== "Rectificativa" && correcciones.length === 0 && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular…</button>}
-            {edita && ir && f.rectificacion?.metodo !== "Diferencias" && <button type="button" className="btn small terciario" onClick={() => ir(rutaRectificar([f.id]))}>Rectificar</button>}
+            {edita && ir && f.rectificacion?.metodo !== "Diferencias" && !ivaRecuperado && <button type="button" className="btn small terciario" onClick={() => ir(rutaRectificar([f.id]))}>Rectificar</button>}
             {puede && ir && f.tipo === "Ordinaria" && f.clienteId && <button type="button" className="btn small terciario" onClick={() => ir(`/facturas/nuevo?copia=${f.id}`)}>Copiar</button>}
             {ir && conCarta && <button type="button" className="btn small terciario" onClick={() => ir(`/cartas-porte/nuevo?${consultaDocumentos({ albaranes: [], facturas: [f.id] })}`)}>Carta de porte</button>}
             {f.tipo !== "Simplificada" && f.clienteNif && <button type="button" className="btn small terciario" onClick={() => bajar("facturae.xml")}>Factura electrónica</button>}
@@ -203,7 +205,8 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
 /** A qué factura corrige o qué rectificativas la corrigen a ella, y en cuánto. */
 function NotasRectificacion({ factura: f }: { factura: Factura }) {
   const { dinero } = useDinero();
-  const correcciones = f.correcciones ?? [];
+  const correcciones = (f.correcciones ?? []).filter((c) => !c.deImpago);
+  const recuperaciones = (f.correcciones ?? []).filter((c) => c.deImpago);
   const enlace = (x: { id: string; numero: string }) => <Enlace a={`/facturas/${x.id}`} className="mono">{x.numero}</Enlace>;
   if (f.estado === "Rectificada") {
     const [suya] = correcciones;
@@ -211,19 +214,42 @@ function NotasRectificacion({ factura: f }: { factura: Factura }) {
   }
 
   if (f.tipo !== "Rectificativa") {
-    if (correcciones.length === 0) return null;
+    const suIva = recuperaciones.length > 0 && (
+      <p className="aviso" role="note">
+        <span>
+          {recuperaciones.map((c, i) => <Fragment key={c.id}>{i > 0 && " "}{(c.cambia?.base ?? 0) < 0 ? "Su IVA se recuperó con" : "Se volvió a repercutir con"} la {enlace(c)} del {fecha(c.fecha)}: {dinero(Math.abs((c.cambia?.iva ?? 0) + (c.cambia?.recargo ?? 0)))}.</Fragment>)}
+          <span className="dato-menor">La venta no cambia y el cliente sigue debiendo la base. <Enlace a="/iva-impagados?ver=recuperado">IVA de impagados</Enlace></span>
+        </span>
+      </p>
+    );
+    if (correcciones.length === 0) return suIva || null;
     return (
+      <>
       <p className="aviso" role="note">
         <span>
           Corregida en parte por {correcciones.map((c, i) => <Fragment key={c.id}>{i > 0 && (i === correcciones.length - 1 ? " y " : ", ")}la {enlace(c)} del {fecha(c.fecha)}, de {dinero(c.cambia?.total)}</Fragment>)}. Lo demás sigue valiendo.
           <span className="dato-menor">Con todo, quedan {dinero(redondear(correcciones.reduce((t, c) => t + (c.cambia?.total ?? 0), f.total)))}.</span>
         </span>
       </p>
+      {suIva}
+      </>
     );
   }
 
   const r = f.rectificacion;
   const motivo = motivoRectificacion(f);
+  if (r?.deImpago) {
+    return (
+      <div className="aviso" role="note">
+        <span>
+          {r.vuelveARepercutirId ? "Vuelve a repercutir el IVA que se había recuperado" : "Recupera el IVA que el cliente no ha pagado"} de {r.facturas.length === 1 ? <>la factura {enlace(r.facturas[0])} del {fecha(r.facturas[0].fecha)}</> : `${r.facturas.length} facturas`}: {dinero(Math.abs(r.importe.iva + r.importe.recargo))}. La venta no cambia.{motivo && ` Motivo: ${motivo}`}
+          {r.facturas.length > 1 && r.facturas.map((x) => <span key={x.id} className="dato-menor">{enlace(x)} del {fecha(x.fecha)}: {dinero(Math.abs((x.cambia?.iva ?? 0) + (x.cambia?.recargo ?? 0)))}</span>)}
+          <span className="dato-menor">Se declara con la clave {r.tipo}.{!r.vuelveARepercutirId && (r.comunicacionAeat ? ` Comunicada a Hacienda el ${fecha(r.comunicacionAeat.fecha)}${r.comunicacionAeat.justificante ? `, justificante ${r.comunicacionAeat.justificante}` : ""}.` : " Falta anotar que se ha comunicado a Hacienda.")} <Enlace a="/iva-impagados?ver=recuperado">IVA de impagados</Enlace></span>
+        </span>
+      </div>
+    );
+  }
+
   if (r?.metodo === "Diferencias") {
     return (
       <div className="aviso" role="note">

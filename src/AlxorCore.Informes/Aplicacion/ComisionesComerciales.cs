@@ -33,7 +33,7 @@ public sealed class GenerarComisionesComerciales
 
     public async Task<ComisionesComercialesDto> EjecutarAsync(Guid empresaId, Guid grupoId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {
-        var facturas = EfectoDeFacturas.Calcular(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+        var facturas = EfectoDeFacturas.DeVentas(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta)
             .ToList();
 

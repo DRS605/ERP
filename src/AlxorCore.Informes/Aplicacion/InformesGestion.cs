@@ -37,7 +37,7 @@ public sealed class GenerarVentasPorCliente
 
     public async Task<VentasPorClienteDto> EjecutarAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {
-        var facturas = EfectoDeFacturas.Calcular(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+        var facturas = EfectoDeFacturas.DeVentas(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta)
             .ToList();
 
@@ -266,7 +266,7 @@ public sealed class GenerarComparativaMensual
 
     public async Task<ComparativaAnualDto> EjecutarAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {
-        var facturas = EfectoDeFacturas.Calcular(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+        var facturas = EfectoDeFacturas.DeVentas(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(f => f.FechaEmision.Year == ejercicio)
             .ToList();
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
@@ -312,7 +312,7 @@ public sealed class GenerarComparativaInteranual
     public async Task<ComparativaInteranualDto> EjecutarAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {
         var anterior = ejercicio - 1;
-        var facturas = EfectoDeFacturas.Calcular(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+        var facturas = EfectoDeFacturas.DeVentas(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(f => f.FechaEmision.Year == ejercicio || f.FechaEmision.Year == anterior)
             .ToList();
 
@@ -365,7 +365,7 @@ public sealed class GenerarInformePorActividad
 
     public async Task<InformePorActividadDto> EjecutarAsync(Guid empresaId, Guid grupoId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {
-        var facturas = EfectoDeFacturas.Calcular(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+        var facturas = EfectoDeFacturas.DeVentas(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta)
             .ToList();
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))

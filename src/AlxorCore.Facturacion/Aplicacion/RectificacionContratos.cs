@@ -59,12 +59,18 @@ public sealed record RectificarFacturasComando(
 /// <param name="Cambia">Null si la sustituye entera.</param>
 public sealed record CorreccionDeFactura(Guid Id, string Numero, DateOnly Fecha, MetodoRectificacion Metodo, ImportesFactura? Cambia)
 {
+    /// <summary>No corrige la venta: recupera su IVA porque el cliente no paga, o lo vuelve a repercutir.</summary>
+    public bool DeImpago { get; init; }
+
     public static CorreccionDeFactura De(Factura rectificativa, Guid facturaId)
     {
         ArgumentNullException.ThrowIfNull(rectificativa);
         var suya = rectificativa.Rectificadas.First(r => r.Id == facturaId);
         return new CorreccionDeFactura(rectificativa.Id, rectificativa.NumeroCompleto, rectificativa.FechaEmision, rectificativa.MetodoRectificacion ?? MetodoRectificacion.Sustitucion,
-            suya.CambiaEnDivisa ?? suya.Cambia);
+            suya.CambiaEnDivisa ?? suya.Cambia)
+        {
+            DeImpago = rectificativa.EsDeImpago,
+        };
     }
 }
 

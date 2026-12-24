@@ -66,7 +66,7 @@ export function Facturas() {
   const juntas = facturas.filter((f) => elegidas.has(f.id)).reverse();
   // Con una sola rectificativa se corrigen varias facturas de un cliente en la misma moneda.
   const seCorrigen = juntas.length > 0 && juntas.every((f) => f.clienteId && f.clienteId === juntas[0].clienteId && (f.divisa ?? "EUR") === (juntas[0].divisa ?? "EUR") && (juntas.length === 1 || f.tipo !== "Simplificada")
-    && f.situacion !== "Anulada" && f.situacion !== "Rectificada" && f.total > 0);
+    && f.situacion !== "Anulada" && f.situacion !== "Rectificada" && (!f.ivaRecuperadoCon?.length || !!f.ivaRepercutidoCon?.length) && f.recuperaIva == null && f.total > 0);
   const marcar = useCallback((claves: string[], si: boolean) => setElegidas((antes) => marcarFilas(antes, claves, si)), []);
   const poner = (cambio: Partial<FiltrosFacturas>) => setFiltros((f) => ({ ...f, ...cambio }));
   function hecha(f: FacturaHecha) {
@@ -88,9 +88,10 @@ export function Facturas() {
       render: (f) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[f.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir ${f.numeroCompleto}`} /></span>,
     },
     { clave: "fecha", titulo: "Emisión", valor: (f) => f.fechaEmision, render: (f) => fecha(f.fechaEmision) },
-    { clave: "num", titulo: "Número", valor: (f) => f.numeroCompleto, render: (f) => <><strong className="mono entero">{f.numeroCompleto}</strong>{f.tipo !== "Ordinaria" && <span className="dato-menor">{nombreTipoFactura(f.tipo)}{!!f.corrige?.length && <> de <span className="mono">{unosCuantos(f.corrige)}</span></>}</span>}{!!f.corregidaPor?.length && <span className="dato-menor">Corregida por <span className="mono">{unosCuantos(f.corregidaPor)}</span></span>}</> },
+    { clave: "num", titulo: "Número", valor: (f) => f.numeroCompleto, render: (f) => <><strong className="mono entero">{f.numeroCompleto}</strong>{f.tipo !== "Ordinaria" && <span className="dato-menor">{nombreTipoFactura(f.tipo)}{!!f.corrige?.length && <> de <span className="mono">{unosCuantos(f.corrige)}</span></>}</span>}{!!f.corregidaPor?.length && <span className="dato-menor">Corregida por <span className="mono">{unosCuantos(f.corregidaPor)}</span></span>}{!!f.ivaRecuperadoCon?.length && <span className="dato-menor">IVA recuperado con <span className="mono">{unosCuantos(f.ivaRecuperadoCon)}</span>{!!f.ivaRepercutidoCon?.length && <> y repercutido con <span className="mono">{unosCuantos(f.ivaRepercutidoCon)}</span></>}</span>}</> },
     { clave: "corrige", titulo: "Corrige a", soloExportar: true, valor: (f) => (f.corrige ?? []).join(", "), render: () => null },
     { clave: "corregida", titulo: "Corregida por", soloExportar: true, valor: (f) => (f.corregidaPor ?? []).join(", "), render: () => null },
+    { clave: "recuperado", titulo: "IVA recuperado con", soloExportar: true, valor: (f) => (f.ivaRecuperadoCon ?? []).join(", "), render: () => null },
     { clave: "tipo", titulo: "Tipo", soloExportar: true, valor: (f) => nombreTipoFactura(f.tipo), render: () => null }, // Se busca arriba.
     { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (f) => f.clienteNombre, render: (f) => <>{f.clienteNombre}{!!f.entregadoA?.length && <span className="dato-menor">Entregado a {f.entregadoA.length > 2 ? `${f.entregadoA.length} clientes` : f.entregadoA.join(" y ")}</span>}</> },
     { clave: "recibe", titulo: "Entregado a", soloExportar: true, valor: (f) => (f.entregadoA ?? []).join(", "), render: () => null },

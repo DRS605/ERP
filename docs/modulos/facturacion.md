@@ -281,7 +281,7 @@ La pantalla propone la primera para lo que se acuerda después de vender (devolu
 | Cantidad, precio o descuento equivocados; datos del cliente; otra | R4 | Si baja la cuota, la del día en que se rectifica; si la sube, la de la original (LIVA art. 89.Cinco), y se avisa si ya se presentó |
 | Cualquiera, en un ticket | R5 | Según la causa |
 
-- La clave se puede cambiar entre R1 y R4. R2 y R3 (concurso e incobrables) no corrigen la venta y no se eligen aquí.
+- La clave se puede cambiar entre R1 y R4. R2 y R3 (concurso e incobrables) no corrigen la venta y no se eligen aquí: ver [el IVA de los impagados](iva-impagados.md).
 - La causa «Otra» hay que explicarla (`rectificativa.sin_motivo`); en las demás la explicación es optativa.
 - Con «Datos del cliente equivocados» sale con los que tenga hoy su ficha. En las demás, con los de la original.
 - Lleva como **fecha de operación** la de la original, como pide la AEAT, y no puede tener una fecha anterior a la suya (`rectificativa.fecha_anterior`).

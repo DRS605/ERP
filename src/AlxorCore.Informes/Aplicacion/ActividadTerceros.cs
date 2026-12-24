@@ -171,7 +171,7 @@ public sealed class ConsultarActividadTerceros
         if (lado == LadoActividad.Clientes)
         {
             var facturas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
-            return (facturas.Select(De).ToList(), EfectoDeFacturas.Calcular(facturas).Select(De).ToList());
+            return (facturas.Select(De).ToList(), EfectoDeFacturas.DeVentas(facturas).Select(De).ToList());
         }
 
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))

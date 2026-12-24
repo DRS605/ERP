@@ -71,7 +71,10 @@ public sealed record ClienteDto(
     AgrupacionAlbaran AgrupacionAlbaran = AgrupacionAlbaran.Indiferente,
     Guid? FacturarAId = null,
     string? Divisa = null,
-    string? Idioma = null)
+    string? Idioma = null,
+    bool EsParticular = false,
+    bool EsVinculado = false,
+    ConcursoCliente? Concurso = null)
 {
     /// <summary>Cómo se llama el cliente al que se factura lo suyo. Null = a él mismo.</summary>
     public string? FacturarANombre { get; init; }
@@ -98,7 +101,7 @@ public sealed record ClienteDto(
         c.NombreComercial, c.CreadoEn, c.ActualizadoEn,
         c.EsPotencial, c.Observaciones, c.ObservacionesDocumentos, c.DescuentoProntoPago, c.Portes, c.Incoterm,
         c.RegimenIva, c.ExcluirModelo347, c.FechaBaja, c.InformarPlastico, c.ExencionPlastico, c.DeclaracionPlastico, c.AlbaranValorado,
-        c.AgrupacionFactura, c.PeriodicidadFactura, c.AgrupacionAlbaran, c.FacturarAId, c.Divisa, c.Idioma);
+        c.AgrupacionFactura, c.PeriodicidadFactura, c.AgrupacionAlbaran, c.FacturarAId, c.Divisa, c.Idioma, c.EsParticular, c.EsVinculado, c.Concurso);
 }
 
 /// <summary>Repositorio de clientes (escritura).</summary>

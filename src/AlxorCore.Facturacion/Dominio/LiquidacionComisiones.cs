@@ -36,6 +36,22 @@ public sealed record ComisionPendiente(Guid FacturaId, string Numero, DateOnly F
 /// </summary>
 public static class CalculoComisiones
 {
+    /// <summary>
+    /// De una factura cuyo IVA se ha recuperado por impago, lo que vale lo cobrado si el IVA siguiera dentro: el que se recupera no es dinero del cliente, y lo que él
+    /// pague después es solo base.
+    /// </summary>
+    /// <param name="cobrado">Lo saldado de la factura, con el IVA recuperado.</param>
+    /// <param name="credito">Lo que se debía cuando se recuperó, con su IVA.</param>
+    /// <param name="cuota">El IVA recuperado.</param>
+    public static decimal CobradoConIva(decimal cobrado, decimal total, decimal credito, decimal cuota)
+    {
+        var dinero = cobrado - cuota;
+        var antes = Math.Max(0m, total - credito);
+        return cuota <= 0m || credito <= cuota ? cobrado
+            : dinero <= antes ? dinero
+            : Redondeo.Dos(antes + ((dinero - antes) * credito / (credito - cuota)));
+    }
+
     public static IReadOnlyList<ComisionPendiente> Pendientes(
         IEnumerable<FacturaComisionable> facturas,
         bool alCobrar,

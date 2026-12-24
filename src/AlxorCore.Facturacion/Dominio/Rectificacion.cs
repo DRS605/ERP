@@ -32,6 +32,12 @@ public enum CausaRectificacion
 
     /// <summary>Cualquier otra, que hay que explicar.</summary>
     Otra = 9,
+
+    /// <summary>El cliente está en concurso y se recupera el IVA de lo que ha dejado a deber (LIVA art. 80.Tres). No cambia la venta.</summary>
+    Concurso = 10,
+
+    /// <summary>Lo que el cliente no paga es incobrable y se recupera su IVA (LIVA art. 80.Cuatro). No cambia la venta.</summary>
+    Impago = 11,
 }
 
 /// <summary>Las claves con las que Hacienda distingue las rectificativas (Orden HAC/1177/2024, lista L2).</summary>
@@ -94,6 +100,9 @@ public sealed record FacturaRectificada(
     /// <summary>Lo mismo en su moneda. Null si es el euro.</summary>
     public ImportesFactura? CambiaEnDivisa { get; init; }
 
+    /// <summary>En una por impago, lo que debía el cliente (con sus impuestos y en su moneda) cuyo IVA se recupera. En negativo si se vuelve a repercutir.</summary>
+    public decimal? Credito { get; init; }
+
     public static FacturaRectificada De(Factura factura)
     {
         ArgumentNullException.ThrowIfNull(factura);
@@ -126,15 +135,20 @@ public static class ReglasRectificacion
 
     /// <summary>La clave que le toca a una causa.</summary>
     /// <param name="deTicket">Corrige una factura simplificada: siempre R5.</param>
-    public static TipoRectificativa TipoDe(CausaRectificacion causa, bool deTicket) =>
-        deTicket ? TipoRectificativa.R5 : ModificaLaBase(causa) ? TipoRectificativa.R1 : TipoRectificativa.R4;
+    public static TipoRectificativa TipoDe(CausaRectificacion causa, bool deTicket) => causa == CausaRectificacion.Concurso ? TipoRectificativa.R2
+        : causa == CausaRectificacion.Impago ? TipoRectificativa.R3
+        : deTicket ? TipoRectificativa.R5 : ModificaLaBase(causa) ? TipoRectificativa.R1 : TipoRectificativa.R4;
 
     /// <summary>
     /// Es de las que modifican la base (LIVA art. 80) o un error de derecho: la diferencia va siempre en la declaración del periodo en que se rectifica. En las
     /// demás, si sube la cuota, va en la del periodo de la original (art. 89.Cinco).
     /// </summary>
     public static bool ModificaLaBase(CausaRectificacion causa) => causa is CausaRectificacion.DevolucionMercancia or CausaRectificacion.DevolucionEnvases
-        or CausaRectificacion.DescuentoPosterior or CausaRectificacion.CambioDePrecio or CausaRectificacion.OperacionSinEfecto or CausaRectificacion.ErrorIva;
+        or CausaRectificacion.DescuentoPosterior or CausaRectificacion.CambioDePrecio or CausaRectificacion.OperacionSinEfecto or CausaRectificacion.ErrorIva
+        || EsDeImpago(causa);
+
+    /// <summary>Es de las que recuperan el IVA de lo que el cliente no paga: la venta sigue como estaba y él sigue debiendo la base.</summary>
+    public static bool EsDeImpago(CausaRectificacion? causa) => causa is CausaRectificacion.Concurso or CausaRectificacion.Impago;
 
     public static string Nombre(CausaRectificacion causa) => causa switch
     {
@@ -146,6 +160,8 @@ public static class ReglasRectificacion
         CausaRectificacion.ErrorIva => "Tipo o régimen de IVA mal aplicado",
         CausaRectificacion.ErrorDatosCliente => "Datos del cliente equivocados",
         CausaRectificacion.ErrorImporte => "Cantidad, precio o descuento equivocados",
+        CausaRectificacion.Concurso => "Cliente en concurso de acreedores (artículo 80.Tres de la Ley del IVA)",
+        CausaRectificacion.Impago => "Crédito incobrable (artículo 80.Cuatro de la Ley del IVA)",
         _ => "Otra causa",
     };
 
@@ -156,6 +172,8 @@ public static class ReglasRectificacion
         return factura switch
         {
             { Estado: not EstadoFactura.Emitida } => Error.Conflicto("factura.no_rectificable", "Solo una factura emitida puede rectificarse."),
+            { EsDeImpago: true } => Error.Conflicto("rectificativa.de_impago",
+                $"La {factura.NumeroCompleto} no corrige la venta, solo recupera su IVA: si ya no procede, vuelve a repercutirlo desde «IVA de impagados»."),
             { MetodoRectificacion: MetodoRectificacion.Diferencias } => Error.Conflicto("rectificativa.es_diferencia",
                 $"La {factura.NumeroCompleto} solo lleva lo que cambia de {(factura.Rectificadas.Count == 1 ? $"la {factura.Rectificadas[0].Numero}: corrige esa" : "otras: corrige esas")}."),
             _ => null,
@@ -210,14 +228,19 @@ public static class ReglasRectificacion
             return Error.Validacion("rectificativa.causa_no_valida", "La causa de la rectificación no es válida.");
         }
 
+        if (EsDeImpago(datos.Causa))
+        {
+            return Error.Validacion("rectificativa.de_impago", "El IVA de lo que el cliente no paga se recupera desde «IVA de impagados»: la venta no cambia.");
+        }
+
         if (datos.Causa == CausaRectificacion.Otra && string.IsNullOrWhiteSpace(datos.Motivo))
         {
             return Error.Validacion("rectificativa.sin_motivo", "Di por qué se rectifica la factura.");
         }
 
-        if (datos.Motivo?.Trim().Length > Factura.LongitudMaximaMotivoRectificacion)
+        if (MotivoLargo(datos.Motivo) is { } largo)
         {
-            return Error.Validacion("rectificativa.motivo_largo", $"La explicación no puede pasar de {Factura.LongitudMaximaMotivoRectificacion} caracteres.");
+            return largo;
         }
 
         return datos.Tipo switch
@@ -231,4 +254,7 @@ public static class ReglasRectificacion
             _ => null,
         };
     }
+
+    internal static Error? MotivoLargo(string? motivo) => motivo?.Trim().Length > Factura.LongitudMaximaMotivoRectificacion
+        ? Error.Validacion("rectificativa.motivo_largo", $"La explicación no puede pasar de {Factura.LongitudMaximaMotivoRectificacion} caracteres.") : null;
 }

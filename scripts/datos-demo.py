@@ -890,6 +890,22 @@ def main():
     a_favor = round(carteles["total"] - menos_carteles["total"], 2)
     llamar("POST", f"/facturas/{menos_carteles['id']}/compensar", {"facturas": [{"facturaId": lona["id"], "importe": a_favor}]})
     paso(f"2 facturas cobradas que luego bajan: una deja dinero a favor del cliente y lo de la otra ({a_favor:.2f} €) se descuenta de la {lona['numeroCompleto']}")
+    # Lo que no se cobra: a un hotel ya se le reclamó y se ha recuperado el IVA de una factura, le falta reclamar otra y la última aún es reciente; y una tienda acaba de entrar en concurso.
+    def hace(dias):
+        return (HOY - timedelta(days=dias)).isoformat()
+    def vender_a(cliente, dias, concepto, precio):
+        return llamar("POST", "/facturas", {"clienteId": cliente, "fechaEmision": hace(dias), "diasVencimiento": 30, "lineas": [{"descripcion": concepto, "cantidad": 1, "precioUnitario": precio, "codigoIva": "IVA21"}]})
+    hotel = llamar("POST", "/clientes", {"nombre": "Hotel Mirador del Cabo SA", "nifFiscal": "A28123453", "calle": "Paseo del Faro 1", "codigoPostal": "12598", "poblacion": "Peñíscola", "provincia": "Castellón",
+                                         "email": "contabilidad@miradordelcabo.example"})["id"]
+    quiebra = llamar("POST", "/clientes", {"nombre": "Regalos Turia SL", "nifFiscal": "B98765431", "calle": "Calle de la Paz 14", "codigoPostal": "46003", "poblacion": "Valencia", "provincia": "Valencia",
+                                           "email": "hola@regalosturia.example"})["id"]
+    impagadas = [vender_a(hotel, dias, concepto, precio) for dias, concepto, precio in ((240, "Folletos de temporada", 1800), (205, "Cartas del restaurante", 640), (120, "Tarjetones de boda", 310))]
+    vender_a(quiebra, 75, "Bolsas impresas", 950)
+    llamar("PUT", f"/clientes/{quiebra}", {"concurso": {"fechaAuto": hace(35), "fechaPublicacion": hace(28), "juzgado": "Juzgado de lo Mercantil n.º 2 de Valencia", "procedimiento": "318/2026", "administrador": "Lucía Ferrer",
+                                                        "administradorEmail": "concurso.turia@ferrerabogados.example"}})
+    llamar("POST", "/iva-impagados/reclamaciones", {"facturaIds": [impagadas[0]["id"]], "fecha": hace(60), "medio": "Fehaciente", "referencia": "NB20461187", "notas": "Burofax entregado y sin respuesta"})
+    recuperada = llamar("POST", "/iva-impagados", {"facturaIds": [impagadas[0]["id"]], "fecha": hace(6)})["hechas"][0]
+    paso(f"4 facturas que no se cobran: con la {recuperada['numero']} se ha recuperado el IVA de una, otra se puede recuperar porque el cliente está en concurso, otra hay que reclamarla y otra aún es reciente")
     llamar("POST", "/inventario/salida", {"productoId": productos["TARRINA"], "almacenId": general, "cantidad": 250, "motivo": "Rotas en la envasadora"})
     paso(f"modelo 592 del trimestre anterior presentado y pagado ({presentada['resultado']:.2f} €) y, en este, otra compra en Francia, una devolución y unas roturas por apuntar, y una venta a Portugal para el A22"
          .replace(".", ",", 1))

@@ -654,6 +654,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasDefaultValue(false)
                         .HasColumnName("comision_congelada");
 
+                    b.Property<string>("ComunicacionAeat")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("comunicacion_aeat");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
@@ -789,6 +793,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(2)
                         .HasColumnType("character varying(2)")
                         .HasColumnName("idioma");
+
+                    b.Property<string>("Impago")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("impago");
 
                     b.Property<string>("Incoterm")
                         .HasMaxLength(3)
@@ -941,6 +949,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasColumnName("transportista_nombre");
+
+                    b.Property<Guid?>("VuelveARepercutirId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vuelve_a_repercutir_id");
 
                     b.Property<bool?>("VuelveMercancia")
                         .HasColumnType("boolean")

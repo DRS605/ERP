@@ -316,7 +316,8 @@ public sealed class LiquidacionesComisiones
             return resultado;
         }
 
-        var facturas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
+        var todas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
+        var facturas = todas.Where(f => !f.EsDeImpago).ToList();
         var grupoClientes = comerciales[0].GrupoId;
         var comercialDeCliente = (await _clientes.ListarAsync(grupoClientes, true, null, ct).ConfigureAwait(false))
             .Where(c => c.ComercialId is not null)
@@ -363,7 +364,14 @@ public sealed class LiquidacionesComisiones
             .SelectMany(kv => kv.Value.Where(f => f.Vigente && f.Fecha <= hasta).Select(f => f.FacturaId)).Distinct().ToList();
         var cobrado = idsAlCobrar.Count == 0
             ? new Dictionary<Guid, decimal>()
-            : await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Factura, idsAlCobrar, hasta, ct).ConfigureAwait(false);
+            : (await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Factura, idsAlCobrar, hasta, ct).ConfigureAwait(false)).ToDictionary();
+        var recuperado = todas.Where(f => f.EsDeImpago && f.VuelveARepercutirId is null && EstadosVentaFactura.Cuenta(f.Estado) && f.FechaEmision <= hasta)
+            .SelectMany(f => f.Rectificadas).ToLookup(r => r.Id);
+        foreach (var f in facturas.Where(f => cobrado.ContainsKey(f.Id) && recuperado.Contains(f.Id)))
+        {
+            var suyo = recuperado[f.Id].Select(r => r.Cambia).OfType<ImportesFactura>().ToList();
+            cobrado[f.Id] = CalculoComisiones.CobradoConIva(cobrado[f.Id], f.Total, -suyo.Sum(c => c.Base + c.Iva + c.Recargo), -suyo.Sum(c => c.Iva + c.Recargo));
+        }
 
         foreach (var (id, lista) in porComercial)
         {

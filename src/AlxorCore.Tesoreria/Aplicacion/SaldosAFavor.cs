@@ -211,6 +211,43 @@ public sealed class SaldosAFavor : ICompensacionAbonos
         return con.Count > 0 && (await CompensarAsync(empresaId, abonoId, new CompensarFacturaComando(con), ct).ConfigureAwait(false)).EsCorrecto ? con.Sum(c => c.Importe) : 0m;
     }
 
+    public async Task ApuntarImpagoAsync(Guid empresaId, Guid rectificativaId, IReadOnlyList<ParteDeAbono> cuotas, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cuotas);
+        foreach (var id in cuotas.Select(c => c.FacturaId).Append(rectificativaId).Order())
+        {
+            await _unidadDeTrabajo.BloquearAsync(Turnos.De("saldo", id), ct).ConfigureAwait(false);
+        }
+
+        var leida = await CuentaAsync(empresaId, rectificativaId, ct).ConfigureAwait(false);
+        if (leida.EsFallo)
+        {
+            return;
+        }
+
+        var esta = leida.Valor;
+        var (fecha, divisa) = (esta.Factura.FechaEmision, esta.EnEuros ? null : esta.Factura.Divisa);
+        var base_ = esta.Saldo - Math.Abs(cuotas.Sum(c => c.Importe));
+        foreach (var cuota in esta.AFavor ? cuotas : [])
+        {
+            if (await CuentaAsync(empresaId, cuota.FacturaId, ct).ConfigureAwait(false) is { EsCorrecto: true, Valor: { AFavor: false } debe }
+                && Math.Min(cuota.Importe, debe.Saldo) is > 0m and var importe
+                && Movimiento.Compensar(empresaId, rectificativaId, esta.Salda(importe), cuota.FacturaId, debe.Salda(importe), divisa, fecha, _reloj, Movimiento.MetodoIvaRecuperado) is { EsCorrecto: true, Valor: var par })
+            {
+                _movimientos.Agregar(par.AFavor);
+                _movimientos.Agregar(par.Pendiente);
+                esta = esta.Menos(importe);
+            }
+        }
+
+        if (base_ > 0m && Movimiento.SeSigueDebiendo(empresaId, rectificativaId, esta.AFavor, esta.Salda(base_), divisa, fecha, _reloj) is { EsCorrecto: true, Valor: var resto })
+        {
+            _movimientos.Agregar(resto);
+        }
+
+        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+    }
+
     /// <summary>Las facturas del cliente con las que se puede compensar esta, de la que vence antes a la que vence después.</summary>
     public async Task<Resultado<CompensablesDto>> CompensablesAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default)
     {

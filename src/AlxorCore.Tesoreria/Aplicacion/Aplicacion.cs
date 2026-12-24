@@ -490,6 +490,12 @@ public sealed class DeshacerMovimiento
                 $"Este cobro es de la remesa de adeudos nº {linea.RemesaNumero}: devuelve el adeudo desde la remesa."));
         }
 
+        if (movimiento.EsDeImpago)
+        {
+            return Resultado.Fallo(Error.Conflicto("movimiento.de_impago",
+                "Lo ha apuntado la rectificativa con la que se recuperó el IVA de un impago: si ya no procede, vuelve a repercutirlo desde «IVA de impagados»."));
+        }
+
         // Una compensación se deshace en las dos facturas.
         foreach (var suyo in movimiento.CompensacionId is { } compensacion ? await _movimientos.DeCompensacionesAsync([compensacion], ct).ConfigureAwait(false) : [movimiento])
         {

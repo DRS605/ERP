@@ -33,7 +33,7 @@ export function ElegirFacturas({ clienteId, divisa, puestas, onElegir, onCerrar 
     return () => { vigente = false; clearTimeout(espera); };
   }, [clienteId, texto]);
   // Un abono no se corrige: se corrige la factura de la que sale. Y todas tienen que ir en la misma moneda.
-  const sirven = (lista?.facturas ?? []).filter((f) => f.tipo !== "Simplificada" && f.situacion !== "Anulada" && f.situacion !== "Rectificada" && f.total > 0 && (f.divisa ?? "EUR") === divisa && !puestas.includes(f.id));
+  const sirven = (lista?.facturas ?? []).filter((f) => f.tipo !== "Simplificada" && f.situacion !== "Anulada" && f.situacion !== "Rectificada" && f.recuperaIva == null && f.total > 0 && (f.divisa ?? "EUR") === divisa && !puestas.includes(f.id));
   const marcar = (claves: string[], si: boolean) => setElegidas((antes) => marcarFilas(antes, claves, si));
   const suya = (f: FacturaEnLista) => dinero(f.totalDivisa ?? f.total);
 
