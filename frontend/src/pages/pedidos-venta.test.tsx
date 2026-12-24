@@ -15,7 +15,7 @@ import { cargoEscrito, type CargoVenta } from "../lib/cargosVenta";
 import { baseDeLinea, conRecuperadas, ivaDeLinea, libresPara, lineaRecuperada, lineasPorCalcular, quedaPorEntregar, type DocumentoRecuperable, type LineaRecuperable } from "../lib/lineasAlbaran";
 import type { Articulo } from "../lib/articulos";
 import {
-  conCargosDePresupuestos, conRetraso, copiaDeLineas, filtrosApi, filtrosDeConsulta, lineaDePedido, propuestaDePedido, situacionDe, textoCarga, type LineaPedido, type ParaPedido, type PedidoVenta, type ResumenPedido,
+  conCargosDePresupuestos, conceptosDeLasRecuperadas, conRetraso, copiaDeCargos, copiaDeLineas, filtrosApi, filtrosDeConsulta, lineaDePedido, propuestaDePedido, situacionDe, textoCarga, type LineaPedido, type ParaPedido, type PedidoVenta, type ResumenPedido,
 } from "../lib/pedidosVenta";
 import { PedidosVenta } from "./PedidosVenta";
 
@@ -88,7 +88,7 @@ async function elegirCliente() {
 }
 async function anadirNaranja() {
   escribir("Añadir un artículo", "nar");
-  fireEvent.mouseDown(await screen.findByRole("option", { name: /Naranja/ }));
+  fireEvent.mouseDown(await within(await screen.findByRole("listbox")).findByRole("option", { name: /Naranja/ }));
   return screen.findByRole("table", { name: "Líneas" });
 }
 
@@ -402,6 +402,23 @@ describe("Lo que se pide de un presupuesto", () => {
     expect(con.map((c) => c.concepto)).toEqual(["Portes", "Montaje", "Seguro"]);
     expect(conCargosDePresupuestos(con, [], [otro], [uno]).map((c) => c.concepto)).toEqual(["Portes", "Montaje"]);
     expect(conCargosDePresupuestos(con, [], [uno, otro])).toEqual([propio]);
+  });
+
+  it("los de una línea entran con ella; los de importe fijo, solo en la primera que se pide de la suya", () => {
+    const suyos = [cargo("Montaje", 50), cargo("Envases", 4, { lineaId: "o1" }), cargo("Lavado", 0.1, { lineaId: "o1", calculo: "PorKilo" }), cargo("De otra", 1, { lineaId: "o9" })];
+    const documento = oferta(1, { cargos: suyos as never });
+    const [una, otra] = [lineaRecuperada(documento, documento.lineas[0]), lineaRecuperada(documento, documento.lineas[0])];
+    expect(conceptosDeLasRecuperadas([una], [una.clave], [documento]).map((c) => [c.concepto, c.deLinea])).toEqual([["Envases", una.clave], ["Lavado", una.clave]]);
+    expect(conceptosDeLasRecuperadas([una, otra], [otra.clave], [documento]).map((c) => [c.concepto, c.deLinea])).toEqual([["Lavado", otra.clave]]);
+    expect(conceptosDeLasRecuperadas([una, otra], [una.clave, otra.clave], [documento]).map((c) => [c.concepto, c.deLinea])).toEqual([["Envases", una.clave], ["Lavado", una.clave], ["Lavado", otra.clave]]);
+    expect(conceptosDeLasRecuperadas([{ ...una, id: "l1" }], [una.clave], [documento])).toEqual([]);
+    // Los de todo el documento van por su lado.
+    expect(conCargosDePresupuestos([], [documento], []).map((c) => c.concepto)).toEqual(["Montaje"]);
+  });
+
+  it("la copia de un pedido deja cada concepto en su línea", () => {
+    const p = { lineas: [linea("l1", "Naranja"), linea("l2", "Limón")], cargos: [cargo("Portes", 9), cargo("Envases", 4, { lineaId: "l2" })] };
+    expect(copiaDeCargos(p as never)!.map((c) => c.lineaId ?? null)).toEqual([null, copiaDeLineas(p as never)[1].clave]);
   });
 
   it("de lo pedido de más no vuelve nada, lo que ya no se espera no se amplía y los cargos de siempre no se ponen dos veces", () => {

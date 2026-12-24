@@ -3111,7 +3111,9 @@ button.enlace {
   min-width: 15em;
 }
 /* Las notas de una línea van pegadas a ella: la raya que separa es la de debajo. */
-.tabla-lineas tbody tr:has(+ .notas-linea) td {
+.tabla-lineas tbody tr:has(+ .notas-linea) td,
+.tabla-lineas tbody tr:has(+ .concepto-linea) td,
+.tabla-lineas tbody tr:has(+ .conceptos-linea) td {
   border-bottom: 0;
 }
 .tabla-lineas .notas-linea td {
@@ -4207,13 +4209,44 @@ td .contacto-lote {
   max-width: 100%;
   font-size: 13px;
 }
+/* Los de una sola línea, debajo de ella: escritos, o ya puestos en su documento. */
+.tabla-lineas .conceptos-linea > td {
+  padding: 0 8px 8px 22px;
+}
+.conceptos-linea .linea-cargo {
+  margin-bottom: 0;
+  padding: 6px 0 6px 12px;
+  border-left: 3px solid var(--line);
+}
+.tabla-lineas .conceptos-linea .linea-cargo > input,
+.tabla-lineas .conceptos-linea .linea-cargo > select {
+  width: 100%;
+  min-width: 0;
+}
+.tabla-lineas .concepto-linea > td {
+  padding-top: 0;
+}
+.tabla-lineas .concepto-linea > td:first-child {
+  padding-left: 26px;
+}
 /* Lo que se está volviendo a calcular con lo último escrito. */
 .calculando {
   opacity: 0.55;
 }
 @media (max-width: 720px) {
+  /* En bloque para que nada de una línea pase del ancho de la pantalla. */
+  .tabla-lineas,
+  .tabla-lineas > tbody {
+    display: block;
+  }
+  .tabla-lineas tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tabla-lineas .conceptos-linea > td {
+    padding-left: 4px;
+  }
   .linea-cargo {
-    grid-template-columns: 1fr 1fr 1.3fr 28px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) 28px;
     padding-top: 10px;
     border-top: 1px solid var(--line);
   }

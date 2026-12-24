@@ -1955,7 +1955,10 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
 - **Nombres y textos profesionales** ✅ — «Cargos y abonos» pasa a llamarse **«Conceptos adicionales»**, con tipo *Incremento* o *Descuento* y repercusión *Línea aparte*, *Incluido en el precio*, *Solo coste interno* o
   *Suplido*. Todas las pantallas, los mensajes del servidor, los listados y los impresos usan términos de gestión: los títulos son nombres («Destino», «Pendiente»), no frases, y se han quitado las notas que solo explicaban la pantalla.
   Los códigos de error, los valores de la API y las rutas no cambian. Dos pruebas (`vocabulario.test.ts` y `VocabularioTests`) impiden que vuelvan.
-- Siguiente: los conceptos adicionales por línea, los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
+- **Conceptos adicionales por línea** ✅ — además de los de todo el documento, cada línea del presupuesto, el pedido, el albarán, la factura y la factura periódica puede llevar los suyos: se calculan sobre ella, van debajo en la pantalla, en
+  la factura y en los impresos, con su IVA, su cuenta y su comisión, y pasan con ella de un documento a otro. **Arreglado**: el descuento de una sola línea rebajaba en el asiento la cuenta de los demás artículos. Migración `ConceptosPorLinea`.
+  Ver `docs/modulos/conceptos-adicionales.md`.
+- Siguiente: los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

@@ -40,7 +40,11 @@ public enum EstadoAlbaranVenta
 /// <param name="Lote">El lote que se ha elegido. Null = el que toque.</param>
 public sealed record NuevaLineaAlbaran(Guid? ProductoId, string Descripcion, decimal Cantidad, decimal? PrecioUnitario, decimal PorcentajeDescuento, string CodigoIva,
     decimal? CosteUnitario = null, Guid? PedidoId = null, Guid? LineaPedidoId = null, InstantaneaDeLinea? Instantanea = null,
-    Guid? PresupuestoId = null, Guid? LineaPresupuestoId = null, string? Lote = null);
+    Guid? PresupuestoId = null, Guid? LineaPresupuestoId = null, string? Lote = null)
+{
+    /// <summary>El identificador que ha de llevar la línea si se añade. Null = uno cualquiera.</summary>
+    public Guid? Id { get; init; }
+}
 
 /// <summary>Una línea del albarán como ha de quedar.</summary>
 /// <param name="LineaId">La que ya tenía. Null = se añade.</param>
@@ -169,7 +173,7 @@ public sealed class LineaAlbaranVenta
     }
 
     /// <summary>Esas unidades de la línea, a su precio, para los cargos y abonos que van aparte.</summary>
-    internal LineaParaCargos ParaCargos(decimal unidades) => new(Descripcion, unidades, PrecioUnitario, PorcentajeDescuento, Medidas);
+    internal LineaParaCargos ParaCargos(decimal unidades) => new(Descripcion, unidades, PrecioUnitario, PorcentajeDescuento, Medidas) { Id = Id };
 
     /// <summary>El plástico que lleva cada unidad, para el impuesto sobre los envases. Vacío si no lleva.</summary>
     public IReadOnlyList<PlasticoDeLinea> Plastico { get; private set; } = [];
@@ -594,13 +598,13 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
     /// <summary>Todos sus cargos y abonos: los que van aparte y los que ya van en el precio o en el coste de sus líneas. Los de sus pedidos no están aquí.</summary>
     public IReadOnlyList<LineaCargoVenta> Cargos => _cargos.OrderBy(c => c.Orden).ToList();
 
-    /// <summary>La factura que llevó los de importe fijo: solo se cobran una vez.</summary>
+    /// <summary>La factura que llevó los de importe fijo de todo el albarán: solo se cobran una vez. Los de una línea lo guardan ellos.</summary>
     public Guid? FacturaCargosId { get; private set; }
 
     public bool CargosFijosCobrados => FacturaCargosId is not null;
 
     /// <summary>Los cargos y abonos que van aparte, calculados sobre todo el albarán.</summary>
-    public IReadOnlyList<CargoAparte> CargosAparte => CalculoCargos.Aparte(Cargos.Select(c => c.Datos()), Lineas.Select(l => l.ParaCargos(l.Cantidad)).ToList());
+    public IReadOnlyList<CargoAparte> CargosAparte => CalculoCargos.Aparte(Cargos.Select(c => c.Datos()).ToList(), Lineas.Select(l => l.ParaCargos(l.Cantidad)).ToList());
 
     /// <summary>Lo que vale, sin IVA: lo entregado y los cargos y abonos que van aparte. Los suplidos no son de la venta y no están.</summary>
     public decimal Base => Redondeo.Dos(_lineas.Sum(l => l.Base) + CargosAparte.Where(c => !c.EsSuplido).Sum(c => c.Importe));
@@ -635,9 +639,9 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
             return Resultado.Fallo<bool>(CargosYaFacturados());
         }
 
-        if (DatosCargo.Demasiados(cargos.Count) is { } demasiados)
+        if (DatosCargo.NoCaben(cargos, _lineas.Select(l => l.Id)) is { } noCaben)
         {
-            return Resultado.Fallo<bool>(demasiados);
+            return Resultado.Fallo<bool>(noCaben);
         }
 
         _cargos.Clear();
@@ -672,7 +676,7 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
         var albaran = new AlbaranVenta(Guid.NewGuid(), empresaId, clienteId, clienteNombre?.Trim() ?? string.Empty, numero, fecha, referencia, serie, reloj.AhoraUtc);
         foreach (var l in lineas)
         {
-            albaran._lineas.Add(new LineaAlbaranVenta(Guid.NewGuid(), albaran._lineas.Count + 1, l));
+            albaran._lineas.Add(new LineaAlbaranVenta(l.Id ?? Guid.NewGuid(), albaran._lineas.Count + 1, l));
         }
 
         albaran.AlCambiarLineas();
@@ -743,6 +747,7 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
 
         var cambia = fuera.Count > 0 || lineas.Any(l => l.LineaId is not { } id || EsOtra(suyas[id], l.Datos));
         fuera.ForEach(l => _lineas.Remove(l));
+        _cargos.RemoveAll(c => fuera.Exists(l => l.Id == c.LineaId));
         for (var i = 0; i < lineas.Count; i++)
         {
             var (id, datos) = lineas[i];
@@ -752,7 +757,7 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
             }
             else
             {
-                _lineas.Add(new LineaAlbaranVenta(Guid.NewGuid(), i + 1, datos));
+                _lineas.Add(new LineaAlbaranVenta(datos.Id ?? Guid.NewGuid(), i + 1, datos));
             }
         }
 
@@ -848,6 +853,12 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
     public Resultado Facturar(Guid facturaId, IReadOnlyList<(Guid LineaId, decimal Cantidad)> lineas, bool conCargosFijos = false)
     {
         ArgumentNullException.ThrowIfNull(lineas);
+        return Facturar(facturaId, lineas, this.FijosDe(lineas.Select(l => l.LineaId), conCargosFijos));
+    }
+
+    /// <param name="cargosFijos">Los de importe fijo que cobra.</param>
+    internal Resultado Facturar(Guid facturaId, IReadOnlyList<(Guid LineaId, decimal Cantidad)> lineas, IReadOnlySet<Guid> cargosFijos)
+    {
         if (PuedeFacturarse() is { EsFallo: true } no)
         {
             return no;
@@ -869,9 +880,9 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
             _facturaciones.Add(new FacturacionAlbaranVenta(Guid.NewGuid(), orden, facturaId, lineaId, cantidad));
         }
 
-        if (conCargosFijos)
+        if (_cargos.CobrarFijos(cargosFijos, facturaId))
         {
-            FacturaCargosId = facturaId;
+            FacturaCargosId ??= facturaId;
         }
 
         RecalcularEstado();
@@ -894,6 +905,8 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
         {
             FacturaCargosId = null;
         }
+
+        _cargos.ForEach(c => c.Liberar(facturaId));
 
         if (suyas.Count > 0)
         {

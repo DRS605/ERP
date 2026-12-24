@@ -305,7 +305,7 @@ export const lineasPorCalcular = (lineas: LineaEnAlbaran[], iva: (l: LineaEnAlba
   lineas.map((l) => {
     const { productoId, descripcion, precioUnitario, porcentajeDescuento, codigoIva, sinPrecio } = cuerpoLineaAlbaran(l, iva(l));
     return {
-      productoId, descripcion: descripcion ?? (productoId ? null : "Sin descripción"), cantidad: seCobran(l), precioUnitario: precioUnitario === null ? null : precioConLosSuyos(l), porcentajeDescuento, codigoIva, sinPrecio,
+      clave: l.clave, productoId, descripcion: descripcion ?? (productoId ? null : "Sin descripción"), cantidad: seCobran(l), precioUnitario: precioUnitario === null ? null : precioConLosSuyos(l), porcentajeDescuento, codigoIva, sinPrecio,
       deOtroDocumento: l.conLosDeSiempre ?? !!l.origen, ...(l.origen?.tipo === "Albarán" && { precioFijo: true }),
     };
   });

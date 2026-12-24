@@ -50,6 +50,20 @@ async function enPestana(nombre: string) {
 const poner = (etiqueta: string, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
 const guardar = () => fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
+describe("Los conceptos adicionales de una línea", () => {
+  it("van debajo de ella y no repiten de qué documento sale", async () => {
+    const [l] = FACTURA.lineas;
+    const deAlbaran = { albaranId: "a1", albaranNumero: "ALB-1" };
+    servir({ ...FACTURA, lineas: [{ ...l, ...deAlbaran, id: "l1", descripcion: "Naranja" }, { ...l, id: "l2", descripcion: "Envases", calculoCargo: "PorBulto", cargoDeLineaId: "l1" }, { ...l, ...deAlbaran, id: "l3", descripcion: "Limón" }] });
+    montar();
+    const tabla = await screen.findByRole("table", { name: "Líneas" });
+    const filas = within(tabla).getAllByRole("row").slice(1).map((f) => [f.className, f.textContent!.replace(/\u00a0/g, " ")]);
+    expect(filas.map(([clase]) => clase.includes("concepto-linea"))).toEqual([false, false, true, false]);
+    expect(filas[0][1]).toContain("ALB-1");
+    expect(filas.slice(1).some(([, texto]) => texto.includes("ALB-1"))).toBe(false);
+  });
+});
+
 describe("Lo pagado por cuenta del cliente", () => {
   it("va detrás de los impuestos, y a quién se le pagó solo se ve aquí", async () => {
     servir(facturaDePrueba({
@@ -228,7 +242,7 @@ describe("Lo que se devuelve de una factura", () => {
   it.each([["la anulada", { estado: "Anulada" }], ["la rectificativa", { tipo: "Rectificativa" }], ["la que solo lleva conceptos", { lineas: [{ ...FACTURA.lineas[0], productoId: null }] }]] as [string, Partial<Factura>][])("%s no", async (_, mas) => {
     servir(conArticulo(mas));
     montar();
-    await screen.findByText("Líneas a facturar");
+    await screen.findByRole("table", { name: "Líneas" });
     expect(screen.queryByRole("button", { name: "Devolver" })).toBeNull();
   });
 

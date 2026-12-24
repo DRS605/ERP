@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode, type SetStateAction } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode, type SetStateAction } from "react";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { CamposNotas, nombreIncoterm, useMaestrosVenta } from "../components/CabeceraVenta";
 import { EnEuros } from "../components/CampoDivisa";
 import { ClienteDocumento } from "../components/ClienteDocumento";
 import { CamposAlbaran, CamposEnvio } from "../components/DatosAlbaran";
-import { EnLaFactura, FilasAparte, FilasSuplidos, ResumenCargos } from "../components/CargosDocumento";
+import { EnLaFactura, FilasAparte, FilasConceptos, FilasSuplidos, puestosEnLinea, ResumenCargos } from "../components/CargosDocumento";
 import { DescripcionLinea } from "../components/DescripcionLinea";
 import { DialogoMotivo } from "../components/DialogoMotivo";
 import { useDireccionesEnvio } from "../components/DireccionEnvio";
@@ -17,7 +17,7 @@ import { LineasVenta } from "../components/LineasVenta";
 import { RecuperarLineas } from "../components/RecuperarLineas";
 import { TrazaDocumento } from "../components/TrazaDocumento";
 import { abierto, conAlgoFacturado, cuerpoAlbaran, ESTADOS_ALBARAN, facturable, formularioDeAlbaran, type AlbaranVenta, type FormularioAlbaran, type LineaAlbaran } from "../lib/albaranesVenta";
-import { cargoEscrito, cuerpoCargo, useCargosDocumento } from "../lib/cargosVenta";
+import { cargosGuardados, useCargosDocumento } from "../lib/cargosVenta";
 import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { PORTES } from "../lib/comercioExterior";
@@ -103,7 +103,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   const guardadas = useMemo(() => formularioDeAlbaran(a).lineas, [a]);
   // Con algo facturado, los cargos y abonos ya no se cambian: no se mandan.
   const cuerpo = () => ({ ...cuerpoAlbaran(form, suIva), cargos: cerrados ? null : cargos.cuerpo().cargos });
-  const guardado = () => ({ ...cuerpoAlbaran(formularioDeAlbaran(a), suIva), cargos: cerrados ? null : (a.cargos ?? []).map((c) => cuerpoCargo(cargoEscrito(c))) });
+  const guardado = () => ({ ...cuerpoAlbaran(formularioDeAlbaran(a), suIva), cargos: cerrados ? null : cargosGuardados(a) });
   const cambiado = edita && JSON.stringify(cuerpo()) !== JSON.stringify(guardado());
   const sinPrecio = (edita ? form.lineas : a.lineas).filter((l) => l.precioUnitario === null).length;
 
@@ -166,21 +166,24 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
         </thead>
         <tbody>
           {a.lineas.map((l) => (
-            <tr key={l.id}>
-              <td data-titulo="Artículo">
-                <div>
-                  <DescripcionLinea linea={l} a={l.productoId && `/productos/${l.productoId}`} />
-                  {l.lotes.length > 0 && <span className="dato-menor">Lote <span className="mono">{lotesDe(l)}</span></span>}
-                </div>
-              </td>
-              <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
-              {facturado && <td data-titulo="Facturado" className="num">{l.cantidadFacturada ? cantidad(l.cantidadFacturada) : ""}</td>}
-              {devuelto && <td data-titulo="Devuelto" className="num">{l.cantidadDevuelta ? cantidad(l.cantidadDevuelta) : ""}</td>}
-              <td data-titulo="Precio" className="num">{l.precioUnitario === null ? <span className="mal">Sin precio</span> : unitario(l.precioUnitario, 6)}</td>
-              <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>
-              <td data-titulo="Impuesto">{tipoDe(l.codigoIva)}</td>
-              <td data-titulo="Base" className="num">{l.precioUnitario === null ? "" : dinero(l.base)}</td>
-            </tr>
+            <Fragment key={l.id}>
+              <tr>
+                <td data-titulo="Artículo">
+                  <div>
+                    <DescripcionLinea linea={l} a={l.productoId && `/productos/${l.productoId}`} />
+                    {l.lotes.length > 0 && <span className="dato-menor">Lote <span className="mono">{lotesDe(l)}</span></span>}
+                  </div>
+                </td>
+                <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
+                {facturado && <td data-titulo="Facturado" className="num">{l.cantidadFacturada ? cantidad(l.cantidadFacturada) : ""}</td>}
+                {devuelto && <td data-titulo="Devuelto" className="num">{l.cantidadDevuelta ? cantidad(l.cantidadDevuelta) : ""}</td>}
+                <td data-titulo="Precio" className="num">{l.precioUnitario === null ? <span className="mal">Sin precio</span> : unitario(l.precioUnitario, 6)}</td>
+                <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>
+                <td data-titulo="Impuesto">{tipoDe(l.codigoIva)}</td>
+                <td data-titulo="Base" className="num">{l.precioUnitario === null ? "" : dinero(l.base)}</td>
+              </tr>
+              <FilasConceptos conceptos={puestosEnLinea(a.cargos, l.id)} columnas={6 + Number(facturado) + Number(devuelto)} />
+            </Fragment>
           ))}
         </tbody>
       </table>

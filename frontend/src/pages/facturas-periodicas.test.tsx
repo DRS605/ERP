@@ -10,7 +10,7 @@ vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: (p: string) => p !== p
 import { NINGUNO } from "../lib/cabeceraVenta";
 import type { DatosCargo } from "../lib/cargosVenta";
 import {
-  copiaDePeriodica, cuerpoPeriodica, diasPosibles, faltaEnPeriodica, formularioDePeriodica, formularioPeriodicaVacio, periodosDe, sonLosDeSiempre, type FacturaPeriodica, type ParaPeriodica, type PeriodicaEnLista, type PeriodicaPrevista,
+  cargosDePeriodica, copiaDePeriodica, cuerpoPeriodica, diasPosibles, faltaEnPeriodica, formularioDePeriodica, formularioPeriodicaVacio, periodosDe, sonLosDeSiempre, type FacturaPeriodica, type ParaPeriodica, type PeriodicaEnLista, type PeriodicaPrevista,
 } from "../lib/facturasPeriodicas";
 import { facturaEnLista } from "../lib/facturas.fixture";
 import { hoyIso, masDias } from "../lib/hoy";
@@ -321,6 +321,13 @@ describe("Lo que se manda", () => {
     });
     // Con cargos propios van los suyos; en lo del cliente, nada.
     expect(cuerpoPeriodica("c1", formularioDePeriodica(CUOTA), [])).toMatchObject({ cargos: [], cabecera: { observaciones: null, incoterm: null, descuentoProntoPago: null } });
+  });
+
+  it("los conceptos de una línea se guardan con su puesto y vuelven a ella", () => {
+    const suya: FacturaPeriodica = { ...CUOTA, lineas: [linea("Cuota"), linea("Agua")], cargos: [cargo({ concepto: "Portes" }), cargo({ concepto: "Envases", linea: 2 })] };
+    const { lineas } = formularioDePeriodica(suya);
+    expect(cargosDePeriodica(suya)!.map((c) => c.lineaId ?? null)).toEqual([null, lineas[1].clave]);
+    expect(cargosDePeriodica({ cargos: null })).toBeNull();
   });
 
   it("la copia empieza de cero y no antes de hoy", () => {

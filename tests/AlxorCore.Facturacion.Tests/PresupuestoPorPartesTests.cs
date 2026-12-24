@@ -168,7 +168,7 @@ public sealed class PresupuestoPorPartesTests
     public void Los_cargos_de_importe_fijo_solo_pasan_al_primer_pedido()
     {
         var p = Oferta();
-        PresupuestosEnPedidos.PorPasar(p).Should().Equal(Montaje);
+        PresupuestosEnPedidos.PorPasar(p).Select(c => c.Datos()).Should().Equal(Montaje);
         p.CargosFijosEnPedido(Guid.NewGuid(), losLleva: true);
         PresupuestosEnPedidos.PorPasar(p).Should().BeEmpty();
 

@@ -34,6 +34,8 @@ internal static class MapeoCargos
         cargo.Property(c => c.AcreedorNombre).HasColumnName("acreedor_nombre").HasMaxLength(AcreedorCargo.LongitudMaximaNombre);
         cargo.Property(c => c.SinComision).HasColumnName("sin_comision").HasDefaultValue(false).IsRequired();
         cargo.Property(c => c.Justificante).HasColumnName("justificante").HasMaxLength(DetalleCargo.LongitudMaximaJustificante);
+        cargo.Property(c => c.LineaId).HasColumnName("linea_id");
+        cargo.Property(c => c.CobradoEnId).HasColumnName("cobrado_en_id");
     }
 
     /// <summary>Lo mismo en un cargo o abono por defecto de la empresa.</summary>
@@ -60,6 +62,8 @@ internal static class MapeoCargos
         linea.Property(l => l.AcreedorId).HasColumnName("acreedor_id");
         linea.Property(l => l.AcreedorNombre).HasColumnName("acreedor_nombre").HasMaxLength(AcreedorCargo.LongitudMaximaNombre);
         linea.Property(l => l.SinComision).HasColumnName("sin_comision").HasDefaultValue(false).IsRequired();
+        linea.Property(l => l.CalculoCargo).HasColumnName("calculo_cargo").HasConversion<string>().HasMaxLength(LongitudEnumerado);
+        linea.Property(l => l.CargoDeLineaId).HasColumnName("cargo_de_linea_id");
         linea.Ignore(l => l.BaseComision);
     }
 

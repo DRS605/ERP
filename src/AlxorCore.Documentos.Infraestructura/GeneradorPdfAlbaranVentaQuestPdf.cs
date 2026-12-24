@@ -71,7 +71,10 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
                                 l.PrecioUnitario is not null && porcentajes.TryGetValue(l.CodigoIva, out var iva) ? t.Porcentaje(iva) : string.Empty,
                                 l.PrecioUnitario is not null ? t.Numero(l.Base) : string.Empty,
                             ],
-                        Pedido(l.PedidoId))));
+                        Pedido(l.PedidoId))
+                    {
+                        Conceptos = valorado ? PlantillaImpreso.ConceptosDe(t, l.Id, albaran.Cargos, hayDescuentos ? 5 : 4, iva => porcentajes.TryGetValue(iva, out var tipo) ? tipo : null) : [],
+                    }));
 
                 if (valorado && albaran.Totales is { } totales)
                 {

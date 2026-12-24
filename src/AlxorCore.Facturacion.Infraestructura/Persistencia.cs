@@ -741,7 +741,7 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
         _contexto.Presupuestos.SingleOrDefaultAsync(p => p.Id == id, ct);
 
     public async Task<IReadOnlyList<Presupuesto>> ListarPorFacturaAsync(Guid facturaId, CancellationToken ct = default) =>
-        await _contexto.Presupuestos.Where(p => p.FacturaId == facturaId || p.FacturaCargosId == facturaId).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+        await _contexto.Presupuestos.Where(p => p.FacturaId == facturaId || p.FacturaCargosId == facturaId || p.Cargos.Any(c => c.CobradoEnId == facturaId)).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<Presupuesto>> ListarPorIdsAsync(Guid empresaId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
         ids.Count == 0 ? [] : await _contexto.Presupuestos.Where(p => p.EmpresaId == empresaId && ids.Contains(p.Id)).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);

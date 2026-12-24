@@ -502,16 +502,18 @@ public sealed class AceptarPresupuesto
         }
 
         var caducado = presupuesto.Caducado(_reloj.Hoy);
+        var ids = presupuesto.Lineas.ToDictionary(l => l.Id, _ => Guid.NewGuid());
         var lineas = presupuesto.Lineas
             .Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.PrecioUnitario, l.CodigoIva, l.PorcentajeDescuento, l.ProductoId)
             {
+                Id = ids[l.Id],
                 Instantanea = l.Instantanea(),
                 Origen = new OrigenDeLinea(null, null, presupuesto.Cabecera?.Referencia, new PresupuestoDeLinea(presupuesto.Id, presupuesto.NumeroCompleto, l.Id), ReceptorDeLinea.De(presupuesto)),
             })
             .ToList();
 
         // Los que entran en el precio ya están en el de cada línea.
-        var cargos = presupuesto.Cargos.Select(x => x.Datos()).Where(x => x.VaAparte).Select(CargoComando.De).ToList();
+        var cargos = presupuesto.Cargos.Select(x => x.Datos()).Where(x => x.VaAparte).Select(x => CargoComando.De(x.EnOtra(ids))).ToList();
         var factura = new EmitirFacturaComando(presupuesto.PagadorId, lineas, comando.FechaEmision, Serie: comando.Serie, DiasVencimiento: comando.DiasVencimiento, Cargos: cargos);
         var c = await _cabeceras.CompletarAsync(presupuesto, ct).ConfigureAwait(false);
         factura = factura with

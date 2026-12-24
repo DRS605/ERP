@@ -25,16 +25,42 @@ public sealed record CargoComando(string? Concepto, decimal Valor, string? Codig
     /// <summary>La factura o el recibo a nombre del cliente, si es un suplido.</summary>
     public string? Justificante { get; init; }
 
+    /// <summary>El número de la línea sobre la que se calcula, desde 1 y en el orden en que se mandan con él. Null = todo el documento.</summary>
+    public int? Linea { get; init; }
+
+    /// <summary>Lo mismo cuando ya se sabe cuál es, porque el documento ya lo tenía. No se admite de fuera.</summary>
+    internal Guid? LineaId { get; init; }
+
+    /// <summary>El mismo diciendo su línea por el puesto que ocupa entre esas, para guardarlo o enseñarlo con ellas.</summary>
+    internal static CargoComando ConSuPuesto(DatosCargo c, IReadOnlyList<Guid> lineas) =>
+        De(c) with { Linea = c.LineaId is { } id && lineas.Select((l, i) => (l, Puesto: i + 1)).FirstOrDefault(l => l.l == id) is { Puesto: > 0 and var puesto } ? puesto : null };
+
     internal static CargoComando De(DatosCargo c) => new(c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.PorDefecto,
-        c.Detalle.Cuenta, c.Detalle.Acreedor?.Id, c.Detalle.SinComision) { AcreedorNombre = c.Detalle.Acreedor?.Nombre, Justificante = c.Detalle.Justificante };
+        c.Detalle.Cuenta, c.Detalle.Acreedor?.Id, c.Detalle.SinComision) { AcreedorNombre = c.Detalle.Acreedor?.Nombre, Justificante = c.Detalle.Justificante, LineaId = c.LineaId };
 
     /// <summary>Lo escrito, comprobado por sí solo. La cuenta y el acreedor los comprueba <see cref="DetallesDeCargos"/>.</summary>
-    internal Resultado<DatosCargo> Datos()
+    /// <param name="lineas">Las del documento, en el orden en que se han escrito. Uno de una línea que no dice su IVA lleva el de ella.</param>
+    internal Resultado<DatosCargo> Datos(IReadOnlyList<LineaConIva>? lineas = null)
     {
-        var datos = DatosCargo.Crear(Concepto, Valor, CodigoIva, Calculo ?? (Porcentaje ? CalculoCargo.Porcentaje : CalculoCargo.Importe), EsAbono, Destino, Reparto, Base, PorDefecto);
-        return datos.EsFallo ? datos : datos.Valor.Con(new DetalleCargo(Cuenta, AcreedorId is { } id && id != Guid.Empty ? new AcreedorCargo(id, string.Empty) : null, SinComision) { Justificante = Justificante });
+        var suya = LineaId is { } id ? lineas?.FirstOrDefault(l => l.Id == id) : Linea is { } n && n >= 1 && n <= lineas?.Count ? lineas[n - 1] : null;
+        if (suya is null && (LineaId is not null || Linea is not null))
+        {
+            return Resultado.Fallo<DatosCargo>(DatosCargo.SinSuLinea(Concepto));
+        }
+
+        var datos = DatosCargo.Crear(Concepto, Valor, string.IsNullOrWhiteSpace(CodigoIva) ? suya?.CodigoIva : CodigoIva, Calculo ?? (Porcentaje ? CalculoCargo.Porcentaje : CalculoCargo.Importe), EsAbono, Destino, Reparto,
+            Base, PorDefecto);
+        if (datos.EsCorrecto)
+        {
+            datos = datos.Valor.Con(new DetalleCargo(Cuenta, AcreedorId is { } acreedor && acreedor != Guid.Empty ? new AcreedorCargo(acreedor, string.Empty) : null, SinComision) { Justificante = Justificante });
+        }
+
+        return datos.EsFallo || suya is null ? datos : datos.Valor.EnLinea(suya.Id);
     }
 }
+
+/// <summary>Una línea de un documento, para los cargos y abonos que son solo de ella.</summary>
+internal sealed record LineaConIva(Guid Id, string? CodigoIva);
 
 /// <summary>Comprueba la cuenta y el acreedor de unos cargos y abonos: que la cuenta se pueda usar en el plan de la empresa y que el acreedor exista, y le pone su nombre.</summary>
 public sealed class DetallesDeCargos
@@ -108,22 +134,27 @@ public sealed record CargoVentaDto(Guid Id, string Concepto, decimal Valor, stri
     /// <summary>Lo que suma al documento, o a su coste si es solo coste. Con signo menos si es un abono.</summary>
     public decimal Importe { get; init; }
 
+    /// <summary>La línea del documento sobre la que se calcula. Null = todo el documento.</summary>
+    public Guid? LineaId { get; init; }
+
     internal static IReadOnlyList<CargoVentaDto> De(IDocumentoConCargos documento, IReadOnlyList<CargoAparte> aparte, IEnumerable<(decimal Cantidad, decimal Descuento, IReadOnlyList<CargoDeLinea> Cargos)> lineas) =>
         De(documento.Cargos.Select(c => (c.Id, c.Orden, c.Datos(), c.PorcentajeIva)), aparte, lineas);
 
+    /// <param name="cargos">Con el orden con el que figuran en las líneas en las que han entrado.</param>
+    /// <param name="aparte">Los que van aparte, ya calculados, con su puesto entre ellos.</param>
     internal static IReadOnlyList<CargoVentaDto> De(IEnumerable<(Guid Id, int Orden, DatosCargo Datos, decimal? PorcentajeIva)> cargos, IReadOnlyList<CargoAparte> aparte,
         IEnumerable<(decimal Cantidad, decimal Descuento, IReadOnlyList<CargoDeLinea> Cargos)> lineas)
     {
-        var (sueltos, enLineas) = (new Queue<CargoAparte>(aparte), lineas.ToList());
-        return cargos.Select(x =>
+        var (sueltos, enLineas) = (aparte.ToDictionary(c => c.Orden), lineas.ToList());
+        return cargos.Select((x, i) =>
         {
             var (id, orden, c, iva) = x;
             var dto = new CargoVentaDto(id, c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.PorDefecto)
             {
                 PorcentajeIva = iva, Cuenta = c.Detalle.Cuenta, AcreedorId = c.Detalle.Acreedor?.Id, AcreedorNombre = c.Detalle.Acreedor?.Nombre, SinComision = c.Detalle.SinComision,
-                Justificante = c.Detalle.Justificante,
+                Justificante = c.Detalle.Justificante, LineaId = c.LineaId,
             };
-            return c.VaAparte && sueltos.TryDequeue(out var suelto) ? dto with { Cantidad = suelto.Cantidad, Importe = suelto.Importe }
+            return c.VaAparte && sueltos.TryGetValue(i + 1, out var suelto) ? dto with { Cantidad = suelto.Cantidad, Importe = suelto.Importe }
                 : dto with { Importe = Redondeo.Dos(enLineas.Sum(l => l.Cantidad * CalculoCargos.DeUnCargo(l.Cargos, orden) * (c.Destino == DestinoCargo.EnElPrecio ? 1m - (l.Descuento / 100m) : 1m))) };
         }).ToList();
     }
@@ -179,18 +210,53 @@ public sealed class CargosDeVenta
     internal async Task<IReadOnlyList<DatosCargo>> GuardadosAsync(Guid empresaId, MonedaDocumento moneda, CancellationToken ct) =>
         (await _defecto.ListarActivosAsync(empresaId, ct).ConfigureAwait(false)).Where(c => c.Ambito == AmbitoCargoAbono.AMano).Select(c => c.Datos().Pasar(MonedaDocumento.Euro, moneda)).ToList();
 
-    /// <summary>Los de un documento, comprobados y con el IVA que les toca según el régimen del cliente.</summary>
+    /// <summary>Los que quedan con esas líneas: sin los de las que ya no están, primero los de cada una y después los de todo el documento.</summary>
+    internal static List<DatosCargo> EnOrden(IEnumerable<DatosCargo> cargos, IReadOnlyList<LineaConIva> lineas)
+    {
+        var puestos = lineas.Select((l, i) => (l.Id, Puesto: i)).DistinctBy(l => l.Id).ToDictionary(l => l.Id, l => l.Puesto);
+        return cargos.Where(c => c.LineaId is not { } id || puestos.ContainsKey(id)).OrderBy(c => c.LineaId is { } id ? puestos[id] : int.MaxValue).ToList();
+    }
+
+    /// <summary>¿Se piden otros que los que tenía? No, si solo faltan los de las líneas que se quitan.</summary>
+    internal static bool Cambian(IReadOnlyList<CargoComando>? cargos, IEnumerable<DatosCargo> tenia, IReadOnlyList<LineaConIva> lineas)
+    {
+        if (cargos is null)
+        {
+            return false;
+        }
+
+        var pedidos = cargos.Select(c => c.Datos(lineas)).ToList();
+        return pedidos.Exists(c => c.EsFallo) || !EnOrden(pedidos.ConvertAll(c => c.Valor), lineas).Select(SinNombres).SequenceEqual(EnOrden(tenia, lineas).Select(SinNombres));
+
+        // El nombre del acreedor lo pone su ficha: no es algo que se pida.
+        static DatosCargo SinNombres(DatosCargo c) => c.Detalle.Acreedor is { } a ? c with { Detalle = c.Detalle with { Acreedor = a with { Nombre = string.Empty } } } : c;
+    }
+
+    /// <summary>Los que tenía un documento cuyas líneas se escriben de nuevo: los de una línea siguen en la que ocupa su puesto, si es de lo mismo. Los de las demás, no.</summary>
+    internal static List<DatosCargo> EnLasNuevas(IEnumerable<DatosCargo> cargos, IEnumerable<(Guid Id, Guid? ProductoId, string Descripcion)> antes, IEnumerable<(Guid Id, Guid? ProductoId, string Descripcion)> ahora)
+    {
+        var nuevas = antes.Zip(ahora).Where(p => p.First.ProductoId == p.Second.ProductoId && (p.First.ProductoId is not null || string.Equals(p.First.Descripcion, p.Second.Descripcion.Trim(), StringComparison.OrdinalIgnoreCase)))
+            .ToDictionary(p => p.First.Id, p => p.Second.Id);
+        return cargos.Where(c => c.LineaId is not { } id || nuevas.ContainsKey(id)).Select(c => c.EnOtra(nuevas)).ToList();
+    }
+
+    /// <summary>Uno de los que van aparte como una línea más. El de una línea solo lleva recargo de equivalencia si lo lleva ella.</summary>
+    internal static LineaComando ComoLinea(CargoAparte c, IReadOnlyList<NuevaLinea> lineas) =>
+        new(c.Cantidad, c.ConceptoConMedida, c.Precio, c.Cargo.CodigoIva, Servicio: c.Cargo.LineaId is { } id && lineas.Any(l => l.Id == id && l.PorcentajeRecargo == 0m));
+
+    /// <summary>Los de un documento, comprobados, en orden y con el IVA que les toca según el régimen del cliente.</summary>
+    /// <param name="lineas">Las del documento, en el orden en que se han escrito.</param>
     /// <param name="deSiempre">
     /// Con los que la empresa aplica siempre. Los que van aparte solo se añaden al facturar: el presupuesto, el pedido y el albarán no los llevan.
     /// </param>
     /// <param name="moneda">La del documento.</param>
-    internal async Task<Resultado<IReadOnlyList<CargoConIva>>> ResolverAsync(Guid empresaId, ClienteDto? cliente, IReadOnlyList<CargoComando>? pedidos, bool deSiempre, bool esFactura, IvaResuelto? regimen,
-        MonedaDocumento moneda, CancellationToken ct)
+    internal async Task<Resultado<IReadOnlyList<CargoConIva>>> ResolverAsync(Guid empresaId, ClienteDto? cliente, IReadOnlyList<CargoComando>? pedidos, IReadOnlyList<LineaConIva> lineas, bool deSiempre, bool esFactura,
+        IvaResuelto? regimen, MonedaDocumento moneda, CancellationToken ct)
     {
         var datos = new List<DatosCargo>();
-        foreach (var c in pedidos ?? [])
+        foreach (var c in (pedidos ?? []).Where(c => c.LineaId is not { } id || lineas.Any(l => l.Id == id)))
         {
-            var suyo = c.Datos();
+            var suyo = c.Datos(lineas);
             if (suyo.EsFallo)
             {
                 return Resultado.Fallo<IReadOnlyList<CargoConIva>>(suyo.Error);
@@ -205,7 +271,7 @@ public sealed class CargosDeVenta
             return Resultado.Fallo<IReadOnlyList<CargoConIva>>(comprobados.Error);
         }
 
-        datos = [.. comprobados.Valor];
+        datos = EnOrden(comprobados.Valor, lineas);
         if (deSiempre && cliente is not null)
         {
             datos.AddRange((await PorDefectoAsync(empresaId, cliente, moneda, ct).ConfigureAwait(false)).Where(c => esFactura || !c.VaAparte));
@@ -284,12 +350,16 @@ public sealed class CargosDeVenta
             : (await _productos.MedidasAsync(faltan, ct).ConfigureAwait(false)).ToDictionary(m => m.Key, m => ResolucionLineasFactura.DeCatalogo(m.Value)!);
     }
 
+    /// <param name="lineas">Con su identificador.</param>
+    internal static List<LineaConIva> ConSuIva(IEnumerable<NuevaLinea> lineas) => lineas.Select(l => new LineaConIva(l.Id!.Value, l.CodigoIva)).ToList();
+
     /// <summary>Pone en las líneas de un documento los cargos y abonos que entran en su precio o en su coste.</summary>
     /// <param name="deAqui">Si cada línea se ha escrito en este documento o viene de otro, que ya le puso los que la empresa aplica siempre.</param>
     internal async Task<Resultado<LineasConCargos>> PonerAsync(Guid empresaId, ClienteDto cliente, List<NuevaLinea> lineas, IReadOnlyList<bool> deAqui, IReadOnlyList<CargoComando>? cargos, bool deSiempre,
         bool esFactura, IvaResuelto? regimen, MonedaDocumento moneda, CancellationToken ct)
     {
-        var suyos = await ResolverAsync(empresaId, cliente, cargos, deSiempre, esFactura, regimen, moneda, ct).ConfigureAwait(false);
+        lineas = lineas.ConvertAll(l => l.Id is null ? l with { Id = Guid.NewGuid() } : l);
+        var suyos = await ResolverAsync(empresaId, cliente, cargos, ConSuIva(lineas), deSiempre, esFactura, regimen, moneda, ct).ConfigureAwait(false);
         if (suyos.EsFallo)
         {
             return Resultado.Fallo<LineasConCargos>(suyos.Error);
@@ -326,7 +396,7 @@ public sealed class CargosDeVenta
     }
 
     internal static LineaParaCargos ParaCargos(NuevaLinea l, bool deAqui = true) =>
-        new(l.Descripcion, l.Cantidad, Precio(l), l.PorcentajeDescuento, l.Instantanea?.Medidas, deAqui, l.PrecioEnUnidadPrecio is null ? null : l.FactorPrecio, l.Origen?.Albaran is not null);
+        new(l.Descripcion, l.Cantidad, Precio(l), l.PorcentajeDescuento, l.Instantanea?.Medidas, deAqui, l.PrecioEnUnidadPrecio is null ? null : l.FactorPrecio, l.Origen?.Albaran is not null) { Id = l.Id };
 
     private static decimal Precio(NuevaLinea l) => Redondeo.PrecioLinea(l.PrecioEnUnidadPrecio is { } pactado ? pactado * l.FactorPrecio : l.PrecioUnitario);
 

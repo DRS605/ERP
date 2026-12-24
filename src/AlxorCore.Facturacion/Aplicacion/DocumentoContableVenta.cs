@@ -105,12 +105,16 @@ internal static class DocumentoContableVenta
 
     private static decimal CuotaIgic(Factura f) => f.Lineas.Where(l => Impuesto.EsIgic(l.CodigoIva)).Sum(l => l.CuotaIva);
 
-    // Un abono, un descuento de documento o el pronto pago son líneas sin artículo y en negativo. Uno con su propia cuenta no rebaja las demás: va a ella.
+    // Un abono, un descuento de documento o el pronto pago son líneas sin artículo y en negativo. Uno con su propia cuenta no rebaja las demás: va a ella. Los
+    // conceptos de una sola línea son más o menos importe de ella, sin contar como una devolución; con su propia cuenta, van a esa y al centro de su artículo.
     // Si el impuesto de los envases de plástico no va en su línea, lo que se repercute está dentro del precio de cada artículo.
     private static IEnumerable<LineaContabilizable> Reparto(Factura f, IReadOnlyList<NuevaLinea>? datos = null, Func<LineaFactura, bool>? cuales = null)
     {
         // Una rectificativa puede corregir unas facturas que lo llevaban en su línea y otras que no.
         var conLinea = f.Lineas.Where(l => l.EsImpuestoPlastico).Select(l => l.RectificaFacturaId).ToHashSet();
+        var porId = f.Lineas.ToDictionary(l => l.Id);
+        LineaFactura? Suya(LineaFactura l) => l.CargoDeLineaId is { } de ? porId.GetValueOrDefault(de) : null;
+        var conceptos = f.Lineas.Where(l => l.CuentaContable is null && Suya(l) is not null).ToLookup(l => l.CargoDeLineaId!.Value, l => l.Base);
         return f.Lineas.SelectMany((l, i) =>
         {
             if (cuales?.Invoke(l) == false)
@@ -124,12 +128,19 @@ internal static class DocumentoContableVenta
                 return [new LineaContabilizable(null, l.Base, Impuesto: true)];
             }
 
+            if (Suya(l) is { } suya)
+            {
+                return l.CuentaContable is null ? [] : [new LineaContabilizable(suya.ProductoId, l.Base) { Cuenta = l.CuentaContable }];
+            }
+
+            var importe = l.Base + conceptos[l.Id].Sum();
+
             var dato = datos is not null && i < datos.Count ? datos[i] : null;
             var entregada = dato?.CantidadEntregada ?? 0m;
             var reconocida = Reconocida(l, entregada, dato?.Origen?.Albaran?.Tasa ?? f.Cambio);
             return aparte || l.ProductoId is null
-                ? [new LineaContabilizable(l.ProductoId, l.Base, reconocida, Descuento: l is { ProductoId: null, CuentaContable: null, PrecioUnitario: < 0m }) { Cuenta = l.CuentaContable }]
-                : SinImpuesto(l.ProductoId, l.Base, reconocida, PlasticoDocumento.CuotaRepercutida(l.Plastico, l.Cantidad), PlasticoDocumento.CuotaRepercutida(l.Plastico, entregada));
+                ? [new LineaContabilizable(l.ProductoId, importe, reconocida, Descuento: l is { ProductoId: null, CuentaContable: null, PrecioUnitario: < 0m }) { Cuenta = l.CuentaContable }]
+                : SinImpuesto(l.ProductoId, importe, reconocida, PlasticoDocumento.CuotaRepercutida(l.Plastico, l.Cantidad), PlasticoDocumento.CuotaRepercutida(l.Plastico, entregada));
         });
     }
 

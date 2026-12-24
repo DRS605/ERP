@@ -18,7 +18,7 @@ import { useImpuestos } from "../lib/impuestos";
 import { conRecuperadas, ivaDeLinea, lineaRecuperada, lineasPorCalcular, type LineaEnAlbaran } from "../lib/lineasAlbaran";
 import { ContextoMoneda, useCambioDeDivisa, useMonedaDeVenta, useMonedaQueToca } from "../lib/moneda";
 import {
-  conCargosDePresupuestos, conPropuestaDePedido, copiaDeLineas, cuerpoPedidoNuevo, faltaEnPedido, formularioPedidoVacio, propuestaDePedido, SIN_PROPUESTA_PEDIDO, situacionDe, useCargosDePresupuestos,
+  conCargosDePresupuestos, conPropuestaDePedido, copiaDeCargos, copiaDeLineas, cuerpoPedidoNuevo, faltaEnPedido, formularioPedidoVacio, propuestaDePedido, SIN_PROPUESTA_PEDIDO, situacionDe, useCargosDePresupuestos,
   type FormularioPedido, type ParaPedido, type PedidoVenta,
 } from "../lib/pedidosVenta";
 import { aQuienSeFactura, avisoOtrosPagadores, useCambioDePagador, usePagador } from "../lib/pagadorVenta";
@@ -91,7 +91,7 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
       await empezar(await api.get<Cliente>(`/clientes/${p?.clienteId ?? suCliente}`));
       if (!p) return;
       setCopiado(p);
-      cargos.empezar(p.clienteId, p.cargos);
+      cargos.empezar(p.clienteId, copiaDeCargos(p));
       poner({ solicitadoPor: p.solicitadoPor ?? "", via: p.via ?? "", almacenId: p.almacenId ?? "", centroCosteId: p.centroCosteId ?? "", formaPagoId: p.formaPagoId ?? "", facturarAId: p.facturarAId ?? "", divisa: p.divisa ?? "EUR", lineas: copiaDeLineas(p) });
     }).catch((e: Error) => setError(e.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps

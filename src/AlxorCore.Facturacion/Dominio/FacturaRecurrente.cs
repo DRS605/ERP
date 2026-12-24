@@ -418,7 +418,7 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
         ArgumentNullException.ThrowIfNull(cuota);
         var veces = RevisionesHasta(cuota.Fecha);
         return Lineas.Select(l => new LineaPlantilla(Texto(l.Descripcion, cuota, idioma, LineaAlbaranVenta.LongitudMaximaDescripcion), l.Cantidad, l.SegunTarifa ? l.PrecioUnitario : Revisado(l.PrecioUnitario, veces),
-            l.CodigoIva, l.PorcentajeIva, l.PorcentajeDescuento, l.ProductoId, l.SegunTarifa, l.Servicio)).ToList();
+            l.CodigoIva, l.PorcentajeIva, l.PorcentajeDescuento, l.ProductoId, l.SegunTarifa, l.Servicio) { Id = l.Id }).ToList();
     }
 
     /// <summary>Las observaciones de una factura, con el periodo. Null = las del cliente.</summary>
@@ -812,9 +812,9 @@ public sealed class FacturaRecurrente : RaizAgregadoEmpresa<Guid>
             return d.RevisionPorcentaje is null or 0m ? No("revision_sin_porcentaje", "Indica la variación anual de los precios.") : RevisionNoValida();
         }
 
-        if (DatosCargo.Demasiados(d.Cargos?.Count ?? 0) is { } demasiados)
+        if (DatosCargo.NoCaben(d.Cargos ?? [], d.Lineas.Select(l => l.Id).OfType<Guid>()) is { } noCaben)
         {
-            return demasiados;
+            return noCaben;
         }
 
         return TextoPeriodico.Comprobar(d.Cabecera.Observaciones, d.Periodo, d.MaximoFacturas) ?? TextoPeriodico.Comprobar(d.Cabecera.Referencia, d.Periodo, d.MaximoFacturas) ?? ValidarLineas(d);
@@ -878,7 +878,11 @@ public sealed record LineaPlantilla(
     decimal PorcentajeDescuento = 0m,
     Guid? ProductoId = null,
     bool SegunTarifa = false,
-    bool Servicio = false);
+    bool Servicio = false)
+{
+    /// <summary>La línea de la periódica: la que dicen los cargos y abonos de una sola.</summary>
+    public Guid? Id { get; init; }
+}
 
 /// <summary>
 /// Línea de una factura periódica. Se copia a cada factura emitida; sus importes aquí son solo orientativos, la factura real los recalcula al emitir.
@@ -893,7 +897,7 @@ public sealed class LineaRecurrente : EntidadBase<Guid>
     }
 
     internal LineaRecurrente(Guid empresaId, int orden, LineaPlantilla datos)
-        : base(Guid.NewGuid())
+        : base(datos.Id ?? Guid.NewGuid())
     {
         EmpresaId = empresaId;
         Orden = orden;

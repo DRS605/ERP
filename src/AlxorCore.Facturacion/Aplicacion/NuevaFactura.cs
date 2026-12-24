@@ -329,8 +329,9 @@ public sealed class NuevaFactura
 
                 var suya = ConLoSuyo(l, linea.Descripcion, linea.PrecioUnitario, linea.PorcentajeDescuento, linea.CodigoIva, linea.ProductoId, linea.Instantanea(),
                     new OrigenDeLinea(null, new PedidoDeLinea(pedido.Id, pedido.NumeroCompleto), pedido.Referencia, Entregado: ReceptorDeLinea.De(pedido)));
-                r.Directas.Add(new PedidoAFacturar(pedido, linea, l.Cantidad, linea.ParaCargos(l.Cantidad) with { Precio = suya.PrecioUnitario, Descuento = suya.PorcentajeDescuento ?? 0m }));
-                r.Lineas.Add(suya);
+                var directa = new PedidoAFacturar(pedido, linea, l.Cantidad, linea.ParaCargos(l.Cantidad) with { Precio = suya.PrecioUnitario, Descuento = suya.PorcentajeDescuento ?? 0m });
+                r.Directas.Add(directa);
+                r.Lineas.Add(suya with { Id = directa.LineaFacturaId });
                 Acordar(linea.ProductoId, linea.PrecioUnitario, linea.PorcentajeDescuento);
             }
             else if (l.LineaPresupuestoId is { } lineaPresupuesto)
@@ -343,8 +344,9 @@ public sealed class NuevaFactura
 
                 var suya = ConLoSuyo(l, linea.Descripcion, linea.PrecioUnitario, linea.PorcentajeDescuento, linea.CodigoIva, linea.ProductoId, linea.Instantanea(),
                     new OrigenDeLinea(null, null, presupuesto.Cabecera?.Referencia, new PresupuestoDeLinea(presupuesto.Id, presupuesto.NumeroCompleto, linea.Id), ReceptorDeLinea.De(presupuesto)));
-                r.Ofrecidas.Add(new PresupuestoAFacturar(presupuesto, linea, l.Cantidad, linea.ParaCargos(l.Cantidad) with { Precio = suya.PrecioUnitario, Descuento = suya.PorcentajeDescuento ?? 0m }));
-                r.Lineas.Add(suya);
+                var ofrecida = new PresupuestoAFacturar(presupuesto, linea, l.Cantidad, linea.ParaCargos(l.Cantidad) with { Precio = suya.PrecioUnitario, Descuento = suya.PorcentajeDescuento ?? 0m });
+                r.Ofrecidas.Add(ofrecida);
+                r.Lineas.Add(suya with { Id = ofrecida.LineaFacturaId });
                 Acordar(linea.ProductoId, linea.PrecioUnitario, linea.PorcentajeDescuento);
             }
             else

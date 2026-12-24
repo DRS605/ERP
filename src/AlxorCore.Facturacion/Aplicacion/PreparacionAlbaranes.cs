@@ -235,6 +235,14 @@ public sealed class PreparacionAlbaranes
         bool deSiempre, bool otroIva, IvaResuelto? regimen, MonedaDocumento moneda, CancellationToken ct)
     {
         var otraMoneda = actual is not null && !moneda.MismaDivisa(actual.Moneda);
+
+        // Las que se añaden llevan ya su identificador, para los que son de una sola.
+        for (var i = 0; i < datos.Count; i++)
+        {
+            datos[i] = datos[i] with { Datos = datos[i].Datos with { Id = datos[i].LineaId ?? Guid.NewGuid() } };
+        }
+
+        var lineas = datos.ConvertAll(d => new LineaConIva(d.Datos.Id!.Value, d.Datos.CodigoIva));
         IReadOnlyList<DatosCargo> tenia = actual?.Cargos.Select(c => otraMoneda ? c.Datos().Pasar(actual.Moneda, moneda) : c.Datos()).ToList() ?? [];
         if (otraMoneda || otroIva)
         {
@@ -246,7 +254,7 @@ public sealed class PreparacionAlbaranes
             cargos = CargosDeVenta.SinIva(cargos!, tenia);
         }
 
-        var cambian = otroIva || otraMoneda || actual is null || (cargos is not null && !cargos.Select(c => c.Datos() is { EsCorrecto: true, Valor: var suyo } ? suyo : null).SequenceEqual(tenia));
+        var cambian = otroIva || otraMoneda || actual is null || CargosDeVenta.Cambian(cargos, tenia, lineas);
         if (actual is { ConAlgoFacturado: true })
         {
             if (cambian)
@@ -263,11 +271,12 @@ public sealed class PreparacionAlbaranes
                 }
             }
 
-            return Resultado.Ok(tenia);
+            // Al quitar una línea se van con ella los que eran solo suyos.
+            return Resultado.Ok<IReadOnlyList<DatosCargo>>(tenia.Where(c => c.LineaId is not { } id || lineas.Exists(l => l.Id == id)).ToList());
         }
 
-        var quedan = cambian ? await _cargos.ResolverAsync(empresaId, cliente, cargos, deSiempre, esFactura: false, regimen, moneda, ct).ConfigureAwait(false)
-            : Resultado.Ok<IReadOnlyList<CargoConIva>>(tenia.Select(c => new CargoConIva(c, 0m)).ToList());
+        var quedan = cambian ? await _cargos.ResolverAsync(empresaId, cliente, cargos, lineas, deSiempre, esFactura: false, regimen, moneda, ct).ConfigureAwait(false)
+            : Resultado.Ok<IReadOnlyList<CargoConIva>>(CargosDeVenta.EnOrden(tenia, lineas).ConvertAll(c => new CargoConIva(c, 0m)));
         if (quedan.EsFallo)
         {
             return Resultado.Fallo<IReadOnlyList<DatosCargo>>(quedan.Error);
@@ -289,7 +298,7 @@ public sealed class PreparacionAlbaranes
         }
 
         var reparto = _cargos.RepartirYAvisar(datos.ConvertAll(d => new LineaParaCargos(d.Datos.Descripcion, d.Datos.Cantidad, d.Datos.PrecioUnitario, d.Datos.PorcentajeDescuento, d.Datos.Instantanea?.Medidas,
-            DeAqui: d.Datos is { LineaPedidoId: null, LineaPresupuestoId: null })), quedan.Valor);
+            DeAqui: d.Datos is { LineaPedidoId: null, LineaPresupuestoId: null }) { Id = d.Datos.Id }), quedan.Valor);
         if (reparto.EsFallo)
         {
             return Resultado.Fallo<IReadOnlyList<DatosCargo>>(reparto.Error);

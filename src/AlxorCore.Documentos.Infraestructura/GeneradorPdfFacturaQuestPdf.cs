@@ -168,22 +168,25 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                     PlantillaImpreso.EscribirAviso(col, PlantillaImpreso.Rojo, aviso => aviso.Span(t.Con("Motivo de la anulación: {0}", factura.MotivoAnulacion)).FontColor(PlantillaImpreso.Rojo));
                 }
 
-                // Lo entregado, debajo de su albarán y de su pedido; los cargos y el impuesto de los envases, que no son de ninguno, aparte.
+                // Lo entregado, debajo de su albarán y de su pedido, y los conceptos de una línea con ella; los de toda la factura y el impuesto de los envases, que no son de ninguno, aparte.
+                var suyas = factura.Lineas.Select(l => l.Id).ToHashSet();
+                var conceptos = factura.Lineas.ToLookup(l => l.CargoDeLineaId is { } linea && suyas.Contains(linea) ? linea : (Guid?)null);
+                LineaImpresa Linea(LineaFacturaDto l) => new(
+                    c => PlantillaImpreso.EscribirDescripcion(c, t, l.Descripcion, l.ReferenciaCliente, l.Kit, l.Cantidad),
+                    [
+                        // Los kilos de plástico se declaran con tres decimales.
+                        t.Cantidad(l.Cantidad),
+                        t.Precio(l.PrecioUnitario),
+                        .. hayDescuentos ? [PlantillaImpreso.Descuento(t, l.PorcentajeDescuento)] : Array.Empty<string>(),
+                        t.Porcentaje(l.PorcentajeIva),
+                        t.Numero(l.Base),
+                    ],
+                    PlantillaImpreso.Origen(t, l, factura.EntregadoA is null));
                 LineasImpreso.Escribir(col.Item(), t,
                     [
                         new(t["Cantidad"], 60), new(t["Precio"], 70), .. hayDescuentos ? [new ColumnaImpresa(t["Dto."], 44)] : Array.Empty<ColumnaImpresa>(), new(impuesto, impuesto.Length > 4 ? 62 : 46), new(t["Base"], 72),
                     ],
-                    factura.Lineas.Select(l => new LineaImpresa(
-                        c => PlantillaImpreso.EscribirDescripcion(c, t, l.Descripcion, l.ReferenciaCliente, l.Kit, l.Cantidad),
-                        [
-                            // Los kilos de plástico se declaran con tres decimales.
-                            t.Cantidad(l.Cantidad),
-                            t.Precio(l.PrecioUnitario),
-                            .. hayDescuentos ? [PlantillaImpreso.Descuento(t, l.PorcentajeDescuento)] : Array.Empty<string>(),
-                            t.Porcentaje(l.PorcentajeIva),
-                            t.Numero(l.Base),
-                        ],
-                        PlantillaImpreso.Origen(t, l, factura.EntregadoA is null))));
+                    conceptos[null].Select(l => Linea(l) with { Conceptos = conceptos[l.Id].Select(Linea).ToList() }));
 
                 // Cuadro de impuestos: base y cuota de cada tipo (art. 6.2).
                 PlantillaImpreso.EscribirCierre(col, t, color, ContenidoLegalFactura.CuadroImpuestos(factura),

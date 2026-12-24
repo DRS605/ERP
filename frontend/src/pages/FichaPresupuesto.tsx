@@ -13,7 +13,7 @@ import { EnviarDocumento } from "../components/EnviarDocumento";
 import { facturasEmitidas } from "../components/FacturarAlbaranes";
 import { Campo, Ficha, type Pestana } from "../components/Ficha";
 import { TrazaDocumento } from "../components/TrazaDocumento";
-import { cargoEscrito, cuerpoCargo } from "../lib/cargosVenta";
+import { cargosGuardados } from "../lib/cargosVenta";
 import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { PORTES } from "../lib/comercioExterior";
@@ -83,7 +83,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
   const suyo = formularioDePresupuesto(p);
   const deOtro = edicion.eligiendo || (!!edicion.cliente && edicion.cliente.id !== p.clienteId);
   const seguimiento = !edita && (form.validez !== suyo.validez || form.notasInternas !== suyo.notasInternas);
-  const cambiado = edita ? deOtro || escritoEn(form, suIva) !== escritoEn(suyo, suIva) || JSON.stringify(cargos.cuerpo().cargos) !== JSON.stringify((p.cargos ?? []).map((c) => cuerpoCargo(cargoEscrito(c)))) : seguimiento;
+  const cambiado = edita ? deOtro || escritoEn(form, suIva) !== escritoEn(suyo, suIva) || JSON.stringify(cargos.cuerpo().cargos) !== JSON.stringify(cargosGuardados(p)) : seguimiento;
 
   async function guardar() {
     const g = edita ? await api.put<Presupuesto>(`/presupuestos/${p.id}`, edicion.cuerpo())
@@ -138,7 +138,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
         <DatosDocumento datos={datos} />
         {puede && p.abierto && <div className="rejilla"><CampoValidez form={form} poner={poner} /></div>}
         <h3 className="seccion-ficha">Líneas</h3>
-        <LineasLeidas titulo="Líneas" lineas={p.lineas} totales={p.totales} avance={avance}
+        <LineasLeidas titulo="Líneas" lineas={p.lineas} cargos={p.cargos} totales={p.totales} avance={avance}
           nota={(l) => !!l.cantidadCerrada && <span className="dato-menor">Cancelado: {cantidad(l.cantidadCerrada)}{l.motivoCerrada && `: ${l.motivoCerrada}`}</span>} />
         <TotalesLeidos totales={p.totales} lineas={p.lineas} cargos={p.cargos} enLaFactura={cargos.enLaFactura} />
         {p.mencionPlastico && <p className="mencion-documento">{p.mencionPlastico}</p>}

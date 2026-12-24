@@ -175,7 +175,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
                     <Campo etiqueta="Pedido o referencia del cliente" id="fa_referencia" ancho={3}><input id="fa_referencia" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
                   </div>
                 )}
-                <h3 className="seccion-ficha">Líneas a facturar</h3>
+                <h3 className="seccion-ficha">Líneas</h3>
                 <Lineas factura={f} />
                 <TotalesFactura base={f.baseImponible} impuestos={f.impuestos} cuota={f.cuotaIva} nombre={nombreImpuesto(f.lineas.map((l) => l.codigoIva))} recargo={f.recargoTotal} porcentajeIrpf={f.porcentajeIrpf} retencion={f.retencionIrpf} suplidos={f.suplidos} total={f.total} />
                 <SuplidosDeDentro suplidos={f.suplidos} />
@@ -326,17 +326,19 @@ function NotasRectificacion({ factura: f }: { factura: Factura }) {
 function Lineas({ factura: f }: { factura: Factura }) {
   const { dinero, unitario } = useDinero();
   const conDto = f.lineas.some((l) => l.porcentajeDescuento);
+  // El concepto adicional de una línea va con ella: no dice de dónde sale.
+  const anterior = (i: number) => f.lineas.slice(0, i).filter((l) => !l.cargoDeLineaId).slice(-1)[0];
   return (
     <div className="tabla-desplazable">
-      <table className="tabla-ficha tabla-lineas" aria-label="Líneas a facturar">
+      <table className="tabla-ficha tabla-lineas" aria-label="Líneas">
         <thead>
           <tr><th>Descripción</th><th className="num">Cantidad</th><th className="num">Precio</th>{conDto && <th className="num">Dto. %</th>}<th>{nombreImpuesto(f.lineas.map((l) => l.codigoIva))}</th><th className="num">Base</th></tr>
         </thead>
         <tbody>
           {f.lineas.map((l, i) => (
             <Fragment key={i}>
-              {(l.albaranId || l.pedidoId || l.presupuestoId || l.ticket) && !mismoOrigen(l, f.lineas[i - 1]) && <tr className="origen-lineas"><td colSpan={conDto ? 6 : 5}><Origen linea={l} conReceptor={!f.entregadoA} /></td></tr>}
-              <tr>
+              {(l.albaranId || l.pedidoId || l.presupuestoId || l.ticket) && !mismoOrigen(l, anterior(i)) && <tr className="origen-lineas"><td colSpan={conDto ? 6 : 5}><Origen linea={l} conReceptor={!f.entregadoA} /></td></tr>}
+              <tr className={l.cargoDeLineaId ? "concepto-linea" : undefined}>
                 <td data-titulo="Descripción"><DescripcionLinea linea={l} a={l.productoId ? `/productos/${l.productoId}` : null} /><DeDentro linea={l} />{l.rectificaNumero && <span className="dato-menor">Corrige la <span className="mono">{l.rectificaNumero}</span></span>}</td>
                 <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
                 <td data-titulo="Precio" className="num">{unitario(l.precioUnitario, 6)}</td>

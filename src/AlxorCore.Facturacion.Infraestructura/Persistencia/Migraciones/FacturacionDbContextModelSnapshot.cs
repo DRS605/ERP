@@ -2419,6 +2419,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("character varying(20)")
                                 .HasColumnName("calculo");
 
+                            b1.Property<Guid?>("CobradoEnId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("cobrado_en_id");
+
                             b1.Property<string>("CodigoIva")
                                 .IsRequired()
                                 .HasMaxLength(15)
@@ -2450,6 +2454,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(60)
                                 .HasColumnType("character varying(60)")
                                 .HasColumnName("justificante");
+
+                            b1.Property<Guid?>("LineaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("linea_id");
 
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")
@@ -3266,6 +3274,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(14,2)")
                                 .HasColumnName("base_divisa");
 
+                            b1.Property<string>("CalculoCargo")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("calculo_cargo");
+
                             b1.Property<Guid?>("CanjeaTicketId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("canjea_ticket_id");
@@ -3279,6 +3292,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(14,3)")
                                 .HasDefaultValue(0m)
                                 .HasColumnName("cantidad_entregada");
+
+                            b1.Property<Guid?>("CargoDeLineaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("cargo_de_linea_id");
 
                             b1.Property<string>("Cargos")
                                 .IsRequired()
@@ -4093,6 +4110,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("character varying(20)")
                                 .HasColumnName("calculo");
 
+                            b1.Property<Guid?>("CobradoEnId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("cobrado_en_id");
+
                             b1.Property<string>("CodigoIva")
                                 .IsRequired()
                                 .HasMaxLength(15)
@@ -4124,6 +4145,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(60)
                                 .HasColumnType("character varying(60)")
                                 .HasColumnName("justificante");
+
+                            b1.Property<Guid?>("LineaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("linea_id");
 
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")
@@ -4431,6 +4456,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("character varying(20)")
                                 .HasColumnName("calculo");
 
+                            b1.Property<Guid?>("CobradoEnId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("cobrado_en_id");
+
                             b1.Property<string>("CodigoIva")
                                 .IsRequired()
                                 .HasMaxLength(15)
@@ -4462,6 +4491,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(60)
                                 .HasColumnType("character varying(60)")
                                 .HasColumnName("justificante");
+
+                            b1.Property<Guid?>("LineaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("linea_id");
 
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")

@@ -1042,6 +1042,14 @@ $conAcreedor = Call POST "/facturas" @{ clienteId = $clientes[2]; omitirCargosDe
 $porFacturar = Call POST "/albaranes-venta" @{ clienteId = $clientes[2]; omitirCargosDefecto = $true; lineas = @(@{ productoId = $esmalte; cantidad = 6 }); cargos = @(
         @{ concepto = "Transporte"; valor = 24; calculo = "Importe"; destino = "EnElPrecio"; acreedorId = $acreedorTba }) }
 Paso "los portes urgentes, guardados para elegirlos, y lo que se debe por ellos al transportista en $($conAcreedor.numeroCompleto) y en $($porFacturar.numeroCompleto), sin facturar"
+# Por linea: la impresion del logotipo es solo del papel y el descuento, solo del esmalte; los portes, de todo el pedido.
+$porLinea = Call POST "/pedidos-venta" @{ clienteId = $clientes[2]; confirmar = $true; omitirCargosDefecto = $true; referencia = "Oficina nave 2"
+    lineas = @(@{ productoId = $papel; cantidad = 50 }, @{ productoId = $esmalte; cantidad = 10 }); cargos = @(
+        @{ concepto = "Impresion del logotipo"; valor = 0.35; calculo = "PorUnidad"; destino = "Aparte"; linea = 1 },
+        @{ concepto = "Preparacion de la plancha"; valor = 25; destino = "Aparte"; linea = 1 },
+        @{ concepto = "Descuento de campana"; valor = 5; calculo = "Porcentaje"; esAbono = $true; destino = "Aparte"; linea = 2 },
+        @{ concepto = "Portes"; valor = 18; codigoIva = "IVA21"; destino = "Aparte" }) }
+Paso "el pedido $($porLinea.numeroCompleto), con conceptos adicionales de una linea y los portes de todo el documento"
 # Un suplido: la tasa que se pago en nombre del cliente se le cobra tal cual, sin IVA y fuera de la base.
 $conSuplido = Call POST "/facturas" @{ clienteId = $clientes[2]; omitirCargosDefecto = $true; referencia = "Reforma nave 1"
     lineas = @(@{ productoId = $esmalte; cantidad = 12 }, @{ descripcion = "Gestion de la licencia de obra"; cantidad = 1; precioUnitario = 90; codigoIva = "IVA21" })

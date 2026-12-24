@@ -61,9 +61,12 @@ internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
                             .. hayDescuentos ? [PlantillaImpreso.Descuento(t, l.PorcentajeDescuento)] : Array.Empty<string>(),
                             porcentajes.TryGetValue(l.CodigoIva, out var iva) ? t.Porcentaje(iva) : string.Empty,
                             t.Numero(l.Base),
-                        ])));
+                        ])
+                    {
+                        Conceptos = PlantillaImpreso.ConceptosDe(t, l.Id, pedido.Cargos, hayDescuentos ? 5 : 4, iva => porcentajes.TryGetValue(iva, out var tipo) ? tipo : null),
+                    }));
 
-                // Cada cargo y abono, con lo que suma o resta: sin ellos, el total no sale de las líneas.
+                // Cada concepto de todo el pedido, con lo que suma o resta: sin ellos, el total no sale de las líneas.
                 var suma = PlantillaImpreso.SumaConCargos(t, pedido.Total - pedido.TotalCargos, pedido.Cargos);
                 if (totales is null)
                 {

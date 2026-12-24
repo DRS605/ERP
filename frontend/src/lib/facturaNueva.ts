@@ -1,6 +1,6 @@
 // La factura que se está escribiendo: qué se propone según el cliente y los documentos de los que sale, qué se manda y cómo quedaría.
 import { escrito, NINGUNO, type CabeceraVenta, type PropuestaCabecera } from "./cabeceraVenta";
-import { suplidosDe, vaEnLaMercancia, vanAparte, type DatosCargo } from "./cargosVenta";
+import { suplidosDe, vaEnLaMercancia, vanAparte, type CargoVenta, type DatosCargo } from "./cargosVenta";
 import type { AgrupacionFactura } from "./facturacionBloque";
 import { CUENTA_DE_LA_EMPRESA, type CuentaCobro, type Factura, type ImportesFactura, type ImpuestoFactura, type LineaFactura, type PlazoEscrito, type SuplidoFactura, type Vencimiento } from "./facturas";
 import { cantidad } from "./format";
@@ -175,7 +175,7 @@ export interface FacturaNuevaPrevista {
   total: number;
   impuestos: ImpuestoFactura[];
   /** Los cargos y abonos aparte, el pronto pago y el impuesto de los envases de plástico. */
-  anadidas: { descripcion: string; cantidad: number; precioUnitario: number; base: number; codigoIva: string; porcentajeIva: number }[];
+  anadidas: LineaAnadida[];
   /** Lo pagado por cuenta del cliente, que se suma detrás de los impuestos. */
   suplidos?: SuplidoFactura[];
   formaPago: string | null;
@@ -192,6 +192,20 @@ export interface FacturaNuevaPrevista {
   enEuros?: ImportesFactura | null;
   /** Los cargos y abonos de importe fijo de sus documentos: solo se cobran una vez. */
   cargosFijos: { documentoId: string; tipo: string; numero: string; conceptos: string[]; importe: number; seCobran: boolean }[];
+}
+
+/** Una línea que la factura lleva además de las escritas. */
+export interface LineaAnadida {
+  descripcion: string;
+  cantidad: number;
+  precioUnitario: number;
+  base: number;
+  codigoIva: string;
+  porcentajeIva: number;
+  /** Si es un concepto adicional de una sola línea, el puesto de la suya entre las que se mandan, desde 1. */
+  deLinea?: number | null;
+  /** Es de un albarán, un pedido o un presupuesto de los que se facturan. */
+  deSuDocumento?: boolean;
 }
 
 /**
@@ -222,30 +236,43 @@ export function recuperadasDeAnulada(f: Pick<Factura, "estado" | "lineas">, docu
 }
 
 /**
- * Lo mismo que otra factura: sus artículos con los precios que tenga hoy el cliente y lo que se describió a mano con el suyo. Lo que restaba, y lo que se le paga a otro o lleva
- * su cuenta o su comisión, pasa a ser un cargo o un abono. Los que iban dentro del precio, o solo en el coste, también, por lo que sumaban entre todas las líneas.
+ * Lo mismo que otra factura: sus artículos con los precios que tenga hoy el cliente y lo que se describió a mano con el suyo. Sus conceptos adicionales, cada uno en su línea o en
+ * todo el documento, y también lo que restaba, se le paga a otro o lleva su cuenta o su comisión. Los que iban dentro del precio, o solo en el coste, por lo que sumaban entre todas.
  * El pronto pago, el impuesto de los envases y los cargos que la empresa aplica siempre o que traen sus documentos se calculan de nuevo.
  * @param recuperadas Las que vuelven a salir de sus documentos.
  * @param seAnaden Lo que se le añade solo a la nueva por esos documentos, con sus suplidos.
  */
-export function copiaDeFactura(f: Pick<Factura, "id" | "lineas" | "suplidos">, deSiempre: DatosCargo[], recuperadas: Map<LineaFactura, LineaEnAlbaran> = new Map(), seAnaden: string[] = []): { lineas: LineaEnAlbaran[]; cargos: DatosCargo[] } {
+export function copiaDeFactura(f: Pick<Factura, "id" | "lineas" | "suplidos">, deSiempre: DatosCargo[], recuperadas: Map<LineaFactura, LineaEnAlbaran> = new Map(), seAnaden: string[] = []): { lineas: LineaEnAlbaran[]; cargos: CargoCopiado[] } {
   const [conceptos, anadidos] = [vanAparte(deSiempre).map((c) => c.concepto), seAnaden.map(sinDocumento)];
-  const deNuevo = (l: LineaFactura) => l.esImpuestoPlastico || l.descripcion.startsWith(PRONTO_PAGO) || anadidos.includes(sinDocumento(l.descripcion)) || conceptos.some((c) => l.descripcion === c || l.descripcion.startsWith(`${c} (`));
+  const deNuevo = (l: LineaFactura) => l.esImpuestoPlastico || l.descripcion.startsWith(PRONTO_PAGO)
+    || (anadidos.includes(sinDocumento(l.descripcion)) && (!l.cargoDeLineaId || [...recuperadas.keys()].some((x) => x.id === l.cargoDeLineaId)))
+    || (!l.cargoDeLineaId && conceptos.some((c) => l.descripcion === c || l.descripcion.startsWith(`${c} (`)));
   const suyas = f.lineas.filter((l) => l.productoId || recuperadas.has(l) || !deNuevo(l));
-  const esCargo = (l: LineaFactura) => !l.productoId && !recuperadas.has(l) && (l.base < 0 || !!l.cuentaContable || !!l.acreedorId || !!l.sinComision);
+  const esCargo = (l: LineaFactura) => !l.productoId && !recuperadas.has(l) && (!!l.calculoCargo || !!l.cargoDeLineaId || l.base < 0 || !!l.cuentaContable || !!l.acreedorId || !!l.sinComision);
+  const lineas = suyas.filter((l) => !esCargo(l));
+  const deSuLinea = (l: LineaFactura): Pick<CargoCopiado, "lineaId"> => { const i = l.cargoDeLineaId ? lineas.findIndex((x) => x.id === l.cargoDeLineaId) : -1; return i < 0 ? {} : { lineaId: claveDe(lineas[i], i) }; };
+  const claveDe = (l: LineaFactura, i: number) => recuperadas.get(l)?.clave ?? `copia-${f.id}-${i}`;
   return {
-    lineas: suyas.filter((l) => !esCargo(l)).map((l, i) => recuperadas.get(l) ?? {
-      clave: `copia-${f.id}-${i}`, productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad: l.cantidad, precioUnitario: l.precioUnitario, descuento: l.productoId ? 0 : l.porcentajeDescuento, codigoIva: l.codigoIva,
+    lineas: lineas.map((l, i) => recuperadas.get(l) ?? {
+      clave: claveDe(l, i), productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad: l.cantidad, precioUnitario: l.precioUnitario, descuento: l.productoId ? 0 : l.porcentajeDescuento, codigoIva: l.codigoIva,
       lote: "", esKit: !!l.kit, referenciaCliente: l.referenciaCliente, facturada: 0, aMano: !l.productoId,
     }),
-    cargos: [...enLaMercancia(suyas.filter((l) => !recuperadas.has(l)), deSiempre.map((c) => c.concepto)), ...suyas.filter(esCargo).map((l): DatosCargo => ({
-      concepto: l.descripcion, valor: Math.abs(l.base), codigoIva: l.codigoIva, calculo: "Importe", esAbono: l.base < 0, destino: "Aparte", reparto: "PorImporte", base: "Neto",
-      cuenta: l.cuentaContable, acreedorId: l.acreedorId, acreedorNombre: l.acreedorNombre, sinComision: l.sinComision,
+    cargos: [...enLaMercancia(suyas.filter((l) => !recuperadas.has(l)), deSiempre.map((c) => c.concepto)), ...suyas.filter(esCargo).map((l): CargoCopiado => ({
+      ...comoSeCalcula(l, lineas.find((x) => x.id === l.cargoDeLineaId)), codigoIva: l.codigoIva, esAbono: l.base < 0, destino: "Aparte", reparto: "PorImporte", base: "Neto",
+      cuenta: l.cuentaContable, acreedorId: l.acreedorId, acreedorNombre: l.acreedorNombre, sinComision: l.sinComision, ...deSuLinea(l),
     })), ...(f.suplidos ?? []).filter((s) => s.importe > 0 && !seAnaden.includes(s.concepto) && !suplidosDe(deSiempre).some((c) => c.concepto === s.concepto)).map((s): DatosCargo => ({
       concepto: s.concepto, valor: s.importe, codigoIva: "", calculo: "Importe", esAbono: false, destino: "Suplido", reparto: "PorImporte", base: "Neto",
       justificante: s.justificante, cuenta: s.cuentaContable, acreedorId: s.acreedorId, acreedorNombre: s.acreedorNombre,
     }))],
   };
+}
+type CargoCopiado = DatosCargo & Pick<Partial<CargoVenta>, "lineaId">;
+/** Por kilos, unidades, bultos o palés, lo que se cobraba por cada uno. Un tanto por ciento de una línea, el que era, si sale justo; lo demás, su importe. */
+function comoSeCalcula(l: LineaFactura, suya: LineaFactura | undefined): Pick<DatosCargo, "concepto" | "calculo" | "valor"> {
+  if (l.calculoCargo && !["Importe", "Porcentaje"].includes(l.calculoCargo)) return { concepto: l.descripcion.replace(/ \(por [^()]+\)$/, ""), calculo: l.calculoCargo, valor: Math.abs(l.precioUnitario) };
+  const [importe, base] = [Math.abs(l.base), Math.abs(suya?.base ?? 0)];
+  const porcentaje = l.calculoCargo === "Porcentaje" && base > 0 ? redondear((importe / base) * 100) : 0;
+  return porcentaje > 0 && redondear((base * porcentaje) / 100) === importe ? { concepto: l.descripcion, calculo: "Porcentaje", valor: porcentaje } : { concepto: l.descripcion, calculo: "Importe", valor: importe };
 }
 /** Los cargos y abonos repartidos en el precio o en el coste de unas líneas, cada uno con lo que suma en total. */
 function enLaMercancia(lineas: LineaFactura[], menos: string[]): DatosCargo[] {

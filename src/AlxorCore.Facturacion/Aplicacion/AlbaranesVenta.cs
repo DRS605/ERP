@@ -390,36 +390,41 @@ public sealed class TotalesDeVenta
     public Task<TotalesVenta> CalcularAsync(Guid empresaId, AlbaranVentaDto albaran, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(albaran);
-        return CalcularAsync(empresaId, albaran.PagadorId, albaran.Lineas.Select(l => (l.ProductoId, l.CodigoIva, l.Base)), albaran.Cargos, ct);
+        return CalcularAsync(empresaId, albaran.PagadorId, albaran.Lineas.Select(l => (l.Id, l.ProductoId, l.CodigoIva, l.Base)), albaran.Cargos, ct);
     }
 
     public Task<TotalesVenta> CalcularAsync(Guid empresaId, PedidoVentaDto pedido, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pedido);
-        return CalcularAsync(empresaId, pedido.PagadorId, pedido.Lineas.Select(l => (l.ProductoId, l.CodigoIva, l.Base)), pedido.Cargos, ct);
+        return CalcularAsync(empresaId, pedido.PagadorId, pedido.Lineas.Select(l => (l.Id, l.ProductoId, l.CodigoIva, l.Base)), pedido.Cargos, ct);
     }
 
     public Task<TotalesVenta> CalcularAsync(Guid empresaId, PresupuestoDto presupuesto, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(presupuesto);
-        return CalcularAsync(empresaId, presupuesto.PagadorId, presupuesto.Lineas.Select(l => (l.ProductoId, l.CodigoIva, l.Base)), presupuesto.Cargos, ct);
+        return CalcularAsync(empresaId, presupuesto.PagadorId, presupuesto.Lineas.Select(l => (l.Id, l.ProductoId, l.CodigoIva, l.Base)), presupuesto.Cargos, ct);
     }
 
-    private async Task<TotalesVenta> CalcularAsync(Guid empresaId, Guid pagadorId, IEnumerable<(Guid? ProductoId, string CodigoIva, decimal Base)> lineas, IReadOnlyList<CargoVentaDto> cargos, CancellationToken ct)
+    private async Task<TotalesVenta> CalcularAsync(Guid empresaId, Guid pagadorId, IEnumerable<(Guid Id, Guid? ProductoId, string CodigoIva, decimal Base)> lineas, IReadOnlyList<CargoVentaDto> cargos, CancellationToken ct)
     {
         var cliente = await _clientes.ObtenerAsync(pagadorId, ct).ConfigureAwait(false);
         var importes = new List<IvaDeTotal>();
+        var conRecargo = new HashSet<Guid>();
         foreach (var l in lineas)
         {
             var (iva, recargo) = await TipoAsync(empresaId, l.CodigoIva, ct).ConfigureAwait(false);
             var suRecargo = cliente?.RecargoEquivalencia == true && recargo > 0m && await LlevaRecargoAsync(l.ProductoId, ct).ConfigureAwait(false) ? recargo : 0m;
             importes.Add(new IvaDeTotal(l.CodigoIva, iva, l.Base, Redondeo.Dos(l.Base * iva / 100m), suRecargo, Redondeo.Dos(l.Base * suRecargo / 100m)));
+            if (suRecargo > 0m)
+            {
+                conRecargo.Add(l.Id);
+            }
         }
 
         foreach (var c in cargos.Where(c => c.Destino == DestinoCargo.Aparte && c.Importe != 0m))
         {
             var (iva, recargo) = await TipoAsync(empresaId, c.CodigoIva, ct).ConfigureAwait(false);
-            var suRecargo = cliente?.RecargoEquivalencia == true ? recargo : 0m;
+            var suRecargo = cliente?.RecargoEquivalencia == true && (c.LineaId is not { } linea || conRecargo.Contains(linea)) ? recargo : 0m;
             importes.Add(new IvaDeTotal(c.CodigoIva, iva, c.Importe, Redondeo.Dos(c.Importe * iva / 100m), suRecargo, Redondeo.Dos(c.Importe * suRecargo / 100m)));
         }
 

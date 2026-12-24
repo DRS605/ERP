@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import type { LineaAlbaran } from "../lib/albaranesVenta";
 import type { Articulo } from "../lib/articulos";
-import { vanAparte, type CargoVenta, type ControlCargos } from "../lib/cargosVenta";
+import { cargoNuevo, useCargosGuardados, vanAparte, type CargoVenta, type ControlCargos } from "../lib/cargosVenta";
+import type { LineaAnadida } from "../lib/facturaNueva";
 import { llevaMarcas } from "../lib/facturasPeriodicas";
 import { cantidad } from "../lib/format";
 import { etiquetaCorta, impuestosDeVenta, ivaGeneral, nombreImpuesto, type Impuesto } from "../lib/impuestos";
@@ -16,7 +17,7 @@ import { conElSuyo, usePreciosVenta } from "../lib/preciosVenta";
 import type { IvaRegimen } from "../lib/regimenIva";
 import { cantidadCon, unidadPara } from "../lib/unidades";
 import { BuscadorArticulo } from "./BuscadorArticulo";
-import { CargosDocumento, EnLaFactura, NotaCargos, ResumenCargos, TotalesEscritos } from "./CargosDocumento";
+import { CargosDocumento, ConceptosDeLinea, EnLaFactura, FilasConceptos, NotaCargos, puestosEnLinea, ResumenCargos, TotalesEscritos } from "./CargosDocumento";
 import { redondear } from "../lib/redondeo";
 import { NotaPrecio } from "./NotaPrecio";
 import { codigoIvaEfectivo, totalesLineas, type ProductoOpcion } from "../lib/totalesVenta";
@@ -67,12 +68,14 @@ interface Props {
   textoRecuperar?: string;
   /** De una factura periódica: lo que se puede poner en las descripciones y cómo sale el texto de cada línea en la próxima. */
   periodica?: { marcas: { marca: string; nombre: string }[]; textos: (string | undefined)[] };
+  /** Lo que se añade a cada línea por los conceptos adicionales de los documentos que se facturan. */
+  deSusDocumentos?: LineaAnadida[][];
   /** Sus totales, si no son los de las líneas con sus cargos. */
   pie?: ReactNode;
 }
 
 /** Las líneas de un documento de venta que se está haciendo o cambiando: qué artículos, cuántos, a qué precio y si los hay en el almacén. */
-export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId, facturarAId, fecha, almacenId, impuestos, ivaRegimen, conRecargo, guardadas, mismoAlmacen = true, pedidas, soloPrecios, cargos, cargosCerrados, onRecuperar, textoRecuperar = "Recuperar de pedidos y presupuestos", periodica, pie }: Props) {
+export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId, facturarAId, fecha, almacenId, impuestos, ivaRegimen, conRecargo, guardadas, mismoAlmacen = true, pedidas, soloPrecios, cargos, cargosCerrados, onRecuperar, textoRecuperar = "Recuperar de pedidos y presupuestos", periodica, deSusDocumentos = [], pie }: Props) {
   const moneda = useMonedaEnUso();
   const { dinero, unitario } = useDinero();
   usePreciosVenta(lineas, onCambio, clienteId, fecha, facturarAId, moneda);
@@ -80,6 +83,8 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
   // Lo que se factura de un albarán ya salió del almacén.
   const porSalir = useMemo(() => lineas.filter((l) => l.origen?.tipo !== "Albarán"), [lineas]);
   const textos = TEXTOS[documento];
+  const guardados = useCargosGuardados(moneda, !cargosCerrados);
+  const conceptos = { control: cargos, impuestos, ivaRegimen, guardados, lineas };
   const [busquedas, setBusquedas] = useState(0);
   const [ultima, setUltima] = useState("");
   /** La descripción en la que se ha escrito por última vez: ahí van las marcas. */
@@ -256,6 +261,7 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
                     </td>
                     <td data-titulo="Base" className="num">{base === null ? <span className="mal">Sin precio</span> : dinero(base)}</td>
                     <td className="acciones-fila">
+                      {!cargosCerrados && <button type="button" className="btn small ghost" aria-label={`Añadir concepto a ${nombre}`} onClick={() => cargos.cambiar((antes) => [...antes, cargoNuevo("", l.clave)])}>+ Concepto</button>}
                       {puedeCantidad && !l.movida && (
                         <button type="button" className="btn small ghost" aria-label={`Quitar ${nombre}`} onClick={() => onCambio((antes) => antes.filter((x) => x.clave !== l.clave))}>Quitar</button>
                       )}
@@ -270,6 +276,11 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
                       </td>
                     </tr>
                   )}
+                  <FilasConceptos columnas={columnas} detras={1} conceptos={[
+                    ...(cargosCerrados ? puestosEnLinea(cargosCerrados, l.id) : []),
+                    ...(deSusDocumentos[i] ?? []).map((a) => ({ concepto: a.descripcion, impuesto: etiquetaCorta({ codigo: a.codigoIva, porcentaje: a.porcentajeIva }), importe: a.base })),
+                  ]} />
+                  {!cargosCerrados && <ConceptosDeLinea {...conceptos} columnas={columnas} linea={{ clave: l.clave, nombre, codigoIva: iva }} />}
                 </tbody>
               );
             })}
@@ -284,9 +295,9 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
               {periodica.marcas.map((m) => <button key={m.marca} type="button" className="enlace" title={m.marca} onClick={() => ponerMarca(m.marca)}>{m.nombre}</button>)}
             </p>
           )}
-          {!cargosCerrados && <CargosDocumento control={cargos} impuestos={impuestos} ivaRegimen={ivaRegimen} />}
+          {!cargosCerrados && <CargosDocumento {...conceptos} />}
           {pie ?? <TotalesEscritos totales={totales} previstos={cargos.previstos} alDia={cargos.alDia}
-            impuesto={nombreImpuesto([...lineas.map((l) => ivaDeLinea(l, impuestos, ivaRegimen)), ...vanAparte(cargos.lista).map((c) => codigoIvaEfectivo(c.codigoIva, impuestos, ivaRegimen))])} />}
+            impuesto={nombreImpuesto([...lineas.map((l) => ivaDeLinea(l, impuestos, ivaRegimen)), ...vanAparte(cargos.lista).filter((c) => c.codigoIva).map((c) => codigoIvaEfectivo(c.codigoIva, impuestos, ivaRegimen))])} />}
           {cargosCerrados && (
             <>
               <ResumenCargos cargos={cargosCerrados} />

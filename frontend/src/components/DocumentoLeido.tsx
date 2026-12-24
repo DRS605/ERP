@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { CargoVenta, DatosCargo, TotalesVenta } from "../lib/cargosVenta";
 import { cantidad, fecha } from "../lib/format";
 import { etiquetaCorta, nombreImpuesto } from "../lib/impuestos";
 import { useDinero } from "../lib/moneda";
 import { EnEuros } from "./CampoDivisa";
-import { EnLaFactura, FilasAparte, FilasSuplidos, ResumenCargos } from "./CargosDocumento";
+import { EnLaFactura, FilasAparte, FilasConceptos, FilasSuplidos, puestosEnLinea, ResumenCargos } from "./CargosDocumento";
 import { DescripcionLinea, type KitDeLinea } from "./DescripcionLinea";
 import { TotalDocumento } from "./TotalDocumento";
 import { Enlace } from "./Enlace";
@@ -28,9 +28,11 @@ interface LineaLeida {
 }
 
 /** Las líneas de un documento de venta que ya no se cambia. */
-export function LineasLeidas<L extends LineaLeida>({ titulo, lineas, totales, avance = [], nota }: {
+export function LineasLeidas<L extends LineaLeida>({ titulo, lineas, cargos, totales, avance = [], nota }: {
   titulo: string;
   lineas: L[];
+  /** Los conceptos adicionales del documento: los de una línea salen debajo de ella. */
+  cargos?: CargoVenta[];
   totales?: TotalesVenta | null;
   /** Lo que se ha hecho ya con cada una: servido, facturado… */
   avance?: { titulo: string; valor: (l: L) => number | undefined }[];
@@ -52,15 +54,18 @@ export function LineasLeidas<L extends LineaLeida>({ titulo, lineas, totales, av
         </thead>
         <tbody>
           {lineas.map((l) => (
-            <tr key={l.id}>
-              <td data-titulo="Artículo"><div><DescripcionLinea linea={l} a={l.productoId ? `/productos/${l.productoId}` : null} />{nota?.(l)}</div></td>
-              <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
-              {avance.map((a) => { const v = a.valor(l); return <td key={a.titulo} data-titulo={a.titulo} className="num">{v ? cantidad(v) : ""}</td>; })}
-              <td data-titulo="Precio" className="num">{unitario(l.precioUnitario, 6)}</td>
-              <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>
-              <td data-titulo="Impuesto">{tipoDe(l.codigoIva)}</td>
-              <td data-titulo="Base" className="num">{dinero(l.base)}</td>
-            </tr>
+            <Fragment key={l.id}>
+              <tr>
+                <td data-titulo="Artículo"><div><DescripcionLinea linea={l} a={l.productoId ? `/productos/${l.productoId}` : null} />{nota?.(l)}</div></td>
+                <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
+                {avance.map((a) => { const v = a.valor(l); return <td key={a.titulo} data-titulo={a.titulo} className="num">{v ? cantidad(v) : ""}</td>; })}
+                <td data-titulo="Precio" className="num">{unitario(l.precioUnitario, 6)}</td>
+                <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>
+                <td data-titulo="Impuesto">{tipoDe(l.codigoIva)}</td>
+                <td data-titulo="Base" className="num">{dinero(l.base)}</td>
+              </tr>
+              <FilasConceptos conceptos={puestosEnLinea(cargos, l.id)} columnas={6 + avance.length} />
+            </Fragment>
           ))}
         </tbody>
       </table>

@@ -1,6 +1,6 @@
 // Las facturas que se repiten: cada cuánto salen, qué periodo cubre cada una, qué llevan, cómo cambian sus precios y lo que ha salido de ellas.
 import { NINGUNO, type CabeceraVenta, type PropuestaCabecera } from "./cabeceraVenta";
-import { cargoEscrito, cuerpoCargo, type DatosCargo } from "./cargosVenta";
+import { cargoEscrito, cuerpoCargo, type CargoVenta, type DatosCargo } from "./cargosVenta";
 import type { FacturaNuevaPrevista } from "./facturaNueva";
 import { fecha } from "./format";
 import { anioActual, hoyIso } from "./hoy";
@@ -210,8 +210,11 @@ export function diasPosibles(proxima: string, periodicidad: Periodicidad, suyo =
 }
 
 const texto = (v: string | null | undefined) => v ?? "";
+const claveDePeriodica = (i: number) => `periodica-${i}`;
+/** Sus conceptos adicionales, con la clave de la línea de cada uno. Null: los que la empresa aplique siempre. */
+export const cargosDePeriodica = (r: Pick<FacturaPeriodica, "cargos">) => r.cargos?.map((c) => ({ ...c, lineaId: c.linea ? claveDePeriodica(c.linea - 1) : null }) as CargoVenta) ?? null;
 export const lineaDePeriodica = (l: LineaPeriodica, i: number): LineaEnAlbaran => ({
-  clave: `periodica-${i}`, productoId: texto(l.productoId), descripcion: l.descripcion, cantidad: l.cantidad, precioUnitario: l.precioUnitario, descuento: l.porcentajeDescuento, codigoIva: l.codigoIva, lote: "", esKit: false,
+  clave: claveDePeriodica(i), productoId: texto(l.productoId), descripcion: l.descripcion, cantidad: l.cantidad, precioUnitario: l.precioUnitario, descuento: l.porcentajeDescuento, codigoIva: l.codigoIva, lote: "", esKit: false,
   facturada: 0, servicio: l.servicio, segunTarifa: l.segunTarifa, ...(!l.segunTarifa && { aMano: true, acordado: { precio: l.precioUnitario, descuento: l.porcentajeDescuento } }),
 });
 

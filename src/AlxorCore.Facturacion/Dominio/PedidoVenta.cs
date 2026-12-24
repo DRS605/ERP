@@ -43,7 +43,11 @@ public enum ViaPedido
 /// <param name="Precio">Con los cargos y abonos que van dentro de él.</param>
 /// <param name="Presupuesto">De qué línea de qué presupuesto sale, si sale de alguna.</param>
 public sealed record LineaDePedido(Guid? LineaId, Guid? ProductoId, string Descripcion, decimal Cantidad, decimal Precio, decimal Descuento, string CodigoIva, InstantaneaDeLinea? Instantanea = null,
-    LineaDePresupuesto? Presupuesto = null);
+    LineaDePresupuesto? Presupuesto = null)
+{
+    /// <summary>Si se añade, el identificador que ha de llevar. Null = uno cualquiera.</summary>
+    public Guid? NuevoId { get; init; }
+}
 
 /// <summary>Lo que un pedido toma de una línea de un presupuesto.</summary>
 /// <param name="Cantidad">Nunca más de lo que quedaba de ella: lo que se pide de más no sale del presupuesto.</param>
@@ -133,7 +137,7 @@ public sealed class LineaPedidoVenta
         (instantanea.Kit, instantanea.ReferenciaCliente, instantanea.Medidas is { } m ? m with { } : null, instantanea.Cargos ?? []);
 
     /// <summary>Esas unidades de la línea, a su precio, para los cargos y abonos que van aparte.</summary>
-    internal LineaParaCargos ParaCargos(decimal unidades) => new(Descripcion, unidades, PrecioUnitario, PorcentajeDescuento, Medidas);
+    internal LineaParaCargos ParaCargos(decimal unidades) => new(Descripcion, unidades, PrecioUnitario, PorcentajeDescuento, Medidas) { Id = Id };
 
     /// <summary>Lo que sale del almacén al servir esas unidades de la línea: el artículo o, si es un kit, sus componentes.</summary>
     public IEnumerable<(Guid ProductoId, decimal Cantidad)> Mercancia(decimal unidades) => MercanciaDeLinea.De(ProductoId, Kit, unidades);
@@ -579,8 +583,9 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     public IReadOnlyList<FacturacionPedidoVenta> Facturaciones => _facturaciones;
 
     /// <summary>
-    /// Factura que llevó los cargos y abonos de importe fijo del pedido (portes, suplidos…), que solo se
+    /// Factura que llevó los cargos y abonos de importe fijo de todo el pedido (portes, suplidos…), que solo se
     /// facturan una vez; los porcentuales van en cada factura sobre lo que factura. Null si aún no se han facturado.
+    /// Los de una sola línea van con la primera factura en la que esté: lo guarda cada uno.
     /// </summary>
     public Guid? FacturaCargosId { get; private set; }
 
@@ -596,7 +601,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     public decimal NetoLineas => Redondeo.Dos(_lineas.Sum(l => l.Base));
 
     /// <summary>Los cargos y abonos que van aparte, calculados sobre todo el pedido.</summary>
-    public IReadOnlyList<CargoAparte> CargosAparte => CalculoCargos.Aparte(Cargos.Select(c => c.Datos()), Lineas.Select(l => l.ParaCargos(l.CantidadEnPie)).ToList());
+    public IReadOnlyList<CargoAparte> CargosAparte => CalculoCargos.Aparte(Cargos.Select(c => c.Datos()).ToList(), Lineas.Select(l => l.ParaCargos(l.CantidadEnPie)).ToList());
 
     /// <summary>Lo que suman, con su signo, los que van aparte. Los suplidos no están: no son de la venta.</summary>
     public decimal TotalCargos => CargosAparte.Where(c => !c.EsSuplido).Sum(c => c.Importe);
@@ -623,9 +628,9 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     public Resultado EstablecerCargos(IReadOnlyList<DatosCargo> cargos)
     {
         ArgumentNullException.ThrowIfNull(cargos);
-        if (DatosCargo.Demasiados(cargos.Count) is { } demasiados)
+        if (DatosCargo.NoCaben(cargos, _lineas.Select(l => l.Id)) is { } noCaben)
         {
-            return Resultado.Fallo(demasiados);
+            return Resultado.Fallo(noCaben);
         }
 
         _cargos.Clear();
@@ -666,7 +671,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
     private void Anadir(LineaDePedido l, int orden)
     {
-        var nueva = new LineaPedidoVenta(Guid.NewGuid(), orden, l.ProductoId, l.Descripcion.Trim(), l.Cantidad, Redondeo.PrecioLinea(l.Precio), l.Descuento,
+        var nueva = new LineaPedidoVenta(l.NuevoId ?? Guid.NewGuid(), orden, l.ProductoId, l.Descripcion.Trim(), l.Cantidad, Redondeo.PrecioLinea(l.Precio), l.Descuento,
             string.IsNullOrWhiteSpace(l.CodigoIva) ? "IVA21" : l.CodigoIva.Trim());
         nueva.Fijar(l.Instantanea ?? new InstantaneaDeLinea());
         nueva.DelPresupuesto(l.Presupuesto);
@@ -758,6 +763,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         }
 
         fuera.ForEach(l => _lineas.Remove(l));
+        _cargos.RemoveAll(c => fuera.Exists(l => l.Id == c.LineaId));
         for (var i = 0; i < lineas.Count; i++)
         {
             var l = lineas[i];
@@ -945,8 +951,10 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     /// Lo pedido y aún sin servir, en euros, sin IVA y por código, a su precio con descuento. Solo cuentan los pedidos confirmados o en curso. Los
     /// cargos y abonos porcentuales van sobre ello.
     /// </summary>
-    /// <param name="conCargosFijos">Suma también los de importe fijo que aún no se han facturado. No, si van a ir en la factura de lo ya entregado.</param>
-    public IReadOnlyList<BasePorIva> PendienteDeServir(bool conCargosFijos = true)
+    public IReadOnlyList<BasePorIva> PendienteDeServir() => PendienteDeServir(_ => true);
+
+    /// <param name="seCobra">De cada uno de importe fijo que aún no se ha facturado, si se suma. No, si va a ir en la factura de lo ya entregado.</param>
+    internal IReadOnlyList<BasePorIva> PendienteDeServir(Func<LineaCargoVenta, bool> seCobra)
     {
         if (Estado is not (EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido))
         {
@@ -959,7 +967,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
             bases.Sumar(l.CodigoIva, l.BaseDe(l.PendienteServir));
         }
 
-        bases.Sumar(this.CargosDe(Lineas.Where(l => l.PendienteServir > 0m).Select(l => l.ParaCargos(l.PendienteServir)).ToList(), conCargosFijos && bases.Total != 0m));
+        bases.Sumar(this.CargosDe(Lineas.Where(l => l.PendienteServir > 0m).Select(l => l.ParaCargos(l.PendienteServir)).ToList(), c => bases.Total != 0m && seCobra(c)));
         return bases.Bases(Moneda);
     }
 
@@ -1024,9 +1032,16 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     /// directa) queda servido por la propia factura. El pedido pasa a <c>Facturado</c> cuando ya no queda
     /// nada por facturar. A uno cancelado solo se le factura lo que se llegó a entregar, y sigue cancelado.
     /// </summary>
+    /// <param name="conCargosFijos">Cobra también los cargos y abonos de importe fijo que le tocan.</param>
     public Resultado Facturar(Guid facturaId, IReadOnlyList<LineaAFacturarPedido> lineas, bool conCargosFijos)
     {
         ArgumentNullException.ThrowIfNull(lineas);
+        return Facturar(facturaId, lineas, this.FijosDe(lineas.Select(l => l.Linea.Id), conCargosFijos));
+    }
+
+    /// <param name="cargosFijos">Los de importe fijo que cobra.</param>
+    internal Resultado Facturar(Guid facturaId, IReadOnlyList<LineaAFacturarPedido> lineas, IReadOnlySet<Guid> cargosFijos)
+    {
         if (Estado is EstadoPedidoVenta.Facturado or EstadoPedidoVenta.Borrador
             || (Estado is EstadoPedidoVenta.Cancelado && lineas.Any(l => l.CantidadEntregada < l.Cantidad)))
         {
@@ -1056,9 +1071,9 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
             _facturaciones.Add(new FacturacionPedidoVenta(Guid.NewGuid(), orden, facturaId, linea.Id, l.Cantidad, servidaConFactura));
         }
 
-        if (conCargosFijos)
+        if (_cargos.CobrarFijos(cargosFijos, facturaId))
         {
-            FacturaCargosId = facturaId;
+            FacturaCargosId ??= facturaId;
         }
 
         FacturaId = facturaId;
@@ -1103,6 +1118,8 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         {
             FacturaCargosId = null;
         }
+
+        _cargos.ForEach(c => c.Liberar(facturaId));
 
         if (FacturaId == facturaId)
         {

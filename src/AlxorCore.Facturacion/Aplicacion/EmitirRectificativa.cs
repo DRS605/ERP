@@ -388,7 +388,7 @@ public sealed class EmitirRectificativa
         }
 
         // Un descuento o un abono de la factura van en negativo; el precio de un artículo, no.
-        var resueltas = resolucion.Valor.ConvertAll(l => l with { PermiteImporteNegativo = l.ProductoId is null, Rectifica = l.Rectifica ?? new LineaRectificada(original.Id, null) });
+        var resueltas = ConSusCargos(resolucion.Valor.ConvertAll(l => l with { PermiteImporteNegativo = l.ProductoId is null, Rectifica = l.Rectifica ?? new LineaRectificada(original.Id, null) }), original.Lineas);
         var conPlastico = await _plastico.EnFacturaAsync(empresaId, resueltas, ficha, original.FechaEmision, aparte, plasticoOriginal, ct).ConfigureAwait(false);
         var cliente = Cliente(original, comando.Causa == CausaRectificacion.ErrorDatosCliente ? ficha : null, ficha);
         var porcentajeIrpf = comando.PorcentajeIrpf ?? original.PorcentajeIrpf;
@@ -402,6 +402,16 @@ public sealed class EmitirRectificativa
         return Resultado.Ok(new Preparada([vigente], true, ficha, fecha, serie.Valor,
             await ResolucionLineasFactura.MencionFiscalAsync(empresaId, conPlastico.Lineas, _resolverIva, ct).ConfigureAwait(false), conPlastico.Mencion, comando.VuelveMercancia,
             numero => Factura.EmitirRectificativa(empresaId, numero, fecha, cliente, conPlastico.Lineas, porcentajeIrpf, original, datos, _reloj, suplidos)));
+    }
+
+    /// <summary>Lo que corrige el cargo o el abono de una línea va con lo que la corrige a ella, si está.</summary>
+    private static List<NuevaLinea> ConSusCargos(List<NuevaLinea> lineas, IEnumerable<LineaFactura> corregidas)
+    {
+        var antes = corregidas.ToDictionary(l => l.Id);
+        lineas = lineas.ConvertAll(l => l with { Id = l.Id ?? Guid.NewGuid() });
+        var ahora = lineas.Where(l => l.Rectifica?.LineaId is not null).GroupBy(l => l.Rectifica!.LineaId!.Value).ToDictionary(g => g.Key, g => g.Last().Id);
+        return lineas.ConvertAll(l => l.Rectifica?.LineaId is { } id && antes.TryGetValue(id, out var suya)
+            ? l with { Calculo = suya.CalculoCargo, CargoDeLineaId = suya.CargoDeLineaId is { } de ? ahora.GetValueOrDefault(de) : null } : l);
     }
 
     /// <summary>Si el impuesto de los envases iba en su línea, dentro del precio o, si no lo repercutía, como diga el ajuste.</summary>
@@ -482,6 +492,7 @@ public sealed class EmitirRectificativa
             lineas.AddRange(resueltas.Valor);
         }
 
+        lineas = ConSusCargos(lineas, facturas.SelectMany(f => f.Lineas).Select(l => l.Linea));
         var cliente = Cliente(ultima, null, ficha);
         var datos = new DatosRectificacion(comando.Motivo, comando.Causa ?? CausaRectificacion.Otra, comando.Tipo);
         var serie = await _numeracion.SerieAsync(empresaId, TipoDocumento.Rectificativa, fecha, comando.Serie, ultima.ClienteId, ultima.CentroCosteId, ct).ConfigureAwait(false);

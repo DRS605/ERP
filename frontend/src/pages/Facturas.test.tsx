@@ -89,7 +89,7 @@ describe("Facturas (detalle con el contenido legal)", () => {
     expect(screen.getByText("Operación").nextSibling).toHaveTextContent("28/11/2026");
     expect(screen.queryByText(/Va en el/)).toBeNull();
     expect(screen.getByRole("columnheader", { name: "Dto. %" })).toBeInTheDocument();
-    expect(within(screen.getByRole("table", { name: "Líneas a facturar" })).getAllByRole("cell").map((c) => c.textContent)).toContain("10");
+    expect(within(screen.getByRole("table", { name: "Líneas" })).getAllByRole("cell").map((c) => c.textContent)).toContain("10");
     expect(screen.getByText("Recargo de equivalencia")).toBeInTheDocument();
   });
 });

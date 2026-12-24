@@ -41,6 +41,12 @@ public sealed record LineaFacturaDto(
     /// <summary>Es de un cargo que no cuenta para la comisión del comercial.</summary>
     public bool SinComision { get; init; }
 
+    /// <summary>Si es de un cargo, cómo se ha calculado.</summary>
+    public CalculoCargo? CalculoCargo { get; init; }
+
+    /// <summary>Si es de un cargo de una sola línea, cuál es la suya.</summary>
+    public Guid? CargoDeLineaId { get; init; }
+
     /// <summary>El albarán con el que se entregó, si la línea viene de uno.</summary>
     public Guid? AlbaranId { get; init; }
 
@@ -334,6 +340,7 @@ public sealed record FacturaDto(
         {
             Id = l.Id,
             Cargos = l.Cargos, CuentaContable = l.CuentaContable, AcreedorId = l.AcreedorId, AcreedorNombre = l.AcreedorNombre, SinComision = l.SinComision,
+            CalculoCargo = l.CalculoCargo, CargoDeLineaId = l.CargoDeLineaId,
             AlbaranId = l.AlbaranId, AlbaranNumero = l.AlbaranNumero, AlbaranFecha = l.AlbaranFecha, PedidoId = l.PedidoId, PedidoNumero = l.PedidoNumero,
             PresupuestoId = l.PresupuestoId, PresupuestoNumero = l.PresupuestoNumero, SuReferencia = l.SuReferencia,
             EntregadoAId = l.EntregadoAId, EntregadoANombre = l.EntregadoANombre,

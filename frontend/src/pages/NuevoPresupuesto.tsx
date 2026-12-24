@@ -5,7 +5,7 @@ import { Ficha } from "../components/Ficha";
 import { api } from "../lib/cliente";
 import { hoyIso, masDias } from "../lib/hoy";
 import { ContextoMoneda } from "../lib/moneda";
-import { copiaDeLineas } from "../lib/pedidosVenta";
+import { copiaDeCargos, copiaDeLineas } from "../lib/pedidosVenta";
 import { formularioDePresupuesto, formularioPresupuestoVacio, type Presupuesto } from "../lib/presupuestos";
 import type { Cliente } from "../lib/tipos";
 
@@ -38,7 +38,7 @@ export function NuevoPresupuesto({ consulta, onHecho, onCerrar }: Props) {
       if (!p) return;
       const { atencionDe, plazoEntrega, almacenId, centroCosteId, formaPagoId, facturarAId, divisa, notasInternas } = formularioDePresupuesto(p);
       setCopiado(p);
-      cargos.empezar(p.clienteId, p.cargos);
+      cargos.empezar(p.clienteId, copiaDeCargos(p));
       poner({ atencionDe, plazoEntrega, almacenId, centroCosteId, formaPagoId, facturarAId, divisa, notasInternas, lineas: copiaDeLineas(p) });
     }).catch((e: Error) => setError(e.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps

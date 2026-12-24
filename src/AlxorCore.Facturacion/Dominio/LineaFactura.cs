@@ -18,7 +18,7 @@ public sealed class LineaFactura : EntidadBase<Guid>
 
     /// <param name="moneda">La de la factura. El precio y los cargos de la línea están en ella; la factura se declara y se contabiliza en euros.</param>
     internal LineaFactura(Guid empresaId, int orden, NuevaLinea datos, MonedaDocumento moneda)
-        : base(Guid.NewGuid())
+        : base(datos.Id ?? Guid.NewGuid())
     {
         EmpresaId = empresaId;
         Orden = orden;
@@ -61,6 +61,7 @@ public sealed class LineaFactura : EntidadBase<Guid>
         RectificaFacturaId = datos.Rectifica?.FacturaId;
         RectificaLineaId = datos.Rectifica?.LineaId;
         (CuentaContable, AcreedorId, AcreedorNombre, SinComision) = (datos.Cargo?.Cuenta, datos.Cargo?.Acreedor?.Id, datos.Cargo?.Acreedor?.Nombre, datos.Cargo?.SinComision ?? false);
+        (CalculoCargo, CargoDeLineaId) = (datos.Calculo, datos.CargoDeLineaId);
 
         if (datos.PreciosConIvaIncluido)
         {
@@ -102,7 +103,7 @@ public sealed class LineaFactura : EntidadBase<Guid>
         (Base, CuotaIva, CuotaRecargo, BaseDivisa, CuotaIvaDivisa, CuotaRecargoDivisa) = (l.Base, l.CuotaIva, l.CuotaRecargo, l.BaseDivisa, l.CuotaIvaDivisa, l.CuotaRecargoDivisa);
         (Kit, ReferenciaCliente, Medidas, Cargos) = (l.Kit, l.ReferenciaCliente, l.Medidas is { } m ? m with { } : null, l.Cargos.Select(c => c with { }).ToList());
         (Plastico, EsImpuestoPlastico, SuReferencia) = (l.Plastico, l.EsImpuestoPlastico, l.SuReferencia);
-        (CuentaContable, AcreedorId, AcreedorNombre, SinComision) = (l.CuentaContable, l.AcreedorId, l.AcreedorNombre, l.SinComision);
+        (CuentaContable, AcreedorId, AcreedorNombre, SinComision, CalculoCargo) = (l.CuentaContable, l.AcreedorId, l.AcreedorNombre, l.SinComision, l.CalculoCargo);
         CantidadEntregada = EsVentaDeMercancia ? Cantidad : 0m;
     }
 
@@ -246,6 +247,7 @@ public sealed class LineaFactura : EntidadBase<Guid>
     {
         Cargo = CuentaContable is null && AcreedorId is null && !SinComision ? null
             : new DetalleCargo(CuentaContable, AcreedorId is { } acreedor ? new AcreedorCargo(acreedor, AcreedorNombre ?? string.Empty) : null, SinComision),
+        Calculo = CalculoCargo,
     };
 
     /// <summary>La cuenta que se le puso al cargo del que es la línea. Null = la que digan el artículo o las reglas de contabilización.</summary>
@@ -258,6 +260,12 @@ public sealed class LineaFactura : EntidadBase<Guid>
 
     /// <summary>Es de un cargo que no cuenta para la comisión del comercial.</summary>
     public bool SinComision { get; private set; }
+
+    /// <summary>Si es de un cargo o abono, cómo se ha calculado. Null si no lo es o si es anterior a que se guardara.</summary>
+    public CalculoCargo? CalculoCargo { get; private set; }
+
+    /// <summary>Si es de un cargo o abono de una sola línea, cuál es la suya. Null = es de toda la factura.</summary>
+    public Guid? CargoDeLineaId { get; private set; }
 
     /// <summary>Base imponible de la línea (cantidad × precio − descuento).</summary>
     public decimal Base { get; private set; }

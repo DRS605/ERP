@@ -16,7 +16,7 @@ public sealed record LineaAlbaranAFacturar(Guid LineaAlbaranId, decimal Cantidad
 /// <param name="Referencia">Null = la que tenga todo lo que se factura: el número que da el cliente a su pedido o la referencia del albarán.</param>
 /// <param name="TotalPrevisto">El total que se ha enseñado antes de emitirla. Si ya no saldría ese, no se emite.</param>
 /// <param name="FormaPagoId">Null = la de los albaranes, que ha de ser la misma en todos o, si no la dicen, la del cliente.</param>
-/// <param name="SinCargosFijosDe">Los pedidos, presupuestos y albaranes cuyos cargos de importe fijo van en otra factura.</param>
+/// <param name="SinCargosFijosDe">Los pedidos, presupuestos y albaranes cuyos cargos de importe fijo van en otra factura, o esos cargos sueltos.</param>
 public sealed record FacturarAlbaranesComando(IReadOnlyList<Guid> AlbaranIds, DateOnly? FechaEmision = null, int? DiasVencimiento = null, Guid? FormaPagoId = null,
     IReadOnlyList<LineaAlbaranAFacturar>? Lineas = null, string? Serie = null, string? Observaciones = null, string? Referencia = null,
     decimal? TotalPrevisto = null, IReadOnlyList<Guid>? SinCargosFijosDe = null);
@@ -76,9 +76,13 @@ public sealed class FacturarAlbaranesVenta
     internal async Task<Resultado<FacturaPrevista>> PreverAsync(Guid empresaId, IReadOnlyList<AlbaranVenta> albaranes, FacturarAlbaranesComando comando, CancellationToken ct)
     {
         var preparada = await PrepararAsync(empresaId, albaranes, comando, ct).ConfigureAwait(false);
-        return preparada.EsCorrecto
-            ? await _emitir.PreverAsync(empresaId, preparada.Valor.Factura, preparada.Valor.Origen, ct).ConfigureAwait(false)
-            : Resultado.Fallo<FacturaPrevista>(preparada.Error);
+        if (preparada.EsFallo)
+        {
+            return Resultado.Fallo<FacturaPrevista>(preparada.Error);
+        }
+
+        var prevista = await _emitir.PreverAsync(empresaId, preparada.Valor.Factura, preparada.Valor.Origen, ct).ConfigureAwait(false);
+        return prevista.EsFallo ? prevista : Resultado.Ok(prevista.Valor with { Fijos = preparada.Valor.Origen.Fijos });
     }
 
     /// <summary>Factura esos albaranes, ya leídos con la empresa bloqueada.</summary>
@@ -158,7 +162,7 @@ public sealed class FacturarAlbaranesVenta
         var yaContado = await _pendiente.ImporteAsync(empresaId, documentos.YaEntregado(), ct).ConfigureAwait(false);
         var cliente = documentos.Pagadores().Any(id => id != primero.PagadorId) ? await _clientes.ObtenerAsync(primero.PagadorId, ct).ConfigureAwait(false) : null;
         var conOtroIva = cliente is null ? null : await _pagadores.ConOtroIvaAsync(cliente, documentos.Pagadores(), ct).ConfigureAwait(false);
-        var origen = new OrigenFactura(yaContado, factura => documentos.Anotar(factura.Id), TotalPrevisto: comando.TotalPrevisto, Cargos: documentos.Cargos(conOtroIva)) { Vienen = documentos.DeDonde() };
+        var origen = new OrigenFactura(yaContado, factura => documentos.Anotar(factura.Id), TotalPrevisto: comando.TotalPrevisto, Cargos: documentos.Cargos(conOtroIva)) { Vienen = documentos.DeDonde(), Fijos = documentos.Fijos };
         return Resultado.Ok<(EmitirFacturaComando, OrigenFactura, IReadOnlyCollection<PedidoVenta>)>((Comando(comando with { FormaPagoId = formaPago.Valor }, fecha, albaranes, lineas, pedidos), origen, pedidos.Values));
     }
 
@@ -295,10 +299,10 @@ public sealed class FacturarPedidoVenta
     /// <summary>La factura hereda la cabecera del pedido y sus cargos y abonos. La mercancía sale con ella.</summary>
     private async Task<Resultado<FacturaDto>> DirectaAsync(Guid empresaId, PedidoVenta pedido, IReadOnlyList<LineaAFacturarPedido> aFacturar, FacturarPedidoVentaComando comando, CancellationToken ct)
     {
-        var conCargosFijos = pedido.CargosFijosPendientes();
+        var ids = aFacturar.ToDictionary(x => x.Linea.Id, _ => Guid.NewGuid());
         var lineas = aFacturar.Select(x => new LineaComando(
             x.Cantidad, x.Linea.Descripcion, x.Linea.PrecioUnitario, x.Linea.CodigoIva, x.Linea.PorcentajeDescuento, x.Linea.ProductoId,
-            CantidadEntregada: x.CantidadEntregada) { Instantanea = x.Linea.Instantanea(), Origen = new OrigenDeLinea(null, new PedidoDeLinea(pedido.Id, pedido.NumeroCompleto), pedido.Referencia, Entregado: ReceptorDeLinea.De(pedido)) }).ToList();
+            CantidadEntregada: x.CantidadEntregada) { Id = ids[x.Linea.Id], Instantanea = x.Linea.Instantanea(), Origen = new OrigenDeLinea(null, new PedidoDeLinea(pedido.Id, pedido.NumeroCompleto), pedido.Referencia, Entregado: ReceptorDeLinea.De(pedido)) }).ToList();
         Guid? ninguno = pedido.FacturarAId is null ? null : Guid.Empty;
         var factura = await _emitir.DePedidoAsync(empresaId, new EmitirFacturaComando(
             pedido.PagadorId, lineas, comando.FechaEmision, null, null, null, comando.DiasVencimiento, false, comando.FormaPagoId ?? pedido.FormaPagoId,
@@ -311,7 +315,7 @@ public sealed class FacturarPedidoVenta
             Incoterm: pedido.Incoterm ?? string.Empty,
             TransportistaId: pedido.TransportistaId ?? ninguno,
             Portes: pedido.Portes),
-            pedido, pedido.CargosDe(aFacturar.Select(x => x.Linea.ParaCargos(x.Cantidad)).ToList()), f => pedido.Facturar(f.Id, aFacturar, conCargosFijos), ct).ConfigureAwait(false);
+            pedido, pedido.CargosDe(aFacturar.Select(x => x.Linea.ParaCargos(x.Cantidad)).ToList()).Select(c => c with { Cargo = c.Cargo.EnOtra(ids) }).ToList(), f => pedido.Facturar(f.Id, aFacturar, conCargosFijos: true), ct).ConfigureAwait(false);
 
         // Si ya no queda nada por servir, lo que siguiera reservado se restaría dos veces.
         if (factura.EsCorrecto && pedido.Lineas.All(l => l.PendienteServir <= 0m))

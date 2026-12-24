@@ -174,7 +174,7 @@ public sealed record FacturaRecurrenteDto(
             Divisa = r.Divisa,
             CambioAcordado = r.CambioAcordado,
             RecargoEquivalencia = suma.Recargo,
-            Cargos = r.Cargos?.Select(CargoComando.De).ToList(),
+            Cargos = r.Cargos is null ? null : r.Lineas.Select(l => l.Id).ToList() is var ids ? r.Cargos.Select(c => CargoComando.ConSuPuesto(c, ids)).ToList() : null,
             Revision = r.Revision,
             RevisionPorcentaje = r.RevisionPorcentaje,
             ProximaRevision = r.ProximaRevision,

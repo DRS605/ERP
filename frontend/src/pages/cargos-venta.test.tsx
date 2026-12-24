@@ -10,7 +10,7 @@ vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t"
 
 import { NotaCargos } from "../components/CargosDocumento";
 import { cuandoSeAplica, cuerpoCargoDefecto, formularioCargo, type CargoDefecto } from "../lib/cargosDefecto";
-import { cuantoEs, enTotales, enumerarCargos, partesDetalle, sumanAlPrecio, type CargosPrevistos, type CargoVenta, type DatosCargo } from "../lib/cargosVenta";
+import { cargoNuevo, cuantoEs, cuerpoCargos, enOtroAmbito, enTotales, enumerarCargos, partesDetalle, subirCargo, sumanAlPrecio, type CargosPrevistos, type CargoVenta, type DatosCargo } from "../lib/cargosVenta";
 import { AlbaranesVenta } from "./AlbaranesVenta";
 import { CargosDefecto } from "./CargosDefecto";
 import { facturaDePrueba } from "../lib/facturas.fixture";
@@ -267,6 +267,88 @@ describe("Los cargos y abonos de un documento nuevo", () => {
     await nuevoPresupuesto();
     expect(await screen.findByText("Falta el peso de «Naranja».")).toHaveAttribute("role", "alert");
     expect(totales()).toContain("Base imponible30,00 €");
+  });
+});
+
+// ------------------------------------------------------------------------------------------- Los de una línea
+describe("Los conceptos adicionales de una línea", () => {
+  it("se escriben debajo de ella, con su IVA, suman en ella y se mandan con su puesto", async () => {
+    await nuevoPresupuesto(/Bar Sol/);
+    fireEvent.click(screen.getByRole("button", { name: "Añadir concepto a Naranja" }));
+    const suyos = within(await screen.findByRole("group", { name: "Conceptos adicionales de Naranja" }));
+    fireEvent.change(suyos.getByLabelText("Concepto 1 de Naranja"), { target: { value: "Envases" } });
+    poner("Valor de Envases de Naranja", "5");
+    // El IVA es el de su línea mientras no se elija otro, y no hay nada que repartir.
+    expect((suyos.getByLabelText("IVA de Envases de Naranja") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Según línea");
+    expect(suyos.queryByLabelText(/^Reparto/)).toBeNull();
+    expect(within(suyos.getByLabelText("Destino Envases de Naranja")).queryByRole("option", { name: /Suplido/ })).toBeNull();
+    await waitFor(() => expect(totales()).toContain("Base imponible35,00 €"));
+    expect(totales()).not.toContain("Envases");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(mandado(post, "/presupuestos")).toBeDefined());
+    expect(mandado(post, "/presupuestos").cargos).toMatchObject([{ concepto: "Envases", valor: 5, codigoIva: "", linea: 1, porDefecto: false }]);
+  });
+
+  it("pasan al documento entero o a otra línea, y al quitar la suya se van con ella", async () => {
+    await nuevoPresupuesto(/Bar Sol/);
+    fireEvent.click(screen.getByRole("button", { name: "Añadir concepto a Naranja" }));
+    fireEvent.change(await screen.findByLabelText("Concepto 1 de Naranja"), { target: { value: "Envases" } });
+    poner("Valor de Envases de Naranja", "5");
+    poner("Aplicación de Envases de Naranja", "");
+    // Lo que se paga por el cliente es de todo el documento.
+    poner("Destino Envases", "Suplido");
+    expect(screen.queryByLabelText("Aplicación de Envases")).toBeNull();
+    poner("Destino Envases", "Aparte");
+    expect(screen.queryByRole("group", { name: "Conceptos adicionales de Naranja" })).toBeNull();
+    expect(screen.getByLabelText("Valor de Envases")).toHaveValue(5);
+    await waitFor(() => expect(totales()).toContain("Envases5,00 €"));
+    const aplicacion = screen.getByLabelText("Aplicación de Envases") as HTMLSelectElement;
+    fireEvent.change(aplicacion, { target: { value: [...aplicacion.options].find((o) => o.textContent === "Línea 1: Naranja")!.value } });
+    expect(await screen.findByLabelText("Valor de Envases de Naranja")).toHaveValue(5);
+    fireEvent.click(screen.getByRole("button", { name: "Quitar Naranja" }));
+    await screen.findByText("Sin líneas.");
+    expect(screen.queryByDisplayValue("Envases")).toBeNull();
+  });
+
+  it("se elige uno de los guardados, y se aplica a esa línea", async () => {
+    datos["/ventas/cargos/guardados"] = [cargo("Lavado", { valor: 0.1, calculo: "PorKilo", codigoIva: "IVA21" })];
+    await nuevoPresupuesto(/Bar Sol/);
+    fireEvent.click(screen.getByRole("button", { name: "Añadir concepto a Naranja" }));
+    const guardados = await screen.findByLabelText(/^Concepto guardado/) as HTMLSelectElement;
+    fireEvent.change(guardados, { target: { value: [...guardados.options].find((o) => /Lavado/.test(o.textContent!))!.value } });
+    expect(await screen.findByLabelText("Valor de Lavado de Naranja")).toHaveValue(0.1);
+  });
+
+  it("los que no tienen nada escrito, o su línea ya no está, no se mandan", () => {
+    const escritos = [{ ...cargoNuevo("", "b"), concepto: "Envases", valor: "2" }, { ...cargoNuevo("", "c"), concepto: "Lavado", valor: "1" }, cargoNuevo("", "a"), { ...cargoNuevo("IVA21"), concepto: "Portes", valor: "9" }];
+    expect(cuerpoCargos(escritos, ["a", "b"]).map((c) => [c.concepto, c.linea ?? null])).toEqual([["Envases", 2], ["Portes", null]]);
+  });
+
+  it("al pasar a una línea lleva el IVA de ella, y al volver al documento se queda con él", () => {
+    const deSiempre = { ...cargoNuevo("IVA21"), concepto: "Lavado", valor: "3", porDefecto: true };
+    const deLinea = enOtroAmbito(deSiempre, "a", "", "IVA21");
+    expect(deLinea).toMatchObject({ deLinea: "a", codigoIva: "", porDefecto: false });
+    expect(enOtroAmbito({ ...deSiempre, codigoIva: "IVA4" }, "a", "", "IVA21")).toMatchObject({ codigoIva: "IVA4" });
+    expect(enOtroAmbito(deLinea, undefined, "IVA10", "IVA21")).toMatchObject({ codigoIva: "IVA10" });
+    const [a, b, c] = [cargoNuevo("", "x"), cargoNuevo("IVA21"), cargoNuevo("", "x")];
+    // Sube dentro de los de su línea, sin mezclarse con los del documento.
+    expect(subirCargo([a, b, c], c.clave).map((x) => x.clave)).toEqual([c.clave, b.clave, a.clave]);
+  });
+
+  it("de un documento guardado se leen debajo de su línea, y sin tocarlos no hay nada que guardar", async () => {
+    const ENVASES = guardado("Envases", 4, { valor: 4, lineaId: "l1", codigoIva: "IVA21" });
+    const conSuyo = { ...ALBARAN, base: 42, cargos: [ENVASES, guardado("Portes", 3, { valor: 3 })] };
+    Object.assign(datos, { "/albaranes-venta/v1": conSuyo, "/inventario/almacenes": [], "/inventario/disponibilidad/p1": { porAlmacen: [] } });
+    const { unmount } = abrirAlbaran("/albaranes/v1");
+    expect(await screen.findByLabelText("Valor de Envases de Naranja")).toHaveValue(4);
+    expect(screen.queryByText("Cambios sin guardar")).toBeNull();
+    unmount();
+    datos["/albaranes-venta/v1"] = { ...conSuyo, estado: "Facturado", basePendiente: 0, lineas: [{ ...ALBARAN.lineas[0], cantidadFacturada: 10, pendienteFacturar: 0 }] };
+    abrirAlbaran("/albaranes/v1");
+    const fila = (await screen.findByText("Envases")).closest("tr")!;
+    expect(fila).toHaveClass("concepto-linea");
+    expect(fila.previousElementSibling!.textContent).toContain("Naranja");
+    expect(totales()).toContain("Suma de las líneas39,00 €Portes3,00 €");
   });
 });
 

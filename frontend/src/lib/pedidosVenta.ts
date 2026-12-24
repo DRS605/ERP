@@ -2,7 +2,7 @@
 import type { KitDeLinea } from "../components/DescripcionLinea";
 import { useEffect, useRef } from "react";
 import { conPropuesta, escrito as o, NINGUNO, type CabeceraVenta, type PropuestaCabecera } from "./cabeceraVenta";
-import { cargoEscrito, cuerpoCargo, sumanAlPrecio, type CargoDeLinea, type CargoEscrito, type CargoVenta, type ControlCargos, type TotalesVenta } from "./cargosVenta";
+import { cargoEscrito, cuerpoCargo, delDocumento, sumanAlPrecio, type CargoDeLinea, type CargoEscrito, type CargoVenta, type ControlCargos, type TotalesVenta } from "./cargosVenta";
 import { hoyIso } from "./hoy";
 import { cuerpoLineaAlbaran, type DocumentoRecuperable, type LineaEnAlbaran } from "./lineasAlbaran";
 import { cuerpoMoneda, monedaEscrita, type ConMoneda } from "./moneda";
@@ -269,25 +269,48 @@ export function propuestaDePedido({ propuesta: p, documentos = [] }: ParaPedido,
 const presupuestosDe = (lineas: Pick<LineaEnAlbaran, "origen">[], documentos: DocumentoRecuperable[]) =>
   [...new Set(lineas.map((l) => l.origen?.id))].flatMap((id) => documentos.find((d) => d.id === id) ?? []);
 
-/** Los cargos y abonos aparte de los presupuestos que han entrado en el pedido, sin repetir los que ya están, y sin los de los que han salido de él si no los lleva otro de los que siguen. */
+/** Los conceptos adicionales de todo el documento de los presupuestos que han entrado en el pedido, sin repetir los que ya están, y sin los de los que han salido de él si no los lleva otro de los que siguen. */
 export function conCargosDePresupuestos(lista: CargoEscrito[], entran: DocumentoRecuperable[], salen: DocumentoRecuperable[], siguen: DocumentoRecuperable[] = []): CargoEscrito[] {
   const igual = (c: CargoEscrito) => JSON.stringify(cuerpoCargo(c));
-  const suyos = (documentos: DocumentoRecuperable[]) => documentos.flatMap((d) => (d.cargos ?? []).map((c) => igual(cargoEscrito(c))));
+  const suyos = (documentos: DocumentoRecuperable[]) => documentos.flatMap((d) => delDocumento(d.cargos).map((c) => igual(cargoEscrito(c))));
   const deLosQueSiguen = new Set(suyos(siguen));
   const fuera = new Set(suyos(salen).filter((c) => !deLosQueSiguen.has(c)));
-  const quedan = lista.filter((c) => !fuera.has(igual(c)));
+  const quedan = lista.filter((c) => c.deLinea || !fuera.has(igual(c)));
   const estan = new Set(quedan.map(igual));
-  const nuevos = entran.flatMap((d) => d.cargos ?? []).map(cargoEscrito).filter((c) => !estan.has(igual(c)) && !!estan.add(igual(c)));
+  const nuevos = entran.flatMap((d) => delDocumento(d.cargos)).map(cargoEscrito).filter((c) => !estan.has(igual(c)) && !!estan.add(igual(c)));
   return [...quedan, ...nuevos];
 }
 
+type LineaConOrigen = Pick<LineaEnAlbaran, "clave" | "id" | "origen">;
 /**
- * Al recuperar líneas de un presupuesto entran en el pedido sus cargos y abonos aparte, y al quitar la última, salen.
+ * Los conceptos adicionales de las líneas de presupuesto que se acaban de recuperar, cada uno en la suya. Los de importe fijo se cobran una vez: van en la primera del pedido que salga de esa.
+ * @param entran Las claves de las que se acaban de recuperar.
+ */
+export function conceptosDeLasRecuperadas(lineas: LineaConOrigen[], entran: string[], documentos: DocumentoRecuperable[]): CargoEscrito[] {
+  return lineas.flatMap((l, i) => {
+    if (!l.origen || l.id || !entran.includes(l.clave)) return [];
+    const suya = l.origen.lineaId;
+    const esLaPrimera = !lineas.some((x, j) => x !== l && x.origen?.lineaId === suya && (j < i || !entran.includes(x.clave)));
+    return (documentos.find((d) => d.id === l.origen?.id)?.cargos ?? []).filter((c) => c.lineaId === suya && (esLaPrimera || c.calculo !== "Importe")).map((c) => cargoEscrito({ ...c, lineaId: l.clave }));
+  });
+}
+
+/**
+ * Al recuperar líneas de un presupuesto entran en el pedido sus conceptos adicionales aparte: los de cada línea con ella, y los de todo el documento con la primera. Estos, al quitar la última, salen.
  * @param documentos Los que se han podido recuperar. De los que no están no se sabe qué llevan.
  * @param cerrados Con algo ya entregado, los del pedido no se cambian.
  */
-export function useCargosDePresupuestos(cargos: ControlCargos, lineas: Pick<LineaEnAlbaran, "origen">[], documentos: DocumentoRecuperable[], cerrados = false) {
+export function useCargosDePresupuestos(cargos: ControlCargos, lineas: LineaConOrigen[], documentos: DocumentoRecuperable[], cerrados = false) {
   const { cambiar } = cargos;
+  const recuperadas = lineas.flatMap((l) => (l.origen?.tipo === "Presupuesto" && !l.id ? [l.clave] : [])).join();
+  const recuperadasAntes = useRef(recuperadas);
+  useEffect(() => {
+    const [tenia, tiene] = [recuperadasAntes.current.split(","), recuperadas.split(",")];
+    recuperadasAntes.current = recuperadas;
+    const nuevos = cerrados ? [] : conceptosDeLasRecuperadas(lineas, tiene.filter((c) => c && !tenia.includes(c)), documentos);
+    if (nuevos.length > 0) cambiar((lista) => [...lista, ...nuevos]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recuperadas]);
   const suyos = [...new Set(lineas.flatMap((l) => (l.origen?.tipo === "Presupuesto" ? [l.origen.id] : [])))].join();
   const antes = useRef(suyos);
   useEffect(() => {
@@ -304,8 +327,14 @@ export const conPropuestaDePedido = (f: FormularioPedido, antes: Propuesta, ahor
 
 type LineaCopiable = Pick<LineaPedido, "id" | "productoId" | "descripcion" | "cantidad" | "precioUnitario" | "precioSinCargos" | "porcentajeDescuento" | "codigoIva" | "kit" | "referenciaCliente">;
 /** El mismo pedido o presupuesto otra vez: lo mismo, en las mismas cantidades, con los precios que tenga hoy el cliente. Lo que se describe a mano conserva el suyo. */
+const claveDeCopia = (l: { id: string }, i: number) => `copia-${l.id}-${i}`;
+/** Sus conceptos adicionales, con la clave que la copia da a la línea de cada uno. */
+export const copiaDeCargos = (p: { lineas: { id: string }[]; cargos?: CargoVenta[] }): CargoVenta[] | undefined => {
+  const claves = new Map(p.lineas.map((l, i) => [l.id, claveDeCopia(l, i)]));
+  return p.cargos?.map((c) => ({ ...c, lineaId: c.lineaId && (claves.get(c.lineaId) ?? c.lineaId) }));
+};
 export const copiaDeLineas = (p: { lineas: LineaCopiable[] }): LineaEnAlbaran[] => p.lineas.map((l, i) => ({
-  clave: `copia-${l.id}-${i}`, productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad: l.cantidad, precioUnitario: l.precioSinCargos ?? l.precioUnitario, descuento: l.productoId ? 0 : l.porcentajeDescuento ?? 0,
+  clave: claveDeCopia(l, i), productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad: l.cantidad, precioUnitario: l.precioSinCargos ?? l.precioUnitario, descuento: l.productoId ? 0 : l.porcentajeDescuento ?? 0,
   codigoIva: l.codigoIva, lote: "", esKit: !!l.kit, referenciaCliente: l.referenciaCliente, facturada: 0, aMano: !l.productoId,
 }));
 

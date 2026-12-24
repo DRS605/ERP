@@ -319,22 +319,44 @@ public sealed class EmitirAbonoDevolucion
 
     /// <summary>
     /// Los descuentos que se le hicieron a toda la factura bajan en proporción a lo que se devuelve: lo devuelto se había vendido con ellos. Los cargos que iban
-    /// aparte, como los portes, se quedan.
+    /// aparte, como los portes, se quedan. De los de una sola línea vuelven los descuentos y lo que va por unidad, por kilo o en porcentaje; lo de importe fijo, no.
     /// </summary>
+    /// <returns>De cada uno, lo que quita al abono: con signo menos si lo que vuelve es un cargo.</returns>
     private static IEnumerable<(string CodigoIva, decimal Baja, LineaRectificarComando Linea)> Descuentos(AbonoEnFactura abono)
     {
+        foreach (var devuelto in abono.Lineas.GroupBy(l => l.Linea))
+        {
+            var parte = 1m - (devuelto.Sum(l => l.Cantidad) / devuelto.Key.Cantidad);
+            foreach (var cargo in abono.Factura.Lineas.Where(l => l.Linea.CargoDeLineaId == devuelto.Key.Id && l.Cantidad > 0m && (l.Base < 0m || l.Linea.CalculoCargo is not (null or CalculoCargo.Importe))))
+            {
+                if (cargo.Linea.CalculoCargo is null or CalculoCargo.Importe or CalculoCargo.Porcentaje)
+                {
+                    yield return Rebajado(cargo, Redondeo.Dos(cargo.Base * parte));
+                    continue;
+                }
+
+                var quedan = Math.Round(cargo.Cantidad * parte, 3, MidpointRounding.AwayFromZero);
+                yield return (cargo.Linea.CodigoIva, (cargo with { Cantidad = quedan }).Base - cargo.Base, new LineaRectificarComando(quedan, cargo.Id));
+            }
+        }
+
         foreach (var devuelto in abono.Lineas.GroupBy(l => l.Linea.Linea.CodigoIva))
         {
-            var suyas = abono.Factura.Lineas.Where(l => l.Linea.CodigoIva == devuelto.Key).ToList();
+            var suyas = abono.Factura.Lineas.Where(l => l.Linea.CodigoIva == devuelto.Key && l.Linea.CargoDeLineaId is null).ToList();
             var vendido = suyas.Where(l => l.Base > 0m && (l.Linea.ProductoId is not null || abono.Entregadas.Contains(l.Id))).Sum(l => l.Base);
             var quita = devuelto.Sum(BaseDe);
             foreach (var descuento in suyas.Where(l => l is { Base: < 0m, Cantidad: > 0m, Linea.ProductoId: null }))
             {
-                var queda = quita >= vendido ? 0m : Redondeo.Dos(descuento.Base * (1m - (quita / vendido)));
-                var bruto = descuento.Cantidad * (1m - (descuento.Linea.PorcentajeDescuento / 100m));
-                yield return (devuelto.Key, queda - descuento.Base, queda == 0m || bruto == 0m ? new LineaRectificarComando(0m, descuento.Id)
-                    : new LineaRectificarComando(descuento.Cantidad, descuento.Id, PrecioUnitario: Redondeo.PrecioLinea(queda / bruto)));
+                yield return Rebajado(descuento, quita >= vendido ? 0m : Redondeo.Dos(descuento.Base * (1m - (quita / vendido))));
             }
         }
+    }
+
+    /// <summary>La línea de un cargo o de un descuento, con lo que ha de quedar de él.</summary>
+    private static (string CodigoIva, decimal Baja, LineaRectificarComando Linea) Rebajado(LineaVigente linea, decimal queda)
+    {
+        var bruto = linea.Cantidad * (1m - (linea.Linea.PorcentajeDescuento / 100m));
+        return (linea.Linea.CodigoIva, queda - linea.Base, queda == 0m || bruto == 0m ? new LineaRectificarComando(0m, linea.Id)
+            : new LineaRectificarComando(linea.Cantidad, linea.Id, PrecioUnitario: Redondeo.PrecioLinea(queda / bruto)));
     }
 }

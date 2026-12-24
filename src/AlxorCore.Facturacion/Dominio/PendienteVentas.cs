@@ -45,7 +45,7 @@ public sealed record PendienteVentas(IReadOnlyList<AlbaranSinFacturar> Albaranes
 {
     /// <summary>
     /// Los cargos y abonos de cada pedido, de cada presupuesto que se entrega sin pedido y de cada albarán se aplican sobre cada parte suya. Los de importe
-    /// fijo solo se facturan una vez: van con el primer albarán que se facture de él o, los de un pedido sin ninguno pendiente, con lo que falta por servir.
+    /// fijo solo se facturan una vez: van con el primer albarán que se facture de él (o de su línea) o, los de un pedido sin ninguno pendiente, con lo que falta por servir.
     /// </summary>
     /// <param name="pedidos">Los pedidos abiertos y los de los albaranes, aunque estén cancelados.</param>
     /// <param name="presupuestos">Los de los albaranes que no pasaron por un pedido.</param>
@@ -61,14 +61,14 @@ public sealed record PendienteVentas(IReadOnlyList<AlbaranSinFacturar> Albaranes
             var suyos = a.CargosDe(a.ParaCargosPendientes());
             foreach (var grupo in a.Lineas.Where(l => l.PendienteFacturar > 0m).GroupBy(l => l.PedidoId))
             {
-                var bases = Bases(grupo.Select(l => new EntregaAFacturar(a, l, l.PendienteFacturar)).ToList(), documentos, d => conFijos.Add(d.Id));
+                var bases = Bases(grupo.Select(l => new EntregaAFacturar(a, l, l.PendienteFacturar)).ToList(), documentos, c => conFijos.Add(c.Id));
                 bases.Sumar(suyos);
                 suyos = []; // los del albarán van con lo primero de él
                 entregado.Add(new AlbaranSinFacturar(a, grupo.Key, bases.Bases(a.Moneda)));
             }
         }
 
-        var sinServir = pedidos.Select(p => new PedidoSinServir(p, p.PendienteDeServir(!conFijos.Contains(p.Id)))).Where(p => p.Bases.Count > 0).ToList();
+        var sinServir = pedidos.Select(p => new PedidoSinServir(p, p.PendienteDeServir(c => !conFijos.Contains(c.Id)))).Where(p => p.Bases.Count > 0).ToList();
         return new PendienteVentas(entregado, sinServir);
     }
 
@@ -97,7 +97,7 @@ public sealed record PendienteVentas(IReadOnlyList<AlbaranSinFacturar> Albaranes
     }
 
     /// <summary>Lo entregado y los cargos y abonos de los pedidos y presupuestos de los que sale, sin los del propio albarán.</summary>
-    private static SumaPorIva Bases(IReadOnlyList<EntregaAFacturar> entregas, DocumentosDeEntregas documentos, Func<IDocumentoConCargos, bool> conFijos)
+    private static SumaPorIva Bases(IReadOnlyList<EntregaAFacturar> entregas, DocumentosDeEntregas documentos, Func<LineaCargoVenta, bool> seCobra)
     {
         var bases = new SumaPorIva();
         foreach (var e in entregas)
@@ -107,7 +107,7 @@ public sealed record PendienteVentas(IReadOnlyList<AlbaranSinFacturar> Albaranes
 
         foreach (var (documento, suyas) in documentos.Repartir(entregas))
         {
-            bases.Sumar(documento.CargosDe(suyas.Select(e => e.ParaCargos()).ToList(), conFijos(documento)));
+            bases.Sumar(documento.CargosDe(suyas.Select(e => e.ParaCargos(documento)).ToList(), seCobra));
         }
 
         return bases;
@@ -117,7 +117,12 @@ public sealed record PendienteVentas(IReadOnlyList<AlbaranSinFacturar> Albaranes
 /// <summary>Lo que se factura ahora de una línea de un albarán.</summary>
 public sealed record EntregaAFacturar(AlbaranVenta Albaran, LineaAlbaranVenta Linea, decimal Cantidad)
 {
-    internal LineaParaCargos ParaCargos() => Linea.ParaCargos(Cantidad);
+    /// <summary>La línea de la factura que lo cobra.</summary>
+    public Guid LineaFacturaId { get; init; } = Guid.NewGuid();
+
+    /// <param name="documento">El pedido o el presupuesto del que sale, para los cargos y abonos de ese documento. Null = los del albarán.</param>
+    internal LineaParaCargos ParaCargos(IDocumentoConCargos? documento = null) =>
+        Linea.ParaCargos(Cantidad) with { Id = documento switch { PedidoVenta => Linea.LineaPedidoId, Presupuesto => Linea.LineaPresupuestoId, _ => Linea.Id } };
 }
 
 /// <summary>Los documentos de los que salen unos albaranes: sus pedidos y los presupuestos que se entregan sin pasar por un pedido.</summary>

@@ -9,7 +9,14 @@ internal sealed record ColumnaImpresa(string Titulo, float Ancho);
 
 /// <summary>Una línea de un documento: su descripción, sus cifras (en el orden de las columnas) y el documento del que sale.</summary>
 /// <param name="Grupo">Lo que se escribe encima de la primera línea de cada documento de origen. Null = no sale de ninguno.</param>
-internal sealed record LineaImpresa(Action<IContainer> Descripcion, IReadOnlyList<string> Cifras, string? Grupo = null);
+internal sealed record LineaImpresa(Action<IContainer> Descripcion, IReadOnlyList<string> Cifras, string? Grupo = null)
+{
+    /// <summary>Es un concepto adicional de la línea de encima: va con ella, sin raya entre las dos y un poco metido.</summary>
+    public bool DeLaDeEncima { get; init; }
+
+    /// <summary>Los conceptos adicionales de esta línea, que van debajo de ella y no se separan al cambiar de página.</summary>
+    public IReadOnlyList<LineaImpresa> Conceptos { get; init; } = [];
+}
 
 /// <summary>La tabla de líneas de presupuestos, pedidos, albaranes y facturas: la misma para todos.</summary>
 internal static class LineasImpreso
@@ -28,14 +35,17 @@ internal static class LineasImpreso
             }
         });
 
-        void Fila(TableDescriptor tabla, LineaImpresa linea)
+        void Fila(TableDescriptor tabla, LineaImpresa linea, bool sigue)
         {
-            PlantillaImpreso.Celda(tabla.Cell().EnsureSpace(AltoLinea)).Element(linea.Descripcion);
+            IContainer Celda() => PlantillaImpreso.Celda(tabla.Cell().EnsureSpace(AltoLinea), raya: !sigue, arriba: !linea.DeLaDeEncima);
+            Celda().PaddingLeft(linea.DeLaDeEncima ? 10 : 0).Element(linea.Descripcion);
             foreach (var cifra in linea.Cifras)
             {
-                PlantillaImpreso.Celda(tabla.Cell().EnsureSpace(AltoLinea)).AlignRight().Text(cifra);
+                Celda().AlignRight().Text(cifra);
             }
         }
+
+        var todas = lineas.SelectMany(l => l.Conceptos.Select(c => c with { Grupo = l.Grupo, DeLaDeEncima = true }).Prepend(l)).ToList();
 
         hueco.Table(tabla =>
         {
@@ -50,11 +60,13 @@ internal static class LineasImpreso
             });
 
             string? grupo = null;
-            foreach (var linea in lineas)
+            for (var i = 0; i < todas.Count; i++)
             {
+                var linea = todas[i];
+                var sigue = i + 1 < todas.Count && todas[i + 1].DeLaDeEncima;
                 if (linea.Grupo == grupo)
                 {
-                    Fila(tabla, linea);
+                    Fila(tabla, linea, sigue);
                     continue;
                 }
 
@@ -70,7 +82,7 @@ internal static class LineasImpreso
                     col.Item().Table(primera =>
                     {
                         Columnas(primera);
-                        Fila(primera, linea);
+                        Fila(primera, linea, sigue);
                     });
                 });
             }

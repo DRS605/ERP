@@ -432,6 +432,19 @@ describe("Una factura como otra", () => {
     ]);
   });
 
+  it("los conceptos de una línea vuelven a la suya, calculados como estaban", () => {
+    const lineas = [
+      linea("Naranja", 200, { id: "n", productoId: "nar", cantidad: 100, precioUnitario: 2 }),
+      linea("Lavado (por kilo)", 10, { id: "c1", cantidad: 100, precioUnitario: 0.1, calculoCargo: "PorKilo", cargoDeLineaId: "n" }), linea("Bonificación", -5, { id: "c2", calculoCargo: "Porcentaje", cargoDeLineaId: "n" }),
+      linea("Montaje", 40, { id: "m" }), linea("Seguro", 3, { id: "c3", calculoCargo: "Importe" }), linea("Suelto", 7, { id: "c4", calculoCargo: "Importe", cargoDeLineaId: "ya-no-esta" }),
+    ];
+    const copia = copiaDeFactura({ id: "f", lineas }, []);
+    expect(copia.lineas.map((l) => l.descripcion)).toEqual(["Naranja", "Montaje"]);
+    expect(copia.cargos.map((c) => [c.concepto, c.calculo, c.valor, c.esAbono, c.lineaId ?? null])).toEqual([
+      ["Lavado", "PorKilo", 0.1, false, copia.lineas[0].clave], ["Bonificación", "Porcentaje", 2.5, true, copia.lineas[0].clave], ["Seguro", "Importe", 3, false, null], ["Suelto", "Importe", 7, false, null],
+    ]);
+  });
+
   it("los suplidos vuelven con su justificante, menos los que se aplican siempre", () => {
     const suplido = (concepto: string, importe: number, mas = {}) => ({ id: concepto, concepto, importe, ...mas });
     const tasas = suplido("Tasas", 35.5, { justificante: "DUA 1", cuentaContable: "5550001", acreedorId: "v7", acreedorNombre: "Gestoría Mar" });

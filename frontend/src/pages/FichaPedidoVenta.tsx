@@ -14,7 +14,7 @@ import { ErrorFicha, Ficha } from "../components/Ficha";
 import { LineasVenta } from "../components/LineasVenta";
 import { RecuperarLineas } from "../components/RecuperarLineas";
 import { TrazaDocumento } from "../components/TrazaDocumento";
-import { cargoEscrito, cuerpoCargo, useCargosDocumento } from "../lib/cargosVenta";
+import { cargosGuardados, useCargosDocumento } from "../lib/cargosVenta";
 import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { PORTES } from "../lib/comercioExterior";
@@ -99,7 +99,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
   const cambiarPagador = useCambioDePagador({ form, poner, setLineas, cargos, cliente, actual: pagador, tiposIva, impuestos });
   const cambiarDivisa = useCambioDeDivisa({ form, poner, setLineas, cargos, moneda, fecha: form.fecha, guardada: p });
   const cuerpo = () => ({ ...cuerpoPedido(form, suIva), cargos: cerrados ? null : cargos.cuerpo().cargos });
-  const guardado = () => ({ ...cuerpoPedido(formularioDePedido(p), suIva), cargos: cerrados ? null : (p.cargos ?? []).map((c) => cuerpoCargo(cargoEscrito(c))) });
+  const guardado = () => ({ ...cuerpoPedido(formularioDePedido(p), suIva), cargos: cerrados ? null : cargosGuardados(p) });
   const cambiado = edita && JSON.stringify(cuerpo()) !== JSON.stringify(guardado());
 
   /** Null si el riesgo del cliente lo para: lo decide quien contesta al aviso. */
@@ -153,7 +153,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
   ];
 
   const leidas = (
-    <LineasLeidas titulo="Líneas" lineas={p.lineas} totales={p.totales}
+    <LineasLeidas titulo="Líneas" lineas={p.lineas} cargos={p.cargos} totales={p.totales}
       avance={[...(entregado ? [{ titulo: "Servido", valor: (l: LineaPedido) => l.cantidadServida }] : []), { titulo: "Facturado", valor: (l) => l.cantidadFacturada }]}
       nota={(l) => !!l.cantidadAnulada && <span className="dato-menor">Pendiente cerrado: {cantidad(l.cantidadAnulada)}{l.motivoAnulada && `: ${l.motivoAnulada}`}</span>} />
   );

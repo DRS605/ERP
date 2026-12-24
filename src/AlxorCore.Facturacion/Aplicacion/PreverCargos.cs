@@ -115,27 +115,31 @@ public sealed class PreverCargos
             return Resultado.Fallo<CargosPrevistos>(resueltas.Error);
         }
 
-        var cargos = await _cargos.ResolverAsync(empresaId, cliente, d.Cargos, deSiempre: false, esFactura: false, regimen.Valor, moneda, ct).ConfigureAwait(false);
+        var conId = resueltas.Valor.ConvertAll(l => l with { Id = Guid.NewGuid() });
+        var cargos = await _cargos.ResolverAsync(empresaId, cliente, d.Cargos, CargosDeVenta.ConSuIva(conId), deSiempre: false, esFactura: false, regimen.Valor, moneda, ct).ConfigureAwait(false);
         if (cargos.EsFallo)
         {
             return Resultado.Fallo<CargosPrevistos>(cargos.Error);
         }
 
-        var reparto = CargosDeVenta.Repartir(resueltas.Valor.Select((l, i) => CargosDeVenta.ParaCargos(l, !pedidas[i].DeOtroDocumento) with { PrecioFijo = pedidas[i].PrecioFijo } is var p && pedidas[i].SinPrecio ? p with { Precio = null } : p).ToList(), cargos.Valor);
+        var reparto = CargosDeVenta.Repartir(conId.Select((l, i) => CargosDeVenta.ParaCargos(l, !pedidas[i].DeOtroDocumento) with { PrecioFijo = pedidas[i].PrecioFijo } is var p && pedidas[i].SinPrecio ? p with { Precio = null } : p).ToList(), cargos.Valor);
         if (reparto.EsFallo)
         {
             return Resultado.Fallo<CargosPrevistos>(reparto.Error);
         }
 
-        var lineas = resueltas.Valor.Select((l, i) => CargosDeVenta.ConCargos(l, reparto.Valor.PorLinea[i])).ToList();
+        var lineas = conId.Select((l, i) => CargosDeVenta.ConCargos(l, reparto.Valor.PorLinea[i])).ToList();
         var paraCargos = lineas.ConvertAll(l => CargosDeVenta.ParaCargos(l));
-        var todos = CalculoCargos.Aparte(cargos.Valor.Select(c => c.Datos), paraCargos);
+        var todos = CalculoCargos.Aparte(cargos.Valor.Select(c => c.Datos).ToList(), paraCargos);
         var suyos = CargoVentaDto.De(cargos.Valor.Select((c, i) => (Guid.Empty, i + 1, c.Datos, (decimal?)c.PorcentajeIva)), todos,
             lineas.Select((l, i) => (l.Cantidad, l.PorcentajeDescuento, reparto.Valor.PorLinea[i])));
+
+        // Se calculan primero los de cada línea, pero se devuelven como se han mandado.
+        var comoVan = (d.Cargos ?? []).Select((c, i) => (Linea: c.Linea ?? int.MaxValue, Puesto: i)).OrderBy(c => c.Linea).Select(c => c.Puesto).Zip(suyos).OrderBy(c => c.First).Select(c => c.Second with { LineaId = null }).ToList();
         var aparte = todos.Where(c => !c.EsSuplido).ToList();
 
         // El IVA de cada cargo que va aparte, con el recargo si el cliente lo lleva: como lo pondrá la factura.
-        var deCargos = await _lineas.ResolverAsync(empresaId, aparte.Select(c => new LineaComando(c.Cantidad, c.ConceptoConMedida, c.Precio, c.Cargo.CodigoIva)).ToList(),
+        var deCargos = await _lineas.ResolverAsync(empresaId, aparte.ConvertAll(c => CargosDeVenta.ComoLinea(c, lineas)),
             _lineas.Venta(cliente.Id, dia, aMano: false, moneda), regimen.Valor, conRecargo, ct: ct).ConfigureAwait(false);
         if (deCargos.EsFallo)
         {
@@ -144,7 +148,7 @@ public sealed class PreverCargos
 
         return Resultado.Ok(new CargosPrevistos(
             lineas.Select((l, i) => new LineaCalculada(pedidas[i].SinPrecio ? null : l.PrecioUnitario, paraCargos[i].Neto, CalculoCargos.EnElCoste(reparto.Valor.PorLinea[i]), reparto.Valor.PorLinea[i])).ToList(),
-            suyos, paraCargos.Sum(l => l.Neto), Totales(paraCargos.Select(l => l.Neto).Zip(lineas).Concat(aparte.Select(c => c.Importe).Zip(deCargos.Valor)), todos.Where(c => c.EsSuplido).Sum(c => c.Importe)), reparto.Valor.Avisos));
+            comoVan, paraCargos.Sum(l => l.Neto), Totales(paraCargos.Select(l => l.Neto).Zip(lineas).Concat(aparte.Select(c => c.Importe).Zip(deCargos.Valor)), todos.Where(c => c.EsSuplido).Sum(c => c.Importe)), reparto.Valor.Avisos));
     }
 
     private static TotalesVenta Totales(IEnumerable<(decimal Base, NuevaLinea Linea)> lineas, decimal suplidos)

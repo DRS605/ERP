@@ -90,6 +90,15 @@ public sealed record NuevaLinea(
 {
     /// <summary>Si la línea es de un cargo o abono que va aparte, lo que tiene de puertas adentro.</summary>
     public DetalleCargo? Cargo { get; init; }
+
+    /// <summary>Si es de un cargo o abono, cómo se ha calculado.</summary>
+    public CalculoCargo? Calculo { get; init; }
+
+    /// <summary>El identificador que ha de llevar. Null = uno nuevo.</summary>
+    public Guid? Id { get; init; }
+
+    /// <summary>Si es de un cargo o abono de una sola línea, cuál es la suya.</summary>
+    public Guid? CargoDeLineaId { get; init; }
 }
 
 /// <summary>De dónde sale lo que factura una línea.</summary>

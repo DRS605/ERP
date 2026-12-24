@@ -152,11 +152,12 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
 
   // Cómo queda, mientras se escribe.
   const seFacturan = form.lineas.filter(seCalcula);
-  const conCargos = cargos.cuerpo();
+  const conCargos = cargos.cuerpo(seFacturan);
   const cuerpo = cliente && seFacturan.length > 0
     ? { ...cuerpoPrevio(cliente.id, { ...form, lineas: seFacturan }, suIva, eligePago), ...conCargos, cargos: conCargos.cargos.map((c) => ({ ...c, concepto: c.concepto || "Sin nombre" })) } : null;
   const previa = useFacturaPrevista(cuerpo);
   const { prevista } = previa;
+  const deSusDocumentos = form.lineas.map((l) => { const n = seFacturan.indexOf(l) + 1; return n > 0 ? (prevista?.anadidas ?? []).filter((a) => a.deSuDocumento && a.deLinea === n) : []; });
 
   async function emitir() {
     if (!cliente) throw new ErrorFicha("Selecciona el cliente de facturación.", "factura");
@@ -227,7 +228,7 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
                     {copiada && <p className="aviso" role="note"><span>Copia de la {copiada.numero}{copiada.recuperada ? ": las líneas de albaranes, pedidos y presupuestos se han recuperado de nuevo." : ", con precios actuales."}</span></p>}
                     {avisos.map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
                     <LineasVenta documento="factura" lineas={form.lineas} onCambio={setLineas} clienteId={cliente.id} fecha={form.fechaEmision} almacenId={form.almacenId} impuestos={impuestos} ivaRegimen={ivaRegimen} conRecargo={form.recargo}
-                      cargos={cargos} onRecuperar={documentos.length > 0 ? () => setRecuperando(true) : undefined} textoRecuperar={`Recuperar de sus albaranes, pedidos y presupuestos (${documentos.length})`}
+                      cargos={cargos} deSusDocumentos={deSusDocumentos} onRecuperar={documentos.length > 0 ? () => setRecuperando(true) : undefined} textoRecuperar={`Recuperar de sus albaranes, pedidos y presupuestos (${documentos.length})`}
                       pie={<ComoQueda previa={previa} form={form} poner={poner} recargoFijo={!!para?.recargoEquivalencia} errorCargos={cargos.error} />} />
                   </>
                 )}

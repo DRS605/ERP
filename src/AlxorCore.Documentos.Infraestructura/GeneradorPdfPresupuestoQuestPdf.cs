@@ -63,7 +63,11 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                             t.Cantidad(l.Cantidad), t.Precio(l.PrecioUnitario),
                             .. hayDescuentos ? [PlantillaImpreso.Descuento(t, l.PorcentajeDescuento)] : Array.Empty<string>(),
                             t.Porcentaje(l.PorcentajeIva), t.Numero(l.Base),
-                        ])));
+                        ])
+                    {
+                        Conceptos = PlantillaImpreso.ConceptosDe(t, l.Id, presupuesto.Cargos, hayDescuentos ? 5 : 4,
+                            iva => totales.Desglose.FirstOrDefault(d => string.Equals(d.CodigoIva, iva, StringComparison.OrdinalIgnoreCase))?.Porcentaje),
+                    }));
 
                 var cuadro = totales.Desglose
                     .GroupBy(d => (Igic: Impuesto.EsIgic(d.CodigoIva), d.Porcentaje, d.PorcentajeRecargo))

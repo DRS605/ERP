@@ -159,7 +159,7 @@ public class CalculoCargosTests
         ];
 
         CalculoCargos.Aparte(cargos, [Linea(10m, 10m)]).Select(c => c.Importe).Should().Equal(20m, 12m, -5m);
-        CalculoCargos.Aparte(cargos, [Linea(10m, 10m)], conFijos: false).Select(c => c.Importe).Should().Equal(10m, -5m);
+        CalculoCargos.Aparte(cargos, [Linea(10m, 10m)], seCobra: _ => false).Select(c => c.Importe).Should().Equal(10m, -5m);
     }
 
     [Fact]

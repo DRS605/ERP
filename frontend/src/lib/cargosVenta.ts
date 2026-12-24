@@ -56,10 +56,14 @@ export interface DatosCargo extends DetalleCargo {
   base: BaseCargo;
   /** De los que la empresa aplica siempre. */
   porDefecto?: boolean;
+  /** Si es de una sola línea, el puesto de la suya entre las que se mandan con él, desde 1. Sin él, es de todo el documento. */
+  linea?: number | null;
 }
 /** Uno de un documento guardado o calculado, con lo que suma. */
 export interface CargoVenta extends DatosCargo {
   id: string;
+  /** Si es de una sola línea, cuál. Sin ella, es de todo el documento. */
+  lineaId?: string | null;
   /** Los kilos, unidades, bultos o palés por los que se cobra. */
   cantidad: number;
   importe: number;
@@ -97,12 +101,14 @@ export const cuerpoDetalle = (c: DetalleCargo & Pick<DatosCargo, "destino">): De
 /** Es parte de lo que se vende: puede contar o no para la comisión. */
 export const cuentaParaComision = (c: Pick<DatosCargo, "destino">) => c.destino === "Aparte" || c.destino === "EnElPrecio";
 /** Un suplido es lo que se pagó, sin más: ni se calcula ni se abona. */
-export const conDestino = (destino: DestinoCargo): Partial<Pick<DatosCargo, "destino" | "calculo" | "esAbono">> => (destino === "Suplido" ? { destino, calculo: "Importe", esAbono: false } : { destino });
+export const conDestino = (destino: DestinoCargo): Partial<Pick<CargoEscrito, "destino" | "calculo" | "esAbono">> => (destino === "Suplido" ? { destino, calculo: "Importe", esAbono: false } : { destino });
 /** Lo que tiene, dicho en partes: «para Transportes Vega», «cuenta 7590001», «sin comisión». */
 export const partesDetalle = (c: DetalleCargo & Pick<DatosCargo, "destino">): string[] => {
   const suyo = cuerpoDetalle(c);
   return [suyo.acreedorId && `para ${c.acreedorNombre || "un proveedor"}`, suyo.cuenta && `cuenta ${suyo.cuenta}`, suyo.sinComision && "sin comisión"].filter((x): x is string => !!x);
 };
+/** Los de todo el documento, sin los que son de una sola línea. */
+export const delDocumento = <C extends Pick<CargoVenta, "lineaId">>(cargos: C[] | null | undefined) => (cargos ?? []).filter((c) => !c.lineaId);
 export const vanAparte = <C extends Pick<DatosCargo, "destino">>(cargos: C[] | null | undefined) => (cargos ?? []).filter((c) => c.destino === "Aparte");
 export const suplidosDe = <C extends Pick<DatosCargo, "destino">>(cargos: C[] | null | undefined) => (cargos ?? []).filter((c) => c.destino === "Suplido");
 /** Entra en el precio de la mercancía o en su coste: se reparte entre las líneas. */
@@ -111,34 +117,65 @@ export const vaEnLaMercancia = (c: Pick<DatosCargo, "destino">) => c.destino ===
 // ---------------------------------------------------------------------------- Lo que se escribe
 
 /** Uno que se está escribiendo. */
-export interface CargoEscrito extends Omit<DatosCargo, "valor"> { clave: string; valor: string }
+export interface CargoEscrito extends Omit<DatosCargo, "valor" | "linea"> {
+  clave: string;
+  valor: string;
+  /** La clave de su línea, si es de una sola. Si esa línea se quita, él se va con ella. */
+  deLinea?: string;
+}
 let siguiente = 0;
 const clave = () => `c${++siguiente}`;
-export const cargoNuevo = (codigoIva: string): CargoEscrito =>
-  ({ clave: clave(), concepto: "", valor: "", codigoIva, calculo: "Importe", esAbono: false, destino: "Aparte", reparto: "PorImporte", base: "Neto", porDefecto: false });
+/** @param codigoIva Vacío en uno de una línea: el que tenga ella. */
+export const cargoNuevo = (codigoIva: string, deLinea?: string): CargoEscrito =>
+  ({ clave: clave(), concepto: "", valor: "", codigoIva, calculo: "Importe", esAbono: false, destino: "Aparte", reparto: "PorImporte", base: "Neto", porDefecto: false, deLinea });
 /** Un suplido no lleva IVA: si pasa a ir aparte, se le pone el general. */
 export const suIvaEscrito = (c: Pick<DatosCargo, "destino" | "codigoIva">) => (c.destino === "Suplido" ? "" : c.codigoIva);
-export const cargoEscrito = (c: DatosCargo): CargoEscrito => ({
+export const cargoEscrito = (c: DatosCargo & Pick<Partial<CargoVenta>, "lineaId">): CargoEscrito => ({
   clave: clave(), concepto: c.concepto, valor: String(c.valor), codigoIva: suIvaEscrito(c), calculo: c.calculo, esAbono: c.esAbono, destino: c.destino, reparto: c.reparto, base: c.base, porDefecto: !!c.porDefecto,
-  cuenta: c.cuenta, acreedorId: c.acreedorId, acreedorNombre: c.acreedorNombre, sinComision: c.sinComision, justificante: c.justificante,
+  cuenta: c.cuenta, acreedorId: c.acreedorId, acreedorNombre: c.acreedorNombre, sinComision: c.sinComision, justificante: c.justificante, deLinea: c.lineaId ?? undefined,
 });
 const enBlanco = (c: CargoEscrito) => !c.concepto.trim() && !c.valor.trim();
-export const cuerpoCargo = (c: CargoEscrito): DatosCargo => ({
+/** @param lineas Las claves de las líneas con las que se manda. */
+export const cuerpoCargo = (c: CargoEscrito, lineas: string[] = []): DatosCargo => ({
   concepto: c.concepto.trim(), valor: Number(c.valor) || 0, codigoIva: c.codigoIva, calculo: c.calculo, esAbono: c.esAbono, destino: c.destino, reparto: c.reparto, base: c.base, porDefecto: !!c.porDefecto,
-  ...cuerpoDetalle(c),
+  ...cuerpoDetalle(c), linea: c.deLinea ? lineas.indexOf(c.deLinea) + 1 : undefined,
 });
+const estaSuLinea = (c: CargoEscrito, lineas: string[]) => !c.deLinea || lineas.includes(c.deLinea);
+/** Los que se mandan con esas líneas. */
+export const cuerpoCargos = (lista: CargoEscrito[], lineas: string[]): DatosCargo[] => lista.filter((c) => !enBlanco(c) && estaSuLinea(c, lineas)).map((c) => cuerpoCargo(c, lineas));
+/** Los de un documento guardado como se mandarían sin haber tocado nada. */
+export const cargosGuardados = (d: { cargos?: CargoVenta[] | null; lineas: { id: string }[] }) => cuerpoCargos((d.cargos ?? []).map(cargoEscrito), d.lineas.map((l) => l.id));
+
+/**
+ * Pasa a otra línea o a todo el documento. En una línea lleva el IVA de ella, si no se le había puesto otro que el general; en el documento, el que llevaba.
+ * @param suIva El de la línea en la que estaba.
+ */
+export function enOtroAmbito(c: CargoEscrito, deLinea: string | undefined, suIva: string, general: string): CargoEscrito {
+  const deLaLinea = !c.codigoIva || (!c.deLinea && c.codigoIva === general);
+  return { ...c, deLinea, porDefecto: false, codigoIva: deLinea ? (deLaLinea ? "" : c.codigoIva) : c.codigoIva || suIva || general, ...(deLinea && { reparto: "PorImporte" as const }) };
+}
+/** El de antes que está en el mismo sitio, delante de él. */
+const elDeAntes = (lista: CargoEscrito[], i: number) => { for (let j = i - 1; j >= 0; j--) if (lista[j].deLinea === lista[i].deLinea) return j; return -1; };
+/** Uno puesto delante del anterior de su línea o del documento: cuentan en ese orden. */
+export function subirCargo(lista: CargoEscrito[], cual: string): CargoEscrito[] {
+  const i = lista.findIndex((c) => c.clave === cual);
+  const j = i < 0 ? -1 : elDeAntes(lista, i);
+  return j < 0 ? lista : lista.map((c, k) => (k === i ? lista[j] : k === j ? lista[i] : c));
+}
 
 /** Los de un documento y de qué cliente son los que la empresa aplica siempre que ya se le han puesto. */
 interface Puestos { de: string; lista: CargoEscrito[] }
 /** Sin saber todavía los que la empresa aplica siempre a ese cliente, los pone el servidor al guardar. */
-const cuerpoDe = (puestos: Puestos, clienteId: string) =>
-  puestos.de === clienteId ? { cargos: puestos.lista.filter((c) => !enBlanco(c)).map(cuerpoCargo), omitirCargosDefecto: true }
-    : { cargos: puestos.lista.filter((c) => !enBlanco(c) && !c.porDefecto).map(cuerpoCargo), omitirCargosDefecto: false };
+const cuerpoDe = (puestos: Puestos, clienteId: string, lineas: string[]) =>
+  puestos.de === clienteId ? { cargos: cuerpoCargos(puestos.lista, lineas), omitirCargosDefecto: true }
+    : { cargos: cuerpoCargos(puestos.lista.filter((c) => !c.porDefecto), lineas), omitirCargosDefecto: false };
 
 // ---------------------------------------------------------------------------- Cómo queda el documento
 
 /** Una línea del documento que se está escribiendo. */
 export interface LineaPorCalcular {
+  /** La que tiene en la pantalla. No se manda. */
+  clave: string;
   productoId: string | null;
   descripcion: string | null;
   cantidad: number;
@@ -183,8 +220,8 @@ export interface ControlCargos {
   alDia: boolean;
   /** Empieza con otro documento: con los que tiene o, si es nuevo, con los que la empresa aplique siempre al cliente que se elija. */
   empezar: (clienteId?: string, guardados?: CargoVenta[]) => void;
-  /** Lo que se manda al guardar. */
-  cuerpo: () => ReturnType<typeof cuerpoDe>;
+  /** Lo que se manda al guardar. Con `lineas`, si no se mandan todas. */
+  cuerpo: (lineas?: { clave: string }[]) => ReturnType<typeof cuerpoDe>;
 }
 
 interface Opciones {
@@ -219,9 +256,9 @@ export function useCargosDeSiempre(clienteId: string, moneda: MonedaEnUso = EN_E
 }
 
 /** Los que la empresa tiene guardados para elegirlos en un documento, en su moneda. */
-export function useCargosGuardados(moneda: MonedaEnUso): DatosCargo[] {
+export function useCargosGuardados(moneda: MonedaEnUso, activo = true): DatosCargo[] {
   const { divisa, cambio } = monedaParaCalcular(moneda);
-  const ruta = cambio === null ? "" : `/ventas/cargos/guardados${divisa ? `?divisa=${divisa}&cambio=${cambio}` : ""}`;
+  const ruta = cambio === null || !activo ? "" : `/ventas/cargos/guardados${divisa ? `?divisa=${divisa}&cambio=${cambio}` : ""}`;
   const [guardados, setGuardados] = useState<DatosCargo[]>([]);
   useEffect(() => {
     if (!ruta) return;
@@ -257,22 +294,24 @@ export function useCargosDocumento({ clienteId, facturarAId, lineas, fecha = "",
     setPuestos((p) => (p.de === clienteId ? { ...p, lista: conLosDeHoy(p.lista, antes, deSiempre) } : { de: clienteId, lista: [...p.lista.filter((c) => !c.porDefecto), ...deSiempre.filter((c) => esFactura || vaEnLaMercancia(c)).map((c) => cargoEscrito({ ...c, porDefecto: true }))] }));
   }, [deSiempre, clienteId, esFactura]);
 
-  const utiles = puestos.lista.filter((c) => !enBlanco(c) && !(repartidos && vaEnLaMercancia(c)));
   const suyas = lineas.map((l, i) => ({ l, i })).filter(({ l }) => l.cantidad > 0 && (l.productoId || l.descripcion));
+  const susClaves = suyas.map(({ l }) => l.clave);
+  const utiles = puestos.lista.filter((c) => !enBlanco(c) && !(repartidos && vaEnLaMercancia(c)) && estaSuLinea(c, susClaves));
   const pedido = clienteId && utiles.length > 0 && suyas.length > 0 && moneda.aplicado !== null
-    ? JSON.stringify({ clienteId, facturarAId, fecha: fecha || null, recargoEquivalencia, ...monedaParaCalcular(moneda), lineas: suyas.map(({ l }) => l), cargos: utiles.map((c) => ({ ...cuerpoCargo(c), concepto: c.concepto.trim() || "Sin nombre" })) }) : "";
-  const [numeros, claves] = [suyas.map(({ i }) => i).join(), utiles.map((c) => c.clave).join()];
+    ? JSON.stringify({ clienteId, facturarAId, fecha: fecha || null, recargoEquivalencia, ...monedaParaCalcular(moneda), lineas: suyas.map(({ l: { clave: _, ...l } }) => l), cargos: utiles.map((c) => ({ ...cuerpoCargo(c, susClaves), concepto: c.concepto.trim() || "Sin nombre" })) }) : "";
+  const [numeros, claves, deLineas] = [suyas.map(({ i }) => i).join(), utiles.map((c) => c.clave).join(), utiles.map((c) => c.deLinea ?? "").join()];
   useEffect(() => {
     if (!pedido) { setCalculo(SIN_CALCULAR); return; }
     let vigente = true;
     const de = { pedido, lineas: numeros.split(",").map(Number), cargos: claves.split(",") };
+    const enLinea = deLineas.split(",");
     const espera = setTimeout(() => {
       api.post<CargosPrevistos>("/ventas/cargos/calcular", JSON.parse(pedido))
-        .then((previstos) => { if (vigente) setCalculo({ ...de, previstos: Array.isArray(previstos?.lineas) ? previstos : null, error: "" }); })
+        .then((p) => { if (vigente) setCalculo({ ...de, previstos: Array.isArray(p?.lineas) ? { ...p, cargos: p.cargos.map((c, i) => ({ ...c, lineaId: enLinea[i] || null })) } : null, error: "" }); })
         .catch((e: Error) => { if (vigente) setCalculo({ ...de, previstos: null, error: e.message }); });
     }, 200);
     return () => { vigente = false; clearTimeout(espera); };
-  }, [pedido, numeros, claves]);
+  }, [pedido, numeros, claves, deLineas]);
 
   const cambiar = useCallback((cambio: (antes: CargoEscrito[]) => CargoEscrito[]) => setPuestos((p) => ({ ...p, lista: cambio(p.lista) })), []);
   const empezar = useCallback((de = "", guardados: CargoVenta[] = []) => { setPuestos({ de, lista: guardados.map(cargoEscrito) }); setCalculo(SIN_CALCULAR); }, []);
@@ -281,7 +320,7 @@ export function useCargosDocumento({ clienteId, facturarAId, lineas, fecha = "",
   return {
     lista: puestos.lista, cambiar, enLaFactura, deSiempre, previstos: pedido ? previstos : null, error: pedido ? calculo.error : "", alDia: calculo.pedido === pedido, empezar,
     linea: (i) => previstos?.lineas[calculo.lineas.indexOf(i)], cargo: (suya) => previstos?.cargos[calculo.cargos.indexOf(suya)],
-    cuerpo: () => cuerpoDe(puestos, clienteId),
+    cuerpo: (con) => cuerpoDe(puestos, clienteId, (con ?? lineas).map((l) => l.clave)),
   };
 }
 

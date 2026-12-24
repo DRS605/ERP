@@ -1,6 +1,6 @@
 import type { KitDeLinea } from "../components/DescripcionLinea";
 import type { TicketCanjeado } from "./canje";
-import type { CargoDeLinea } from "./cargosVenta";
+import type { CalculoCargo, CargoDeLinea } from "./cargosVenta";
 import type { ImporteCentro } from "./centrosCoste";
 import { formatearIban } from "./iban";
 import { dineroEn, type ConMoneda } from "./moneda";
@@ -117,6 +117,7 @@ export const filtrosApi = ({ situacion, ...resto }: FiltrosFacturas) => ({ ...re
 // ---------------------------------------------------------------------------- La factura
 
 export interface LineaFactura {
+  id?: string;
   productoId?: string | null;
   codigoIva: string;
   descripcion: string;
@@ -137,6 +138,10 @@ export interface LineaFactura {
   acreedorId?: string | null;
   acreedorNombre?: string | null;
   sinComision?: boolean;
+  /** Cómo se calculó, si es la de un concepto adicional. */
+  calculoCargo?: CalculoCargo | null;
+  /** Si es un concepto adicional de una sola línea, cuál es la suya: va delante. */
+  cargoDeLineaId?: string | null;
   /** El cliente que lo recibió, si no es al que se factura. */
   entregadoAId?: string | null;
   entregadoANombre?: string | null;

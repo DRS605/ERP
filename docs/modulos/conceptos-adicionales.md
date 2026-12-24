@@ -3,6 +3,29 @@
 Portes, seguro, envases, ecotasa, comisión, descuento de campaña… Se ponen en el **presupuesto**, el **pedido**, el **albarán** o la **factura**, y pasan de
 uno a otro. Viven en **Facturación** (`Dominio/CargosVenta.cs`: `DatosCargo`, `LineaCargoVenta`, `CalculoCargos`).
 
+## De una línea o de todo el documento
+
+Cada concepto es de **todo el documento** o de **una de sus líneas** (`LineaId`; en las peticiones, `Linea`: su puesto, desde 1). Funciona igual en el presupuesto, el pedido, el
+albarán, la factura y la factura periódica.
+
+| | Todo el documento | Una línea |
+|---|---|---|
+| Se calcula sobre | todas las líneas | la cantidad, los kilos, los bultos o el importe de la suya |
+| En línea aparte | detrás de todas, con su IVA | justo debajo de la suya, con el IVA de ella si no se indica otro |
+| En el precio o en el coste | se reparte entre la mercancía | va entero a su línea |
+| Suplido | sí | no (`cargo.suplido_linea`): se paga por el cliente, no por un artículo |
+| Aplicación automática | sí | no: al pasarlo a una línea deja de serlo |
+
+- **Orden.** Primero los de las líneas, en el orden de estas, y después los del documento. Un tanto por ciento del documento sobre el acumulado cuenta con ellos.
+- **De un documento a otro.** Va con su línea. Del presupuesto al pedido pasan solo los de las líneas recuperadas. El de importe fijo se cobra **una vez**, con la primera factura
+  que lleve su línea; los demás, según lo que se facture de ella. Al quitar la línea, se quita.
+- **En la factura** es una línea más, detrás de la suya (`linea_factura.cargo_de_linea_id` y `calculo_cargo`). Va a la **cuenta** y al centro de coste de su artículo si no tiene
+  cuenta propia, comisiona como él y no lleva recargo de equivalencia si él no lo lleva.
+- **Abonos.** Al devolver parte de la línea se abona la misma parte de los descuentos y de los que van por kilo, unidad, bulto, palé o porcentaje. Un incremento de importe fijo se
+  queda: el trabajo ya se hizo.
+- En una línea que viene de un albarán con su precio, el concepto solo puede ir aparte (`cargo.linea_entregada`).
+- **Impresos.** Debajo de su línea; los del documento, al pie.
+
 ## Datos de cada concepto
 
 | Dato | Valores |
@@ -33,7 +56,7 @@ uno a otro. Viven en **Facturación** (`Dominio/CargosVenta.cs`: `DatosCargo`, `
 ## Acreedor, cuenta y comisión (V4c2)
 
 Lo que un cargo tiene de puertas adentro (`DetalleCargo`). En el editor está plegado en cada uno: «Acreedor, cuenta y comisión». Pasa de un documento a otro y llega a la
-factura; **no se imprime ni sale en la factura electrónica ni en el portal**. En la ficha de la factura se lee «El cliente no lo ve: para Transportes Vega, cuenta 75900001».
+factura; **no se imprime ni sale en la factura electrónica ni en el portal**. En la ficha de la factura se lee «Datos internos: Portes, para Transportes Vega, cuenta 75900001».
 
 - **Cuenta.** De 3 a 12 dígitos, y ha de estar en el plan o colgar de una de sus cuentas (`cargo.cuenta_invalida`, `cargo.cuenta_inexistente`). Solo la tienen los que van
   aparte: lo que entra en el precio va a la cuenta de cada artículo. Sin ella mandan las reglas de contabilización, como antes. Un **abono con cuenta** va a la suya en vez
@@ -73,8 +96,8 @@ En euros y sin IVA. Se imprime y se exporta. Cruzarlo con la factura del acreedo
 
 ## Los que se guardan para elegirlos (V4c2)
 
-En «Aplicación» se puede decir **«Solo a petición»** (`AMano`): no se pone solo a ningún cliente. En los cargos de cualquier documento sale en «+ Añadir
-uno guardado», ya con su importe, su IVA, su acreedor y su cuenta, y allí se puede cambiar. Si el documento va en otra moneda, su importe se pasa a ella.
+En «Aplicación» se puede decir **«Solo a petición»** (`AMano`): no se pone solo a ningún cliente. En cualquier documento sale en «Concepto guardado», para todo el documento
+o para una línea, ya con su importe, su IVA, su acreedor y su cuenta, y allí se puede cambiar. Si el documento va en otra moneda, su importe se pasa a ella.
 
 ## Los que se aplican siempre
 
@@ -101,8 +124,9 @@ uno guardado», ya con su importe, su IVA, su acreedor y su cuenta, y allí se p
 
 ## En la pantalla
 
-El editor de líneas los enseña debajo: cuánto es cada uno, a dónde va y lo que suma. Se calculan en el servidor mientras se escribe, así que lo que se ve es lo que se
-guardará. Cada línea dice en cuánto se queda («Queda en 24,44 € con Ecotasa +0,50 € y Transporte +3,94 €») y lo que se suma a su coste.
+Los del documento van debajo de las líneas; los de una línea, debajo de ella, con «+ Concepto». «Aplicación» los pasa de un sitio a otro. Se calculan en el servidor mientras
+se escribe, así que lo que se ve es lo que se guardará. Cada línea dice su precio final («Precio final 24,44 €: Ecotasa +0,50 € y Transporte +3,94 €») y lo que se suma a su coste.
+En los totales, los de cada línea cuentan en la «Suma de las líneas».
 
 En los **impresos** el cliente ve los que van aparte, uno a uno, y el precio final de la mercancía. Los que entran en el precio y los de coste no se imprimen.
 Los suplidos van después de los impuestos.
@@ -110,8 +134,10 @@ Los suplidos van después de los impuestos.
 ## API
 
 ```
-CargoComando(Concepto, Valor, CodigoIva?, Porcentaje = false, EsAbono = false, Calculo?, Destino?, Reparto?, Base?, PorDefecto = false, Cuenta?, AcreedorId?, SinComision = false, Justificante?)
+CargoComando(Concepto, Valor, CodigoIva?, Porcentaje = false, EsAbono = false, Calculo?, Destino?, Reparto?, Base?, PorDefecto = false, Cuenta?, AcreedorId?, SinComision = false, Justificante?, Linea?)
 ```
+
+`Linea` es el puesto de su línea en la petición, desde 1; sin ella, es de todo el documento (`cargo.linea_inexistente` si no la hay). Al leer un documento, `lineaId` dice cuál es la suya.
 
 `Porcentaje: true` sigue valiendo por `Calculo: "Porcentaje"`. Sin `Destino`, va aparte.
 
@@ -141,6 +167,9 @@ mira también dentro de esos jsonb (migración `UsoEnListas` de Organización).
 Migraciones `Suplidos` (Facturación: tabla `suplido_factura`, `total_suplidos` y `suplidos_divisa` en la factura, `justificante` en las tablas de cargos) y `SuplidosDelDocumento`
 (Contabilidad: `suplidos` en `documento_pendiente`).
 
+Migración `ConceptosPorLinea`: `linea_id` y `cobrado_en_id` (la factura que cobró uno de importe fijo de una línea) en las tablas de cargos del presupuesto, el pedido y el albarán, y `cargo_de_linea_id` y `calculo_cargo` en `linea_factura`. Los de antes son de
+todo el documento.
+
 ## Tests
 
 - **Unitarios** (`CalculoCargosTests`): cada cálculo, cada reparto, el céntimo que sobra, tantos por ciento encadenados, abonos, bultos y palés enteros, servicios, medidas que faltan.
@@ -151,6 +180,8 @@ Migraciones `Suplidos` (Facturación: tabla `suplido_factura`, `total_suplidos` 
   a la factura, el asiento, la comisión, el informe, lo que no ve el cliente, rectificativas y anuladas, los guardados y el proveedor en uso).
 - **Suplidos**: `SuplidosTests`, `AsientoDocumentoTests` (unitarios) y `SuplidosEndpointsTests` (integración: del presupuesto a la factura, impuestos, asiento, 347, VeriFactu,
   Facturae, impreso en otro idioma, copia y rectificativas).
+- **Por línea**: `ConceptosPorLineaTests` y `CalculoCargosTests` (unitarios) y `ConceptosPorLineaEndpointsTests` (integración: del presupuesto a dos facturas, impresos, IVA, comisión,
+  asiento, abonos, periódicas y albaranes en bloque).
 - **React** (`cargos-venta.test.tsx`, `cargos-acreedor.test.tsx`) y clásica (`impuestosEmpresa.test.ts`).
 
 ## Para más adelante

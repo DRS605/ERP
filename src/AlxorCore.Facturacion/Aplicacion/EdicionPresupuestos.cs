@@ -263,7 +263,7 @@ public sealed class EdicionPresupuestos
         var otroIva = actual is not null && (await _pagadores.ConOtroIvaAsync(pagador.Ficha, [actual.PagadorId], ct).ConfigureAwait(false)).Count > 0;
 
         // Un borrador se sigue construyendo: lo que se le pone ha de poder venderse.
-        var pedidas = datos.Lineas ?? [];
+        IReadOnlyList<LineaComando> pedidas = (datos.Lineas ?? []).Select(l => l with { Id = Guid.NewGuid() }).ToList();
         if (otroIva)
         {
             var tenian = actual!.Lineas.Select(l => l.CodigoIva).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -283,7 +283,8 @@ public sealed class EdicionPresupuestos
             return Resultado.Fallo<Preparado>(lineas.Error);
         }
 
-        var cargos = datos.Cargos ?? actual?.Cargos.Select(c => CargoComando.De(c.Datos().Pasar(antes, moneda))).ToList();
+        var cargos = datos.Cargos ?? (actual is null ? null : CargosDeVenta.EnLasNuevas(actual.Cargos.Select(c => c.Datos().Pasar(antes, moneda)), actual.Lineas.Select(l => (l.Id, l.ProductoId, l.Descripcion)),
+            lineas.Valor.Select(l => (l.Id!.Value, l.ProductoId, l.Descripcion))).ConvertAll(CargoComando.De));
         if (otroIva && cargos is not null)
         {
             cargos = CargosDeVenta.SinIva(cargos, actual!.Cargos.Select(c => c.Datos()).ToList());

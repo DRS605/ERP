@@ -11,13 +11,13 @@ import { LineasVenta } from "../components/LineasVenta";
 import { RevisarPeriodicas } from "../components/RevisarPeriodicas";
 import { TotalesPrevistos } from "../components/TotalesPrevistos";
 import { laDelCliente, NINGUNO } from "../lib/cabeceraVenta";
-import { cargoEscrito, cuerpoCargo, useCargosDocumento, type CargoVenta } from "../lib/cargosVenta";
+import { cargoEscrito, cuerpoCargos, useCargosDocumento } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { EURO } from "../lib/divisas";
 import { situacionFactura, type FacturaEnLista } from "../lib/facturas";
 import {
-  copiaDePeriodica, cuantasVan, cuerpoPeriodica, diasPosibles, ESTADOS_PERIODICA, faltaEnPeriodica, formularioDePeriodica, formularioPeriodicaVacio, llevaMarcas, MARCAS, nombreCuota, nombrePeriodicidad, periodoDeCuota,
+  cargosDePeriodica, copiaDePeriodica, cuantasVan, cuerpoPeriodica, diasPosibles, ESTADOS_PERIODICA, faltaEnPeriodica, formularioDePeriodica, formularioPeriodicaVacio, llevaMarcas, MARCAS, nombreCuota, nombrePeriodicidad, periodoDeCuota,
   PERIODICIDADES, periodosDe, seCalcula, SIN_INCOTERM, sonLosDeSiempre, type Cuota, type FacturaPeriodica, type FormularioPeriodica, type ParaPeriodica, type PeriodicaEmitida, type PeriodicaPrevista,
   type Periodicidad, type PeriodoFacturado, type RevisionPrecios,
 } from "../lib/facturasPeriodicas";
@@ -46,7 +46,7 @@ interface Props {
 type Poner = (cambio: Partial<FormularioPeriodica>) => void;
 type Dialogo = "emitir" | "saltar" | "borrar" | "revisar" | { facturar: Cuota } | { descartar: Cuota[] };
 
-const suyosDe = (r: FacturaPeriodica) => (r.cargos ? r.cargos.map((c) => cuerpoCargo(cargoEscrito(c))) : null);
+const suyosDe = (r: FacturaPeriodica) => { const suyos = cargosDePeriodica(r); return suyos && cuerpoCargos(suyos.map(cargoEscrito), formularioDePeriodica(r).lineas.map((l) => l.clave)); };
 
 /** Una factura que se repite: qué lleva, cada cuánto sale, hasta cuándo, cómo cambian sus precios y lo que ha salido de ella. */
 export function FichaFacturaPeriodica({ id, consulta, onCerrar, onCreada, onCambio }: Props) {
@@ -80,7 +80,7 @@ export function FichaFacturaPeriodica({ id, consulta, onCerrar, onCreada, onCamb
   const cambiarDivisa = useCambioDeDivisa({ form, poner, setLineas, cargos, moneda, fecha: hoy });
   useMonedaQueToca({ form, documentos: [], delPagador: cliente && !id && !consulta.get("copia") ? cliente.divisa ?? EURO : null, poner, cambiarDivisa });
 
-  const ponerCargos = (r: FacturaPeriodica) => (r.cargos ? cargos.empezar(r.clienteId, r.cargos as CargoVenta[]) : cargos.empezar("", []));
+  const ponerCargos = (r: FacturaPeriodica) => { const suyos = cargosDePeriodica(r); if (suyos) cargos.empezar(r.clienteId, suyos); else cargos.empezar("", []); };
   /** Se ve como ha quedado guardada. */
   function alDia(r: FacturaPeriodica) {
     setGuardada(r);
@@ -136,7 +136,7 @@ export function FichaFacturaPeriodica({ id, consulta, onCerrar, onCreada, onCamb
   // Cómo sale la próxima y cuándo tocan las demás, mientras se escribe.
   const seFacturan = form.lineas.filter(seCalcula);
   const cuerpo = puede && cliente && seFacturan.length > 0 && form.proxima
-    ? { ...cuerpoPeriodica(clienteId, { ...form, nombre: form.nombre.trim() || "Sin nombre", lineas: seFacturan }, cargosSuyos?.map((c) => ({ ...c, concepto: c.concepto || "Sin nombre" })) ?? null) } : null;
+    ? { ...cuerpoPeriodica(clienteId, { ...form, nombre: form.nombre.trim() || "Sin nombre", lineas: seFacturan }, cargosSuyos && cargos.cuerpo(seFacturan).cargos.map((c) => ({ ...c, concepto: c.concepto || "Sin nombre" }))) } : null;
   const previa = usePrevisto<PeriodicaPrevista>(`/facturas-recurrentes/prever${id ? `?id=${id}` : ""}`, cuerpo, (p) => Array.isArray(p?.calendario));
   const { prevista } = previa;
 
@@ -180,7 +180,7 @@ export function FichaFacturaPeriodica({ id, consulta, onCerrar, onCreada, onCamb
   const titulo = guardada?.nombre || (id ? "Factura periódica" : "Nueva factura periódica");
   if (id && !guardada) {
     const espera = error ? <p className="aviso error" role="alert">{error}</p> : <p className="vacio-ficha">Cargando…</p>;
-    return <Ficha titulo={titulo} pestanas={[{ id: "factura", titulo: "Albaranes a facturar", contenido: espera }]} onGuardar={() => undefined} onCerrar={onCerrar} soloLectura />;
+    return <Ficha titulo={titulo} pestanas={[{ id: "factura", titulo: "Factura", contenido: espera }]} onGuardar={() => undefined} onCerrar={onCerrar} soloLectura />;
   }
 
   const r = guardada;
@@ -214,7 +214,7 @@ export function FichaFacturaPeriodica({ id, consulta, onCerrar, onCreada, onCamb
         )}
         pestanas={[
           {
-            id: "factura", titulo: "Albaranes a facturar",
+            id: "factura", titulo: "Factura",
             contenido: leer(
               <>
                 {error && <p className="aviso error" role="alert">{error}</p>}

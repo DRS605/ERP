@@ -367,8 +367,10 @@ internal static class PlantillaImpreso
         celda.Background(Banda).PaddingVertical(4).PaddingHorizontal(horizontal).DefaultTextStyle(x => x.Bold().FontSize(8.5f));
 
     /// <summary>Una celda del cuerpo de una tabla.</summary>
-    public static IContainer Celda(IContainer celda, float horizontal = 5) =>
-        celda.BorderBottom(0.5f).BorderColor(RayaFina).PaddingVertical(3.5f).PaddingHorizontal(horizontal);
+    /// <param name="raya">False = la de debajo es de lo mismo: sin raya entre las dos.</param>
+    /// <param name="arriba">False = sigue a la de encima, que es de lo mismo: más junta.</param>
+    public static IContainer Celda(IContainer celda, float horizontal = 5, bool raya = true, bool arriba = true) =>
+        (raya ? celda.BorderBottom(0.5f).BorderColor(RayaFina).PaddingBottom(3.5f) : celda.PaddingBottom(1f)).PaddingTop(arriba ? 3.5f : 0.5f).PaddingHorizontal(horizontal);
 
     /// <summary>El cuadro de impuestos: la base y la cuota de cada tipo, y su recargo si lo hay.</summary>
     public static void EscribirImpuestos(IContainer hueco, TextosImpreso t, IReadOnlyList<LineaCuadroImpuestos> cuadro)
@@ -511,12 +513,23 @@ internal static class PlantillaImpreso
             });
         });
 
-    /// <summary>Los cargos y abonos que ve el cliente: los que van aparte. Los que están en el precio o son solo coste no se imprimen.</summary>
+    /// <summary>Los conceptos adicionales que ve el cliente: los que van aparte. Los que están en el precio o son solo coste no se imprimen.</summary>
     public static IReadOnlyList<CargoVentaDto> Aparte(IEnumerable<CargoVentaDto> cargos) => cargos.Where(c => c.Destino == DestinoCargo.Aparte && c.Importe != 0m).ToList();
 
-    /// <summary>Lo que suman las líneas y cada cargo o abono que va aparte: sin ellos, el total no sale de las líneas. Vacío si no hay ninguno.</summary>
-    public static IReadOnlyList<(string Etiqueta, decimal Importe)> SumaConCargos(TextosImpreso t, decimal lineas, IEnumerable<CargoVentaDto> cargos) => Aparte(cargos) is not { Count: > 0 } aparte ? []
-        : [(t["Suma de las líneas"], lineas), .. aparte.Select(c => (Cargo(t, c), c.Importe))];
+    /// <summary>Lo que suman las líneas, con los conceptos de cada una, y cada concepto de todo el documento: sin ellos, el total no sale de las líneas. Vacío si no hay ninguno.</summary>
+    public static IReadOnlyList<(string Etiqueta, decimal Importe)> SumaConCargos(TextosImpreso t, decimal lineas, IEnumerable<CargoVentaDto> cargos)
+    {
+        var aparte = Aparte(cargos).ToLookup(c => c.LineaId is null);
+        return aparte[true].Any() ? [(t["Suma de las líneas"], lineas + aparte[false].Sum(c => c.Importe)), .. aparte[true].Select(c => (Cargo(t, c), c.Importe))] : [];
+    }
+
+    /// <summary>Los conceptos adicionales de una línea, para debajo de ella: cada uno con su impuesto y su importe, que son las dos últimas columnas.</summary>
+    /// <param name="columnas">Las columnas de cifras de la tabla.</param>
+    /// <param name="porcentaje">El tanto por ciento de un código de impuesto. Null = no se sabe.</param>
+    public static IReadOnlyList<LineaImpresa> ConceptosDe(TextosImpreso t, Guid lineaId, IEnumerable<CargoVentaDto> cargos, int columnas, Func<string, decimal?> porcentaje) =>
+        Aparte(cargos).Where(c => c.LineaId == lineaId).Select(c => new LineaImpresa(
+            hueco => hueco.Text(Cargo(t, c)),
+            [.. Enumerable.Repeat(string.Empty, columnas - 2), (c.PorcentajeIva ?? porcentaje(c.CodigoIva)) is { } iva ? t.Porcentaje(iva) : string.Empty, t.Numero(c.Importe)])).ToList();
 
     /// <summary>Lo pagado por cuenta del cliente, detrás de los impuestos: está en el total, pero no en la base.</summary>
     public static IEnumerable<(string Etiqueta, decimal Importe)> Suplidos(TextosImpreso t, IEnumerable<CargoVentaDto> cargos) =>

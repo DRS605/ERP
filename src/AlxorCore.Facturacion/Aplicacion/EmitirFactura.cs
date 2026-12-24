@@ -54,6 +54,10 @@ public sealed record LineaComando(
     /// <summary>En una rectificativa, la línea de la factura original que corrige: conserva su coste, su comisión y quién lo recibió.</summary>
     public Guid? LineaFacturaId { get; init; }
 
+    /// <summary>El identificador que ha de llevar la línea en el documento. Null = uno cualquiera. No se admite de fuera.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid? Id { get; init; }
+
     /// <summary>Lo que guardaba de su artículo la línea del documento del que sale esta. Null = lo que diga ahora el catálogo. No se admite de fuera.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public InstantaneaDeLinea? Instantanea { get; init; }
@@ -89,6 +93,9 @@ internal sealed record OrigenFactura(decimal YaContado, Func<Factura, Resultado>
 
     /// <summary>Los documentos de los que salen las líneas: la factura va en su moneda, y al cambio que se haya acordado en ellos.</summary>
     public IReadOnlyCollection<IDocumentoConMoneda> Vienen { get; init; } = [];
+
+    /// <summary>Los cargos de importe fijo de esos documentos que cobra la factura.</summary>
+    public IReadOnlyCollection<Guid> Fijos { get; init; } = [];
 
     /// <summary>Los precios de esos documentos: valen aunque la tarifa no deje cambiarlos.</summary>
     public IReadOnlyCollection<PrecioAcordado>? Acordados { get; init; }
@@ -126,10 +133,20 @@ public sealed record FacturaPrevista(string Serie, decimal Base, decimal Iva, de
 {
     /// <summary>Lo pagado por cuenta del cliente, que está en el total y no en la base. En euros.</summary>
     public decimal Suplidos { get; init; }
+
+    /// <summary>Los cargos de importe fijo que cobra: no van en las demás del bloque.</summary>
+    internal IReadOnlyCollection<Guid> Fijos { get; init; } = [];
 }
 
 /// <summary>Una línea que la factura lleva además de las escritas: un cargo o abono, el descuento por pronto pago o el impuesto de los envases de plástico.</summary>
-public sealed record LineaAnadida(string Descripcion, decimal Cantidad, decimal PrecioUnitario, decimal Base, string CodigoIva, decimal PorcentajeIva);
+public sealed record LineaAnadida(string Descripcion, decimal Cantidad, decimal PrecioUnitario, decimal Base, string CodigoIva, decimal PorcentajeIva)
+{
+    /// <summary>Si es de un cargo o abono de una sola línea, el número de la suya entre las escritas, desde 1.</summary>
+    public int? DeLinea { get; init; }
+
+    /// <summary>Es de un albarán, un pedido o un presupuesto de los que se facturan, y no de los escritos en la factura.</summary>
+    public bool DeSuDocumento { get; init; }
+}
 
 /// <summary>Cómo quedaría la factura que se está escribiendo, en su moneda.</summary>
 /// <param name="NetoLineas">Lo que suman las líneas escritas.</param>
@@ -466,9 +483,13 @@ public sealed class EmitirFactura
 
         var avisos = new[] { riesgo.EsCorrecto ? riesgo.Valor.Aviso : null, AvisoIva(f), AvisoSinNif(f), await _numeracion.AvisoAsync(empresaId, p.Serie, f.FechaEmision, ct).ConfigureAwait(false) }
             .OfType<string>().ToList();
-        var (escritas, vista) = (p.Comando.Lineas.Count, FacturaDto.Desde(f).EnSuMoneda());
-        return Resultado.Ok(new FacturaNuevaPrevista(p.Serie.Prefijo, f.FechaEmision, f.FechaOperacion, vista.Lineas.Take(escritas).Sum(l => l.Base), vista.BaseImponible, vista.CuotaIva, vista.RecargoTotal, f.PorcentajeIrpf,
-            vista.RetencionIrpf, vista.Total, vista.Impuestos, vista.Lineas.Skip(escritas).Select(l => new LineaAnadida(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.Base, l.CodigoIva, l.PorcentajeIva)).ToList(), cobro.FormaPagoNombre,
+        var (escritas, vista) = (p.Escritas.Select((id, i) => (id, Puesto: i + 1)).ToDictionary(l => l.id, l => l.Puesto), FacturaDto.Desde(f).EnSuMoneda());
+        return Resultado.Ok(new FacturaNuevaPrevista(p.Serie.Prefijo, f.FechaEmision, f.FechaOperacion, vista.Lineas.Where(l => escritas.ContainsKey(l.Id)).Sum(l => l.Base), vista.BaseImponible, vista.CuotaIva, vista.RecargoTotal, f.PorcentajeIrpf,
+            vista.RetencionIrpf, vista.Total, vista.Impuestos, vista.Lineas.Where(l => !escritas.ContainsKey(l.Id)).Select(l => new LineaAnadida(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.Base, l.CodigoIva, l.PorcentajeIva)
+            {
+                DeLinea = l.CargoDeLineaId is { } suya ? escritas[suya] : null,
+                DeSuDocumento = p.DeDocumentos.Contains(l.Id),
+            }).ToList(), cobro.FormaPagoNombre,
             vista.Vencimientos ?? [], CuentaCobroDto.De(await CuentaCobroAsync(empresaId, p, cobro, ct).ConfigureAwait(false)), p.MencionFiscal, riesgo.EsFallo ? riesgo.Error.Mensaje : null,
             solicitanteUsuarioId != Guid.Empty && await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, f.Total, ct).ConfigureAwait(false), avisos)
         {
@@ -514,7 +535,7 @@ public sealed class EmitirFactura
     private sealed record FacturaPreparada(EmitirFacturaComando Comando, ClienteDto Cliente, AlxorCore.Terceros.Dominio.Comercial? Comercial, ClienteFacturado Facturado,
         List<NuevaLinea> Lineas, IReadOnlyList<(decimal PrecioUnitario, decimal PorcentajeDescuento)> Precios, IReadOnlyList<CargoComando> Cargos, decimal ProntoPago, string? MencionPlastico, string? MencionFiscal,
         DateOnly FechaEmision, DateOnly FechaOperacion, decimal PorcentajeIrpf, NumeracionSerie Serie, FormaPagoDto? FormaPago, CobroFactura Cobro, Guid? CuentaCobroId, CuentaDeCobro? CuentaElegida, Transportista? Transportista,
-        bool EntregaIntracomunitaria, MonedaDocumento Moneda, IReadOnlyList<NuevoSuplido> Suplidos)
+        bool EntregaIntracomunitaria, MonedaDocumento Moneda, IReadOnlyList<NuevoSuplido> Suplidos, IReadOnlyList<Guid> Escritas, IReadOnlySet<Guid> DeDocumentos)
     {
         /// <summary>La factura con el número 0: para saber lo que suma antes de pedir el suyo.</summary>
         public Resultado<Factura> Provisional(Guid empresaId, IReloj reloj) => ConNumero(empresaId, new NumeroFactura(Serie.Prefijo, Serie.Ejercicio, 0), Cobro, reloj);
@@ -689,11 +710,12 @@ public sealed class EmitirFactura
         }
 
         var lineas = puestos.Valor.Lineas;
+        var escritas = lineas.ConvertAll(l => l.Id!.Value);
 
         // Los que van aparte: primero los de los documentos que se facturan, que ya vienen calculados sobre lo suyo.
         var paraCargos = lineas.ConvertAll(l => CargosDeVenta.ParaCargos(l));
         var aparte = new List<CargoAparte>(origen?.Cargos ?? []);
-        aparte.AddRange(CalculoCargos.Aparte(puestos.Valor.Cargos.Select(c => c.Datos), paraCargos, yaCobrado: aparte.Where(c => !c.EsSuplido).Sum(c => c.Importe)));
+        aparte.AddRange(CalculoCargos.Aparte(puestos.Valor.Cargos.Select(c => c.Datos).ToList(), paraCargos, yaCobrado: aparte.Where(c => !c.EsSuplido).Sum(c => c.Importe)));
 
         // Lo que se ha pagado por cuenta del cliente no es de la venta: ni es una línea ni entra en la base.
         var suplidos = aparte.Where(c => c.EsSuplido).Select(NuevoSuplido.De).ToList();
@@ -706,9 +728,11 @@ public sealed class EmitirFactura
             aparte.AddRange(CalculoCargos.Aparte([new DatosCargo($"Descuento por pronto pago ({prontoPago.EnEspanol()}%)", prontoPago, lineas[0].CodigoIva, CalculoCargo.Porcentaje, EsAbono: true)], paraCargos));
         }
 
-        // Cada uno es una línea más, con su propio IVA.
+        // Cada uno es una línea más, con su propio IVA: el de una línea, detrás de ella; los demás, al final.
         aparte.RemoveAll(c => c.Importe == 0m);
-        var lineasDeCargos = aparte.ConvertAll(c => new LineaComando(c.Cantidad, c.ConceptoConMedida, c.Precio, c.Cargo.CodigoIva));
+        var cuantosDeDocumentos = origen?.Cargos?.Count(c => !c.EsSuplido && c.Importe != 0m) ?? 0;
+        var deDocumentos = new HashSet<Guid>();
+        var lineasDeCargos = aparte.ConvertAll(c => CargosDeVenta.ComoLinea(c, lineas));
         if (lineasDeCargos.Count > 0)
         {
             var resCargos = await ResolucionLineasFactura.ResolverAsync(lineasDeCargos, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, ivaRegimen: ivaRegimen).ConfigureAwait(false);
@@ -717,7 +741,10 @@ public sealed class EmitirFactura
                 return Resultado.Fallo<FacturaPreparada>(resCargos.Error);
             }
 
-            lineas = [.. lineas, .. resCargos.Valor.Zip(aparte, (nl, c) => nl with { PermiteImporteNegativo = true, Cargo = c.Cargo.Detalle })];
+            var puestas = resCargos.Valor.Zip(aparte, (nl, c) => nl with { Id = Guid.NewGuid(), PermiteImporteNegativo = true, Cargo = c.Cargo.Detalle, Calculo = c.Cargo.Calculo, CargoDeLineaId = c.Cargo.LineaId }).ToList();
+            deDocumentos.UnionWith(puestas.Take(cuantosDeDocumentos).Select(l => l.Id!.Value));
+            var deCargos = puestas.ToLookup(l => l.CargoDeLineaId);
+            lineas = [.. lineas.SelectMany(l => deCargos[l.Id].Prepend(l)), .. deCargos[null]];
         }
 
         // El impuesto de los envases de plástico, tras los cargos y descuentos: no se rebaja con ellos.
@@ -800,8 +827,8 @@ public sealed class EmitirFactura
         }
 
         var intracomunitaria = await ResolucionLineasFactura.EsEntregaIntracomunitariaAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false);
-        return Resultado.Ok(new FacturaPreparada(comando, cliente, comercial, clienteFacturado, lineas, precios, puestos.Valor.Cargos.Select(c => CargoComando.De(c.Datos)).ToList(), prontoPago, conPlastico.Mencion, mencionFiscal,
-            fechaEmision, fechaOperacion, porcentajeIrpf, serie.Valor, formaPago, cobro, condiciones?.CuentaBancariaEmpresaId, cuentaElegida, transportista, intracomunitaria, moneda, suplidos));
+        return Resultado.Ok(new FacturaPreparada(comando, cliente, comercial, clienteFacturado, lineas, precios, puestos.Valor.Cargos.Select(c => CargoComando.ConSuPuesto(c.Datos, escritas)).ToList(), prontoPago, conPlastico.Mencion, mencionFiscal,
+            fechaEmision, fechaOperacion, porcentajeIrpf, serie.Valor, formaPago, cobro, condiciones?.CuentaBancariaEmpresaId, cuentaElegida, transportista, intracomunitaria, moneda, suplidos, escritas, deDocumentos));
     }
 
     /// <summary>Dónde está el cliente que lo ha recibido, si se factura a otro. Null si es el mismo o si son varios.</summary>
@@ -1095,7 +1122,7 @@ internal static class ResolucionLineasFactura
             resueltas.Add(new NuevaLinea(
                 descripcion, linea.Cantidad, precio.Value, codigoResuelto, porcentaje, descuento, linea.ProductoId, coste ?? 0m, porcentajeRecargo, preciosConIvaIncluido,
                 linea.UnidadPrecio, linea.PrecioEnUnidadPrecio, linea.FactorPrecio, CantidadEntregada: linea.CantidadEntregada,
-                Instantanea: linea.ProductoId is { } id ? DeArticulo(id, linea.Instantanea) : linea.Instantanea, Origen: linea.Origen, Rectifica: linea.Rectifica) { Cargo = linea.Cargo });
+                Instantanea: linea.ProductoId is { } id ? DeArticulo(id, linea.Instantanea) : linea.Instantanea, Origen: linea.Origen, Rectifica: linea.Rectifica) { Cargo = linea.Cargo, Id = linea.Id });
         }
 
         return Resultado.Ok(resueltas);

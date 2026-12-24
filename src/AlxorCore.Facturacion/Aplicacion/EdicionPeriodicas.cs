@@ -301,7 +301,7 @@ public sealed class EdicionPeriodicas
 
         // La que va según tarifa guarda el precio de ese día para verlo; el bueno se pone al emitir cada factura.
         var lineas = await _lineasDeVenta.ResolverAsync(empresaId, pedidas.Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.SegunTarifa ? null : l.PrecioUnitario, l.CodigoIva,
-            l.SegunTarifa ? null : l.PorcentajeDescuento, l.ProductoId, Servicio: l.Servicio)).ToList(), _lineasDeVenta.Venta(cliente.Id, fecha, aMano: true, moneda, acordados), ct: ct).ConfigureAwait(false);
+            l.SegunTarifa ? null : l.PorcentajeDescuento, l.ProductoId, Servicio: l.Servicio) { Id = Guid.NewGuid() }).ToList(), _lineasDeVenta.Venta(cliente.Id, fecha, aMano: true, moneda, acordados), ct: ct).ConfigureAwait(false);
         if (lineas.EsFallo)
         {
             return Resultado.Fallo<DatosPeriodica>(lineas.Error);
@@ -313,7 +313,7 @@ public sealed class EdicionPeriodicas
             return Resultado.Fallo<DatosPeriodica>(cabecera.Error);
         }
 
-        var cargos = await CargosDeAsync(empresaId, datos, actual, ct).ConfigureAwait(false);
+        var cargos = await CargosDeAsync(empresaId, datos, actual, lineas.Valor, ct).ConfigureAwait(false);
         if (cargos.EsFallo)
         {
             return Resultado.Fallo<DatosPeriodica>(cargos.Error);
@@ -326,7 +326,7 @@ public sealed class EdicionPeriodicas
         }
 
         return Resultado.Ok(new DatosPeriodica(datos.Nombre, datos.Periodicidad, datos.PrimeraEmision, lineas.Valor.Select((l, i) => new LineaPlantilla(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.CodigoIva,
-            l.PorcentajeIva, l.PorcentajeDescuento, l.ProductoId, pedidas[i].SegunTarifa, pedidas[i].Servicio)).ToList())
+            l.PorcentajeIva, l.PorcentajeDescuento, l.ProductoId, pedidas[i].SegunTarifa, pedidas[i].Servicio) { Id = l.Id }).ToList())
         {
             FechaFin = datos.FechaFin,
             MaximoFacturas = datos.MaximoFacturas,
@@ -346,17 +346,19 @@ public sealed class EdicionPeriodicas
         });
     }
 
-    private async Task<Resultado<IReadOnlyList<DatosCargo>?>> CargosDeAsync(Guid empresaId, DatosFacturaRecurrente datos, FacturaRecurrente? actual, CancellationToken ct)
+    private async Task<Resultado<IReadOnlyList<DatosCargo>?>> CargosDeAsync(Guid empresaId, DatosFacturaRecurrente datos, FacturaRecurrente? actual, List<NuevaLinea> lineas, CancellationToken ct)
     {
         if (datos.CargosDeLaEmpresa || datos.Cargos is null)
         {
-            return Resultado.Ok(datos.CargosDeLaEmpresa ? null : actual?.Cargos);
+            return Resultado.Ok<IReadOnlyList<DatosCargo>?>(datos.CargosDeLaEmpresa || actual?.Cargos is null ? null
+                : CargosDeVenta.EnLasNuevas(actual.Cargos, actual.Lineas.Select(l => (l.Id, l.ProductoId, l.Descripcion)), lineas.Select(l => (l.Id!.Value, l.ProductoId, l.Descripcion))));
         }
 
         var suyos = new List<DatosCargo>();
+        var conSuIva = CargosDeVenta.ConSuIva(lineas);
         foreach (var cargo in datos.Cargos)
         {
-            var leido = cargo.Datos();
+            var leido = cargo.Datos(conSuIva);
             if (leido.EsFallo)
             {
                 return Resultado.Fallo<IReadOnlyList<DatosCargo>?>(leido.Error);
@@ -440,10 +442,14 @@ public sealed class CalculoPeriodicas
     internal static EmitirFacturaComando Factura(FacturaRecurrente r, CuotaPeriodica cuota, DateOnly fecha, string? idioma)
     {
         var c = r.Cabecera;
-        var lineas = r.LineasPara(cuota, idioma).Select(l =>
-            new LineaComando(l.Cantidad, l.Descripcion, l.SegunTarifa ? null : l.PrecioUnitario, l.CodigoIva, l.SegunTarifa ? null : l.PorcentajeDescuento, l.ProductoId, Servicio: l.Servicio)).ToList();
+        var suyas = r.LineasPara(cuota, idioma);
+        var ids = suyas.ToDictionary(l => l.Id!.Value, _ => Guid.NewGuid());
+        var lineas = suyas.Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.SegunTarifa ? null : l.PrecioUnitario, l.CodigoIva, l.SegunTarifa ? null : l.PorcentajeDescuento, l.ProductoId, Servicio: l.Servicio)
+        {
+            Id = ids[l.Id!.Value],
+        }).ToList();
         return new EmitirFacturaComando(r.ClienteId, lineas, FechaEmision: fecha, PorcentajeIrpf: r.PorcentajeIrpf, Serie: c.Serie, FormaPagoId: c.FormaPagoId, ActividadNegocioId: c.ActividadNegocioId,
-            CentroCosteId: c.CentroCosteId, Cargos: r.Cargos?.Select(CargoComando.De).ToList(), Referencia: r.ReferenciaPara(cuota, idioma), Observaciones: r.ObservacionesPara(cuota, idioma),
+            CentroCosteId: c.CentroCosteId, Cargos: r.Cargos?.Select(x => CargoComando.De(x.EnOtra(ids))).ToList(), Referencia: r.ReferenciaPara(cuota, idioma), Observaciones: r.ObservacionesPara(cuota, idioma),
             ComercialId: c.ComercialId, AlmacenId: c.AlmacenId, DireccionEnvio: c.DireccionEnvio, Incoterm: c.Incoterm, TransportistaId: c.TransportistaId, Portes: c.Portes,
             DescuentoProntoPago: c.DescuentoProntoPago, OmitirCargosDefecto: r.Cargos is not null)
         {

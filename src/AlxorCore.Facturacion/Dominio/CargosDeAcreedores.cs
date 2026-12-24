@@ -36,7 +36,7 @@ public static class CargosDeAcreedores
             if (a.AdmiteFactura)
             {
                 // Los de importe fijo de un pedido van con el primer albarán suyo que se facture.
-                var aparte = documentos.Repartir(pendientes).SelectMany(d => d.Documento.CargosDe(d.Entregas.Select(e => e.ParaCargos()).ToList(), conFijos.Add(d.Documento.Id)))
+                var aparte = documentos.Repartir(pendientes).SelectMany(d => d.Documento.CargosDe(d.Entregas.Select(e => e.ParaCargos(d.Documento)).ToList(), c => conFijos.Add(c.Id)))
                     .Concat(a.CargosDe(a.ParaCargosPendientes())).ToList();
                 importes = importes.Concat(aparte.Where(c => c.Cargo.Detalle.Acreedor is not null)
                     .Select(c => new ImporteDeAcreedor(c.Cargo.Detalle.Acreedor!, c.ConceptoConMedida, c.Cargo.Destino, a.Moneda.AEuros(c.Importe))));

@@ -1124,6 +1124,13 @@ def main():
     por_facturar = llamar("POST", "/albaranes-venta", {"clienteId": clientes[2], "omitirCargosDefecto": True, "lineas": [{"productoId": esmalte, "cantidad": 6}], "cargos": [
         {"concepto": "Transporte", "valor": 24, "calculo": "Importe", "destino": "EnElPrecio", "acreedorId": acreedor_tba}]})
     paso(f"los portes urgentes, guardados para elegirlos, y lo que se debe por ellos al transportista en {con_acreedor['numeroCompleto']} y en {por_facturar['numeroCompleto']}, sin facturar")
+    # Por línea: la impresión del logotipo es solo del papel y el descuento, solo del esmalte; los portes, de todo el pedido.
+    por_linea = llamar("POST", "/pedidos-venta", {"clienteId": clientes[2], "confirmar": True, "omitirCargosDefecto": True, "referencia": "Oficina nave 2", "lineas": [{"productoId": papel, "cantidad": 50}, {"productoId": esmalte, "cantidad": 10}], "cargos": [
+        {"concepto": "Impresión del logotipo", "valor": 0.35, "calculo": "PorUnidad", "destino": "Aparte", "linea": 1},
+        {"concepto": "Preparación de la plancha", "valor": 25, "destino": "Aparte", "linea": 1},
+        {"concepto": "Descuento de campaña", "valor": 5, "calculo": "Porcentaje", "esAbono": True, "destino": "Aparte", "linea": 2},
+        {"concepto": "Portes", "valor": 18, "codigoIva": "IVA21", "destino": "Aparte"}]})
+    paso(f"el pedido {por_linea['numeroCompleto']}, con conceptos adicionales de una línea y los portes de todo el documento")
     # Un suplido: la tasa que se pagó en nombre del cliente se le cobra tal cual, sin IVA y fuera de la base.
     con_suplido = llamar("POST", "/facturas", {"clienteId": clientes[2], "omitirCargosDefecto": True, "referencia": "Reforma nave 1", "lineas": [{"productoId": esmalte, "cantidad": 12}, {"descripcion": "Gestión de la licencia de obra", "cantidad": 1, "precioUnitario": 90, "codigoIva": "IVA21"}],
                                                "cargos": [{"concepto": "Tasa municipal de la licencia de obra", "valor": 64.2, "destino": "Suplido", "justificante": "Liquidación 2026/1187"}]})

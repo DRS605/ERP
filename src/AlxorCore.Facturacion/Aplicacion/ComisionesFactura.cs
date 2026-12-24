@@ -30,7 +30,12 @@ internal static class ComisionesFactura
 
         // La regla de un cliente es la del que recibe lo vendido, aunque se facture a otro. Los cargos van con lo demás si todo es para el mismo.
         var recibe = factura.Lineas.Select(l => l.EntregadoAId).OfType<Guid>().Distinct().ToList() is [var uno] ? uno : factura.ClienteId;
-        factura.FijarComisiones(l => Comision(comercial, l.EntregadoAId ?? (l.ProductoId is null ? recibe : factura.ClienteId), l.ProductoId, articulos));
+        factura.FijarComisiones(l =>
+        {
+            // El cargo o el abono de una línea va con la misma que ella.
+            var de = l.CargoDeLineaId is { } suya ? factura.Lineas.First(x => x.Id == suya) : l;
+            return Comision(comercial, de.EntregadoAId ?? (de.ProductoId is null ? recibe : factura.ClienteId), de.ProductoId, articulos);
+        });
     }
 
     private static decimal Comision(Comercial comercial, Guid? clienteId, Guid? productoId, Dictionary<Guid, DatosComision> articulos)

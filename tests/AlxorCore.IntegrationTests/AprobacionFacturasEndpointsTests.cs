@@ -21,6 +21,8 @@ public sealed class AprobacionFacturasEndpointsTests : IClassFixture<FabricaApiP
     private sealed record FacturaResp(Guid Id, string NumeroCompleto, decimal Total, string Estado);
     private sealed record FacturaResumen(Guid Id, string NumeroCompleto, decimal Total, string Estado);
     private sealed record SolicitudResp(Guid Id, string TipoDocumento, Guid DocumentoId, decimal Importe, string Estado);
+    private sealed record LineaResp(string Descripcion);
+    private sealed record ConLineasResp(List<LineaResp> Lineas);
     private sealed record InvitarResp(Guid UsuarioId, bool Creado, string? EnlaceContrasena);
     private sealed record LoginResp(string Token);
     private sealed record SeleccionResp(string Token, Guid EmpresaId);
@@ -116,17 +118,19 @@ public sealed class AprobacionFacturasEndpointsTests : IClassFixture<FabricaApiP
         await cli.PutAsJsonAsync("/aprobaciones/reglas", new { TipoDocumento = "Factura", UmbralImporte = 1m, Activa = true });
         var pedida = await (await cli.PostAsJsonAsync("/facturas", new
         {
-            ClienteId = await CrearClienteAsync(cli), Lineas = new[] { new { ProductoId = producto, Cantidad = 10m } },
-            Cargos = new[] { new { Concepto = "Transporte", Valor = 10m, Destino = "EnElPrecio" } },
+            ClienteId = await CrearClienteAsync(cli), Lineas = new object[] { new { ProductoId = producto, Cantidad = 10m }, new { Descripcion = "Montaje", Cantidad = 1m, PrecioUnitario = 40m, CodigoIva = "IVA21" } },
+            Cargos = new object[] { new { Concepto = "Transporte", Valor = 10m, Destino = "EnElPrecio" }, new { Concepto = "Etiquetado", Valor = 3m, Linea = 1 } },
         })).Content.ReadFromJsonAsync<FacturaResp>();
-        pedida!.Total.Should().Be(256.52m, "(10 × 21 + 2) + 21 %");
+        pedida!.Total.Should().Be(308.55m, "(10 × 21 + 3 + 40 + 2) + 21 %");
 
         (await cli.PutAsJsonAsync($"/parametros/cargos-defecto/{gestion}", Gestion(50m))).IsSuccessStatusCode.Should().BeTrue();
         var solicitud = (await cli.GetFromJsonAsync<List<SolicitudResp>>("/aprobaciones/solicitudes?estado=Pendiente"))!.Single(s => s.DocumentoId == pedida!.Id);
         var cli2 = await SegundoPropietarioAsync(cli, empresaId);
         (await cli2.PostAsync(new Uri($"/aprobaciones/solicitudes/{solicitud.Id}/aprobar", UriKind.Relative), content: null)).IsSuccessStatusCode.Should().BeTrue();
 
-        (await cli.GetFromJsonAsync<List<FacturaResumen>>("/facturas"))!.Single(f => f.Estado == "Emitida").Total.Should().Be(256.52m);
+        var emitida = (await cli.GetFromJsonAsync<List<FacturaResp>>("/facturas"))!.Single(f => f.Estado == "Emitida");
+        emitida.Total.Should().Be(308.55m);
+        (await cli.GetFromJsonAsync<ConLineasResp>($"/facturas/{emitida.Id}"))!.Lineas.Select(l => l.Descripcion).Should().Equal(["Con transporte", "Etiquetado", "Montaje", "Gestión"], "cada concepto sigue en su línea");
     }
 
     [Fact]

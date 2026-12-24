@@ -105,6 +105,17 @@ public sealed record DatosCargo(string Concepto, decimal Valor, string CodigoIva
 
     public DetalleCargo Detalle { get; init; } = DetalleCargo.Ninguno;
 
+    /// <summary>La línea de su documento sobre la que se calcula. Null = todo el documento.</summary>
+    public Guid? LineaId { get; init; }
+
+    /// <summary>El mismo, solo para una línea. No hay entre qué repartirlo, y lo que se paga por cuenta del cliente no es de ninguna.</summary>
+    public Resultado<DatosCargo> EnLinea(Guid lineaId) => EsSuplido
+        ? Fallo("cargo.suplido_linea", $"«{Concepto}» es un suplido: corresponde al documento, no a una de sus líneas.")
+        : Resultado.Ok(this with { LineaId = lineaId, Reparto = RepartoCargo.PorImporte, PorDefecto = false });
+
+    /// <summary>El mismo en otro documento: si es de una línea, de la que es la suya allí.</summary>
+    internal DatosCargo EnOtra(IReadOnlyDictionary<Guid, Guid> lineas) => LineaId is { } id ? this with { LineaId = lineas[id] } : this;
+
     /// <summary>
     /// El mismo con lo que tiene de puertas adentro. La cuenta es solo de los que van aparte: dentro del precio va a la de cada artículo, y el que es solo
     /// coste no se vende. La comisión tampoco mira ese último, ni un suplido.
@@ -162,6 +173,20 @@ public sealed record DatosCargo(string Concepto, decimal Valor, string CodigoIva
     public static Error? Demasiados(int cuantos) =>
         cuantos > Maximo ? Error.Validacion("cargo.demasiados", $"Un documento admite {Maximo} conceptos adicionales como máximo.") : null;
 
+    /// <summary>Comprueba que caben en un documento y que los de una línea son de una de las suyas.</summary>
+    internal static Error? NoCaben(IReadOnlyCollection<DatosCargo> cargos, IEnumerable<Guid> lineas)
+    {
+        if (Demasiados(cargos.Count) is { } demasiados)
+        {
+            return demasiados;
+        }
+
+        var suyas = lineas.ToHashSet();
+        return cargos.FirstOrDefault(c => c.LineaId is { } id && !suyas.Contains(id)) is { } suelto ? SinSuLinea(suelto.Concepto) : null;
+    }
+
+    internal static Error SinSuLinea(string? concepto) => Error.Validacion("cargo.linea_inexistente", $"«{concepto?.Trim()}» indica una línea que no está en el documento.");
+
     private static Resultado<DatosCargo> Fallo(string codigo, string mensaje) => Resultado.Fallo<DatosCargo>(Error.Validacion(codigo, mensaje));
 }
 
@@ -187,6 +212,7 @@ public sealed class LineaCargoVenta
         (Concepto, Valor, CodigoIva, Calculo, EsAbono, Destino, Reparto, Base, PorDefecto) = datos;
         (CuentaContable, AcreedorId, AcreedorNombre, SinComision) = (datos.Detalle.Cuenta, datos.Detalle.Acreedor?.Id, datos.Detalle.Acreedor?.Nombre, datos.Detalle.SinComision);
         Justificante = datos.Detalle.Justificante;
+        LineaId = datos.LineaId;
         PorcentajeIva = porcentajeIva;
     }
 
@@ -231,8 +257,22 @@ public sealed class LineaCargoVenta
     /// <summary>Si es un suplido, la factura o el recibo a nombre del cliente.</summary>
     public string? Justificante { get; private set; }
 
+    /// <summary>La línea del documento sobre la que se calcula. Null = todo el documento.</summary>
+    public Guid? LineaId { get; private set; }
+
+    /// <summary>Si es de una línea, va aparte y es de importe fijo, la factura (o el pedido, si es de un presupuesto) que ya lo cobra. Los del documento lo guardan juntos en él.</summary>
+    public Guid? CobradoEnId { get; private set; }
+
+    /// <summary>Va aparte y se cobra una sola vez, aunque su documento se facture en varias.</summary>
+    internal bool SeCobraUnaVez => Calculo == CalculoCargo.Importe && Destino is DestinoCargo.Aparte or DestinoCargo.Suplido;
+
+    internal void Cobrar(Guid enQue) => CobradoEnId ??= enQue;
+
+    internal void Liberar(Guid deQue) => CobradoEnId = CobradoEnId == deQue ? null : CobradoEnId;
+
     public DatosCargo Datos() => new(Concepto, Valor, CodigoIva, Calculo, EsAbono, Destino, Reparto, Base, PorDefecto)
     {
+        LineaId = LineaId,
         Detalle = new DetalleCargo(CuentaContable, AcreedorId is { } id ? new AcreedorCargo(id, AcreedorNombre ?? string.Empty) : null, SinComision) { Justificante = Justificante },
     };
 }
@@ -246,24 +286,50 @@ public interface IDocumentoConCargos
 
     IReadOnlyList<LineaCargoVenta> Cargos { get; }
 
-    /// <summary>Los de importe fijo ya se han cobrado, o se cobran con otro documento: no van más.</summary>
+    /// <summary>Los de importe fijo de todo el documento ya se han cobrado, o se cobran con otro: no van más. Cada uno de los de una línea lo dice él.</summary>
     bool CargosFijosCobrados { get; }
 }
 
 public static class DocumentoConCargos
 {
-    /// <summary>Los que van aparte y le tocan a una parte del documento: los de importe fijo solo si aún no se han cobrado.</summary>
-    public static IReadOnlyList<CargoAparte> CargosDe(this IDocumentoConCargos documento, IReadOnlyList<LineaParaCargos> lineas, bool conFijos = true)
+    /// <summary>Los que van aparte y le tocan a una parte del documento: los de una línea, si está; los de importe fijo, solo si aún no se han cobrado.</summary>
+    public static IReadOnlyList<CargoAparte> CargosDe(this IDocumentoConCargos documento, IReadOnlyList<LineaParaCargos> lineas, bool conFijos = true) =>
+        documento.CargosDe(lineas, _ => conFijos);
+
+    /// <param name="seCobra">De cada uno de importe fijo por cobrar que le tocaría a esa parte, si va con ella.</param>
+    internal static IReadOnlyList<CargoAparte> CargosDe(this IDocumentoConCargos documento, IReadOnlyList<LineaParaCargos> lineas, Func<LineaCargoVenta, bool> seCobra)
     {
         ArgumentNullException.ThrowIfNull(documento);
-        return CalculoCargos.Aparte(documento.Cargos.Select(c => c.Datos()), lineas, conFijos && !documento.CargosFijosCobrados);
+        var cargos = documento.Cargos;
+        return CalculoCargos.Aparte(cargos.Select(c => c.Datos()).ToList(), lineas, i => !documento.Cobrado(cargos[i]) && seCobra(cargos[i]));
     }
+
+    /// <summary>Uno de importe fijo ya se ha cobrado, o se cobra con otro documento.</summary>
+    internal static bool Cobrado(this IDocumentoConCargos documento, LineaCargoVenta cargo) => cargo.LineaId is null ? documento.CargosFijosCobrados : cargo.CobradoEnId is not null;
+
+    /// <summary>Los que van aparte, de importe fijo, que aún no se han cobrado.</summary>
+    /// <param name="deEsasLineas">De los que son de una línea, solo los de estas. Null = los de todas.</param>
+    internal static IReadOnlyList<LineaCargoVenta> FijosPorCobrar(this IDocumentoConCargos documento, IReadOnlySet<Guid>? deEsasLineas = null) =>
+        documento.Cargos.Where(c => c.SeCobraUnaVez && !documento.Cobrado(c) && (deEsasLineas is null || c.LineaId is not { } linea || deEsasLineas.Contains(linea))).ToList();
+
+    /// <summary>Apunta quién cobra esos cargos de importe fijo: ya no van más.</summary>
+    /// <returns>Si entre ellos hay alguno de todo el documento, que lo guarda él.</returns>
+    internal static bool CobrarFijos(this IEnumerable<LineaCargoVenta> cargos, IReadOnlySet<Guid> cuales, Guid enQue)
+    {
+        var suyos = cargos.Where(c => c.SeCobraUnaVez && cuales.Contains(c.Id)).ToList();
+        suyos.FindAll(c => c.LineaId is not null).ForEach(c => c.Cobrar(enQue));
+        return suyos.Exists(c => c.LineaId is null);
+    }
+
+    /// <summary>Los que se cobran al facturar esas líneas, o ninguno.</summary>
+    internal static IReadOnlySet<Guid> FijosDe(this IDocumentoConCargos documento, IEnumerable<Guid> lineas, bool conFijos) =>
+        conFijos ? documento.FijosPorCobrar(lineas.ToHashSet()).Select(c => c.Id).ToHashSet() : new HashSet<Guid>();
 
     /// <summary>Tiene cargos o abonos de importe fijo que aún no se han cobrado.</summary>
     public static bool CargosFijosPendientes(this IDocumentoConCargos documento)
     {
         ArgumentNullException.ThrowIfNull(documento);
-        return !documento.CargosFijosCobrados && documento.Cargos.Any(c => c is { Destino: DestinoCargo.Aparte or DestinoCargo.Suplido, Calculo: CalculoCargo.Importe });
+        return documento.FijosPorCobrar().Count > 0;
     }
 }
 
@@ -321,6 +387,9 @@ public sealed record CargoDeLinea(string Concepto, DestinoCargo Destino, decimal
 public sealed record LineaParaCargos(string Descripcion, decimal Cantidad, decimal? Precio, decimal Descuento, MedidasDeLinea? Medidas, bool DeAqui = true, decimal? FactorPrecio = null,
     bool PrecioFijo = false)
 {
+    /// <summary>Cuál es: la que dicen los cargos y abonos de una sola línea.</summary>
+    public Guid? Id { get; init; }
+
     public decimal Neto => Redondeo.Dos(Cantidad * (Precio ?? 0m) * (1m - (Descuento / 100m)));
 
     public decimal Bruto => Redondeo.Dos(Cantidad * (Precio ?? 0m));
@@ -335,6 +404,9 @@ public sealed record CargosRepartidos(IReadOnlyList<IReadOnlyList<CargoDeLinea>>
 /// <param name="Precio">Lo que se cobra por cada uno; negativo si es un abono.</param>
 public sealed record CargoAparte(DatosCargo Cargo, decimal Cantidad, decimal Precio)
 {
+    /// <summary>Su puesto entre los del documento, desde 1.</summary>
+    public int Orden { get; init; }
+
     public decimal Importe => Redondeo.Dos(Cantidad * Precio);
 
     /// <summary>Se ha pagado por cuenta del cliente: va fuera de la base imponible.</summary>
@@ -392,25 +464,40 @@ public static class CalculoCargos
 
     /// <summary>Calcula los que van aparte y los suplidos, en su orden. Un suplido no es de la venta: ningún tanto por ciento se calcula sobre él.</summary>
     /// <param name="lineas">Lo que se cobra ahora, con su precio definitivo. Un tanto por ciento va sobre todas; los demás, sobre las de mercancía.</param>
-    /// <param name="conFijos">Lleva también los de importe fijo, que solo se cobran una vez.</param>
+    /// <param name="seCobra">De los de importe fijo, que solo se cobran una vez, si va el que ocupa ese puesto, desde 0. Null = van todos.</param>
     /// <param name="yaCobrado">Lo que suman otros cargos anteriores, para los que van sobre el acumulado.</param>
-    public static IReadOnlyList<CargoAparte> Aparte(IEnumerable<DatosCargo> cargos, IReadOnlyList<LineaParaCargos> lineas, bool conFijos = true, decimal yaCobrado = 0m)
+    public static IReadOnlyList<CargoAparte> Aparte(IReadOnlyList<DatosCargo> cargos, IReadOnlyList<LineaParaCargos> lineas, Func<int, bool>? seCobra = null, decimal yaCobrado = 0m)
     {
         ArgumentNullException.ThrowIfNull(cargos);
         ArgumentNullException.ThrowIfNull(lineas);
-        var neto = lineas.Sum(l => l.Neto);
-        var acumulado = neto + yaCobrado;
+        var acumulado = lineas.Sum(l => l.Neto) + yaCobrado;
+        var deLinea = new Dictionary<Guid, decimal>();
         var aparte = new List<CargoAparte>();
-        foreach (var c in cargos.Where(c => c.VaAparte && (conFijos || !c.EsFijo)))
+        for (var i = 0; i < cargos.Count; i++)
         {
+            var c = cargos[i];
+            var suyas = c.LineaId is { } id ? lineas.Where(l => l.Id == id).ToList() : lineas;
+            if (!c.VaAparte || (c.LineaId is not null && suyas.Count == 0) || (c.EsFijo && seCobra?.Invoke(i) == false))
+            {
+                continue;
+            }
+
+            var neto = suyas.Sum(l => l.Neto);
+            var sobre = c.LineaId is { } suya ? neto + deLinea.GetValueOrDefault(suya) : acumulado;
             var (cantidad, precio) = c.Calculo switch
             {
                 CalculoCargo.Importe => (1m, Redondeo.Dos(c.Valor)),
-                CalculoCargo.Porcentaje => (1m, Redondeo.Dos(c.Valor / 100m * (c.Base switch { BaseCargo.Bruto => lineas.Sum(l => l.Bruto), BaseCargo.Acumulado => acumulado, _ => neto }))),
-                _ => (Medida(c.Calculo, lineas), c.Valor),
+                CalculoCargo.Porcentaje => (1m, Redondeo.Dos(c.Valor / 100m * (c.Base switch { BaseCargo.Bruto => suyas.Sum(l => l.Bruto), BaseCargo.Acumulado => sobre, _ => neto }))),
+                _ => (Medida(c, suyas), c.Valor),
             };
-            var calculado = new CargoAparte(c, cantidad, c.EsAbono ? -precio : precio);
-            acumulado += calculado.EsSuplido ? 0m : calculado.Importe;
+            var calculado = new CargoAparte(c, cantidad, c.EsAbono ? -precio : precio) { Orden = i + 1 };
+            var suma = calculado.EsSuplido ? 0m : calculado.Importe;
+            acumulado += suma;
+            if (c.LineaId is { } linea)
+            {
+                deLinea[linea] = deLinea.GetValueOrDefault(linea) + suma;
+            }
+
             aparte.Add(calculado);
         }
 
@@ -423,28 +510,41 @@ public static class CalculoCargos
         ArgumentNullException.ThrowIfNull(cargo);
         ArgumentNullException.ThrowIfNull(lineas);
         return cargo.Destino != DestinoCargo.Aparte ? null
-            : lineas.Where(l => l.Medidas is not null && l.Cantidad > 0m).Select(l => LoQueFalta(cargo, l)).FirstOrDefault(f => f is not null);
+            : lineas.Where(l => l.Cantidad > 0m && LeToca(cargo, l)).Select(l => LoQueFalta(cargo, l)).FirstOrDefault(f => f is not null);
     }
 
-    private static decimal Medida(CalculoCargo calculo, IEnumerable<LineaParaCargos> lineas)
+    /// <summary>Uno del documento va con la mercancía; el que se le pone a una línea, con ella, sea lo que sea.</summary>
+    private static bool LeToca(DatosCargo cargo, LineaParaCargos linea) => cargo.LineaId is { } suya ? linea.Id == suya : linea.Medidas is not null;
+
+    private static decimal Medida(DatosCargo cargo, IEnumerable<LineaParaCargos> lineas)
     {
+        if (cargo.Calculo == CalculoCargo.PorUnidad)
+        {
+            return lineas.Where(l => l.Cantidad > 0m && LeToca(cargo, l)).Sum(l => l.Cantidad);
+        }
+
         var mercancia = lineas.Where(l => l.Medidas is not null && l.Cantidad > 0m);
-        return calculo switch
+        return cargo.Calculo switch
         {
             CalculoCargo.PorKilo => mercancia.Sum(l => l.Medidas!.Kilos(l.Cantidad) ?? 0m),
             CalculoCargo.PorBulto => mercancia.Sum(l => l.Medidas!.Bultos(l.Cantidad)),
             // En un palé van varios artículos: se redondea al final.
-            CalculoCargo.PorPale => Math.Ceiling(Math.Round(mercancia.Sum(l => l.Medidas!.Pales(l.Cantidad) ?? 0m), 6)),
-            _ => mercancia.Sum(l => l.Cantidad),
+            _ => Math.Ceiling(Math.Round(mercancia.Sum(l => l.Medidas!.Pales(l.Cantidad) ?? 0m), 6)),
         };
     }
 
     /// <summary>Lo que la ficha del artículo no dice y ese cargo necesita. Null si no falta nada.</summary>
     private static string? LoQueFalta(DatosCargo cargo, LineaParaCargos linea)
     {
-        var falta = (cargo.Calculo == CalculoCargo.PorKilo || (cargo is { Calculo: CalculoCargo.Importe, Reparto: RepartoCargo.PorKilos, Destino: DestinoCargo.EnElPrecio or DestinoCargo.SoloCoste })) && linea.Medidas?.KilosPorUnidad is null
+        if (linea.Medidas is null)
+        {
+            return cargo.Calculo is CalculoCargo.PorKilo or CalculoCargo.PorBulto or CalculoCargo.PorPale
+                ? $"«{linea.Descripcion}» no es un artículo con peso ni envases: «{cargo.Concepto}» no se puede calcular {cargo.Calculo switch { CalculoCargo.PorKilo => "por kilo", CalculoCargo.PorBulto => "por bulto", _ => "por palé" }}." : null;
+        }
+
+        var falta = (cargo.Calculo == CalculoCargo.PorKilo || (cargo is { Calculo: CalculoCargo.Importe, LineaId: null, Reparto: RepartoCargo.PorKilos, Destino: DestinoCargo.EnElPrecio or DestinoCargo.SoloCoste })) && linea.Medidas.KilosPorUnidad is null
             ? "lo que pesa"
-            : cargo.Calculo == CalculoCargo.PorPale && linea.Medidas?.UnidadesPorPale is null ? "las unidades por palé" : null;
+            : cargo.Calculo == CalculoCargo.PorPale && linea.Medidas.UnidadesPorPale is null ? "las unidades por palé" : null;
         return falta is null ? null : $"La ficha de «{linea.Descripcion}» no indica {falta}, necesario para «{cargo.Concepto}».";
     }
 
@@ -475,7 +575,7 @@ public static class CalculoCargos
             for (var i = 0; i < _lineas.Count; i++)
             {
                 var l = _lineas[i];
-                if (l.Medidas is null || l.Cantidad <= 0m || l.Precio < 0m || (d.PorDefecto && !l.DeAqui) || (enElPrecio && (l.Precio is null || l.PrecioFijo || l.Descuento >= 100m)))
+                if (!LeToca(d, l) || l.Cantidad <= 0m || l.Precio < 0m || (d.PorDefecto && !l.DeAqui) || (enElPrecio && (l.Precio is null || l.PrecioFijo || l.Descuento >= 100m)))
                 {
                     continue;
                 }
@@ -492,6 +592,11 @@ public static class CalculoCargos
                 }
 
                 elegibles.Add(i);
+            }
+
+            if (elegibles.Count == 0 && d.LineaId is { } linea)
+            {
+                return NoEntraEnSuLinea(d, _lineas.Where(l => l.Id == linea).ToList(), enElPrecio);
             }
 
             if (elegibles.Count == 0)
@@ -530,6 +635,15 @@ public static class CalculoCargos
             return null;
         }
 
+        /// <summary>Por qué no se le puede poner a su línea. Null si le falta el precio: entrará cuando lo tenga.</summary>
+        private static Error? NoEntraEnSuLinea(DatosCargo d, List<LineaParaCargos> suyas, bool enElPrecio) => suyas switch
+        {
+            [] => DatosCargo.SinSuLinea(d.Concepto),
+            _ when enElPrecio && suyas.Exists(l => l.Precio is null) => null,
+            [var l, ..] when enElPrecio && l.PrecioFijo => Error.Validacion("cargo.linea_entregada", $"«{l.Descripcion}» procede de un albarán y su precio ya está fijado: indica «{d.Concepto}» en línea aparte."),
+            [var l, ..] => Error.Validacion("cargo.linea_no_valida", $"«{d.Concepto}» no se puede incluir en «{l.Descripcion}»: revisa su cantidad, su precio y su descuento, o indícalo en línea aparte."),
+        };
+
         /// <summary>
         /// Un precio pactado en otra unidad (1,20 €/kg) se guarda en ella: al volver a la de la línea puede quedar en una millonésima de más o de menos,
         /// que se apunta en el último cargo para que el precio sin cargos siga siendo el que era.
@@ -552,15 +666,15 @@ public static class CalculoCargos
         /// <summary>Lo que cobra a cada unidad de una línea, con su descuento ya quitado, un cargo que no es de importe fijo.</summary>
         private decimal PorUnidad(DatosCargo d, int i)
         {
-            var (l, medidas) = (_lineas[i], _lineas[i].Medidas!);
+            var (l, medidas) = (_lineas[i], _lineas[i].Medidas);
             var neto = 1m - (l.Descuento / 100m);
             // El que entra en el precio va sobre el precio sin cargos; el que es solo coste, sobre el que paga el cliente.
             var precio = d.Destino == DestinoCargo.EnElPrecio ? l.Precio ?? 0m : _precios[i];
             return d.Calculo switch
             {
-                CalculoCargo.PorKilo => d.Valor * medidas.KilosPorUnidad!.Value,
-                CalculoCargo.PorBulto => d.Valor / medidas.UnidadesPorBulto,
-                CalculoCargo.PorPale => d.Valor / medidas.UnidadesPorPale!.Value,
+                CalculoCargo.PorKilo => d.Valor * medidas!.KilosPorUnidad!.Value,
+                CalculoCargo.PorBulto => d.Valor / medidas!.UnidadesPorBulto,
+                CalculoCargo.PorPale => d.Valor / medidas!.UnidadesPorPale!.Value,
                 CalculoCargo.Porcentaje => d.Valor / 100m * (d.Base switch
                 {
                     BaseCargo.Bruto => precio,
