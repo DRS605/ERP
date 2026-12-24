@@ -26,6 +26,9 @@ public static class Permisos
     public const string CobroRegistrar = "cobro.registrar";
     public const string PagoRegistrar = "pago.registrar";
 
+    /// <summary>Dar de alta y cambiar las cajas, ver lo que debería haber en las que se cierran a ciegas y volver a abrir un cierre.</summary>
+    public const string CajaGestionar = "caja.gestionar";
+
     // Contabilidad (partida doble)
     public const string ContabilidadLeer = "contabilidad.leer";
     public const string ContabilidadGestionar = "contabilidad.gestionar";
@@ -97,7 +100,7 @@ public static class Permisos
         FacturaLeer, FacturaCrear, FacturaEmitir,
         GastoLeer, GastoGestionar,
         RecepcionLeer, RecepcionGestionar, RecepcionContabilizar,
-        CobroRegistrar, PagoRegistrar,
+        CobroRegistrar, PagoRegistrar, CajaGestionar,
         ContabilidadLeer, ContabilidadGestionar,
         CompraLeer, CompraGestionar,
         InventarioLeer, InventarioGestionar,

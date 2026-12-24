@@ -6,6 +6,7 @@ import { hoyIso } from "../lib/hoy";
 import { dineroEn, esEuro, leerCambio, textoCambio, type CambioDelDia } from "../lib/moneda";
 import { redondear } from "../lib/redondeo";
 import { useToast } from "../lib/toast";
+import { CampoCaja, useCajaDeCobro } from "./CampoCaja";
 import { Campo } from "./Ficha";
 import { Modal } from "./Modal";
 
@@ -43,6 +44,8 @@ export function RegistrarCobro({ factura, plazos, soloElPrimero, metodo: suyo = 
   const [importe, setImporte] = useState(String(suma(soloElPrimero ? porPagar.slice(0, 1) : porPagar)));
   const [fecha, setFecha] = useState(hoyIso());
   const [metodo, setMetodo] = useState(suyo);
+  const [enCaja, setEnCaja] = useState<string | null>(null);
+  const { abiertas, caja } = useCajaDeCobro(metodo, enCaja);
   // Los euros que entran se proponen al cambio de ese día, hasta que se escriban.
   const [enBanco, setEnBanco] = useState<string | null>(null);
   const [cambio, setCambio] = useState<CambioDelDia | null | undefined>();
@@ -60,7 +63,7 @@ export function RegistrarCobro({ factura, plazos, soloElPrimero, metodo: suyo = 
 
   async function cobrar() {
     if (!euro && !(Number(euros) > 0)) throw new Error(`Escribe los euros que han ${devolver ? "salido del" : "entrado en el"} banco.`);
-    const datos = { importe: Number(euro ? importe : euros) || 0, ...(!euro && { importeDivisa: Number(importe) || 0 }), fecha: fecha || null, metodo };
+    const datos = { importe: Number(euro ? importe : euros) || 0, ...(!euro && { importeDivisa: Number(importe) || 0 }), fecha: fecha || null, metodo, ...(caja && { cajaId: caja }) };
     if (devolver) await api.post(`/facturas/${factura.id}/devolver`, datos);
     else await api.post("/cobros", { facturaId: factura.id, ...datos });
     toast(devolver ? "Devolución apuntada." : "Cobro registrado.", "ok");
@@ -78,6 +81,7 @@ export function RegistrarCobro({ factura, plazos, soloElPrimero, metodo: suyo = 
         <Campo etiqueta="Método" id="co_metodo" ancho={2}>
           <select id="co_metodo" value={metodo} onChange={(e) => setMetodo(e.target.value)}>{METODOS_COBRO.filter((m) => !devolver || m.valor !== "Domiciliacion").map((m) => <option key={m.valor} value={m.valor}>{m.nombre}</option>)}</select>
         </Campo>
+        <CampoCaja id="co_caja" etiqueta={devolver ? "Sale de la caja" : "Entra en la caja"} abiertas={abiertas} caja={caja} onCambio={setEnCaja} />
         {!euro && (
           <>
             <Campo etiqueta={devolver ? "Sale del banco (€)" : "Entra en el banco (€)"} id="co_banco" ancho={2}>

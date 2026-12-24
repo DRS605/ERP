@@ -73,4 +73,30 @@ internal sealed class ConsultaMostrador : IConsultaMostrador
         return ventas.Select(f => new VentaReciente(f.Id, f.NumeroCompleto, f.TipoFactura == TipoFactura.Ordinaria, f.FechaEmision, f.Mostrador?.Hora, f.ClienteId is null ? null : f.ClienteNombre, f.Total,
             f.Mostrador is null ? f.FormaPagoNombre : f.Mostrador.Metodos, f.Mostrador?.Pendiente ?? 0m, f.Estado == EstadoFactura.Anulada)).ToList();
     }
+
+    public async Task<VentasDeTurno> DeTurnoAsync(Guid empresaId, Guid turnoCajaId, CancellationToken ct = default)
+    {
+        var todas = (await _contexto.Facturas.AsNoTracking().AsSplitQuery().Where(f => f.EmpresaId == empresaId && f.TurnoCajaId == turnoCajaId).ToListAsync(ct).ConfigureAwait(false))
+            .OrderBy(f => f.CreadoEn).ThenBy(f => f.Numero).ToList();
+        var buenas = todas.Where(f => f.Estado != EstadoFactura.Anulada).ToList();
+        var impuestos = buenas.SelectMany(f => FacturaDto.Desde(f).Impuestos)
+            .GroupBy(i => (i.PorcentajeIva, i.PorcentajeRecargo, i.EsIgic))
+            .Select(g => new LineaCuadroImpuestos(g.Key.PorcentajeIva, g.Sum(i => i.Base), g.Sum(i => i.CuotaIva), g.Key.PorcentajeRecargo, g.Sum(i => i.CuotaRecargo), g.Key.EsIgic))
+            .OrderBy(i => i.EsIgic).ThenByDescending(i => i.PorcentajeIva).ThenBy(i => i.PorcentajeRecargo).ToList();
+        var personas = buenas.GroupBy(f => f.Mostrador?.Atendio).Select(g => new VentasDePersona(g.Key, g.Count(), g.Sum(f => f.Total))).OrderByDescending(p => p.Total).ToList();
+        return new VentasDeTurno(Grupo(buenas.Where(f => f.TipoFactura == TipoFactura.Simplificada)), Grupo(buenas.Where(f => f.TipoFactura != TipoFactura.Simplificada)),
+            todas.Where(f => f.Estado == EstadoFactura.Anulada).Select(f => f.NumeroCompleto).ToList(), buenas.Sum(f => f.Mostrador?.Pendiente ?? 0m), impuestos, personas);
+
+        static GrupoDeVentas Grupo(IEnumerable<Factura> facturas)
+        {
+            var suyas = facturas.ToList();
+            return new GrupoDeVentas(suyas.Count, suyas.Sum(f => f.Total), suyas.FirstOrDefault()?.NumeroCompleto, suyas.LastOrDefault()?.NumeroCompleto);
+        }
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, (string Numero, string? Cliente)>> NombresAsync(Guid empresaId, IReadOnlyCollection<Guid> facturas, CancellationToken ct = default) =>
+        facturas is { Count: > 0 }
+            ? (await _contexto.Facturas.AsNoTracking().Where(f => f.EmpresaId == empresaId && facturas.Contains(f.Id)).Select(f => new { f.Id, f.NumeroCompleto, f.ClienteId, f.ClienteNombre }).ToListAsync(ct).ConfigureAwait(false))
+                .ToDictionary(f => f.Id, f => (f.NumeroCompleto, f.ClienteId is null ? null : f.ClienteNombre))
+            : new Dictionary<Guid, (string, string?)>();
 }

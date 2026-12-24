@@ -254,6 +254,10 @@ también lee **Terceros** (`IConsultaClientes` y los mandatos SEPA de cada clien
 (`IConsultaEmpresas`, para los datos de cobro del acreedor). A su vez, Tesorería da a Terceros el uso
 de los mandatos (`IConsultaUsoMandatos`).
 
+## Cajas del mostrador
+
+La apertura, los apuntes, el arqueo y los cierres de las cajas están en `cajas.md`. Un cobro, un pago o una devolución pueden decir en qué caja se hacen (`cajaId`).
+
 ## Persistencia
 
 Esquema **`tesoreria`**:

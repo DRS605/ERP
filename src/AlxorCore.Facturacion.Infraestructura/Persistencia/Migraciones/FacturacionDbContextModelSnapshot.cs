@@ -1201,6 +1201,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(120)")
                         .HasColumnName("transportista_nombre");
 
+                    b.Property<Guid?>("TurnoCajaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("turno_caja_id");
+
                     b.Property<Guid?>("VuelveARepercutirId")
                         .HasColumnType("uuid")
                         .HasColumnName("vuelve_a_repercutir_id");
@@ -1233,6 +1237,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Rectificadas"), "gin");
                     NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Rectificadas"), new[] { "jsonb_path_ops" });
+
+                    b.HasIndex("TurnoCajaId")
+                        .HasDatabaseName("ix_factura_turno_caja")
+                        .HasFilter("turno_caja_id IS NOT NULL");
 
                     b.HasIndex("EmpresaId", "FechaEmision")
                         .HasDatabaseName("ix_factura_empresa_fecha");

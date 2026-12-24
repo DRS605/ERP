@@ -78,6 +78,8 @@ import { IvaImpagados } from "./pages/IvaImpagados";
 import { Avisos } from "./pages/Avisos";
 import { FacturasRecurrentes } from "./pages/FacturasRecurrentes";
 import { Mostrador } from "./pages/Mostrador";
+import { Cajas } from "./pages/Cajas";
+import { CierresCaja } from "./pages/CierresCaja";
 import { Consolidacion } from "./pages/Consolidacion";
 import { Agro } from "./pages/Agro";
 import { Informes } from "./pages/Informes";
@@ -191,6 +193,8 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/avisos", element: <Avisos /> },
   { path: "/facturas-recurrentes/:id?", element: <FacturasRecurrentes /> },
   { path: "/tpv", element: <Mostrador /> },
+  { path: "/cajas/:id?", element: <Cajas /> },
+  { path: "/cierres-caja/:id?", element: <CierresCaja /> },
   { path: "/consolidacion", element: <Consolidacion /> },
   { path: "/agro", element: <Agro /> },
   { path: "/informes", element: <Informes /> },

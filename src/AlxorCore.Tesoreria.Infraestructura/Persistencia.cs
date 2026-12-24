@@ -32,6 +32,10 @@ public sealed class TesoreriaDbContext : DbContextEmpresaBase, IUnidadDeTrabajoT
 
     public DbSet<RemesaAdeudos> Remesas => Set<RemesaAdeudos>();
 
+    public DbSet<Caja> Cajas => Set<Caja>();
+
+    public DbSet<TurnoCaja> TurnosCaja => Set<TurnoCaja>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Esquema);
@@ -59,9 +63,12 @@ internal sealed class ConfiguracionMovimiento : IEntityTypeConfiguration<Movimie
         builder.Property(m => m.DiferenciaCambio).HasColumnName("diferencia_cambio").HasColumnType("numeric(14,2)").HasDefaultValue(0m).IsRequired();
         builder.Property(m => m.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(m => m.CompensacionId).HasColumnName("compensacion_id");
+        builder.Property(m => m.TurnoCajaId).HasColumnName("turno_caja_id");
 
         builder.HasIndex(m => new { m.EmpresaId, m.TipoDocumento, m.DocumentoId }).HasDatabaseName("ix_movimiento_documento");
         builder.HasIndex(m => m.CompensacionId).HasDatabaseName("ix_movimiento_compensacion").HasFilter("compensacion_id IS NOT NULL");
+        builder.HasOne<TurnoCaja>().WithMany().HasForeignKey(m => m.TurnoCajaId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_movimiento_turno_caja");
+        builder.HasIndex(m => m.TurnoCajaId).HasDatabaseName("ix_movimiento_turno_caja").HasFilter("turno_caja_id IS NOT NULL");
         builder.Ignore(m => m.EventosDominio);
         builder.Ignore(m => m.ImporteBanco);
     }

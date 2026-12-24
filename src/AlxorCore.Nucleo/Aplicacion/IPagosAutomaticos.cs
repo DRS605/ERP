@@ -13,8 +13,9 @@ public interface IPagosAutomaticos
     Task RegistrarCobroTotalAsync(Guid empresaId, Guid facturaId, decimal importe, DateOnly fecha, string? metodo = null, CancellationToken ct = default);
 
     /// <summary>Registra lo que se ha cobrado al hacer una venta en el mostrador, cada parte con lo que se ha pagado.</summary>
-    /// <returns>Por qué no se ha podido apuntar alguna. Las anteriores quedan apuntadas.</returns>
-    Task<Resultado> RegistrarCobrosAsync(Guid empresaId, Guid facturaId, IReadOnlyList<(string Metodo, decimal Importe)> cobros, DateOnly fecha, CancellationToken ct = default);
+    /// <param name="turnoCajaId">El de la caja en la que se ha vendido (<see cref="CajaAbierta.TurnoId"/>). Null si la empresa no las lleva.</param>
+    /// <returns>Por qué no se ha podido apuntar. O se apuntan todas o ninguna.</returns>
+    Task<Resultado> RegistrarCobrosAsync(Guid empresaId, Guid facturaId, IReadOnlyList<(string Metodo, decimal Importe)> cobros, DateOnly fecha, Guid? turnoCajaId = null, CancellationToken ct = default);
 
     /// <summary>Registra el pago total de un gasto/factura recibida en la fecha indicada, con el método dado (o «Contado»).</summary>
     Task RegistrarPagoTotalAsync(Guid empresaId, Guid gastoId, decimal importe, DateOnly fecha, string? metodo = null, CancellationToken ct = default);

@@ -21,18 +21,25 @@ interface Props {
   /** Los importes son los de lo que hay ahora en el ticket. */
   alDia: boolean;
   opciones: OpcionesMostrador;
+  /** La caja en la que se cobra, si la empresa las lleva. */
+  cajaId?: string;
   poner: (cambio: Partial<Ticket>) => void;
   onHecha: (venta: VentaHecha) => void;
   /** Al ir a cobrarlo ya no sumaba lo mismo: hay que volver a calcularlo. */
   onHaCambiado: () => void;
+  /** Alguien ha cerrado la caja mientras tanto. */
+  onCajaCerrada?: () => void;
   onCerrar: () => void;
 }
 
 /** Cobra lo que se está vendiendo: con ticket o con factura, de una o de varias maneras, y diciendo el cambio. */
-export function CobrarTicket({ ticket, previsto, alDia, opciones, poner, onHecha, onHaCambiado, onCerrar }: Props) {
+export function CobrarTicket({ ticket, previsto, alDia, opciones, cajaId, poner, onHecha, onHaCambiado, onCajaCerrada, onCerrar }: Props) {
   const puedeCobrar = sesion.tienePermiso("cobro.registrar");
   const riesgo = useControlRiesgo();
-  const [metodo, setMetodo] = useState(opciones.metodos[0] ?? EFECTIVO);
+  // Desde mil euros, en efectivo no se puede ni una parte.
+  const metodos = opciones.metodos.filter((m) => m !== EFECTIVO || !previsto.sinEfectivo);
+  const [elegido, setMetodo] = useState(opciones.metodos[0] ?? EFECTIVO);
+  const metodo = metodos.includes(elegido) ? elegido : metodos[0] ?? elegido;
   // Null: todo de una vez, con lo que sume en cada momento. Al tocar un importe pasan a ser estos.
   const [escritos, setEscritos] = useState<Pago[] | null>(null);
   const [fiar, setFiar] = useState(false);
@@ -43,8 +50,9 @@ export function CobrarTicket({ ticket, previsto, alDia, opciones, poner, onHecha
   const pagos = escritos ?? [{ ...pagoDe(metodo, total), clave: "todo" }];
   const falta = puedeCobrar ? faltaPorPagar(total, pagos) : 0;
   const cambio = puedeCobrar ? cambioDe(pagos) : null;
+  const enEfectivo = previsto.sinEfectivo && pagos.some((p) => p.metodo === EFECTIVO) ? previsto.sinEfectivo : null;
   const faltaCliente = (ticket.conFactura || previsto.necesitaFactura) && !ticket.cliente;
-  const motivo = faltaCliente ? "" : previsto.necesitaFactura ? previsto.necesitaFactura : puedeCobrar ? errorDePago(total, pagos, fiar, ticket.cliente) : "";
+  const motivo = faltaCliente ? "" : previsto.necesitaFactura ? previsto.necesitaFactura : puedeCobrar ? enEfectivo ?? errorDePago(total, pagos, fiar, ticket.cliente) : "";
   const documento = ticket.conFactura ? "factura" : "ticket";
 
   const cambiar = (clave: string, cambios: Partial<Pago>) => setEscritos(pagos.map((p) => (p.clave === clave ? { ...p, ...cambios } : p)));
@@ -67,11 +75,12 @@ export function CobrarTicket({ ticket, previsto, alDia, opciones, poner, onHecha
     const cobros = puedeCobrar ? cobrosDe(pagos) : null;
     try {
       await riesgo.ejecutar(
-        (cabeceras) => api.post<FacturaEmitida>("/tickets", { ...cuerpoTicket(ticket), id: ticket.id, totalPrevisto: total, cobros }, cabeceras),
+        (cabeceras) => api.post<FacturaEmitida>("/tickets", { ...cuerpoTicket(ticket, cajaId), id: ticket.id, totalPrevisto: total, cobros }, cabeceras),
         (f) => onHecha({ id: f.id, numero: f.numeroCompleto, esFactura: ticket.conFactura, total: f.total, metodos: [...new Set((cobros ?? []).map((c) => c.metodo))].join(" + "), cambio, pendiente: cobros ? falta : f.total }),
       );
     } catch (e) {
       if (e instanceof ApiError && e.codigo === "ticket.total_distinto") { setEscritos(null); onHaCambiado(); }
+      if (e instanceof ApiError && e.codigo?.startsWith("caja.")) onCajaCerrada?.();
       setError(e instanceof Error ? e.message : "No se ha podido emitir.");
     } finally {
       setEmitiendo(false);
@@ -111,10 +120,11 @@ export function CobrarTicket({ ticket, previsto, alDia, opciones, poner, onHecha
         {puedeCobrar ? (
           <>
             <div className="cobro-metodos" role="group" aria-label="Con qué paga">
-              {opciones.metodos.map((m) => (
+              {metodos.map((m) => (
                 <button key={m} type="button" className={pagos.some((p) => p.metodo === m) ? "activo" : ""} disabled={falta <= 0 && pagos.length > 1} onClick={() => pagarCon(m)}>{m}</button>
               ))}
             </div>
+            {previsto.sinEfectivo && <p className="nota-campo" role="note">{previsto.sinEfectivo}</p>}
             {pagos.map((p, i) => (
               <div key={p.clave} className="cobro-linea">
                 <span className="cobro-metodo">{p.metodo}</span>

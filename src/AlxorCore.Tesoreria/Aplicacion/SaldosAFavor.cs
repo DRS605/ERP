@@ -10,7 +10,8 @@ namespace AlxorCore.Tesoreria.Aplicacion;
 /// <summary>Datos para devolverle dinero a un cliente de una factura en la que tiene saldo a favor.</summary>
 /// <param name="Importe">Los euros que salen del banco o de la caja. Con <paramref name="ImporteDivisa"/> puede ir a cero: se toman al cambio de ese día.</param>
 /// <param name="ImporteDivisa">Lo que se le devuelve en la moneda de la factura, si no es el euro.</param>
-public sealed record DevolverSaldoComando(decimal Importe, DateOnly? Fecha = null, string? Metodo = null, decimal? ImporteDivisa = null);
+/// <param name="CajaId">De qué caja sale, que tiene que estar abierta. Null = de ninguna.</param>
+public sealed record DevolverSaldoComando(decimal Importe, DateOnly? Fecha = null, string? Metodo = null, decimal? ImporteDivisa = null, Guid? CajaId = null);
 
 /// <summary>Con qué facturas se compensa una, y cuánto de cada una.</summary>
 public sealed record CompensarFacturaComando(IReadOnlyList<FacturaQueCompensa> Facturas, DateOnly? Fecha = null);
@@ -40,11 +41,13 @@ public sealed class SaldosAFavor : ICompensacionAbonos
     private readonly IConsultaTesoreria _tesoreria;
     private readonly IUnidadDeTrabajoTesoreria _unidadDeTrabajo;
     private readonly IConversorDivisa _cambios;
+    private readonly GestionCajas _cajas;
     private readonly IReloj _reloj;
 
     public SaldosAFavor(IConsultaFacturas facturas, IRepositorioMovimientos movimientos, IRepositorioRemesas remesas, IConsultaTesoreria tesoreria,
-        IUnidadDeTrabajoTesoreria unidadDeTrabajo, IConversorDivisa cambios, IReloj reloj)
+        IUnidadDeTrabajoTesoreria unidadDeTrabajo, IConversorDivisa cambios, GestionCajas cajas, IReloj reloj)
     {
+        _cajas = cajas;
         _facturas = facturas;
         _movimientos = movimientos;
         _remesas = remesas;
@@ -58,6 +61,12 @@ public sealed class SaldosAFavor : ICompensacionAbonos
     public async Task<Resultado> DevolverAsync(Guid empresaId, Guid facturaId, DevolverSaldoComando comando, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comando);
+        var caja = await _cajas.TurnoParaAsync(empresaId, comando.CajaId, comando.Metodo, ct).ConfigureAwait(false);
+        if (caja.EsFallo)
+        {
+            return Resultado.Fallo(caja.Error);
+        }
+
         await _unidadDeTrabajo.BloquearAsync(Turnos.De("saldo", facturaId), ct).ConfigureAwait(false);
         var leido = await CuentaAsync(empresaId, facturaId, ct).ConfigureAwait(false);
         if (leido.EsFallo)
@@ -109,7 +118,7 @@ public sealed class SaldosAFavor : ICompensacionAbonos
             return Resultado.Fallo(movimiento.Error);
         }
 
-        _movimientos.Agregar(movimiento.Valor);
+        _movimientos.Agregar(movimiento.Valor.EnCaja(caja.Valor));
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok();
     }

@@ -1239,7 +1239,15 @@ def main():
 
     print("Puesto de venta")
     # El precio lo pone la tarifa y se paga con lo que sume: por eso antes se pide cuánto es.
+    # Se vende en la caja de la tienda, que se abre, se cuenta y se cierra; la de la feria se cierra a ciegas y aún no se ha abierto.
+    caja = llamar("POST", "/cajas", {"codigo": "01", "nombre": "Tienda", "almacenId": tienda, "fondoHabitual": 100, "efectivoMaximo": 400})["id"]
+    llamar("POST", "/cajas", {"codigo": "02", "nombre": "Feria", "serieTickets": "TF", "fondoHabitual": 50, "metodos": ["Efectivo", "Tarjeta"], "arqueoCiego": True})
+    llamar("POST", f"/cajas/{caja}/abrir", {"fondo": 100})
+
+    llamar("POST", "/inventario/entrada", {"productoId": papel, "almacenId": tienda, "cantidad": 24, "costeUnitario": 3.1, "motivo": "Papel para la tienda"})
+
     def en_caja(lineas, metodos, **mas):
+        mas["cajaId"] = caja
         total = llamar("POST", "/tickets/prever", {"lineas": lineas, **mas})["total"]
         cobros = [{"metodo": metodo, "importe": importe if importe else round(total - sum(i or 0 for _, i in metodos), 2)} for metodo, importe in metodos]
         if cobros and cobros[-1]["metodo"] == "Efectivo":
@@ -1249,9 +1257,17 @@ def main():
     en_caja([{"productoId": productos["LIBRO"], "cantidad": 2}, {"descripcion": "Papel de regalo", "cantidad": 2, "precioConIva": 1.5, "codigoIva": "IVA21"}], [("Tarjeta", 30), ("Efectivo", None)])
     fiado = en_caja([{"productoId": zumo, "cantidad": 3}], [], clienteId=clientes[3])
     en_factura = en_caja([{"productoId": papel, "cantidad": 2}], [("Tarjeta", None)], clienteId=clientes[1], completa=True)
+    llamar("POST", f"/cajas/{caja}/turno/apuntes", {"tipo": "Salida", "motivo": "Compra", "importe": 6.4, "concepto": "Bolsas"})
+    # Faltan dos euros al contar. Se deja el fondo de siempre y se vuelve a abrir.
+    formas = llamar("GET", f"/cajas/{caja}/turno")["formas"]
+    contado = [{"metodo": f["metodo"], "importe": round(f["esperado"] - (2 if f["metodo"] == "Efectivo" else 0), 2)} for f in formas]
+    llamar("POST", f"/cajas/{caja}/cerrar", {"contado": contado, "fondoFinal": 100, "nota": "Falta un cambio mal dado"})
+    llamar("POST", f"/cajas/{caja}/abrir", {"fondo": 100})
+    en_caja([{"productoId": zumo, "cantidad": 1}], [("Efectivo", None)])
     un_libro = [{"productoId": productos["LIBRO"], "descripcion": "Libro técnico", "cantidad": 1}]
     llamar("POST", "/tickets/aparcados", {"nombre": "La del carrito azul", "total": llamar("POST", "/tickets/prever", {"lineas": un_libro})["total"], "lineas": un_libro})
-    paso(f"4 ventas de mostrador: en efectivo, con tarjeta y efectivo, el {fiado['numeroCompleto']} que el bar deja a deber y la factura {en_factura['numeroCompleto']}; y un ticket a medias")
+    paso(f"5 ventas de mostrador: en efectivo, con tarjeta y efectivo, el {fiado['numeroCompleto']} que el bar deja a deber y la factura {en_factura['numeroCompleto']}; y un ticket a medias")
+    paso("2 cajas: la de la tienda, con un cierre al que le faltan 2 € y abierta otra vez, y la de la feria, que se cierra a ciegas")
 
     print("\n¡Listo! Datos de demo cargados.")
     credenciales()

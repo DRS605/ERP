@@ -4,7 +4,10 @@ import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
 import { DataTable, type Columna } from "../components/DataTable";
+import { CampoCaja, useCajaDeCobro } from "../components/CampoCaja";
+import { Campo } from "../components/Ficha";
 import { Modal } from "../components/Modal";
+import { METODOS_COBRO } from "../components/RegistrarCobro";
 
 /** Un plazo pendiente de pago de un gasto (cartera de pago). */
 interface Plazo {
@@ -43,6 +46,8 @@ export function Pagos() {
   const [importe, setImporte] = useState("");
   const [fechaPago, setFechaPago] = useState(hoyIso());
   const [metodo, setMetodo] = useState("Transferencia");
+  const [deCaja, setDeCaja] = useState<string | null>(null);
+  const { abiertas, caja } = useCajaDeCobro(metodo, deCaja);
 
   const cargar = useCallback(() => {
     api.get<Cartera>("/informes/cartera-pagos").then(setCartera).catch((e: Error) => setError(e.message));
@@ -53,11 +58,12 @@ export function Pagos() {
     setImporte(String(p.pendiente));
     setFechaPago(hoyIso());
     setMetodo("Transferencia");
+    setDeCaja(null);
     setSel(p);
   }
   async function pagar() {
     if (!sel) return;
-    await api.post("/pagos", { gastoId: sel.gastoId, importe: Number(importe) || 0, fecha: fechaPago || null, metodo });
+    await api.post("/pagos", { gastoId: sel.gastoId, importe: Number(importe) || 0, fecha: fechaPago || null, metodo, ...(caja && { cajaId: caja }) });
     setSel(null);
     toast("Pago registrado.", "ok");
     cargar();
@@ -104,24 +110,14 @@ export function Pagos() {
             <span className="muted">{sel.proveedorNombre}{sel.totalPlazos > 1 ? ` · plazo ${sel.numero}/${sel.totalPlazos}` : ""}</span>
             <span className="muted">Vence {fecha(sel.fecha)} · pendiente {eur(sel.pendiente)}</span>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div>
-              <label htmlFor="pa_importe">Importe (€)</label>
-              <input id="pa_importe" type="number" step="0.01" value={importe} onChange={(e) => setImporte(e.target.value)} />
-            </div>
-            <div>
-              <label htmlFor="pa_fecha">Fecha</label>
-              <input id="pa_fecha" type="date" value={fechaPago} onChange={(e) => setFechaPago(e.target.value)} />
-            </div>
+          <div className="rejilla">
+            <Campo etiqueta="Importe (€)" id="pa_importe"><input id="pa_importe" type="number" step="0.01" value={importe} onChange={(e) => setImporte(e.target.value)} /></Campo>
+            <Campo etiqueta="Fecha" id="pa_fecha"><input id="pa_fecha" type="date" value={fechaPago} onChange={(e) => setFechaPago(e.target.value)} /></Campo>
+            <Campo etiqueta="Método" id="pa_metodo">
+              <select id="pa_metodo" value={metodo} onChange={(e) => setMetodo(e.target.value)}>{METODOS_COBRO.map((m) => <option key={m.valor} value={m.valor}>{m.nombre}</option>)}</select>
+            </Campo>
+            <CampoCaja id="pa_caja" etiqueta="Sale de la caja" abiertas={abiertas} caja={caja} onCambio={setDeCaja} />
           </div>
-          <label htmlFor="pa_metodo">Método</label>
-          <select id="pa_metodo" value={metodo} onChange={(e) => setMetodo(e.target.value)}>
-            <option value="Transferencia">Transferencia</option>
-            <option value="Efectivo">Efectivo</option>
-            <option value="Tarjeta">Tarjeta</option>
-            <option value="Domiciliacion">Domiciliación</option>
-            <option value="Pagare">Pagaré / cheque</option>
-          </select>
         </Modal>
       )}
     </div>

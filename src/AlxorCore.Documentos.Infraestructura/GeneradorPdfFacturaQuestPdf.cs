@@ -29,7 +29,7 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
     }
 
     /// <summary>El dibujo sale en puntos y sin decirlo: con sus medidas se imprime a su tamaño y se puede ajustar al papel.</summary>
-    private static string ConMedidas(string svg) =>
+    internal static string ConMedidas(string svg) =>
         MedidasDelDibujo().Replace(svg, m => $"width=\"{m.Groups[1].Value}pt\" height=\"{m.Groups[2].Value}pt\" viewBox=\"0 0 {m.Groups[1].Value} {m.Groups[2].Value}\"", 1);
 
     [System.Text.RegularExpressions.GeneratedRegex("width=\"([0-9.]+)\" height=\"([0-9.]+)\"")]
@@ -362,9 +362,9 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
 
                     var hora = factura.Mostrador is { } vendida ? $" · {vendida.Hora:HH:mm}" : string.Empty;
                     Centrado(col.Item(), $"{(esTicket ? "Ticket" : ContenidoLegalFactura.Titulo(factura))} {factura.NumeroCompleto} · {factura.FechaEmision:dd/MM/yyyy}{hora}", 8);
-                    if (factura.Mostrador?.Atendio is { } atendio)
+                    if (string.Join(" · ", new[] { factura.Mostrador?.Caja, factura.Mostrador?.Atendio is { } atendio ? $"Le atendió {atendio}" : null }.OfType<string>()) is { Length: > 0 } donde)
                     {
-                        Centrado(col.Item(), $"Le atendió {atendio}", 7);
+                        Centrado(col.Item(), donde, 7);
                     }
 
                     if (factura.ClienteId is not null)

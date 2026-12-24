@@ -1,12 +1,12 @@
-// Manda un ticket, o una factura de mostrador, directo a la impresora: el mismo papel que su PDF, sin pasar por un visor de PDF.
+// Manda un ticket, una factura de mostrador o un cierre de caja directo a la impresora: el mismo papel que su PDF, sin pasar por un visor de PDF.
 import { api } from "./cliente";
 
 /** La página que se imprime: 72 mm útiles de un rollo de 80 mm. */
 export const paginaDeRollo = (svg: string) =>
   `<!doctype html><html lang="es"><head><meta charset="utf-8"><link rel="stylesheet" href="/fuentes.css"><style>@page{size:72mm auto;margin:0}html,body{margin:0;padding:0;background:#fff}svg{display:block;width:72mm;height:auto}</style></head><body>${svg.replace(/^\s*<\?xml[^>]*\?>/, "")}</body></html>`;
 
-export async function imprimirRollo(id: string): Promise<void> {
-  const svg = await (await api.archivo(`/facturas/${id}/rollo.svg`)).text();
+export async function imprimirRollo(id: string, que: "venta" | "cierre" = "venta"): Promise<void> {
+  const svg = await (await api.archivo(`/${que === "cierre" ? "cajas/cierres" : "facturas"}/${id}/rollo.svg`)).text();
   document.getElementById("rollo-impresion")?.remove();
   const marco = document.createElement("iframe");
   marco.id = "rollo-impresion";

@@ -107,6 +107,17 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
 
     public string? Metodo { get; private set; }
 
+    /// <summary>El turno de caja en el que se ha cobrado o pagado. Null si no ha sido en una caja.</summary>
+    public Guid? TurnoCajaId { get; private set; }
+
+    /// <summary>Se cobra o se paga en una caja. Lo que no dice con qué es en efectivo.</summary>
+    public Movimiento EnCaja(Guid? turnoId)
+    {
+        TurnoCajaId = turnoId;
+        Metodo = turnoId is null ? Metodo : Metodo ?? TurnoCaja.Efectivo;
+        return this;
+    }
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     /// <param name="importe">Lo que salda del documento, en euros.</param>

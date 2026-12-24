@@ -148,7 +148,7 @@ public sealed class RegistrarMovimientoCartera
         // Reutiliza el registro de movimientos (control de sobrepago incluido), con el sentido de la partida.
         return await RegistrarCobro.RegistrarAsync(
             empresaId, TipoDocumentoTesoreria.CarteraInicial, partida.Id, partida.Sentido,
-            comando.Importe, partida.Importe, comando.Fecha, comando.Metodo, _movimientos, _unidad, _reloj, ct).ConfigureAwait(false);
+            comando.Importe, partida.Importe, comando.Fecha, comando.Metodo, null, _movimientos, _unidad, _reloj, ct).ConfigureAwait(false);
     }
 }
 

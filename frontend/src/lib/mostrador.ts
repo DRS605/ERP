@@ -34,6 +34,8 @@ export interface TicketPrevisto {
   lineas: LineaPrevista[]; base: number; iva: number; recargo: number; total: number;
   impuestos: { porcentajeIva: number; base: number; cuotaIva: number; porcentajeRecargo: number; cuotaRecargo: number; esIgic: boolean }[];
   serie: string; necesitaFactura: string | null; avisos: string[];
+  /** Por qué no se puede pagar en efectivo. */
+  sinEfectivo?: string | null;
 }
 
 export interface OpcionesMostrador { metodos: string[]; cobrosMaximos: number; maximoTicket: number }
@@ -76,7 +78,9 @@ export function cambiarLinea(t: Ticket, clave: string, cambio: Partial<LineaTick
 export const descuentoEnTodo = (t: Ticket, descuento: number | null, fijas: Set<string>): Ticket =>
   ({ ...t, lineas: t.lineas.map((l) => (fijas.has(l.clave) ? l : { ...l, descuento })) });
 
-export const cuerpoTicket = (t: Ticket) => ({
+/** @param cajaId La caja en la que se cobra, si la empresa las lleva. */
+export const cuerpoTicket = (t: Ticket, cajaId?: string) => ({
+  ...(cajaId && { cajaId }),
   clienteId: t.cliente?.id ?? null,
   completa: t.conFactura,
   lineas: t.lineas.map((l) => ({

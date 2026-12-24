@@ -15,7 +15,7 @@ public sealed record CobroMostrador(string Metodo, decimal Importe, decimal? Ent
     /// <summary>Con lo que se suele pagar en un mostrador, por orden de uso.</summary>
     public static readonly IReadOnlyList<string> Habituales = [Efectivo, "Tarjeta", Bizum, "Transferencia", "Cheque"];
 
-    public const string Efectivo = "Efectivo";
+    public const string Efectivo = LimiteEfectivo.Metodo;
     private const string Bizum = "Bizum";
 
     /// <summary>Lo que se le devuelve.</summary>
@@ -23,12 +23,18 @@ public sealed record CobroMostrador(string Metodo, decimal Importe, decimal? Ent
     public decimal Cambio => Entregado is { } dado && dado > Importe ? dado - Importe : 0m;
 
     /// <summary>Dentro de una frase: «con tarjeta», «en efectivo».</summary>
-    internal static string EnFrase(string metodo) => metodo == Bizum ? metodo : metodo.ToLowerInvariant();
+    public static string EnFrase(string metodo)
+    {
+        ArgumentNullException.ThrowIfNull(metodo);
+        return metodo == Bizum ? metodo : metodo.ToLowerInvariant();
+    }
 }
 
 /// <summary>Una venta hecha en el mostrador: a qué hora, quién atendió y cómo se pagó.</summary>
 /// <param name="Pendiente">Lo que ha quedado a deber el cliente.</param>
-public sealed record VentaMostrador(TimeOnly Hora, string? Atendio, IReadOnlyList<CobroMostrador> Cobros, decimal Pendiente = 0m)
+/// <param name="Caja">En qué caja. Null si la empresa no las lleva.</param>
+/// <param name="TurnoCajaId">El turno que tenía abierto.</param>
+public sealed record VentaMostrador(TimeOnly Hora, string? Atendio, IReadOnlyList<CobroMostrador> Cobros, decimal Pendiente = 0m, string? Caja = null, Guid? TurnoCajaId = null)
 {
     /// <summary>Más formas de pagar un solo ticket es que algo está mal escrito.</summary>
     public const int CobrosMaximos = 10;

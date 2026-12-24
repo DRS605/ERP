@@ -1,12 +1,15 @@
 // El puesto de venta (TPV): se buscan o se leen los artículos, se cobra y se da un ticket o una factura.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as TeclaReact } from "react";
+import { CajaCerrada, LaCaja } from "../components/CajaDelPuesto";
 import { BuscadorCliente } from "../components/BuscadorCliente";
 import { CobrarTicket, type VentaHecha } from "../components/CobrarTicket";
+import { ApunteDeCaja } from "../components/DialogosCaja";
 import { Campo } from "../components/Ficha";
 import { hayLectorDeCamara, LectorCamara } from "../components/LectorCamara";
 import { LineaDeTicket } from "../components/LineaDeTicket";
 import { Modal } from "../components/Modal";
 import { CobradoHoy, TicketsAMedias, UltimasVentas } from "../components/TicketsMostrador";
+import { cajaDelPuesto, cajasEnUso, guardarCajaDelPuesto, leerCajaDelPuesto, useCajas } from "../lib/cajas";
 import { api } from "../lib/cliente";
 import { leerCodigo } from "../lib/codigosBarras";
 import { cantidad, eur, tantoPorCiento } from "../lib/format";
@@ -22,7 +25,7 @@ import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 
 interface FamiliaArbol { id: string; nombre: string; activo: boolean; hijos: FamiliaArbol[] }
-type Dialogo = "cobrar" | "aparcar" | "medias" | "ultimas" | "hoy" | "descuento" | "concepto" | null;
+type Dialogo = "cobrar" | "aparcar" | "medias" | "ultimas" | "hoy" | "descuento" | "concepto" | "caja" | "sacar" | null;
 
 const OPCIONES: OpcionesMostrador = { metodos: ["Efectivo", "Tarjeta", "Bizum", "Transferencia", "Cheque"], cobrosMaximos: 10, maximoTicket: 3000 };
 /** Parece un código y no un nombre: sin espacios y con alguna cifra. */
@@ -34,7 +37,9 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
   const toast = useToast();
   const empresaId = sesion.empresa?.id ?? "";
   const [ticket, setTicket] = useState<Ticket>(() => leerTicket(empresaId));
-  const [opciones, setOpciones] = useState(OPCIONES);
+  const [todas, setOpciones] = useState(OPCIONES);
+  const { cajas, leer: leerCajas } = useCajas();
+  const [elegida, setElegida] = useState(() => leerCajaDelPuesto(empresaId));
   const [familias, setFamilias] = useState<FamiliaArbol[]>([]);
   const [familia, setFamilia] = useState<string[]>([]);
   const [texto, setTexto] = useState("");
@@ -50,6 +55,16 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
   const { impuestos, general } = useImpuestos();
   const buscador = useRef<HTMLInputElement>(null);
   const zona = useRef<HTMLDivElement>(null);
+
+  // Si la empresa lleva cajas, se cobra en la de este puesto y tiene que estar abierta. Quien no cobra, vende sin ninguna.
+  const conCajas = sesion.tienePermiso("cobro.registrar") && cajasEnUso(cajas ?? []).length > 0;
+  const caja = conCajas ? cajaDelPuesto(cajas ?? [], elegida) : null;
+  const abierta = caja?.turno ? caja : null;
+  const cerrada = conCajas && !abierta;
+  const cajaId = abierta?.id;
+  const almacenId = abierta?.almacenId ?? undefined;
+  const listo = cajas !== null && !cerrada;
+  const opciones = useMemo(() => (abierta?.metodos.length ? { ...todas, metodos: todas.metodos.filter((m) => abierta.metodos.includes(m)) } : todas), [todas, abierta]);
 
   const cambiar = useCallback((hacer: (t: Ticket) => Ticket) => { setTicket(hacer); setHecha(null); }, []);
   const alBuscador = useCallback(() => { if (conRaton()) buscador.current?.focus(); }, []);
@@ -70,18 +85,22 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
     if (buscado) consulta.set("texto", buscado);
     if (familiaId) consulta.set("familiaId", familiaId);
     if (clienteId) consulta.set("clienteId", clienteId);
+    if (almacenId) consulta.set("almacenId", almacenId);
     const n = ++pedido.current;
     return api.get<ArticuloMostrador[]>(`/tickets/articulos${consulta.toString() && `?${consulta}`}`)
       .then((l) => { if (n === pedido.current) { setArticulos(Array.isArray(l) ? l : []); setErrorArticulos(""); } })
       .catch((e: Error) => { if (n === pedido.current) setErrorArticulos(e.message); });
-  }, [buscado, familiaId, clienteId]);
+  }, [buscado, familiaId, clienteId, almacenId]);
   useEffect(() => {
+    if (!listo) return;
     const espera = setTimeout(() => void cargarArticulos(), buscado ? 200 : 0);
     return () => clearTimeout(espera);
-  }, [cargarArticulos, buscado]);
+  }, [cargarArticulos, buscado, listo]);
 
-  const cuerpo = useMemo(() => (ticket.lineas.length > 0 ? cuerpoTicket(ticket) : null), [ticket]);
-  const { prevista, error, alDia, repetir } = usePrevisto<TicketPrevisto>("/tickets/prever", cuerpo, (p) => Array.isArray(p?.lineas));
+  const cuerpo = useMemo(() => (ticket.lineas.length > 0 && listo ? cuerpoTicket(ticket, cajaId) : null), [ticket, listo, cajaId]);
+  const { prevista, error, codigo: porQue, alDia, repetir } = usePrevisto<TicketPrevisto>("/tickets/prever", cuerpo, (p) => Array.isArray(p?.lineas));
+  // La ha cerrado alguien desde otro sitio.
+  useEffect(() => { if (porQue?.startsWith("caja.")) void leerCajas(); }, [porQue, leerCajas]);
   // Cada línea con lo suyo, solo mientras lo calculado es de lo que hay escrito.
   const suya = (i: number) => (alDia && prevista?.lineas.length === ticket.lineas.length ? prevista.lineas[i] : null);
   const fijas = new Set(ticket.lineas.filter((_, i) => suya(i)?.precioFijo).map((l) => l.clave));
@@ -139,6 +158,7 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
     if (imprimir) void imprimirRollo(venta.id).catch((e: Error) => toast(e.message, "err"));
     // Lo que queda de cada uno ha cambiado.
     void cargarArticulos();
+    if (abierta) void leerCajas();
     alBuscador();
   }
 
@@ -146,7 +166,7 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
   const teclas = useRef<(e: KeyboardEvent) => void>(() => undefined);
   teclas.current = (e) => {
     // Solo si es la pantalla que se ve: puede haber otras pestañas de trabajo abiertas.
-    if (dialogo || editada || !zona.current || zona.current.closest("[hidden]")) return;
+    if (dialogo || editada || cerrada || !zona.current || zona.current.closest("[hidden]")) return;
     if (e.key === "F2") { e.preventDefault(); cobrar(); }
     if (e.key === "F4") { e.preventDefault(); setBuscaCliente(true); }
     if (e.key === "F8" && ticket.lineas.length > 0) { e.preventDefault(); setDialogo("aparcar"); }
@@ -161,7 +181,17 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
     const hijos = filas[filas.length - 1].find((f) => f.id === id)?.hijos.filter((h) => h.activo) ?? [];
     return hijos.length > 0 ? [...filas, hijos] : filas;
   }, [familias]);
+  const usarOtra = (id: string | null) => { setElegida(id ?? ""); guardarCajaDelPuesto(empresaId, id ?? ""); setDialogo(null); };
   const enEdicion = editada ? ticket.lineas.findIndex((l) => l.clave === editada) : -1;
+
+  if (cerrada) {
+    return (
+      <div ref={zona}>
+        {onSalir && <p className="salir-caja"><button type="button" className="btn small ghost" onClick={onSalir}>Salir</button></p>}
+        <CajaCerrada caja={caja} cajas={cajas ?? []} onElegir={usarOtra} onAbierta={(c) => { guardarCajaDelPuesto(empresaId, c.id); setElegida(c.id); void leerCajas(); }} />
+      </div>
+    );
+  }
 
   return (
     <div className="mostrador" ref={zona}>
@@ -172,9 +202,14 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
           {hayLectorDeCamara() && <button type="button" className="btn small secondary" aria-pressed={camara} onClick={() => setCamara((v) => !v)}>Cámara</button>}
           <button type="button" className="btn small secondary" onClick={() => setDialogo("concepto")}>Otro concepto</button>
           <button type="button" className="btn small secondary" onClick={() => setDialogo("ultimas")}>Últimas ventas</button>
-          <button type="button" className="btn small secondary" onClick={() => setDialogo("hoy")}>Cobrado hoy</button>
+          {abierta
+            ? <button type="button" className="btn small secondary" onClick={() => setDialogo("caja")}>Caja {abierta.nombre}</button>
+            : <button type="button" className="btn small secondary" onClick={() => setDialogo("hoy")}>Cobrado hoy</button>}
           {onSalir && <button type="button" className="btn small ghost" onClick={onSalir}>Salir</button>}
         </div>
+        {abierta?.turno?.convieneRetirar && (
+          <p className="aviso aviso-caja" role="note">Hay más de {eur(abierta.efectivoMaximo ?? 0)} en el cajón.<button type="button" className="btn small secondary" onClick={() => setDialogo("sacar")}>Sacar dinero</button></p>
+        )}
         {camara && <LectorCamara onCerrar={() => setCamara(false)} onCodigo={(c) => void leer(c).then((si) => { if (!si) toast(`Ningún artículo tiene el código ${c}.`, "err"); })} />}
         {familias.length > 0 && niveles.map((fila, nivel) => (
           <div key={nivel} className="mostrador-familias" role="group" aria-label={nivel === 0 ? "Familias" : "Subfamilias"}>
@@ -272,12 +307,14 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
       </section>
 
       {dialogo === "cobrar" && prevista && (
-        <CobrarTicket ticket={ticket} previsto={prevista} alDia={alDia} opciones={opciones} poner={(c) => setTicket((t) => ({ ...t, ...c }))} onHecha={alVender} onHaCambiado={repetir} onCerrar={() => { setDialogo(null); alBuscador(); }} />
+        <CobrarTicket ticket={ticket} previsto={prevista} alDia={alDia} opciones={opciones} cajaId={cajaId} onCajaCerrada={() => { setDialogo(null); void leerCajas(); }} poner={(c) => setTicket((t) => ({ ...t, ...c }))} onHecha={alVender} onHaCambiado={repetir} onCerrar={() => { setDialogo(null); alBuscador(); }} />
       )}
       {dialogo === "aparcar" && <Aparcar nombre={ticket.cliente?.nombre ?? ""} onCerrar={() => setDialogo(null)} onGuardar={async (nombre) => { await guardarAMedias(nombre); setDialogo(null); alBuscador(); }} />}
       {dialogo === "medias" && <TicketsAMedias onSeguir={seguir} onCambio={setAMedias} onCerrar={() => { setDialogo(null); alBuscador(); }} />}
       {dialogo === "ultimas" && <UltimasVentas onCerrar={() => setDialogo(null)} />}
       {dialogo === "hoy" && <CobradoHoy onCerrar={() => setDialogo(null)} />}
+      {dialogo === "caja" && abierta && <LaCaja caja={abierta} otras={cajasEnUso(cajas ?? []).length > 1} onCambio={() => void leerCajas()} onOtra={() => usarOtra(null)} onCerrar={() => { setDialogo(null); alBuscador(); }} />}
+      {dialogo === "sacar" && abierta && <ApunteDeCaja cajaId={abierta.id} onCerrar={() => setDialogo(null)} onHecho={() => { setDialogo(null); void leerCajas(); alBuscador(); }} />}
       {dialogo === "descuento" && <Descuento fijas={fijas.size} onCerrar={() => setDialogo(null)} onGuardar={(d) => { cambiar((t) => descuentoEnTodo(t, d, fijas)); setDialogo(null); alBuscador(); }} />}
       {dialogo === "concepto" && (
         <LineaDeTicket linea={null} prevista={null} impuestos={impuestos} general={general} onCerrar={() => setDialogo(null)}

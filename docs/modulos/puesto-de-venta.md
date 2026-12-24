@@ -20,6 +20,8 @@ Teclas: **F2** cobrar, **F4** cliente, **F8** dejar a medias.
 Se paga de una o de varias maneras a la vez (efectivo, tarjeta, Bizum, transferencia, cheque), y en efectivo se dice cuánto da el cliente y sale el cambio. Cada parte queda como un cobro en Tesorería. Al
 terminar se imprime solo, si está marcado **Imprimir al cobrar** (se recuerda en ese navegador).
 
+- **La caja.** Si la empresa lleva cajas, se cobra en la de ese puesto y tiene que estar abierta. Desde **Caja …** se ve cómo va, se apuntan entradas y salidas y se cierra contando (`cajas.md`).
+- **Efectivo.** Desde 1.000 € no se ofrece: la ley no lo permite, ni para una parte (`cajas.md`).
 - **Dejar a deber.** Solo un cliente identificado puede dejar una parte o todo sin pagar. Cuenta en su riesgo como cualquier factura, y vence según su forma de pago.
 - **Factura en lugar de ticket.** Con **Factura** se emite una factura completa con los mismos precios y ya cobrada. Hace falta el cliente. No lleva cargos, descuento por pronto pago ni retención.
 - **Cuándo hay que hacer factura.** El programa lo dice y no deja hacer el ticket:
@@ -33,7 +35,7 @@ terminar se imprime solo, si está marcado **Imprimir al cobrar** (se recuerda e
 ## Después
 
 **Últimas ventas** enseña las de los últimos días, con cómo se pagaron y lo que se debe. Desde ahí se vuelven a imprimir, se mandan por correo o se abre su ficha para devolver, rectificar o anular. **Cobrado hoy** suma lo cobrado
-por cada forma de pago.
+por cada forma de pago; con cajas, su sitio lo ocupa la caja.
 
 Se imprime en la impresora de tickets (80 mm) directamente desde el navegador, sin abrir el PDF. Una factura del mostrador sale en el mismo papel con todo lo que lleva una factura; en hoja, desde su ficha.
 
@@ -48,7 +50,7 @@ Los tickets se pueden bloquear en **Parámetros › Bloqueos de periodo**, apart
 | `POST` | `/tickets` | `factura.emitir` (y `cobro.registrar` si lleva cobros) | Emite el ticket o la factura, y los cobros |
 | `POST` | `/tickets/prever` | `factura.emitir` | Lo que sumaría, línea a línea, y si necesita factura |
 | `GET` | `/tickets/opciones` | `factura.emitir` | Formas de pago y topes |
-| `GET` | `/tickets/articulos` | `factura.emitir` | Los de la rejilla: `texto`, `familiaId`, `clienteId` |
+| `GET` | `/tickets/articulos` | `factura.emitir` | Los de la rejilla: `texto`, `familiaId`, `clienteId`, `almacenId` |
 | `GET` | `/tickets/ultimos` | `factura.emitir` | Las últimas ventas |
 | `GET` `POST` | `/tickets/aparcados` | `factura.emitir` | Los que están a medias |
 | `POST` `DELETE` | `/tickets/aparcados/{id}/recuperar`, `/tickets/aparcados/{id}` | `factura.emitir` | Seguir con uno, o borrarlo |

@@ -1928,7 +1928,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   ventas para volver a imprimir o mandar, y el papel sale solo de la impresora. **Arreglado**: el número se pedía antes de comprobar el tope y dejaba huecos en la serie; el ticket no miraba el riesgo ni los bloqueos, no llevaba comercial y sumaba
   con el IVA fuera, a veces con un céntimo de diferencia con la etiqueta; y los tickets no se podían cerrar por periodo. Desaparece el TPV de la interfaz clásica, que abre este. Migración `VentaEnMostrador`. Ver
   `docs/modulos/puesto-de-venta.md`.
-- Siguiente: las cajas con su apertura y su arqueo, el canje de tickets por factura, lo que falta de cargos y series (V4), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
+- **V4b2 Cajas** ✅ — cada caja del mostrador se abre con el cambio que hay, se apuntan las **entradas y salidas** y se **cierra contando** billetes, monedas y lo demás. Dice lo que falta o sobra, lo que se retira y lo que queda, y se imprime en el
+  papel de los tickets o en A4. Cada caja puede tener su almacén, su centro de coste, sus **series**, sus formas de pago, un aviso si hay mucho dinero y el arqueo **a ciegas**. También entran en ella los cobros de facturas y los pagos de
+  gastos que se hagan allí. Hay listado de cierres (pantalla, PDF y hoja de cálculo) y se puede volver a abrir el último diciendo por qué. Además, **el límite legal del efectivo** (1.000 €): el mostrador no lo ofrece y en Cobros y Pagos avisa.
+  Son opcionales: sin ninguna, todo sigue como estaba. Migraciones `CajasDelMostrador` y `TurnoDeCajaEnFactura`. Ver `docs/modulos/cajas.md`.
+- Siguiente: el canje de tickets por factura, lo que falta de cargos y series (V4), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

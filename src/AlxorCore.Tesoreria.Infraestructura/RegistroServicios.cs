@@ -33,6 +33,9 @@ public static class RegistroServicios
 
         servicios.AddScoped<IRepositorioPrevisiones, RepositorioPrevisiones>();
 
+        servicios.AddScoped<IRepositorioCajas, RepositorioCajas>();
+        servicios.AddScoped<GestionCajas>();
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.ICajasMostrador>(sp => sp.GetRequiredService<GestionCajas>());
         servicios.AddScoped<RegistrarCobro>();
         servicios.AddScoped<SaldosAFavor>();
         servicios.AddScoped<IvaDeImpagados>();

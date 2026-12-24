@@ -45,7 +45,10 @@ public sealed record EmitirTicketComando(
     /// <summary>El identificador que ha de llevar. Si ya hay uno emitido con él no se emite otro: quien no supo si llegó puede volver a pedirlo.</summary>
     public Guid? Id { get; init; }
 
-    /// <summary>De qué almacén sale. Null = del por defecto o, si no lo tiene, de donde haya.</summary>
+    /// <summary>En qué caja se vende, que tiene que estar abierta. Hay que decirla para cobrar si la empresa lleva cajas.</summary>
+    public Guid? CajaId { get; init; }
+
+    /// <summary>De qué almacén sale. Null = del de la caja, del por defecto o, si no lo tiene, de donde haya.</summary>
     public Guid? AlmacenId { get; init; }
 
     /// <summary>Null = el del cliente. Vacío = ninguno.</summary>
@@ -73,7 +76,11 @@ public sealed record LineaTicketPrevista(string Descripcion, decimal Cantidad, s
 /// <summary>Cómo quedaría el ticket que se está haciendo. No tiene número ni se guarda.</summary>
 /// <param name="NecesitaFactura">Por qué no puede ser un ticket y ha de ser una factura completa. Null si puede.</param>
 public sealed record TicketPrevisto(IReadOnlyList<LineaTicketPrevista> Lineas, decimal Base, decimal Iva, decimal Recargo, decimal Total, IReadOnlyList<LineaCuadroImpuestos> Impuestos, string Serie,
-    string? NecesitaFactura, IReadOnlyList<string> Avisos);
+    string? NecesitaFactura, IReadOnlyList<string> Avisos)
+{
+    /// <summary>Por qué no se puede pagar en efectivo, ni entero ni en parte. Null si se puede.</summary>
+    public string? SinEfectivo { get; init; }
+}
 
 /// <summary>
 /// Caso de uso del mostrador: emite un <b>ticket</b> (factura simplificada) o, si el cliente la pide o la ley la exige, una factura completa. En los dos se vende a precio
@@ -98,6 +105,7 @@ public sealed class EmitirTicket
     private readonly IConsultaFormasPago _formasPago;
     private readonly ICondicionesTerceros _condiciones;
     private readonly IPagosAutomaticos _pagos;
+    private readonly ICajasMostrador _cajas;
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly LineasDeVenta _lineasDeVenta;
     private readonly PlasticoEnVentas _plastico;
@@ -128,6 +136,7 @@ public sealed class EmitirTicket
         IConsultaFormasPago formasPago,
         ICondicionesTerceros condiciones,
         IPagosAutomaticos pagos,
+        ICajasMostrador cajas,
         IResolverIvaEmpresa resolverIva,
         LineasDeVenta lineasDeVenta,
         PlasticoEnVentas plastico,
@@ -157,6 +166,7 @@ public sealed class EmitirTicket
         _formasPago = formasPago;
         _condiciones = condiciones;
         _pagos = pagos;
+        _cajas = cajas;
         _resolverIva = resolverIva;
         _lineasDeVenta = lineasDeVenta;
         _plastico = plastico;
@@ -176,7 +186,7 @@ public sealed class EmitirTicket
     /// <summary>Lo que suma lo que se está vendiendo, con las mismas comprobaciones que al emitirlo.</summary>
     public async Task<Resultado<TicketPrevisto>> PreverAsync(Guid empresaId, EmitirTicketComando comando, CancellationToken ct = default)
     {
-        var preparado = await PrepararAsync(empresaId, comando, ct).ConfigureAwait(false);
+        var preparado = await PrepararAsync(empresaId, comando, emitiendo: false, ct).ConfigureAwait(false);
         if (preparado.EsFallo)
         {
             return Resultado.Fallo<TicketPrevisto>(preparado.Error);
@@ -211,6 +221,7 @@ public sealed class EmitirTicket
 
         var articulos = await _productos.ObtenerVariosAsync(p.Lineas.Select(l => l.ProductoId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
         var libro = await _lineasDeVenta.PreciosAsync(empresaId, comando.ClienteId, p.Fecha, articulos.Values.ToList(), ct).ConfigureAwait(false);
+        var almacen = p.Almacen?.Id;
         var mueve = prevista.Lineas.SelectMany(l => l.MercanciaQueMueve).GroupBy(m => m.ProductoId).ToDictionary(g => g.Key, g => g.Sum(m => m.Cantidad));
         var hay = mueve.Count == 0 ? null : await _existencias.ObtenerAsync(empresaId, mueve.Keys, OrigenesMovimiento.Ticket, ct).ConfigureAwait(false);
         var lineas = prevista.Lineas.OrderBy(l => l.Orden).Take(p.Lineas.Count).Select((l, i) =>
@@ -219,15 +230,15 @@ public sealed class EmitirTicket
             var suyo = articulo is null ? null : libro.Precio(articulo, l.Cantidad);
             return new LineaTicketPrevista(l.Descripcion, l.Cantidad, articulo?.Unidad, Redondeo.Dos(l.PrecioUnitario * (1m + (l.PorcentajeIva / 100m))), l.PorcentajeDescuento, l.Base + l.CuotaIva, l.CodigoIva, l.PorcentajeIva,
                 suyo is null || p.Lineas[i].PrecioUnitario is not null ? null : DeDonde(suyo), suyo is { PermiteCambiar: false },
-                l.ProductoId is { } suya && mueve.ContainsKey(suya) ? hay?.HayPara([], suya, comando.AlmacenId) : null);
+                l.ProductoId is { } suya && mueve.ContainsKey(suya) ? hay?.HayPara([], suya, almacen) : null);
         }).ToList();
 
         // Lo que solo sale en una línea ya lo dice ella con lo que hay: aquí, lo que falta entre varias o de lo que lleva dentro un kit.
-        var faltan = mueve.Where(m => hay?.HayPara([], m.Key, comando.AlmacenId) < m.Value && !prevista.Lineas.Any(l => l.ProductoId == m.Key && l.Cantidad == m.Value)).ToList();
+        var faltan = mueve.Where(m => hay?.HayPara([], m.Key, almacen) < m.Value && !prevista.Lineas.Any(l => l.ProductoId == m.Key && l.Cantidad == m.Value)).ToList();
         var nombres = await _productos.ObtenerVariosAsync(faltan.Select(m => m.Key).ToList(), ct).ConfigureAwait(false);
-        avisos.AddRange(faltan.Select(m => $"De «{nombres.GetValueOrDefault(m.Key)?.Nombre}» quedan {Math.Max(0m, hay!.HayPara([], m.Key, comando.AlmacenId) ?? 0m).EnEspanol()} y salen {m.Value.EnEspanol()}."));
+        avisos.AddRange(faltan.Select(m => $"De «{nombres.GetValueOrDefault(m.Key)?.Nombre}» quedan {Math.Max(0m, hay!.HayPara([], m.Key, almacen) ?? 0m).EnEspanol()} y salen {m.Value.EnEspanol()}."));
         return Resultado.Ok(new TicketPrevisto(lineas, prevista.BaseImponible, prevista.CuotaIva, prevista.RecargoTotal, prevista.Total, FacturaDto.Desde(prevista).Impuestos, serie,
-            comando.Completa ? null : NecesitaFactura(p.Ficha, prevista.Total), avisos));
+            comando.Completa ? null : NecesitaFactura(p.Ficha, prevista.Total), avisos) { SinEfectivo = SinEfectivo(p.Ficha, prevista.Total) });
     }
 
     public async Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, EmitirTicketComando comando, CancellationToken ct = default)
@@ -243,7 +254,7 @@ public sealed class EmitirTicket
             }
         }
 
-        var preparado = await PrepararAsync(empresaId, comando, ct).ConfigureAwait(false);
+        var preparado = await PrepararAsync(empresaId, comando, emitiendo: true, ct).ConfigureAwait(false);
         if (preparado.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(preparado.Error);
@@ -330,7 +341,7 @@ public sealed class EmitirTicket
         }
 
         await ComisionesFactura.FijarAsync(t, p.Comercial, _productos, _familias, ct).ConfigureAwait(false);
-        await CentrosFactura.FijarAsync(empresaId, t, null, _centros, ct).ConfigureAwait(false);
+        await CentrosFactura.FijarAsync(empresaId, t, p.Centro, _centros, ct).ConfigureAwait(false);
         await RegistroVerifactu.AplicarAsync(empresaId, t, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(t);
 
@@ -430,16 +441,34 @@ public sealed class EmitirTicket
 
     /// <summary>Lo que se vende, ya comprobado quién lo compra y de dónde sale.</summary>
     /// <param name="Lineas">Con sus precios sin IVA.</param>
+    /// <param name="Caja">Null si no se vende en ninguna.</param>
+    /// <param name="Centro">El de la caja, si sigue en uso.</param>
     private sealed record TicketPreparado(ClienteFacturado Cliente, ClienteDto? Ficha, IReadOnlyList<LineaComando> Lineas, DateOnly Fecha, FormaPagoDto? FormaPago, PlazosPago Plazos, Comercial? Comercial,
-        (Guid Id, string Nombre)? Almacen);
+        (Guid Id, string Nombre)? Almacen, CajaAbierta? Caja, Guid? Centro);
 
     /// <summary>Un ticket calculado, a falta de su número.</summary>
     private sealed record TicketCalculado(Factura Provisional, List<NuevaLinea> Lineas, string? MencionFiscal, string? MencionPlastico, string Serie);
 
-    private async Task<Resultado<TicketPreparado>> PrepararAsync(Guid empresaId, EmitirTicketComando comando, CancellationToken ct)
+    private async Task<Resultado<TicketPreparado>> PrepararAsync(Guid empresaId, EmitirTicketComando comando, bool emitiendo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(comando);
         var fecha = comando.FechaEmision ?? _reloj.Hoy;
+
+        // La caja, lo primero: mientras se vende en ella nadie la cierra. Para apuntar una venta sin cobrar nada no hace falta decir cuál.
+        CajaAbierta? caja = null;
+        if (comando.CajaId is not null || (emitiendo && comando.Cobros is { Count: > 0 }))
+        {
+            var suya = await _cajas.EnAsync(empresaId, comando.CajaId, emitiendo, ct).ConfigureAwait(false);
+            if (suya.EsFallo)
+            {
+                return Fallo(suya.Error);
+            }
+
+            caja = suya.Valor;
+        }
+
+        // El de la caja vale mientras esté en uso: que se haya dado de baja no impide vender.
+        var centro = caja?.CentroCosteId is { } c && _centros is not null && await _centros.ComprobarAsync(empresaId, c, ct: ct).ConfigureAwait(false) is null ? c : (Guid?)null;
 
         // Destinatario opcional: si se indica cliente se congelan sus datos; si no, "cliente de contado".
         var cliente = ClienteFacturado.Contado;
@@ -513,7 +542,7 @@ public sealed class EmitirTicket
         }
 
         (Guid, string)? almacen = null;
-        if (comando.AlmacenId is { } almacenId && almacenId != Guid.Empty)
+        if ((comando.AlmacenId ?? caja?.AlmacenId) is { } almacenId && almacenId != Guid.Empty)
         {
             var nombre = await _almacenes.ParaServirAsync(almacenId, ct).ConfigureAwait(false);
             if (nombre.EsFallo)
@@ -537,7 +566,7 @@ public sealed class EmitirTicket
             comercial = null;
         }
 
-        return Resultado.Ok(new TicketPreparado(cliente, ficha, lineas, fecha, formaPago, PlazosPago.Resolver(formaPago, condiciones), comercial, almacen));
+        return Resultado.Ok(new TicketPreparado(cliente, ficha, lineas, fecha, formaPago, PlazosPago.Resolver(formaPago, condiciones), comercial, almacen, caja, centro));
 
         static Resultado<TicketPreparado> Fallo(Error error) => Resultado.Fallo<TicketPreparado>(error);
     }
@@ -557,7 +586,7 @@ public sealed class EmitirTicket
 
         // El precio de estantería ya lleva el impuesto de los envases de plástico: el ticket solo dice cuánto es.
         var conPlastico = await _plastico.EnFacturaAsync(empresaId, resolucion.Valor, p.Ficha, p.Fecha, aparte: false, ct: ct).ConfigureAwait(false);
-        var serie = comando.Serie;
+        var serie = string.IsNullOrWhiteSpace(comando.Serie) ? p.Caja?.SerieTickets : comando.Serie;
         if (string.IsNullOrWhiteSpace(serie))
         {
             serie = await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.Ticket, comando.ClienteId, ct).ConfigureAwait(false);
@@ -580,8 +609,27 @@ public sealed class EmitirTicket
 
         var quien = await _usuarios.ActualAsync(ct).ConfigureAwait(false);
         var venta = VentaMostrador.Crear(TimeOnly.FromDateTime(_reloj.Ahora.DateTime), quien.Id is null ? null : quien.Nombre, cobros, total, p.Ficha is not null);
-        return venta.EsFallo ? Resultado.Fallo<VentaMostrador?>(venta.Error) : Resultado.Ok<VentaMostrador?>(venta.Valor);
+        if (venta.EsFallo)
+        {
+            return Resultado.Fallo<VentaMostrador?>(venta.Error);
+        }
+
+        if (p.Caja is { Metodos.Count: > 0 } suya && venta.Valor.Cobros.FirstOrDefault(c => !suya.Metodos.Contains(c.Metodo, StringComparer.OrdinalIgnoreCase)) is { } otro)
+        {
+            return Resultado.Fallo<VentaMostrador?>(Error.Validacion("ticket.metodo_no_admitido", $"En la caja «{suya.Nombre}» no se cobra con {CobroMostrador.EnFrase(otro.Metodo)}."));
+        }
+
+        if (venta.Valor.Cobros.Any(c => LimiteEfectivo.EsEfectivo(c.Metodo)) && SinEfectivo(p.Ficha, total) is { } noSePuede)
+        {
+            return Resultado.Fallo<VentaMostrador?>(Error.Validacion("ticket.efectivo_no_permitido", noSePuede));
+        }
+
+        return Resultado.Ok<VentaMostrador?>(venta.Valor with { Caja = p.Caja?.Nombre, TurnoCajaId = p.Caja?.TurnoId });
     }
+
+    /// <summary>Por qué no se puede pagar en efectivo. A un particular que vive fuera se le puede cobrar más que a los demás.</summary>
+    private static string? SinEfectivo(ClienteDto? cliente, decimal total) =>
+        LimiteEfectivo.PorQueNo(total, cliente is { EsParticular: true } && !string.Equals(cliente.Pais, "ES", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Por qué no se le puede dejar eso a deber. Null si se puede.</summary>
     private async Task<Error?> FiarAsync(Guid empresaId, ClienteDto cliente, decimal pendiente, CancellationToken ct)
@@ -603,7 +651,7 @@ public sealed class EmitirTicket
     private async Task CobrarAsync(Guid empresaId, Guid facturaId, string numero, DateOnly fecha, VentaMostrador venta, CancellationToken ct)
     {
         if (venta.Cobros.Count > 0
-            && await _pagos.RegistrarCobrosAsync(empresaId, facturaId, venta.Cobros.Select(c => (c.Metodo, c.Importe)).ToList(), fecha, ct).ConfigureAwait(false) is { EsFallo: true } noApuntado)
+            && await _pagos.RegistrarCobrosAsync(empresaId, facturaId, venta.Cobros.Select(c => (c.Metodo, c.Importe)).ToList(), fecha, venta.TurnoCajaId, ct).ConfigureAwait(false) is { EsFallo: true } noApuntado)
         {
             _avisos.Avisar($"{numero} está emitido, pero su cobro no se ha apuntado: {noApuntado.Error.Mensaje} Apúntalo en «Cobros».");
         }
@@ -611,8 +659,10 @@ public sealed class EmitirTicket
 
     // Ni cargos, ni descuento por pronto pago, ni retención: el cliente paga lo que dice la etiqueta.
     private static EmitirFacturaComando DeFactura(TicketPreparado p, EmitirTicketComando comando) => new(p.Ficha!.Id, p.Lineas, comando.FechaEmision, PorcentajeIrpf: 0m, FormaPagoId: comando.FormaPagoId,
-        ComercialId: comando.ComercialId, AlmacenId: comando.AlmacenId, DescuentoProntoPago: 0m, OmitirCargosDefecto: true)
+        ComercialId: comando.ComercialId, AlmacenId: comando.AlmacenId ?? p.Caja?.AlmacenId, DescuentoProntoPago: 0m, OmitirCargosDefecto: true)
     {
+        Serie = string.IsNullOrWhiteSpace(comando.Serie) ? p.Caja?.SerieFacturas : comando.Serie,
+        CentroCosteId = p.Centro,
         Divisa = DivisasConocidas.Euro,
     };
 

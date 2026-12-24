@@ -1913,6 +1913,9 @@ fieldset.ficha-campos {
   background: var(--accent-soft);
 }
 /* El número es un botón para llegar con el teclado; se ve como texto enlazado. */
+.enlace.btn {
+  text-decoration: none;
+}
 a.enlace {
   color: var(--link);
   text-decoration: underline;
@@ -5280,5 +5283,175 @@ input.mostrador-buscar {
   }
   .cobro-linea {
     justify-content: flex-end;
+  }
+}
+
+/* ----------------------------------------------------------- Cajas del mostrador (V4b2) */
+/* Antes de vender: abrir la caja, o decir en cuál se está. */
+.caja-cerrada {
+  display: grid;
+  place-items: center;
+  min-height: min(60vh, 460px);
+}
+.caja-cerrada > section {
+  width: min(460px, 100%);
+  padding: 26px 28px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+}
+.caja-cerrada h1 {
+  margin: 0 0 10px;
+  font-size: 21px;
+}
+.caja-cerrada .acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0 0;
+}
+.caja-cerrada .acciones .btn {
+  min-height: 44px;
+}
+.caja-cerrada ul {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+.caja-cerrada li button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.caja-cerrada li button:hover {
+  border-color: var(--accent);
+}
+.salir-caja {
+  margin: 0;
+  text-align: right;
+}
+.aviso-caja {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+}
+.pie-modal.pie-caja {
+  flex-wrap: wrap;
+  margin: 18px -20px -20px;
+}
+/* Contar el efectivo. */
+.efectivo-caja {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  margin-top: 14px;
+}
+.efectivo-caja:first-child,
+.nota-campo + .efectivo-caja {
+  margin-top: 0;
+}
+.efectivo-caja .campo {
+  width: 170px;
+}
+.efectivo-caja .campo input {
+  font-size: 17px;
+  text-align: right;
+}
+.efectivo-caja > .btn {
+  min-height: 38px;
+}
+.efectivo-caja > span {
+  padding-bottom: 9px;
+}
+.efectivo-caja.aparte {
+  margin: 18px 0 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.piezas-caja {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px 10px;
+  margin: 12px 0 4px;
+}
+.piezas-caja label {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.piezas-caja input {
+  margin-top: 2px;
+  text-align: right;
+}
+.esperado-caja {
+  margin: 8px 0 0;
+}
+.resultado-caja {
+  margin: 0 0 14px;
+  font-size: 24px;
+  font-weight: 700;
+}
+/* La ficha de un cierre. */
+.dos-tablas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 32px;
+}
+.nota-cierre {
+  margin-top: 18px;
+}
+.desglose-caja {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.anotaciones-caja {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.anotaciones-caja li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+@media (max-width: 860px) {
+  .dos-tablas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .piezas-caja {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+/* Dos columnas, un nombre y una cifra: en el móvil sigue siendo una tabla. */
+@media (max-width: 860px) {
+  .tabla-ficha.tabla-cifras tr {
+    display: table-row;
+  }
+  .tabla-ficha.tabla-cifras td {
+    display: table-cell;
+    border-bottom: 1px solid var(--line);
+    padding: 8px 4px;
   }
 }

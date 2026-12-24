@@ -323,6 +323,7 @@ app.MapearPeligrosas();
 app.MapearTiposIva();
 app.MapearFacturacion();
 app.MapearMostrador();
+app.MapearCajas();
 app.MapearVentas();
 app.MapearAlbaranesVenta();
 app.MapearDevolucionesVenta();

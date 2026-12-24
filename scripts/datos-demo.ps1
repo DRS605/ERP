@@ -1165,8 +1165,13 @@ try {
 }
 
 # 12) Puesto de venta. El precio lo pone la tarifa y se paga con lo que sume: por eso antes se pide cuanto es.
+# Se vende en la caja de la tienda, que se abre, se cuenta y se cierra; la de la feria se cierra a ciegas y aun no se ha abierto.
+$caja = (Call POST "/cajas" @{ codigo = "01"; nombre = "Tienda"; almacenId = $tienda; fondoHabitual = 100; efectivoMaximo = 400 }).id
+$null = Call POST "/cajas" @{ codigo = "02"; nombre = "Feria"; serieTickets = "TF"; fondoHabitual = 50; metodos = @("Efectivo", "Tarjeta"); arqueoCiego = $true }
+$null = Call POST "/cajas/$caja/abrir" @{ fondo = 100 }
+$null = Call POST "/inventario/entrada" @{ productoId = $papel; almacenId = $tienda; cantidad = 24; costeUnitario = 3.1; motivo = "Papel para la tienda" }
 function En-Caja($lineasTicket, $metodos, $mas = @{}) {
-    $cuerpo = @{ lineas = @($lineasTicket) }
+    $cuerpo = @{ lineas = @($lineasTicket); cajaId = $caja }
     foreach ($k in $mas.Keys) { $cuerpo[$k] = $mas[$k] }
     $resto = [decimal](Call POST "/tickets/prever" $cuerpo).total
     $cobrosTicket = @()
@@ -1184,9 +1189,16 @@ $null = En-Caja @(@{ productoId = $zumo; cantidad = 2 }, @{ productoId = $papel;
 $null = En-Caja @(@{ productoId = $productos["LIBRO"]; cantidad = 2 }, @{ descripcion = "Papel de regalo"; cantidad = 2; precioConIva = 1.5; codigoIva = "IVA21" }) @(@{ metodo = "Tarjeta"; importe = 30 }, @{ metodo = "Efectivo" })
 $fiado = En-Caja @(@{ productoId = $zumo; cantidad = 3 }) @() @{ clienteId = $clientes[3] }
 $enFactura = En-Caja @(@{ productoId = $papel; cantidad = 2 }) @(@{ metodo = "Tarjeta" }) @{ clienteId = $clientes[1]; completa = $true }
+$null = Call POST "/cajas/$caja/turno/apuntes" @{ tipo = "Salida"; motivo = "Compra"; importe = 6.4; concepto = "Bolsas" }
+# Faltan dos euros al contar. Se deja el fondo de siempre y se vuelve a abrir.
+$contado = @((Call GET "/cajas/$caja/turno").formas | ForEach-Object { @{ metodo = $_.metodo; importe = [decimal]$_.esperado - $(if ($_.metodo -eq "Efectivo") { 2 } else { 0 }) } })
+$null = Call POST "/cajas/$caja/cerrar" @{ contado = $contado; fondoFinal = 100; nota = "Falta un cambio mal dado" }
+$null = Call POST "/cajas/$caja/abrir" @{ fondo = 100 }
+$null = En-Caja @(@{ productoId = $zumo; cantidad = 1 }) @(@{ metodo = "Efectivo" })
 $unLibro = @(@{ productoId = $productos["LIBRO"]; descripcion = "Libro tecnico"; cantidad = 1 })
 $null = Call POST "/tickets/aparcados" @{ nombre = "La del carrito azul"; total = (Call POST "/tickets/prever" @{ lineas = $unLibro }).total; lineas = $unLibro }
-Paso "4 ventas de mostrador: en efectivo, con tarjeta y efectivo, el $($fiado.numeroCompleto) que el bar deja a deber y la factura $($enFactura.numeroCompleto); y un ticket a medias"
+Paso "2 cajas: la de la tienda, con un cierre al que le faltan 2 EUR y abierta otra vez, y la de la feria, que se cierra a ciegas"
+Paso "5 ventas de mostrador: en efectivo, con tarjeta y efectivo, el $($fiado.numeroCompleto) que el bar deja a deber y la factura $($enFactura.numeroCompleto); y un ticket a medias"
 
 Write-Host "`nListo! Datos de demo cargados."
 Credenciales

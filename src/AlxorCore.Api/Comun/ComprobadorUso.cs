@@ -161,6 +161,7 @@ public static class ReferenciasRegistros
                 ("facturacion.albaran_venta.almacen_id", "albaranes de venta"),
                 ("facturacion.devolucion_venta.almacen_id", "devoluciones de venta"),
                 ("facturacion.factura.almacen_id", "facturas"),
+                ("tesoreria.caja.almacen_id", "una caja que vende de él"),
                 ("inventario.nivel_stock.almacen_id", "niveles de stock de artículos"),
                 ("inventario.nivel_stock.almacen_origen_id", "artículos que se reponen desde él"),
                 ("inventario.ubicacion_defecto.almacen_id", "ubicaciones por defecto de artículos o familias"),

@@ -41,7 +41,25 @@ public interface IConsultaMostrador
 
     /// <summary>Lo último que se ha vendido en el mostrador, lo más reciente primero.</summary>
     Task<IReadOnlyList<VentaReciente>> UltimasAsync(Guid empresaId, int cuantas, CancellationToken ct = default);
+
+    /// <summary>Lo que se ha vendido en un turno de caja.</summary>
+    Task<VentasDeTurno> DeTurnoAsync(Guid empresaId, Guid turnoCajaId, CancellationToken ct = default);
+
+    /// <summary>El número y el cliente de cada factura o ticket. Null el cliente si no se sabe quién es.</summary>
+    Task<IReadOnlyDictionary<Guid, (string Numero, string? Cliente)>> NombresAsync(Guid empresaId, IReadOnlyCollection<Guid> facturas, CancellationToken ct = default);
 }
+
+/// <summary>Cuántos tickets o facturas se han hecho, lo que suman y del primero al último. Los números faltan si no hay ninguno.</summary>
+public sealed record GrupoDeVentas(int Cuantas, decimal Total, string? Primera, string? Ultima);
+
+/// <summary>Lo que ha vendido cada persona. Sin nombre, lo que no se sabe quién vendió.</summary>
+public sealed record VentasDePersona(string? Nombre, int Cuantas, decimal Total);
+
+/// <summary>Lo que se ha vendido en un turno de caja, sin contar lo anulado.</summary>
+/// <param name="Anuladas">Los números de los tickets y las facturas que se anularon.</param>
+/// <param name="Pendiente">Lo que quedó a deber al venderlo.</param>
+public sealed record VentasDeTurno(GrupoDeVentas Tickets, GrupoDeVentas Facturas, IReadOnlyList<string> Anuladas, decimal Pendiente, IReadOnlyList<LineaCuadroImpuestos> Impuestos,
+    IReadOnlyList<VentasDePersona> Personas);
 
 /// <summary>Un ticket, o una factura de mostrador, ya emitido.</summary>
 /// <param name="EsFactura">Es una factura completa.</param>

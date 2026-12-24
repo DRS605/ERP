@@ -124,11 +124,15 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     /// <summary>A qué hora se vendió en el mostrador, quién atendió y cómo se pagó. Null si no se ha hecho en él.</summary>
     public VentaMostrador? Mostrador { get; private set; }
 
+    /// <summary>El turno de la caja en la que se vendió. Null si no fue en una caja.</summary>
+    public Guid? TurnoCajaId { get; private set; }
+
     /// <summary>Anota cómo se ha vendido en el mostrador.</summary>
     public void VendidaEnMostrador(VentaMostrador venta)
     {
         ArgumentNullException.ThrowIfNull(venta);
         Mostrador = venta;
+        TurnoCajaId = venta.TurnoCajaId;
     }
 
     /// <summary>Anota la factura periódica de la que sale.</summary>

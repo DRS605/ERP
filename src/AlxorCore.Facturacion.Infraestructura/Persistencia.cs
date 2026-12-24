@@ -120,6 +120,8 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.FacturaRecurrenteId).HasColumnName("factura_recurrente_id");
         builder.Property(f => f.PreciosConIvaIncluido).HasColumnName("precios_con_iva").IsRequired();
         builder.Property(f => f.Mostrador).HasColumnName("mostrador").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<VentaMostrador>());
+        builder.Property(f => f.TurnoCajaId).HasColumnName("turno_caja_id");
+        builder.HasIndex(f => f.TurnoCajaId).HasDatabaseName("ix_factura_turno_caja").HasFilter("turno_caja_id IS NOT NULL");
         builder.HasIndex(f => f.FacturaRecurrenteId).HasDatabaseName("ix_factura_recurrente").HasFilter("factura_recurrente_id IS NOT NULL");
         builder.Property(f => f.PresupuestoId).HasColumnName("presupuesto_id");
         builder.HasIndex(f => f.PresupuestoId).HasDatabaseName("ix_factura_presupuesto").HasFilter("presupuesto_id IS NOT NULL");
