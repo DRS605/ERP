@@ -24,7 +24,12 @@ internal static class DocumentoContableVenta
     public static DocumentoContabilizable DeFactura(Factura f, string origen, Guid? clienteId, string? tipoCliente, IReadOnlyList<NuevaLinea>? datos = null) => new(
         SentidoContable.Venta, origen, f.Id, f.NumeroCompleto, clienteId, f.ClienteNombre, f.FechaEmision,
         f.BaseImponible, CodigoIva(f), f.CuotaIva, f.PorcentajeIrpf, f.RetencionIrpf, f.Total, TipoTercero: tipoCliente,
-        CuotaRecargo: f.RecargoTotal, Lineas: RepartoContable.Agrupar(Reparto(f, datos)), CuotaIgic: CuotaIgic(f));
+        CuotaRecargo: f.RecargoTotal, Lineas: RepartoContable.Agrupar(Reparto(f, datos)), CuotaIgic: CuotaIgic(f))
+    {
+        Suplidos = Suplidos(f, 1m).ToList(),
+    };
+
+    private static IEnumerable<SuplidoContabilizable> Suplidos(Factura f, decimal signo) => f.Suplidos.Select(s => new SuplidoContabilizable(s.CuentaContable, s.Concepto, signo * s.Importe));
 
     /// <summary>La diferencia rectificativa − original, artículo a artículo; null si no cambia ningún importe.</summary>
     public static DocumentoContabilizable? DeRectificativa(Factura r, Factura original, string? tipoCliente)
@@ -35,7 +40,8 @@ internal static class DocumentoContableVenta
         var retencion = r.RetencionIrpf - original.RetencionIrpf;
         var total = r.Total - original.Total;
         var lineas = RepartoContable.Diferencia(Reparto(r), Reparto(original));
-        if (baseImponible == 0m && cuotaIva == 0m && recargo == 0m && retencion == 0m && total == 0m && lineas.Count == 0)
+        var suplidos = Suplidos(r, 1m).Concat(Suplidos(original, -1m)).GroupBy(s => (s.Cuenta, s.Concepto)).Select(g => g.First() with { Importe = g.Sum(s => s.Importe) }).Where(s => s.Importe != 0m).ToList();
+        if (baseImponible == 0m && cuotaIva == 0m && recargo == 0m && retencion == 0m && total == 0m && lineas.Count == 0 && suplidos.Count == 0)
         {
             return null;
         }
@@ -44,14 +50,17 @@ internal static class DocumentoContableVenta
             SentidoContable.Venta, OrigenesContabilizacion.FacturaVenta, r.Id,
             $"{r.NumeroCompleto} (rect. {original.NumeroCompleto})", r.ClienteId, r.ClienteNombre, r.FechaEmision,
             baseImponible, CodigoIva(r), cuotaIva, r.PorcentajeIrpf, retencion, total, TipoTercero: tipoCliente,
-            CuotaRecargo: recargo, Lineas: lineas, CuotaIgic: CuotaIgic(r) - CuotaIgic(original));
+            CuotaRecargo: recargo, Lineas: lineas, CuotaIgic: CuotaIgic(r) - CuotaIgic(original))
+        {
+            Suplidos = suplidos,
+        };
     }
 
     /// <summary>Una rectificativa que solo lleva lo que cambia: el asiento de su factura, con las que corrige. Null si no cambia ningún importe.</summary>
     public static DocumentoContabilizable? DeDiferencias(Factura r, string? tipoCliente)
     {
         var documento = DeFactura(r, OrigenesContabilizacion.FacturaVenta, r.ClienteId, tipoCliente) with { Referencia = $"{r.NumeroCompleto} (rect. {Corregidas(r)})" };
-        return documento is { BaseImponible: 0m, CuotaIva: 0m, CuotaRecargo: 0m, RetencionIrpf: 0m, Total: 0m, Lineas: null or { Count: 0 } } ? null : documento;
+        return documento is { BaseImponible: 0m, CuotaIva: 0m, CuotaRecargo: 0m, RetencionIrpf: 0m, Total: 0m, Lineas: null or { Count: 0 }, Suplidos.Count: 0 } ? null : documento;
     }
 
     /// <summary>Una rectificativa que recupera el IVA de un impago, o lo vuelve a repercutir: solo el impuesto contra el cliente. La venta y lo que debe de ella siguen igual.</summary>

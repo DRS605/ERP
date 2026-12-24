@@ -359,7 +359,9 @@ public static class GeneradorXmlFacturae
     private static void EscribirMenciones(XmlWriter w, FacturaDto factura)
     {
         var enLugarDe = ContenidoLegalFactura.TicketsSustituidos(factura) is { } tickets ? $"Factura emitida en sustitución de las facturas simplificadas {tickets}." : null;
-        var trozos = new[] { enLugarDe, factura.MencionFiscal, factura.MencionPlastico }.Where(m => !string.IsNullOrWhiteSpace(m)).SelectMany(m => m!.Chunk(250)).Select(c => new string(c)).ToList();
+        // El fichero solo admite el importe y el número de cada suplido: de qué es se dice aquí.
+        var suplidos = string.Join("; ", factura.EnSuMoneda().Suplidos.Select(s => $"{(s.Justificante is null ? s.Concepto : $"{s.Concepto} ({s.Justificante})")}: {Dec(s.Importe)}"));
+        var trozos = new[] { enLugarDe, factura.MencionFiscal, factura.MencionPlastico, suplidos.Length > 0 ? $"Suplidos pagados por cuenta del cliente: {suplidos}." : null }.Where(m => !string.IsNullOrWhiteSpace(m)).SelectMany(m => m!.Chunk(250)).Select(c => new string(c)).ToList();
         if (trozos.Count == 0)
         {
             return;
@@ -385,8 +387,33 @@ public static class GeneradorXmlFacturae
         El(w, "TotalTaxOutputs", Dec(factura.CuotaIva + factura.RecargoTotal));
         El(w, "TotalTaxesWithheld", Dec(factura.RetencionIrpf));
         El(w, "InvoiceTotal", Dec(invoiceTotal));
+
+        // Los suplidos no son de la factura (no llevan IVA ni están en su base), pero sí de lo que hay que pagar.
+        if (factura.Suplidos.Count > 0)
+        {
+            Ini(w, "ReimbursableExpenses");
+            foreach (var s in factura.Suplidos)
+            {
+                Ini(w, "ReimbursableExpenses");
+                if (s.Justificante is { Length: <= MaximoReferencia })
+                {
+                    El(w, "InvoiceNumber", s.Justificante);
+                }
+
+                El(w, "ReimbursableExpensesAmount", Dec(s.Importe));
+                w.WriteEndElement();
+            }
+
+            w.WriteEndElement();
+        }
+
         El(w, "TotalOutstandingAmount", Dec(invoiceTotal));
         El(w, "TotalExecutableAmount", Dec(factura.Total));
+        if (factura.Suplidos.Count > 0)
+        {
+            El(w, "TotalReimbursableExpenses", Dec(factura.TotalSuplidos));
+        }
+
         w.WriteEndElement();
     }
 
@@ -510,7 +537,8 @@ public static class GeneradorXmlFacturae
     private static decimal? EnEuros(FacturaDto factura, decimal importe) => factura.EnDivisa is null ? null : importe;
 
     // --- Utilidades ---
-    private static decimal InvoiceTotal(FacturaDto f) => Redondear(f.BaseImponible + f.CuotaIva + f.RecargoTotal);
+    /// <summary>Como lo define Facturae: la base y los impuestos repercutidos menos los retenidos. Los suplidos solo están en lo que hay que pagar.</summary>
+    private static decimal InvoiceTotal(FacturaDto f) => Redondear(f.BaseImponible + f.CuotaIva + f.RecargoTotal - f.RetencionIrpf);
 
     private static void Ini(XmlWriter w, string nombre) => w.WriteStartElement(nombre);
 

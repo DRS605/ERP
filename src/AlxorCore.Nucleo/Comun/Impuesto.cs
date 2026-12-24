@@ -54,6 +54,9 @@ public sealed class Impuesto
     /// <summary>Longitud máxima de un código de IVA en cualquier documento (la del catálogo de la empresa).</summary>
     public const int LongitudMaximaCodigo = 15;
 
+    /// <summary>El de lo que no está sujeto al IVA, como los suplidos.</summary>
+    public const string CodigoNoSujeto = "NOSUJETO";
+
     /// <summary>Prefijo reservado a los tipos del IGIC canario (IGIC7, IGIC3…).</summary>
     public const string PrefijoIgic = "IGIC";
 

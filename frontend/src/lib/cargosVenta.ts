@@ -7,7 +7,7 @@ import { dineroEn, EN_EUROS, monedaParaCalcular, simboloDe, type MonedaEnUso } f
 import { redondear } from "./redondeo";
 
 export type CalculoCargo = "Importe" | "Porcentaje" | "PorKilo" | "PorUnidad" | "PorBulto" | "PorPale";
-export type DestinoCargo = "Aparte" | "EnElPrecio" | "SoloCoste";
+export type DestinoCargo = "Aparte" | "EnElPrecio" | "SoloCoste" | "Suplido";
 export type RepartoCargo = "PorImporte" | "PorKilos" | "PorUnidades" | "PorBultos";
 export type BaseCargo = "Neto" | "Bruto" | "Acumulado";
 
@@ -20,6 +20,7 @@ export const CALCULOS_CARGO: Opcion<CalculoCargo>[] = [
 export const calculosEn = (divisa: string) => CALCULOS_CARGO.map((c) => ({ ...c, nombre: c.nombre.replace("€", simboloDe(divisa)) }));
 export const DESTINOS_CARGO: Opcion<DestinoCargo>[] = [
   { valor: "Aparte", nombre: "En una línea aparte" }, { valor: "EnElPrecio", nombre: "Dentro del precio de la mercancía" }, { valor: "SoloCoste", nombre: "Solo como coste: el cliente no lo paga" },
+  { valor: "Suplido", nombre: "Suplido: lo pagado por cuenta del cliente" },
 ];
 export const REPARTOS_CARGO: Opcion<RepartoCargo>[] = [
   { valor: "PorImporte", nombre: "Repartido por importe" }, { valor: "PorKilos", nombre: "Repartido por kilos" }, { valor: "PorUnidades", nombre: "Repartido por unidades" }, { valor: "PorBultos", nombre: "Repartido por bultos" },
@@ -28,8 +29,10 @@ export const BASES_CARGO: Opcion<BaseCargo>[] = [
   { valor: "Neto", nombre: "Sobre el precio con descuento" }, { valor: "Bruto", nombre: "Sobre el precio sin descuento" }, { valor: "Acumulado", nombre: "Sobre el precio con los cargos anteriores" },
 ];
 
-/** Lo que un cargo tiene de puertas adentro: el cliente no lo ve. */
+/** Lo que un cargo tiene además de cuánto es: salvo el justificante, el cliente no lo ve. */
 export interface DetalleCargo {
+  /** De un suplido, la factura o el recibo que está a nombre del cliente. */
+  justificante?: string | null;
   /** La cuenta contable de su línea, si va aparte. Sin ella, la que digan las reglas de contabilización. */
   cuenta?: string | null;
   /** El proveedor al que se lo paga la empresa. */
@@ -76,23 +79,34 @@ export function cuantoEs(c: Pick<DatosCargo, "calculo" | "valor" | "esAbono">, d
 /** Cómo se llama en los totales: «Envases (10 bultos)», «Seguro (2 %)», «Portes». */
 export function enTotales(c: CargoVenta): string {
   const unidades: Partial<Record<CalculoCargo, [string, string]>> = { PorKilo: ["kg", "kg"], PorUnidad: ["unidad", "unidades"], PorBulto: ["bulto", "bultos"], PorPale: ["palé", "palés"] };
+  if (c.destino === "Suplido") return nombreSuplido(c);
   const suya = unidades[c.calculo];
   if (suya) return `${c.concepto} (${cantidad(c.cantidad)} ${c.cantidad === 1 ? suya[0] : suya[1]})`;
   return c.calculo === "Porcentaje" ? `${c.concepto} (${tantoPorCiento(c.valor)})` : c.concepto;
 }
+/** «Suplido: Tasas de aduana (DUA 26ES0021)» */
+export const nombreSuplido = (s: { concepto: string; justificante?: string | null }) => `Suplido: ${s.concepto}${s.justificante ? ` (${s.justificante})` : ""}`;
 /** «Ecotasa (0,05 € por kilo), 107,40 €; Comisión (2 %), 12,00 €» */
 export const enumerarCargos = (cargos: CargoVenta[], divisa?: string) =>
   cargos.map((c) => `${c.concepto}${c.calculo === "Importe" ? "" : ` (${cuantoEs(c, divisa)})`}, ${dineroEn(divisa).dinero(c.importe)}`).join("; ");
-/** Lo de puertas adentro que se manda: la cuenta es solo de los que van aparte, y la comisión no mira los que son solo coste. */
+/** Lo que se manda de su detalle: la cuenta es solo de los que tienen línea propia, la comisión no mira lo que no es una venta y el justificante es de los suplidos. */
 export const cuerpoDetalle = (c: DetalleCargo & Pick<DatosCargo, "destino">): DetalleCargo => ({
-  cuenta: (c.destino === "Aparte" && c.cuenta?.trim()) || undefined, acreedorId: c.acreedorId || undefined, sinComision: (c.destino !== "SoloCoste" && c.sinComision) || undefined,
+  cuenta: ((c.destino === "Aparte" || c.destino === "Suplido") && c.cuenta?.trim()) || undefined, acreedorId: c.acreedorId || undefined, sinComision: (cuentaParaComision(c) && c.sinComision) || undefined,
+  justificante: (c.destino === "Suplido" && c.justificante?.trim()) || undefined,
 });
+/** Es parte de lo que se vende: puede contar o no para la comisión. */
+export const cuentaParaComision = (c: Pick<DatosCargo, "destino">) => c.destino === "Aparte" || c.destino === "EnElPrecio";
+/** Un suplido es lo que se pagó, sin más: ni se calcula ni se abona. */
+export const conDestino = (destino: DestinoCargo): Partial<Pick<DatosCargo, "destino" | "calculo" | "esAbono">> => (destino === "Suplido" ? { destino, calculo: "Importe", esAbono: false } : { destino });
 /** Lo que tiene, dicho en partes: «para Transportes Vega», «cuenta 7590001», «sin comisión». */
 export const partesDetalle = (c: DetalleCargo & Pick<DatosCargo, "destino">): string[] => {
   const suyo = cuerpoDetalle(c);
   return [suyo.acreedorId && `para ${c.acreedorNombre || "un proveedor"}`, suyo.cuenta && `cuenta ${suyo.cuenta}`, suyo.sinComision && "sin comisión"].filter((x): x is string => !!x);
 };
 export const vanAparte = <C extends Pick<DatosCargo, "destino">>(cargos: C[] | null | undefined) => (cargos ?? []).filter((c) => c.destino === "Aparte");
+export const suplidosDe = <C extends Pick<DatosCargo, "destino">>(cargos: C[] | null | undefined) => (cargos ?? []).filter((c) => c.destino === "Suplido");
+/** Entra en el precio de la mercancía o en su coste: se reparte entre las líneas. */
+export const vaEnLaMercancia = (c: Pick<DatosCargo, "destino">) => c.destino === "EnElPrecio" || c.destino === "SoloCoste";
 
 // ---------------------------------------------------------------------------- Lo que se escribe
 
@@ -102,9 +116,11 @@ let siguiente = 0;
 const clave = () => `c${++siguiente}`;
 export const cargoNuevo = (codigoIva: string): CargoEscrito =>
   ({ clave: clave(), concepto: "", valor: "", codigoIva, calculo: "Importe", esAbono: false, destino: "Aparte", reparto: "PorImporte", base: "Neto", porDefecto: false });
+/** Un suplido no lleva IVA: si pasa a ir aparte, se le pone el general. */
+export const suIvaEscrito = (c: Pick<DatosCargo, "destino" | "codigoIva">) => (c.destino === "Suplido" ? "" : c.codigoIva);
 export const cargoEscrito = (c: DatosCargo): CargoEscrito => ({
-  clave: clave(), concepto: c.concepto, valor: String(c.valor), codigoIva: c.codigoIva, calculo: c.calculo, esAbono: c.esAbono, destino: c.destino, reparto: c.reparto, base: c.base, porDefecto: !!c.porDefecto,
-  cuenta: c.cuenta, acreedorId: c.acreedorId, acreedorNombre: c.acreedorNombre, sinComision: c.sinComision,
+  clave: clave(), concepto: c.concepto, valor: String(c.valor), codigoIva: suIvaEscrito(c), calculo: c.calculo, esAbono: c.esAbono, destino: c.destino, reparto: c.reparto, base: c.base, porDefecto: !!c.porDefecto,
+  cuenta: c.cuenta, acreedorId: c.acreedorId, acreedorNombre: c.acreedorNombre, sinComision: c.sinComision, justificante: c.justificante,
 });
 const enBlanco = (c: CargoEscrito) => !c.concepto.trim() && !c.valor.trim();
 export const cuerpoCargo = (c: CargoEscrito): DatosCargo => ({
@@ -137,7 +153,7 @@ export interface LineaPorCalcular {
   sinPrecio?: boolean;
 }
 export interface LineaCalculada { precioUnitario: number | null; base: number; coste: number; cargos: CargoDeLinea[] }
-export interface TotalesVenta { base: number; iva: number; recargo: number; total: number; desglose: { codigoIva: string; porcentaje: number; base: number; cuota: number; porcentajeRecargo: number; recargo: number }[] }
+export interface TotalesVenta { base: number; iva: number; recargo: number; suplidos?: number; total: number; desglose: { codigoIva: string; porcentaje: number; base: number; cuota: number; porcentajeRecargo: number; recargo: number }[] }
 export interface CargosPrevistos { lineas: LineaCalculada[]; cargos: CargoVenta[]; netoLineas: number; totales: TotalesVenta; avisos: string[] }
 
 interface Calculo {
@@ -238,10 +254,10 @@ export function useCargosDocumento({ clienteId, facturarAId, lineas, fecha = "",
     if (!deSiempre) return;
     const antes = leidos.current;
     leidos.current = deSiempre;
-    setPuestos((p) => (p.de === clienteId ? { ...p, lista: conLosDeHoy(p.lista, antes, deSiempre) } : { de: clienteId, lista: [...p.lista.filter((c) => !c.porDefecto), ...deSiempre.filter((c) => esFactura || c.destino !== "Aparte").map((c) => cargoEscrito({ ...c, porDefecto: true }))] }));
+    setPuestos((p) => (p.de === clienteId ? { ...p, lista: conLosDeHoy(p.lista, antes, deSiempre) } : { de: clienteId, lista: [...p.lista.filter((c) => !c.porDefecto), ...deSiempre.filter((c) => esFactura || vaEnLaMercancia(c)).map((c) => cargoEscrito({ ...c, porDefecto: true }))] }));
   }, [deSiempre, clienteId, esFactura]);
 
-  const utiles = puestos.lista.filter((c) => !enBlanco(c) && !(repartidos && c.destino !== "Aparte"));
+  const utiles = puestos.lista.filter((c) => !enBlanco(c) && !(repartidos && vaEnLaMercancia(c)));
   const suyas = lineas.map((l, i) => ({ l, i })).filter(({ l }) => l.cantidad > 0 && (l.productoId || l.descripcion));
   const pedido = clienteId && utiles.length > 0 && suyas.length > 0 && moneda.aplicado !== null
     ? JSON.stringify({ clienteId, facturarAId, fecha: fecha || null, recargoEquivalencia, ...monedaParaCalcular(moneda), lineas: suyas.map(({ l }) => l), cargos: utiles.map((c) => ({ ...cuerpoCargo(c), concepto: c.concepto.trim() || "Sin nombre" })) }) : "";
@@ -260,7 +276,7 @@ export function useCargosDocumento({ clienteId, facturarAId, lineas, fecha = "",
 
   const cambiar = useCallback((cambio: (antes: CargoEscrito[]) => CargoEscrito[]) => setPuestos((p) => ({ ...p, lista: cambio(p.lista) })), []);
   const empezar = useCallback((de = "", guardados: CargoVenta[] = []) => { setPuestos({ de, lista: guardados.map(cargoEscrito) }); setCalculo(SIN_CALCULAR); }, []);
-  const enLaFactura = useMemo(() => (esFactura ? [] : vanAparte(otroPaga ? delOtro : deSiempre)), [deSiempre, delOtro, otroPaga, esFactura]);
+  const enLaFactura = useMemo(() => (esFactura ? [] : (otroPaga ? delOtro : deSiempre)?.filter((c) => !vaEnLaMercancia(c)) ?? []), [deSiempre, delOtro, otroPaga, esFactura]);
   const { previstos } = calculo;
   return {
     lista: puestos.lista, cambiar, enLaFactura, deSiempre, previstos: pedido ? previstos : null, error: pedido ? calculo.error : "", alDia: calculo.pedido === pedido, empezar,

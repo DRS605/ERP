@@ -63,7 +63,16 @@ public sealed record DocumentoContabilizable(
     decimal CuotaRecargo = 0m,
     string? CuentaResultado = null,
     IReadOnlyList<LineaContabilizable>? Lineas = null,
-    decimal CuotaIgic = 0m);
+    decimal CuotaIgic = 0m)
+{
+    /// <summary>Lo pagado por cuenta del cliente que se le pide en el documento: está en el total, pero no en la base. No es un ingreso.</summary>
+    public IReadOnlyList<SuplidoContabilizable> Suplidos { get; init; } = [];
+}
+
+/// <summary>Un suplido de un documento de venta.</summary>
+/// <param name="Cuenta">La cuenta en la que se apuntó al pagarlo, que ahora se salda. Null = la de siempre.</param>
+/// <param name="Importe">Negativo si una rectificativa lo baja.</param>
+public sealed record SuplidoContabilizable(string? Cuenta, string Concepto, decimal Importe);
 
 /// <summary>
 /// Una parte de la base imponible de un documento contabilizable. La suma de las bases es la base del documento.

@@ -114,7 +114,7 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
       const recuperadas = recuperadasDeAnulada(f, suyo.documentos ?? []);
       const conEllas = recuperadas.size === 0 ? null
         : await api.post<FacturaNuevaPrevista>("/facturas/prever", { clienteId: c.id, formaPagoId: NINGUNO, lineas: [...recuperadas.values()].map((l) => cuerpoLineaFactura(l, (x) => x.codigoIva)) }).catch(() => null);
-      const { lineas, cargos: suyosAparte } = copiaDeFactura(f, Array.isArray(deSiempre) ? deSiempre : [], recuperadas, conEllas?.anadidas?.map((a) => a.descripcion));
+      const { lineas, cargos: suyosAparte } = copiaDeFactura(f, Array.isArray(deSiempre) ? deSiempre : [], recuperadas, conEllas ? [...conEllas.anadidas.map((a) => a.descripcion), ...(conEllas.suplidos ?? []).map((s) => s.concepto)] : undefined);
       setCopiada({ numero: f.numeroCompleto, recuperada: recuperadas.size > 0 });
       poner({ ...cabeceraCopiada(f), lineas });
       if (suyosAparte.length > 0) cargos.cambiar((antes) => [...antes, ...suyosAparte.map(cargoEscrito)]);

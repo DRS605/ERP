@@ -192,6 +192,7 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         (impuesto, factura.CuotaIva),
                         .. factura.RecargoTotal != 0m ? [(t["Recargo de equivalencia"], factura.RecargoTotal)] : Array.Empty<(string, decimal)>(),
                         .. factura.RetencionIrpf != 0m ? [(t.Con("Retención IRPF ({0})", t.Porcentaje(factura.PorcentajeIrpf)), -factura.RetencionIrpf)] : Array.Empty<(string, decimal)>(),
+                        .. factura.Suplidos.Select(s => (PlantillaImpreso.Suplido(t, s.Concepto, s.Justificante), s.Importe)),
                     ],
                     t["Total"], factura.Total, factura.Divisa);
                 if (factura.EnDivisa is not null)
@@ -264,6 +265,11 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
         if (importe.Retencion != 0m)
         {
             trozos.Add($"{t.Con("Retención IRPF ({0})", t.Porcentaje(factura.PorcentajeIrpf))} {t.Numero(-importe.Retencion)}");
+        }
+
+        if (importe.Suplidos != 0m)
+        {
+            trozos.Add($"{t["Suplidos"]} {t.Numero(importe.Suplidos)}");
         }
 
         trozos.Add($"{t["Total"]} {t.Importe(importe.Total, factura.Divisa)}");

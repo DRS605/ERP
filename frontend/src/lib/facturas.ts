@@ -176,7 +176,19 @@ export interface Vencimiento {
   importeDivisa?: number | null;
 }
 /** Lo que suma una factura en una moneda. */
-export interface ImportesFactura { base: number; iva: number; recargo: number; retencion: number; total: number }
+export interface ImportesFactura { base: number; iva: number; recargo: number; retencion: number; suplidos?: number; total: number }
+/** Lo que se ha pagado por cuenta del cliente y se le pide en la factura, sin IVA. */
+export interface SuplidoFactura {
+  id: string;
+  concepto: string;
+  justificante?: string | null;
+  importe: number;
+  /** En la moneda de la factura, si no son euros. */
+  importeDivisa?: number | null;
+  cuentaContable?: string | null;
+  acreedorId?: string | null;
+  acreedorNombre?: string | null;
+}
 /** Sus importes son en euros, en los que se declara; los de su moneda, si es otra, van aparte. */
 export interface Factura extends ConMoneda {
   id: string;
@@ -216,6 +228,8 @@ export interface Factura extends ConMoneda {
   enDivisa?: ImportesFactura | null;
   impuestosDivisa?: ImpuestoFactura[] | null;
   lineas: LineaFactura[];
+  /** Están en el total, pero no en la base. */
+  suplidos?: SuplidoFactura[];
   referencia?: string | null;
   observaciones?: string | null;
   notasInternas?: string | null;
@@ -314,6 +328,7 @@ export const motivoRectificacion = (f: Pick<Factura, "motivoRectificacion" | "re
 export const enSuMoneda = (f: Factura): Factura => (!f.enDivisa ? f : {
   ...f, baseImponible: f.enDivisa.base, cuotaIva: f.enDivisa.iva, recargoTotal: f.enDivisa.recargo, retencionIrpf: f.enDivisa.retencion, total: f.enDivisa.total, impuestos: f.impuestosDivisa ?? undefined,
   lineas: f.lineas.map((l) => ({ ...l, precioUnitario: l.precioDivisa ?? l.precioUnitario, base: l.baseDivisa ?? l.base })),
+  suplidos: f.suplidos?.map((s) => ({ ...s, importe: s.importeDivisa ?? s.importe })),
   vencimientos: f.vencimientos?.map((v) => ({ ...v, importe: v.importeDivisa ?? v.importe })),
   rectificacion: f.rectificacion && {
     ...f.rectificacion, importe: f.rectificacion.importeDivisa ?? f.rectificacion.importe, facturas: f.rectificacion.facturas.map((x) => ({ ...x, cambia: x.cambiaEnDivisa ?? x.cambia })),

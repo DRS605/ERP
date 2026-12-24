@@ -60,7 +60,18 @@ public sealed record LineaAlbaranVentaDto(Guid? LineaPedidoId, Guid? ProductoId,
 public sealed record DocumentoVinculado(Guid Id, string Numero, string Estado, string? Referencia = null);
 
 /// <summary>Lo que suma un documento de venta que aún no es una factura.</summary>
-public sealed record TotalesVenta(decimal Base, decimal Iva, decimal Recargo, decimal Total, IReadOnlyList<IvaDeTotal> Desglose);
+/// <param name="Total">Lo que se le pide al cliente, con los suplidos.</param>
+public sealed record TotalesVenta(decimal Base, decimal Iva, decimal Recargo, decimal Total, IReadOnlyList<IvaDeTotal> Desglose)
+{
+    /// <summary>Lo que se ha pagado por cuenta del cliente: va sin IVA y fuera de la base.</summary>
+    public decimal Suplidos { get; init; }
+
+    internal static TotalesVenta De(IReadOnlyList<IvaDeTotal> desglose, decimal suplidos)
+    {
+        var (neto, cuota, recargo) = (desglose.Sum(i => i.Base), desglose.Sum(i => i.Cuota), desglose.Sum(i => i.Recargo));
+        return new TotalesVenta(neto, cuota, recargo, neto + cuota + recargo + suplidos, desglose) { Suplidos = suplidos };
+    }
+}
 
 public sealed record AlbaranVentaDto(Guid Id, Guid? PedidoId, Guid ClienteId, string ClienteNombre, int Numero, string NumeroCompleto, DateOnly Fecha, string? Referencia,
     Guid? ComercialId, string? ComercialNombre, Guid? AlmacenId, string? AlmacenNombre, string? DireccionEnvio,
@@ -409,8 +420,7 @@ public sealed class TotalesDeVenta
         var desglose = importes.GroupBy(i => (i.CodigoIva, i.PorcentajeRecargo))
             .Select(g => new IvaDeTotal(g.Key.CodigoIva, g.First().Porcentaje, g.Sum(i => i.Base), g.Sum(i => i.Cuota), g.Key.PorcentajeRecargo, g.Sum(i => i.Recargo)))
             .OrderByDescending(i => i.Porcentaje).ThenBy(i => i.CodigoIva, StringComparer.Ordinal).ToList();
-        var (neto, cuota, equivalencia) = (desglose.Sum(i => i.Base), desglose.Sum(i => i.Cuota), desglose.Sum(i => i.Recargo));
-        return new TotalesVenta(neto, cuota, equivalencia, neto + cuota + equivalencia, desglose);
+        return TotalesVenta.De(desglose, cargos.Where(c => c.Destino == DestinoCargo.Suplido).Sum(c => c.Importe));
     }
 
     private async Task<(decimal Iva, decimal Recargo)> TipoAsync(Guid empresaId, string codigo, CancellationToken ct)

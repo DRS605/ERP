@@ -123,7 +123,11 @@ internal sealed record CobroAlDarla(decimal? Cobrado = null, string? Metodos = n
 /// <param name="AvisoNif">Si al cliente le falta el NIF.</param>
 public sealed record FacturaPrevista(string? Serie, decimal Base, decimal Iva, decimal Recargo, decimal Retencion, decimal Total, string? FormaPago,
     IReadOnlyList<VencimientoFacturaDto> Vencimientos, string? AvisoRiesgo, string? AvisoIva = null, string Divisa = DivisasConocidas.Euro, decimal? TotalDivisa = null,
-    string? AvisoNif = null);
+    string? AvisoNif = null)
+{
+    /// <summary>Lo pagado por cuenta del cliente, que está en el total y no en la base. En euros.</summary>
+    public decimal Suplidos { get; init; }
+}
 
 /// <summary>Una línea que la factura lleva además de las escritas: un cargo o abono, el descuento por pronto pago o el impuesto de los envases de plástico.</summary>
 public sealed record LineaAnadida(string Descripcion, decimal Cantidad, decimal PrecioUnitario, decimal Base, string CodigoIva, decimal PorcentajeIva);
@@ -150,6 +154,9 @@ public sealed record FacturaNuevaPrevista(string? Serie, DateOnly FechaEmision, 
 
     /// <summary>Los cargos y abonos de importe fijo de los documentos de los que sale, y si se cobran en esta.</summary>
     public IReadOnlyList<CargosFijosDeDocumento> CargosFijos { get; init; } = [];
+
+    /// <summary>Lo pagado por cuenta del cliente, que está en el total y no en la base ni entre las líneas añadidas.</summary>
+    public IReadOnlyList<SuplidoDto> Suplidos { get; init; } = [];
 }
 
 /// <summary>
@@ -433,7 +440,7 @@ public sealed class EmitirFactura
         var cobro = riesgo.Valor.Cobro;
         return cobro.GenerarVencimientos(f) is { EsFallo: true } noVencen ? Resultado.Fallo<FacturaPrevista>(noVencen.Error)
             : Resultado.Ok(new FacturaPrevista(p.Serie, f.BaseImponible, f.CuotaIva, f.RecargoTotal, f.RetencionIrpf, f.Total, cobro.FormaPagoNombre, Vencimientos(f), riesgo.Valor.Aviso, AvisoIva(f),
-                f.Divisa, f.TotalDivisa, AvisoSinNif(f)));
+                f.Divisa, f.TotalDivisa, AvisoSinNif(f)) { Suplidos = f.TotalSuplidos });
     }
 
     /// <summary>Calcula la factura que alguien está escribiendo, con las mismas comprobaciones que al emitirla, sin numerarla ni guardar nada.</summary>
@@ -471,7 +478,8 @@ public sealed class EmitirFactura
             Divisa = f.Divisa,
             Cambio = f.Moneda.PorEuro,
             CambioPactado = f.CambioPactado,
-            EnEuros = f.Moneda.EsEuro ? null : new ImportesFactura(f.BaseImponible, f.CuotaIva, f.RecargoTotal, f.RetencionIrpf, f.Total),
+            EnEuros = f.Moneda.EsEuro ? null : f.Importes,
+            Suplidos = vista.Suplidos,
         });
     }
 
@@ -509,14 +517,14 @@ public sealed class EmitirFactura
     private sealed record FacturaPreparada(EmitirFacturaComando Comando, ClienteDto Cliente, AlxorCore.Terceros.Dominio.Comercial? Comercial, ClienteFacturado Facturado,
         List<NuevaLinea> Lineas, IReadOnlyList<(decimal PrecioUnitario, decimal PorcentajeDescuento)> Precios, IReadOnlyList<CargoComando> Cargos, decimal ProntoPago, string? MencionPlastico, string? MencionFiscal,
         DateOnly FechaEmision, DateOnly FechaOperacion, decimal PorcentajeIrpf, string? Serie, FormaPagoDto? FormaPago, CobroFactura Cobro, Guid? CuentaCobroId, CuentaDeCobro? CuentaElegida, Transportista? Transportista,
-        bool EntregaIntracomunitaria, MonedaDocumento Moneda)
+        bool EntregaIntracomunitaria, MonedaDocumento Moneda, IReadOnlyList<NuevoSuplido> Suplidos)
     {
         /// <summary>La factura con el número 0: para saber lo que suma antes de gastar un número.</summary>
         public Resultado<Factura> Provisional(Guid empresaId, IReloj reloj) => ConNumero(empresaId,
             new NumeroFactura(string.IsNullOrWhiteSpace(Serie) ? SerieNumeracion.PrefijoFacturaPorDefecto : Serie!, FechaEmision.Year, 0), Cobro, reloj);
 
         public Resultado<Factura> ConNumero(Guid empresaId, NumeroFactura numero, CobroFactura cobro, IReloj reloj, Guid? id = null) =>
-            Factura.Emitir(empresaId, numero, FechaEmision, FechaOperacion, Facturado, Lineas, PorcentajeIrpf, reloj, cobro.Plazos.UltimoVencimiento(FechaEmision), EntregaIntracomunitaria, Moneda, id);
+            Factura.Emitir(empresaId, numero, FechaEmision, FechaOperacion, Facturado, Lineas, PorcentajeIrpf, reloj, cobro.Plazos.UltimoVencimiento(FechaEmision), EntregaIntracomunitaria, Moneda, id, Suplidos);
     }
 
     /// <summary>
@@ -689,7 +697,11 @@ public sealed class EmitirFactura
         // Los que van aparte: primero los de los documentos que se facturan, que ya vienen calculados sobre lo suyo.
         var paraCargos = lineas.ConvertAll(l => CargosDeVenta.ParaCargos(l));
         var aparte = new List<CargoAparte>(origen?.Cargos ?? []);
-        aparte.AddRange(CalculoCargos.Aparte(puestos.Valor.Cargos.Select(c => c.Datos), paraCargos, yaCobrado: aparte.Sum(c => c.Importe)));
+        aparte.AddRange(CalculoCargos.Aparte(puestos.Valor.Cargos.Select(c => c.Datos), paraCargos, yaCobrado: aparte.Where(c => !c.EsSuplido).Sum(c => c.Importe)));
+
+        // Lo que se ha pagado por cuenta del cliente no es de la venta: ni es una línea ni entra en la base.
+        var suplidos = aparte.Where(c => c.EsSuplido).Select(NuevoSuplido.De).ToList();
+        aparte.RemoveAll(c => c.EsSuplido);
 
         // El descuento por pronto pago, sobre lo que suman las líneas y con el IVA de la primera.
         var prontoPago = Math.Clamp(comando.DescuentoProntoPago ?? cliente.DescuentoProntoPago, 0m, 100m);
@@ -794,7 +806,7 @@ public sealed class EmitirFactura
 
         var intracomunitaria = await ResolucionLineasFactura.EsEntregaIntracomunitariaAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false);
         return Resultado.Ok(new FacturaPreparada(comando, cliente, comercial, clienteFacturado, lineas, precios, puestos.Valor.Cargos.Select(c => CargoComando.De(c.Datos)).ToList(), prontoPago, conPlastico.Mencion, mencionFiscal,
-            fechaEmision, fechaOperacion, porcentajeIrpf, serie, formaPago, cobro, condiciones?.CuentaBancariaEmpresaId, cuentaElegida, transportista, intracomunitaria, moneda));
+            fechaEmision, fechaOperacion, porcentajeIrpf, serie, formaPago, cobro, condiciones?.CuentaBancariaEmpresaId, cuentaElegida, transportista, intracomunitaria, moneda, suplidos));
     }
 
     /// <summary>Dónde está el cliente que lo ha recibido, si se factura a otro. Null si es el mismo o si son varios.</summary>

@@ -53,6 +53,7 @@ public static class ReferenciasRegistros
                 ("recepcion.factura_recibida.proveedor_id", "facturas recibidas"),
                 ("compras.pedido_compra.proveedor_id", "pedidos de compra"),
                 ("facturacion.linea_factura.acreedor_id", "cargos de facturas que se le pagan"),
+                ("facturacion.suplido_factura.acreedor_id", "suplidos de facturas que se le pagaron"),
                 ("facturacion.linea_cargo_albaran_venta.acreedor_id", "cargos de albaranes de venta que se le pagan"),
                 ("facturacion.linea_cargo_pedido_venta.acreedor_id", "cargos de pedidos de venta que se le pagan"),
                 ("facturacion.linea_cargo_presupuesto.acreedor_id", "cargos de presupuestos que se le pagan"),

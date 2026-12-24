@@ -84,11 +84,12 @@ public sealed class TraduccionDocumentos
     {
         ArgumentNullException.ThrowIfNull(documento);
         var g = idioma is not null && idioma == documento.Idioma && documento.Glosario is { } suyo ? suyo
-            : await GlosarioAsync(empresaId, idioma, documento.Lineas.Select(l => (l.ProductoId, l.Kit)), [documento.FormaPagoNombre, .. documento.Lineas.Select(l => l.Descripcion)], ct).ConfigureAwait(false);
+            : await GlosarioAsync(empresaId, idioma, documento.Lineas.Select(l => (l.ProductoId, l.Kit)), [documento.FormaPagoNombre, .. documento.Lineas.Select(l => l.Descripcion), .. documento.Suplidos.Select(s => s.Concepto)], ct).ConfigureAwait(false);
         return documento with
         {
             Idioma = idioma,
             FormaPagoNombre = g.Texto(documento.FormaPagoNombre),
+            Suplidos = g.EstaVacio ? documento.Suplidos : documento.Suplidos.Select(s => s with { Concepto = g.Texto(s.Concepto)! }).ToList(),
             Lineas = g.EstaVacio ? documento.Lineas : documento.Lineas.Select(l => l with { Descripcion = g.Descripcion(l.ProductoId, l.Descripcion), Kit = g.Kit(l.Kit) }).ToList(),
         };
     }
@@ -100,7 +101,7 @@ public sealed class TraduccionDocumentos
         if (Idiomas.Posicion(idioma) > 0)
         {
             factura.EstablecerIdioma(idioma!, await GlosarioAsync(factura.EmpresaId, idioma, factura.Lineas.Select(l => (l.ProductoId, l.Kit)),
-                [factura.FormaPagoNombre, .. factura.Lineas.Select(l => l.Descripcion)], ct).ConfigureAwait(false));
+                [factura.FormaPagoNombre, .. factura.Lineas.Select(l => l.Descripcion), .. factura.Suplidos.Select(s => s.Concepto)], ct).ConfigureAwait(false));
         }
     }
 

@@ -602,11 +602,11 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
     /// <summary>Los cargos y abonos que van aparte, calculados sobre todo el albarán.</summary>
     public IReadOnlyList<CargoAparte> CargosAparte => CalculoCargos.Aparte(Cargos.Select(c => c.Datos()), Lineas.Select(l => l.ParaCargos(l.Cantidad)).ToList());
 
-    /// <summary>Lo que vale, sin IVA: lo entregado y los cargos y abonos que van aparte.</summary>
-    public decimal Base => Redondeo.Dos(_lineas.Sum(l => l.Base) + CargosAparte.Sum(c => c.Importe));
+    /// <summary>Lo que vale, sin IVA: lo entregado y los cargos y abonos que van aparte. Los suplidos no son de la venta y no están.</summary>
+    public decimal Base => Redondeo.Dos(_lineas.Sum(l => l.Base) + CargosAparte.Where(c => !c.EsSuplido).Sum(c => c.Importe));
 
-    /// <summary>Lo que vale lo que falta por facturar, sin IVA. Cero si ya no se va a facturar.</summary>
-    public decimal BasePendiente => AdmiteFactura ? Redondeo.Dos(_lineas.Sum(l => l.BaseDe(l.PendienteFacturar)) + this.CargosDe(ParaCargosPendientes()).Sum(c => c.Importe)) : 0m;
+    /// <summary>Lo que vale lo que falta por facturar, sin IVA ni suplidos. Cero si ya no se va a facturar.</summary>
+    public decimal BasePendiente => AdmiteFactura ? Redondeo.Dos(_lineas.Sum(l => l.BaseDe(l.PendienteFacturar)) + this.CargosDe(ParaCargosPendientes()).Where(c => !c.EsSuplido).Sum(c => c.Importe)) : 0m;
 
     /// <summary>Lo que falta por facturar de cada línea, para los cargos y abonos que van aparte.</summary>
     internal IReadOnlyList<LineaParaCargos> ParaCargosPendientes() => Lineas.Where(l => l.PendienteFacturar > 0m).Select(l => l.ParaCargos(l.PendienteFacturar)).ToList();
@@ -642,7 +642,7 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
 
         _cargos.Clear();
         _cargos.AddRange(cargos.Select((c, i) => new LineaCargoVenta(Guid.NewGuid(), i + 1, c)));
-        return Resultado.Ok(!suyos.Where(c => c.Destino == DestinoCargo.Aparte).SequenceEqual(cargos.Where(c => c.Destino == DestinoCargo.Aparte)));
+        return Resultado.Ok(!suyos.Where(c => c.VaAparte).SequenceEqual(cargos.Where(c => c.VaAparte)));
     }
 
     internal static Error CargosYaFacturados() =>

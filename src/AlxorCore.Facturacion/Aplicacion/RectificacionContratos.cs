@@ -18,7 +18,16 @@ public sealed record EmitirRectificativaComando(
     string? Serie = null,
     CausaRectificacion? Causa = null,
     TipoRectificativa? Tipo = null,
-    bool VuelveMercancia = true);
+    bool VuelveMercancia = true)
+{
+    /// <summary>Los suplidos que cambian y los nuevos. Los que no están se quedan como estaban.</summary>
+    public IReadOnlyList<SuplidoRectificarComando>? Suplidos { get; init; }
+}
+
+/// <summary>Cómo ha de quedar un suplido de las facturas que se corrigen, o uno que no tenían.</summary>
+/// <param name="Importe">El que ha de quedar, en la moneda de la factura. Cero lo quita.</param>
+/// <param name="SuplidoId">El que se corrige. Null si es nuevo, y entonces la factura se ha de hacer entera.</param>
+public sealed record SuplidoRectificarComando(decimal Importe, Guid? SuplidoId = null, string? Concepto = null, string? Justificante = null);
 
 /// <summary>Cómo ha de quedar una línea de las facturas que se corrigen, o una que no tenían.</summary>
 /// <param name="Cantidad">La que ha de quedar. Cero la quita.</param>
@@ -55,7 +64,11 @@ public sealed record RectificarFacturasComando(
     DateOnly? FechaEmision = null,
     string? Serie = null,
     decimal? PorcentajeIrpf = null,
-    bool VuelveMercancia = true);
+    bool VuelveMercancia = true)
+{
+    /// <summary>Los suplidos que cambian y los nuevos. Los que no están se quedan como estaban.</summary>
+    public IReadOnlyList<SuplidoRectificarComando>? Suplidos { get; init; }
+}
 
 /// <summary>Una rectificativa que corrige a una factura, y en cuánto, en la moneda de la factura.</summary>
 /// <param name="Cambia">Null si la sustituye entera.</param>
@@ -98,7 +111,13 @@ public sealed record FacturaPorRectificar(Guid Id, string Numero, string Tipo, D
         v.Factura.ImportesDivisa ?? v.Factura.Importes, v.ImportesDocumento, v.Factura.ImpuestoPlasticoAparte, v.Correcciones.Select(c => CorreccionDeFactura.De(c, v.Factura.Id)).ToList(),
         v.Lineas.Select(l => new LineaPorRectificar(l.Id, l.Linea.ProductoId, l.Linea.Descripcion, v.Factura.Lineas.FirstOrDefault(o => o.Id == l.Id)?.Cantidad ?? 0m, l.Cantidad, l.Linea.PrecioDocumento,
             l.Linea.UnidadPrecio, l.Linea.PrecioEnUnidadPrecio, l.Linea.FactorPrecio, l.Linea.PorcentajeDescuento, l.Linea.CodigoIva, l.Linea.PorcentajeIva, l.Base,
-            v.Factura.Lineas.FirstOrDefault(o => o.Id == l.Id)?.AlbaranNumero, l.Linea.EntregadoANombre)).ToList());
+            v.Factura.Lineas.FirstOrDefault(o => o.Id == l.Id)?.AlbaranNumero, l.Linea.EntregadoANombre)).ToList())
+    {
+        Suplidos = v.Suplidos.Select(s => new SuplidoPorRectificar(s.Suplido.Id, s.Suplido.Concepto, s.Suplido.Justificante, s.Suplido.ImporteDocumento, s.Importe)).ToList(),
+    };
+
+    /// <summary>Lo que se pagó por cuenta del cliente.</summary>
+    public IReadOnlyList<SuplidoPorRectificar> Suplidos { get; init; } = [];
 }
 
 /// <summary>Lo que hace falta para corregir unas facturas.</summary>
@@ -107,6 +126,11 @@ public sealed record FacturaPorRectificar(Guid Id, string Numero, string Tipo, D
 /// <param name="DeTicket">Se corrige con la clave R5.</param>
 public sealed record RectificacionPropuesta(Guid? ClienteId, string ClienteNombre, string? ClienteNif, string Divisa, decimal Cambio, decimal PorcentajeIrpf, bool DeTicket, string Serie, string? NoSePuedeRehacer,
     IReadOnlyList<FacturaPorRectificar> Facturas);
+
+/// <summary>Un suplido de una factura que se va a corregir.</summary>
+/// <param name="Facturado">El de la factura al emitirla, en su moneda.</param>
+/// <param name="Importe">El que queda hoy.</param>
+public sealed record SuplidoPorRectificar(Guid Id, string Concepto, string? Justificante, decimal Facturado, decimal Importe);
 
 /// <summary>Una línea de la rectificativa que se está escribiendo.</summary>
 /// <param name="FacturaNumero">La factura que corrige, si corrige varias. Null si es de todas.</param>
@@ -123,6 +147,9 @@ public sealed record RectificativaPrevista(string Serie, string Tipo, DateOnly F
 {
     /// <summary>Lo que cambia: negativo si el cliente paga de menos.</summary>
     public ImportesFactura Diferencia => Despues.Menos(Antes);
+
+    /// <summary>Lo pagado por cuenta del cliente que lleva: entero si la rectificativa va entera, o lo que cambia.</summary>
+    public IReadOnlyList<SuplidoDto> Suplidos { get; init; } = [];
 
     [JsonIgnore]
     public bool EnEuros => Divisa == DivisasConocidas.Euro;

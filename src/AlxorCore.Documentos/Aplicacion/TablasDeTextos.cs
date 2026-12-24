@@ -67,6 +67,8 @@ internal static class TablasDeTextos
         % RE | % ES | % SE | % AZ | % SE | % RE
         Cuota RE | ES amount | Montant SE | AZ-Betrag | Importo SE | Valor do RE
         Base imponible | Taxable amount | Total HT | Nettobetrag | Imponibile | Base tributável
+        Suplido: {0} | Disbursement: {0} | Débours : {0} | Auslage: {0} | Anticipazione: {0} | Despesa por conta do cliente: {0}
+        Suplidos | Disbursements | Débours | Auslagen | Anticipazioni | Despesas por conta do cliente
         Recargo de equivalencia | Equivalence surcharge | Supplément d'équivalence | Ausgleichszuschlag | Sovrapprezzo di equivalenza | Recargo de equivalência
         Retención IRPF | Withholding tax (IRPF) | Retenue à la source (IRPF) | Quellensteuer (IRPF) | Ritenuta d'acconto (IRPF) | Retenção na fonte (IRPF)
         Retención IRPF ({0}) | Withholding tax (IRPF, {0}) | Retenue à la source (IRPF, {0}) | Quellensteuer (IRPF, {0}) | Ritenuta d'acconto (IRPF, {0}) | Retenção na fonte (IRPF, {0})

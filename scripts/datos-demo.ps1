@@ -1042,6 +1042,11 @@ $conAcreedor = Call POST "/facturas" @{ clienteId = $clientes[2]; omitirCargosDe
 $porFacturar = Call POST "/albaranes-venta" @{ clienteId = $clientes[2]; omitirCargosDefecto = $true; lineas = @(@{ productoId = $esmalte; cantidad = 6 }); cargos = @(
         @{ concepto = "Transporte"; valor = 24; calculo = "Importe"; destino = "EnElPrecio"; acreedorId = $acreedorTba }) }
 Paso "los portes urgentes, guardados para elegirlos, y lo que se debe por ellos al transportista en $($conAcreedor.numeroCompleto) y en $($porFacturar.numeroCompleto), sin facturar"
+# Un suplido: la tasa que se pago en nombre del cliente se le cobra tal cual, sin IVA y fuera de la base.
+$conSuplido = Call POST "/facturas" @{ clienteId = $clientes[2]; omitirCargosDefecto = $true; referencia = "Reforma nave 1"
+    lineas = @(@{ productoId = $esmalte; cantidad = 12 }, @{ descripcion = "Gestion de la licencia de obra"; cantidad = 1; precioUnitario = 90; codigoIva = "IVA21" })
+    cargos = @(@{ concepto = "Tasa municipal de la licencia de obra"; valor = 64.2; destino = "Suplido"; justificante = "Liquidacion 2026/1187" }) }
+Paso "la $($conSuplido.numeroCompleto), con la tasa de la licencia que se pago por el cliente"
 
 # Presupuestos en cada estado: uno que va por la segunda version, otro que caduca pasado manana, uno caducado, uno rechazado, y uno aceptado del que ha salido
 # su pedido.

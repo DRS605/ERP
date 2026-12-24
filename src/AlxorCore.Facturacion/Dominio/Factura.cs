@@ -36,6 +36,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     public const decimal TicketImporteMaximoEmpresa = 400m;
 
     private readonly List<LineaFactura> _lineas = [];
+    private readonly List<SuplidoFactura> _suplidos = [];
     private readonly List<VencimientoFactura> _vencimientos = [];
 
     private Factura(Guid id)
@@ -499,13 +500,28 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     /// <summary>Lo que ha de pagar el cliente, en la moneda de la factura.</summary>
     public decimal TotalDocumento => TotalDivisa ?? Total;
 
+    /// <summary>
+    /// Lo que se ha pagado por cuenta del cliente y se le pide aquí. Está en el total, que es lo que debe, pero no en la base ni en lo que se declara.
+    /// </summary>
+    public IReadOnlyList<SuplidoFactura> Suplidos => _suplidos.OrderBy(s => s.Orden).ToList();
+
+    /// <summary>Lo que suman, en euros.</summary>
+    public decimal TotalSuplidos { get; private set; }
+
+    public decimal? SuplidosDivisa { get; private set; }
+
     /// <summary>Pone las líneas y suma la factura.</summary>
-    private void PonerLineas(IReadOnlyList<NuevaLinea> lineas)
+    private void PonerLineas(IReadOnlyList<NuevaLinea> lineas, IReadOnlyList<NuevoSuplido>? suplidos = null)
     {
         var moneda = Moneda;
         foreach (var datos in lineas)
         {
             _lineas.Add(new LineaFactura(EmpresaId, _lineas.Count + 1, datos, moneda));
+        }
+
+        foreach (var suplido in suplidos ?? [])
+        {
+            _suplidos.Add(new SuplidoFactura(EmpresaId, _suplidos.Count + 1, suplido, moneda));
         }
 
         PreciosConIvaIncluido = lineas.Any(l => l.PreciosConIvaIncluido);
@@ -520,14 +536,16 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         RecargoTotal = Redondeo.Dos(_lineas.Sum(l => l.CuotaRecargo));
         RecargoEquivalencia = RecargoTotal != 0m;
         RetencionIrpf = Redondeo.Dos(BaseImponible * PorcentajeIrpf / 100m);
-        Total = Redondeo.Dos(BaseImponible + CuotaIva + RecargoTotal - RetencionIrpf);
+        TotalSuplidos = _suplidos.Sum(s => s.Importe);
+        Total = Redondeo.Dos(BaseImponible + CuotaIva + RecargoTotal - RetencionIrpf + TotalSuplidos);
         if (!moneda.EsEuro)
         {
             BaseDivisa = Redondeo.Dos(_lineas.Sum(l => l.BaseDocumento));
             CuotaIvaDivisa = Redondeo.Dos(_lineas.Sum(l => l.CuotaIvaDocumento));
             RecargoDivisa = Redondeo.Dos(_lineas.Sum(l => l.CuotaRecargoDocumento));
             RetencionDivisa = Redondeo.Dos(BaseDivisa.Value * PorcentajeIrpf / 100m);
-            TotalDivisa = Redondeo.Dos(BaseDivisa.Value + CuotaIvaDivisa.Value + RecargoDivisa.Value - RetencionDivisa.Value);
+            SuplidosDivisa = _suplidos.Sum(s => s.ImporteDocumento);
+            TotalDivisa = Redondeo.Dos(BaseDivisa.Value + CuotaIvaDivisa.Value + RecargoDivisa.Value - RetencionDivisa.Value + SuplidosDivisa.Value);
         }
     }
 
@@ -636,11 +654,11 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     public void DeshacerCanje() => (CanjeadaEnId, CanjeadaEnNumero) = (null, null);
 
     /// <summary>Lo que suma, en euros.</summary>
-    public ImportesFactura Importes => new(BaseImponible, CuotaIva, RecargoTotal, RetencionIrpf, Total);
+    public ImportesFactura Importes => new(BaseImponible, CuotaIva, RecargoTotal, RetencionIrpf, Total) { Suplidos = TotalSuplidos };
 
     /// <summary>Lo que suma en su moneda. Null si es el euro.</summary>
     public ImportesFactura? ImportesDivisa => Moneda.EsEuro ? null
-        : new ImportesFactura(BaseDivisa ?? 0m, CuotaIvaDivisa ?? 0m, RecargoDivisa ?? 0m, RetencionDivisa ?? 0m, TotalDocumento);
+        : new ImportesFactura(BaseDivisa ?? 0m, CuotaIvaDivisa ?? 0m, RecargoDivisa ?? 0m, RetencionDivisa ?? 0m, TotalDocumento) { Suplidos = SuplidosDivisa ?? 0m };
 
     public DateTimeOffset CreadoEn { get; private set; }
 
@@ -852,7 +870,8 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         DateOnly? fechaVencimiento = null,
         bool entregaIntracomunitaria = false,
         MonedaDocumento? moneda = null,
-        Guid? id = null)
+        Guid? id = null,
+        IReadOnlyList<NuevoSuplido>? suplidos = null)
     {
         ArgumentNullException.ThrowIfNull(numero);
         ArgumentNullException.ThrowIfNull(cliente);
@@ -888,11 +907,16 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             }
         }
 
+        if (suplidos?.Select(s => s.Comprobar()).FirstOrDefault(e => e is not null) is { } noValeSuplido)
+        {
+            return Resultado.Fallo<Factura>(noValeSuplido);
+        }
+
         var factura = new Factura(id ?? Guid.NewGuid(), empresaId, numero, fechaEmision, fechaOperacion, fechaVencimiento ?? fechaEmision, cliente, porcentajeIrpf, reloj.AhoraUtc, moneda)
         {
             FechaDevengo = DevengoIva.Fecha(fechaEmision, fechaOperacion, entregaIntracomunitaria),
         };
-        factura.PonerLineas(lineas);
+        factura.PonerLineas(lineas, suplidos);
 
         factura.RegistrarEvento(new FacturaEmitida(factura.Id, empresaId, factura.NumeroCompleto, factura.Total, reloj.AhoraUtc));
         return Resultado.Ok(factura);
@@ -1013,7 +1037,8 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         decimal porcentajeIrpf,
         Factura original,
         DatosRectificacion datos,
-        IReloj reloj)
+        IReloj reloj,
+        IReadOnlyList<NuevoSuplido>? suplidos = null)
     {
         ArgumentNullException.ThrowIfNull(numero);
         ArgumentNullException.ThrowIfNull(cliente);
@@ -1047,6 +1072,11 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             }
         }
 
+        if (suplidos?.Select(s => s.Comprobar()).FirstOrDefault(e => e is not null) is { } noValeSuplido)
+        {
+            return Resultado.Fallo<Factura>(noValeSuplido);
+        }
+
         var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, original.FechaOperacion, fechaEmision, cliente, porcentajeIrpf, reloj.AhoraUtc, original.Moneda)
         {
             FechaDevengo = fechaEmision,
@@ -1060,7 +1090,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             PeriodoDesde = original.PeriodoDesde,
             PeriodoHasta = original.PeriodoHasta,
         };
-        factura.PonerLineas(lineas);
+        factura.PonerLineas(lineas, suplidos);
 
         // Lo que se cobró de menos por un error de hecho es impuesto del periodo de la original, no del de hoy (LIVA art. 89.Cinco).
         if (!ReglasRectificacion.ModificaLaBase(datos.Causa) && factura.CuotaIva + factura.RecargoTotal > original.CuotaIva + original.RecargoTotal)
@@ -1297,6 +1327,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     /// </summary>
     /// <param name="lineas">Las diferencias, cada una con lo que corrige.</param>
     /// <param name="vigentes">Las facturas que corrige como están hoy, de la más antigua a la más reciente.</param>
+    /// <param name="suplidos">Lo que cambian los suplidos, cada uno con el que corrige.</param>
     public static Resultado<Factura> EmitirPorDiferencias(
         Guid empresaId,
         NumeroFactura numero,
@@ -1305,7 +1336,8 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         IReadOnlyList<NuevaLinea> lineas,
         IReadOnlyList<FacturaVigente> vigentes,
         DatosRectificacion datos,
-        IReloj reloj)
+        IReloj reloj,
+        IReadOnlyList<NuevoSuplido>? suplidos = null)
     {
         ArgumentNullException.ThrowIfNull(numero);
         ArgumentNullException.ThrowIfNull(cliente);
@@ -1327,6 +1359,14 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         }
 
         var cambian = lineas.Where(l => l.Cantidad != 0m).ToList();
+        var conSuplidos = (suplidos ?? []).Where(s => s.Importe != 0m).ToList();
+        if (cambian.Count == 0 && conSuplidos.Count > 0)
+        {
+            // Lo que se declara de una factura es su base y su impuesto: una que no los cambia no se puede declarar.
+            return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.solo_suplidos",
+                "Los suplidos no son base ni llevan IVA. Si solo cambian ellos, haz la rectificativa por sustitución: la factura entera, con los importes buenos."));
+        }
+
         if (cambian.Count == 0)
         {
             return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.sin_cambios", "No se ha cambiado nada: di cómo tiene que quedar cada línea."));
@@ -1341,6 +1381,11 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             }
         }
 
+        if (conSuplidos.Select(s => s.Comprobar() ?? QuitaDeMas(s, vigentes)).FirstOrDefault(e => e is not null) is { } noValeSuplido)
+        {
+            return Resultado.Fallo<Factura>(noValeSuplido);
+        }
+
         var ultima = corrige[^1];
         var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, corrige.Max(f => f.FechaOperacion), fechaEmision, cliente, ultima.PorcentajeIrpf, reloj.AhoraUtc, ultima.Moneda)
         {
@@ -1352,7 +1397,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             TipoRectificativa = datos.Tipo ?? ReglasRectificacion.TipoDe(datos.Causa, ReglasRectificacion.EsDeTicket(ultima)),
             MetodoRectificacion = Dominio.MetodoRectificacion.Diferencias,
         };
-        factura.PonerLineas(cambian);
+        factura.PonerLineas(cambian, conSuplidos);
         factura.Rectificadas = RepartoRectificacion.Repartir(factura, vigentes);
         (factura.PeriodoDesde, factura.PeriodoHasta) = vigentes is [var unica] ? (unica.Factura.PeriodoDesde, unica.Factura.PeriodoHasta) : (null, null);
         if (RepartoRectificacion.QuitaDeMas(factura, vigentes) is { } deMas)
@@ -1374,6 +1419,15 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
         factura.RegistrarEvento(new FacturaEmitida(factura.Id, empresaId, factura.NumeroCompleto, factura.Total, reloj.AhoraUtc));
         return Resultado.Ok(factura);
+    }
+
+    /// <summary>Un suplido se puede bajar hasta dejarlo a cero.</summary>
+    private static Error? QuitaDeMas(NuevoSuplido suplido, IReadOnlyList<FacturaVigente> vigentes)
+    {
+        var suyo = vigentes.FirstOrDefault(f => f.Factura.Id == suplido.Rectifica?.FacturaId)?.Suplidos.FirstOrDefault(s => s.Suplido.Id == suplido.Rectifica?.LineaId);
+        return suyo is null ? Error.NoEncontrado("rectificativa.suplido_no_encontrado", $"«{suplido.Concepto}» no está en ninguna de las facturas que corriges.")
+            : suyo.Importe + suplido.Importe < 0m ? Error.Validacion("cargo.valor_invalido", $"De «{suplido.Concepto}» solo quedan {vigentes[0].Factura.Moneda.Formatear(suyo.Importe)} facturados.")
+            : null;
     }
 
     /// <summary>Marca esta factura como rectificada por otra. Solo una factura emitida puede rectificarse.</summary>

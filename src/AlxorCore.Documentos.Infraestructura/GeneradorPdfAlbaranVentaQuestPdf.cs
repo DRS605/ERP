@@ -82,6 +82,7 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
                             (t["Base imponible"], totales.Base),
                             (impuesto, totales.Iva),
                             .. totales.Recargo != 0m ? [(t["Recargo de equivalencia"], totales.Recargo)] : Array.Empty<(string, decimal)>(),
+                            .. PlantillaImpreso.Suplidos(t, albaran.Cargos),
                         ],
                         t["Total"], totales.Total, albaran.Divisa);
                 }

@@ -75,6 +75,7 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                         (t["Base imponible"], totales.Base),
                         (impuesto, totales.Iva),
                         .. totales.Recargo != 0m ? [(t["Recargo de equivalencia"], totales.Recargo)] : Array.Empty<(string, decimal)>(),
+                        .. PlantillaImpreso.Suplidos(t, presupuesto.Cargos),
                     ],
                     t["Total"], totales.Total, presupuesto.Divisa);
 

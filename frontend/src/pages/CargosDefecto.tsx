@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { FichaEnPagina } from "../components/Ficha";
 import { AMBITOS_CARGO, type CargoDefecto } from "../lib/cargosDefecto";
-import { BASES_CARGO, cuantoEs, cuerpoDetalle, DESTINOS_CARGO, REPARTOS_CARGO } from "../lib/cargosVenta";
+import { BASES_CARGO, cuantoEs, cuerpoDetalle, DESTINOS_CARGO, REPARTOS_CARGO, vaEnLaMercancia } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
 import { usePorId } from "../lib/porId";
 import { RutaFicha, useFichaDeLista } from "../lib/ruta";
@@ -12,7 +12,7 @@ import { FichaCargoDefecto } from "./FichaCargoDefecto";
 
 const nombreDe = <T,>(lista: { valor: T; nombre: string }[], valor: T) => lista.find((x) => x.valor === valor)?.nombre ?? "";
 /** Lo que hay que saber además de cuánto es: cómo se reparte, sobre qué se calcula o con qué IVA va. */
-const detalle = (c: CargoDefecto) => [c.calculo === "Importe" && c.destino !== "Aparte" && nombreDe(REPARTOS_CARGO, c.reparto), c.calculo === "Porcentaje" && nombreDe(BASES_CARGO, c.base), c.destino === "Aparte" && c.codigoIva].filter(Boolean).join(", ");
+const detalle = (c: CargoDefecto) => [c.calculo === "Importe" && vaEnLaMercancia(c) && nombreDe(REPARTOS_CARGO, c.reparto), c.calculo === "Porcentaje" && nombreDe(BASES_CARGO, c.base), c.destino === "Aparte" && c.codigoIva].filter(Boolean).join(", ");
 
 /** Los cargos y abonos que la empresa aplica siempre, y los que guarda para elegirlos: portes, seguro, envases, comisión, descuento de campaña… */
 export function CargosDefecto() {

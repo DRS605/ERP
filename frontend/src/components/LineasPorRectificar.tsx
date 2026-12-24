@@ -5,7 +5,7 @@ import type { MetodoRectificacion } from "../lib/facturas";
 import { cantidad, fecha } from "../lib/format";
 import { impuestosDeVenta, nombreImpuesto, type Impuesto } from "../lib/impuestos";
 import { simboloDe, useDinero, useMonedaEnUso } from "../lib/moneda";
-import { claveNueva, comoEsta, descuentoPorIva, factorDe, haCambiado, importeEscrito, type FacturaPorRectificar, type FormularioRectificar, type LineaAnadida, type LineaEscrita, type LineaPorRectificar, type RectificacionPropuesta } from "../lib/rectificar";
+import { claveNueva, comoEsta, descuentoPorIva, factorDe, haCambiado, haCambiadoSuplido, importeEscrito, type FacturaPorRectificar, type FormularioRectificar, type LineaAnadida, type LineaEscrita, type LineaPorRectificar, type RectificacionPropuesta, type SuplidoAnadido } from "../lib/rectificar";
 import { redondear } from "../lib/redondeo";
 import type { PrecioResuelto } from "../lib/tarifas";
 import { BuscadorArticulo } from "./BuscadorArticulo";
@@ -43,7 +43,10 @@ export function LineasPorRectificar({ propuesta, metodo, form, onCambio, impuest
 
   const escribir = (l: LineaPorRectificar, cambio: Partial<LineaEscrita>) => onCambio((f) => ({ ...f, escritas: { ...f.escritas, [l.id]: { ...(f.escritas[l.id] ?? comoEsta(l, deTicket)), ...cambio } } }));
   const dejarComoEstaban = (ids: string[]) => onCambio((f) => ({ ...f, escritas: Object.fromEntries(Object.entries(f.escritas).filter(([id]) => !ids.includes(id))) }));
-  const quitarTodo = (x: FacturaPorRectificar) => onCambio((f) => ({ ...f, escritas: { ...f.escritas, ...Object.fromEntries(x.lineas.map((l) => [l.id, { ...comoEsta(l, deTicket), cantidad: "0" }])) } }));
+  const ponerSuplido = (id: string, importe: string) => onCambio((f) => ({ ...f, suplidos: { ...f.suplidos, [id]: importe } }));
+  const suplidosComoEstaban = (ids: string[]) => onCambio((f) => ({ ...f, suplidos: Object.fromEntries(Object.entries(f.suplidos).filter(([id]) => !ids.includes(id))) }));
+  const cambiarSuplido = (clave: string, cambio: Partial<SuplidoAnadido>) => onCambio((f) => ({ ...f, suplidosNuevos: f.suplidosNuevos.map((s) => (s.clave === clave ? { ...s, ...cambio } : s)) }));
+  const quitarTodo = (x: FacturaPorRectificar) => onCambio((f) => ({ ...f, suplidos: { ...f.suplidos, ...Object.fromEntries((x.suplidos ?? []).map((s) => [s.id, "0"])) }, escritas: { ...f.escritas, ...Object.fromEntries(x.lineas.map((l) => [l.id, { ...comoEsta(l, deTicket), cantidad: "0" }])) } }));
   const cambiarAnadida = (clave: string, cambio: Partial<LineaAnadida>) => onCambio((f) => ({ ...f, anadidas: f.anadidas.map((l) => (l.clave === clave ? { ...l, ...cambio } : l)) }));
   function anadir(mas: Partial<LineaAnadida>): string {
     const clave = claveNueva();
@@ -77,14 +80,16 @@ export function LineasPorRectificar({ propuesta, metodo, form, onCambio, impuest
     <>
       {facturas.map((x) => {
         const cambiadas = x.lineas.filter((l) => form.escritas[l.id] && haCambiado(l, form.escritas[l.id], deTicket, metodo));
-        const quedaAlgo = x.lineas.some((l) => Number((form.escritas[l.id] ?? l).cantidad) !== 0);
+        const suplidos = x.suplidos ?? [];
+        const otros = suplidos.filter((s) => haCambiadoSuplido(form, s));
+        const quedaAlgo = x.lineas.some((l) => Number((form.escritas[l.id] ?? l).cantidad) !== 0) || suplidos.some((s) => Number(form.suplidos[s.id] ?? s.importe) !== 0);
         return (
           <section key={x.id} aria-label={`Factura ${x.numero}`}>
             <div className="cabecera-corregida">
               <h3 className="seccion-ficha">{x.tipo === "Simplificada" ? "Ticket" : x.tipo === "Rectificativa" ? "Rectificativa" : "Factura"} <Enlace a={`/facturas/${x.id}`} className="mono">{x.numero}</Enlace> del {fecha(x.fechaEmision)}</h3>
               <span className="acciones-corregida">
                 {quedaAlgo && <button type="button" className="btn small terciario" onClick={() => quitarTodo(x)}>Quitarlo todo</button>}
-                {cambiadas.length > 0 && <button type="button" className="btn small terciario" onClick={() => dejarComoEstaban(x.lineas.map((l) => l.id))}>Dejarla como estaba</button>}
+                {cambiadas.length + otros.length > 0 && <button type="button" className="btn small terciario" onClick={() => { dejarComoEstaban(x.lineas.map((l) => l.id)); suplidosComoEstaban(suplidos.map((s) => s.id)); }}>Dejarla como estaba</button>}
                 {varias && <button type="button" className="btn small terciario" aria-label={`No corregir la ${x.numero}`} onClick={() => onDejarFuera(x.id)}>No corregir esta</button>}
               </span>
             </div>
@@ -126,6 +131,27 @@ export function LineasPorRectificar({ propuesta, metodo, form, onCambio, impuest
                 </tbody>
               </table>
             </div>
+            {suplidos.length > 0 && (
+              <table className="tabla-ficha tabla-lineas suplidos-corregidos" aria-label={`Suplidos de la ${x.numero}`}>
+                <thead><tr><th>Suplido</th><th>Factura o recibo</th><th className="num">Importe</th><th aria-label="Acciones" /></tr></thead>
+                <tbody>
+                  {suplidos.map((s) => {
+                    const cambia = haCambiadoSuplido(form, s);
+                    return (
+                      <tr key={s.id} className={cambia ? "linea-cambiada" : undefined}>
+                        <td data-titulo="Suplido">{s.concepto}</td>
+                        <td data-titulo="Factura o recibo">{s.justificante}</td>
+                        <td data-titulo="Importe" className="num"><input type="number" step="any" min={0} className="num" aria-label={`Importe del suplido ${s.concepto}`} value={form.suplidos[s.id] ?? String(s.importe)} onChange={(e) => ponerSuplido(s.id, e.target.value)} />{cambia && <span className="dato-menor">Antes, {dinero(s.importe)}</span>}</td>
+                        <td className="acciones-fila">
+                          {cambia ? <button type="button" className="btn small ghost" aria-label={`Dejar el suplido ${s.concepto} como estaba`} onClick={() => suplidosComoEstaban([s.id])}>Deshacer</button>
+                            : s.importe !== 0 && <button type="button" className="btn small ghost" aria-label={`Quitar el suplido ${s.concepto}`} onClick={() => ponerSuplido(s.id, "0")}>Quitar</button>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
             {x.impuestoPlasticoAparte && <p className="nota-totales" role="note">El impuesto de los envases de plástico va en su línea y se calcula solo, con lo que quede.</p>}
           </section>
         );
@@ -141,7 +167,20 @@ export function LineasPorRectificar({ propuesta, metodo, form, onCambio, impuest
         <div className="botones-lineas">
           <button type="button" className="btn small secondary" onClick={() => anadir({ resta: true, ...(variosIvas && { codigoIva: "" }) })}>Un descuento</button>
           <button type="button" className="btn small terciario" onClick={() => anadir({})}>Línea sin artículo</button>
+          {metodo === "Sustitucion" && !deTicket && <button type="button" className="btn small terciario" onClick={() => onCambio((f) => ({ ...f, suplidosNuevos: [...f.suplidosNuevos, { clave: claveNueva(), concepto: "", justificante: "", importe: "" }] }))}>Suplido</button>}
         </div>
+        {metodo === "Sustitucion" && form.suplidosNuevos.map((s, i) => (
+          <div key={s.clave} className="rejilla suplido-anadido">
+            <Campo etiqueta="Suplido" id={`rf_suplido_${s.clave}`}><input id={`rf_suplido_${s.clave}`} maxLength={200} autoFocus value={s.concepto} onChange={(e) => cambiarSuplido(s.clave, { concepto: e.target.value })} /></Campo>
+            <Campo etiqueta="Factura o recibo" id={`rf_justificante_${s.clave}`}><input id={`rf_justificante_${s.clave}`} maxLength={60} value={s.justificante} onChange={(e) => cambiarSuplido(s.clave, { justificante: e.target.value })} /></Campo>
+            <Campo etiqueta="Importe" id={`rf_importe_${s.clave}`}>
+              <span className="cantidad-unidad">
+                <input id={`rf_importe_${s.clave}`} type="number" step="any" min={0} className="num" value={s.importe} onChange={(e) => cambiarSuplido(s.clave, { importe: e.target.value })} />
+                <button type="button" className="btn small ghost" aria-label={`Quitar ${s.concepto || `el suplido ${i + 1}`}`} onClick={() => onCambio((f) => ({ ...f, suplidosNuevos: f.suplidosNuevos.filter((y) => y.clave !== s.clave) }))}>Quitar</button>
+              </span>
+            </Campo>
+          </div>
+        ))}
         {form.anadidas.length > 0 && (
           <div className="tabla-desplazable">
             <table className="tabla-ficha tabla-lineas" aria-label="Líneas que se añaden">

@@ -163,6 +163,8 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.CuotaIvaDivisa).HasColumnName("cuota_iva_divisa").HasColumnType("numeric(14,2)");
         builder.Property(f => f.RecargoDivisa).HasColumnName("recargo_divisa").HasColumnType("numeric(14,2)");
         builder.Property(f => f.RetencionDivisa).HasColumnName("retencion_divisa").HasColumnType("numeric(14,2)");
+        builder.Property(f => f.TotalSuplidos).HasColumnName("total_suplidos").HasColumnType("numeric(14,2)").HasDefaultValue(0m).IsRequired();
+        builder.Property(f => f.SuplidosDivisa).HasColumnName("suplidos_divisa").HasColumnType("numeric(14,2)");
         builder.Property(f => f.TotalDivisa).HasColumnName("total_divisa").HasColumnType("numeric(14,2)");
         builder.Ignore(f => f.TotalDocumento);
         builder.EnSuMoneda();
@@ -287,6 +289,28 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Ignore(l => l.EsVentaDeMercancia);
         });
 
+        builder.OwnsMany(f => f.Suplidos, suplido =>
+        {
+            suplido.ToTable("suplido_factura");
+            suplido.WithOwner().HasForeignKey("factura_id");
+            suplido.HasKey(s => s.Id);
+            suplido.Property(s => s.Id).HasColumnName("id").ValueGeneratedNever();
+            suplido.Property(s => s.EmpresaId).HasColumnName("empresa_id").IsRequired();
+            suplido.Property(s => s.Orden).HasColumnName("orden").IsRequired();
+            suplido.Property(s => s.Concepto).HasColumnName("concepto").HasMaxLength(DatosCargo.LongitudConcepto).IsRequired();
+            suplido.Property(s => s.Justificante).HasColumnName("justificante").HasMaxLength(Dominio.DetalleCargo.LongitudMaximaJustificante);
+            suplido.Property(s => s.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
+            suplido.Property(s => s.ImporteDivisa).HasColumnName("importe_divisa").HasColumnType("numeric(14,2)");
+            suplido.Ignore(s => s.ImporteDocumento);
+            suplido.Property(s => s.CuentaContable).HasColumnName("cuenta_contable").HasMaxLength(Dominio.DetalleCargo.LongitudMaximaCuenta);
+            suplido.Property(s => s.AcreedorId).HasColumnName("acreedor_id");
+            suplido.Property(s => s.AcreedorNombre).HasColumnName("acreedor_nombre").HasMaxLength(AcreedorCargo.LongitudMaximaNombre);
+            suplido.Property(s => s.RectificaFacturaId).HasColumnName("rectifica_factura_id");
+            suplido.Property(s => s.RectificaSuplidoId).HasColumnName("rectifica_suplido_id");
+            suplido.Ignore(s => s.Detalle);
+            suplido.HasIndex("factura_id").HasDatabaseName("ix_suplido_factura_factura");
+        });
+
         builder.OwnsMany(f => f.Vencimientos, venc =>
         {
             venc.ToTable("vencimiento_factura");
@@ -401,6 +425,7 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
         {
             ClientePais = f.Pais,
             ConRetencion = f.RetencionIrpf != 0m || f.Rectificadas.Any(r => r.Importes.Retencion != 0m),
+            Suplidos = f.TotalSuplidos,
             FechaOperacion = f.FechaOperacion,
             FechaDevengo = f.FechaDevengo,
             Referencia = f.Referencia,

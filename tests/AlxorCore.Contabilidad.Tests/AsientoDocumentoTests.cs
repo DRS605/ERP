@@ -94,6 +94,18 @@ public sealed class AsientoDocumentoTests
     }
 
     [Fact]
+    public async Task Un_suplido_salda_la_cuenta_en_la_que_se_apunto_al_pagarlo_y_no_es_un_ingreso()
+    {
+        var doc = Venta(100m, 21m, new LineaContabilizable(Vino, 100m)) with { Total = 158.5m, Suplidos = [new("5550001", "Tasas de aduana", 35.5m), new(null, "Timbre", 2m)] };
+        var asiento = await AsientoAsync(doc);
+
+        Haber(asiento).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["70100001"] = 100m, ["477"] = 21m, ["5550001"] = 35.5m, ["555"] = 2m });
+        Debe(asiento).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["430"] = 158.5m });
+        _plan.Nombre("5550001").Should().NotBeNullOrEmpty("se da de alta si no estaba");
+        (await Poster().ProponerAsync(DocumentoPendiente.Crear(Empresa, doc, DateTimeOffset.UnixEpoch))).Apuntes.Single(a => a.CuentaCodigo == "555").Motivo.Should().Be("Lo pagado por cuenta del cliente");
+    }
+
+    [Fact]
     public async Task La_factura_regulariza_lo_de_los_albaranes_y_el_descuento_sale_de_los_ingresos()
     {
         // Se entregó todo con albarán (4309 por 100) y la factura trae un 5 % de pronto pago: la 4309 ha de quedar a cero.

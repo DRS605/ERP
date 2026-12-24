@@ -36,6 +36,12 @@ public enum DestinoCargo
 
     /// <summary>No lo paga el cliente: cuenta como coste de la mercancía, para el margen.</summary>
     SoloCoste = 3,
+
+    /// <summary>
+    /// Lo que la empresa ha pagado en nombre y por cuenta del cliente: unas tasas, un visado, un timbre… Se le pide tal cual, sin IVA y fuera de la base
+    /// imponible (LIVA art. 78.Tres.3.º). No es una venta.
+    /// </summary>
+    Suplido = 4,
 }
 
 /// <summary>Entre qué se reparte un importe fijo que entra en el precio o en el coste de la mercancía.</summary>
@@ -74,6 +80,10 @@ public sealed record DetalleCargo(string? Cuenta = null, AcreedorCargo? Acreedor
 {
     public const int LongitudMinimaCuenta = 3;
     public const int LongitudMaximaCuenta = 12;
+    public const int LongitudMaximaJustificante = 60;
+
+    /// <summary>La factura o el recibo que está a nombre del cliente, si es un suplido. Es lo único de aquí que él ve.</summary>
+    public string? Justificante { get; init; }
 
     public static DetalleCargo Ninguno { get; } = new();
 }
@@ -97,16 +107,25 @@ public sealed record DatosCargo(string Concepto, decimal Valor, string CodigoIva
 
     /// <summary>
     /// El mismo con lo que tiene de puertas adentro. La cuenta es solo de los que van aparte: dentro del precio va a la de cada artículo, y el que es solo
-    /// coste no se vende. La comisión tampoco mira ese último.
+    /// coste no se vende. La comisión tampoco mira ese último, ni un suplido.
     /// </summary>
     public Resultado<DatosCargo> Con(DetalleCargo detalle)
     {
         ArgumentNullException.ThrowIfNull(detalle);
-        var cuenta = Destino == DestinoCargo.Aparte && !string.IsNullOrWhiteSpace(detalle.Cuenta) ? detalle.Cuenta.Trim() : null;
-        return cuenta is not null && (cuenta.Length is < DetalleCargo.LongitudMinimaCuenta or > DetalleCargo.LongitudMaximaCuenta || !cuenta.All(char.IsAsciiDigit))
+        var cuenta = VaAparte && !string.IsNullOrWhiteSpace(detalle.Cuenta) ? detalle.Cuenta.Trim() : null;
+        var justificante = EsSuplido && !string.IsNullOrWhiteSpace(detalle.Justificante) ? detalle.Justificante.Trim() : null;
+        return justificante?.Length > DetalleCargo.LongitudMaximaJustificante
+            ? Fallo("cargo.justificante_largo", $"El justificante de «{Concepto}» tiene como mucho {DetalleCargo.LongitudMaximaJustificante} caracteres.")
+            : cuenta is not null && (cuenta.Length is < DetalleCargo.LongitudMinimaCuenta or > DetalleCargo.LongitudMaximaCuenta || !cuenta.All(char.IsAsciiDigit))
             ? Fallo("cargo.cuenta_invalida", $"La cuenta «{cuenta}» de «{Concepto}» no es válida: han de ser de {DetalleCargo.LongitudMinimaCuenta} a {DetalleCargo.LongitudMaximaCuenta} dígitos.")
-            : Resultado.Ok(this with { Detalle = new DetalleCargo(cuenta, detalle.Acreedor, detalle.SinComision && Destino != DestinoCargo.SoloCoste) });
+            : Resultado.Ok(this with { Detalle = new DetalleCargo(cuenta, detalle.Acreedor, detalle.SinComision && Destino is not (DestinoCargo.SoloCoste or DestinoCargo.Suplido)) { Justificante = justificante } });
     }
+
+    /// <summary>Se ha pagado por cuenta del cliente: se le pide sin IVA y fuera de la base imponible.</summary>
+    public bool EsSuplido => Destino == DestinoCargo.Suplido;
+
+    /// <summary>Lo paga el cliente además de la mercancía: en su línea o, si es un suplido, fuera de la base.</summary>
+    public bool VaAparte => Destino is DestinoCargo.Aparte or DestinoCargo.Suplido;
 
     /// <summary>Se factura una sola vez aunque el documento se facture en varias. Los demás van con cada parte.</summary>
     public bool EsFijo => Calculo == CalculoCargo.Importe;
@@ -120,6 +139,9 @@ public sealed record DatosCargo(string Concepto, decimal Valor, string CodigoIva
             : !Enum.IsDefined(calculo) || !Enum.IsDefined(destino) || !Enum.IsDefined(reparto) || !Enum.IsDefined(@base) ? Fallo("cargo.no_valido", $"«{texto}» no dice bien cómo se calcula o a dónde va.")
             : valor < 0m ? Fallo("cargo.valor_invalido", $"El valor de «{texto}» no puede ser negativo: para restar, ponlo como abono.")
             : calculo == CalculoCargo.Porcentaje && valor > 100m ? Fallo("cargo.porcentaje_invalido", $"«{texto}» no puede pasar del 100 %.")
+            : destino == DestinoCargo.Suplido && calculo != CalculoCargo.Importe ? Fallo("cargo.suplido_importe", $"«{texto}» es un suplido: se le pide al cliente justo lo que se pagó por él, así que lleva un importe.")
+            : destino == DestinoCargo.Suplido && esAbono ? Fallo("cargo.suplido_abono", $"«{texto}» es un suplido y no puede restar: si se le cobró de más, corrige esa factura.")
+            : destino == DestinoCargo.Suplido ? Resultado.Ok(new DatosCargo(texto, Redondeo.Dos(valor), Impuesto.CodigoNoSujeto, Destino: destino, PorDefecto: porDefecto))
             : Resultado.Ok(new DatosCargo(texto, Math.Round(valor, 4, MidpointRounding.AwayFromZero), string.IsNullOrWhiteSpace(codigoIva) ? Impuesto.IvaGeneral.Codigo : codigoIva.Trim(),
                 calculo, esAbono, destino, reparto, @base, porDefecto));
     }
@@ -164,6 +186,7 @@ public sealed class LineaCargoVenta
         Orden = orden;
         (Concepto, Valor, CodigoIva, Calculo, EsAbono, Destino, Reparto, Base, PorDefecto) = datos;
         (CuentaContable, AcreedorId, AcreedorNombre, SinComision) = (datos.Detalle.Cuenta, datos.Detalle.Acreedor?.Id, datos.Detalle.Acreedor?.Nombre, datos.Detalle.SinComision);
+        Justificante = datos.Detalle.Justificante;
         PorcentajeIva = porcentajeIva;
     }
 
@@ -205,9 +228,12 @@ public sealed class LineaCargoVenta
     /// <summary>No cuenta para la comisión del comercial.</summary>
     public bool SinComision { get; private set; }
 
+    /// <summary>Si es un suplido, la factura o el recibo a nombre del cliente.</summary>
+    public string? Justificante { get; private set; }
+
     public DatosCargo Datos() => new(Concepto, Valor, CodigoIva, Calculo, EsAbono, Destino, Reparto, Base, PorDefecto)
     {
-        Detalle = new DetalleCargo(CuentaContable, AcreedorId is { } id ? new AcreedorCargo(id, AcreedorNombre ?? string.Empty) : null, SinComision),
+        Detalle = new DetalleCargo(CuentaContable, AcreedorId is { } id ? new AcreedorCargo(id, AcreedorNombre ?? string.Empty) : null, SinComision) { Justificante = Justificante },
     };
 }
 
@@ -237,7 +263,7 @@ public static class DocumentoConCargos
     public static bool CargosFijosPendientes(this IDocumentoConCargos documento)
     {
         ArgumentNullException.ThrowIfNull(documento);
-        return !documento.CargosFijosCobrados && documento.Cargos.Any(c => c is { Destino: DestinoCargo.Aparte, Calculo: CalculoCargo.Importe });
+        return !documento.CargosFijosCobrados && documento.Cargos.Any(c => c is { Destino: DestinoCargo.Aparte or DestinoCargo.Suplido, Calculo: CalculoCargo.Importe });
     }
 }
 
@@ -311,6 +337,9 @@ public sealed record CargoAparte(DatosCargo Cargo, decimal Cantidad, decimal Pre
 {
     public decimal Importe => Redondeo.Dos(Cantidad * Precio);
 
+    /// <summary>Se ha pagado por cuenta del cliente: va fuera de la base imponible.</summary>
+    public bool EsSuplido => Cargo.EsSuplido;
+
     /// <summary>Lo que dice su línea en la factura: el concepto y, si se cobra por kilos, bultos…, por qué.</summary>
     public string ConceptoConMedida => Cargo.Calculo switch
     {
@@ -361,7 +390,7 @@ public static class CalculoCargos
         return Resultado.Ok(new CargosRepartidos(reparto.PorLinea, reparto.Avisos));
     }
 
-    /// <summary>Calcula los que van aparte, en su orden.</summary>
+    /// <summary>Calcula los que van aparte y los suplidos, en su orden. Un suplido no es de la venta: ningún tanto por ciento se calcula sobre él.</summary>
     /// <param name="lineas">Lo que se cobra ahora, con su precio definitivo. Un tanto por ciento va sobre todas; los demás, sobre las de mercancía.</param>
     /// <param name="conFijos">Lleva también los de importe fijo, que solo se cobran una vez.</param>
     /// <param name="yaCobrado">Lo que suman otros cargos anteriores, para los que van sobre el acumulado.</param>
@@ -372,7 +401,7 @@ public static class CalculoCargos
         var neto = lineas.Sum(l => l.Neto);
         var acumulado = neto + yaCobrado;
         var aparte = new List<CargoAparte>();
-        foreach (var c in cargos.Where(c => c.Destino == DestinoCargo.Aparte && (conFijos || !c.EsFijo)))
+        foreach (var c in cargos.Where(c => c.VaAparte && (conFijos || !c.EsFijo)))
         {
             var (cantidad, precio) = c.Calculo switch
             {
@@ -381,7 +410,7 @@ public static class CalculoCargos
                 _ => (Medida(c.Calculo, lineas), c.Valor),
             };
             var calculado = new CargoAparte(c, cantidad, c.EsAbono ? -precio : precio);
-            acumulado += calculado.Importe;
+            acumulado += calculado.EsSuplido ? 0m : calculado.Importe;
             aparte.Add(calculado);
         }
 
@@ -413,7 +442,7 @@ public static class CalculoCargos
     /// <summary>Lo que la ficha del artículo no dice y ese cargo necesita. Null si no falta nada.</summary>
     private static string? LoQueFalta(DatosCargo cargo, LineaParaCargos linea)
     {
-        var falta = (cargo.Calculo == CalculoCargo.PorKilo || (cargo is { Calculo: CalculoCargo.Importe, Reparto: RepartoCargo.PorKilos, Destino: not DestinoCargo.Aparte })) && linea.Medidas?.KilosPorUnidad is null
+        var falta = (cargo.Calculo == CalculoCargo.PorKilo || (cargo is { Calculo: CalculoCargo.Importe, Reparto: RepartoCargo.PorKilos, Destino: DestinoCargo.EnElPrecio or DestinoCargo.SoloCoste })) && linea.Medidas?.KilosPorUnidad is null
             ? "lo que pesa"
             : cargo.Calculo == CalculoCargo.PorPale && linea.Medidas?.UnidadesPorPale is null ? "cuántas unidades lleva un palé" : null;
         return falta is null ? null : $"La ficha de «{linea.Descripcion}» no dice {falta}, y «{cargo.Concepto}» lo necesita.";

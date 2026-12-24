@@ -42,7 +42,8 @@ internal sealed class ConsultaCargosAcreedor : IConsultaCargosAcreedor
     private IQueryable<Factura> FacturasConAcreedor(Guid empresaId) => _contexto.Facturas.FromSqlInterpolated($"""
         SELECT f.* FROM facturacion.factura f
         WHERE f.empresa_id = {empresaId} AND f.estado = 'Emitida' AND NOT f.es_canje
-          AND EXISTS (SELECT 1 FROM facturacion.linea_factura l WHERE l.factura_id = f.id AND (l.acreedor_id IS NOT NULL OR jsonb_path_exists(l.cargos, '$[*].acreedor.id')))
+          AND (EXISTS (SELECT 1 FROM facturacion.linea_factura l WHERE l.factura_id = f.id AND (l.acreedor_id IS NOT NULL OR jsonb_path_exists(l.cargos, '$[*].acreedor.id')))
+            OR EXISTS (SELECT 1 FROM facturacion.suplido_factura s WHERE s.factura_id = f.id AND s.acreedor_id IS NOT NULL))
         """);
 
     private IQueryable<AlbaranVenta> AlbaranesConAcreedor(Guid empresaId) => _contexto.AlbaranesVenta.FromSqlInterpolated($"""

@@ -4,7 +4,7 @@ import { CamposNotas, nombreIncoterm, useMaestrosVenta } from "../components/Cab
 import { EnEuros } from "../components/CampoDivisa";
 import { ClienteDocumento } from "../components/ClienteDocumento";
 import { CamposAlbaran, CamposEnvio } from "../components/DatosAlbaran";
-import { EnLaFactura, FilasAparte, ResumenCargos } from "../components/CargosDocumento";
+import { EnLaFactura, FilasAparte, FilasSuplidos, ResumenCargos } from "../components/CargosDocumento";
 import { DescripcionLinea } from "../components/DescripcionLinea";
 import { DialogoMotivo } from "../components/DialogoMotivo";
 import { useDireccionesEnvio } from "../components/DireccionEnvio";
@@ -194,6 +194,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
         <TotalDocumento etiqueta="Base imponible" valor={dinero(t.base)} />
         {t.desglose.filter((d) => d.base !== 0 || t.desglose.length === 1).map((d) => <TotalDocumento key={`${d.codigoIva}`} etiqueta={`${nombreImpuesto([d.codigoIva])} ${cantidad(d.porcentaje)} %${t.desglose.length > 1 ? ` de ${dinero(d.base)}` : ""}`} valor={dinero(d.cuota)} />)}
         {t.recargo !== 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={dinero(t.recargo)} />}
+        <FilasSuplidos cargos={a.cargos} />
         <TotalDocumento etiqueta="Total" valor={dinero(t.total)} fuerte />
       </div>
       <EnEuros total={t.total} />

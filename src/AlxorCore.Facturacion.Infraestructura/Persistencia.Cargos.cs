@@ -33,6 +33,7 @@ internal static class MapeoCargos
         cargo.Property(c => c.AcreedorId).HasColumnName("acreedor_id");
         cargo.Property(c => c.AcreedorNombre).HasColumnName("acreedor_nombre").HasMaxLength(AcreedorCargo.LongitudMaximaNombre);
         cargo.Property(c => c.SinComision).HasColumnName("sin_comision").HasDefaultValue(false).IsRequired();
+        cargo.Property(c => c.Justificante).HasColumnName("justificante").HasMaxLength(DetalleCargo.LongitudMaximaJustificante);
     }
 
     /// <summary>Lo mismo en un cargo o abono por defecto de la empresa.</summary>

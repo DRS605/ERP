@@ -598,8 +598,8 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     /// <summary>Los cargos y abonos que van aparte, calculados sobre todo el pedido.</summary>
     public IReadOnlyList<CargoAparte> CargosAparte => CalculoCargos.Aparte(Cargos.Select(c => c.Datos()), Lineas.Select(l => l.ParaCargos(l.CantidadEnPie)).ToList());
 
-    /// <summary>Lo que suman, con su signo, los que van aparte.</summary>
-    public decimal TotalCargos => CargosAparte.Sum(c => c.Importe);
+    /// <summary>Lo que suman, con su signo, los que van aparte. Los suplidos no están: no son de la venta.</summary>
+    public decimal TotalCargos => CargosAparte.Where(c => !c.EsSuplido).Sum(c => c.Importe);
 
     /// <summary>Total (base) del pedido: neto de líneas más el neto de los cargos/abonos de documento.</summary>
     public decimal Total => Redondeo.Dos(NetoLineas + TotalCargos);

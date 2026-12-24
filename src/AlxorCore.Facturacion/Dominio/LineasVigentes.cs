@@ -32,6 +32,8 @@ public sealed class FacturaVigente
         var cambios = Correcciones.SelectMany(c => c.Lineas).Where(l => l.RectificaFacturaId == factura.Id && !l.EsImpuestoPlastico).ToList();
         var porLinea = cambios.Where(l => l.RectificaLineaId is not null).ToLookup(l => l.RectificaLineaId!.Value);
         Lineas = factura.Lineas.Where(l => !l.EsImpuestoPlastico).Concat(cambios.Where(l => l.RectificaLineaId is null)).Select(l => Hoy(l, porLinea[l.Id])).ToList();
+        var deSuplidos = Correcciones.SelectMany(c => c.Suplidos).Where(s => s.RectificaSuplidoId is not null).ToLookup(s => s.RectificaSuplidoId!.Value);
+        Suplidos = factura.Suplidos.Select(s => new SuplidoVigente(s, s.ImporteDocumento + deSuplidos[s.Id].Sum(c => c.ImporteDocumento))).ToList();
     }
 
     public Factura Factura { get; }
@@ -47,6 +49,9 @@ public sealed class FacturaVigente
 
     /// <summary>Sus líneas y las que le han añadido, sin la del impuesto de los envases de plástico, que sale de ellas.</summary>
     public IReadOnlyList<LineaVigente> Lineas { get; }
+
+    /// <summary>Lo que se pagó por cuenta del cliente, como está hoy.</summary>
+    public IReadOnlyList<SuplidoVigente> Suplidos { get; }
 
     /// <summary>Su precio lleva el IVA dentro.</summary>
     public bool ConIvaIncluido => Factura.PreciosConIvaIncluido;
@@ -125,8 +130,8 @@ internal static class RepartoRectificacion
     /// </summary>
     public static IReadOnlyList<FacturaRectificada> Repartir(Factura rectificativa, IReadOnlyList<FacturaVigente> corrige)
     {
-        var enEuros = Cambios(rectificativa, corrige, rectificativa.Importes, l => (l.Base, l.CuotaIva, l.CuotaRecargo));
-        var enDivisa = rectificativa.ImportesDivisa is { } suyos ? Cambios(rectificativa, corrige, suyos, l => (l.BaseDocumento, l.CuotaIvaDocumento, l.CuotaRecargoDocumento)) : null;
+        var enEuros = Cambios(rectificativa, corrige, rectificativa.Importes, l => (l.Base, l.CuotaIva, l.CuotaRecargo), s => s.Importe);
+        var enDivisa = rectificativa.ImportesDivisa is { } suyos ? Cambios(rectificativa, corrige, suyos, l => (l.BaseDocumento, l.CuotaIvaDocumento, l.CuotaRecargoDocumento), s => s.ImporteDocumento) : null;
         return corrige.Select((f, i) => FacturaRectificada.De(f.Factura) with { Cambia = enEuros[i], CambiaEnDivisa = enDivisa?[i] }).ToList();
     }
 
@@ -162,7 +167,8 @@ internal static class RepartoRectificacion
             .Select(x => De($"De la {x.Factura.Factura.NumeroCompleto} se", -x.Cambia, "", x.Antes)).FirstOrDefault();
     }
 
-    private static ImportesFactura[] Cambios(Factura rectificativa, IReadOnlyList<FacturaVigente> corrige, ImportesFactura suma, Func<LineaFactura, (decimal Base, decimal Iva, decimal Recargo)> importes)
+    private static ImportesFactura[] Cambios(Factura rectificativa, IReadOnlyList<FacturaVigente> corrige, ImportesFactura suma, Func<LineaFactura, (decimal Base, decimal Iva, decimal Recargo)> importes,
+        Func<SuplidoFactura, decimal> deSuplido)
     {
         if (corrige.Count == 1)
         {
@@ -192,7 +198,8 @@ internal static class RepartoRectificacion
         {
             var suya = i == cambian.Length - 1 ? retencion : Redondeo.Dos(c.Base * rectificativa.PorcentajeIrpf / 100m);
             retencion -= suya;
-            return new ImportesFactura(c.Base, c.Iva, c.Recargo, suya, c.Base + c.Iva + c.Recargo - suya);
+            var suplidos = rectificativa.Suplidos.Where(s => s.RectificaFacturaId == corrige[i].Factura.Id).Sum(deSuplido);
+            return new ImportesFactura(c.Base, c.Iva, c.Recargo, suya, c.Base + c.Iva + c.Recargo - suya + suplidos) { Suplidos = suplidos };
         }).ToArray();
     }
 }

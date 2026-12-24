@@ -1,8 +1,8 @@
 // La factura que se está escribiendo: qué se propone según el cliente y los documentos de los que sale, qué se manda y cómo quedaría.
 import { escrito, NINGUNO, type CabeceraVenta, type PropuestaCabecera } from "./cabeceraVenta";
-import { vanAparte, type DatosCargo } from "./cargosVenta";
+import { suplidosDe, vaEnLaMercancia, vanAparte, type DatosCargo } from "./cargosVenta";
 import type { AgrupacionFactura } from "./facturacionBloque";
-import { CUENTA_DE_LA_EMPRESA, type CuentaCobro, type Factura, type ImportesFactura, type ImpuestoFactura, type LineaFactura, type PlazoEscrito, type Vencimiento } from "./facturas";
+import { CUENTA_DE_LA_EMPRESA, type CuentaCobro, type Factura, type ImportesFactura, type ImpuestoFactura, type LineaFactura, type PlazoEscrito, type SuplidoFactura, type Vencimiento } from "./facturas";
 import { cantidad } from "./format";
 import { hoyIso } from "./hoy";
 import { cuerpoLineaAlbaran, lineaRecuperada, quedaPorEntregar, type DocumentoRecuperable, type LineaEnAlbaran, type LineaRecuperable, type TipoOrigen } from "./lineasAlbaran";
@@ -176,6 +176,8 @@ export interface FacturaNuevaPrevista {
   impuestos: ImpuestoFactura[];
   /** Los cargos y abonos aparte, el pronto pago y el impuesto de los envases de plástico. */
   anadidas: { descripcion: string; cantidad: number; precioUnitario: number; base: number; codigoIva: string; porcentajeIva: number }[];
+  /** Lo pagado por cuenta del cliente, que se suma detrás de los impuestos. */
+  suplidos?: SuplidoFactura[];
   formaPago: string | null;
   vencimientos: Vencimiento[];
   cuentaCobro: CuentaCobro | null;
@@ -224,9 +226,9 @@ export function recuperadasDeAnulada(f: Pick<Factura, "estado" | "lineas">, docu
  * su cuenta o su comisión, pasa a ser un cargo o un abono. Los que iban dentro del precio, o solo en el coste, también, por lo que sumaban entre todas las líneas.
  * El pronto pago, el impuesto de los envases y los cargos que la empresa aplica siempre o que traen sus documentos se calculan de nuevo.
  * @param recuperadas Las que vuelven a salir de sus documentos.
- * @param seAnaden Lo que se le añade solo a la nueva por esos documentos.
+ * @param seAnaden Lo que se le añade solo a la nueva por esos documentos, con sus suplidos.
  */
-export function copiaDeFactura(f: Pick<Factura, "id" | "lineas">, deSiempre: DatosCargo[], recuperadas: Map<LineaFactura, LineaEnAlbaran> = new Map(), seAnaden: string[] = []): { lineas: LineaEnAlbaran[]; cargos: DatosCargo[] } {
+export function copiaDeFactura(f: Pick<Factura, "id" | "lineas" | "suplidos">, deSiempre: DatosCargo[], recuperadas: Map<LineaFactura, LineaEnAlbaran> = new Map(), seAnaden: string[] = []): { lineas: LineaEnAlbaran[]; cargos: DatosCargo[] } {
   const [conceptos, anadidos] = [vanAparte(deSiempre).map((c) => c.concepto), seAnaden.map(sinDocumento)];
   const deNuevo = (l: LineaFactura) => l.esImpuestoPlastico || l.descripcion.startsWith(PRONTO_PAGO) || anadidos.includes(sinDocumento(l.descripcion)) || conceptos.some((c) => l.descripcion === c || l.descripcion.startsWith(`${c} (`));
   const suyas = f.lineas.filter((l) => l.productoId || recuperadas.has(l) || !deNuevo(l));
@@ -239,6 +241,9 @@ export function copiaDeFactura(f: Pick<Factura, "id" | "lineas">, deSiempre: Dat
     cargos: [...enLaMercancia(suyas.filter((l) => !recuperadas.has(l)), deSiempre.map((c) => c.concepto)), ...suyas.filter(esCargo).map((l): DatosCargo => ({
       concepto: l.descripcion, valor: Math.abs(l.base), codigoIva: l.codigoIva, calculo: "Importe", esAbono: l.base < 0, destino: "Aparte", reparto: "PorImporte", base: "Neto",
       cuenta: l.cuentaContable, acreedorId: l.acreedorId, acreedorNombre: l.acreedorNombre, sinComision: l.sinComision,
+    })), ...(f.suplidos ?? []).filter((s) => s.importe > 0 && !seAnaden.includes(s.concepto) && !suplidosDe(deSiempre).some((c) => c.concepto === s.concepto)).map((s): DatosCargo => ({
+      concepto: s.concepto, valor: s.importe, codigoIva: "", calculo: "Importe", esAbono: false, destino: "Suplido", reparto: "PorImporte", base: "Neto",
+      justificante: s.justificante, cuenta: s.cuentaContable, acreedorId: s.acreedorId, acreedorNombre: s.acreedorNombre,
     }))],
   };
 }
@@ -246,7 +251,7 @@ export function copiaDeFactura(f: Pick<Factura, "id" | "lineas">, deSiempre: Dat
 function enLaMercancia(lineas: LineaFactura[], menos: string[]): DatosCargo[] {
   const suman = new Map<string, DatosCargo & { suma: number }>();
   for (const l of lineas) {
-    for (const c of (l.cargos ?? []).filter((x) => x.destino !== "Aparte" && !menos.includes(x.concepto))) {
+    for (const c of (l.cargos ?? []).filter((x) => vaEnLaMercancia(x) && !menos.includes(x.concepto))) {
       const clave = [c.destino, c.acreedor?.id, !!c.sinComision, c.concepto].join("|");
       const antes = suman.get(clave) ?? {
         suma: 0, concepto: c.concepto, valor: 0, codigoIva: l.codigoIva, calculo: "Importe", esAbono: false, destino: c.destino, reparto: "PorImporte", base: "Neto", acreedorId: c.acreedor?.id, acreedorNombre: c.acreedor?.nombre, sinComision: c.sinComision,

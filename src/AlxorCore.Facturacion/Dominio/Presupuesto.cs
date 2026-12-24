@@ -402,6 +402,9 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     /// <summary>Los cargos y abonos que van aparte, calculados sobre todas sus líneas.</summary>
     public IReadOnlyList<CargoAparte> CargosAparte => CalculoCargos.Aparte(Cargos.Select(c => c.Datos()), Lineas.Select(l => l.ParaCargos(l.Cantidad)).ToList());
 
+    /// <summary>Lo que se le pide al cliente por lo que se ha pagado en su nombre: está en el total, pero no en la base.</summary>
+    public decimal TotalSuplidos => CargosAparte.Where(c => c.EsSuplido).Sum(c => c.Importe);
+
     /// <summary>Lo que se factura ahora de él ya lleva los de importe fijo: no se vuelven a cobrar.</summary>
     public void AnotarCargosFijos(Guid facturaId) => FacturaCargosId ??= facturaId;
 
@@ -502,7 +505,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         ArgumentNullException.ThrowIfNull(impuestos);
         Impuestos = impuestos.ToList();
         (BaseImponible, CuotaIva, CuotaRecargo) = (impuestos.Sum(i => i.Base), impuestos.Sum(i => i.Cuota), impuestos.Sum(i => i.Recargo));
-        Total = BaseImponible + CuotaIva + CuotaRecargo;
+        Total = BaseImponible + CuotaIva + CuotaRecargo + TotalSuplidos;
     }
 
     /// <summary>
@@ -804,13 +807,13 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
             _lineas.Add(new LineaPresupuesto(EmpresaId, _lineas.Count + 1, datos));
         }
 
-        // Los que van aparte llevan cada uno su IVA, como en la factura.
+        // Los que van aparte llevan cada uno su IVA, como en la factura; los suplidos, ninguno.
         var iva = Cargos.Where(c => c.Destino == DestinoCargo.Aparte).Select(c => c.PorcentajeIva ?? 0m);
-        var aparte = CargosAparte.Zip(iva, (c, p) => (c.Importe, Cuota: Redondeo.Dos(c.Importe * p / 100m))).ToList();
+        var aparte = CargosAparte.Where(c => !c.EsSuplido).Zip(iva, (c, p) => (c.Importe, Cuota: Redondeo.Dos(c.Importe * p / 100m))).ToList();
         BaseImponible = Redondeo.Dos(NetoLineas + aparte.Sum(c => c.Importe));
         CuotaIva = Redondeo.Dos(_lineas.Sum(l => l.CuotaIva) + aparte.Sum(c => c.Cuota));
         (CuotaRecargo, Impuestos) = (0m, []);
-        Total = Redondeo.Dos(BaseImponible + CuotaIva);
+        Total = Redondeo.Dos(BaseImponible + CuotaIva + TotalSuplidos);
         return Resultado.Ok();
     }
 }

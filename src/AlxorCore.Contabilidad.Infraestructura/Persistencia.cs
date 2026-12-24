@@ -156,6 +156,9 @@ internal sealed class ConfiguracionDocumentoPendiente : IEntityTypeConfiguration
         builder.Property(d => d.Lineas).HasColumnName("lineas").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
             .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<AlxorCore.Nucleo.Aplicacion.LineaContabilizable>(),
                 AlxorCore.Persistencia.ConversionJson.ComparadorLista<AlxorCore.Nucleo.Aplicacion.LineaContabilizable>());
+        builder.Property(d => d.Suplidos).HasColumnName("suplidos").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<AlxorCore.Nucleo.Aplicacion.SuplidoContabilizable>(),
+                AlxorCore.Persistencia.ConversionJson.ComparadorLista<AlxorCore.Nucleo.Aplicacion.SuplidoContabilizable>());
         builder.Property(d => d.CuentaManual).HasColumnName("cuenta_manual").IsRequired().HasDefaultValue(false);
         builder.Property(d => d.ProductoId).HasColumnName("producto_id");
         builder.Property(d => d.Familia).HasColumnName("familia").HasMaxLength(80);

@@ -22,14 +22,17 @@ public sealed record CargoComando(string? Concepto, decimal Valor, string? Codig
     /// <summary>Cómo se llama ese proveedor. Solo para enseñarlo: al guardar se toma el de su ficha.</summary>
     public string? AcreedorNombre { get; init; }
 
+    /// <summary>La factura o el recibo a nombre del cliente, si es un suplido.</summary>
+    public string? Justificante { get; init; }
+
     internal static CargoComando De(DatosCargo c) => new(c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.PorDefecto,
-        c.Detalle.Cuenta, c.Detalle.Acreedor?.Id, c.Detalle.SinComision) { AcreedorNombre = c.Detalle.Acreedor?.Nombre };
+        c.Detalle.Cuenta, c.Detalle.Acreedor?.Id, c.Detalle.SinComision) { AcreedorNombre = c.Detalle.Acreedor?.Nombre, Justificante = c.Detalle.Justificante };
 
     /// <summary>Lo escrito, comprobado por sí solo. La cuenta y el acreedor los comprueba <see cref="DetallesDeCargos"/>.</summary>
     internal Resultado<DatosCargo> Datos()
     {
         var datos = DatosCargo.Crear(Concepto, Valor, CodigoIva, Calculo ?? (Porcentaje ? CalculoCargo.Porcentaje : CalculoCargo.Importe), EsAbono, Destino, Reparto, Base, PorDefecto);
-        return datos.EsFallo ? datos : datos.Valor.Con(new DetalleCargo(Cuenta, AcreedorId is { } id && id != Guid.Empty ? new AcreedorCargo(id, string.Empty) : null, SinComision));
+        return datos.EsFallo ? datos : datos.Valor.Con(new DetalleCargo(Cuenta, AcreedorId is { } id && id != Guid.Empty ? new AcreedorCargo(id, string.Empty) : null, SinComision) { Justificante = Justificante });
     }
 }
 
@@ -99,6 +102,9 @@ public sealed record CargoVentaDto(Guid Id, string Concepto, decimal Valor, stri
     /// <summary>No cuenta para la comisión del comercial.</summary>
     public bool SinComision { get; init; }
 
+    /// <summary>La factura o el recibo a nombre del cliente, si es un suplido.</summary>
+    public string? Justificante { get; init; }
+
     /// <summary>Lo que suma al documento, o a su coste si es solo coste. Con signo menos si es un abono.</summary>
     public decimal Importe { get; init; }
 
@@ -115,8 +121,9 @@ public sealed record CargoVentaDto(Guid Id, string Concepto, decimal Valor, stri
             var dto = new CargoVentaDto(id, c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.PorDefecto)
             {
                 PorcentajeIva = iva, Cuenta = c.Detalle.Cuenta, AcreedorId = c.Detalle.Acreedor?.Id, AcreedorNombre = c.Detalle.Acreedor?.Nombre, SinComision = c.Detalle.SinComision,
+                Justificante = c.Detalle.Justificante,
             };
-            return c.Destino == DestinoCargo.Aparte && sueltos.TryDequeue(out var suelto) ? dto with { Cantidad = suelto.Cantidad, Importe = suelto.Importe }
+            return c.VaAparte && sueltos.TryDequeue(out var suelto) ? dto with { Cantidad = suelto.Cantidad, Importe = suelto.Importe }
                 : dto with { Importe = Redondeo.Dos(enLineas.Sum(l => l.Cantidad * CalculoCargos.DeUnCargo(l.Cargos, orden) * (c.Destino == DestinoCargo.EnElPrecio ? 1m - (l.Descuento / 100m) : 1m))) };
         }).ToList();
     }
@@ -134,7 +141,7 @@ internal sealed record RepartoDeCargos(IReadOnlyList<IReadOnlyList<CargoDeLinea>
     public RepartoDeCargos SinLosQueNoEntran()
     {
         var usados = PorLinea.SelectMany(l => l).Select(c => c.Orden).ToHashSet();
-        var quedan = Cargos.Select((c, i) => (Cargo: c, Orden: i + 1)).Where(c => !c.Cargo.Datos.PorDefecto || c.Cargo.Datos.Destino == DestinoCargo.Aparte || usados.Contains(c.Orden)).ToList();
+        var quedan = Cargos.Select((c, i) => (Cargo: c, Orden: i + 1)).Where(c => !c.Cargo.Datos.PorDefecto || c.Cargo.Datos.VaAparte || usados.Contains(c.Orden)).ToList();
         var ordenes = quedan.Select((c, i) => (c.Orden, Nuevo: i + 1)).ToDictionary(c => c.Orden, c => c.Nuevo);
         return quedan.Count == Cargos.Count ? this
             : this with { PorLinea = PorLinea.Select(l => (IReadOnlyList<CargoDeLinea>)l.Select(c => c with { Orden = ordenes[c.Orden] }).ToList()).ToList(), Cargos = quedan.ConvertAll(c => c.Cargo) };
@@ -201,7 +208,7 @@ public sealed class CargosDeVenta
         datos = [.. comprobados.Valor];
         if (deSiempre && cliente is not null)
         {
-            datos.AddRange((await PorDefectoAsync(empresaId, cliente, moneda, ct).ConfigureAwait(false)).Where(c => esFactura || c.Destino != DestinoCargo.Aparte));
+            datos.AddRange((await PorDefectoAsync(empresaId, cliente, moneda, ct).ConfigureAwait(false)).Where(c => esFactura || !c.VaAparte));
         }
 
         if (datos.Count == 0)
@@ -214,17 +221,17 @@ public sealed class CargosDeVenta
             return Resultado.Fallo<IReadOnlyList<CargoConIva>>(demasiados);
         }
 
-        // El IVA, con las mismas reglas que cualquier línea.
-        var conIva = await ResolucionLineasFactura.ResolverAsync(datos.ConvertAll(c => new LineaComando(1m, c.Concepto, 0m, c.CodigoIva)), _productos, ct, empresaId: empresaId, resolverIva: _resolverIva,
+        // El IVA, con las mismas reglas que cualquier línea. Un suplido no lo lleva, sea como sea el cliente.
+        var conIva = await ResolucionLineasFactura.ResolverAsync(datos.ConvertAll(c => new LineaComando(1m, c.Concepto, 0m, c.EsSuplido ? null : c.CodigoIva)), _productos, ct, empresaId: empresaId, resolverIva: _resolverIva,
             ivaRegimen: regimen).ConfigureAwait(false);
         return conIva.EsFallo ? Resultado.Fallo<IReadOnlyList<CargoConIva>>(conIva.Error)
-            : Resultado.Ok<IReadOnlyList<CargoConIva>>(datos.Zip(conIva.Valor, (c, l) => new CargoConIva(c with { CodigoIva = l.CodigoIva }, l.PorcentajeIva)).ToList());
+            : Resultado.Ok<IReadOnlyList<CargoConIva>>(datos.Zip(conIva.Valor, (c, l) => c.EsSuplido ? new CargoConIva(c, 0m) : new CargoConIva(c with { CodigoIva = l.CodigoIva }, l.PorcentajeIva)).ToList());
     }
 
     /// <summary>Los mismos, para ponerles otra vez el IVA: ahora lo paga un cliente al que no le va igual. Aquellos a los que se les ha puesto otro a mano se quedan con él.</summary>
     /// <param name="antes">Con el IVA que llevaban.</param>
     internal static List<CargoComando> SinIva(IEnumerable<CargoComando> cargos, IReadOnlyCollection<DatosCargo> antes) =>
-        cargos.Select(c => antes.Any(a => string.Equals(a.CodigoIva, c.CodigoIva, StringComparison.OrdinalIgnoreCase)) ? c with { CodigoIva = null } : c).ToList();
+        cargos.Select(c => antes.Any(a => string.Equals(a.CodigoIva, c.CodigoIva, StringComparison.OrdinalIgnoreCase)) && c.Destino != DestinoCargo.Suplido ? c with { CodigoIva = null } : c).ToList();
 
     /// <summary>Reparte entre las líneas los que entran en su precio o en su coste, y comprueba que los que van aparte se pueden calcular.</summary>
     internal static Resultado<RepartoDeCargos> Repartir(IReadOnlyList<LineaParaCargos> lineas, IReadOnlyList<CargoConIva> cargos)

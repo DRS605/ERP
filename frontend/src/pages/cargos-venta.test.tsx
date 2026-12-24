@@ -34,10 +34,11 @@ function calcular(d: { lineas: { cantidad: number; precioUnitario: number | null
       cargos: [...de("EnElPrecio").map((c) => ({ concepto: c.concepto, destino: c.destino, porUnidad: 0.5 })), ...de("SoloCoste").map((c) => ({ concepto: c.concepto, destino: c.destino, porUnidad: 0.1 }))],
     };
   });
-  const cargos = d.cargos.map((c, i) => ({ ...c, id: `${i}`, cantidad: 1, importe: c.destino === "Aparte" ? (c.esAbono ? -c.valor : c.valor) : d.lineas.reduce((s, l) => s + l.cantidad * 0.5, 0) }));
+  const cargos = d.cargos.map((c, i) => ({ ...c, id: `${i}`, cantidad: 1, importe: c.destino === "Aparte" || c.destino === "Suplido" ? (c.esAbono ? -c.valor : c.valor) : d.lineas.reduce((s, l) => s + l.cantidad * 0.5, 0) }));
   const netoLineas = lineas.reduce((s, l) => s + l.base, 0);
   const base = netoLineas + cargos.filter((c) => c.destino === "Aparte").reduce((s, c) => s + c.importe, 0);
-  return { lineas, cargos, netoLineas, totales: { base, iva: base * 0.21, recargo: 0, total: base * 1.21, desglose: [] }, avisos: [] };
+  const suplidos = de("Suplido").reduce((s, c) => s + c.valor, 0);
+  return { lineas, cargos, netoLineas, totales: { base, iva: base * 0.21, recargo: 0, suplidos, total: base * 1.21 + suplidos, desglose: [] }, avisos: [] };
 }
 let datos: Record<string, unknown>;
 const NARANJA = { id: "p1", nombre: "Naranja", referencia: "N1", precioUnitario: 3, codigoIva: "IVA21", tipo: "Bien" };
@@ -161,6 +162,36 @@ describe("Los cargos y abonos de un documento nuevo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(mandado(post, "/presupuestos")).toBeDefined());
     expect(mandado(post, "/presupuestos").cargos).toEqual([cargo("Portes", { valor: 30, cuenta: "759001", acreedorId: "v1", sinComision: true })]);
+  });
+
+  it("un suplido es lo que se pagó por el cliente: sin IVA ni comisión, detrás de los impuestos y con su justificante", async () => {
+    Object.assign(datos, { "/proveedores": [{ id: "v1", nombre: "Gestoría Mar", activo: true }], "/contabilidad/cuentas-suplido": [{ codigo: "555", nombre: "Partidas pendientes de aplicación", enPlan: true }] });
+    await nuevoPresupuesto(/Bar Sol/);
+    fireEvent.click(screen.getByRole("button", { name: "+ Añadir cargo o abono" }));
+    poner("Concepto de cargo 1", "Tasas de aduana");
+    poner("Valor de Tasas de aduana", "35.5");
+    poner("Cómo se calcula Tasas de aduana", "Porcentaje");
+    poner("Cargo o abono: Tasas de aduana", "abono");
+    poner("A dónde va Tasas de aduana", "Suplido");
+    // Solo puede ser un importe y un cargo, y se abre lo que falta por decir.
+    expect(screen.getByLabelText("Cómo se calcula Tasas de aduana")).toHaveValue("Importe");
+    expect(within(screen.getByLabelText("Cómo se calcula Tasas de aduana")).getAllByRole("option")).toHaveLength(1);
+    expect(screen.getByLabelText("Cargo o abono: Tasas de aduana")).toHaveValue("cargo");
+    expect(screen.queryByLabelText("IVA de Tasas de aduana")).toBeNull();
+    expect(screen.queryByLabelText("Reparto de Tasas de aduana")).toBeNull();
+    expect(screen.queryByLabelText("Cuenta para la comisión del comercial")).toBeNull();
+    expect(screen.getByText("Sin otra, la 555 «Partidas pendientes de aplicación»")).toBeInTheDocument();
+    poner("Factura o recibo a nombre del cliente", "DUA 26ES0021");
+    await screen.findByRole("option", { name: "Gestoría Mar" });
+    poner("Se le pagó a", "v1");
+    poner("Cuenta contable", "5550001");
+    expect(await screen.findByText(/^Partidas pendientes de aplicación/, { selector: ".nota-campo" })).toBeInTheDocument();
+    await waitFor(() => expect(totales()).toMatch(/Base imponible30,00 €.*Suplido: Tasas de aduana \(DUA 26ES0021\)35,50 €Total71,80 €/));
+    fireEvent.click(screen.getByRole("button", { name: "Justificante, acreedor y cuenta de Tasas de aduana" }));
+    expect(screen.getByRole("button", { name: "Justificante, acreedor y cuenta de Tasas de aduana" })).toHaveTextContent("DUA 26ES0021 · para Gestoría Mar · cuenta 5550001");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(mandado(post, "/presupuestos")).toBeDefined());
+    expect(mandado(post, "/presupuestos").cargos).toEqual([cargo("Tasas de aduana", { valor: 35.5, destino: "Suplido", cuenta: "5550001", acreedorId: "v1", justificante: "DUA 26ES0021" })]);
   });
 
   it("si pasa a ir dentro del precio, la cuenta ya no se manda", async () => {
@@ -360,6 +391,26 @@ describe("La pantalla «Cargos y abonos»", () => {
     await waitFor(() => expect(mandado(post, "/parametros/cargos-defecto")).toEqual({
       concepto: "Seguro", valor: 2, calculo: "Porcentaje", esAbono: false, destino: "EnElPrecio", reparto: "PorImporte", base: "Acumulado", codigoIva: "IVA21", orden: 40, ambito: "TipoCliente", tipoClienteDestino: "Hostelería", clienteDestinoId: null, conceptoEnIdiomas: {},
     }));
+  });
+
+  it("un suplido no pregunta por el IVA ni por el justificante, que es de cada documento", async () => {
+    abrir("/cargos-abonos/nuevo");
+    await screen.findByRole("heading", { name: "Nuevo cargo o abono" });
+    poner(/^Concepto(?! en)/, "Tasa de residuos");
+    poner(/^Valor/, "5");
+    poner("Cómo se calcula", "PorKilo");
+    poner("A dónde va", "Suplido");
+    expect(screen.getByLabelText("Cómo se calcula")).toHaveValue("Importe");
+    expect(screen.queryByLabelText("Impuesto")).toBeNull();
+    expect(screen.queryByLabelText("Entre las líneas")).toBeNull();
+    expect(screen.getByText(/Es lo que se paga en nombre del cliente/)).toHaveTextContent("Va fuera de la base, sin IVA, y se suma al total al facturar.");
+    fireEvent.click(screen.getByRole("tab", { name: "Acreedor y cuenta" }));
+    expect(screen.queryByLabelText("Factura o recibo a nombre del cliente")).toBeNull();
+    expect(screen.queryByLabelText("Cuenta para la comisión del comercial")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(mandado(post, "/parametros/cargos-defecto")).toMatchObject({ concepto: "Tasa de residuos", valor: 5, calculo: "Importe", esAbono: false, destino: "Suplido", ambito: "Global" }));
+    // Al cambiarlo a uno normal, lleva el IVA general y no «no sujeto».
+    expect(formularioCargo({ ...DE_SIEMPRE[0], destino: "Suplido", codigoIva: "NOSUJETO" }, "IVA21").codigoIva).toBe("");
   });
 
   it("uno para elegirlo a mano, con su acreedor y su cuenta, no se aplica a nadie", async () => {

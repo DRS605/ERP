@@ -468,7 +468,10 @@ public sealed class CalculoPeriodicas
         }
 
         var prevista = await PreverAsync(r, cuota, cliente, ct).ConfigureAwait(false);
-        r.PonerImportes(prevista.EsFallo ? null : new ImportesFactura(prevista.Valor.Base, prevista.Valor.Iva, prevista.Valor.Recargo, prevista.Valor.Retencion, prevista.Valor.Total));
+        r.PonerImportes(prevista.EsFallo ? null : new ImportesFactura(prevista.Valor.Base, prevista.Valor.Iva, prevista.Valor.Recargo, prevista.Valor.Retencion, prevista.Valor.Total)
+        {
+            Suplidos = prevista.Valor.Suplidos.Sum(s => s.Importe),
+        });
         return prevista.EsFallo ? prevista.Error : null;
     }
 }

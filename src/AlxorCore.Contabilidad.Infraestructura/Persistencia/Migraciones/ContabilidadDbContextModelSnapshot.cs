@@ -309,6 +309,13 @@ namespace AlxorCore.Contabilidad.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(10)")
                         .HasColumnName("sentido");
 
+                    b.Property<string>("Suplidos")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("suplidos")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<Guid?>("TerceroId")
                         .HasColumnType("uuid")
                         .HasColumnName("tercero_id");

@@ -11,7 +11,7 @@ import { cantidad, fecha, trimestre } from "../lib/format";
 import { useImpuestos } from "../lib/impuestos";
 import { ContextoMoneda, dineroEn, useDinero, type MonedaEnUso } from "../lib/moneda";
 import {
-  cuerpoParaPrever, cuerpoRectificar, faltaEnRectificativa, formularioRectificar, metodoRectificar, noSePuedenCorregirSusDatos, rutaPropuesta, useRectificativaPrevista,
+  cuerpoParaPrever, cuerpoRectificar, faltaEnRectificativa, formularioRectificar, metodoRectificar, noSePuedenCorregirSusDatos, rutaPropuesta, SOLO_SUPLIDOS, useRectificativaPrevista,
   type ControlRectificativa, type FormularioRectificar, type RectificacionPropuesta,
 } from "../lib/rectificar";
 import { useSeriesDeFactura } from "../lib/series";
@@ -85,7 +85,7 @@ export function RectificarFactura({ facturas, onHecha, onCerrar }: Props) {
                 <ComoSeCorrige form={form} poner={poner} propuesta={propuesta} metodo={cuerpo.metodo} series={series} />
                 <LineasPorRectificar propuesta={propuesta} metodo={cuerpo.metodo} form={form} onCambio={setForm} impuestos={impuestos} onDejarFuera={(id) => setIds((antes) => antes.filter((x) => x !== id))}
                   onOtras={cuerpo.metodo === "Diferencias" && propuesta.clienteId && !propuesta.deTicket ? () => setEligiendo(true) : undefined} />
-                <ComoQueda previa={previa} form={form} poner={poner} />
+                <ComoQueda previa={previa} form={form} poner={poner} soloSuplidos={cuerpo.metodo === "Diferencias" && cuerpo.lineas.length === 0 && cuerpo.suplidos.length > 0} />
               </>
             ),
           },
@@ -154,12 +154,12 @@ function ComoSeCorrige({ form, poner, propuesta, metodo, series }: {
 }
 
 /** Lo que suman las facturas antes y después, y si lo que se quita vuelve al almacén. */
-function ComoQueda({ previa: { prevista: p, error, alDia }, form, poner }: { previa: ControlRectificativa; form: FormularioRectificar; poner: (cambio: Partial<FormularioRectificar>) => void }) {
+function ComoQueda({ previa: { prevista: p, error, alDia }, form, poner, soloSuplidos }: { previa: ControlRectificativa; form: FormularioRectificar; poner: (cambio: Partial<FormularioRectificar>) => void; soloSuplidos: boolean }) {
   return (
     <section aria-label="Cómo queda">
       <h3 className="seccion-ficha">Cómo queda</h3>
       {error && <p className="aviso error" role="alert">{error}</p>}
-      {p ? (
+      {soloSuplidos ? <p className="aviso" role="note">{SOLO_SUPLIDOS}</p> : p ? (
         <>
           <CambioDeImportes antes={p.antes} despues={p.despues} diferencia={p.diferencia} calculando={!alDia} />
           {p.quitaMercancia && <label className="casilla"><input type="checkbox" checked={form.vuelveMercancia} onChange={(e) => poner({ vuelveMercancia: e.target.checked })} />La mercancía que se quita vuelve al almacén</label>}
@@ -198,7 +198,7 @@ function AsiSale({ previa: { prevista: p, error, alDia }, entera, conCausa }: { 
           </tbody>
         </table>
       </div>
-      <TotalesFactura base={p.importes.base} impuestos={p.impuestos} cuota={p.importes.iva} recargo={p.importes.recargo} porcentajeIrpf={0} retencion={p.importes.retencion} total={p.importes.total} calculando={!alDia} />
+      <TotalesFactura base={p.importes.base} impuestos={p.impuestos} cuota={p.importes.iva} recargo={p.importes.recargo} porcentajeIrpf={0} retencion={p.importes.retencion} suplidos={p.suplidos} total={p.importes.total} calculando={!alDia} />
       {entera && <p className="nota-totales" role="note">En la rectificativa se dice también lo que cambia: {dinero(p.diferencia.total)}, con una base de {dinero(p.diferencia.base)}.</p>}
     </>
   );

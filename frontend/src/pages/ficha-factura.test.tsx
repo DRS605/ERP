@@ -50,6 +50,19 @@ async function enPestana(nombre: string) {
 const poner = (etiqueta: string, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
 const guardar = () => fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
+describe("Lo pagado por cuenta del cliente", () => {
+  it("va detrás de los impuestos, y a quién se le pagó solo se ve aquí", async () => {
+    servir(facturaDePrueba({
+      divisa: "USD", total: 126, enDivisa: { base: 125, iva: 26.25, recargo: 0, retencion: 0, suplidos: 6.25, total: 157.5 },
+      suplidos: [{ id: "s1", concepto: "Tasas", justificante: "DUA 1", importe: 5, importeDivisa: 6.25, acreedorId: "v7", acreedorNombre: "Gestoría Mar", cuentaContable: "5550001" }],
+    }));
+    montar();
+    const totales = (await screen.findByText("Suplido: Tasas (DUA 1)")).closest(".totales-documento")!;
+    expect(totales.textContent!.replace(/\u00a0/g, " ")).toMatch(/Base imponible125,00 .*Suplido: Tasas \(DUA 1\)6,25 .*Total157,50 /);
+    expect(screen.getByText(/El cliente no lo ve/)).toHaveTextContent("El cliente no lo ve: Tasas, para Gestoría Mar, cuenta 5550001.");
+  });
+});
+
 describe("Cuándo y dónde se cobra una factura", () => {
   it("se cambian sus vencimientos y la cuenta, y solo se guarda si suman lo que la factura", async () => {
     await enPestana("Vencimientos y cobros");

@@ -1,18 +1,20 @@
 import { useState, type ReactNode } from "react";
 import {
-  BASES_CARGO, calculosEn, cargoNuevo, cuantoEs, DESTINOS_CARGO, enTotales, enumerarCargos, partesDetalle, REPARTOS_CARGO, useCargosGuardados, vanAparte, cargoEscrito, type BaseCargo, type CalculoCargo, type CargoDeLinea, type CargoEscrito,
+  BASES_CARGO, calculosEn, cargoNuevo, conDestino, cuantoEs, DESTINOS_CARGO, enTotales, enumerarCargos, partesDetalle, REPARTOS_CARGO, suplidosDe, useCargosGuardados, vaEnLaMercancia, vanAparte, cargoEscrito, type BaseCargo, type CalculoCargo, type CargoDeLinea, type CargoEscrito,
   type CargosPrevistos, type CargoVenta, type ControlCargos, type DatosCargo, type DestinoCargo, type RepartoCargo,
 } from "../lib/cargosVenta";
 import { etiquetaCorta, impuestosDeVenta, ivaGeneral, type Impuesto } from "../lib/impuestos";
 import { useDinero, useMonedaEnUso } from "../lib/moneda";
 import type { IvaRegimen } from "../lib/regimenIva";
 import { EnEuros } from "./CampoDivisa";
-import { CamposDetalleCargo } from "./CamposDetalleCargo";
+import { CamposDetalleCargo, queSeDice } from "./CamposDetalleCargo";
 import { TotalDocumento } from "./TotalDocumento";
 import { codigoIvaEfectivo } from "../lib/totalesVenta";
 import { SelectorIva } from "./SelectorIva";
 
 interface Opcion<T> { valor: T; nombre: string }
+const SOLO_CARGO: Opcion<"cargo" | "abono">[] = [{ valor: "cargo", nombre: "Cargo" }];
+const CARGO_O_ABONO: Opcion<"cargo" | "abono">[] = [...SOLO_CARGO, { valor: "abono", nombre: "Abono" }];
 /** «Para Transportes Vega · cuenta 7590001» */
 const enFrase = (partes: string[]) => partes.join(" · ").replace(/^./, (l) => l.toLocaleUpperCase("es"));
 export function Elegir<T extends string>({ nombre, valor, opciones, onCambio, id }: { nombre?: string; valor: T; opciones: Opcion<T>[]; onCambio: (valor: T) => void; id?: string }) {
@@ -40,23 +42,25 @@ export function CargosDocumento({ control, impuestos, ivaRegimen }: { control: C
             const suIva = codigoIvaEfectivo(c.codigoIva, impuestos, ivaRegimen);
             const suma = control.cargo(c.clave);
             const abierto = abiertos.includes(c.clave);
+            const suplido = c.destino === "Suplido";
             return (
               <div key={c.clave} className="linea-cargo">
                 <input aria-label={`Concepto de ${c.concepto.trim() ? cual : `cargo ${i + 1}`}`} placeholder="Concepto" maxLength={200} autoFocus={!c.concepto && !c.porDefecto} value={c.concepto} onChange={(e) => poner(c.clave, { concepto: e.target.value })} />
-                <Elegir nombre={`Cargo o abono: ${cual}`} valor={c.esAbono ? "abono" : "cargo"} opciones={[{ valor: "cargo", nombre: "Cargo" }, { valor: "abono", nombre: "Abono" }]} onCambio={(v) => poner(c.clave, { esAbono: v === "abono" })} />
+                <Elegir nombre={`Cargo o abono: ${cual}`} valor={c.esAbono ? "abono" : "cargo"} opciones={suplido ? SOLO_CARGO : CARGO_O_ABONO} onCambio={(v) => poner(c.clave, { esAbono: v === "abono" })} />
                 <input type="number" step="any" min={0} className="num" aria-label={`Valor de ${cual}`} placeholder="Valor" value={c.valor} onChange={(e) => poner(c.clave, { valor: e.target.value })} />
-                <Elegir<CalculoCargo> nombre={`Cómo se calcula ${cual}`} valor={c.calculo} opciones={calculosEn(divisa)} onCambio={(calculo) => poner(c.clave, { calculo })} />
+                <Elegir<CalculoCargo> nombre={`Cómo se calcula ${cual}`} valor={c.calculo} opciones={suplido ? calculosEn(divisa).slice(0, 1) : calculosEn(divisa)} onCambio={(calculo) => poner(c.clave, { calculo })} />
                 <span className={`num suma${control.alDia ? "" : " calculando"}`}>{suma && dinero(suma.importe)}</span>
                 <button type="button" className="btn small ghost" aria-label={`Quitar ${cual}`} onClick={() => cambiar((antes) => antes.filter((x) => x.clave !== c.clave))}>×</button>
                 <div className="a-donde">
-                  <Elegir<DestinoCargo> nombre={`A dónde va ${cual}`} valor={c.destino} opciones={DESTINOS_CARGO} onCambio={(destino) => poner(c.clave, { destino })} />
-                  {c.calculo === "Importe" && c.destino !== "Aparte" && <Elegir<RepartoCargo> nombre={`Reparto de ${cual}`} valor={c.reparto} opciones={REPARTOS_CARGO} onCambio={(reparto) => poner(c.clave, { reparto })} />}
+                  <Elegir<DestinoCargo> nombre={`A dónde va ${cual}`} valor={c.destino} opciones={DESTINOS_CARGO}
+                    onCambio={(destino) => { poner(c.clave, { ...conDestino(destino), codigoIva: c.codigoIva || ivaGeneral(impuestos) }); if (destino === "Suplido") setAbiertos((a) => [...a.filter((x) => x !== c.clave), c.clave]); }} />
+                  {c.calculo === "Importe" && vaEnLaMercancia(c) && <Elegir<RepartoCargo> nombre={`Reparto de ${cual}`} valor={c.reparto} opciones={REPARTOS_CARGO} onCambio={(reparto) => poner(c.clave, { reparto })} />}
                   {c.calculo === "Porcentaje" && <Elegir<BaseCargo> nombre={`Sobre qué se calcula ${cual}`} valor={c.base} opciones={BASES_CARGO} onCambio={(base) => poner(c.clave, { base })} />}
                   {c.destino === "Aparte" && (ivaRegimen && suIva === ivaRegimen.codigo ? <span title={ivaRegimen.nombre}>{etiquetaCorta(ivaRegimen)}</span>
                     : <SelectorIva corto valor={c.codigoIva} opciones={deVenta} nombre={`IVA de ${cual}`} onCambio={(codigoIva) => poner(c.clave, { codigoIva })} />)}
                   {i > 0 && <button type="button" className="enlace" aria-label={`Subir ${cual}`} onClick={() => subir(i)}>Subir</button>}
-                  <button type="button" className="enlace" aria-expanded={abierto} aria-label={`Acreedor, cuenta y comisión de ${cual}`} onClick={() => setAbiertos((a) => (abierto ? a.filter((x) => x !== c.clave) : [...a, c.clave]))}>
-                    {(!abierto && enFrase(partesDetalle(c))) || "Acreedor, cuenta y comisión"}
+                  <button type="button" className="enlace" aria-expanded={abierto} aria-label={`${queSeDice(c)} de ${cual}`} onClick={() => setAbiertos((a) => (abierto ? a.filter((x) => x !== c.clave) : [...a, c.clave]))}>
+                    {(!abierto && enFrase([...(suplido && c.justificante?.trim() ? [c.justificante.trim()] : []), ...partesDetalle(c)])) || queSeDice(c)}
                   </button>
                   {c.porDefecto && <span className="pill">Se aplica siempre</span>}
                 </div>
@@ -135,6 +139,12 @@ export function FilasAparte({ cargos, neto }: { cargos: CargoVenta[] | null | un
   );
 }
 
+/** Lo pagado por cuenta del cliente, detrás de los impuestos: está en el total, pero no en la base. */
+export function FilasSuplidos({ cargos }: { cargos: CargoVenta[] | null | undefined }) {
+  const { dinero } = useDinero();
+  return <>{suplidosDe(cargos).map((c, i) => <TotalDocumento key={i} etiqueta={enTotales(c)} valor={dinero(c.importe)} />)}</>;
+}
+
 /** Los totales de lo que se está escribiendo: los calculados con sus cargos si lleva alguno o, si no, los de las líneas. */
 export function TotalesEscritos({ totales, previstos, alDia = true, impuesto, plastico }: {
   totales: { base: number; iva: number; rec: number; total: number };
@@ -155,6 +165,7 @@ export function TotalesEscritos({ totales, previstos, alDia = true, impuesto, pl
         <TotalDocumento etiqueta="Base imponible" valor={dinero(t.base)} />
         <TotalDocumento etiqueta={impuesto} valor={dinero(t.iva)} />
         {t.rec !== 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={dinero(t.rec)} />}
+        <FilasSuplidos cargos={previstos?.cargos} />
         <TotalDocumento etiqueta="Total" valor={dinero(t.total)} fuerte />
       </div>
       <EnEuros total={t.total} />

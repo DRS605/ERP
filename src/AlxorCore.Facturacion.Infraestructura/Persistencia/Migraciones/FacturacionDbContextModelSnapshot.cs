@@ -1218,6 +1218,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("retencion_irpf");
 
+                    b.Property<decimal?>("SuplidosDivisa")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("suplidos_divisa");
+
                     b.Property<string>("TipoFactura")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1241,6 +1245,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.Property<decimal?>("TotalDivisa")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("total_divisa");
+
+                    b.Property<decimal>("TotalSuplidos")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(14,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("total_suplidos");
 
                     b.Property<Guid?>("TransportistaId")
                         .HasColumnType("uuid")
@@ -2416,6 +2426,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("boolean")
                                 .HasColumnName("es_abono");
 
+                            b1.Property<string>("Justificante")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("justificante");
+
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")
                                 .HasColumnName("orden");
@@ -3470,6 +3485,75 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Navigation("Medidas");
                         });
 
+                    b.OwnsMany("AlxorCore.Facturacion.Dominio.SuplidoFactura", "Suplidos", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid?>("AcreedorId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("acreedor_id");
+
+                            b1.Property<string>("AcreedorNombre")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("acreedor_nombre");
+
+                            b1.Property<string>("Concepto")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("concepto");
+
+                            b1.Property<string>("CuentaContable")
+                                .HasMaxLength(12)
+                                .HasColumnType("character varying(12)")
+                                .HasColumnName("cuenta_contable");
+
+                            b1.Property<Guid>("EmpresaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("empresa_id");
+
+                            b1.Property<decimal>("Importe")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("importe");
+
+                            b1.Property<decimal?>("ImporteDivisa")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("importe_divisa");
+
+                            b1.Property<string>("Justificante")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("justificante");
+
+                            b1.Property<int>("Orden")
+                                .HasColumnType("integer")
+                                .HasColumnName("orden");
+
+                            b1.Property<Guid?>("RectificaFacturaId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("rectifica_factura_id");
+
+                            b1.Property<Guid?>("RectificaSuplidoId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("rectifica_suplido_id");
+
+                            b1.Property<Guid>("factura_id")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("factura_id")
+                                .HasDatabaseName("ix_suplido_factura_factura");
+
+                            b1.ToTable("suplido_factura", "facturacion");
+
+                            b1.WithOwner()
+                                .HasForeignKey("factura_id");
+                        });
+
                     b.OwnsMany("AlxorCore.Facturacion.Dominio.VencimientoFactura", "Vencimientos", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -3513,6 +3597,8 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.Navigation("CuentaCobro");
 
                     b.Navigation("Lineas");
+
+                    b.Navigation("Suplidos");
 
                     b.Navigation("Vencimientos");
                 });
@@ -4014,6 +4100,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("boolean")
                                 .HasColumnName("es_abono");
 
+                            b1.Property<string>("Justificante")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("justificante");
+
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")
                                 .HasColumnName("orden");
@@ -4346,6 +4437,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<bool>("EsAbono")
                                 .HasColumnType("boolean")
                                 .HasColumnName("es_abono");
+
+                            b1.Property<string>("Justificante")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("justificante");
 
                             b1.Property<int>("Orden")
                                 .HasColumnType("integer")

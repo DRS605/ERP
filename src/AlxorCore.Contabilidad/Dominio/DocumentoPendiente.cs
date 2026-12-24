@@ -27,6 +27,7 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
     private DocumentoPendiente(Guid id) : base(id, Guid.Empty)
     {
         Lineas = [];
+        Suplidos = [];
         OrigenTipo = null!;
         Referencia = null!;
         TerceroNombre = null!;
@@ -53,6 +54,7 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
         Total = d.Total;
         CuotaIgic = d.CuotaIgic;
         Lineas = d.Lineas is { Count: > 0 } lineas ? lineas.ToList() : [];
+        Suplidos = d.Suplidos is { Count: > 0 } suplidos ? suplidos.ToList() : [];
         BaseReconocidaPendiente = Lineas.Count > 0 ? Lineas.Sum(l => l.BaseReconocida) : d.BaseReconocidaPendiente;
         ProductoId = d.ProductoId;
         Familia = d.Familia is null ? null : Recortar(d.Familia, LongitudMaximaClasificacion);
@@ -110,6 +112,9 @@ public sealed class DocumentoPendiente : RaizAgregadoEmpresa<Guid>
     /// anteriores al reparto: su base va entera a una cuenta.
     /// </summary>
     public IReadOnlyList<LineaContabilizable> Lineas { get; private set; }
+
+    /// <summary>Lo pagado por cuenta del cliente, que está en el <see cref="Total"/> y no en la base: salda la cuenta en la que se apuntó al pagarlo.</summary>
+    public IReadOnlyList<SuplidoContabilizable> Suplidos { get; private set; }
 
     public Guid? ProductoId { get; private set; }
 

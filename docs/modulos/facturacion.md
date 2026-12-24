@@ -22,15 +22,12 @@ cobro** de la interfaz cruza el vencimiento con el saldo de Tesorería para marc
 - Por línea: `base = redondeo(cantidad × precio × (1 − descuento%))`, `cuota = redondeo(base × IVA%)`.
 - Totales: `base_imponible = Σ bases`, `cuota_iva = Σ cuotas`,
   `retención = redondeo(base_imponible × IRPF%)`,
-  `total = base_imponible + cuota_iva + recargo_equivalencia − retención`.
+  `total = base_imponible + cuota_iva + recargo_equivalencia − retención + suplidos`.
+- Los **suplidos** (lo pagado por cuenta del cliente) van fuera de la base y de los impuestos: ver [cargos y abonos](cargos-abonos.md#suplidos-v4c3).
 - Redondeo a 2 decimales, mitad hacia arriba (`AlxorCore.Nucleo.Comun.Redondeo`).
-- **Precios unitarios con 4 decimales.** Se guardan en `numeric(14,4)`:
-  - en el artículo, su histórico, sus proveedores y las tarifas;
-  - en las líneas de presupuesto, pedido de venta, factura, factura periódica y pedido de compra.
-
-  Un quinto decimal se redondea a 4 al crear el dato (`Redondeo.Precio`), así que lo calculado y lo
-  guardado coinciden. Los importes (base, cuota, total) siguen yendo a 2. Los PDF imprimen el precio
-  con sus decimales: 2 como mínimo y hasta 4 (`Redondeo.FormatearPrecio`).
+- **Decimales de los precios.** 4 en el artículo, su histórico, sus proveedores y las tarifas (`numeric(14,4)`, `Redondeo.Precio`), y 6 en las líneas de los
+  documentos (`numeric(18,6)`, `Redondeo.PrecioLinea`). Se redondea al crear el dato, así que lo calculado y lo guardado coinciden. Los importes (base, cuota, total)
+  siguen yendo a 2. Los PDF imprimen el precio con sus decimales: 2 como mínimo y hasta 6 (`Redondeo.FormatearPrecio`).
 
 ### En otra moneda (V2d2b)
 

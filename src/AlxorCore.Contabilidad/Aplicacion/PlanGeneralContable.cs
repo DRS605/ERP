@@ -224,6 +224,9 @@ public sealed class ListarCuentasGasto
 
     public Task<IReadOnlyList<CuentaGastoDto>> DeArticulosAsync(Guid empresaId, CancellationToken ct = default) => DeGruposAsync(empresaId, "2367", ct);
 
+    /// <summary>Las de terceros y financieras: donde se apunta lo que se paga en nombre de un cliente.</summary>
+    public Task<IReadOnlyList<CuentaGastoDto>> DeSuplidosAsync(Guid empresaId, CancellationToken ct = default) => DeGruposAsync(empresaId, "45", ct);
+
     private async Task<IReadOnlyList<CuentaGastoDto>> DeGruposAsync(Guid empresaId, string grupos, CancellationToken ct)
     {
         bool DeEllos(string codigo) => codigo.Length > 0 && grupos.Contains(codigo[0]);

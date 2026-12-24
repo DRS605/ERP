@@ -159,7 +159,7 @@ describe("La página de rectificar", () => {
     emitir();
     await waitFor(() => expect(router.state.location.pathname).toBe("/facturas/r1"));
     expect(emitida()).toEqual({
-      facturaIds: ["f1"], metodo: "Diferencias", lineas: [{ lineaId: "l1", cantidad: 8 }], causa: "DevolucionMercancia", tipo: null, motivo: null, fechaEmision: hoyIso(), serie: null, porcentajeIrpf: null, vuelveMercancia: false,
+      facturaIds: ["f1"], metodo: "Diferencias", lineas: [{ lineaId: "l1", cantidad: 8 }], causa: "DevolucionMercancia", tipo: null, motivo: null, fechaEmision: hoyIso(), serie: null, porcentajeIrpf: null, vuelveMercancia: false, suplidos: [],
     });
     // La que sale dice a cuál corrige y que la mercancía no ha vuelto. Ni se anula ni se rectifica: se corrige la original.
     const nota = (await screen.findByText(/Lleva solo lo que cambia de la factura/)).closest(".aviso");
@@ -179,6 +179,43 @@ describe("La página de rectificar", () => {
     poner("Clave para Hacienda", "R1");
     emitir();
     await waitFor(() => expect(emitida()).toMatchObject({ metodo: "Sustitucion", tipo: "R1", porcentajeIrpf: 15, lineas: [{ lineaId: "l2", cantidad: 1, descripcion: "Portes a Teruel" }] }));
+  });
+
+  it("lo pagado por cuenta del cliente se corrige con la factura, y solo no se corrige por diferencias", async () => {
+    const tasas = { id: "s1", concepto: "Tasas de aduana", justificante: "DUA 26ES0021", facturado: 40, importe: 40 };
+    respuestas["/facturas/rectificar/propuesta"] = propuesta({ facturas: [factura({ suplidos: [tasas] })] });
+    montar();
+    const tabla = within(await screen.findByRole("table", { name: "Suplidos de la FA2026/000001" }));
+    expect(normal(tabla.getAllByRole("row")[1])).toBe("Tasas de aduanaDUA 26ES0021Quitar");
+    poner("Por qué se corrige", "DescuentoPosterior");
+    poner("Importe del suplido Tasas de aduana", "30");
+    expect(await screen.findByText(/Un suplido no es parte de la venta/)).toBeInTheDocument();
+    emitir();
+    await waitFor(() => expect(screen.getAllByText(/Un suplido no es parte de la venta/)).toHaveLength(2));
+    expect(emitida()).toBeUndefined();
+
+    // Con algo de la venta, sí; y deshacer lo deja como estaba.
+    poner("Precio de Portes", "80");
+    fireEvent.click(screen.getByRole("button", { name: "Dejar el suplido Tasas de aduana como estaba" }));
+    expect(screen.getByLabelText("Importe del suplido Tasas de aduana")).toHaveValue(40);
+    fireEvent.click(screen.getByRole("button", { name: "Quitar el suplido Tasas de aduana" }));
+    expect(screen.queryByRole("button", { name: "Suplido" })).toBeNull();
+    emitir();
+    await waitFor(() => expect(emitida()).toMatchObject({ metodo: "Diferencias", lineas: [{ lineaId: "l2", precioUnitario: 80 }], suplidos: [{ suplidoId: "s1", importe: 0 }] }));
+  });
+
+  it("al hacerla entera se puede añadir un suplido que faltaba", async () => {
+    montar();
+    await screen.findByRole("heading", { name: "Rectificar FA2026/000001" });
+    poner("Por qué se corrige", "ErrorImporte");
+    fireEvent.click(screen.getByRole("button", { name: "Suplido" }));
+    poner("Suplido", "Timbre");
+    emitir();
+    expect(await screen.findByText("Termina o quita el suplido que has empezado a añadir.")).toBeInTheDocument();
+    poner("Factura o recibo", " T-1 ");
+    poner("Importe", "2");
+    emitir();
+    await waitFor(() => expect(emitida()).toMatchObject({ metodo: "Sustitucion", lineas: [], suplidos: [{ concepto: "Timbre", justificante: "T-1", importe: 2 }] }));
   });
 
   it("lo que se quita se puede dejar como estaba, línea a línea o todo", async () => {

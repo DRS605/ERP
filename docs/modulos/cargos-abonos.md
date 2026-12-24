@@ -9,18 +9,20 @@ uno a otro. Viven en **Facturación** (`Dominio/CargosVenta.cs`: `DatosCargo`, `
 |---|---|
 | Suma o resta | Cargo o abono (`EsAbono`). El valor nunca es negativo. |
 | Cómo se calcula (`Calculo`) | Un importe para todo el documento, un tanto por ciento, o un tanto por **kilo**, por **unidad**, por **bulto** o por **palé**. |
-| **A dónde va** (`Destino`) | En una línea **aparte**, con su IVA · **dentro del precio** de la mercancía · **solo como coste**: el cliente no lo ve ni lo paga. |
+| **A dónde va** (`Destino`) | En una línea **aparte**, con su IVA · **dentro del precio** de la mercancía · **solo como coste**: el cliente no lo ve ni lo paga · **suplido**: lo pagado por cuenta del cliente. |
 | Reparto (`Reparto`) | Un importe que entra en el precio o en el coste se reparte por **importe**, por **kilos**, por **unidades** o por **bultos**. |
 | Base (`Base`) | Un tanto por ciento va sobre el precio **con descuento**, **sin descuento** o **con los cargos anteriores** encima. |
 | Orden | Se aplican de arriba abajo. Solo importa en los tantos por ciento sobre los cargos anteriores. |
 | **Acreedor** | El proveedor al que se lo paga la empresa: el transportista, la aseguradora, un agente… El cliente no lo ve. |
-| **Cuenta contable** | La de su línea en el asiento, si va aparte. |
+| **Cuenta contable** | La de su línea en el asiento, si va aparte o es un suplido. |
+| **Justificante** | Solo en un suplido: la factura o el recibo a nombre del cliente. |
 | **Comisión** | Si cuenta para la del comercial. Cuenta mientras no se diga lo contrario. |
 
 - **Dentro del precio.** Cada línea guarda el precio que se le puso (`precioSinCargos`), el que queda (`precioUnitario`) y cuánto le suma cada uno (`cargos`). El
   IVA, el recargo, la comisión, la contabilidad y los informes salen del precio final: el cliente ve un solo precio.
 - **Solo como coste.** Se suma al coste de la línea, así que baja el margen de los informes y del comercial, sin tocar lo que se cobra.
 - **Aparte.** Es una línea más de la factura, con su propio IVA (y su recargo). En el albarán, el pedido y el presupuesto suma en los totales.
+- **Suplido.** Va detrás de los impuestos: ni base, ni IVA, ni retención. Se suma al total. Ver [más abajo](#suplidos-v4c3).
 - Lo que entra en el precio o en el coste es solo para la **mercancía** (artículos de tipo Bien): un servicio no lleva ecotasa. Si no hay ninguna, `cargo.sin_mercancia`.
 - **Peso, bultos y palés.** Salen de la ficha del artículo y quedan guardados en la línea: el peso neto, las unidades por caja y las de un palé. Si falta el
   dato que hace falta, `cargo.falta_medida` dice de qué artículo; con uno de los que se aplican siempre solo se avisa y esa línea va sin él.
@@ -38,8 +40,25 @@ factura; **no se imprime ni sale en la factura electrónica ni en el portal**. E
   de rebajar las de ventas; y un descuento del documento no rebaja lo que tiene cuenta propia, salvo que no haya otra cosa que rebajar.
 - **Comisión.** Uno que no cuenta deja su parte fuera de la base de la comisión, vaya aparte o dentro del precio: ni la sube si es un cargo ni la baja si es un abono. Los que
   son solo coste no se miran.
-- **Acreedor.** Vale en los tres destinos. Se guarda con el nombre que tenía. En un documento se admite uno de baja (puede ser de antes); al guardarlo en los de la empresa,
+- **Acreedor.** Vale en todos los destinos. Se guarda con el nombre que tenía. En un documento se admite uno de baja (puede ser de antes); al guardarlo en los de la empresa,
   no (`cargo.acreedor_de_baja`), salvo que ya lo tuviera. Un proveedor que sale en algún cargo **no se puede eliminar**.
+
+## Suplidos (V4c3)
+
+Lo que la empresa paga **en nombre y por cuenta del cliente** y luego le cobra tal cual: una tasa, un arancel, un visado. No es parte de la venta, así que no entra en la base
+imponible (art. 78.Tres.3.º de la Ley del IVA). Para que lo sea, la factura o el recibo tiene que estar **a nombre del cliente** y hay que poder justificar lo que se pagó.
+
+- Es siempre un **importe**, en positivo (`cargo.suplido_importe`, `cargo.suplido_abono`). No lleva IVA, recargo, IRPF ni comisión.
+- Se pone en el presupuesto, el pedido, el albarán o la factura. Como todo importe fijo, se factura **una sola vez**. Se puede guardar entre los que se aplican siempre.
+  Una factura necesita además alguna línea de lo suyo (`factura.sin_lineas`), y un ticket no los lleva.
+- En la factura va en su tabla (`suplido_factura`) y no en las líneas. El total es `base + IVA + recargo − retención + suplidos` (`TotalSuplidos`). Se cobra con ella.
+- **Impresos.** Detrás de los impuestos, «Suplido: Tasas de aduana (DUA 26ES0021)», en el idioma del documento. En la **Facturae**, en `ReimbursableExpenses`: suma en lo que
+  se paga (`TotalExecutableAmount`) y no en `InvoiceTotal`. En **VeriFactu** y en el **SII** no va: ni en el importe del registro ni en el del QR. Tampoco en el **347**.
+- **Contabilidad.** Va al haber de su cuenta, o de la **555** «Partidas pendientes de aplicación» si no se dice otra: es la que quedó en el debe al pagarlo, y con la factura se
+  salda. Se admite cualquiera de los grupos 4 y 5 (`GET /contabilidad/cuentas-suplido`).
+- **Rectificar.** Se corrige escribiendo el importe que queda, junto con algo de la venta. Si solo está mal el suplido, o falta uno, hay que hacer la factura entera otra vez
+  (`rectificativa.solo_suplidos`, `rectificativa.suplido_nuevo`): por diferencias saldría una factura sin base. Al copiar una factura, vuelven.
+- El informe **Cargos por acreedor** los cuenta también.
 
 ### Cargos por acreedor
 
@@ -86,11 +105,12 @@ El editor de líneas los enseña debajo: cuánto es cada uno, a dónde va y lo q
 guardará. Cada línea dice en cuánto se queda («Queda en 24,44 € con Ecotasa +0,50 € y Transporte +3,94 €») y lo que se suma a su coste.
 
 En los **impresos** el cliente ve los que van aparte, uno a uno, y el precio final de la mercancía. Los que entran en el precio y los de coste no se imprimen.
+Los suplidos van después de los impuestos.
 
 ## API
 
 ```
-CargoComando(Concepto, Valor, CodigoIva?, Porcentaje = false, EsAbono = false, Calculo?, Destino?, Reparto?, Base?, PorDefecto = false, Cuenta?, AcreedorId?, SinComision = false)
+CargoComando(Concepto, Valor, CodigoIva?, Porcentaje = false, EsAbono = false, Calculo?, Destino?, Reparto?, Base?, PorDefecto = false, Cuenta?, AcreedorId?, SinComision = false, Justificante?)
 ```
 
 `Porcentaje: true` sigue valiendo por `Calculo: "Porcentaje"`. Sin `Destino`, va aparte.
@@ -118,6 +138,9 @@ Migración `DetalleDeLosCargos`: `cuenta_contable`, `acreedor_id`, `acreedor_nom
 Los que van en el precio o en el coste lo llevan dentro del jsonb `cargos` de la línea, y los de una periódica en el suyo. La función que comprueba si un registro está en uso
 mira también dentro de esos jsonb (migración `UsoEnListas` de Organización).
 
+Migraciones `Suplidos` (Facturación: tabla `suplido_factura`, `total_suplidos` y `suplidos_divisa` en la factura, `justificante` en las tablas de cargos) y `SuplidosDelDocumento`
+(Contabilidad: `suplidos` en `documento_pendiente`).
+
 ## Tests
 
 - **Unitarios** (`CalculoCargosTests`): cada cálculo, cada reparto, el céntimo que sobra, tantos por ciento encadenados, abonos, bultos y palés enteros, servicios, medidas que faltan.
@@ -126,9 +149,11 @@ mira también dentro de esos jsonb (migración `UsoEnListas` de Organización).
   `CargosPedidoVentaTests`.
 - **Acreedor, cuenta y comisión**: `DetalleDeCargosTests`, `AsientoDocumentoTests` e `ImpresoCargosAcreedorTests` (unitarios) y `DetalleDeCargosEndpointsTests` (integración: del pedido
   a la factura, el asiento, la comisión, el informe, lo que no ve el cliente, rectificativas y anuladas, los guardados y el proveedor en uso).
+- **Suplidos**: `SuplidosTests`, `AsientoDocumentoTests` (unitarios) y `SuplidosEndpointsTests` (integración: del presupuesto a la factura, impuestos, asiento, 347, VeriFactu,
+  Facturae, impreso en otro idioma, copia y rectificativas).
 - **React** (`cargos-venta.test.tsx`, `cargos-acreedor.test.tsx`) y clásica (`impuestosEmpresa.test.ts`).
 
 ## Para más adelante
 
-Suplidos (V4c3). En **Compras**, la liquidación de lo que se debe a cada acreedor contra su factura, y los
+En **Compras**, anotar un pago hecho por cuenta de un cliente (con su cargo a la 555) y proponerlo al facturarle, la liquidación de lo que se debe a cada acreedor contra su factura, y los
 portes y gastos de una compra repartidos en el coste de la mercancía.

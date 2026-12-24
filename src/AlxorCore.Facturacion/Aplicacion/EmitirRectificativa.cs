@@ -171,7 +171,7 @@ public sealed class EmitirRectificativa
         var suyos = r.ImportesDivisa ?? r.Importes;
         return Resultado.Ok(new RectificativaPrevista(p.Serie, r.CodigoTipo, r.FechaEmision, r.FechaOperacion, r.FechaDevengo,
             vista.Lineas.Select(l => new LineaRectificativaPrevista(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.PorcentajeDescuento, l.PorcentajeIva, l.Base, l.RectificaNumero)).ToList(),
-            suyos, antes, p.Sustituye ? suyos : antes.Mas(suyos), vista.Impuestos, await QuitaMercanciaAsync(p, r, ct).ConfigureAwait(false), r.Divisa, Avisos(p, r).ToList()));
+            suyos, antes, p.Sustituye ? suyos : antes.Mas(suyos), vista.Impuestos, await QuitaMercanciaAsync(p, r, ct).ConfigureAwait(false), r.Divisa, Avisos(p, r).ToList()) { Suplidos = vista.Suplidos });
     }
 
     /// <summary>Una rectificativa con todo resuelto y comprobado, a falta de su número.</summary>
@@ -299,7 +299,18 @@ public sealed class EmitirRectificativa
         var enteras = facturas[0].Lineas.Select(l => ComoQueda(l.Linea, porLinea.GetValueOrDefault(l.Id))).Concat(cambios.Where(l => l.LineaId is null).Select(l => Nueva(l, facturas[0].Factura)))
             .Where(l => l.Cantidad != 0m).ToList();
         return await PrepararEnteraAsync(empresaId, facturas[0],
-            new EmitirRectificativaComando(comando.Motivo, enteras, comando.FechaEmision, comando.PorcentajeIrpf, comando.Serie, comando.Causa, comando.Tipo, comando.VuelveMercancia), ct).ConfigureAwait(false);
+            new EmitirRectificativaComando(comando.Motivo, enteras, comando.FechaEmision, comando.PorcentajeIrpf, comando.Serie, comando.Causa, comando.Tipo, comando.VuelveMercancia) { Suplidos = comando.Suplidos }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Lo que se dice de los suplidos, comprobado: cada uno ha de ser de las facturas que se corrigen y solo una vez.</summary>
+    private static Resultado<Dictionary<Guid, decimal>> SuplidosPedidos(IReadOnlyList<FacturaVigente> facturas, IReadOnlyList<SuplidoRectificarComando>? pedidos)
+    {
+        var cambian = (pedidos ?? []).Where(s => s.SuplidoId is not null).ToList();
+        var suyos = facturas.SelectMany(f => f.Suplidos).Select(s => s.Suplido.Id).ToHashSet();
+        return cambian.Exists(s => !suyos.Contains(s.SuplidoId!.Value)) || cambian.DistinctBy(s => s.SuplidoId).Count() < cambian.Count
+                ? Resultado.Fallo<Dictionary<Guid, decimal>>(Error.Validacion("rectificativa.suplido_no_encontrado", "Uno de los suplidos no es de las facturas que se corrigen, o está dos veces."))
+            : (pedidos ?? []).Any(s => s.Importe < 0m) ? Resultado.Fallo<Dictionary<Guid, decimal>>(Error.Validacion("cargo.valor_invalido", "Lo que ha de quedar de un suplido no puede ser negativo."))
+            : Resultado.Ok(cambian.ToDictionary(s => s.SuplidoId!.Value, s => Redondeo.Dos(s.Importe)));
     }
 
     /// <summary>La línea de la original con lo que se le cambia.</summary>
@@ -341,6 +352,18 @@ public sealed class EmitirRectificativa
             return Resultado.Fallo<Preparada>(noSePuede);
         }
 
+        var pedidos = SuplidosPedidos([vigente], comando.Suplidos);
+        if (pedidos.EsFallo)
+        {
+            return Resultado.Fallo<Preparada>(pedidos.Error);
+        }
+
+        // Los suplidos siguen como estaban, salvo los que se digan.
+        var suplidos = vigente.Suplidos.Select(s => s.Suplido.Copia(pedidos.Valor.TryGetValue(s.Suplido.Id, out var queda) ? queda : s.Importe))
+            .Concat((comando.Suplidos ?? []).Where(s => s.SuplidoId is null).Select(s => new NuevoSuplido(s.Concepto ?? string.Empty, s.Importe,
+                new DetalleCargo { Justificante = string.IsNullOrWhiteSpace(s.Justificante) ? null : s.Justificante.Trim() })))
+            .Where(s => s.Importe != 0m).ToList();
+
         // La rectificativa corrige la original en sus mismos términos fiscales: lleva recargo de
         // equivalencia si lo llevaba la original o si el cliente está en el régimen según su ficha.
         var recargoEquivalencia = original.RecargoEquivalencia || ficha?.RecargoEquivalencia == true;
@@ -379,7 +402,7 @@ public sealed class EmitirRectificativa
         var datos = new DatosRectificacion(comando.Motivo, comando.Causa ?? CausaRectificacion.Otra, comando.Tipo);
         return Resultado.Ok(new Preparada([vigente], true, ficha, fecha, await SerieAsync(empresaId, comando.Serie, original, ct).ConfigureAwait(false),
             await ResolucionLineasFactura.MencionFiscalAsync(empresaId, conPlastico.Lineas, _resolverIva, ct).ConfigureAwait(false), conPlastico.Mencion, comando.VuelveMercancia,
-            numero => Factura.EmitirRectificativa(empresaId, numero, fecha, cliente, conPlastico.Lineas, porcentajeIrpf, original, datos, _reloj)));
+            numero => Factura.EmitirRectificativa(empresaId, numero, fecha, cliente, conPlastico.Lineas, porcentajeIrpf, original, datos, _reloj, suplidos)));
     }
 
     /// <summary>Si el impuesto de los envases iba en su línea, dentro del precio o, si no lo repercutía, como diga el ajuste.</summary>
@@ -422,6 +445,19 @@ public sealed class EmitirRectificativa
             return Resultado.Fallo<Preparada>(Error.Validacion("rectificativa.articulo_sin_factura", "Di de qué factura es cada artículo que se añade."));
         }
 
+        if ((comando.Suplidos ?? []).Any(s => s.SuplidoId is null && s.Importe != 0m))
+        {
+            return Resultado.Fallo<Preparada>(Error.Validacion("rectificativa.suplido_nuevo", "Un suplido que no estaba no corrige nada de la factura: ponlo en otra o haz esta entera otra vez."));
+        }
+
+        var pedidos = SuplidosPedidos(facturas, comando.Suplidos);
+        if (pedidos.EsFallo)
+        {
+            return Resultado.Fallo<Preparada>(pedidos.Error);
+        }
+
+        var suplidos = facturas.SelectMany(f => f.Suplidos.Where(s => pedidos.Valor.ContainsKey(s.Suplido.Id))
+            .Select(s => s.Suplido.Copia(pedidos.Valor[s.Suplido.Id] - s.Importe, new LineaRectificada(f.Factura.Id, s.Suplido.Id)))).ToList();
         var ultima = corrige[^1];
         var ficha = ultima.ClienteId is { } clienteId ? await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false) : null;
         var lineas = new List<NuevaLinea>();
@@ -451,7 +487,7 @@ public sealed class EmitirRectificativa
         var datos = new DatosRectificacion(comando.Motivo, comando.Causa ?? CausaRectificacion.Otra, comando.Tipo);
         return Resultado.Ok(new Preparada(facturas, false, ficha, fecha, await SerieAsync(empresaId, comando.Serie, ultima, ct).ConfigureAwait(false),
             await ResolucionLineasFactura.MencionFiscalAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false), null, comando.VuelveMercancia,
-            numero => Factura.EmitirPorDiferencias(empresaId, numero, fecha, cliente, lineas, facturas, datos, _reloj)));
+            numero => Factura.EmitirPorDiferencias(empresaId, numero, fecha, cliente, lineas, facturas, datos, _reloj, suplidos)));
     }
 
     /// <summary>Lo que cambia en una factura: sus líneas corregidas, las que se le añaden y el impuesto de los envases que lleva todo ello.</summary>

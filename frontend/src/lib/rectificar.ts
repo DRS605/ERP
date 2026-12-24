@@ -1,5 +1,5 @@
 // La rectificativa que se está escribiendo: cómo están hoy las facturas, cómo han de quedar y qué se manda.
-import { CAUSAS_RECTIFICACION, type CausaRectificacion, type CorreccionFactura, type ImportesFactura, type ImpuestoFactura, type MetodoRectificacion, type TipoFactura, type TipoRectificativa } from "./facturas";
+import { CAUSAS_RECTIFICACION, type CausaRectificacion, type CorreccionFactura, type ImportesFactura, type ImpuestoFactura, type MetodoRectificacion, type SuplidoFactura, type TipoFactura, type TipoRectificativa } from "./facturas";
 import { hoyIso } from "./hoy";
 import { usePrevisto } from "./previsto";
 import { redondear } from "./redondeo";
@@ -23,6 +23,8 @@ export interface LineaPorRectificar {
   albaranNumero: string | null;
   entregadoANombre: string | null;
 }
+/** Lo que se pagó por cuenta del cliente, como está hoy. */
+export interface SuplidoPorRectificar { id: string; concepto: string; justificante: string | null; facturado: number; importe: number }
 export interface FacturaPorRectificar {
   id: string;
   numero: string;
@@ -34,6 +36,7 @@ export interface FacturaPorRectificar {
   impuestoPlasticoAparte: boolean;
   correcciones: CorreccionFactura[];
   lineas: LineaPorRectificar[];
+  suplidos?: SuplidoPorRectificar[];
 }
 /** GET /facturas/rectificar/propuesta */
 export interface RectificacionPropuesta {
@@ -63,6 +66,7 @@ export interface RectificativaPrevista {
   despues: ImportesFactura;
   diferencia: ImportesFactura;
   impuestos: ImpuestoFactura[];
+  suplidos?: SuplidoFactura[];
   /** Se vende mercancía de menos: hay que decir si vuelve al almacén. */
   quitaMercancia: boolean;
   divisa: string;
@@ -84,6 +88,8 @@ export interface LineaAnadida extends LineaEscrita {
   resta: boolean;
   enPorcentaje?: boolean;
 }
+/** Un suplido que no estaba. */
+export interface SuplidoAnadido { clave: string; concepto: string; justificante: string; importe: string }
 export interface FormularioRectificar {
   causa: CausaRectificacion | "";
   /** Null: el que le va a la causa. */
@@ -100,10 +106,13 @@ export interface FormularioRectificar {
   /** Solo las líneas que se han tocado, por su id. */
   escritas: Record<string, LineaEscrita>;
   anadidas: LineaAnadida[];
+  /** Lo que ha de quedar de cada suplido que se ha tocado, por su id. */
+  suplidos: Record<string, string>;
+  suplidosNuevos: SuplidoAnadido[];
 }
 let ultima = 0;
 export const claveNueva = () => `n${++ultima}`;
-export const formularioRectificar = (): FormularioRectificar => ({ causa: "", metodo: null, tipo: "", motivo: "", fechaEmision: hoyIso(), serie: "", irpf: "", vuelveMercancia: true, escritas: {}, anadidas: [] });
+export const formularioRectificar = (): FormularioRectificar => ({ causa: "", metodo: null, tipo: "", motivo: "", fechaEmision: hoyIso(), serie: "", irpf: "", vuelveMercancia: true, escritas: {}, anadidas: [], suplidos: {}, suplidosNuevos: [] });
 
 type Cuales = Pick<RectificacionPropuesta, "facturas" | "noSePuedeRehacer" | "deTicket">;
 
@@ -186,8 +195,15 @@ export function cuerpoRectificar(f: FormularioRectificar, p: RectificacionPropue
   return {
     facturaIds: p.facturas.map((x) => x.id), metodo, lineas: [...cambiadas, ...anadidas], causa: f.causa || null, tipo: f.tipo || null, motivo: f.motivo.trim() || null, fechaEmision: f.fechaEmision || null, serie: f.serie || null,
     porcentajeIrpf: metodo === "Sustitucion" && f.irpf.trim() !== "" ? Number(f.irpf) : null, vuelveMercancia: f.vuelveMercancia,
+    suplidos: [
+      ...p.facturas.flatMap((x) => x.suplidos ?? []).filter((s) => haCambiadoSuplido(f, s)).map((s) => ({ suplidoId: s.id, importe: Number(f.suplidos[s.id]) || 0 })),
+      ...(metodo === "Sustitucion" ? f.suplidosNuevos.filter(sirveSuplido).map((s) => ({ importe: Number(s.importe), concepto: s.concepto.trim(), justificante: s.justificante.trim() || null })) : []),
+    ],
   };
 }
+/** Si de un suplido ha de quedar otra cosa que lo que hay. */
+export const haCambiadoSuplido = (f: Pick<FormularioRectificar, "suplidos">, s: SuplidoPorRectificar) => f.suplidos[s.id] !== undefined && Number(f.suplidos[s.id]) !== s.importe;
+const sirveSuplido = (s: SuplidoAnadido) => s.concepto.trim() !== "" && Number(s.importe) > 0;
 export type CuerpoRectificar = ReturnType<typeof cuerpoRectificar>;
 
 /** Una línea añadida cuenta cuando dice qué es y cuánto: a la que aún se está escribiendo no se le hace caso. */
@@ -202,9 +218,13 @@ export function faltaEnRectificativa(f: FormularioRectificar, p: RectificacionPr
   const sinPrecio = f.anadidas.find((l) => l.productoId && l.precio.trim() === "");
   if (sinPrecio && f.anadidas.some((l) => l.resta && (l.enPorcentaje || !l.codigoIva))) return `Pon el precio de «${sinPrecio.descripcion}»: el descuento se calcula con él.`;
   if (p.facturas.length > 1 && f.anadidas.some((l) => l.productoId && !l.facturaId)) return "Di de qué factura es cada artículo que se añade.";
-  if (cuerpo.metodo === "Diferencias" && cuerpo.lineas.length === 0) return "Cambia lo que haga falta en las líneas.";
+  if (cuerpo.metodo === "Sustitucion" && f.suplidosNuevos.some((s) => !sirveSuplido(s))) return "Termina o quita el suplido que has empezado a añadir.";
+  if (cuerpo.metodo === "Diferencias" && cuerpo.lineas.length === 0) return cuerpo.suplidos.length > 0 ? SOLO_SUPLIDOS : "Cambia lo que haga falta en las líneas.";
   return "";
 }
+
+/** Un suplido no es de la venta: con él solo no hay nada que rectificar por diferencias. */
+export const SOLO_SUPLIDOS = "Un suplido no es parte de la venta: para cambiar solo eso, haz la factura entera otra vez.";
 
 /** Con qué se calcula cómo quedaría mientras se escribe. Null si todavía no cambia nada. */
 export function cuerpoParaPrever(f: FormularioRectificar, p: RectificacionPropuesta, cuerpo: CuerpoRectificar) {

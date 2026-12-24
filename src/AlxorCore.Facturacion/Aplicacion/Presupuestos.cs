@@ -140,7 +140,7 @@ public sealed record PresupuestoDto(
             Divisa = p.Divisa,
             Cambio = p.Moneda.PorEuro,
             CambioPactado = p.CambioPactado,
-            Totales = new TotalesVenta(p.BaseImponible, p.CuotaIva, p.CuotaRecargo, p.Total, p.Impuestos.Count > 0 ? p.Impuestos : SegunSusLineas(p, cargos)),
+            Totales = new TotalesVenta(p.BaseImponible, p.CuotaIva, p.CuotaRecargo, p.Total, p.Impuestos.Count > 0 ? p.Impuestos : SegunSusLineas(p, cargos)) { Suplidos = p.TotalSuplidos },
             Carga = CargaDeVenta.De(p.Lineas.Select(l => (l.ProductoId, l.Medidas, l.Cantidad))),
         };
     }
@@ -511,7 +511,7 @@ public sealed class AceptarPresupuesto
             .ToList();
 
         // Los que entran en el precio ya están en el de cada línea.
-        var cargos = presupuesto.Cargos.Where(x => x.Destino == DestinoCargo.Aparte).Select(x => CargoComando.De(x.Datos())).ToList();
+        var cargos = presupuesto.Cargos.Select(x => x.Datos()).Where(x => x.VaAparte).Select(CargoComando.De).ToList();
         var factura = new EmitirFacturaComando(presupuesto.PagadorId, lineas, comando.FechaEmision, Serie: comando.Serie, DiasVencimiento: comando.DiasVencimiento, Cargos: cargos);
         var c = await _cabeceras.CompletarAsync(presupuesto, ct).ConfigureAwait(false);
         factura = factura with

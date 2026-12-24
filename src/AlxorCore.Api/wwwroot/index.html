@@ -6164,7 +6164,7 @@
       const [lista,clientes]=await Promise.all([api("/parametros/cargos-defecto").catch(()=>[]),api("/clientes").catch(()=>[])]);
       const deCliente={}; (clientes||[]).forEach(c=>deCliente[c.id]=c.nombre);
       const por={PorKilo:"por kilo",PorUnidad:"por unidad",PorBulto:"por bulto",PorPale:"por palé"};
-      const va={Aparte:"En una línea aparte",EnElPrecio:"Dentro del precio",SoloCoste:"Solo como coste"};
+      const va={Aparte:"En una línea aparte",EnElPrecio:"Dentro del precio",SoloCoste:"Solo como coste",Suplido:"Suplido, sin IVA"};
       const cuanto=c=>(c.esAbono?"−":"")+(c.calculo==="Porcentaje"?String(c.valor).replace(".",",")+" %":por[c.calculo]?eurPrecio(c.valor)+" "+por[c.calculo]:eur(c.valor));
       const aQuien=c=>c.ambito==="TipoCliente"?"A los de tipo "+cpEscapar(c.tipoClienteDestino||""):c.ambito==="Cliente"?"A "+cpEscapar(deCliente[c.clienteDestinoId]||"un cliente"):c.ambito==="AMano"?"Solo cuando se elija":"A todos los clientes";
       const filas=(lista||[]).map(c=>`<tr style="cursor:pointer" onclick="modalCargoDefecto('${c.id}')"><td><strong>${cpEscapar(c.concepto)}</strong>${c.activo?'':' <span class="pill neg">Desactivado</span>'}</td><td>${c.esAbono?"Abono":"Cargo"}</td><td class="num">${cuanto(c)}</td><td>${va[c.destino]||""}</td><td class="mono">${c.destino==="Aparte"?cpEscapar(c.codigoIva):""}</td><td>${aQuien(c)}</td>

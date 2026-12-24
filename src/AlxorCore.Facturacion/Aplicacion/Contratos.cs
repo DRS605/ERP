@@ -82,6 +82,25 @@ public sealed record LineaMargenDto(
     Guid? ClienteId = null, string ClienteNombre = "",
     Guid? ComercialId = null, string ComercialNombre = "");
 
+/// <summary>Lo que se ha pagado por cuenta del cliente y se le pide en una factura, sin IVA y fuera de la base.</summary>
+/// <param name="Importe">En euros, salvo que la factura se vea en su moneda. Negativo solo en una rectificativa que lo baja.</param>
+public sealed record SuplidoDto(Guid Id, string Concepto, string? Justificante, decimal Importe)
+{
+    public decimal? ImporteDivisa { get; init; }
+
+    /// <summary>De puertas adentro: la cuenta en la que está apuntado, si no es la de siempre, y a quién se le pagó.</summary>
+    public string? CuentaContable { get; init; }
+
+    public Guid? AcreedorId { get; init; }
+
+    public string? AcreedorNombre { get; init; }
+
+    internal static SuplidoDto De(SuplidoFactura s) => new(s.Id, s.Concepto, s.Justificante, s.Importe)
+    {
+        ImporteDivisa = s.ImporteDivisa, CuentaContable = s.CuentaContable, AcreedorId = s.AcreedorId, AcreedorNombre = s.AcreedorNombre,
+    };
+}
+
 /// <summary>Qué corrige una rectificativa, por qué y en cuánto.</summary>
 /// <param name="Tipo">La clave con la que se declara: de R1 a R5.</param>
 /// <param name="Causa">Null en las anteriores a que se guardara.</param>
@@ -185,7 +204,12 @@ public sealed record FacturaDto(
     string? MencionPlastico = null,
     DateOnly? FechaDevengo = null)
 {
-    /// <summary>El importe total que lleva su registro VeriFactu, y su código QR: con los impuestos y sin quitar la retención.</summary>
+    /// <summary>Lo pagado por cuenta del cliente: está en el total, pero no en la base ni entre las líneas.</summary>
+    public IReadOnlyList<SuplidoDto> Suplidos { get; init; } = [];
+
+    public decimal TotalSuplidos => Suplidos.Sum(s => s.Importe);
+
+    /// <summary>El importe total que lleva su registro VeriFactu, y su código QR: con los impuestos, sin quitar la retención y sin los suplidos.</summary>
     public decimal? ImporteRegistrado { get; init; }
 
     /// <summary>La cuota total que lleva su registro VeriFactu: el IVA y el recargo.</summary>
@@ -284,6 +308,7 @@ public sealed record FacturaDto(
         RecargoTotal = d.Recargo,
         RetencionIrpf = d.Retencion,
         Total = d.Total,
+        Suplidos = Suplidos.Select(s => s with { Importe = s.ImporteDivisa ?? s.Importe }).ToList(),
         Lineas = Lineas.Select(l => l with
         {
             PrecioUnitario = l.PrecioDivisa ?? l.PrecioUnitario,
@@ -332,6 +357,7 @@ public sealed record FacturaDto(
         RectificaFecha: f.Rectificadas.Count > 0 ? f.Rectificadas[0].Fecha : null)
     {
         CodigoTipo = f.CodigoTipo,
+        Suplidos = f.Suplidos.Select(SuplidoDto.De).ToList(),
         Rectificacion = RectificacionDto.De(f),
         VuelveMercancia = f.VuelveMercancia,
         EsCanje = f.EsCanje,
@@ -456,8 +482,13 @@ public sealed record FacturaResumen(
     /// <summary>Cuándo se le mandó al cliente por última vez.</summary>
     public DateTimeOffset? EnviadaEn { get; init; }
 
-    /// <summary>Lo que vale la operación con sus impuestos, que es lo que se declara: la retención de IRPF no lo baja, porque es solo cómo se paga.</summary>
-    public decimal ImporteConImpuestos => Total + RetencionIrpf;
+    /// <summary>Lo pagado por cuenta del cliente: está en el total, pero no es de la venta.</summary>
+    public decimal Suplidos { get; init; }
+
+    /// <summary>
+    /// Lo que vale la operación con sus impuestos, que es lo que se declara: la retención de IRPF no lo baja, porque es solo cómo se paga, y los suplidos no cuentan.
+    /// </summary>
+    public decimal ImporteConImpuestos => Total + RetencionIrpf - Suplidos;
 
     /// <summary>Base de las líneas que no llevan IGIC.</summary>
     public decimal BaseSinIgic => BaseImponible - BaseIgic;
@@ -515,6 +546,7 @@ public static class EfectoDeFacturas
         CuotaIva = 0m,
         RetencionIrpf = 0m,
         Total = 0m,
+        Suplidos = 0m,
         TotalDivisa = f.TotalDivisa is null ? null : 0m,
         BaseIgic = 0m,
         CuotaIgic = 0m,
@@ -529,6 +561,7 @@ public static class EfectoDeFacturas
         CuotaIva = f.CuotaIva - original.CuotaIva,
         RetencionIrpf = f.RetencionIrpf - original.RetencionIrpf,
         Total = f.Total - original.Total,
+        Suplidos = f.Suplidos - original.Suplidos,
         TotalDivisa = f.TotalDivisa is { } suyo && original.TotalDivisa is { } era ? suyo - era : f.TotalDivisa,
         BaseIgic = f.BaseIgic - original.BaseIgic,
         CuotaIgic = f.CuotaIgic - original.CuotaIgic,

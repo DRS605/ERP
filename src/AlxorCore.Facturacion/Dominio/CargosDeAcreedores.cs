@@ -9,12 +9,14 @@ public sealed record ImporteDeAcreedor(AcreedorCargo Acreedor, string Concepto, 
 /// <summary>Lo que los cargos de los documentos de venta le dejan a pagar a la empresa: los portes al transportista, el seguro a la aseguradora…</summary>
 public static class CargosDeAcreedores
 {
-    /// <summary>Los de una factura: los que van en una línea suya y los que van dentro del precio o del coste de la mercancía.</summary>
+    /// <summary>Los de una factura: los que van en una línea suya, los que van dentro del precio o del coste de la mercancía y los suplidos.</summary>
     public static IReadOnlyList<ImporteDeAcreedor> De(Factura factura)
     {
         ArgumentNullException.ThrowIfNull(factura);
         return Juntar(factura.Lineas.SelectMany(l => DeLinea(l.Cargos, l.Cantidad, l.PorcentajeDescuento, factura.Moneda)
-            .Concat(l.AcreedorId is { } id ? [new ImporteDeAcreedor(new AcreedorCargo(id, l.AcreedorNombre ?? string.Empty), l.Descripcion, DestinoCargo.Aparte, l.Base)] : [])));
+            .Concat(l.AcreedorId is { } id ? [new ImporteDeAcreedor(new AcreedorCargo(id, l.AcreedorNombre ?? string.Empty), l.Descripcion, DestinoCargo.Aparte, l.Base)] : []))
+            .Concat(factura.Suplidos.Where(s => s.AcreedorId is not null)
+                .Select(s => new ImporteDeAcreedor(new AcreedorCargo(s.AcreedorId!.Value, s.AcreedorNombre ?? string.Empty), s.Concepto, DestinoCargo.Suplido, s.Importe))));
     }
 
     /// <summary>
@@ -37,7 +39,7 @@ public static class CargosDeAcreedores
                 var aparte = documentos.Repartir(pendientes).SelectMany(d => d.Documento.CargosDe(d.Entregas.Select(e => e.ParaCargos()).ToList(), conFijos.Add(d.Documento.Id)))
                     .Concat(a.CargosDe(a.ParaCargosPendientes())).ToList();
                 importes = importes.Concat(aparte.Where(c => c.Cargo.Detalle.Acreedor is not null)
-                    .Select(c => new ImporteDeAcreedor(c.Cargo.Detalle.Acreedor!, c.ConceptoConMedida, DestinoCargo.Aparte, a.Moneda.AEuros(c.Importe))));
+                    .Select(c => new ImporteDeAcreedor(c.Cargo.Detalle.Acreedor!, c.ConceptoConMedida, c.Cargo.Destino, a.Moneda.AEuros(c.Importe))));
             }
 
             if (Juntar(importes) is { Count: > 0 } suyos)

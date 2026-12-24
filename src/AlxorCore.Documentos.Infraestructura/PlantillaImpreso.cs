@@ -501,6 +501,11 @@ internal static class PlantillaImpreso
                         Suma(t["Retención IRPF"], -enEuros.RetencionIrpf);
                     }
 
+                    if (enEuros.TotalSuplidos != 0m)
+                    {
+                        Suma(t["Suplidos"], enEuros.TotalSuplidos);
+                    }
+
                     Suma(t["Total en euros"], enEuros.Total, destacada: true);
                 });
             });
@@ -512,6 +517,13 @@ internal static class PlantillaImpreso
     /// <summary>Lo que suman las líneas y cada cargo o abono que va aparte: sin ellos, el total no sale de las líneas. Vacío si no hay ninguno.</summary>
     public static IReadOnlyList<(string Etiqueta, decimal Importe)> SumaConCargos(TextosImpreso t, decimal lineas, IEnumerable<CargoVentaDto> cargos) => Aparte(cargos) is not { Count: > 0 } aparte ? []
         : [(t["Suma de las líneas"], lineas), .. aparte.Select(c => (Cargo(t, c), c.Importe))];
+
+    /// <summary>Lo pagado por cuenta del cliente, detrás de los impuestos: está en el total, pero no en la base.</summary>
+    public static IEnumerable<(string Etiqueta, decimal Importe)> Suplidos(TextosImpreso t, IEnumerable<CargoVentaDto> cargos) =>
+        cargos.Where(c => c.Destino == DestinoCargo.Suplido && c.Importe != 0m).Select(c => (Suplido(t, c.Concepto, c.Justificante), c.Importe));
+
+    /// <summary>«Suplido: Tasas de aduana (DUA 26ES0021)».</summary>
+    public static string Suplido(TextosImpreso t, string concepto, string? justificante) => t.Con("Suplido: {0}", justificante is null ? concepto : $"{concepto} ({justificante})");
 
     /// <summary>«Seguro (2%)», «Envases (12 bultos a 0,50)».</summary>
     private static string Cargo(TextosImpreso t, CargoVentaDto c)

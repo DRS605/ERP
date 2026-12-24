@@ -4,7 +4,7 @@ import { cantidad, fecha } from "../lib/format";
 import { etiquetaCorta, nombreImpuesto } from "../lib/impuestos";
 import { useDinero } from "../lib/moneda";
 import { EnEuros } from "./CampoDivisa";
-import { EnLaFactura, FilasAparte, ResumenCargos } from "./CargosDocumento";
+import { EnLaFactura, FilasAparte, FilasSuplidos, ResumenCargos } from "./CargosDocumento";
 import { DescripcionLinea, type KitDeLinea } from "./DescripcionLinea";
 import { TotalDocumento } from "./TotalDocumento";
 import { Enlace } from "./Enlace";
@@ -78,6 +78,7 @@ export function TotalesLeidos({ totales: t, lineas, cargos, enLaFactura }: { tot
         <TotalDocumento etiqueta="Base imponible" valor={dinero(t.base)} />
         {t.desglose.filter((d) => d.base !== 0 || t.desglose.length === 1).map((d) => <TotalDocumento key={d.codigoIva} etiqueta={`${nombreImpuesto([d.codigoIva])} ${cantidad(d.porcentaje)} %${t.desglose.length > 1 ? ` de ${dinero(d.base)}` : ""}`} valor={dinero(d.cuota)} />)}
         {t.recargo !== 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={dinero(t.recargo)} />}
+        <FilasSuplidos cargos={cargos} />
         <TotalDocumento etiqueta="Total" valor={dinero(t.total)} fuerte />
       </div>
       <EnEuros total={t.total} />

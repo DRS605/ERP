@@ -46,7 +46,7 @@ public sealed class PresupuestosEnPedidos
 
     /// <summary>Los cargos y abonos aparte que han de llevar los pedidos que salen de él: los de importe fijo, solo el primero.</summary>
     internal static IReadOnlyList<DatosCargo> PorPasar(Presupuesto presupuesto) =>
-        presupuesto.Cargos.Select(c => c.Datos()).Where(c => c.Destino == DestinoCargo.Aparte && !(c.EsFijo && presupuesto.CargosFijosCobrados)).ToList();
+        presupuesto.Cargos.Select(c => c.Datos()).Where(c => c.VaAparte && !(c.EsFijo && presupuesto.CargosFijosCobrados)).ToList();
 
     /// <summary>Los de las líneas que se recuperan, que han de ser del cliente, y los que el pedido ya tenía.</summary>
     internal async Task<Resultado<IReadOnlyDictionary<Guid, Presupuesto>>> CargarAsync(Guid empresaId, Guid clienteId, IEnumerable<LineaPedidoVentaComando> nuevas, PedidoVenta? actual, CancellationToken ct)
@@ -144,7 +144,7 @@ public sealed class PresupuestosEnPedidos
         var suyos = pedido.Cargos.Select(c => c.Datos()).Where(FijoAparte).Select(c => c.Concepto).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return presupuesto.Cargos.Select(c => c.Datos()).Where(FijoAparte).Any(c => suyos.Contains(c.Concepto));
 
-        static bool FijoAparte(DatosCargo c) => c is { EsFijo: true, Destino: DestinoCargo.Aparte };
+        static bool FijoAparte(DatosCargo c) => c is { EsFijo: true, VaAparte: true };
     }
 
     /// <summary>Lo que toman ahora de sus presupuestos los pedidos cancelados. Hay que mirarlo antes de que vuelva algo de lo que se habían llevado: ya no se va a entregar y vuelve a su presupuesto.</summary>

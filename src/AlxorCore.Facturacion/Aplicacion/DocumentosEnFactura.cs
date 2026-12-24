@@ -94,7 +94,7 @@ internal sealed class DocumentosEnFactura
         var deNuevo = f.Documento is IDocumentoConPagador { PagadorId: var suyo } && conOtroIva?.Contains(suyo) == true;
         var deQuien = f.Lineas.Count == _lineas ? string.Empty : $" ({Tipo(f.Documento)} {f.Documento.NumeroCompleto})";
         return f.Documento.CargosDe(f.Lineas, _conFijos.Contains(f.Documento.Id))
-            .Select(c => c with { Cargo = c.Cargo with { Concepto = c.Cargo.Concepto + deQuien, CodigoIva = deNuevo ? Impuesto.IvaGeneral.Codigo : c.Cargo.CodigoIva } });
+            .Select(c => c with { Cargo = c.Cargo with { Concepto = c.Cargo.Concepto + deQuien, CodigoIva = deNuevo && !c.EsSuplido ? Impuesto.IvaGeneral.Codigo : c.Cargo.CodigoIva } });
     }).ToList();
 
     /// <summary>Los clientes a los que se iban a facturar los pedidos, los presupuestos y los albaranes de los que sale.</summary>
@@ -103,7 +103,7 @@ internal sealed class DocumentosEnFactura
     /// <summary>Los documentos con cargos de importe fijo por cobrar, y si se cobran en esta factura.</summary>
     public IReadOnlyList<CargosFijosDeDocumento> CargosFijos() => Todos().Where(d => d.CargosFijosPendientes()).Select(d =>
     {
-        var suyos = d.Cargos.Select(c => c.Datos()).Where(c => c is { Destino: DestinoCargo.Aparte, EsFijo: true }).ToList();
+        var suyos = d.Cargos.Select(c => c.Datos()).Where(c => c is { VaAparte: true, EsFijo: true }).ToList();
         return new CargosFijosDeDocumento(d.Id, Tipo(d), d.NumeroCompleto, suyos.ConvertAll(c => c.Concepto), suyos.Sum(c => c.EsAbono ? -c.Valor : c.Valor), _conFijos.Contains(d.Id));
     }).ToList();
 

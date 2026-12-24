@@ -10,7 +10,7 @@ export function TotalesPrevistos({ previa: p, alDia, error }: { previa: FacturaN
   if (!p) return error ? null : <p className="nota-totales" role="status">Los importes se calculan al poner cantidad y precio.</p>;
   return (
     <>
-      <TotalesFactura base={p.base} impuestos={p.impuestos} cuota={p.iva} recargo={p.recargo} porcentajeIrpf={p.porcentajeIrpf} retencion={p.retencion} total={p.total} calculando={!alDia}>
+      <TotalesFactura base={p.base} impuestos={p.impuestos} cuota={p.iva} recargo={p.recargo} porcentajeIrpf={p.porcentajeIrpf} retencion={p.retencion} suplidos={p.suplidos} total={p.total} calculando={!alDia}>
         {p.anadidas.length > 0 && <TotalDocumento etiqueta="Suma de las líneas" valor={dinero(p.netoLineas)} />}
         {p.anadidas.map((a, i) => <TotalDocumento key={i} etiqueta={a.descripcion} valor={dinero(a.base)} />)}
       </TotalesFactura>

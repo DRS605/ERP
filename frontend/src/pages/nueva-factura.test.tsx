@@ -433,6 +433,14 @@ describe("Una factura como otra", () => {
     ]);
   });
 
+  it("los suplidos vuelven con su justificante, menos los que se aplican siempre", () => {
+    const suplido = (concepto: string, importe: number, mas = {}) => ({ id: concepto, concepto, importe, ...mas });
+    const tasas = suplido("Tasas", 35.5, { justificante: "DUA 1", cuentaContable: "5550001", acreedorId: "v7", acreedorNombre: "Gestoría Mar" });
+    const { cargos } = copiaDeFactura({ id: "f", lineas: [linea("Montaje", 40)], suplidos: [tasas, suplido("Tasa de residuos", 5), suplido("Timbre", 2)] },
+      [{ ...GESTION, concepto: "Tasa de residuos", destino: "Suplido" }], new Map(), ["Timbre"]);
+    expect(cargos).toEqual([expect.objectContaining({ concepto: "Tasas", valor: 35.5, destino: "Suplido", calculo: "Importe", justificante: "DUA 1", cuenta: "5550001", acreedorId: "v7", acreedorNombre: "Gestoría Mar" })]);
+  });
+
   it("los que iban dentro del precio o en el coste vuelven con lo que sumaban, menos los que se aplican siempre", () => {
     const vega = { id: "v7", nombre: "Transportes Vega" };
     const con = (cantidad: number, porcentajeDescuento: number, transporte: number) => linea("Naranja", 30, {

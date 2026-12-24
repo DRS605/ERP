@@ -13,7 +13,7 @@ import { useToast } from "../lib/toast";
 type Situacion = "Todo" | "Facturado" | "SinFacturar";
 const SITUACIONES: { valor: Situacion; nombre: string }[] = [{ valor: "Todo", nombre: "Todo" }, { valor: "Facturado", nombre: "Facturado" }, { valor: "SinFacturar", nombre: "Entregado sin facturar" }];
 /** Cómo se le ha cobrado al cliente. */
-const AL_CLIENTE: Record<DestinoCargo, string> = { Aparte: "Aparte", EnElPrecio: "En el precio", SoloCoste: "No se le cobra" };
+const AL_CLIENTE: Record<DestinoCargo, string> = { Aparte: "Aparte", EnElPrecio: "En el precio", SoloCoste: "No se le cobra", Suplido: "Suplido" };
 
 interface Cargo {
   acreedorId: string;

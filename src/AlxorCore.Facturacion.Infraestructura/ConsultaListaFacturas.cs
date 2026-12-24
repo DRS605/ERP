@@ -46,7 +46,8 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                     || (l.PedidoNumero != null && EF.Functions.ILike(l.PedidoNumero, patron, "\\"))
                     || (l.AlbaranNumero != null && EF.Functions.ILike(l.AlbaranNumero, patron, "\\"))
                     || (l.PresupuestoNumero != null && EF.Functions.ILike(l.PresupuestoNumero, patron, "\\"))
-                    || (l.SuReferencia != null && EF.Functions.ILike(l.SuReferencia, patron, "\\"))));
+                    || (l.SuReferencia != null && EF.Functions.ILike(l.SuReferencia, patron, "\\")))
+                || f.Suplidos.Any(s => EF.Functions.ILike(s.Concepto, patron, "\\") || (s.Justificante != null && EF.Functions.ILike(s.Justificante, patron, "\\"))));
         }
 
         var cobros = _contexto.Database.SqlQuery<CobroApuntado>($"""

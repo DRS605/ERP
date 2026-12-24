@@ -186,9 +186,24 @@ public sealed class PosterDocumento
             resultado.Add(new Apunte(new LineaAsiento(parte.Cuenta.Cuenta, 0m, parte.Importe, Concepto(doc)), string.Join("; ", parte.Motivos), cuenta.Valor));
         }
 
+        // Un suplido no es un ingreso: salda la cuenta en la que se apuntó al pagarlo.
+        var suplidos = new List<Apunte>();
+        foreach (var s in doc.Suplidos)
+        {
+            var cuenta = s.Cuenta ?? PlanBasico.CuentaSuplidos;
+            var alta = await AltaCuentas.AsegurarAsync(_cuentas, doc.EmpresaId, cuenta, null, $"del suplido «{s.Concepto}»", ct).ConfigureAwait(false);
+            if (alta.EsFallo)
+            {
+                return Resultado.Fallo<List<Apunte>>(alta.Error);
+            }
+
+            suplidos.Add(new Apunte(new LineaAsiento(cuenta, 0m, s.Importe, $"Suplido: {s.Concepto}"),
+                s.Cuenta is null ? "Lo pagado por cuenta del cliente" : "La cuenta que se le puso al suplido", alta.Valor));
+        }
+
         var cuentaTercero = await CuentaTerceroAsync(doc, ct).ConfigureAwait(false);
         var apuntes = doc.Sentido == SentidoContable.Venta
-            ? ApuntesVenta(doc, resultado, reparto.Reconocida, cuentaTercero)
+            ? ApuntesVenta(doc, [.. resultado, .. suplidos], reparto.Reconocida, cuentaTercero)
             : ApuntesCompra(doc, resultado, reparto.Reconocida, cuentaTercero);
 
         // Las cuentas del IGIC no son del plan básico (solo las usa una empresa canaria): se dan de alta la primera vez.

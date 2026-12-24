@@ -20,7 +20,7 @@ import { consultaDocumentos } from "../lib/cartasPorte";
 import { api } from "../lib/cliente";
 import { PORTES } from "../lib/comercioExterior";
 import {
-  cuerpoFactura, domicilioDestinatario, enSuMoneda, faltaPorRepartir, formularioDeFactura, mismoOrigen, motivoRectificacion, nombreTipoFactura, situacionFactura, type CobroFactura, type Factura, type FormularioFactura, type LineaFactura,
+  cuerpoFactura, domicilioDestinatario, enSuMoneda, faltaPorRepartir, formularioDeFactura, mismoOrigen, motivoRectificacion, nombreTipoFactura, situacionFactura, type CobroFactura, type Factura, type SuplidoFactura, type FormularioFactura, type LineaFactura,
 } from "../lib/facturas";
 import { rutaDevolver } from "../lib/devolucionesVenta";
 import { rutaReclamar } from "../lib/reclamacionesVenta";
@@ -177,7 +177,8 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
                 )}
                 <h3 className="seccion-ficha">Lo que se factura</h3>
                 <Lineas factura={f} />
-                <TotalesFactura base={f.baseImponible} impuestos={f.impuestos} cuota={f.cuotaIva} nombre={nombreImpuesto(f.lineas.map((l) => l.codigoIva))} recargo={f.recargoTotal} porcentajeIrpf={f.porcentajeIrpf} retencion={f.retencionIrpf} total={f.total} />
+                <TotalesFactura base={f.baseImponible} impuestos={f.impuestos} cuota={f.cuotaIva} nombre={nombreImpuesto(f.lineas.map((l) => l.codigoIva))} recargo={f.recargoTotal} porcentajeIrpf={f.porcentajeIrpf} retencion={f.retencionIrpf} suplidos={f.suplidos} total={f.total} />
+                <SuplidosDeDentro suplidos={f.suplidos} />
                 <EnEuros total={f.total} enEuros={factura.total} />
                 <CentrosDocumento partes={f.centrosCoste} />
                 {f.mencionFiscal && <p className="mencion-documento">{f.mencionFiscal}</p>}
@@ -349,6 +350,12 @@ function Lineas({ factura: f }: { factura: Factura }) {
       </table>
     </div>
   );
+}
+
+/** A quién se le pagó cada suplido y en qué cuenta está. */
+function SuplidosDeDentro({ suplidos = [] }: { suplidos: SuplidoFactura[] | undefined }) {
+  const partes = suplidos.map((s) => ({ s, suyas: partesDetalle({ ...s, cuenta: s.cuentaContable, destino: "Suplido" }) })).filter((x) => x.suyas.length > 0);
+  return partes.length === 0 ? null : <p className="nota-totales" role="note">El cliente no lo ve: {partes.map(({ s, suyas }) => `${s.concepto}, ${suyas.join(", ")}`).join("; ")}.</p>;
 }
 
 /** Lo que tiene la línea de un cargo o abono de puertas adentro. */

@@ -98,6 +98,7 @@ public static class ImpresoCargosAcreedor
     {
         DestinoCargo.EnElPrecio => "En el precio",
         DestinoCargo.SoloCoste => "No se cobra",
+        DestinoCargo.Suplido => "Suplido",
         _ => "Aparte",
     };
 }

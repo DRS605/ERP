@@ -79,6 +79,14 @@ public static class EndpointsContabilidad
             .Produces<IReadOnlyList<CuentaGastoDto>>()
             .RequierePermiso(Permisos.ContabilidadLeer);
 
+        grupo.MapGet("/cuentas-suplido", async (IContextoEmpresa contexto, ListarCuentasGasto caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId
+                    ? Results.Ok(await caso.DeSuplidosAsync(empresaId, ct).ConfigureAwait(false))
+                    : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero.")))
+            .WithSummary("Cuentas para elegir en la que está apuntado un suplido: las de los grupos 4 y 5 del plan y las del plan básico que aún no están en él.")
+            .Produces<IReadOnlyList<CuentaGastoDto>>()
+            .RequierePermiso(Permisos.ContabilidadLeer);
+
         grupo.MapGet("/diario", DiarioAsync)
             .WithSummary("Libro diario: asientos del ejercicio.")
             .RequierePermiso(Permisos.ContabilidadLeer);

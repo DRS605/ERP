@@ -129,9 +129,10 @@ public sealed class PreverCargos
 
         var lineas = resueltas.Valor.Select((l, i) => CargosDeVenta.ConCargos(l, reparto.Valor.PorLinea[i])).ToList();
         var paraCargos = lineas.ConvertAll(l => CargosDeVenta.ParaCargos(l));
-        var aparte = CalculoCargos.Aparte(cargos.Valor.Select(c => c.Datos), paraCargos);
-        var suyos = CargoVentaDto.De(cargos.Valor.Select((c, i) => (Guid.Empty, i + 1, c.Datos, (decimal?)c.PorcentajeIva)), aparte,
+        var todos = CalculoCargos.Aparte(cargos.Valor.Select(c => c.Datos), paraCargos);
+        var suyos = CargoVentaDto.De(cargos.Valor.Select((c, i) => (Guid.Empty, i + 1, c.Datos, (decimal?)c.PorcentajeIva)), todos,
             lineas.Select((l, i) => (l.Cantidad, l.PorcentajeDescuento, reparto.Valor.PorLinea[i])));
+        var aparte = todos.Where(c => !c.EsSuplido).ToList();
 
         // El IVA de cada cargo que va aparte, con el recargo si el cliente lo lleva: como lo pondrá la factura.
         var deCargos = await _lineas.ResolverAsync(empresaId, aparte.Select(c => new LineaComando(c.Cantidad, c.ConceptoConMedida, c.Precio, c.Cargo.CodigoIva)).ToList(),
@@ -143,18 +144,17 @@ public sealed class PreverCargos
 
         return Resultado.Ok(new CargosPrevistos(
             lineas.Select((l, i) => new LineaCalculada(pedidas[i].SinPrecio ? null : l.PrecioUnitario, paraCargos[i].Neto, CalculoCargos.EnElCoste(reparto.Valor.PorLinea[i]), reparto.Valor.PorLinea[i])).ToList(),
-            suyos, paraCargos.Sum(l => l.Neto), Totales(paraCargos.Select(l => l.Neto).Zip(lineas).Concat(aparte.Select(c => c.Importe).Zip(deCargos.Valor))), reparto.Valor.Avisos));
+            suyos, paraCargos.Sum(l => l.Neto), Totales(paraCargos.Select(l => l.Neto).Zip(lineas).Concat(aparte.Select(c => c.Importe).Zip(deCargos.Valor)), todos.Where(c => c.EsSuplido).Sum(c => c.Importe)), reparto.Valor.Avisos));
     }
 
-    private static TotalesVenta Totales(IEnumerable<(decimal Base, NuevaLinea Linea)> lineas)
+    private static TotalesVenta Totales(IEnumerable<(decimal Base, NuevaLinea Linea)> lineas, decimal suplidos)
     {
         var desglose = lineas.Where(x => x.Base != 0m)
             .Select(x => (x.Base, x.Linea.CodigoIva, x.Linea.PorcentajeIva, x.Linea.PorcentajeRecargo, Cuota: Redondeo.Dos(x.Base * x.Linea.PorcentajeIva / 100m), Recargo: Redondeo.Dos(x.Base * x.Linea.PorcentajeRecargo / 100m)))
             .GroupBy(x => (x.CodigoIva, x.PorcentajeRecargo))
             .Select(g => new IvaDeTotal(g.Key.CodigoIva, g.First().PorcentajeIva, g.Sum(x => x.Base), g.Sum(x => x.Cuota), g.Key.PorcentajeRecargo, g.Sum(x => x.Recargo)))
             .OrderByDescending(i => i.Porcentaje).ThenBy(i => i.CodigoIva, StringComparer.Ordinal).ToList();
-        var (neto, cuota, recargo) = (desglose.Sum(i => i.Base), desglose.Sum(i => i.Cuota), desglose.Sum(i => i.Recargo));
-        return new TotalesVenta(neto, cuota, recargo, neto + cuota + recargo, desglose);
+        return TotalesVenta.De(desglose, suplidos);
     }
 
     private static Error NoExiste() => Error.NoEncontrado("cliente.no_encontrado", "El cliente no existe.");

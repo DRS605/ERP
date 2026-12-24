@@ -82,6 +82,9 @@ El cliente debe `B + B·i% + B·re% − B·r%`. El recargo de equivalencia llega
 `DocumentoContabilizable.CuotaRecargo` desde la factura y el ticket; antes no viajaba y el asiento
 descuadraba por su importe, así que esas facturas no se contabilizaban nunca.
 
+Un **suplido** (lo pagado por cuenta del cliente) suma en lo que debe y va al haber de su cuenta, o de la `555` si no lleva otra. Al pagarlo se carga en esa misma, y con
+la factura queda saldada. Ver [cargos y abonos](cargos-abonos.md#suplidos-v4c3).
+
 Ambos asientos **cuadran** por construcción (Σ debe = Σ haber). El número es correlativo por empresa y
 ejercicio (el ejercicio se deriva del año de la **fecha de registro**).
 

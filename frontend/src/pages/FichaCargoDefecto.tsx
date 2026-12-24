@@ -8,7 +8,7 @@ import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
 import { NombresEnIdiomas } from "../components/NombresEnIdiomas";
 import { SelectorIva } from "../components/SelectorIva";
 import { AMBITOS_CARGO, cuandoSeAplica, cuerpoCargoDefecto, formularioCargo, type AmbitoCargo, type CargoDefecto } from "../lib/cargosDefecto";
-import { BASES_CARGO, CALCULOS_CARGO, cuantoEs, DESTINOS_CARGO, REPARTOS_CARGO } from "../lib/cargosVenta";
+import { BASES_CARGO, CALCULOS_CARGO, conDestino, cuantoEs, DESTINOS_CARGO, REPARTOS_CARGO, vaEnLaMercancia } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
 import { impuestosDeVenta, useImpuestos } from "../lib/impuestos";
 import type { Cliente } from "../lib/tipos";
@@ -76,15 +76,15 @@ export function FichaCargoDefecto({ cargo, onCerrar, onGuardado, onCambio, pesta
       contenido: (
         <div className="rejilla">
           <Campo etiqueta="Concepto" id="cd_concepto" ancho={4} obligatorio><input id="cd_concepto" maxLength={200} value={form.concepto} onChange={(e) => set("concepto", e.target.value)} /></Campo>
-          <Campo etiqueta="Suma o resta" id="cd_signo" ancho={2}><Elegir id="cd_signo" valor={form.esAbono ? "abono" : "cargo"} opciones={[{ valor: "cargo", nombre: "Cargo" }, { valor: "abono", nombre: "Abono" }]} onCambio={(v) => set("esAbono", v === "abono")} /></Campo>
+          <Campo etiqueta="Suma o resta" id="cd_signo" ancho={2}><Elegir id="cd_signo" valor={form.esAbono ? "abono" : "cargo"} opciones={form.destino === "Suplido" ? [{ valor: "cargo", nombre: "Cargo" }] : [{ valor: "cargo", nombre: "Cargo" }, { valor: "abono", nombre: "Abono" }]} onCambio={(v) => set("esAbono", v === "abono")} /></Campo>
           <Campo etiqueta="Valor" id="cd_valor" ancho={2} obligatorio><input id="cd_valor" type="number" step="any" min={0} value={form.valor} onChange={(e) => set("valor", e.target.value)} /></Campo>
-          <Campo etiqueta="Cómo se calcula" id="cd_calculo" ancho={2}><Elegir id="cd_calculo" valor={form.calculo} opciones={CALCULOS_CARGO} onCambio={(v) => set("calculo", v)} /></Campo>
+          <Campo etiqueta="Cómo se calcula" id="cd_calculo" ancho={2}><Elegir id="cd_calculo" valor={form.calculo} opciones={form.destino === "Suplido" ? CALCULOS_CARGO.slice(0, 1) : CALCULOS_CARGO} onCambio={(v) => set("calculo", v)} /></Campo>
           <Campo etiqueta="Orden en que se aplica" id="cd_orden" ancho={2}><input id="cd_orden" type="number" step={1} min={0} value={form.orden} onChange={(e) => set("orden", e.target.value)} /></Campo>
-          <Campo etiqueta="A dónde va" id="cd_destino" ancho={3}><Elegir id="cd_destino" valor={form.destino} opciones={DESTINOS_CARGO} onCambio={(v) => set("destino", v)} /></Campo>
+          <Campo etiqueta="A dónde va" id="cd_destino" ancho={3}><Elegir id="cd_destino" valor={form.destino} opciones={DESTINOS_CARGO} onCambio={(v) => setForm((f) => ({ ...f, ...conDestino(v) }))} /></Campo>
           {form.destino === "Aparte" && <Campo etiqueta="Impuesto" id="cd_iva" ancho={3}><SelectorIva id="cd_iva" valor={codigoIva} opciones={deVenta} onCambio={(v) => set("codigoIva", v)} /></Campo>}
-          {form.calculo === "Importe" && form.destino !== "Aparte" && <Campo etiqueta="Entre las líneas" id="cd_reparto" ancho={3}><Elegir id="cd_reparto" valor={form.reparto} opciones={REPARTOS_CARGO} onCambio={(v) => set("reparto", v)} /></Campo>}
+          {form.calculo === "Importe" && vaEnLaMercancia(form) && <Campo etiqueta="Entre las líneas" id="cd_reparto" ancho={3}><Elegir id="cd_reparto" valor={form.reparto} opciones={REPARTOS_CARGO} onCambio={(v) => set("reparto", v)} /></Campo>}
           {form.calculo === "Porcentaje" && <Campo etiqueta="Sobre qué se calcula" id="cd_base" ancho={3}><Elegir id="cd_base" valor={form.base} opciones={BASES_CARGO} onCambio={(v) => set("base", v)} /></Campo>}
-          {form.destino === "Aparte" && <NombresEnIdiomas id="cd_concepto" que="Concepto" valor={form.conceptoEnIdiomas} maxLength={200} onCambio={(v) => set("conceptoEnIdiomas", v)} />}
+          {!vaEnLaMercancia(form) && <NombresEnIdiomas id="cd_concepto" que="Concepto" valor={form.conceptoEnIdiomas} maxLength={200} onCambio={(v) => set("conceptoEnIdiomas", v)} />}
           <p className="nota-campo nota-fila" role="note">{cuandoSeAplica(form)}</p>
         </div>
       ),
@@ -115,9 +115,9 @@ export function FichaCargoDefecto({ cargo, onCerrar, onGuardado, onCambio, pesta
       id: "interno", titulo: "Acreedor y cuenta",
       contenido: (
         <>
-          <CamposDetalleCargo id="cd" valor={form} onCambio={(detalle) => setForm((f) => ({ ...f, ...detalle }))} />
+          <CamposDetalleCargo id="cd" deSiempre valor={form} onCambio={(detalle) => setForm((f) => ({ ...f, ...detalle }))} />
           <p className="nota-campo nota-fila" role="note">
-            {form.destino === "Aparte" ? "Sin cuenta, va a la que digan las reglas de contabilización. " : form.destino === "EnElPrecio" ? "Dentro del precio va a la cuenta de cada artículo. " : ""}
+            {form.destino === "Aparte" ? "Sin cuenta, va a la que digan las reglas de contabilización. " : form.destino === "EnElPrecio" ? "Dentro del precio va a la cuenta de cada artículo. " : form.destino === "Suplido" ? "Un suplido no es un ingreso: salda la cuenta en la que se apuntó al pagarlo. " : ""}
             Lo de cada acreedor se ve en <Enlace a="/cargos-acreedor">Cargos por acreedor</Enlace>.
           </p>
         </>

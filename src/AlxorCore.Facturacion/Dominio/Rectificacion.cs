@@ -72,18 +72,21 @@ public enum MetodoRectificacion
 /// <summary>Lo que suma una factura en una moneda.</summary>
 public sealed record ImportesFactura(decimal Base, decimal Iva, decimal Recargo, decimal Retencion, decimal Total)
 {
+    /// <summary>Lo pagado por cuenta del cliente: está en el total, pero no en la base ni lleva impuestos.</summary>
+    public decimal Suplidos { get; init; }
+
     public static ImportesFactura Cero { get; } = new(0m, 0m, 0m, 0m, 0m);
 
     public ImportesFactura Menos(ImportesFactura otro)
     {
         ArgumentNullException.ThrowIfNull(otro);
-        return new ImportesFactura(Base - otro.Base, Iva - otro.Iva, Recargo - otro.Recargo, Retencion - otro.Retencion, Total - otro.Total);
+        return new ImportesFactura(Base - otro.Base, Iva - otro.Iva, Recargo - otro.Recargo, Retencion - otro.Retencion, Total - otro.Total) { Suplidos = Suplidos - otro.Suplidos };
     }
 
     public ImportesFactura Mas(ImportesFactura otro)
     {
         ArgumentNullException.ThrowIfNull(otro);
-        return new ImportesFactura(Base + otro.Base, Iva + otro.Iva, Recargo + otro.Recargo, Retencion + otro.Retencion, Total + otro.Total);
+        return new ImportesFactura(Base + otro.Base, Iva + otro.Iva, Recargo + otro.Recargo, Retencion + otro.Retencion, Total + otro.Total) { Suplidos = Suplidos + otro.Suplidos };
     }
 }
 

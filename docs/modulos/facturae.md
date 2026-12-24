@@ -27,8 +27,10 @@ fiscal ya emitido e inmutable.
 
 - **En otra moneda** (V2d2b) — los importes van en la de la factura (`InvoiceCurrencyCode`), los impuestos también en euros (`EquivalentInEuros`) y el cambio, en `ExchangeRateDetails`.
 
-Los importes cuadran con el documento fiscal: `TotalExecutableAmount` coincide con el total de la
-factura (base + IVA + recargo − retención).
+- **Suplidos** (V4c3) — lo pagado por cuenta del cliente va en `ReimbursableExpenses`, con su justificante, y suma solo en lo que se paga.
+
+Los importes cuadran con el documento fiscal. `InvoiceTotal`, como pide el esquema, es base + IVA + recargo − retención (hasta V4c3 salía sin restar la retención), y
+`TotalExecutableAmount` coincide con el total de la factura: lo anterior más los suplidos.
 
 ## Centros administrativos DIR3 (FACe)
 

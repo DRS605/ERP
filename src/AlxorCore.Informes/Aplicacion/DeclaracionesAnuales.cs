@@ -183,6 +183,7 @@ public sealed class GenerarDeclaracionAnual
         var extranjero = 0;
         var excluidosFicha = 0;
 
+        // Los suplidos no son contraprestación de una venta: no cuentan. Las facturas con retención de IRPF no llegan aquí.
         // Clientes: la factura congela nombre y NIF; el domicilio (provincia, país) y el NIF-IVA se
         // toman de la ficha, buscada por id y, si no, por NIF.
         var clientesPorId = clientes.ToDictionary(c => c.Id);
@@ -225,9 +226,9 @@ public sealed class GenerarDeclaracionAnual
             {
                 var primera = g.First().Factura;
                 var ficha = g.Select(v => v.Ficha).FirstOrDefault(c => c is not null);
-                var (t1, t2, t3, t4) = PorTrimestre(g.Select(v => (v.Factura.FechaDevengo, v.Factura.Total)));
+                var (t1, t2, t3, t4) = PorTrimestre(g.Select(v => (v.Factura.FechaDevengo, v.Factura.ImporteConImpuestos)));
                 return new Modelo347LineaDto(g.Key, primera.ClienteNombre, primera.ClienteNif, "Cliente", "B",
-                    Redondeo.Dos(g.Sum(v => v.Factura.Total)), t1, t2, t3, t4,
+                    Redondeo.Dos(g.Sum(v => v.Factura.ImporteConImpuestos)), t1, t2, t3, t4,
                     ProvinciasAeat.Resolver(ficha?.CodigoPostal, ficha?.Provincia));
             })
             .Where(l => l.ImporteAnual > Umbral347)
