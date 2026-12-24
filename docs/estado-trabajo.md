@@ -1932,7 +1932,10 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   papel de los tickets o en A4. Cada caja puede tener su almacén, su centro de coste, sus **series**, sus formas de pago, un aviso si hay mucho dinero y el arqueo **a ciegas**. También entran en ella los cobros de facturas y los pagos de
   gastos que se hagan allí. Hay listado de cierres (pantalla, PDF y hoja de cálculo) y se puede volver a abrir el último diciendo por qué. Además, **el límite legal del efectivo** (1.000 €): el mostrador no lo ofrece y en Cobros y Pagos avisa.
   Son opcionales: sin ninguna, todo sigue como estaba. Migraciones `CajasDelMostrador` y `TurnoDeCajaEnFactura`. Ver `docs/modulos/cajas.md`.
-- Siguiente: el canje de tickets por factura, lo que falta de cargos y series (V4), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
+- **V4b3 Factura de un ticket y devoluciones en la caja** ✅ — quien se llevó un ticket vuelve a por su **factura**: de uno o de varios a la vez, dando de alta al cliente ahí mismo si hace falta. No vuelve a contar la venta ni el IVA, y el 347, las
+  ventas por cliente y el riesgo pasan a quien la tiene. Lo que se corrige después se corrige en el ticket y sale sola la factura que se lo dice al cliente. **Devolver** en la caja mete la mercancía en el almacén, hace el abono y da el dinero, de
+  una vez, descontando lo que aún debiera; a un cliente conocido se le puede dejar a favor. Las últimas ventas se buscan por número, por cliente o leyendo el QR del ticket. Migración `FacturaACambioDeTickets`. Ver `docs/modulos/puesto-de-venta.md`.
+- Siguiente: lo que falta de cargos y series (V4), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

@@ -210,7 +210,7 @@ public sealed class CalculoRiesgoClientes
     /// <summary>Todo lo que hace falta para el riesgo de un cliente (o de todos), en pocas consultas.</summary>
     private async Task<Datos> CargarAsync(Guid empresaId, Guid? clienteId, CancellationToken ct)
     {
-        var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+        var facturas = EfectoDeFacturas.ANombreDeSuFactura(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(f => f.ClienteId is not null && (clienteId is null || f.ClienteId == clienteId) && f.Estado == "Emitida")
             .ToList();
         var ids = facturas.Select(f => f.Id).ToList();

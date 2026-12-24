@@ -358,7 +358,8 @@ public static class GeneradorXmlFacturae
     /// <summary>Las menciones de la ley: por qué no lleva IVA y las del impuesto de los envases de plástico. Cada una tiene como mucho 250 caracteres.</summary>
     private static void EscribirMenciones(XmlWriter w, FacturaDto factura)
     {
-        var trozos = new[] { factura.MencionFiscal, factura.MencionPlastico }.Where(m => !string.IsNullOrWhiteSpace(m)).SelectMany(m => m!.Chunk(250)).Select(c => new string(c)).ToList();
+        var enLugarDe = ContenidoLegalFactura.TicketsSustituidos(factura) is { } tickets ? $"Factura emitida en sustitución de las facturas simplificadas {tickets}." : null;
+        var trozos = new[] { enLugarDe, factura.MencionFiscal, factura.MencionPlastico }.Where(m => !string.IsNullOrWhiteSpace(m)).SelectMany(m => m!.Chunk(250)).Select(c => new string(c)).ToList();
         if (trozos.Count == 0)
         {
             return;

@@ -23,6 +23,9 @@ public static class Verifactu
     /// <summary>URL base del servicio de cotejo de la AEAT para facturas de un sistema no VERI*FACTU.</summary>
     public const string BaseUrlCotejoNoVerifactu = "https://www2.agenciatributaria.gob.es/wlpl/TIKE-CONT/ValidarQRNoVerifactu";
 
+    /// <summary>La clave de la factura que se hace a cambio de tickets ya declarados: identifica a los tickets y su IVA no se vuelve a contar.</summary>
+    public const string TipoCanje = "F3";
+
     /// <summary>
     /// Código de tipo de factura VeriFactu: F1 ordinaria, F2 simplificada, R1 rectificativa. El de una rectificativa concreta depende de su causa: lo dice
     /// <see cref="Factura.CodigoTipo"/>.

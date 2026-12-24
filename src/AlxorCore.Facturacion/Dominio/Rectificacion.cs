@@ -172,6 +172,8 @@ public static class ReglasRectificacion
         return factura switch
         {
             { Estado: not EstadoFactura.Emitida } => Error.Conflicto("factura.no_rectificable", "Solo una factura emitida puede rectificarse."),
+            { EsCanje: true } => Error.Conflicto("rectificativa.de_canje",
+                $"La {factura.NumeroCompleto} se hizo a cambio de {(factura.Canjeados.Count == 1 ? $"{factura.Canjeados[0].Numero}: corrige ese ticket" : "varios tickets: corrige el que esté mal")} y saldrá también la factura con lo que cambia. Si lo que está mal son los datos del cliente, anúlala y haz otra."),
             { EsDeImpago: true } => Error.Conflicto("rectificativa.de_impago",
                 $"La {factura.NumeroCompleto} no corrige la venta, solo recupera su IVA: si ya no procede, vuelve a repercutirlo desde «IVA de impagados»."),
             { MetodoRectificacion: MetodoRectificacion.Diferencias } => Error.Conflicto("rectificativa.es_diferencia",

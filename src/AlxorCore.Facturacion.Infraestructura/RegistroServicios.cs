@@ -63,6 +63,8 @@ public static class RegistroServicios
         servicios.AddScoped<TicketsAparcados>();
         servicios.AddScoped<ArticulosMostrador>();
         servicios.AddScoped<IConsultaMostrador, ConsultaMostrador>();
+        servicios.AddScoped<CanjearTickets>();
+        servicios.AddScoped<IConsultaTicketsCanjeables, ConsultaTicketsCanjeables>();
         servicios.AddScoped<EmitirRectificativa>();
         servicios.AddScoped<RecuperarIvaImpagado>();
         servicios.AddScoped<SeguimientoDeImpagos>();

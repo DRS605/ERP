@@ -55,23 +55,32 @@ internal sealed class ConsultaMostrador : IConsultaMostrador
 
     public async Task<IReadOnlyList<Guid>> MasVendidosAsync(Guid empresaId, DateOnly desde, int cuantos, CancellationToken ct = default) =>
         await _contexto.Facturas.AsNoTracking()
-            .Where(f => f.EmpresaId == empresaId && f.FechaEmision >= desde && f.Estado == EstadoFactura.Emitida && f.TipoFactura != TipoFactura.Rectificativa && f.PreciosConIvaIncluido)
+            .Where(f => f.EmpresaId == empresaId && f.FechaEmision >= desde && f.Estado == EstadoFactura.Emitida && f.TipoFactura != TipoFactura.Rectificativa && f.PreciosConIvaIncluido && !f.EsCanje)
             .SelectMany(f => f.Lineas).Where(l => l.ProductoId != null)
             .GroupBy(l => l.ProductoId!.Value)
             .Select(g => new { Articulo = g.Key, Veces = g.Count() })
             .OrderByDescending(x => x.Veces).ThenBy(x => x.Articulo)
             .Take(cuantos).Select(x => x.Articulo).ToListAsync(ct).ConfigureAwait(false);
 
-    public async Task<IReadOnlyList<VentaReciente>> UltimasAsync(Guid empresaId, int cuantas, CancellationToken ct = default)
+    public async Task<IReadOnlyList<VentaReciente>> UltimasAsync(Guid empresaId, int cuantas, string? texto = null, CancellationToken ct = default)
     {
+        var patron = string.IsNullOrWhiteSpace(texto) ? null : $"%{RepositorioPedidosVenta.Literal(texto.Trim())}%";
         var ventas = await _contexto.Facturas.AsNoTracking()
-            .Where(f => f.EmpresaId == empresaId && f.PreciosConIvaIncluido && f.TipoFactura != TipoFactura.Rectificativa)
+            .Where(f => f.EmpresaId == empresaId && f.PreciosConIvaIncluido && f.TipoFactura != TipoFactura.Rectificativa && !f.EsCanje
+                && (patron == null || EF.Functions.ILike(f.NumeroCompleto, patron, "\\") || (f.CanjeadaEnNumero != null && EF.Functions.ILike(f.CanjeadaEnNumero, patron, "\\"))
+                    || (f.ClienteId != null && EF.Functions.ILike(f.ClienteNombre, patron, "\\"))))
             .OrderByDescending(f => f.CreadoEn).ThenByDescending(f => f.Numero)
             .Take(cuantas)
-            .Select(f => new { f.Id, f.NumeroCompleto, f.TipoFactura, f.FechaEmision, f.ClienteId, f.ClienteNombre, f.Total, f.FormaPagoNombre, f.Mostrador, f.Estado })
+            .Select(f => new { f.Id, f.NumeroCompleto, f.TipoFactura, f.FechaEmision, f.ClienteId, f.ClienteNombre, f.Total, f.FormaPagoNombre, f.Mostrador, f.Estado, f.CanjeadaEnId, f.CanjeadaEnNumero })
             .ToListAsync(ct).ConfigureAwait(false);
         return ventas.Select(f => new VentaReciente(f.Id, f.NumeroCompleto, f.TipoFactura == TipoFactura.Ordinaria, f.FechaEmision, f.Mostrador?.Hora, f.ClienteId is null ? null : f.ClienteNombre, f.Total,
-            f.Mostrador is null ? f.FormaPagoNombre : f.Mostrador.Metodos, f.Mostrador?.Pendiente ?? 0m, f.Estado == EstadoFactura.Anulada)).ToList();
+            f.Mostrador is null ? f.FormaPagoNombre : f.Mostrador.Metodos, f.Mostrador?.Pendiente ?? 0m, f.Estado == EstadoFactura.Anulada)
+        {
+            ClienteId = f.ClienteId,
+            FacturaId = f.CanjeadaEnId,
+            Factura = f.CanjeadaEnNumero,
+            Corregida = f.Estado == EstadoFactura.Rectificada,
+        }).ToList();
     }
 
     public async Task<VentasDeTurno> DeTurnoAsync(Guid empresaId, Guid turnoCajaId, CancellationToken ct = default)

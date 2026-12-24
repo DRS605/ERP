@@ -117,7 +117,7 @@ public static class EndpointsIntegraciones
 
         api.MapGet("/facturas", async (IContextoEmpresa contexto, IConsultaFacturas facturas, CancellationToken ct) =>
             Results.Ok(await facturas.ListarAsync(contexto.EmpresaRequerida, ct).ConfigureAwait(false)))
-            .WithSummary("Lista las facturas de la empresa (API pública).");
+            .WithSummary("Lista las facturas de la empresa (API pública). Las hechas a cambio de tickets no están: sus importes son los de los tickets, que dicen cuál es (canjeadaPor).");
 
         api.MapGet("/clientes", async (IContextoEmpresa contexto, IConsultaClientes clientes, CancellationToken ct) =>
             Results.Ok(await clientes.ListarAsync(contexto.GrupoRequerido, false, null, ct).ConfigureAwait(false)))

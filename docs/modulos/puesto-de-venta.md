@@ -34,10 +34,35 @@ terminar se imprime solo, si está marcado **Imprimir al cobrar** (se recuerda e
 
 ## Después
 
-**Últimas ventas** enseña las de los últimos días, con cómo se pagaron y lo que se debe. Desde ahí se vuelven a imprimir, se mandan por correo o se abre su ficha para devolver, rectificar o anular. **Cobrado hoy** suma lo cobrado
-por cada forma de pago; con cajas, su sitio lo ocupa la caja.
+**Últimas ventas** enseña las últimas, con cómo se pagaron y lo que se debe. Se buscan por su número, por el cliente o leyendo el código QR del ticket. Desde ahí se vuelven a imprimir, se mandan por correo, se les hace
+factura o se devuelve algo. **Cobrado hoy** suma lo cobrado por cada forma de pago; con cajas, su sitio lo ocupa la caja.
 
 Se imprime en la impresora de tickets (80 mm) directamente desde el navegador, sin abrir el PDF. Una factura del mostrador sale en el mismo papel con todo lo que lleva una factura; en hoja, desde su ficha.
+
+## Hacer factura de un ticket
+
+Quien se llevó un ticket vuelve a por la factura. Con **Hacer factura** (en Últimas ventas, en la ficha del ticket o en **Facturas**, eligiendo uno o varios) se dice a nombre de quién y sale una factura completa con las mismas
+líneas e importes. Si no era cliente, se da de alta ahí mismo con lo que hace falta para la factura; si le falta el NIF, se le pone. Si tiene más tickets sin factura, se ofrecen para meterlos en la misma.
+
+**No es otra venta ni una rectificativa** (art. 15.6 del Reglamento de facturación; clave F3 en VERI\*FACTU y en el SII):
+
+- La venta, su IVA, sus cobros y su mercancía siguen siendo los del ticket. La factura dice «En sus tickets» y no suma en las listas, los libros, el 303 ni la contabilidad.
+- En las ventas por cliente, en el 347 y en el riesgo, lo del ticket cuenta con quien tiene la factura.
+- Lo que falte por cobrar se cobra en el ticket. Un ticket que se debe solo se puede poner a nombre de quien lo debe.
+- Es del día en que se hace. Hace falta el NIF del cliente. En el SII, todos los tickets de una factura han de ser del mismo mes: si no, una factura por cada mes.
+- **Lo que haya que corregir, se corrige en el ticket**, por diferencias. Al hacerlo sale sola la factura que le dice lo mismo al cliente, en negativo. Lo corregido antes de cambiarlo ya va en la primera.
+- Si los datos del cliente estaban mal, se anula la factura (la última primero) y se hace otra. El ticket no se puede anular mientras tenga factura.
+
+## Devolver en el mostrador
+
+Con **Devolver** se dice cuánto trae de cada cosa, por qué y cómo se le da el dinero (se propone como pagó). De una vez:
+
+1. Entra en el almacén de la caja, o se aparta o se da de baja, según el motivo (`devoluciones-venta.md`).
+2. Se abona con una rectificativa del ticket y, si el ticket se había cambiado por una factura, con la factura que lo corrige.
+3. Sale el dinero de la caja. Si aún debía algo de ese ticket, se le descuenta primero.
+
+A un cliente identificado se le puede dejar **a su favor** para otra compra; a quien no se sabe quién es hay que darle el dinero. Hace falta el permiso de cobrar. Lo que no es mercancía (un servicio, otro concepto) no se
+devuelve: se quita con una rectificativa, y el diálogo lleva a ella. Un cambio por otra cosa es una devolución y un ticket nuevo.
 
 ## Cierre de periodo
 
@@ -51,7 +76,10 @@ Los tickets se pueden bloquear en **Parámetros › Bloqueos de periodo**, apart
 | `POST` | `/tickets/prever` | `factura.emitir` | Lo que sumaría, línea a línea, y si necesita factura |
 | `GET` | `/tickets/opciones` | `factura.emitir` | Formas de pago y topes |
 | `GET` | `/tickets/articulos` | `factura.emitir` | Los de la rejilla: `texto`, `familiaId`, `clienteId`, `almacenId` |
-| `GET` | `/tickets/ultimos` | `factura.emitir` | Las últimas ventas |
+| `GET` | `/tickets/ultimos` | `factura.emitir` | Las últimas ventas, o las que coinciden con `texto` |
+| `GET` | `/tickets/canjeables` | `factura.emitir` | Los que no tienen factura: `texto`, `clienteId`, `desde`, `hasta` |
+| `POST` | `/tickets/canje`, `/tickets/canje/prever` | `factura.emitir` | Una factura a cambio de los `ticketIds`, a nombre de `clienteId` |
+| `POST` | `/tickets/devolucion`, `/tickets/devolucion/prever` | `factura.emitir` (y `cobro.registrar` si se devuelve dinero) | Entrada, abono y devolución del dinero |
 | `GET` `POST` | `/tickets/aparcados` | `factura.emitir` | Los que están a medias |
 | `POST` `DELETE` | `/tickets/aparcados/{id}/recuperar`, `/tickets/aparcados/{id}` | `factura.emitir` | Seguir con uno, o borrarlo |
 | `GET` | `/facturas/{id}/rollo.svg`, `/facturas/{id}/pdf?rollo=true` | `factura.leer` | El papel de 80 mm |
@@ -65,6 +93,10 @@ Un ticket es una **factura simplificada**: la misma tabla `factura`, con `tipo_f
 la hora, quién atendió, los cobros con lo entregado y lo que quedó a deber, tanto en un ticket como en una factura del mostrador. `Factura.PreciosConIvaIncluido` dice que la cuenta se hizo con el IVA dentro: la base sale de lo que se cobra, y una
 rectificativa la vuelve a hacer igual.
 
+La factura a cambio de tickets lleva `EsCanje` y `Canjeados`, y cada línea, su ticket (`CanjeaTicketId`); el ticket guarda la suya en `CanjeadaEnId`. Las reglas están en `ReglasCanje` y `CanjearTickets`; `IConsultaFacturas.ListarAsync` ya no
+devuelve la factura, que está en `ListarCanjesAsync`, y `EfectoDeFacturas.DeVentas` pone el ticket a nombre de quien la tiene. La devolución del mostrador la lleva `DevolucionEnMostrador`, en Tesorería.
+
 El número se pide cuando ya no puede fallar nada, así que un ticket rechazado no deja hueco en la serie. Los cobros se apuntan después de emitirlo: si algo falla justo entonces, el ticket queda pendiente de cobro y se ve en **Cobros**.
 
-Migración `VentaEnMostrador`. Pruebas: `VentaMostradorTests`, `PuestoDeVentaEndpointsTests`, `TicketsEndpointsTests`, y en la pantalla `mostrador.test.tsx`.
+Migraciones `VentaEnMostrador` y `FacturaACambioDeTickets`. Pruebas: `VentaMostradorTests`, `CanjeTests`, `PuestoDeVentaEndpointsTests`, `TicketsEndpointsTests`, `CanjeDeTicketsEndpointsTests`,
+`DevolucionEnMostradorEndpointsTests`, y en la pantalla `mostrador.test.tsx` y `canje.test.tsx`.

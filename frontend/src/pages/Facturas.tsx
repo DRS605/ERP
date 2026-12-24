@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { EnSuMoneda } from "../components/CampoDivisa";
+import { CambiarPorFactura } from "../components/CambiarPorFactura";
 import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { DocumentosJuntos } from "../components/DocumentosJuntos";
 import { FichaEnPagina } from "../components/Ficha";
@@ -8,7 +9,7 @@ import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
 import { api } from "../lib/cliente";
 import { consultaDe } from "../lib/documentosAlmacen";
 import {
-  filtrosApi, loQueSuma, filtrosDeConsulta, nombreTipoFactura, SITUACIONES_FILTRO_FACTURA, situacionFactura, TIPOS_FILTRO_FACTURA, unosCuantos, type FacturaEnLista, type FiltrosFacturas, type ListaFacturas,
+  filtrosApi, loQueSuma, filtrosDeConsulta, noCuenta, nombreTipoFactura, SITUACIONES_FILTRO_FACTURA, situacionFactura, TIPOS_FILTRO_FACTURA, unosCuantos, type FacturaEnLista, type FiltrosFacturas, type ListaFacturas,
 } from "../lib/facturas";
 import { eur, fecha } from "../lib/format";
 import { rutaRectificar } from "../lib/rectificar";
@@ -66,7 +67,10 @@ export function Facturas() {
   const juntas = facturas.filter((f) => elegidas.has(f.id)).reverse();
   // Con una sola rectificativa se corrigen varias facturas de un cliente en la misma moneda.
   const seCorrigen = juntas.length > 0 && juntas.every((f) => f.clienteId && f.clienteId === juntas[0].clienteId && (f.divisa ?? "EUR") === (juntas[0].divisa ?? "EUR") && (juntas.length === 1 || f.tipo !== "Simplificada")
-    && f.situacion !== "Anulada" && f.situacion !== "Rectificada" && (!f.ivaRecuperadoCon?.length || !!f.ivaRepercutidoCon?.length) && f.recuperaIva == null && f.total > 0);
+    && !noCuenta(f) && (!f.ivaRecuperadoCon?.length || !!f.ivaRepercutidoCon?.length) && f.recuperaIva == null && f.total > 0);
+  // Y los tickets, por una sola factura a nombre de quien la pide.
+  const seCambian = juntas.length > 0 && juntas.every((f) => f.tipo === "Simplificada" && !noCuenta(f) && !f.canjeadaEn);
+  const [canjear, setCanjear] = useState(false);
   const marcar = useCallback((claves: string[], si: boolean) => setElegidas((antes) => marcarFilas(antes, claves, si)), []);
   const poner = (cambio: Partial<FiltrosFacturas>) => setFiltros((f) => ({ ...f, ...cambio }));
   function hecha(f: FacturaHecha) {
@@ -88,9 +92,11 @@ export function Facturas() {
       render: (f) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[f.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir ${f.numeroCompleto}`} /></span>,
     },
     { clave: "fecha", titulo: "Emisión", valor: (f) => f.fechaEmision, render: (f) => fecha(f.fechaEmision) },
-    { clave: "num", titulo: "Número", valor: (f) => f.numeroCompleto, render: (f) => <><strong className="mono entero">{f.numeroCompleto}</strong>{f.tipo !== "Ordinaria" && <span className="dato-menor">{nombreTipoFactura(f.tipo)}{!!f.corrige?.length && <> de <span className="mono">{unosCuantos(f.corrige)}</span></>}</span>}{!!f.corregidaPor?.length && <span className="dato-menor">Corregida por <span className="mono">{unosCuantos(f.corregidaPor)}</span></span>}{!!f.ivaRecuperadoCon?.length && <span className="dato-menor">IVA recuperado con <span className="mono">{unosCuantos(f.ivaRecuperadoCon)}</span>{!!f.ivaRepercutidoCon?.length && <> y repercutido con <span className="mono">{unosCuantos(f.ivaRepercutidoCon)}</span></>}</span>}</> },
+    { clave: "num", titulo: "Número", valor: (f) => f.numeroCompleto, render: (f) => <><strong className="mono entero">{f.numeroCompleto}</strong>{f.tipo !== "Ordinaria" && <span className="dato-menor">{nombreTipoFactura(f.tipo)}{!!f.corrige?.length && <> de <span className="mono">{unosCuantos(f.corrige)}</span></>}</span>}{!!f.tickets?.length && <span className="dato-menor">A cambio de <span className="mono">{unosCuantos(f.tickets)}</span></span>}{f.canjeadaEn && <span className="dato-menor">En la factura <span className="mono">{f.canjeadaEn}</span></span>}{!!f.corregidaPor?.length && <span className="dato-menor">Corregida por <span className="mono">{unosCuantos(f.corregidaPor)}</span></span>}{!!f.ivaRecuperadoCon?.length && <span className="dato-menor">IVA recuperado con <span className="mono">{unosCuantos(f.ivaRecuperadoCon)}</span>{!!f.ivaRepercutidoCon?.length && <> y repercutido con <span className="mono">{unosCuantos(f.ivaRepercutidoCon)}</span></>}</span>}</> },
     { clave: "corrige", titulo: "Corrige a", soloExportar: true, valor: (f) => (f.corrige ?? []).join(", "), render: () => null },
     { clave: "corregida", titulo: "Corregida por", soloExportar: true, valor: (f) => (f.corregidaPor ?? []).join(", "), render: () => null },
+    { clave: "tickets", titulo: "A cambio de", soloExportar: true, valor: (f) => (f.tickets ?? []).join(", "), render: () => null },
+    { clave: "canjeada", titulo: "En la factura", soloExportar: true, valor: (f) => f.canjeadaEn ?? "", render: () => null },
     { clave: "recuperado", titulo: "IVA recuperado con", soloExportar: true, valor: (f) => (f.ivaRecuperadoCon ?? []).join(", "), render: () => null },
     { clave: "tipo", titulo: "Tipo", soloExportar: true, valor: (f) => nombreTipoFactura(f.tipo), render: () => null }, // Se busca arriba.
     { clave: "cliente", titulo: "Cliente", minimo: 150, valor: (f) => f.clienteNombre, render: (f) => <>{f.clienteNombre}{!!f.entregadoA?.length && <span className="dato-menor">Entregado a {f.entregadoA.length > 2 ? `${f.entregadoA.length} clientes` : f.entregadoA.join(" y ")}</span>}</> },
@@ -108,10 +114,9 @@ export function Facturas() {
     { clave: "comercial", titulo: "Comercial", soloExportar: true, valor: (f) => f.comercialNombre ?? "", render: () => null },
     { clave: "enviada", titulo: "Enviada", soloExportar: true, valor: (f) => (f.enviadaEn ? fecha(f.enviadaEn) : ""), render: () => null },
     { clave: "base", titulo: "Base", soloExportar: true, numerica: true, valor: (f) => f.baseImponible, render: () => null },
-    // Lo anulado y lo rectificado no suma: vale su rectificativa.
     {
-      clave: "total", titulo: "Total", numerica: true, valor: (f) => (f.situacion === "Anulada" || f.situacion === "Rectificada" ? 0 : f.total), suma: (t) => eur(t),
-      render: (f) => (f.situacion === "Anulada" || f.situacion === "Rectificada" ? <s className="muted">{eur(f.total)}</s> : <><strong>{eur(f.total)}</strong><EnSuMoneda divisa={f.divisa} importe={f.totalDivisa} /></>),
+      clave: "total", titulo: "Total", numerica: true, valor: (f) => (noCuenta(f) ? 0 : f.total), suma: (t) => eur(t),
+      render: (f) => (f.situacion === "EnTickets" ? <span className="muted">{eur(f.total)}</span> : f.situacion === "Anulada" || f.situacion === "Rectificada" ? <s className="muted">{eur(f.total)}</s> : <><strong>{eur(f.total)}</strong><EnSuMoneda divisa={f.divisa} importe={f.totalDivisa} /></>),
     },
     { clave: "pendiente", titulo: "Pendiente", numerica: true, valor: (f) => f.pendiente, suma: (t) => eur(t), render: (f) => (f.pendiente ? <>{eur(f.pendiente)}<EnSuMoneda divisa={f.divisa} importe={f.pendienteDivisa} /></> : "") },
   ], [conPedido, conPresupuesto, conAlbaran, elegidas, marcar]);
@@ -167,11 +172,16 @@ export function Facturas() {
           {lista?.hayMas && <p className="aviso" role="note">Hay más facturas de las que caben. Acorta las fechas o busca algo concreto para verlas.</p>}
           {juntas.length > 0 && (
             <div className="barra-elegidos" role="toolbar" aria-label="Con las facturas elegidas">
-              <strong>{juntas.length === 1 ? "1 elegida" : `${juntas.length} elegidas`} · {eur(juntas.reduce((t, f) => t + f.total, 0))}</strong>
+              <strong>{juntas.length === 1 ? "1 elegida" : `${juntas.length} elegidas`} · {eur(juntas.reduce((t, f) => t + (f.situacion === "EnTickets" ? 0 : f.total), 0))}</strong>
               <DocumentosJuntos clase="factura" documentos={juntas} />
               {puede && ir && seCorrigen && <button type="button" className="btn small secondary" onClick={() => ir(rutaRectificar(juntas.map((f) => f.id)))}>{juntas.length === 1 ? "Rectificar" : "Rectificar juntas"}</button>}
+              {puede && seCambian && <button type="button" className="btn small secondary" onClick={() => setCanjear(true)}>{juntas.length === 1 ? "Hacer factura" : "Hacer una factura con ellos"}</button>}
               <button type="button" className="btn small terciario" onClick={() => setElegidas(new Set())}>Quitar la selección</button>
             </div>
+          )}
+          {canjear && (
+            <CambiarPorFactura tickets={juntas.map((f) => ({ id: f.id, numero: f.numeroCompleto, fecha: f.fechaEmision, clienteId: f.clienteId, cliente: f.clienteId ? f.clienteNombre : null, total: f.total }))}
+              onHecha={() => { setElegidas(new Set()); cargar(); }} onCerrar={() => setCanjear(false)} />
           )}
           {lista && (
             <div className="tarjeta-lista">

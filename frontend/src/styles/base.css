@@ -4989,11 +4989,13 @@ input.mostrador-buscar {
 .mostrador-lineas small.mal {
   color: var(--neg);
 }
-.mostrador-lineas .cuantas {
+.mostrador-lineas .cuantas,
+.lo-que-devuelve .cuantas {
   display: flex;
   align-items: center;
 }
-.mostrador-lineas .cuantas button {
+.mostrador-lineas .cuantas button,
+.lo-que-devuelve .cuantas button {
   width: 34px;
   height: 34px;
   border: 1px solid var(--field-line);
@@ -5004,7 +5006,8 @@ input.mostrador-buscar {
   font-size: 17px;
   cursor: pointer;
 }
-.mostrador-lineas .cuantas button:hover {
+.mostrador-lineas .cuantas button:hover,
+.lo-que-devuelve .cuantas button:hover {
   background: var(--band);
 }
 .mostrador-lineas .cuantas span {
@@ -5108,6 +5111,67 @@ input.mostrador-buscar {
 .lista-tickets .pill {
   margin-left: 8px;
 }
+.lista-tickets .acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.buscar-venta {
+  width: 100%;
+  margin-bottom: 6px;
+}
+/* Lo que devuelve de cada cosa, sin las flechas del campo: ya hay botones. */
+.lo-que-devuelve .cuantas {
+  gap: 4px;
+}
+.lo-que-devuelve .cuantas button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.lo-que-devuelve .cuantas input {
+  width: 64px;
+  text-align: center;
+  font-weight: 700;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.lo-que-devuelve .cuantas input::-webkit-inner-spin-button {
+  display: none;
+}
+.lo-que-devuelve select {
+  margin-top: 6px;
+  max-width: 220px;
+}
+/* A quién: se busca, o se da de alta sin salir. */
+.elegir-cliente {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.elegir-cliente > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.elegir-cliente > button {
+  flex: none;
+}
+/* Los demás tickets del cliente que tampoco tienen factura. */
+.otros-tickets {
+  margin: 14px 0;
+  padding: 10px 14px 4px;
+  border-radius: var(--radius);
+  background: var(--band);
+}
+.otros-tickets p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: 13.5px;
+}
+.otros-tickets li:last-child {
+  border-bottom: 0;
+}
 /* Cobrar: con qué paga, lo que entrega y el cambio. */
 .cobro-cabecera {
   display: flex;
@@ -5132,6 +5196,11 @@ input.mostrador-buscar {
 .cobro-quien .dato-menor {
   display: inline;
   margin-left: 8px;
+}
+.cobro-quien .enlace,
+.otros-tickets .enlace {
+  flex: none;
+  white-space: nowrap;
 }
 .cobro-cliente {
   margin: 10px 0 14px;
@@ -5223,6 +5292,14 @@ input.mostrador-buscar {
 }
 .cobro-mostrador .pie-modal {
   margin: 14px -20px -20px;
+}
+@media (max-width: 720px) {
+  .ultimas-ventas li {
+    flex-wrap: wrap;
+  }
+  .ultimas-ventas .acciones {
+    flex: 1 1 100%;
+  }
 }
 @media (max-width: 860px) {
   .mostrador {

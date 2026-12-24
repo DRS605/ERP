@@ -65,6 +65,41 @@ public sealed class GestionDevoluciones
         return Resultado.Ok(devolucion with { Idioma = devolucion.ClienteId is { } cliente ? await _cabeceras.IdiomaAsync(cliente, ct).ConfigureAwait(false) : null });
     }
 
+    /// <summary>La devolución como quedaría recién recibida, sin número y sin guardarla, con los documentos de los que sale.</summary>
+    internal async Task<Resultado<(DevolucionVenta Devolucion, DocumentosDevueltos Documentos)>> ProvisionalAsync(Guid empresaId, DevolucionVentaComando d, CancellationToken ct)
+    {
+        static Resultado<(DevolucionVenta, DocumentosDevueltos)> NoVale(Error error) => Resultado.Fallo<(DevolucionVenta, DocumentosDevueltos)>(error);
+        ArgumentNullException.ThrowIfNull(d);
+        var pedidas = d.Lineas ?? [];
+        var motivo = await _motivos.ParaDevolverAsync(d.MotivoId, null, ct).ConfigureAwait(false);
+        if (motivo.EsFallo)
+        {
+            return NoVale(motivo.Error);
+        }
+
+        var documentos = await _origenes.LeerAsync(empresaId, De(pedidas), ct).ConfigureAwait(false);
+        var preparada = await _preparacion.LineasAsync(empresaId, documentos, pedidas, motivo.Valor, [], ct).ConfigureAwait(false);
+        if (preparada.EsFallo)
+        {
+            return NoVale(preparada.Error);
+        }
+
+        var fecha = d.Fecha ?? _reloj.Hoy;
+        if ((_preparacion.FechaNoValida(fecha, preparada.Valor.UltimaEntrega) ?? await PeriodoCerradoAsync(empresaId, fecha, ct).ConfigureAwait(false)) is { } noVale)
+        {
+            return NoVale(noVale);
+        }
+
+        var cabecera = await CabeceraAsync(d, null, ct).ConfigureAwait(false);
+        if (cabecera.EsFallo)
+        {
+            return NoVale(cabecera.Error);
+        }
+
+        var devolucion = Hacer(empresaId, preparada.Valor, fecha, DevolucionVenta.SeriePorDefecto, 0, motivo.Valor, d, cabecera.Valor);
+        return devolucion.EsFallo ? NoVale(devolucion.Error) : devolucion.Valor.Recibir(fecha) is { EsFallo: true } no ? NoVale(no.Error) : Resultado.Ok((devolucion.Valor, documentos));
+    }
+
     public async Task<Resultado<DevolucionVentaDto>> CrearAsync(Guid empresaId, DevolucionVentaComando d, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(d);

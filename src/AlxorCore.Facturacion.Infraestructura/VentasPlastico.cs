@@ -194,7 +194,7 @@ internal sealed class VentasPlastico : IVentasPlastico
     // La columna jsonb no se puede comparar desde LINQ: se filtra en SQL para no leer todas las ventas.
     private IQueryable<Factura> FacturasConPlastico(Guid empresaId) => _contexto.Facturas.FromSqlInterpolated($"""
         SELECT f.* FROM facturacion.factura f
-        WHERE f.empresa_id = {empresaId} AND f.estado <> 'Anulada'
+        WHERE f.empresa_id = {empresaId} AND f.estado <> 'Anulada' AND NOT f.es_canje
           AND EXISTS (SELECT 1 FROM facturacion.linea_factura l WHERE l.factura_id = f.id AND l.plastico <> '[]'::jsonb)
         """);
 

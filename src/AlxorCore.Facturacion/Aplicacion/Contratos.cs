@@ -54,6 +54,9 @@ public sealed record LineaFacturaDto(
 
     /// <summary>La factura que corrige, si es de una rectificativa que corrige varias.</summary>
     public string? RectificaNumero { get; init; }
+
+    /// <summary>El ticket del que es, si la factura se hizo a cambio de varios.</summary>
+    public TicketCanjeado? Ticket { get; init; }
 }
 
 /// <summary>
@@ -215,6 +218,17 @@ public sealed record FacturaDto(
     /// <summary>Si es una rectificativa que quita mercancía, si volvió al almacén.</summary>
     public bool? VuelveMercancia { get; init; }
 
+    /// <summary>Se hizo a cambio de tickets: la venta, su IVA y sus cobros siguen siendo los de ellos.</summary>
+    public bool EsCanje { get; init; }
+
+    /// <summary>Los tickets a cambio de los que se hizo, y las rectificativas que ya los corregían.</summary>
+    public IReadOnlyList<TicketCanjeado> Canjeados { get; init; } = [];
+
+    /// <summary>De un ticket, o de una rectificativa que lo corrige, la factura por la que se cambió.</summary>
+    public Guid? CanjeadaEnId { get; init; }
+
+    public string? CanjeadaEnNumero { get; init; }
+
     /// <summary>La devolución que abona.</summary>
     public Guid? DevolucionVentaId { get; init; }
 
@@ -278,6 +292,7 @@ public sealed record FacturaDto(
             PresupuestoId = l.PresupuestoId, PresupuestoNumero = l.PresupuestoNumero, SuReferencia = l.SuReferencia,
             EntregadoAId = l.EntregadoAId, EntregadoANombre = l.EntregadoANombre,
             RectificaNumero = f.Rectificadas.Count > 1 ? f.Rectificadas.FirstOrDefault(r => r.Id == l.RectificaFacturaId)?.Numero : null,
+            Ticket = f.Canjeados.Count > 1 ? f.Canjeados.FirstOrDefault(t => t.Id == l.CanjeaTicketId) : null,
             PrecioDivisa = l.PrecioDivisa, BaseDivisa = l.BaseDivisa, CuotaIvaDivisa = l.CuotaIvaDivisa, CuotaRecargoDivisa = l.CuotaRecargoDivisa,
         }).ToList(),
         MencionFiscal: f.MencionFiscal, CentroCosteId: f.CentroCosteId, Referencia: f.Referencia, Observaciones: f.Observaciones,
@@ -298,6 +313,10 @@ public sealed record FacturaDto(
         CodigoTipo = f.CodigoTipo,
         Rectificacion = RectificacionDto.De(f),
         VuelveMercancia = f.VuelveMercancia,
+        EsCanje = f.EsCanje,
+        Canjeados = f.Canjeados,
+        CanjeadaEnId = f.CanjeadaEnId,
+        CanjeadaEnNumero = f.CanjeadaEnNumero,
         DevolucionVentaId = f.DevolucionVentaId,
         DevolucionVentaNumero = f.DevolucionVentaNumero,
         NotasInternas = f.NotasInternas,
@@ -388,6 +407,12 @@ public sealed record FacturaResumen(
     /// <summary>Las facturas que corrige, como estaban entonces.</summary>
     public IReadOnlyList<FacturaRectificada> Rectificadas { get; init; } = [];
 
+    /// <summary>Los tickets a cambio de los que se hizo. Vacío si no es de esas.</summary>
+    public IReadOnlyList<TicketCanjeado> Canjeados { get; init; } = [];
+
+    /// <summary>De un ticket, la factura por la que se cambió él o la rectificativa que ocupa su lugar. Null si no se ha cambiado.</summary>
+    public FacturaDeCanje? CanjeadaPor { get; init; }
+
     /// <summary>Lleva o llevaba retención de IRPF.</summary>
     public bool ConRetencion { get; init; } = RetencionIrpf != 0m;
 
@@ -415,6 +440,9 @@ public sealed record FacturaResumen(
     public decimal CuotaSinIgic => CuotaIva - CuotaIgic;
 }
 
+/// <summary>La factura por la que se cambió un ticket, y a nombre de quién está.</summary>
+public sealed record FacturaDeCanje(Guid Id, string Numero, Guid? ClienteId, string ClienteNombre, string? ClienteNif, string ClientePais);
+
 /// <summary>
 /// Lo que pone cada factura en las ventas y en los impuestos, en su fecha. Todas las que no están anuladas cuentan: una rectificativa que ocupa el lugar de
 /// otra, solo por la diferencia con ella. Así una venta que se corrige en otro mes se queda en el suyo —donde ya se declaró y se contabilizó— y la corrección
@@ -425,7 +453,14 @@ public static class EfectoDeFacturas
 {
     /// <summary>Lo que pone cada una en las ventas. Recuperar el IVA de un impago no es vender menos.</summary>
     /// <param name="facturas">Todas las de la empresa, como en <see cref="Calcular"/>.</param>
-    public static IReadOnlyList<FacturaResumen> DeVentas(IReadOnlyCollection<FacturaResumen> facturas) => Calcular((facturas ?? []).Where(f => !f.EsDeImpago).ToList());
+    public static IReadOnlyList<FacturaResumen> DeVentas(IReadOnlyCollection<FacturaResumen> facturas) => ANombreDeSuFactura(Calcular((facturas ?? []).Where(f => !f.EsDeImpago).ToList()));
+
+    /// <summary>
+    /// Los tickets que se han cambiado por una factura, a nombre de quien la tiene: es a quien se le ha vendido, y con quien cuentan sus compras (también en el 347).
+    /// En los libros y en las declaraciones del IVA el ticket se queda como se declaró.
+    /// </summary>
+    public static IReadOnlyList<FacturaResumen> ANombreDeSuFactura(IEnumerable<FacturaResumen> facturas) =>
+        (facturas ?? []).Select(f => f.CanjeadaPor is not { } c ? f : f with { ClienteId = c.ClienteId, ClienteNombre = c.ClienteNombre, ClienteNif = c.ClienteNif, ClientePais = c.ClientePais }).ToList();
 
     /// <summary>Lo que pone cada una en los impuestos.</summary>
     /// <param name="facturas">Todas las de la empresa: hacen falta las corregidas, sean de la fecha que sean.</param>
@@ -519,7 +554,13 @@ public interface IConsultaFacturas
 {
     Task<FacturaDto?> ObtenerAsync(Guid facturaId, CancellationToken ct = default);
 
+    /// <summary>
+    /// Todas, menos las que se hicieron a cambio de tickets: sus ventas, su IVA y sus cobros son los de los tickets, que sí están, y sumarían dos veces.
+    /// </summary>
     Task<IReadOnlyList<FacturaResumen>> ListarAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>Las que se hicieron a cambio de tickets, para quien tiene que nombrarlas sin sumarlas.</summary>
+    Task<IReadOnlyList<FacturaResumen>> ListarCanjesAsync(Guid empresaId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<FacturaResumen>>([]);
 
     /// <summary>Búsqueda paginada y filtrada de facturas (el filtrado ocurre en la base de datos).</summary>
     Task<PaginaResultado<FacturaResumen>> BuscarAsync(Guid empresaId, FiltroFacturas filtro, Paginacion paginacion, CancellationToken ct = default);

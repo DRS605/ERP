@@ -41,6 +41,7 @@ public static class GeneradorXmlVerifactu
         w.WriteElementString("NombreRazonEmisor", emisor.RazonSocial);
         w.WriteElementString("TipoFactura", TipoFactura(factura));
         EscribirRectificacion(w, factura, emisor);
+        EscribirSustituidas(w, factura, emisor);
         if (factura.FechaOperacion != factura.FechaEmision)
         {
             w.WriteElementString("FechaOperacion", factura.FechaOperacion.ToString("dd-MM-yyyy", Inv));
@@ -146,6 +147,27 @@ public static class GeneradorXmlVerifactu
         "Rectificativa" => Facturacion.Dominio.TipoFactura.Rectificativa,
         _ => Facturacion.Dominio.TipoFactura.Ordinaria,
     });
+
+    /// <summary>De la que se hizo a cambio de tickets, a cuáles sustituye.</summary>
+    private static void EscribirSustituidas(XmlWriter w, FacturaDto factura, EmpresaDto emisor)
+    {
+        if (factura.Canjeados.Count == 0)
+        {
+            return;
+        }
+
+        w.WriteStartElement("FacturasSustituidas");
+        foreach (var t in factura.Canjeados)
+        {
+            w.WriteStartElement("IDFacturaSustituida");
+            w.WriteElementString("IDEmisorFactura", emisor.Nif);
+            w.WriteElementString("NumSerieFactura", t.Numero);
+            w.WriteElementString("FechaExpedicionFactura", t.Fecha.ToString("dd-MM-yyyy", Inv));
+            w.WriteEndElement();
+        }
+
+        w.WriteEndElement();
+    }
 
     /// <summary>Cómo corrige (por sustitución o por diferencias), a qué facturas y, si las sustituye, lo que sumaban.</summary>
     private static void EscribirRectificacion(XmlWriter w, FacturaDto factura, EmpresaDto emisor)

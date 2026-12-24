@@ -1,4 +1,5 @@
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Gastos.Aplicacion;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
@@ -157,7 +158,12 @@ public sealed class RegistrarCobro
             return Resultado.Fallo<SaldoDto>(Error.NoEncontrado("factura.no_encontrada", "La factura no existe."));
         }
 
-        // Solo se cobra la factura vigente: la anulada no se debe y la rectificada se cobra en su rectificativa.
+        // Solo se cobra la factura vigente: la anulada no se debe y la rectificada se cobra en su rectificativa. La que se hizo a cambio de tickets, en ellos.
+        if (factura.EsCanje)
+        {
+            return Resultado.Fallo<SaldoDto>(ReglasCanje.SeCobraEnSusTickets(factura.NumeroCompleto));
+        }
+
         if (!string.Equals(factura.Estado, "Emitida", StringComparison.OrdinalIgnoreCase))
         {
             return Resultado.Fallo<SaldoDto>(Error.Conflicto("factura.no_cobrable",
@@ -402,7 +408,13 @@ public sealed record CobroFacturaDto(decimal Total, decimal Cobrado, decimal Pen
 
     /// <summary>Lo que se ha ganado o perdido con el cambio en sus cobros.</summary>
     public decimal DiferenciaCambio { get; init; }
+
+    /// <summary>De una factura que se hizo a cambio de tickets, cómo va el cobro de cada uno: es en ellos donde se cobra. Vacío en las demás.</summary>
+    public IReadOnlyList<CobroDeTicketDto> Tickets { get; init; } = [];
 }
+
+/// <summary>Lo que se ha cobrado de un ticket que se cambió por una factura.</summary>
+public sealed record CobroDeTicketDto(Guid Id, string Numero, decimal Total, decimal Cobrado, decimal Pendiente);
 
 /// <summary>Caso de uso: consultar el saldo (y los movimientos) de un documento.</summary>
 public sealed class ConsultarSaldo
@@ -427,6 +439,11 @@ public sealed class ConsultarSaldo
         if (await _facturas.ObtenerAsync(facturaId, ct).ConfigureAwait(false) is not { } factura)
         {
             return Resultado.Fallo<CobroFacturaDto>(Error.NoEncontrado("factura.no_encontrada", "La factura no existe."));
+        }
+
+        if (factura.EsCanje)
+        {
+            return Resultado.Ok(await CobroDeCanjeAsync(factura, ct).ConfigureAwait(false));
         }
 
         var cobros = await _movimientos.ListarAsync(TipoDocumentoTesoreria.Factura, facturaId, ct).ConfigureAwait(false);
@@ -468,6 +485,27 @@ public sealed class ConsultarSaldo
             PendienteDivisa = faltaDivisa,
             DiferenciaCambio = Redondeo.Dos(cobros.Sum(m => m.DiferenciaCambio)),
         });
+    }
+
+    /// <summary>De la que se hizo a cambio de tickets, lo que se ha cobrado de ellos. Lo que se descontaron entre sí no es dinero.</summary>
+    private async Task<CobroFacturaDto> CobroDeCanjeAsync(FacturaDto factura, CancellationToken ct)
+    {
+        var tickets = new List<CobroDeTicketDto>();
+        var cobros = new List<Movimiento>();
+        foreach (var t in factura.Canjeados)
+        {
+            var suyos = await _movimientos.ListarAsync(TipoDocumentoTesoreria.Factura, t.Id, ct).ConfigureAwait(false);
+            var cobrado = Redondeo.Dos(suyos.Sum(m => m.Importe));
+            tickets.Add(new CobroDeTicketDto(t.Id, t.Numero, t.Total, cobrado, Redondeo.Dos(t.Total - cobrado)));
+            cobros.AddRange(suyos.Where(m => m.CompensacionId is null));
+        }
+
+        var vale = EstadosVentaFactura.Cuenta(factura.Estado);
+        return new CobroFacturaDto(factura.Total, tickets.Sum(t => t.Cobrado), vale ? tickets.Sum(t => t.Pendiente) : 0m, vale ? SituacionFactura.EnTickets : CobroDeFactura.Situacion(factura.Estado, 0m, false), [],
+            cobros.OrderBy(m => m.Fecha).Select(m => new CobroHechoDto(m.Id, m.Fecha, m.Importe, m.Metodo, null) { TurnoCajaId = m.TurnoCajaId }).ToList())
+        {
+            Tickets = tickets,
+        };
     }
 
     /// <summary>La otra factura de cada compensación.</summary>

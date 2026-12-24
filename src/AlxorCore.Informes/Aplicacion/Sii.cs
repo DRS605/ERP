@@ -80,7 +80,8 @@ public sealed class GenerarSii
         if (tipo == TipoLibroSii.Emitidas)
         {
             var todas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
-            var facturas = todas
+            // La que se hizo a cambio de tickets se suministra también, en el mes de ellos: la clave F3 dice que su impuesto ya se declaró.
+            var facturas = todas.Concat(await _facturas.ListarCanjesAsync(empresaId, ct).ConfigureAwait(false))
                 .Where(f => f.Estado != "Anulada" && f.FechaDevengo >= desde && f.FechaDevengo <= hasta && ImpuestoIndirecto.LlevaIva(f))
                 .OrderBy(f => f.FechaEmision).ThenBy(f => f.NumeroCompleto).ToList();
             EscribirEmitidas(w, empresa, ejercicio, periodoTexto, facturas, todas.ToDictionary(f => f.Id));
@@ -160,6 +161,7 @@ public sealed class GenerarSii
 
             w.WriteStartElement("FacturaExpedida", NsLr);
             w.WriteElementString("TipoFactura", NsLr, f.CodigoTipo);
+            EscribirAgrupadas(w, f);
             EscribirRectificacion(w, f, todas);
             if (f.FechaOperacion != f.FechaEmision)
             {
@@ -187,6 +189,26 @@ public sealed class GenerarSii
             EscribirDesgloseSujeta(w, "CuotaRepercutida", f.BaseSinIgic, f.CuotaSinIgic);
             w.WriteEndElement(); // FacturaExpedida
             w.WriteEndElement(); // RegistroLRFacturasEmitidas
+        }
+
+        w.WriteEndElement();
+    }
+
+    /// <summary>De la que se hizo a cambio de tickets, cuáles son.</summary>
+    private static void EscribirAgrupadas(XmlWriter w, FacturaResumen f)
+    {
+        if (f.Canjeados.Count == 0)
+        {
+            return;
+        }
+
+        w.WriteStartElement("FacturasAgrupadas", NsLr);
+        foreach (var t in f.Canjeados)
+        {
+            w.WriteStartElement("IDFacturaAgrupada", NsLr);
+            w.WriteElementString("NumSerieFacturaEmisor", NsLr, t.Numero);
+            w.WriteElementString("FechaExpedicionFacturaEmisor", NsLr, t.Fecha.ToString("dd-MM-yyyy", Inv));
+            w.WriteEndElement();
         }
 
         w.WriteEndElement();

@@ -5,7 +5,7 @@ qué, a qué sitio del almacén va y con qué rectificativa se le ha abonado. An
 
 ## Hacerla
 
-Se busca por el **cliente** o por el **número del albarán, la factura o el ticket** que trae. También con el botón **Devolver** de la ficha del albarán y de la factura. Sale lo que se ha llevado y aún puede
+Se busca por el **cliente** o por el **número del albarán, la factura o el ticket** que trae. También con el botón **Devolver** de la ficha del albarán y de la factura. En la caja se hace todo de una vez, con el dinero, desde **Últimas ventas** (`puesto-de-venta.md`). Sale lo que se ha llevado y aún puede
 devolver, agrupado por documento, y se escribe cuánto vuelve de cada cosa. De cada línea se puede decir:
 
 | Dato | Si no se dice |

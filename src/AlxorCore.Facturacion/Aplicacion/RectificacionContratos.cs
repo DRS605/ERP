@@ -64,6 +64,11 @@ public sealed record CorreccionDeFactura(Guid Id, string Numero, DateOnly Fecha,
     /// <summary>No corrige la venta: recupera su IVA porque el cliente no paga, o lo vuelve a repercutir.</summary>
     public bool DeImpago { get; init; }
 
+    /// <summary>Si corrige a un ticket, la factura en la que se le ha dicho al cliente que se cambió por una. Null si no está en ninguna.</summary>
+    public string? FacturaNumero { get; init; }
+
+    public Guid? FacturaId { get; init; }
+
     public static CorreccionDeFactura De(Factura rectificativa, Guid facturaId)
     {
         ArgumentNullException.ThrowIfNull(rectificativa);
@@ -72,6 +77,8 @@ public sealed record CorreccionDeFactura(Guid Id, string Numero, DateOnly Fecha,
             suya.CambiaEnDivisa ?? suya.Cambia)
         {
             DeImpago = rectificativa.EsDeImpago,
+            FacturaNumero = rectificativa.CanjeadaEnNumero,
+            FacturaId = rectificativa.CanjeadaEnId,
         };
     }
 }

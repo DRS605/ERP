@@ -90,6 +90,25 @@ public sealed class LineaFactura : EntidadBase<Guid>
         }
     }
 
+    /// <summary>La misma línea de un ticket en la factura por la que se cambia, con los mismos importes. La mercancía ya salió con el ticket.</summary>
+    private LineaFactura(LineaFactura l, int orden, Guid ticketId)
+        : base(Guid.NewGuid())
+    {
+        (EmpresaId, Orden, CanjeaTicketId) = (l.EmpresaId, orden, ticketId);
+        (ProductoId, Descripcion, Cantidad, PrecioUnitario, PrecioDivisa) = (l.ProductoId, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PrecioDivisa);
+        (UnidadPrecio, PrecioEnUnidadPrecio, FactorPrecio, CosteUnitario, PorcentajeDescuento) = (l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.FactorPrecio, l.CosteUnitario, l.PorcentajeDescuento);
+        (CodigoIva, PorcentajeIva, PorcentajeRecargo) = (l.CodigoIva, l.PorcentajeIva, l.PorcentajeRecargo);
+        (Base, CuotaIva, CuotaRecargo, BaseDivisa, CuotaIvaDivisa, CuotaRecargoDivisa) = (l.Base, l.CuotaIva, l.CuotaRecargo, l.BaseDivisa, l.CuotaIvaDivisa, l.CuotaRecargoDivisa);
+        (Kit, ReferenciaCliente, Medidas, Cargos) = (l.Kit, l.ReferenciaCliente, l.Medidas is { } m ? m with { } : null, l.Cargos.Select(c => c with { }).ToList());
+        (Plastico, EsImpuestoPlastico, SuReferencia) = (l.Plastico, l.EsImpuestoPlastico, l.SuReferencia);
+        CantidadEntregada = EsVentaDeMercancia ? Cantidad : 0m;
+    }
+
+    internal LineaFactura EnCanje(int orden, Guid ticketId) => new(this, orden, ticketId);
+
+    /// <summary>En la factura que se hace a cambio de tickets, el ticket (o la rectificativa) del que es la línea.</summary>
+    public Guid? CanjeaTicketId { get; private set; }
+
     /// <summary>Empresa (para el aislamiento multiempresa de la tabla de líneas).</summary>
     public Guid EmpresaId { get; private set; }
 

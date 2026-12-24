@@ -27,8 +27,9 @@ internal sealed class ConsultaDocumentosCliente : IConsultaDocumentosCliente
 
     public async Task<IReadOnlyList<FacturaClienteDto>> FacturasAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
     {
+        // De los tickets que se le han cambiado por una factura, ve la factura.
         var facturas = await _contexto.Facturas.AsNoTracking()
-            .Where(f => f.EmpresaId == empresaId && f.ClienteId == clienteId)
+            .Where(f => f.EmpresaId == empresaId && f.ClienteId == clienteId && f.CanjeadaEnId == null)
             .OrderByDescending(f => f.FechaEmision).ThenByDescending(f => f.Numero)
             .ToListAsync(ct).ConfigureAwait(false);
         return facturas.Select(f => new FacturaClienteDto(f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaVencimiento, f.Total, f.Estado.ToString(), f.Divisa, f.TotalDivisa)).ToList();

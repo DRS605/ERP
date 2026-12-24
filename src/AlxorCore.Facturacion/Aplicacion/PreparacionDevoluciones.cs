@@ -57,13 +57,17 @@ public sealed class PreparacionDevoluciones
             .Where(l => filtro.ClienteId is null || !deCliente || l.ClienteId == filtro.ClienteId).ToList();
 
         var articulos = await _productos.ObtenerVariosAsync(lineas.Select(l => l.Linea.ProductoId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
-        var hay = lineas.Where(l => l.Linea.Devolvible > 0m && (l.Linea.ProductoId is not { } id || articulos.GetValueOrDefault(id)?.Tipo != TipoProducto.Servicio) && (!deCliente || Coincide(l.Linea, texto)))
+        bool EsServicio(DevolvibleDe l) => l.Linea.ProductoId is { } id && articulos.GetValueOrDefault(id)?.Tipo == TipoProducto.Servicio;
+        var hay = lineas.Where(l => l.Linea.Devolvible > 0m && !EsServicio(l) && (!deCliente || Coincide(l.Linea, texto)))
             .OrderByDescending(l => l.Linea.Fecha).ThenByDescending(l => l.Linea.Numero.Length).ThenByDescending(l => l.Linea.Numero, StringComparer.Ordinal).ToList();
         var primera = lineas.FirstOrDefault();
         var clienteId = filtro.ClienteId ?? primera?.ClienteId;
         return Resultado.Ok(new LoDevolvible(clienteId, primera?.ClienteNombre ?? (clienteId is { } c ? (await _clientes.ObtenerAsync(c, ct).ConfigureAwait(false))?.Nombre : null) ?? string.Empty,
             hay.Take(FiltroDevolvible.Maximo).Select(l => l.Linea).ToList(),
-            hay.Count > FiltroDevolvible.Maximo || entregado.HayMas));
+            hay.Count > FiltroDevolvible.Maximo || entregado.HayMas)
+        {
+            SinMercancia = deCliente ? [] : entregado.EnFacturas.Where(l => l.Origen.ProductoId is null).Select(l => l.Origen.Descripcion).Concat(lineas.Where(EsServicio).Select(l => l.Linea.Descripcion)).Distinct().ToList(),
+        });
     }
 
     /// <summary>Los lotes con los que salió cada línea de un albarán o de una factura.</summary>

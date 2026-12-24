@@ -129,7 +129,7 @@ public sealed class PlasticoEnVentas
 
     private static string EnLaFactura(string cuota, string kilos) => $"en la factura se añaden {cuota} por {kilos} de plástico no reciclado";
 
-    private static string Incluido(string cuota, string kilos) => $"el precio incluye {cuota} por {kilos} de plástico no reciclado";
+    internal static string Incluido(string cuota, string kilos) => $"el precio incluye {cuota} por {kilos} de plástico no reciclado";
 
     private async Task<bool> AparteAsync(Guid empresaId, CancellationToken ct)
     {

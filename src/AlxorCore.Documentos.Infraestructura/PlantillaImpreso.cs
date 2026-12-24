@@ -615,6 +615,11 @@ internal static class PlantillaImpreso
     /// <param name="conReceptor">Con el cliente que lo recibió, cuando la factura lleva lo de varios.</param>
     public static string? Origen(TextosImpreso t, LineaFacturaDto l, bool conReceptor)
     {
+        if (l.Ticket is { } ticket)
+        {
+            return t.Con(ticket.EsRectificativa ? "Rectificativa {0} del {1}" : "Factura simplificada {0} del {1}", ticket.Numero, t.Dia(ticket.Fecha));
+        }
+
         if (l is { AlbaranNumero: null, PedidoNumero: null, PresupuestoNumero: null, RectificaNumero: null })
         {
             return null;

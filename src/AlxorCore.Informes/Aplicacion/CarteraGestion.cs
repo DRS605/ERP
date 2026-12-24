@@ -60,7 +60,7 @@ public sealed class GenerarExtractoTercero
         }
         else
         {
-            var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            var facturas = EfectoDeFacturas.ANombreDeSuFactura(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
                 .Where(f => f.ClienteId == terceroId && f.FechaEmision >= desde && f.FechaEmision <= hasta)
                 .OrderBy(f => f.FechaEmision).ThenBy(f => f.NumeroCompleto).ToList();
             var liquidado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Factura, facturas.Select(f => f.Id).ToList(), ct).ConfigureAwait(false);
@@ -261,7 +261,7 @@ public sealed class GenerarCarteraVencimientos
     public async Task<CarteraVencimientosDto> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
     {
         var hoy = _reloj.Hoy;
-        var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+        var facturas = EfectoDeFacturas.ANombreDeSuFactura(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(f => EstadosVenta.Cuenta(f.Estado))
             .ToList();
         var ids = facturas.Select(f => f.Id).ToList();

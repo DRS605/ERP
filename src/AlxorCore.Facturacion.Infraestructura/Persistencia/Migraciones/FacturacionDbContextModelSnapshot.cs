@@ -813,6 +813,22 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasDefaultValue(false)
                         .HasColumnName("cambio_pactado");
 
+                    b.Property<Guid?>("CanjeadaEnId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("canjeada_en_id");
+
+                    b.Property<string>("CanjeadaEnNumero")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("canjeada_en_numero");
+
+                    b.Property<string>("Canjeados")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("canjeados")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<string>("CausaRectificacion")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
@@ -934,6 +950,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.Property<DateTimeOffset?>("EnviadaEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("enviada_en");
+
+                    b.Property<bool>("EsCanje")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("es_canje");
 
                     b.Property<string>("Estado")
                         .IsRequired()
@@ -1214,6 +1236,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("vuelve_mercancia");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CanjeadaEnId")
+                        .HasDatabaseName("ix_factura_canjeada_en")
+                        .HasFilter("canjeada_en_id IS NOT NULL");
 
                     b.HasIndex("DevolucionVentaId")
                         .HasDatabaseName("ix_factura_devolucion_venta")
@@ -3147,6 +3173,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<decimal?>("BaseDivisa")
                                 .HasColumnType("numeric(14,2)")
                                 .HasColumnName("base_divisa");
+
+                            b1.Property<Guid?>("CanjeaTicketId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("canjea_ticket_id");
 
                             b1.Property<decimal>("Cantidad")
                                 .HasColumnType("numeric(14,3)")

@@ -39,6 +39,8 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                 || EF.Functions.ILike(f.ClienteNombre, patron, "\\")
                 || (f.ClienteNif != null && EF.Functions.ILike(f.ClienteNif, patron, "\\"))
                 || (f.Referencia != null && EF.Functions.ILike(f.Referencia, patron, "\\"))
+                || (f.CanjeadaEnNumero != null && EF.Functions.ILike(f.CanjeadaEnNumero, patron, "\\"))
+                || (f.EsCanje && _contexto.Facturas.Any(t => t.CanjeadaEnId == f.Id && EF.Functions.ILike(t.NumeroCompleto, patron, "\\")))
                 || f.Lineas.Any(l => l.EntregadoAId != null && EF.Functions.ILike(l.EntregadoANombre!, patron, "\\"))
                 || f.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\")
                     || (l.PedidoNumero != null && EF.Functions.ILike(l.PedidoNumero, patron, "\\"))
@@ -58,6 +60,11 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
             // Un ticket, o una factura de antes de que tuvieran vencimientos, vence de una vez.
             Vencido = f.Vencimientos.Any() ? f.Vencimientos.Where(v => v.Fecha < hoy).Sum(v => (decimal?)v.Importe) ?? 0m : f.FechaVencimiento < hoy ? f.Total : 0m,
         });
+        if (filtro.Situacion is SituacionFactura.PorCobrar or SituacionFactura.Vencida or SituacionFactura.Cobrada or SituacionFactura.AFavor)
+        {
+            filas = filas.Where(x => !x.Factura.EsCanje);
+        }
+
         filas = filtro.Situacion switch
         {
             SituacionFactura.PorCobrar => filas.Where(x => x.Factura.Estado == EstadoFactura.Emitida && x.Factura.Total > x.Cobrado),
@@ -69,6 +76,7 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                 && (x.Factura.TotalDivisa == null || x.Factura.TotalDivisa < x.CobradoDivisa)),
             SituacionFactura.Rectificada => filas.Where(x => x.Factura.Estado == EstadoFactura.Rectificada),
             SituacionFactura.Anulada => filas.Where(x => x.Factura.Estado == EstadoFactura.Anulada),
+            SituacionFactura.EnTickets => filas.Where(x => x.Factura.EsCanje && x.Factura.Estado == EstadoFactura.Emitida),
             _ => filas,
         };
 
@@ -80,6 +88,7 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                 x.Factura.Id, x.Factura.NumeroCompleto, x.Factura.TipoFactura, x.Factura.Estado, x.Factura.FechaEmision, x.Factura.FechaOperacion, x.Factura.FechaVencimiento,
                 x.Factura.ClienteId, x.Factura.ClienteNombre, x.Factura.ClienteNif, x.Factura.BaseImponible, x.Factura.Total, x.Factura.FormaPagoNombre, x.Factura.ComercialNombre,
                 x.Factura.Referencia, x.Factura.EnviadaEn, x.Factura.Divisa, x.Factura.TotalDivisa, x.Cobrado, x.CobradoDivisa, x.Factura.Rectificadas, x.Factura.CausaRectificacion, x.Factura.VuelveARepercutirId,
+                x.Factura.EsCanje, x.Factura.Canjeados, x.Factura.CanjeadaEnNumero,
                 Vencimientos = x.Factura.Vencimientos.Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe, v.ImporteDivisa)).ToList(),
                 Origenes = x.Factura.Lineas.Where(l => l.PedidoNumero != null || l.AlbaranNumero != null || l.PresupuestoNumero != null).OrderBy(l => l.Orden)
                     .Select(l => new { l.PedidoNumero, l.AlbaranNumero, l.PresupuestoNumero, l.EntregadoANombre }).ToList(),
@@ -94,12 +103,12 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
         {
             var vale = f.Estado == EstadoFactura.Emitida;
             var pendienteDivisa = f.TotalDivisa is not { } total ? (decimal?)null : vale ? total - f.CobradoDivisa : 0m;
-            var pendiente = !vale || pendienteDivisa == 0m ? 0m : f.Total - f.Cobrado;
+            var pendiente = !vale || f.EsCanje || pendienteDivisa == 0m ? 0m : f.Total - f.Cobrado;
             var proximo = pendiente <= 0m ? null : CarteraMultiplazo
                 .PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, f.Cobrado, new Dictionary<Guid, IReadOnlyList<VencimientoFacturaDto>> { [f.Id] = f.Vencimientos })
                 .Where(v => v.Pendiente > 0m).Select(v => (DateOnly?)v.Fecha).FirstOrDefault();
             return new FacturaEnLista(f.Id, f.NumeroCompleto, f.TipoFactura.ToString(), f.FechaEmision, f.FechaOperacion, f.ClienteId, f.ClienteNombre, f.ClienteNif,
-                CobroDeFactura.Situacion(f.Estado.ToString(), pendiente, proximo < hoy), f.BaseImponible, f.Total, f.Cobrado, pendiente, proximo, f.FormaPagoNombre, f.ComercialNombre,
+                f.EsCanje && vale ? SituacionFactura.EnTickets : CobroDeFactura.Situacion(f.Estado.ToString(), pendiente, proximo < hoy), f.BaseImponible, f.Total, f.Cobrado, pendiente, proximo, f.FormaPagoNombre, f.ComercialNombre,
                 f.Referencia, f.EnviadaEn,
                 f.Origenes.Select(o => o.PedidoNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
                 f.Origenes.Select(o => o.AlbaranNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList())
@@ -109,6 +118,8 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                 TotalDivisa = f.TotalDivisa,
                 PendienteDivisa = pendienteDivisa,
                 Corrige = f.Rectificadas.Select(r => r.Numero).ToList(),
+                Tickets = f.Canjeados.Select(t => t.Numero).ToList(),
+                CanjeadaEn = f.CanjeadaEnNumero,
                 CorregidaPor = corrigen?[f.Id].Where(c => !c.DeImpago).Select(c => c.NumeroCompleto).ToList() ?? [],
                 IvaRecuperadoCon = corrigen?[f.Id].Where(c => c.DeImpago && !c.DeNuevo).Select(c => c.NumeroCompleto).ToList() ?? [],
                 IvaRepercutidoCon = corrigen?[f.Id].Where(c => c.DeNuevo).Select(c => c.NumeroCompleto).ToList() ?? [],

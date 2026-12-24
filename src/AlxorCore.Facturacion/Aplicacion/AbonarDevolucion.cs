@@ -93,6 +93,20 @@ public sealed class AbonarDevolucion
     public Task<Resultado<AbonoPrevisto>> PreverAsync(Guid empresaId, Guid devolucionId, AbonarDevolucionComando d, CancellationToken ct = default) =>
         _abono.PreverAsync(empresaId, devolucionId, d, ct);
 
+    /// <summary>Lo que se abonaría de algo que el cliente trae ahora, sin hacer la devolución, y de quién es. Null el cliente si no se sabe.</summary>
+    public async Task<Resultado<(AbonoPrevisto Abono, Guid? ClienteId)>> PreverNuevaAsync(Guid empresaId, DevolucionVentaComando d, CancellationToken ct = default)
+    {
+        var provisional = await _devoluciones.ProvisionalAsync(empresaId, d, ct).ConfigureAwait(false);
+        if (provisional.EsFallo)
+        {
+            return Resultado.Fallo<(AbonoPrevisto, Guid?)>(provisional.Error);
+        }
+
+        var (devolucion, documentos) = provisional.Valor;
+        var previsto = await _abono.PreverAsync(empresaId, devolucion, documentos, new AbonarDevolucionComando(), ct).ConfigureAwait(false);
+        return previsto.EsFallo ? Resultado.Fallo<(AbonoPrevisto, Guid?)>(previsto.Error) : Resultado.Ok((previsto.Valor, devolucion.FacturarAId ?? devolucion.ClienteId));
+    }
+
     public async Task<Resultado<DevolucionAbonada>> EjecutarAsync(Guid empresaId, Guid devolucionId, AbonarDevolucionComando d, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(d);
@@ -166,7 +180,12 @@ public sealed class EmitirAbonoDevolucion
             return Resultado.Fallo<AbonoPrevisto>(Error.NoEncontrado("devolucion.no_encontrada", "La devolución no existe."));
         }
 
-        var plan = Planear(devolucion, await _origenes.LeerAsync(empresaId, cuales, ct).ConfigureAwait(false), d);
+        return await PreverAsync(empresaId, devolucion, await _origenes.LeerAsync(empresaId, cuales, ct).ConfigureAwait(false), d, ct).ConfigureAwait(false);
+    }
+
+    internal async Task<Resultado<AbonoPrevisto>> PreverAsync(Guid empresaId, DevolucionVenta devolucion, DocumentosDevueltos documentos, AbonarDevolucionComando d, CancellationToken ct)
+    {
+        var plan = Planear(devolucion, documentos, d);
         if (plan.EsFallo)
         {
             return Resultado.Fallo<AbonoPrevisto>(plan.Error);
@@ -182,7 +201,7 @@ public sealed class EmitirAbonoDevolucion
                 return Resultado.Fallo<AbonoPrevisto>(prevista.Error);
             }
 
-            previstas.Add(new RectificativaDeDevolucion(grupo.Select(a => a.Factura.Factura.NumeroCompleto).ToList(), prevista.Valor));
+            previstas.Add(new RectificativaDeDevolucion(grupo.Select(a => a.Factura.Factura.NumeroCompleto).ToList(), prevista.Valor) { FacturaIds = grupo.Select(a => a.Factura.Factura.Id).ToList() });
         }
 
         return Resultado.Ok(new AbonoPrevisto(previstas, plan.Valor.SinFacturar));

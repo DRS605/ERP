@@ -153,7 +153,8 @@ public sealed class GenerarDeclaracionAnual
         return new DeclaracionAnualDto(
             Calcular390(anio, emitidas, gastosAnio, compensaciones),
             // Lo que se modifica por el concurso del cliente rebaja lo suyo (Reglamento de aplicación de los tributos, art. 34.4). De lo incobrable no dice nada.
-            Calcular347(anio, emitidas.Where(f => f.CodigoTipo != nameof(Facturacion.Dominio.TipoRectificativa.R3)).ToList(), gastosAnio, clientes, proveedores),
+            // Un ticket que se cambió por una factura cuenta con quien la tiene.
+            Calcular347(anio, EfectoDeFacturas.ANombreDeSuFactura(emitidas.Where(f => f.CodigoTipo != nameof(Facturacion.Dominio.TipoRectificativa.R3))), gastosAnio, clientes, proveedores),
             ImpuestoIndirecto.Resumir(desde, hasta, emitidas, gastosAnio));
     }
 

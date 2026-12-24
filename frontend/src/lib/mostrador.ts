@@ -45,7 +45,13 @@ export interface TicketAparcado {
   lineas: { productoId: string | null; descripcion: string; cantidad: number; precioConIva: number | null; descuento: number | null; codigoIva: string | null }[];
 }
 
-export interface VentaReciente { id: string; numero: string; esFactura: boolean; fecha: string; hora: string | null; cliente: string | null; total: number; metodos: string | null; pendiente: number; anulada: boolean }
+export interface VentaReciente {
+  id: string; numero: string; esFactura: boolean; fecha: string; hora: string | null; clienteId?: string | null; cliente: string | null; total: number; metodos: string | null; pendiente: number; anulada: boolean;
+  /** De un ticket, la factura por la que se cambió. */
+  facturaId?: string | null; factura?: string | null;
+  /** Una rectificativa ha ocupado su lugar. */
+  corregida?: boolean;
+}
 
 /** Un identificador nuevo. En una tienda se entra a menudo por http, y ahí el navegador no da `randomUUID`. */
 export function nuevoId(): string {

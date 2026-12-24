@@ -22,11 +22,14 @@ public enum TipoLibroIva
 /// <param name="Porcentaje">Tipo de IVA o de compensación del gasto (libro de recibidas); null en el de expedidas, donde una factura puede llevar varios.</param>
 /// <param name="TipoDocumento">
 /// Libro de recibidas: «Factura», «Recibo REAGP» (expedido por la empresa al agricultor), «Autofactura» o «Sin factura». En el de expedidas, la clave con la que
-/// se declara: F1, F2 (simplificada) o de R1 a R5.
+/// se declara: F1, F2 (simplificada), F3 (a cambio de simplificadas) o de R1 a R5.
 /// </param>
 /// <param name="Compensacion">Compensación del REAGP pagada en lugar de IVA (entonces la cuota de IVA es 0).</param>
 /// <param name="FechaOperacion">Cuándo se entregó, si no fue el día de la factura (art. 63.3 del Reglamento del IVA).</param>
-/// <param name="Rectifica">Las facturas que corrige. Si ocupa su lugar, su base y su cuota son la diferencia con ellas.</param>
+/// <param name="Rectifica">
+/// Las facturas que corrige: si ocupa su lugar, su base y su cuota son la diferencia con ellas. En una F3, los tickets a cambio de los que se hizo: su base y su cuota ya están en
+/// ellos, y aquí van a cero.
+/// </param>
 public sealed record AsientoIva(
     DateOnly Fecha, string Documento, string Tercero, string? Nif, decimal Base, decimal Cuota,
     decimal? Porcentaje = null, string? TipoDocumento = null, decimal Compensacion = 0m, DateOnly? FechaOperacion = null, string? Rectifica = null);
@@ -61,14 +64,15 @@ public sealed class GenerarLibroIva
         {
             var facturas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
             // Cada factura va en el periodo en que se devenga su impuesto, el mismo que en las declaraciones, y una rectificativa por la diferencia.
-            asientos = EfectoDeFacturas.Calcular(facturas)
+            // Las que se hicieron a cambio de tickets tienen que estar, pero no suman: su impuesto es el de los tickets.
+            asientos = EfectoDeFacturas.Calcular(facturas).Concat((await _facturas.ListarCanjesAsync(empresaId, ct).ConfigureAwait(false)).Where(f => EstadosVenta.Cuenta(f.Estado)))
                 .Where(f => f.FechaDevengo >= desde && f.FechaDevengo <= hasta && (igic ? ImpuestoIndirecto.LlevaIgic(f) : ImpuestoIndirecto.LlevaIva(f)))
                 .OrderBy(f => f.FechaEmision).ThenBy(f => f.NumeroCompleto)
                 .Select(f => new AsientoIva(f.FechaEmision, f.NumeroCompleto, f.ClienteNombre, f.ClienteNif,
-                    igic ? f.BaseIgic : f.BaseSinIgic, igic ? f.CuotaIgic : f.CuotaSinIgic,
+                    f.Canjeados.Count > 0 ? 0m : igic ? f.BaseIgic : f.BaseSinIgic, f.Canjeados.Count > 0 ? 0m : igic ? f.CuotaIgic : f.CuotaSinIgic,
                     TipoDocumento: f.CodigoTipo,
                     FechaOperacion: f.FechaOperacion == f.FechaEmision ? null : f.FechaOperacion,
-                    Rectifica: f.Rectificadas.Count == 0 ? null : string.Join(", ", f.Rectificadas.Select(r => r.Numero))))
+                    Rectifica: string.Join(", ", f.Rectificadas.Select(r => r.Numero).Concat(f.Canjeados.Select(t => t.Numero))) is { Length: > 0 } de ? de : null))
                 .ToList();
         }
         else

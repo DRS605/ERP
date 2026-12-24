@@ -72,7 +72,7 @@ public static class EndpointsCuenta
             clientes = await clientes.ListarAsync(id, incluirInactivos: true, ct: ct).ConfigureAwait(false),
             proveedores = await proveedores.ListarAsync(id, incluirInactivos: true, ct: ct).ConfigureAwait(false),
             productos = await productos.ListarAsync(id, incluirInactivos: true, ct: ct).ConfigureAwait(false),
-            facturas = await facturas.ListarAsync(id, ct).ConfigureAwait(false),
+            facturas = (await facturas.ListarAsync(id, ct).ConfigureAwait(false)).Concat(await facturas.ListarCanjesAsync(id, ct).ConfigureAwait(false)).ToList(),
             gastos = await gastos.ListarAsync(id, ct).ConfigureAwait(false),
         };
 

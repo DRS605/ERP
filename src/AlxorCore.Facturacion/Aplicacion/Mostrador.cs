@@ -40,7 +40,8 @@ public interface IConsultaMostrador
     Task<IReadOnlyList<Guid>> MasVendidosAsync(Guid empresaId, DateOnly desde, int cuantos, CancellationToken ct = default);
 
     /// <summary>Lo último que se ha vendido en el mostrador, lo más reciente primero.</summary>
-    Task<IReadOnlyList<VentaReciente>> UltimasAsync(Guid empresaId, int cuantas, CancellationToken ct = default);
+    /// <param name="texto">En su número, en el de la factura por la que se cambió o en el nombre del cliente. Null = todo.</param>
+    Task<IReadOnlyList<VentaReciente>> UltimasAsync(Guid empresaId, int cuantas, string? texto = null, CancellationToken ct = default);
 
     /// <summary>Lo que se ha vendido en un turno de caja.</summary>
     Task<VentasDeTurno> DeTurnoAsync(Guid empresaId, Guid turnoCajaId, CancellationToken ct = default);
@@ -66,7 +67,19 @@ public sealed record VentasDeTurno(GrupoDeVentas Tickets, GrupoDeVentas Facturas
 /// <param name="Hora">Null en los que no se cobraron en el mostrador.</param>
 /// <param name="Metodos">Con qué se pagó. Null si no se dijo o no se pagó nada.</param>
 /// <param name="Pendiente">Lo que quedó a deber al venderlo.</param>
-public sealed record VentaReciente(Guid Id, string Numero, bool EsFactura, DateOnly Fecha, TimeOnly? Hora, string? Cliente, decimal Total, string? Metodos, decimal Pendiente, bool Anulada);
+public sealed record VentaReciente(Guid Id, string Numero, bool EsFactura, DateOnly Fecha, TimeOnly? Hora, string? Cliente, decimal Total, string? Metodos, decimal Pendiente, bool Anulada)
+{
+    /// <summary>Null: no se dijo quién era.</summary>
+    public Guid? ClienteId { get; init; }
+
+    /// <summary>De un ticket, la factura por la que se cambió. Null si no se ha cambiado.</summary>
+    public Guid? FacturaId { get; init; }
+
+    public string? Factura { get; init; }
+
+    /// <summary>Una rectificativa ha ocupado su lugar.</summary>
+    public bool Corregida { get; init; }
+}
 
 /// <summary>Un artículo en el mostrador: a lo que se vende y lo que hay.</summary>
 /// <param name="Precio">El de una unidad con IVA y con su descuento, en la tarifa del cliente.</param>

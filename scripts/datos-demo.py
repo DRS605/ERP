@@ -1253,7 +1253,11 @@ def main():
         if cobros and cobros[-1]["metodo"] == "Efectivo":
             cobros[-1]["entregado"] = (int(cobros[-1]["importe"] / 5) + 1) * 5
         return llamar("POST", "/tickets", {"lineas": lineas, "cobros": cobros, **mas})
-    en_caja([{"productoId": zumo, "cantidad": 2}, {"productoId": papel, "cantidad": 1}], [("Efectivo", None)])
+    compra = en_caja([{"productoId": zumo, "cantidad": 2}, {"productoId": papel, "cantidad": 1}], [("Efectivo", None)])
+    # Quien lo compró vuelve a por la factura, y luego devuelve una botella: sale el abono del ticket y otra factura que descuenta lo mismo.
+    a_nombre = llamar("POST", "/tickets/canje", {"ticketIds": [compra["id"]], "clienteId": clientes[1]})
+    vuelta = llamar("POST", "/tickets/devolucion", {"lineas": [{"facturaId": compra["id"], "lineaFacturaId": compra["lineas"][0]["id"], "cantidad": 1}],
+                                                    "motivoId": causas["NOQUIERE"], "metodo": "Efectivo", "cajaId": caja, "almacenId": tienda})
     en_caja([{"productoId": productos["LIBRO"], "cantidad": 2}, {"descripcion": "Papel de regalo", "cantidad": 2, "precioConIva": 1.5, "codigoIva": "IVA21"}], [("Tarjeta", 30), ("Efectivo", None)])
     fiado = en_caja([{"productoId": zumo, "cantidad": 3}], [], clienteId=clientes[3])
     en_factura = en_caja([{"productoId": papel, "cantidad": 2}], [("Tarjeta", None)], clienteId=clientes[1], completa=True)
@@ -1267,6 +1271,7 @@ def main():
     un_libro = [{"productoId": productos["LIBRO"], "descripcion": "Libro técnico", "cantidad": 1}]
     llamar("POST", "/tickets/aparcados", {"nombre": "La del carrito azul", "total": llamar("POST", "/tickets/prever", {"lineas": un_libro})["total"], "lineas": un_libro})
     paso(f"5 ventas de mostrador: en efectivo, con tarjeta y efectivo, el {fiado['numeroCompleto']} que el bar deja a deber y la factura {en_factura['numeroCompleto']}; y un ticket a medias")
+    paso(f"El ticket {compra['numeroCompleto']} se cambia por la factura {a_nombre['numeroCompleto']} y se devuelve una botella: {vuelta['abonos'][0]['numero']} y {vuelta['facturas'][0]['numero']}")
     paso("2 cajas: la de la tienda, con un cierre al que le faltan 2 € y abierta otra vez, y la de la feria, que se cierra a ciegas")
 
     print("\n¡Listo! Datos de demo cargados.")

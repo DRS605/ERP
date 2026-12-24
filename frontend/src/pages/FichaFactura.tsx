@@ -2,7 +2,8 @@ import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } f
 import { CentrosDocumento } from "../components/CentroCoste";
 import { nombreIncoterm } from "../components/CabeceraVenta";
 import { EnEuros } from "../components/CampoDivisa";
-import { CobroDeFactura } from "../components/CobroDeFactura";
+import { CambiarPorFactura } from "../components/CambiarPorFactura";
+import { CobroDeFactura, CobroDeSusTickets } from "../components/CobroDeFactura";
 import { DescripcionLinea } from "../components/DescripcionLinea";
 import { DialogoMotivo } from "../components/DialogoMotivo";
 import { DatosDocumento } from "../components/DocumentoLeido";
@@ -13,6 +14,7 @@ import { metodoDeMedio, RegistrarCobro } from "../components/RegistrarCobro";
 import { RegistroFiscal } from "../components/RegistroFiscal";
 import { TotalesFactura } from "../components/TotalesFactura";
 import { TrazaDocumento } from "../components/TrazaDocumento";
+import type { TicketCanjeable } from "../lib/canje";
 import { consultaDocumentos } from "../lib/cartasPorte";
 import { api } from "../lib/cliente";
 import { PORTES } from "../lib/comercioExterior";
@@ -67,11 +69,14 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
   const { dinero } = dineroEn(factura.divisa);
   const vale = f.estado === "Emitida";
   const puede = sesion.tienePermiso("factura.emitir");
-  const puedeCobrar = vale && sesion.tienePermiso("cobro.registrar");
+  // Lo de una factura a cambio de tickets se cobra, se corrige y se devuelve en ellos.
+  const esVenta = !f.esCanje;
+  const puedeCobrar = vale && esVenta && sesion.tienePermiso("cobro.registrar");
   const edita = puede && vale;
   const [form, setForm] = useState<FormularioFactura>(() => formularioDeFactura(f));
   const [dialogo, setDialogo] = useState<"anular" | "enviar" | null>(null);
   const [cobrando, setCobrando] = useState(false);
+  const [canjear, setCanjear] = useState<TicketCanjeable[] | null>(null);
   const [formasPago, setFormasPago] = useState<FormaPago[]>([]);
   useEffect(() => setForm(formularioDeFactura(f)), [f]);
   useEffect(() => {
@@ -99,8 +104,13 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
   const bajar = (que: "pdf" | "facturae.xml", consulta = "") =>
     void descargarListado(`/facturas/${f.id}/${que}${consulta}`, `${que === "pdf" ? "Factura" : "Facturae"}-${f.numeroCompleto.replace(/\//g, "-")}.${que === "pdf" ? "pdf" : "xml"}`).catch((e: Error) => toast(e.message, "err"));
   const situacion = cobro ? situacionFactura({ ...cobro, recuperaIva: f.rectificacion?.deImpago && !f.rectificacion.vuelveARepercutirId }) : { nombre: f.estado, clase: vale ? "ok" : f.estado === "Anulada" ? "err" : "" };
+  // Un ticket, o la rectificativa que ocupa su lugar, se puede cambiar por una factura.
+  const seCambia = edita && !f.canjeadaEnId && f.total > 0 && (f.tipo === "Simplificada" || (f.rectificacion?.tipo === "R5" && f.rectificacion.metodo === "Sustitucion"));
+  const comoTicket: TicketCanjeable = { id: f.id, numero: f.numeroCompleto, fecha: f.fechaEmision, clienteId: f.clienteId ?? null, cliente: f.clienteId ? f.clienteNombre : null, total: f.total };
+  // Lo que se le ha corregido después de cambiarlo y no se le ha dicho todavía al cliente en otra factura.
+  const sinSuFactura = f.canjeadaEnId && puede ? correcciones.filter((c) => c.metodo === "Diferencias" && !c.facturaId) : [];
   // Lo que se factura sin albarán se entrega con la factura.
-  const conCarta = f.tipo === "Ordinaria" && f.estado !== "Anulada" && f.lineas.some((l) => l.productoId && !l.albaranId);
+  const conCarta = f.tipo === "Ordinaria" && esVenta && f.estado !== "Anulada" && f.lineas.some((l) => l.productoId && !l.albaranId);
   const pendiente = cobro?.pendiente ?? 0;
   const conEntrega = f.almacenNombre || f.direccionEnvio || f.transportistaNombre || f.incoterm || (f.portes && f.portes !== "NoAplica");
 
@@ -131,11 +141,12 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
         acciones={
           <>
             {/* La rectificativa se corrige con otra rectificativa, no se anula. Y una factura corregida en parte, tampoco: se le quita lo que queda. */}
-            {edita && f.tipo !== "Rectificativa" && correcciones.length === 0 && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular…</button>}
-            {edita && ir && f.rectificacion?.metodo !== "Diferencias" && !ivaRecuperado && <button type="button" className="btn small terciario" onClick={() => ir(rutaRectificar([f.id]))}>Rectificar</button>}
-            {edita && ir && f.tipo !== "Rectificativa" && f.lineas.some((l) => l.productoId) && <button type="button" className="btn small terciario" onClick={() => ir(rutaDevolver("factura", f.id))}>Devolver</button>}
-            {edita && ir && f.tipo !== "Rectificativa" && <button type="button" className="btn small terciario" onClick={() => ir(rutaReclamar("factura", f.id))}>Reclamación</button>}
-            {puede && ir && f.tipo === "Ordinaria" && f.clienteId && <button type="button" className="btn small terciario" onClick={() => ir(`/facturas/nuevo?copia=${f.id}`)}>Copiar</button>}
+            {edita && f.tipo !== "Rectificativa" && correcciones.length === 0 && !f.canjeadaEnId && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular…</button>}
+            {edita && ir && esVenta && f.rectificacion?.metodo !== "Diferencias" && !ivaRecuperado && <button type="button" className="btn small terciario" onClick={() => ir(rutaRectificar([f.id]))}>Rectificar</button>}
+            {edita && ir && esVenta && f.tipo !== "Rectificativa" && f.lineas.some((l) => l.productoId) && <button type="button" className="btn small terciario" onClick={() => ir(rutaDevolver("factura", f.id))}>Devolver</button>}
+            {edita && ir && esVenta && f.tipo !== "Rectificativa" && <button type="button" className="btn small terciario" onClick={() => ir(rutaReclamar("factura", f.id))}>Reclamación</button>}
+            {seCambia && <button type="button" className="btn small secondary" onClick={() => setCanjear([comoTicket])}>Hacer factura</button>}
+            {puede && ir && f.tipo === "Ordinaria" && esVenta && f.clienteId && <button type="button" className="btn small terciario" onClick={() => ir(`/facturas/nuevo?copia=${f.id}`)}>Copiar</button>}
             {ir && conCarta && <button type="button" className="btn small terciario" onClick={() => ir(`/cartas-porte/nuevo?${consultaDocumentos({ albaranes: [], facturas: [f.id] })}`)}>Carta de porte</button>}
             {f.tipo !== "Simplificada" && f.clienteNif && <button type="button" className="btn small terciario" onClick={() => bajar("facturae.xml")}>Factura electrónica</button>}
             {puede && f.estado !== "Anulada" && <button type="button" className="btn small terciario" onClick={() => setDialogo("enviar")}>Enviar</button>}
@@ -149,7 +160,14 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
             contenido: (
               <>
                 {f.estado === "Anulada" && <p className="aviso error" role="note"><span>Esta factura está anulada.{f.motivoAnulacion && ` Motivo de la anulación: ${f.motivoAnulacion}`}</span></p>}
+                <NotasCanje factura={f} />
                 <NotasRectificacion factura={f} />
+                {sinSuFactura.map((c) => (
+                  <p key={c.id} className="aviso" role="note">
+                    <span>Lo que corrige la {c.numero} no está en ninguna factura del cliente.</span>
+                    <button type="button" className="btn small secondary" onClick={() => setCanjear([{ id: c.id, numero: c.numero, fecha: c.fecha, clienteId: null, cliente: null, total: c.cambia?.total ?? 0, corrige: [f.numeroCompleto] }])}>Hacer su factura</button>
+                  </p>
+                ))}
                 <DatosDocumento datos={datos} />
                 {edita && (
                   <div className="rejilla">
@@ -167,8 +185,8 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
             ),
           },
           {
-            id: "cobro", titulo: "Vencimientos y cobros",
-            contenido: <CobroDeFactura factura={f} cobro={cobro} form={form} poner={poner} formasPago={formasPago} edita={edita} puedeCobrar={puedeCobrar} onCambio={() => void onCambio()} />,
+            id: "cobro", titulo: esVenta ? "Vencimientos y cobros" : "Cobros",
+            contenido: !esVenta ? <CobroDeSusTickets cobro={cobro} /> : <CobroDeFactura factura={f} cobro={cobro} form={form} poner={poner} formasPago={formasPago} edita={edita} puedeCobrar={puedeCobrar} onCambio={() => void onCambio()} />,
           },
           ...(conEntrega ? [{
             id: "entrega", titulo: "Entrega",
@@ -201,11 +219,33 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
         </DialogoMotivo>
       )}
       {dialogo === "enviar" && <EnviarDocumento que={`la factura ${f.numeroCompleto}`} ruta={`/facturas/${f.id}`} idioma={f.idioma} onCerrar={() => setDialogo(null)} onEnviado={() => void onCambio()} />}
+      {canjear && <CambiarPorFactura tickets={canjear} onHecha={() => void onCambio()} onCerrar={() => setCanjear(null)} />}
       {cobrando && cobro && (
         <RegistrarCobro factura={f} plazos={cobro.vencimientos} soloElPrimero metodo={metodoDeMedio(formasPago.find((x) => x.id === f.formaPagoId)?.medio)} onCerrar={() => setCobrando(false)}
           onHecho={() => { setCobrando(false); void onCambio(); }} />
       )}
     </ContextoMoneda.Provider>
+  );
+}
+
+/** A cambio de qué tickets se hizo, o por qué factura se cambió. */
+function NotasCanje({ factura: f }: { factura: Factura }) {
+  const { dinero } = useDinero();
+  if (f.canjeadaEnId) {
+    return <p className="aviso" role="note"><span>{f.tipo === "Rectificativa" ? "Va en la factura" : "Se cambió por la factura"} <Enlace a={`/facturas/${f.canjeadaEnId}`} className="mono">{f.canjeadaEnNumero}</Enlace>, que es la que tiene el cliente.</span></p>;
+  }
+  if (!f.esCanje) return null;
+  const tickets = f.canjeados ?? [];
+  const enlace = (t: { id: string; numero: string }) => <Enlace a={`/facturas/${t.id}`} className="mono">{t.numero}</Enlace>;
+  const [uno] = tickets;
+  return (
+    <div className="aviso" role="note">
+      <span>
+        {tickets.length === 1 ? <>Hecha a cambio {uno.esRectificativa ? "de la" : "del ticket"} {enlace(uno)} del {fecha(uno.fecha)}.</> : `Hecha a cambio de ${tickets.length} tickets:`}
+        {tickets.length > 1 && tickets.map((t) => <span key={t.id} className="dato-menor">{enlace(t)} del {fecha(t.fecha)}: {dinero(t.total)}</span>)}
+        <span className="dato-menor">No es otra venta: se cobra, se devuelve y se corrige en {tickets.length === 1 ? "él" : "ellos"}.</span>
+      </span>
+    </div>
   );
 }
 
@@ -293,7 +333,7 @@ function Lineas({ factura: f }: { factura: Factura }) {
         <tbody>
           {f.lineas.map((l, i) => (
             <Fragment key={i}>
-              {(l.albaranId || l.pedidoId || l.presupuestoId) && !mismoOrigen(l, f.lineas[i - 1]) && <tr className="origen-lineas"><td colSpan={conDto ? 6 : 5}><Origen linea={l} conReceptor={!f.entregadoA} /></td></tr>}
+              {(l.albaranId || l.pedidoId || l.presupuestoId || l.ticket) && !mismoOrigen(l, f.lineas[i - 1]) && <tr className="origen-lineas"><td colSpan={conDto ? 6 : 5}><Origen linea={l} conReceptor={!f.entregadoA} /></td></tr>}
               <tr>
                 <td data-titulo="Descripción"><DescripcionLinea linea={l} a={l.productoId ? `/productos/${l.productoId}` : null} />{l.rectificaNumero && <span className="dato-menor">Corrige la <span className="mono">{l.rectificaNumero}</span></span>}</td>
                 <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
@@ -314,6 +354,7 @@ function Lineas({ factura: f }: { factura: Factura }) {
 function Origen({ linea: l, conReceptor }: { linea: LineaFactura; conReceptor: boolean }) {
   return (
     <>
+      {l.ticket && <>{l.ticket.esRectificativa ? "Corregido en la" : "Ticket"} <Enlace a={`/facturas/${l.ticket.id}`} className="mono">{l.ticket.numero}</Enlace> del {fecha(l.ticket.fecha)}{(l.albaranId || l.pedidoId || l.presupuestoId) && " · "}</>}
       {l.albaranId && <>Albarán <Enlace a={`/albaranes/${l.albaranId}`} className="mono">{l.albaranNumero}</Enlace>{l.albaranFecha && ` del ${fecha(l.albaranFecha)}`}</>}
       {l.pedidoId && <>{l.albaranId && " · "}Pedido <Enlace a={`/pedidos-venta/${l.pedidoId}`} className="mono">{l.pedidoNumero}</Enlace></>}
       {l.presupuestoId && <>{(l.albaranId || l.pedidoId) && " · "}Presupuesto <Enlace a={`/presupuestos/${l.presupuestoId}`} className="mono">{l.presupuestoNumero}</Enlace></>}

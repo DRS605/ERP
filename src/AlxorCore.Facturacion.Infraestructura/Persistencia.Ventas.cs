@@ -709,7 +709,7 @@ internal sealed class RepositorioCartasPorte : IRepositorioCartasPorte, IConsult
 
         // De una factura sin albarán, los artículos los ha entregado ella. Lo de un ticket se lo lleva el cliente.
         var facturas = await _contexto.Facturas.AsNoTracking()
-            .Where(f => f.EmpresaId == empresaId && f.FechaOperacion >= desde && f.TipoFactura == TipoFactura.Ordinaria && f.Estado != EstadoFactura.Anulada
+            .Where(f => f.EmpresaId == empresaId && f.FechaOperacion >= desde && f.TipoFactura == TipoFactura.Ordinaria && !f.EsCanje && f.Estado != EstadoFactura.Anulada
                 && f.Lineas.Any(l => l.ProductoId != null && l.AlbaranId == null && l.Cantidad > 0m) && !emitidas.Any(c => c.Envios.Any(e => e.FacturaId == f.Id)))
             .Select(f => new { f.Id, f.NumeroCompleto, f.FechaOperacion, f.Referencia, f.ClienteNombre, f.DireccionEnvio, f.TransportistaNombre, Lineas = f.Lineas.Count(l => l.ProductoId != null && l.AlbaranId == null),
                 Reciben = f.Lineas.Where(l => l.ProductoId != null && l.AlbaranId == null).Select(l => l.EntregadoANombre).ToList() })

@@ -509,6 +509,12 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         }
 
         PreciosConIvaIncluido = lineas.Any(l => l.PreciosConIvaIncluido);
+        Sumar();
+    }
+
+    private void Sumar()
+    {
+        var moneda = Moneda;
         BaseImponible = Redondeo.Dos(_lineas.Sum(l => l.Base));
         CuotaIva = Redondeo.Dos(_lineas.Sum(l => l.CuotaIva));
         RecargoTotal = Redondeo.Dos(_lineas.Sum(l => l.CuotaRecargo));
@@ -597,7 +603,37 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     public ComunicacionAeat? ComunicacionAeat { get; private set; }
 
     /// <summary>La clave con la que se declara: F1, F2 (simplificada) o de R1 a R5.</summary>
-    public string CodigoTipo => TipoRectificativa?.ToString() ?? Verifactu.TipoCodigo(TipoFactura);
+    public string CodigoTipo => TipoRectificativa?.ToString() ?? (EsCanje ? Verifactu.TipoCanje : Verifactu.TipoCodigo(TipoFactura));
+
+    /// <summary>
+    /// Se hizo a cambio de uno o varios tickets, para quien necesita una factura completa. No es otra venta: la venta, su IVA, sus cobros y su mercancía siguen
+    /// siendo los de los tickets.
+    /// </summary>
+    public bool EsCanje { get; private set; }
+
+    /// <summary>Los tickets a cambio de los que se hizo, y las rectificativas que ya los corregían.</summary>
+    public IReadOnlyList<TicketCanjeado> Canjeados { get; private set; } = [];
+
+    /// <summary>De un ticket, o de una rectificativa que lo corrige, la factura por la que se cambió. Null si no se ha cambiado.</summary>
+    public Guid? CanjeadaEnId { get; private set; }
+
+    public string? CanjeadaEnNumero { get; private set; }
+
+    /// <summary>Anota la factura por la que se cambia este ticket.</summary>
+    public Resultado CambiarPor(Factura factura)
+    {
+        ArgumentNullException.ThrowIfNull(factura);
+        if (ReglasCanje.SePuedeCanjear(this) is { } no)
+        {
+            return Resultado.Fallo(no);
+        }
+
+        (CanjeadaEnId, CanjeadaEnNumero) = (factura.Id, factura.NumeroCompleto);
+        return Resultado.Ok();
+    }
+
+    /// <summary>Se ha anulado la factura por la que se cambió: se puede volver a cambiar por otra.</summary>
+    public void DeshacerCanje() => (CanjeadaEnId, CanjeadaEnNumero) = (null, null);
 
     /// <summary>Lo que suma, en euros.</summary>
     public ImportesFactura Importes => new(BaseImponible, CuotaIva, RecargoTotal, RetencionIrpf, Total);
@@ -900,6 +936,53 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
                 $"Un ticket (factura simplificada) no puede superar {TicketImporteMaximo:0} €. Emite una factura ordinaria."));
         }
 
+        factura.RegistrarEvento(new FacturaEmitida(factura.Id, empresaId, factura.NumeroCompleto, factura.Total, reloj.AhoraUtc));
+        return Resultado.Ok(factura);
+    }
+
+    /// <summary>
+    /// Emite la <b>factura completa</b> que se da a cambio de uno o varios tickets (clave F3). Lleva sus líneas tal cual, con los mismos importes al céntimo, y las de las
+    /// rectificativas que ya los corrigen. La operación y el impuesto son los de los tickets, que se han de anotar aparte con <see cref="CambiarPor"/>.
+    /// </summary>
+    /// <param name="cliente">Quien la pide. Ha de llevar su NIF.</param>
+    /// <param name="tickets">En el orden en que van en ella.</param>
+    public static Resultado<Factura> EmitirCanje(Guid empresaId, NumeroFactura numero, DateOnly fechaEmision, ClienteFacturado cliente, IReadOnlyList<Factura> tickets, IReloj reloj)
+    {
+        ArgumentNullException.ThrowIfNull(numero);
+        ArgumentNullException.ThrowIfNull(cliente);
+        ArgumentNullException.ThrowIfNull(tickets);
+        ArgumentNullException.ThrowIfNull(reloj);
+        if (ReglasCanje.SePuedenCanjear(tickets) is { } noSePuede)
+        {
+            return Resultado.Fallo<Factura>(noSePuede);
+        }
+
+        if (string.IsNullOrWhiteSpace(cliente.Nif))
+        {
+            return Resultado.Fallo<Factura>(Error.Validacion("canje.sin_nif", $"Para hacerle la factura hace falta el NIF de {cliente.Nombre}: ponlo en su ficha."));
+        }
+
+        if (tickets.MaxBy(t => t.FechaEmision) is { } ultimo && fechaEmision < ultimo.FechaEmision)
+        {
+            return Resultado.Fallo<Factura>(Error.Validacion("canje.fecha", $"La factura no puede ser anterior al ticket {ultimo.NumeroCompleto}, que es del {ultimo.FechaEmision:dd/MM/yyyy}."));
+        }
+
+        var vence = tickets.Max(t => t.FechaVencimiento);
+        var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, tickets.Max(t => t.FechaOperacion), vence > fechaEmision ? vence : fechaEmision, cliente, 0m, reloj.AhoraUtc)
+        {
+            FechaDevengo = tickets.Max(t => t.FechaDevengo),
+            EsCanje = true,
+            Canjeados = tickets.Select(TicketCanjeado.De).ToList(),
+            PreciosConIvaIncluido = tickets.Any(t => t.PreciosConIvaIncluido),
+        };
+        foreach (var (ticket, linea) in tickets.SelectMany(t => t.Lineas.Select(l => (t, l))))
+        {
+            factura._lineas.Add(linea.EnCanje(factura._lineas.Count + 1, ticket.Id));
+        }
+
+        factura.Sumar();
+        var formas = tickets.Select(t => t.FormaPagoNombre).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        factura.EstablecerFormaPago(tickets.Select(t => t.FormaPagoId).Distinct().ToList() is [{ } una] ? una : null, formas.Count == 0 ? null : string.Join(", ", formas));
         factura.RegistrarEvento(new FacturaEmitida(factura.Id, empresaId, factura.NumeroCompleto, factura.Total, reloj.AhoraUtc));
         return Resultado.Ok(factura);
     }

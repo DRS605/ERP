@@ -19,6 +19,9 @@ public enum SituacionFactura
     Rectificada,
 
     Anulada,
+
+    /// <summary>Se hizo a cambio de tickets: lo cobrado y lo que falta se llevan en ellos.</summary>
+    EnTickets,
 }
 
 /// <summary>Una factura en la lista.</summary>
@@ -57,6 +60,12 @@ public sealed record FacturaEnLista(Guid Id, string NumeroCompleto, string Tipo,
 
     /// <summary>Las facturas que corrige, si es una rectificativa.</summary>
     public IReadOnlyList<string> Corrige { get; init; } = [];
+
+    /// <summary>Los tickets a cambio de los que se hizo. Sus importes ya están en ellos.</summary>
+    public IReadOnlyList<string> Tickets { get; init; } = [];
+
+    /// <summary>De un ticket, la factura por la que se cambió.</summary>
+    public string? CanjeadaEn { get; init; }
 }
 
 /// <param name="HayMas">Hay más de las que se enseñan: conviene acotar la búsqueda.</param>

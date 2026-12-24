@@ -94,6 +94,22 @@ public static class ContenidoLegalFactura
             : $"Rectifica a la factura {factura.RectificaNumero}";
     }
 
+    /// <summary>¿Se puede imprimir en el papel de 80 mm? Lo que se vende, se corrige o se cambia en un mostrador.</summary>
+    public static bool CabeEnRollo(FacturaDto factura)
+    {
+        ArgumentNullException.ThrowIfNull(factura);
+        return factura.Mostrador is not null || factura.EsCanje || factura.CodigoTipo is "F2" or nameof(TipoRectificativa.R5);
+    }
+
+    /// <summary>A cambio de qué tickets se hizo: «T2026/000005 (03/02/2026), T2026/000009 (05/02/2026)». Null si no es de esas.</summary>
+    /// <param name="fecha">Pone la fecha como en el idioma del documento. Null = en español.</param>
+    public static string? TicketsSustituidos(FacturaDto factura, Func<DateOnly, string>? fecha = null)
+    {
+        ArgumentNullException.ThrowIfNull(factura);
+        fecha ??= dia => dia.ToString("dd/MM/yyyy", Inv);
+        return factura.Canjeados.Count == 0 ? null : string.Join(", ", factura.Canjeados.Select(t => $"{t.Numero} ({fecha(t.Fecha)})"));
+    }
+
     /// <summary>Por qué se rectifica: la causa y su explicación, o lo que haya de las dos. Null si no es una rectificativa.</summary>
     /// <param name="traducir">Pone la causa en el idioma del documento. Null = en español.</param>
     public static string? MotivoRectificacion(FacturaDto factura, Func<string, string>? traducir = null)

@@ -3,10 +3,12 @@ import { api } from "./cliente";
 
 /** La página que se imprime: 72 mm útiles de un rollo de 80 mm. */
 export const paginaDeRollo = (svg: string) =>
-  `<!doctype html><html lang="es"><head><meta charset="utf-8"><link rel="stylesheet" href="/fuentes.css"><style>@page{size:72mm auto;margin:0}html,body{margin:0;padding:0;background:#fff}svg{display:block;width:72mm;height:auto}</style></head><body>${svg.replace(/^\s*<\?xml[^>]*\?>/, "")}</body></html>`;
+  `<!doctype html><html lang="es"><head><meta charset="utf-8"><link rel="stylesheet" href="/fuentes.css"><style>@page{size:72mm auto;margin:0}html,body{margin:0;padding:0;background:#fff}svg{display:block;width:72mm;height:auto}svg+svg{break-before:page}</style></head><body>${svg.replace(/<\?xml[^>]*\?>\s*/g, "").trim()}</body></html>`;
 
-export async function imprimirRollo(id: string, que: "venta" | "cierre" = "venta"): Promise<void> {
-  const svg = await (await api.archivo(`/${que === "cierre" ? "cajas/cierres" : "facturas"}/${id}/rollo.svg`)).text();
+/** @param id Si son varios papeles, salen uno detrás de otro, cortados. */
+export async function imprimirRollo(id: string | string[], que: "venta" | "cierre" = "venta"): Promise<void> {
+  const papeles = [id].flat().map(async (x) => (await api.archivo(`/${que === "cierre" ? "cajas/cierres" : "facturas"}/${x}/rollo.svg`)).text());
+  const svg = (await Promise.all(papeles)).join("");
   document.getElementById("rollo-impresion")?.remove();
   const marco = document.createElement("iframe");
   marco.id = "rollo-impresion";

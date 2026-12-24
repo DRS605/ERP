@@ -109,6 +109,13 @@ public sealed class GestionFacturas
             return Resultado.Fallo<FacturaDto>(noReferencia.Error);
         }
 
+        if (factura.EsCanje)
+        {
+            // Cuándo y cómo se cobra es cosa de sus tickets.
+            await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+            return await _consulta.EjecutarAsync(id, ct).ConfigureAwait(false);
+        }
+
         var forma = await FormaAsync(factura, comando.FormaPagoId, ct).ConfigureAwait(false);
         if (forma.EsFallo)
         {

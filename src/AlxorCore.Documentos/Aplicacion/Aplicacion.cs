@@ -197,7 +197,7 @@ public sealed class GenerarPdfFactura
         }
 
         var factura = datos.Valor.Factura;
-        return factura.Mostrador is null && factura.Tipo != nameof(Facturacion.Dominio.TipoFactura.Simplificada)
+        return !ContenidoLegalFactura.CabeEnRollo(factura)
             ? Resultado.Fallo<string>(Error.Validacion("factura.no_es_de_mostrador", "Solo se imprime en el papel del mostrador lo que se ha vendido en él."))
             : Resultado.Ok(_generador.EnRollo(await _traduccion.EnAsync(empresaId, factura, Idiomas.Espanol, ct).ConfigureAwait(false), datos.Valor.Empresa));
     }

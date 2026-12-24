@@ -21,7 +21,10 @@ internal sealed class ConsultaDestinosVenta : IConsultaDestinosVenta
             var facturas = (await _ctx.Facturas.AsNoTracking().Where(f => f.EmpresaId == empresaId && numeros.Contains(f.NumeroCompleto))
                     .Select(f => new
                     {
-                        f.Id, f.NumeroCompleto, f.FechaEmision, f.TipoFactura, f.ClienteId, f.ClienteNombre, f.DireccionEnvio,
+                        f.Id, f.NumeroCompleto, f.FechaEmision, f.TipoFactura, f.DireccionEnvio,
+                        // De un ticket que se cambió por una factura se sabe quién es por ella.
+                        ClienteId = _ctx.Facturas.Where(c => c.Id == f.CanjeadaEnId).Select(c => c.ClienteId).FirstOrDefault() ?? f.ClienteId,
+                        ClienteNombre = _ctx.Facturas.Where(c => c.Id == f.CanjeadaEnId).Select(c => c.ClienteNombre).FirstOrDefault() ?? f.ClienteNombre,
                         Reciben = f.Lineas.Where(l => l.ProductoId != null && l.AlbaranId == null).Select(l => new { Id = l.EntregadoAId, Nombre = l.EntregadoANombre }).ToList(),
                     }).ToListAsync(ct).ConfigureAwait(false))
                 .GroupBy(f => f.NumeroCompleto).ToDictionary(g => g.Key, g => g.First());

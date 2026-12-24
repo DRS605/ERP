@@ -180,7 +180,14 @@ export interface LineaDevolvible {
   facturas: string[];
   facturarANombre: string | null;
 }
-export interface LoDevolvible { clienteId: string | null; clienteNombre: string; lineas: LineaDevolvible[]; hayMas: boolean }
+export interface LoDevolvible {
+  clienteId: string | null;
+  clienteNombre: string;
+  lineas: LineaDevolvible[];
+  hayMas: boolean;
+  /** De una factura o de un ticket, lo que lleva y no es mercancía: se quita con una rectificativa. */
+  sinMercancia?: string[];
+}
 export interface LotesDeLinea { lineaId: string; lotes: { lote: string; cantidad: number }[] }
 
 type Origen = Pick<LineaDevolvible, "albaranId" | "lineaAlbaranId" | "facturaId" | "lineaFacturaId">;
@@ -211,7 +218,7 @@ export function useDevolvible(fuentes: FuenteDevolvible[], texto: string) {
           if (!vigente) return;
           // Lo que se devuelve entrando por una factura se quiere abonar de ella, aunque saliera con un albarán que está en más.
           const lineas = new Map(todo.flatMap((t, i) => (t.lineas ?? []).map((l) => [claveDevolvible(l), fuentes[i].que === "facturaId" ? { ...l, facturaId: fuentes[i].id } : l] as const)).reverse());
-          setLeido({ clienteId: todo.find((t) => t.clienteId)?.clienteId ?? null, clienteNombre: todo[0].clienteNombre, lineas: [...lineas.values()].reverse(), hayMas: todo.some((t) => t.hayMas) });
+          setLeido({ clienteId: todo.find((t) => t.clienteId)?.clienteId ?? null, clienteNombre: todo[0].clienteNombre, lineas: [...lineas.values()].reverse(), hayMas: todo.some((t) => t.hayMas), sinMercancia: todo.flatMap((t) => t.sinMercancia ?? []) });
           setError("");
         })
         .catch((e: Error) => vigente && setError(e.message));
@@ -298,13 +305,14 @@ const cabecera = (f: FormularioDevolucion) => ({
   motivoId: o(f.motivoId), explicacion: o(f.explicacion), almacenId: o(f.almacenId), transportistaId: o(f.transportistaId), matricula: o(f.matricula), bultos: f.bultos.trim() ? Number(f.bultos) : null, referencia: o(f.referencia),
   observaciones: o(f.observaciones), notasInternas: o(f.notasInternas),
 });
-const lineas = (f: FormularioDevolucion) => seDevuelve(f).map((p) => ({
+/** Las líneas de una devolución, como las entiende la API. */
+export const lineasDevueltas = (partes: ParteDevuelta[]) => partes.map((p) => ({
   cantidad: cuanto(p), albaranId: p.origen.albaranId, lineaAlbaranId: p.origen.lineaAlbaranId, facturaId: p.origen.facturaId, lineaFacturaId: p.origen.lineaFacturaId, destino: o(p.destino), lote: o(p.lote), motivoId: o(p.motivoId),
 }));
 /** El cuerpo de POST /devoluciones-venta. */
-export const cuerpoDevolucionNueva = (f: FormularioDevolucion, reclamacionId: string | null = null) => ({ ...cabecera(f), fecha: o(f.fecha), recibida: f.recibida, serie: o(f.serie), reclamacionId, lineas: lineas(f) });
+export const cuerpoDevolucionNueva = (f: FormularioDevolucion, reclamacionId: string | null = null) => ({ ...cabecera(f), fecha: o(f.fecha), recibida: f.recibida, serie: o(f.serie), reclamacionId, lineas: lineasDevueltas(seDevuelve(f)) });
 /** El de PUT /devoluciones-venta/{id}. Lo que lleva solo se cambia mientras no ha llegado. */
-export const cuerpoDevolucion = (f: FormularioDevolucion, porRecibir: boolean) => ({ ...cabecera(f), lineas: porRecibir ? lineas(f) : null });
+export const cuerpoDevolucion = (f: FormularioDevolucion, porRecibir: boolean) => ({ ...cabecera(f), lineas: porRecibir ? lineasDevueltas(seDevuelve(f)) : null });
 
 /** Lo que falta para hacerla; null si nada. Lo que se puede devolver de cada línea, como está ahora en su documento. */
 export function faltaEnDevolucion(f: FormularioDevolucion, motivos: MotivoIncidencia[], actuales: LineaDevolvible[] = []): string | null {

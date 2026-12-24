@@ -1,4 +1,5 @@
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
@@ -56,6 +57,10 @@ public sealed class SaldosAFavor : ICompensacionAbonos
         _cambios = cambios;
         _reloj = reloj;
     }
+
+    /// <summary>De una factura en euros, lo que falta por pagar sin lo que ya va en una remesa o, en negativo, lo que el cliente tiene a favor. Cero si está saldada o ya no vale.</summary>
+    internal async Task<decimal> SaldoAsync(Guid empresaId, Guid facturaId, CancellationToken ct) =>
+        await CuentaAsync(empresaId, facturaId, ct).ConfigureAwait(false) is { EsCorrecto: true, Valor: { EnEuros: true } cuenta } ? cuenta.AFavor ? -cuenta.Saldo : cuenta.Saldo : 0m;
 
     /// <summary>Apunta el dinero que se le devuelve al cliente.</summary>
     public async Task<Resultado> DevolverAsync(Guid empresaId, Guid facturaId, DevolverSaldoComando comando, CancellationToken ct = default)
@@ -335,6 +340,11 @@ public sealed class SaldosAFavor : ICompensacionAbonos
         if (await _facturas.ObtenerAsync(facturaId, ct).ConfigureAwait(false) is not { } factura)
         {
             return Resultado.Fallo<CuentaDeFactura>(Error.NoEncontrado("factura.no_encontrada", "La factura no existe."));
+        }
+
+        if (factura.EsCanje)
+        {
+            return Resultado.Fallo<CuentaDeFactura>(ReglasCanje.SeCobraEnSusTickets(factura.NumeroCompleto));
         }
 
         if (!EstadosVentaFactura.Cuenta(factura.Estado))

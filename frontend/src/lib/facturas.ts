@@ -1,4 +1,5 @@
 import type { KitDeLinea } from "../components/DescripcionLinea";
+import type { TicketCanjeado } from "./canje";
 import type { ImporteCentro } from "./centrosCoste";
 import { formatearIban } from "./iban";
 import { dineroEn, type ConMoneda } from "./moneda";
@@ -8,7 +9,7 @@ import type { CondicionPortes } from "./tipos";
 
 // ---------------------------------------------------------------------------- La lista
 
-export type SituacionFactura = "PorCobrar" | "Vencida" | "Cobrada" | "AFavor" | "Rectificada" | "Anulada";
+export type SituacionFactura = "PorCobrar" | "Vencida" | "Cobrada" | "AFavor" | "Rectificada" | "Anulada" | "EnTickets";
 export type TipoFactura = "Ordinaria" | "Rectificativa" | "Simplificada";
 
 export interface FacturaEnLista {
@@ -54,6 +55,10 @@ export interface FacturaEnLista {
   ivaRepercutidoCon?: string[];
   /** En una de esas, si lo recupera o lo vuelve a repercutir. */
   recuperaIva?: boolean | null;
+  /** Los tickets a cambio de los que se hizo. */
+  tickets?: string[];
+  /** De un ticket, la factura por la que se cambió. */
+  canjeadaEn?: string | null;
 }
 export interface ListaFacturas {
   facturas: FacturaEnLista[];
@@ -70,6 +75,7 @@ export function situacionFactura(f: { situacion: SituacionFactura; cobrado: numb
   switch (f.situacion) {
     case "Anulada": return { nombre: "Anulada", clase: "err" };
     case "Rectificada": return { nombre: "Rectificada", clase: "" };
+    case "EnTickets": return { nombre: "En sus tickets", clase: "" };
     case "Cobrada": return { nombre: "Cobrada", clase: "ok" };
     case "AFavor": return { nombre: "A favor del cliente", clase: "info" };
     case "Vencida": return { nombre: "Vencida", clase: "err" };
@@ -91,8 +97,10 @@ export interface FiltrosFacturas {
 }
 export const SITUACIONES_FILTRO_FACTURA = [
   { valor: "PorCobrar", nombre: "Por cobrar" }, { valor: "Vencida", nombre: "Vencidas" }, { valor: "Cobrada", nombre: "Cobradas" }, { valor: "AFavor", nombre: "A favor del cliente" },
-  { valor: "sinEnviar", nombre: "Sin enviar al cliente" }, { valor: "Rectificada", nombre: "Rectificadas" }, { valor: "Anulada", nombre: "Anuladas" },
+  { valor: "sinEnviar", nombre: "Sin enviar al cliente" }, { valor: "EnTickets", nombre: "A cambio de tickets" }, { valor: "Rectificada", nombre: "Rectificadas" }, { valor: "Anulada", nombre: "Anuladas" },
 ];
+/** Lo que no vuelve a sumar: vale lo que ha ocupado su lugar, o los tickets a cambio de los que se hizo. */
+export const noCuenta = (f: Pick<FacturaEnLista, "situacion">) => f.situacion === "Anulada" || f.situacion === "Rectificada" || f.situacion === "EnTickets";
 export const TIPOS_FILTRO_FACTURA = [{ valor: "Ordinaria", nombre: "Facturas" }, { valor: "Rectificativa", nombre: "Rectificativas" }, { valor: "Simplificada", nombre: "Tickets" }];
 
 export const filtrosDeConsulta = (q: URLSearchParams): FiltrosFacturas => {
@@ -138,6 +146,8 @@ export interface LineaFactura {
   presupuestoNumero?: string | null;
   /** En una rectificativa de varias facturas, la que corrige. */
   rectificaNumero?: string | null;
+  /** En una factura a cambio de varios tickets, el suyo. */
+  ticket?: TicketCanjeado | null;
   suReferencia?: string | null;
 }
 
@@ -162,6 +172,12 @@ export interface ImportesFactura { base: number; iva: number; recargo: number; r
 /** Sus importes son en euros, en los que se declara; los de su moneda, si es otra, van aparte. */
 export interface Factura extends ConMoneda {
   id: string;
+  /** Hecha a cambio de tickets: la venta, su IVA y sus cobros siguen siendo los de ellos. */
+  esCanje?: boolean;
+  canjeados?: TicketCanjeado[];
+  /** De un ticket, o de una rectificativa que lo corrige, la factura en la que está. */
+  canjeadaEnId?: string | null;
+  canjeadaEnNumero?: string | null;
   /** La devolución que abona, si es su rectificativa. */
   devolucionVentaId?: string | null;
   devolucionVentaNumero?: string | null;
@@ -263,7 +279,7 @@ export const tiposRectificativa = (deTicket: boolean): { valor: TipoRectificativ
 /** Con la factura entera otra vez, que ocupa el lugar de la original, o solo con lo que cambia. */
 export type MetodoRectificacion = "Sustitucion" | "Diferencias";
 /** Una rectificativa que corrige a una factura, y en cuánto, en la moneda de la factura. Sin importe si la sustituye entera. */
-export interface CorreccionFactura { id: string; numero: string; fecha: string; metodo: MetodoRectificacion; cambia: ImportesFactura | null; /** No corrige la venta: recupera su IVA, o lo vuelve a repercutir. */ deImpago?: boolean }
+export interface CorreccionFactura { id: string; numero: string; fecha: string; metodo: MetodoRectificacion; cambia: ImportesFactura | null; /** No corrige la venta: recupera su IVA, o lo vuelve a repercutir. */ deImpago?: boolean; /** Si corrige a un ticket, la factura en la que se le ha dicho al cliente que lo cambió por una. */ facturaId?: string | null; facturaNumero?: string | null }
 /** Lo que una rectificativa corrige y en cuánto. */
 export interface Rectificacion {
   tipo: TipoRectificativa;
@@ -311,6 +327,8 @@ export interface CobroFactura {
   pendienteDivisa?: number | null;
   /** Lo ganado o perdido con el cambio en sus cobros. */
   diferenciaCambio?: number;
+  /** De una factura a cambio de tickets, cómo va el cobro de cada uno. */
+  tickets?: { id: string; numero: string; total: number; cobrado: number; pendiente: number }[];
 }
 
 /** Domicilio del destinatario en líneas (calle; CP población (provincia); país si no es España). */
@@ -328,8 +346,8 @@ export function domicilioDestinatario(f: Pick<Factura, "clienteCalle" | "cliente
   return lineas;
 }
 
-/** Dos líneas salen del mismo albarán, del mismo pedido y del mismo presupuesto. */
-export const mismoOrigen = (a: LineaFactura, b?: LineaFactura) => !!b && a.albaranId === b.albaranId && a.pedidoId === b.pedidoId && a.presupuestoId === b.presupuestoId && a.suReferencia === b.suReferencia;
+/** Dos líneas salen del mismo albarán, del mismo pedido, del mismo presupuesto y del mismo ticket. */
+export const mismoOrigen = (a: LineaFactura, b?: LineaFactura) => !!b && a.ticket?.id === b.ticket?.id && a.albaranId === b.albaranId && a.pedidoId === b.pedidoId && a.presupuestoId === b.presupuestoId && a.suReferencia === b.suReferencia;
 
 export const textoCuenta = (c: { iban: string; banco?: string | null }) => [formatearIban(c.iban), c.banco].filter(Boolean).join(" · ");
 

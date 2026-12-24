@@ -6,8 +6,9 @@ import {
   billetesPara, cambioDe, cobrosDe, cuerpoTicket, EFECTIVO, errorDePago, faltaPorPagar, pagoDe, type OpcionesMostrador, type Pago, type Ticket, type TicketPrevisto,
 } from "../lib/mostrador";
 import { sesion } from "../lib/sesion";
-import { BuscadorCliente } from "./BuscadorCliente";
 import { useControlRiesgo } from "./ControlRiesgo";
+import { DatosParaFactura } from "./DatosParaFactura";
+import { ElegirCliente } from "./ElegirCliente";
 import { Modal } from "./Modal";
 
 /** Lo que se acaba de vender. */
@@ -44,6 +45,7 @@ export function CobrarTicket({ ticket, previsto, alDia, opciones, cajaId, poner,
   const [escritos, setEscritos] = useState<Pago[] | null>(null);
   const [fiar, setFiar] = useState(false);
   const [buscaCliente, setBuscaCliente] = useState(false);
+  const [datos, setDatos] = useState(false);
   const [emitiendo, setEmitiendo] = useState(false);
   const [error, setError] = useState("");
   const { total } = previsto;
@@ -101,12 +103,13 @@ export function CobrarTicket({ ticket, previsto, alDia, opciones, cajaId, poner,
         {(faltaCliente || buscaCliente) ? (
           <div className="cobro-cliente">
             <label htmlFor="cobro-cliente">Cliente</label>
-            <BuscadorCliente id="cobro-cliente" autoFocus onElegir={(c) => { poner({ cliente: { id: c.id, nombre: c.nombre, nif: c.nifFiscal ?? null } }); setBuscaCliente(false); }} />
+            <ElegirCliente id="cobro-cliente" autoFocus onElegir={(c) => { poner({ cliente: { id: c.id, nombre: c.nombre, nif: c.nifFiscal ?? null } }); setBuscaCliente(false); }} />
           </div>
         ) : (
           <p className="cobro-quien">
             {ticket.cliente ? <>{ticket.cliente.nombre}{ticket.cliente.nif && <span className="dato-menor">{ticket.cliente.nif}</span>}</> : "Sin identificar al cliente"}
             <button type="button" className="enlace" onClick={() => setBuscaCliente(true)}>{ticket.cliente ? "Cambiar" : "Decir quién es"}</button>
+            {ticket.cliente && ticket.conFactura && sesion.tienePermiso("cliente.gestionar") && <button type="button" className="enlace" onClick={() => setDatos(true)}>Sus datos</button>}
           </p>
         )}
 
@@ -159,6 +162,7 @@ export function CobrarTicket({ ticket, previsto, alDia, opciones, cajaId, poner,
         </div>
       </form>
       {riesgo.dialogo}
+      {datos && ticket.cliente && <DatosParaFactura clienteId={ticket.cliente.id} onCerrar={() => setDatos(false)} onHecho={(c) => { setDatos(false); poner({ cliente: { id: c.id, nombre: c.nombre, nif: c.nifFiscal ?? null } }); onHaCambiado(); }} />}
     </Modal>
   );
 }

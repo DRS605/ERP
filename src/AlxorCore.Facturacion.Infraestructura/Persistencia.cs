@@ -187,6 +187,12 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Ignore(f => f.EsDeImpago);
         builder.Ignore(f => f.SustituyeA);
         builder.Ignore(f => f.CodigoTipo);
+        builder.Property(f => f.EsCanje).HasColumnName("es_canje").HasDefaultValue(false).IsRequired();
+        builder.Property(f => f.Canjeados).HasColumnName("canjeados").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<TicketCanjeado>(), AlxorCore.Persistencia.ConversionJson.ComparadorLista<TicketCanjeado>());
+        builder.Property(f => f.CanjeadaEnId).HasColumnName("canjeada_en_id");
+        builder.Property(f => f.CanjeadaEnNumero).HasColumnName("canjeada_en_numero").HasMaxLength(30);
+        builder.HasIndex(f => f.CanjeadaEnId).HasDatabaseName("ix_factura_canjeada_en").HasFilter("canjeada_en_id IS NOT NULL");
         builder.Ignore(f => f.Importes);
         builder.Ignore(f => f.ImportesDivisa);
 
@@ -260,6 +266,7 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Property(l => l.SuReferencia).HasColumnName("su_referencia").HasMaxLength(AlbaranVenta.LongitudMaximaReferencia);
             linea.Property(l => l.RectificaFacturaId).HasColumnName("rectifica_factura_id");
             linea.Property(l => l.RectificaLineaId).HasColumnName("rectifica_linea_id");
+            linea.Property(l => l.CanjeaTicketId).HasColumnName("canjea_ticket_id");
             linea.Property(l => l.EntregadoAId).HasColumnName("entregado_a_id");
             linea.Property(l => l.EntregadoANombre).HasColumnName("entregado_a_nombre").HasMaxLength(200);
             linea.HasIndex(l => l.EntregadoAId).HasDatabaseName("ix_linea_factura_entregado_a").HasFilter("entregado_a_id IS NOT NULL");
@@ -400,6 +407,7 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             SustituyeA = f.SustituyeA,
             CodigoTipo = f.CodigoTipo,
             Rectificadas = f.Rectificadas,
+            Canjeados = f.Canjeados,
             VuelveARepercutirId = f.VuelveARepercutirId,
             Impago = f.Impago,
             ComunicacionAeat = f.ComunicacionAeat,
@@ -416,10 +424,19 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             .OrderByDescending(f => f.FechaEmision).ThenByDescending(f => f.Numero)
             .ToListAsync(ct).ConfigureAwait(false);
 
-        return facturas
-            .Select(Resumen)
+        var canjes = CanjesDeTickets.PorTicket(
+            facturas.Where(f => f is { EsCanje: true, Estado: not EstadoFactura.Anulada }).Select(f => (f.Canjeados, DeCanje(f))),
+            facturas.Where(f => f.SustituyeA is not null).Select(f => (f.Id, f.SustituyeA!.Value)));
+        return facturas.Where(f => !f.EsCanje)
+            .Select(f => canjes.Count == 0 ? Resumen(f) : Resumen(f) with { CanjeadaPor = canjes.GetValueOrDefault(f.Id) })
             .ToList();
+
+        static FacturaDeCanje DeCanje(Factura f) => new(f.Id, f.NumeroCompleto, f.ClienteId, f.ClienteNombre, f.ClienteNif, f.Pais);
     }
+
+    public async Task<IReadOnlyList<FacturaResumen>> ListarCanjesAsync(Guid empresaId, CancellationToken ct = default) =>
+        (await _contexto.Facturas.AsNoTracking().Where(f => f.EmpresaId == empresaId && f.EsCanje).OrderByDescending(f => f.FechaEmision).ThenByDescending(f => f.Numero).ToListAsync(ct).ConfigureAwait(false))
+            .ConvertAll(Resumen);
 
     public async Task<PaginaResultado<FacturaResumen>> BuscarAsync(Guid empresaId, FiltroFacturas filtro, Paginacion paginacion, CancellationToken ct = default)
     {
@@ -486,25 +503,30 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
     public async Task<IReadOnlyList<LineaMargenDto>> ListarLineasMargenAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {
         var facturas = await _contexto.Facturas
-            .Where(f => f.EmpresaId == empresaId && f.Estado != EstadoFactura.Anulada && f.FechaEmision >= desde && f.FechaEmision <= hasta
+            .Where(f => f.EmpresaId == empresaId && f.Estado != EstadoFactura.Anulada && !f.EsCanje && f.FechaEmision >= desde && f.FechaEmision <= hasta
                 && f.CausaRectificacion != CausaRectificacion.Concurso && f.CausaRectificacion != CausaRectificacion.Impago)
             .ToListAsync(ct).ConfigureAwait(false);
 
         // Una rectificativa que ocupa el lugar de otra cuenta por la diferencia (EfectoDeFacturas): sus líneas menos las de aquella, que puede ser de otra fecha.
         var ids = facturas.Select(f => f.SustituyeA).OfType<Guid>().ToList();
         var sustituidas = ids.Count == 0 ? [] : await _contexto.Facturas.Where(f => f.EmpresaId == empresaId && ids.Contains(f.Id)).ToDictionaryAsync(f => f.Id, ct).ConfigureAwait(false);
+        // Los tickets que se han cambiado por una factura son de quien la tiene.
+        var canjes = await CanjesDeTickets.PorTicketAsync(_contexto, empresaId, ct).ConfigureAwait(false);
         return facturas
             .SelectMany(f => Lineas(f, f, 1).Concat(f.SustituyeA is { } id && sustituidas.TryGetValue(id, out var antes) ? Lineas(antes, f, -1) : []))
             .ToList();
 
-        static IEnumerable<LineaMargenDto> Lineas(Factura f, Factura venta, int signo) => f.Lineas.Select(l => new LineaMargenDto(
-            l.ProductoId, l.Descripcion, signo * l.Cantidad, signo * l.Base, signo * l.CosteTotal, venta.ClienteId, venta.ClienteNombre, venta.ComercialId, venta.ComercialNombre ?? ""));
+        IEnumerable<LineaMargenDto> Lineas(Factura f, Factura venta, int signo)
+        {
+            var (clienteId, cliente) = canjes.GetValueOrDefault(venta.Id) is { } canje ? (canje.ClienteId, canje.ClienteNombre) : (venta.ClienteId, venta.ClienteNombre);
+            return f.Lineas.Select(l => new LineaMargenDto(l.ProductoId, l.Descripcion, signo * l.Cantidad, signo * l.Base, signo * l.CosteTotal, clienteId, cliente, venta.ComercialId, venta.ComercialNombre ?? ""));
+        }
     }
 
     public async Task<IReadOnlyList<SugerenciaVentaDto>> ArticulosFrecuentesDeClienteAsync(Guid empresaId, Guid clienteId, int limite, CancellationToken ct = default)
     {
         var facturas = await _contexto.Facturas.AsNoTracking()
-            .Where(f => f.EmpresaId == empresaId && (f.ClienteId == clienteId || f.Lineas.Any(l => l.EntregadoAId == clienteId)) && f.Estado == EstadoFactura.Emitida
+            .Where(f => f.EmpresaId == empresaId && (f.ClienteId == clienteId || f.Lineas.Any(l => l.EntregadoAId == clienteId)) && f.Estado == EstadoFactura.Emitida && f.CanjeadaEnId == null
                 && f.CausaRectificacion != CausaRectificacion.Concurso && f.CausaRectificacion != CausaRectificacion.Impago)
             .ToListAsync(ct).ConfigureAwait(false);
 
@@ -533,7 +555,7 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
         return await _contexto.Database.SqlQuery<TotalCentroFactura>($"""
             WITH f AS (
                 SELECT id, rectifica_factura_id, metodo_rectificacion, centro_coste_id, base_imponible, reparto_centros FROM facturacion.factura
-                WHERE empresa_id = {empresaId} AND estado <> {anulada} AND (causa_rectificacion IS NULL OR causa_rectificacion NOT IN ({concurso}, {impago}))
+                WHERE empresa_id = {empresaId} AND estado <> {anulada} AND NOT es_canje AND (causa_rectificacion IS NULL OR causa_rectificacion NOT IN ({concurso}, {impago}))
                   AND ({desde}::date IS NULL OR fecha_emision >= {desde}) AND ({hasta}::date IS NULL OR fecha_emision <= {hasta})
             ), suman AS (
                 SELECT centro_coste_id, base_imponible, reparto_centros, 1 AS signo FROM f

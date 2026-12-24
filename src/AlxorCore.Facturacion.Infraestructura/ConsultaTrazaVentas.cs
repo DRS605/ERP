@@ -150,14 +150,14 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
 
     private async Task<Historia?> DeFacturaAsync(Guid empresaId, Guid id, CancellationToken ct)
     {
-        // De una rectificativa interesa la historia de las facturas que rectifica.
+        // De una rectificativa interesa la historia de las facturas que rectifica, y de la que se hizo a cambio de tickets, la de ellos.
         var facturas = new List<Factura>();
         for (List<Guid> buscan = [id]; buscan.Count > 0;)
         {
             var estas = buscan;
             var leidas = await Facturas(empresaId).Where(f => estas.Contains(f.Id)).ToListAsync(ct).ConfigureAwait(false);
             facturas.AddRange(leidas);
-            buscan = leidas.SelectMany(f => f.Rectificadas).Select(r => r.Id).Distinct().Where(r => facturas.TrueForAll(f => f.Id != r)).ToList();
+            buscan = leidas.SelectMany(f => f.Rectificadas.Select(r => r.Id).Concat(f.Canjeados.Select(t => t.Id))).Distinct().Where(r => facturas.TrueForAll(f => f.Id != r)).ToList();
         }
 
         if (facturas.Count == 0)
@@ -204,7 +204,7 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         var facturas = h.Facturas.ToDictionary(f => f.Id);
         for (var nuevas = facturas.Keys.ToList(); nuevas.Count > 0;)
         {
-            var suyas = await CorreccionesDe.IdsAsync(_contexto, empresaId, nuevas, ct).ConfigureAwait(false);
+            var suyas = (await CorreccionesDe.IdsAsync(_contexto, empresaId, nuevas, ct).ConfigureAwait(false)).Concat(nuevas.Select(id => facturas[id].CanjeadaEnId).OfType<Guid>()).ToList();
             nuevas = suyas.Count == 0 ? [] : (await Facturas(empresaId).Where(f => suyas.Contains(f.Id)).ToListAsync(ct).ConfigureAwait(false))
                 .Where(f => facturas.TryAdd(f.Id, f)).Select(f => f.Id).ToList();
         }
@@ -290,9 +290,9 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         h.Presupuestos.ForEach(p => Enlazar(p.Id, p.FacturaId));
         foreach (var f in facturas.Values)
         {
-            foreach (var r in f.Rectificadas)
+            foreach (var id in f.Rectificadas.Select(r => r.Id).Concat(f.Canjeados.Select(t => t.Id)))
             {
-                Enlazar(r.Id, f.Id);
+                Enlazar(id, f.Id);
             }
 
             Enlazar(f.PresupuestoId, f.Id);

@@ -18,7 +18,7 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
     {
         ArgumentNullException.ThrowIfNull(factura);
         ArgumentNullException.ThrowIfNull(emisor);
-        return (enRollo && factura.Mostrador is not null ? Rollo(factura, emisor) : Documento(factura, emisor)).GeneratePdf();
+        return (enRollo && ContenidoLegalFactura.CabeEnRollo(factura) ? Rollo(factura, emisor) : Documento(factura, emisor)).GeneratePdf();
     }
 
     public string EnRollo(FacturaDto factura, EmpresaDto emisor)
@@ -100,7 +100,7 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                 [
                     (t["Fecha de la operación"], ContenidoLegalFactura.FechaOperacionDistinta(factura) ? t.Dia(factura.FechaOperacion) : null),
                     (t["Periodo facturado"], factura is { PeriodoDesde: { } desde, PeriodoHasta: { } hasta } ? TextoPeriodico.EnPalabras(new Periodo(desde, hasta), factura.Idioma) : null),
-                    (t["Vencimiento"], factura.Total < 0m || factura.Vencimientos is { Count: > 1 } ? null : t.Dia(factura.FechaVencimiento)),
+                    (t["Vencimiento"], factura.Total < 0m || factura.EsCanje || factura.Vencimientos is { Count: > 1 } ? null : t.Dia(factura.FechaVencimiento)),
                     (t["Forma de pago"], factura.Total < 0m ? null : factura.FormaPagoNombre),
                     (t["Pronto pago"], factura.DescuentoProntoPago > 0m ? t.Porcentaje(factura.DescuentoProntoPago) : null),
                     (t["Su referencia"], factura.Referencia),
@@ -112,6 +112,13 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                     (t["Portes"], PlantillaImpreso.EscribirPortes(t, factura.Portes)),
                     (t["Moneda"], t.Moneda(factura.Divisa)),
                 ]);
+
+                // La que se hace a cambio de tickets, cuáles son: es lo que dice que no es otra venta.
+                if (ContenidoLegalFactura.TicketsSustituidos(factura, t.Dia) is { } tickets)
+                {
+                    PlantillaImpreso.EscribirAviso(col, PlantillaImpreso.Tinta, aviso =>
+                        aviso.Span(t.Con(factura.Canjeados.Count == 1 ? "Emitida en sustitución de la factura simplificada {0}" : "Emitida en sustitución de las facturas simplificadas {0}", tickets)));
+                }
 
                 // Rectificativa: su condición, la factura que rectifica, la causa y el importe de la rectificación (art. 15 del RD 1619/2012).
                 if (ContenidoLegalFactura.EsRectificativa(factura))
@@ -367,6 +374,22 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         Centrado(col.Item(), donde, 7);
                     }
 
+                    if (ContenidoLegalFactura.TicketsSustituidos(factura) is { } tickets)
+                    {
+                        Centrado(col.Item(), $"En sustitución de {(factura.Canjeados.Count == 1 ? "la factura simplificada" : "las facturas simplificadas")} {tickets}", 7);
+                    }
+
+                    if (factura.Rectificacion is { } r)
+                    {
+                        Centrado(col.Item(), $"Rectifica a {(r.Facturas.Count == 1 ? "la factura" : "las facturas")} {string.Join(", ", r.Facturas.Select(f => $"{f.Numero} ({f.Fecha:dd/MM/yyyy})"))}", 7);
+                        if (ContenidoLegalFactura.MotivoRectificacion(factura) is { } motivo)
+                        {
+                            Centrado(col.Item(), motivo, 7);
+                        }
+
+                        Centrado(col.Item(), r.Metodo == MetodoRectificacion.Diferencias ? "Rectificación por diferencias" : "Rectificación por sustitución", 7);
+                    }
+
                     if (factura.ClienteId is not null)
                     {
                         col.Item().PaddingVertical(3).LineHorizontal(0.5f).LineColor(Colors.Black);
@@ -429,7 +452,7 @@ internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
 
                     Fila(col, "Base imponible", factura.BaseImponible);
                     Fila(col, $"Cuota {impuesto}", factura.CuotaIva);
-                    if (factura.RecargoTotal > 0m)
+                    if (factura.RecargoTotal != 0m)
                     {
                         Fila(col, "Recargo de equivalencia", factura.RecargoTotal);
                     }

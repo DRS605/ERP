@@ -267,7 +267,8 @@ internal sealed class RepositorioDevolucionesVenta : IRepositorioDevolucionesVen
             return [];
         }
 
-        // Hacia la que se sustituyó y hacia la que ocupa su lugar. Las que solo llevan lo que cambia no ocupan el lugar de ninguna.
+        // Hacia la que se sustituyó y hacia la que ocupa su lugar. Las que solo llevan lo que cambia no ocupan el lugar de ninguna. La que se hizo a cambio de tickets no
+        // entregó nada: es de ellos.
         var buscadas = facturaIds.ToArray();
         return await _contexto.Database.SqlQuery<Guid>($"""
             WITH RECURSIVE cadena(id) AS (
@@ -278,8 +279,11 @@ internal sealed class RepositorioDevolucionesVenta : IRepositorioDevolucionesVen
                     WHERE f.id = c.id AND f.empresa_id = {empresaId} AND f.rectifica_factura_id IS NOT NULL AND COALESCE(f.metodo_rectificacion, 'Sustitucion') = 'Sustitucion'
                     UNION ALL
                     SELECT f.id FROM facturacion.factura f
-                    WHERE f.rectifica_factura_id = c.id AND f.empresa_id = {empresaId} AND COALESCE(f.metodo_rectificacion, 'Sustitucion') = 'Sustitucion') otra)
-            SELECT id AS "Value" FROM cadena
+                    WHERE f.rectifica_factura_id = c.id AND f.empresa_id = {empresaId} AND COALESCE(f.metodo_rectificacion, 'Sustitucion') = 'Sustitucion'
+                    UNION ALL
+                    SELECT f.id FROM facturacion.factura f
+                    WHERE f.canjeada_en_id = c.id AND f.empresa_id = {empresaId} AND COALESCE(f.metodo_rectificacion, 'Sustitucion') = 'Sustitucion') otra)
+            SELECT c.id AS "Value" FROM cadena c JOIN facturacion.factura f ON f.id = c.id WHERE NOT f.es_canje
             """).ToListAsync(ct).ConfigureAwait(false);
     }
 
@@ -292,10 +296,11 @@ internal sealed class RepositorioDevolucionesVenta : IRepositorioDevolucionesVen
                     || a.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\") || (l.ReferenciaCliente != null && EF.Functions.ILike(l.ReferenciaCliente, patron, "\\")))
                     || a.Facturaciones.Any(f => _contexto.Facturas.Any(x => x.Id == f.FacturaId && EF.Functions.ILike(x.NumeroCompleto, patron, "\\")))))
             .OrderByDescending(a => a.Fecha).ThenByDescending(a => a.Numero).Take(FiltroDevolvible.Maximo).Select(a => a.Id).ToListAsync(ct).ConfigureAwait(false);
-        var facturas = await _contexto.Facturas.AsNoTracking().Where(f => f.EmpresaId == empresaId && f.Estado != EstadoFactura.Anulada && f.TipoFactura != TipoFactura.Rectificativa
+        var facturas = await _contexto.Facturas.AsNoTracking().Where(f => f.EmpresaId == empresaId && f.Estado != EstadoFactura.Anulada && f.TipoFactura != TipoFactura.Rectificativa && !f.EsCanje
                 && (desde == null || f.FechaEmision >= desde)
-                && f.Lineas.Any(l => l.AlbaranId == null && (todo || l.ProductoId != null) && l.Cantidad > 0m && (l.EntregadoAId == clienteId || (l.EntregadoAId == null && f.ClienteId == clienteId)))
-                && (patron == null || EF.Functions.ILike(f.NumeroCompleto, patron, "\\")
+                && f.Lineas.Any(l => l.AlbaranId == null && (todo || l.ProductoId != null) && l.Cantidad > 0m && (l.EntregadoAId == clienteId || (l.EntregadoAId == null
+                    && (f.ClienteId == clienteId || (f.CanjeadaEnId != null && _contexto.Facturas.Any(c => c.Id == f.CanjeadaEnId && c.ClienteId == clienteId))))))
+                && (patron == null || EF.Functions.ILike(f.NumeroCompleto, patron, "\\") || (f.CanjeadaEnNumero != null && EF.Functions.ILike(f.CanjeadaEnNumero, patron, "\\"))
                     || f.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\") || (l.ReferenciaCliente != null && EF.Functions.ILike(l.ReferenciaCliente, patron, "\\")))))
             .OrderByDescending(f => f.FechaEmision).ThenByDescending(f => f.CreadoEn).Take(FiltroDevolvible.Maximo).Select(f => f.Id).ToListAsync(ct).ConfigureAwait(false);
         return new OrigenesPedidos(albaranes, facturas);

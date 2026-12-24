@@ -108,8 +108,18 @@ public sealed class AnularFactura
                 "Una rectificativa no se anula: emite otra rectificativa que la corrija."));
         }
 
+        if (factura.EsCanje)
+        {
+            return await AnularCanjeAsync(empresaId, factura, comando.Motivo, ct).ConfigureAwait(false);
+        }
+
         if (factura.Estado == EstadoFactura.Emitida)
         {
+            if (factura.CanjeadaEnNumero is { } suya)
+            {
+                return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.canjeada", $"El ticket se cambió por la factura {suya}: anúlala antes."));
+            }
+
             if (await _facturas.ListarDiferenciasAsync(empresaId, [facturaId], ct).ConfigureAwait(false) is [var correccion, ..])
             {
                 return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.corregida",
@@ -240,6 +250,41 @@ public sealed class AnularFactura
         // Proyecto: si se facturó con esta factura, queda otra vez sin facturar (su margen deja de contar el ingreso).
         await _proyectos.LiberarFacturaAsync(empresaId, factura.Id, ct).ConfigureAwait(false);
 
+        return Resultado.Ok(FacturaDto.Desde(factura));
+    }
+
+    /// <summary>
+    /// La que se hizo a cambio de tickets se anula sola: la venta, los cobros y la mercancía son de ellos, que siguen valiendo y se pueden volver a cambiar por otra.
+    /// </summary>
+    private async Task<Resultado<FacturaDto>> AnularCanjeAsync(Guid empresaId, Factura factura, string motivo, CancellationToken ct)
+    {
+        var ids = factura.Canjeados.Select(t => t.Id).Order().ToList();
+        foreach (var id in ids)
+        {
+            await _unidadDeTrabajo.BloquearAsync(Turnos.De("rectificar", id), ct).ConfigureAwait(false);
+        }
+
+        // La que le dijo al cliente lo que cambiaba en esta no tiene sentido sin ella.
+        var despues = (await _facturas.ListarDiferenciasAsync(empresaId, ids, ct).ConfigureAwait(false)).FirstOrDefault(c => c.CanjeadaEnId is { } en && en != factura.Id);
+        if (factura.Estado == EstadoFactura.Emitida && despues is not null)
+        {
+            return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.con_otra_despues",
+                $"Lo que se corrigió después de hacer esta factura está en la {despues.CanjeadaEnNumero}: anúlala antes."));
+        }
+
+        var emisor = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        var anulada = factura.Anular(motivo, emisor?.Nif ?? string.Empty, await _facturas.UltimaHuellaAsync(empresaId, ct).ConfigureAwait(false), _reloj.Ahora);
+        if (anulada.EsFallo)
+        {
+            return Resultado.Fallo<FacturaDto>(anulada.Error);
+        }
+
+        foreach (var ticket in (await _facturas.ListarPorIdsAsync(empresaId, ids, ct).ConfigureAwait(false)).Where(t => t.CanjeadaEnId == factura.Id))
+        {
+            ticket.DeshacerCanje();
+        }
+
+        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(FacturaDto.Desde(factura));
     }
 }

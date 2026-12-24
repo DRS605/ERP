@@ -1,6 +1,7 @@
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Comun;
+using System.Text.Json.Serialization;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
@@ -93,7 +94,11 @@ public sealed record LineaDevolvible(Guid? AlbaranId, Guid? LineaAlbaranId, Guid
 /// <summary>Lo que se puede devolver de un cliente o de un documento.</summary>
 /// <param name="ClienteId">Null si es de un ticket sin cliente.</param>
 /// <param name="HayMas">Hay más de lo que se enseña: conviene acotar la búsqueda.</param>
-public sealed record LoDevolvible(Guid? ClienteId, string ClienteNombre, IReadOnlyList<LineaDevolvible> Lineas, bool HayMas);
+public sealed record LoDevolvible(Guid? ClienteId, string ClienteNombre, IReadOnlyList<LineaDevolvible> Lineas, bool HayMas)
+{
+    /// <summary>De una factura o de un ticket, lo que lleva y no es mercancía: no se devuelve, se quita con una rectificativa.</summary>
+    public IReadOnlyList<string> SinMercancia { get; init; } = [];
+}
 
 /// <summary>Los lotes con los que salió una línea de un albarán o de una factura, de los que aún tiene algo el cliente.</summary>
 public sealed record LotesDeLinea(Guid LineaId, IReadOnlyList<LoteVendido> Lotes);
@@ -112,7 +117,11 @@ public sealed record FiltroDevolvible(Guid? ClienteId = null, Guid? AlbaranId = 
 public sealed record AbonoPrevisto(IReadOnlyList<RectificativaDeDevolucion> Rectificativas, IReadOnlyList<LineaSinAbonar> SinFacturar);
 
 /// <param name="Facturas">Las que corrige.</param>
-public sealed record RectificativaDeDevolucion(IReadOnlyList<string> Facturas, RectificativaPrevista Prevista);
+public sealed record RectificativaDeDevolucion(IReadOnlyList<string> Facturas, RectificativaPrevista Prevista)
+{
+    [JsonIgnore]
+    public IReadOnlyList<Guid> FacturaIds { get; init; } = [];
+}
 
 public sealed record LineaSinAbonar(Guid LineaId, string Descripcion, decimal Cantidad);
 

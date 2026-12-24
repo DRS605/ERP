@@ -1,9 +1,9 @@
 // El puesto de venta (TPV): se buscan o se leen los artículos, se cobra y se da un ticket o una factura.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as TeclaReact } from "react";
 import { CajaCerrada, LaCaja } from "../components/CajaDelPuesto";
-import { BuscadorCliente } from "../components/BuscadorCliente";
 import { CobrarTicket, type VentaHecha } from "../components/CobrarTicket";
 import { ApunteDeCaja } from "../components/DialogosCaja";
+import { ElegirCliente } from "../components/ElegirCliente";
 import { Campo } from "../components/Ficha";
 import { hayLectorDeCamara, LectorCamara } from "../components/LectorCamara";
 import { LineaDeTicket } from "../components/LineaDeTicket";
@@ -242,7 +242,7 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
         <div className="mostrador-cliente">
           {buscaCliente ? (
             <>
-              <BuscadorCliente id="mostrador-cliente" autoFocus onElegir={(c) => { cambiar((t) => ({ ...t, cliente: { id: c.id, nombre: c.nombre, nif: c.nifFiscal ?? null } })); setBuscaCliente(false); alBuscador(); }} />
+              <ElegirCliente id="mostrador-cliente" autoFocus onElegir={(c) => { cambiar((t) => ({ ...t, cliente: { id: c.id, nombre: c.nombre, nif: c.nifFiscal ?? null } })); setBuscaCliente(false); alBuscador(); }} />
               <button type="button" className="btn small ghost" onClick={() => { setBuscaCliente(false); alBuscador(); }}>Cancelar</button>
             </>
           ) : ticket.cliente ? (
@@ -311,7 +311,10 @@ export function Mostrador({ onSalir }: { onSalir?: () => void }) {
       )}
       {dialogo === "aparcar" && <Aparcar nombre={ticket.cliente?.nombre ?? ""} onCerrar={() => setDialogo(null)} onGuardar={async (nombre) => { await guardarAMedias(nombre); setDialogo(null); alBuscador(); }} />}
       {dialogo === "medias" && <TicketsAMedias onSeguir={seguir} onCambio={setAMedias} onCerrar={() => { setDialogo(null); alBuscador(); }} />}
-      {dialogo === "ultimas" && <UltimasVentas onCerrar={() => setDialogo(null)} />}
+      {dialogo === "ultimas" && (
+        <UltimasVentas metodos={opciones.metodos} cajaId={cajaId} almacenId={almacenId} imprimir={imprimir} onCerrar={() => { setDialogo(null); alBuscador(); }}
+          onDevuelto={() => { void cargarArticulos(); if (abierta) void leerCajas(); }} />
+      )}
       {dialogo === "hoy" && <CobradoHoy onCerrar={() => setDialogo(null)} />}
       {dialogo === "caja" && abierta && <LaCaja caja={abierta} otras={cajasEnUso(cajas ?? []).length > 1} onCambio={() => void leerCajas()} onOtra={() => usarOtra(null)} onCerrar={() => { setDialogo(null); alBuscador(); }} />}
       {dialogo === "sacar" && abierta && <ApunteDeCaja cajaId={abierta.id} onCerrar={() => setDialogo(null)} onHecho={() => { setDialogo(null); void leerCajas(); alBuscador(); }} />}

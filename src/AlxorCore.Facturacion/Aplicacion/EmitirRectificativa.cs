@@ -52,6 +52,7 @@ public sealed class EmitirRectificativa
     private readonly IConsultaFamilias? _familias;
     private readonly ImputacionCentros? _centros;
     private readonly TraduccionDocumentos? _traduccion;
+    private readonly IEjecutorAislado? _aislado;
 
     public EmitirRectificativa(
         IConsultaProductos productos,
@@ -79,8 +80,10 @@ public sealed class EmitirRectificativa
         IRepositorioComerciales? comerciales = null,
         IConsultaFamilias? familias = null,
         ImputacionCentros? centros = null,
-        TraduccionDocumentos? traduccion = null)
+        TraduccionDocumentos? traduccion = null,
+        IEjecutorAislado? aislado = null)
     {
+        _aislado = aislado;
         _traduccion = traduccion;
         _centros = centros;
         _comerciales = comerciales;
@@ -136,7 +139,7 @@ public sealed class EmitirRectificativa
         }
 
         var facturas = leidas.Valor;
-        if (ReglasRectificacion.SePuedenCorregirJuntas(facturas.ConvertAll(f => f.Factura)) is { } noSePuede)
+        if ((ReglasRectificacion.SePuedenCorregirJuntas(facturas.ConvertAll(f => f.Factura)) ?? await EnFacturasDistintasAsync(empresaId, facturas, ct).ConfigureAwait(false)) is { } noSePuede)
         {
             return Resultado.Fallo<RectificacionPropuesta>(noSePuede);
         }
@@ -218,8 +221,26 @@ public sealed class EmitirRectificativa
             : Resultado.Ok(vigentes);
     }
 
+    /// <summary>
+    /// Lo que se corrige de unos tickets que ya se han cambiado por una factura va también en otra para el mismo cliente. Null si todos están en la misma situación.
+    /// </summary>
+    private async Task<Error?> EnFacturasDistintasAsync(Guid empresaId, IReadOnlyList<FacturaVigente> facturas, CancellationToken ct)
+    {
+        var suyas = facturas.Select(f => f.Factura.CanjeadaEnId).Distinct().ToList();
+        if (suyas.Count < 2)
+        {
+            return null;
+        }
+
+        var ids = suyas.OfType<Guid>().ToList();
+        return ids.Count < suyas.Count || (await _facturas.ListarPorIdsAsync(empresaId, ids, ct).ConfigureAwait(false)).Select(f => f.ClienteId).Distinct().Skip(1).Any()
+            ? Error.Validacion("rectificativa.canje_mezclado", "Unos tickets están en una factura y otros no, o están en facturas de clientes distintos: corrígelos por separado.") : null;
+    }
+
     private static Error? NoSePuedeRehacer(IReadOnlyList<FacturaVigente> facturas) => facturas switch
     {
+        [{ Factura: { CanjeadaEnNumero: { } factura } ticket }] => Error.Conflicto("rectificativa.ticket_canjeado",
+            $"{(ticket.TipoFactura == TipoFactura.Simplificada ? "El ticket" : "La")} {ticket.NumeroCompleto} ya está en la factura {factura}: solo se puede corregir lo que cambia."),
         [{ Correcciones.Count: 0 }] => null,
         [var una] => Error.Conflicto("rectificativa.ya_corregida",
             $"La {una.Factura.NumeroCompleto} ya está corregida por la {una.Correcciones[^1].NumeroCompleto}, que solo lleva lo que cambia: lo demás que haya que corregir va también así."),
@@ -390,7 +411,7 @@ public sealed class EmitirRectificativa
     {
         var fecha = comando.FechaEmision ?? _reloj.Hoy;
         var corrige = facturas.ConvertAll(f => f.Factura);
-        if ((ReglasRectificacion.SePuedenCorregirJuntas(corrige) ?? await PeriodoCerradoAsync(empresaId, fecha, ct).ConfigureAwait(false)) is { } noSePuede)
+        if ((ReglasRectificacion.SePuedenCorregirJuntas(corrige) ?? await EnFacturasDistintasAsync(empresaId, facturas, ct).ConfigureAwait(false) ?? await PeriodoCerradoAsync(empresaId, fecha, ct).ConfigureAwait(false)) is { } noSePuede)
         {
             return Resultado.Fallo<Preparada>(noSePuede);
         }
@@ -666,7 +687,25 @@ public sealed class EmitirRectificativa
             _avisos.Avisar(aviso);
         }
 
-        return Resultado.Ok(FacturaDto.Desde(r));
+        return Resultado.Ok(ultima.CanjeadaEnNumero is { } factura ? await EnFacturaAsync(empresaId, r, factura, ct).ConfigureAwait(false) : FacturaDto.Desde(r));
+    }
+
+    /// <summary>
+    /// Lo que se corrige de un ticket que ya se cambió por una factura se cambia también por otra, que es la que le dice al cliente lo que cambia en la suya. Va aparte: la rectificativa
+    /// ya vale, y si no se puede hacer ahora se hace después desde su ficha.
+    /// </summary>
+    private async Task<FacturaDto> EnFacturaAsync(Guid empresaId, Factura r, string anterior, CancellationToken ct)
+    {
+        var hecha = _aislado is null ? null
+            : await _aislado.EjecutarAsync<CanjearTickets, FacturaDto>(empresaId, caso => caso.EjecutarAsync(empresaId, new CanjearTicketsComando([r.Id]), ct)).ConfigureAwait(false);
+        if (hecha is not { EsCorrecto: true, Valor: { } factura })
+        {
+            _avisos.Avisar($"El cliente tiene la factura {anterior}, y no se ha podido hacer la que le dice lo que cambia{(hecha is null ? string.Empty : $": {hecha.Error.Mensaje}")} Hazla desde la ficha de la {r.NumeroCompleto}.");
+            return FacturaDto.Desde(r);
+        }
+
+        _avisos.Avisar($"Como el cliente tiene la factura {anterior}, se ha hecho también la {factura.NumeroCompleto}, por {Redondeo.Formatear(factura.Total)} €: dásela.");
+        return FacturaDto.Desde(r) with { CanjeadaEnId = factura.Id, CanjeadaEnNumero = factura.NumeroCompleto };
     }
 
     /// <summary>A quién va: al de la original y como estaba, salvo que lo que se corrija sean sus datos. Si se hizo sin su NIF, lleva el que tenga ahora.</summary>

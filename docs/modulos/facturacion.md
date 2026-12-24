@@ -367,6 +367,9 @@ Cada línea lleva el precio y el descuento del cliente que se elija o, sin clien
 `tarifas.md`). El precio de la etiqueta (con IVA, a dos decimales) se multiplica por la cantidad y después se descuenta. Con cliente, el
 ticket imprime su nombre y su NIF, y el recargo de equivalencia si lo lleva.
 
+Un ticket se puede cambiar después por una **factura completa** (clave F3), que no vuelve a contar ni la venta ni su IVA. Cómo se hace, cómo se corrige y cómo se
+declara está en `puesto-de-venta.md`, en «Hacer factura de un ticket».
+
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | `POST` | `/tickets` | permiso `factura.emitir` | Emite un ticket (factura simplificada). **201** |

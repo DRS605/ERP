@@ -204,3 +204,33 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
     </>
   );
 }
+
+/** Cómo va el cobro de una factura a cambio de tickets: el de cada uno, que es donde se cobra. */
+export function CobroDeSusTickets({ cobro }: { cobro: CobroFactura | null }) {
+  const tickets = cobro?.tickets ?? [];
+  const pendiente = cobro?.pendiente ?? 0;
+  if (!cobro) return <p className="muted">Cargando…</p>;
+  return (
+    <>
+      <div className="cabecera-cobros">
+        <h3 className="seccion-ficha">Se cobra en sus tickets</h3>
+        {pendiente !== 0 && <span>{pendiente > 0 ? "Pendiente" : "A favor del cliente"}: <strong>{eur(Math.abs(pendiente))}</strong></span>}
+      </div>
+      <div className="tabla-desplazable">
+        <table className="tabla-ficha" aria-label="Cobro de sus tickets">
+          <thead><tr><th>Ticket</th><th className="num">Total</th><th className="num">Cobrado</th><th className="num">Pendiente</th></tr></thead>
+          <tbody>
+            {tickets.map((t) => (
+              <tr key={t.id}>
+                <td data-titulo="Ticket"><Enlace a={`/facturas/${t.id}`} className="mono entero">{t.numero}</Enlace></td>
+                <td data-titulo="Total" className="num">{eur(t.total)}</td>
+                <td data-titulo="Cobrado" className="num">{eur(t.cobrado)}</td>
+                <td data-titulo="Pendiente" className="num">{t.pendiente !== 0 ? eur(t.pendiente) : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}

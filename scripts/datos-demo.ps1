@@ -1185,7 +1185,11 @@ function En-Caja($lineasTicket, $metodos, $mas = @{}) {
     $cuerpo["cobros"] = @($cobrosTicket)
     return Call POST "/tickets" $cuerpo
 }
-$null = En-Caja @(@{ productoId = $zumo; cantidad = 2 }, @{ productoId = $papel; cantidad = 1 }) @(@{ metodo = "Efectivo" })
+$compra = En-Caja @(@{ productoId = $zumo; cantidad = 2 }, @{ productoId = $papel; cantidad = 1 }) @(@{ metodo = "Efectivo" })
+# Quien lo compro vuelve a por la factura, y luego devuelve una botella: sale el abono del ticket y otra factura que descuenta lo mismo.
+$aNombre = Call POST "/tickets/canje" @{ ticketIds = @($compra.id); clienteId = $clientes[1] }
+$vuelta = Call POST "/tickets/devolucion" @{ lineas = @(@{ facturaId = $compra.id; lineaFacturaId = $compra.lineas[0].id; cantidad = 1 })
+    motivoId = $causas["NOQUIERE"]; metodo = "Efectivo"; cajaId = $caja; almacenId = $tienda }
 $null = En-Caja @(@{ productoId = $productos["LIBRO"]; cantidad = 2 }, @{ descripcion = "Papel de regalo"; cantidad = 2; precioConIva = 1.5; codigoIva = "IVA21" }) @(@{ metodo = "Tarjeta"; importe = 30 }, @{ metodo = "Efectivo" })
 $fiado = En-Caja @(@{ productoId = $zumo; cantidad = 3 }) @() @{ clienteId = $clientes[3] }
 $enFactura = En-Caja @(@{ productoId = $papel; cantidad = 2 }) @(@{ metodo = "Tarjeta" }) @{ clienteId = $clientes[1]; completa = $true }
@@ -1199,6 +1203,7 @@ $unLibro = @(@{ productoId = $productos["LIBRO"]; descripcion = "Libro tecnico";
 $null = Call POST "/tickets/aparcados" @{ nombre = "La del carrito azul"; total = (Call POST "/tickets/prever" @{ lineas = $unLibro }).total; lineas = $unLibro }
 Paso "2 cajas: la de la tienda, con un cierre al que le faltan 2 EUR y abierta otra vez, y la de la feria, que se cierra a ciegas"
 Paso "5 ventas de mostrador: en efectivo, con tarjeta y efectivo, el $($fiado.numeroCompleto) que el bar deja a deber y la factura $($enFactura.numeroCompleto); y un ticket a medias"
+Paso "El ticket $($compra.numeroCompleto) se cambia por la factura $($aNombre.numeroCompleto) y se devuelve una botella: $($vuelta.abonos[0].numero) y $($vuelta.facturas[0].numero)"
 
 Write-Host "`nListo! Datos de demo cargados."
 Credenciales
