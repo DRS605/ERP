@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { FichaEnPagina } from "../components/Ficha";
 import { AMBITOS_CARGO, type CargoDefecto } from "../lib/cargosDefecto";
-import { BASES_CARGO, cuantoEs, DESTINOS_CARGO, REPARTOS_CARGO } from "../lib/cargosVenta";
+import { BASES_CARGO, cuantoEs, cuerpoDetalle, DESTINOS_CARGO, REPARTOS_CARGO } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
 import { usePorId } from "../lib/porId";
 import { RutaFicha, useFichaDeLista } from "../lib/ruta";
@@ -14,7 +14,7 @@ const nombreDe = <T,>(lista: { valor: T; nombre: string }[], valor: T) => lista.
 /** Lo que hay que saber además de cuánto es: cómo se reparte, sobre qué se calcula o con qué IVA va. */
 const detalle = (c: CargoDefecto) => [c.calculo === "Importe" && c.destino !== "Aparte" && nombreDe(REPARTOS_CARGO, c.reparto), c.calculo === "Porcentaje" && nombreDe(BASES_CARGO, c.base), c.destino === "Aparte" && c.codigoIva].filter(Boolean).join(", ");
 
-/** Los cargos y abonos que la empresa aplica siempre: portes, seguro, envases, comisión, descuento de campaña… */
+/** Los cargos y abonos que la empresa aplica siempre, y los que guarda para elegirlos: portes, seguro, envases, comisión, descuento de campaña… */
 export function CargosDefecto() {
   const toast = useToast();
   const [cargos, setCargos] = useState<CargoDefecto[] | null>(null);
@@ -38,6 +38,8 @@ export function CargosDefecto() {
     { clave: "destino", titulo: "A dónde va", filtro: "opciones", valor: (c) => nombreDe(DESTINOS_CARGO, c.destino), render: (c) => nombreDe(DESTINOS_CARGO, c.destino) },
     { clave: "detalle", titulo: "Reparto, base o impuesto", valor: detalle, render: detalle },
     { clave: "quien", titulo: "Se aplica", valor: aQuien, render: aQuien },
+    ...(visibles.some((c) => c.acreedorId) ? [{ clave: "acreedor", titulo: "Se le paga a", valor: (c: CargoDefecto) => c.acreedorNombre ?? "", render: (c: CargoDefecto) => c.acreedorNombre ?? "" }] : []),
+    ...(visibles.some((c) => cuerpoDetalle(c).cuenta) ? [{ clave: "cuenta", titulo: "Cuenta", valor: (c: CargoDefecto) => cuerpoDetalle(c).cuenta ?? "", render: (c: CargoDefecto) => <span className="mono">{cuerpoDetalle(c).cuenta}</span> }] : []),
   ];
   const tabla = useTabla(columnas, visibles);
   return (
@@ -66,7 +68,7 @@ export function CargosDefecto() {
           {cargos && (
             <div className="tarjeta-lista">
               <DataTable tabla={tabla} nombres={["cargo o abono", "cargos y abonos"]} exportarComo="cargos-abonos" claveFila={(c) => c.id} onFila={(c) => abrir(c)}
-                vacio="No se aplica ninguno siempre. En cada documento se pueden añadir los que hagan falta." />
+                vacio="No hay ninguno guardado. En cada documento se pueden añadir los que hagan falta." />
             </div>
           )}
         </div>

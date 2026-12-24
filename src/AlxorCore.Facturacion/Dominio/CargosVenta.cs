@@ -60,6 +60,24 @@ public enum BaseCargo
     Acumulado = 3,
 }
 
+/// <summary>A quién le paga la empresa un cargo: el transportista, la aseguradora, un agente… Es un proveedor, con el nombre que tenía al ponerlo.</summary>
+public sealed record AcreedorCargo(Guid Id, string Nombre)
+{
+    public const int LongitudMaximaNombre = 200;
+}
+
+/// <summary>Lo que un cargo o abono tiene de puertas adentro: el cliente no lo ve.</summary>
+/// <param name="Cuenta">La cuenta contable de su línea, si va aparte. Null = la que digan las reglas de contabilización.</param>
+/// <param name="Acreedor">A quién se lo paga la empresa. Null = a nadie.</param>
+/// <param name="SinComision">No cuenta para la comisión del comercial: ni la sube si es un cargo, ni la baja si es un abono.</param>
+public sealed record DetalleCargo(string? Cuenta = null, AcreedorCargo? Acreedor = null, bool SinComision = false)
+{
+    public const int LongitudMinimaCuenta = 3;
+    public const int LongitudMaximaCuenta = 12;
+
+    public static DetalleCargo Ninguno { get; } = new();
+}
+
 /// <summary>Un cargo o abono de un documento de venta: portes, seguro, envases, comisión, descuento de campaña…</summary>
 /// <param name="Valor">El importe, el tanto por ciento o lo que se cobra por cada kilo, unidad, bulto o palé. Nunca negativo: el signo lo da <paramref name="EsAbono"/>.</param>
 /// <param name="CodigoIva">El IVA de su línea, si va aparte. Dentro del precio lleva el de cada artículo.</param>
@@ -74,6 +92,21 @@ public sealed record DatosCargo(string Concepto, decimal Valor, string CodigoIva
 
     /// <summary>Los que caben en un documento.</summary>
     public const int Maximo = 50;
+
+    public DetalleCargo Detalle { get; init; } = DetalleCargo.Ninguno;
+
+    /// <summary>
+    /// El mismo con lo que tiene de puertas adentro. La cuenta es solo de los que van aparte: dentro del precio va a la de cada artículo, y el que es solo
+    /// coste no se vende. La comisión tampoco mira ese último.
+    /// </summary>
+    public Resultado<DatosCargo> Con(DetalleCargo detalle)
+    {
+        ArgumentNullException.ThrowIfNull(detalle);
+        var cuenta = Destino == DestinoCargo.Aparte && !string.IsNullOrWhiteSpace(detalle.Cuenta) ? detalle.Cuenta.Trim() : null;
+        return cuenta is not null && (cuenta.Length is < DetalleCargo.LongitudMinimaCuenta or > DetalleCargo.LongitudMaximaCuenta || !cuenta.All(char.IsAsciiDigit))
+            ? Fallo("cargo.cuenta_invalida", $"La cuenta «{cuenta}» de «{Concepto}» no es válida: han de ser de {DetalleCargo.LongitudMinimaCuenta} a {DetalleCargo.LongitudMaximaCuenta} dígitos.")
+            : Resultado.Ok(this with { Detalle = new DetalleCargo(cuenta, detalle.Acreedor, detalle.SinComision && Destino != DestinoCargo.SoloCoste) });
+    }
 
     /// <summary>Se factura una sola vez aunque el documento se facture en varias. Los demás van con cada parte.</summary>
     public bool EsFijo => Calculo == CalculoCargo.Importe;
@@ -130,6 +163,7 @@ public sealed class LineaCargoVenta
         Id = id;
         Orden = orden;
         (Concepto, Valor, CodigoIva, Calculo, EsAbono, Destino, Reparto, Base, PorDefecto) = datos;
+        (CuentaContable, AcreedorId, AcreedorNombre, SinComision) = (datos.Detalle.Cuenta, datos.Detalle.Acreedor?.Id, datos.Detalle.Acreedor?.Nombre, datos.Detalle.SinComision);
         PorcentajeIva = porcentajeIva;
     }
 
@@ -160,7 +194,21 @@ public sealed class LineaCargoVenta
     /// <summary>Lo puso la empresa, no quien hizo el documento.</summary>
     public bool PorDefecto { get; private set; }
 
-    public DatosCargo Datos() => new(Concepto, Valor, CodigoIva, Calculo, EsAbono, Destino, Reparto, Base, PorDefecto);
+    /// <summary>La de su línea en la factura. Null = la que digan las reglas de contabilización.</summary>
+    public string? CuentaContable { get; private set; }
+
+    /// <summary>El proveedor al que se lo paga la empresa.</summary>
+    public Guid? AcreedorId { get; private set; }
+
+    public string? AcreedorNombre { get; private set; }
+
+    /// <summary>No cuenta para la comisión del comercial.</summary>
+    public bool SinComision { get; private set; }
+
+    public DatosCargo Datos() => new(Concepto, Valor, CodigoIva, Calculo, EsAbono, Destino, Reparto, Base, PorDefecto)
+    {
+        Detalle = new DetalleCargo(CuentaContable, AcreedorId is { } id ? new AcreedorCargo(id, AcreedorNombre ?? string.Empty) : null, SinComision),
+    };
 }
 
 /// <summary>Un presupuesto, un pedido o un albarán, con sus cargos y abonos.</summary>
@@ -229,7 +277,14 @@ public sealed record CargaDeVenta(decimal? Kilos, decimal Bultos, decimal? Pales
 /// <param name="PorUnidad">Lo que suma (o resta) a cada unidad: al precio antes de su descuento, o al coste.</param>
 /// <param name="Orden">El puesto de ese cargo entre los de su documento.</param>
 /// <param name="Heredado">Viene en el precio del documento anterior; no es de este.</param>
-public sealed record CargoDeLinea(string Concepto, DestinoCargo Destino, decimal PorUnidad, int Orden = 0, bool Heredado = false);
+public sealed record CargoDeLinea(string Concepto, DestinoCargo Destino, decimal PorUnidad, int Orden = 0, bool Heredado = false)
+{
+    /// <summary>A quién se lo paga la empresa. Null = a nadie.</summary>
+    public AcreedorCargo? Acreedor { get; init; }
+
+    /// <summary>Lo que suma al precio no cuenta para la comisión del comercial.</summary>
+    public bool SinComision { get; init; }
+}
 
 /// <summary>Una línea en la que se reparten los cargos y abonos de su documento.</summary>
 /// <param name="Precio">El de una unidad, sin los cargos que se van a repartir. Null = por fijar.</param>
@@ -439,7 +494,7 @@ public static class CalculoCargos
                     continue;
                 }
 
-                _cargos[i].Add(new CargoDeLinea(d.Concepto, d.Destino, suma, orden));
+                _cargos[i].Add(new CargoDeLinea(d.Concepto, d.Destino, suma, orden) { Acreedor = d.Detalle.Acreedor, SinComision = d.Detalle.SinComision });
                 (enElPrecio ? _precios : _costes)[i] += suma;
             }
 

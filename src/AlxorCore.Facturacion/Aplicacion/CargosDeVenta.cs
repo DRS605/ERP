@@ -12,13 +12,69 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <param name="CodigoIva">El de su línea, si va aparte. Null = el general.</param>
 /// <param name="Porcentaje">Si no se dice <paramref name="Calculo"/>: con él es un tanto por ciento y, sin él, un importe.</param>
 /// <param name="PorDefecto">Es de los que la empresa aplica siempre.</param>
+/// <param name="Cuenta">La cuenta contable de su línea, si va aparte. Null = la que digan las reglas de contabilización.</param>
+/// <param name="AcreedorId">El proveedor al que se lo paga la empresa: el transportista, la aseguradora, un agente… Null = a nadie.</param>
+/// <param name="SinComision">No cuenta para la comisión del comercial.</param>
 public sealed record CargoComando(string? Concepto, decimal Valor, string? CodigoIva = null, bool Porcentaje = false, bool EsAbono = false, CalculoCargo? Calculo = null,
-    DestinoCargo Destino = DestinoCargo.Aparte, RepartoCargo Reparto = RepartoCargo.PorImporte, BaseCargo Base = BaseCargo.Neto, bool PorDefecto = false)
+    DestinoCargo Destino = DestinoCargo.Aparte, RepartoCargo Reparto = RepartoCargo.PorImporte, BaseCargo Base = BaseCargo.Neto, bool PorDefecto = false,
+    string? Cuenta = null, Guid? AcreedorId = null, bool SinComision = false)
 {
-    internal static CargoComando De(DatosCargo c) => new(c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.PorDefecto);
+    /// <summary>Cómo se llama ese proveedor. Solo para enseñarlo: al guardar se toma el de su ficha.</summary>
+    public string? AcreedorNombre { get; init; }
 
-    internal Resultado<DatosCargo> Datos() =>
-        DatosCargo.Crear(Concepto, Valor, CodigoIva, Calculo ?? (Porcentaje ? CalculoCargo.Porcentaje : CalculoCargo.Importe), EsAbono, Destino, Reparto, Base, PorDefecto);
+    internal static CargoComando De(DatosCargo c) => new(c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.PorDefecto,
+        c.Detalle.Cuenta, c.Detalle.Acreedor?.Id, c.Detalle.SinComision) { AcreedorNombre = c.Detalle.Acreedor?.Nombre };
+
+    /// <summary>Lo escrito, comprobado por sí solo. La cuenta y el acreedor los comprueba <see cref="DetallesDeCargos"/>.</summary>
+    internal Resultado<DatosCargo> Datos()
+    {
+        var datos = DatosCargo.Crear(Concepto, Valor, CodigoIva, Calculo ?? (Porcentaje ? CalculoCargo.Porcentaje : CalculoCargo.Importe), EsAbono, Destino, Reparto, Base, PorDefecto);
+        return datos.EsFallo ? datos : datos.Valor.Con(new DetalleCargo(Cuenta, AcreedorId is { } id && id != Guid.Empty ? new AcreedorCargo(id, string.Empty) : null, SinComision));
+    }
+}
+
+/// <summary>Comprueba la cuenta y el acreedor de unos cargos y abonos: que la cuenta se pueda usar en el plan de la empresa y que el acreedor exista, y le pone su nombre.</summary>
+public sealed class DetallesDeCargos
+{
+    private readonly IConsultaPlanContable _plan;
+    private readonly IConsultaProveedores _proveedores;
+
+    public DetallesDeCargos(IConsultaPlanContable plan, IConsultaProveedores proveedores)
+    {
+        _plan = plan;
+        _proveedores = proveedores;
+    }
+
+    /// <param name="soloDeAlta">Es para guardarlo en los de la empresa: un acreedor de baja no vale. En un documento sí, que puede ser de antes.</param>
+    internal async Task<Resultado<IReadOnlyList<DatosCargo>>> ComprobarAsync(Guid empresaId, IReadOnlyList<DatosCargo> cargos, CancellationToken ct, bool soloDeAlta = false)
+    {
+        var cuentas = cargos.Select(c => c.Detalle.Cuenta).OfType<string>().Distinct().ToList();
+        if (cuentas.Count > 0 && await _plan.NoAdmitidasAsync(empresaId, cuentas, ct).ConfigureAwait(false) is [var mala, ..])
+        {
+            return Fallo("cargo.cuenta_inexistente", $"La cuenta «{mala}» de «{cargos.First(c => c.Detalle.Cuenta == mala).Concepto}» no existe en el plan contable ni cuelga de ninguna de sus cuentas: elige una de la lista o una subcuenta suya.");
+        }
+
+        var nombres = new Dictionary<Guid, string>();
+        foreach (var cargo in cargos.Where(c => c.Detalle.Acreedor is not null).DistinctBy(c => c.Detalle.Acreedor!.Id))
+        {
+            if (await _proveedores.ObtenerAsync(cargo.Detalle.Acreedor!.Id, ct).ConfigureAwait(false) is not { } proveedor)
+            {
+                return Fallo("cargo.acreedor_no_existe", $"El acreedor de «{cargo.Concepto}» no existe: elige uno de los proveedores.");
+            }
+
+            if (soloDeAlta && !proveedor.Activo)
+            {
+                return Fallo("cargo.acreedor_de_baja", $"«{proveedor.Nombre}» está de baja: elige otro acreedor para «{cargo.Concepto}».");
+            }
+
+            nombres[proveedor.Id] = proveedor.Nombre;
+        }
+
+        return Resultado.Ok<IReadOnlyList<DatosCargo>>(nombres.Count == 0 ? cargos
+            : cargos.Select(c => c.Detalle.Acreedor is { } a ? c with { Detalle = c.Detalle with { Acreedor = a with { Nombre = nombres[a.Id] } } } : c).ToList());
+    }
+
+    private static Resultado<IReadOnlyList<DatosCargo>> Fallo(string codigo, string mensaje) => Resultado.Fallo<IReadOnlyList<DatosCargo>>(Error.Validacion(codigo, mensaje));
 }
 
 /// <summary>Un cargo o abono de un presupuesto, un pedido o un albarán.</summary>
@@ -31,6 +87,17 @@ public sealed record CargoVentaDto(Guid Id, string Concepto, decimal Valor, stri
 
     /// <summary>Los kilos, unidades, bultos o palés por los que se cobra, si va aparte. Uno si es un importe o un tanto por ciento.</summary>
     public decimal Cantidad { get; init; } = 1m;
+
+    /// <summary>La cuenta contable de su línea, si va aparte. Null = la que digan las reglas de contabilización.</summary>
+    public string? Cuenta { get; init; }
+
+    /// <summary>El proveedor al que se lo paga la empresa. Null = a nadie.</summary>
+    public Guid? AcreedorId { get; init; }
+
+    public string? AcreedorNombre { get; init; }
+
+    /// <summary>No cuenta para la comisión del comercial.</summary>
+    public bool SinComision { get; init; }
 
     /// <summary>Lo que suma al documento, o a su coste si es solo coste. Con signo menos si es un abono.</summary>
     public decimal Importe { get; init; }
@@ -45,7 +112,10 @@ public sealed record CargoVentaDto(Guid Id, string Concepto, decimal Valor, stri
         return cargos.Select(x =>
         {
             var (id, orden, c, iva) = x;
-            var dto = new CargoVentaDto(id, c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.PorDefecto) { PorcentajeIva = iva };
+            var dto = new CargoVentaDto(id, c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Calculo, c.Destino, c.Reparto, c.Base, c.PorDefecto)
+            {
+                PorcentajeIva = iva, Cuenta = c.Detalle.Cuenta, AcreedorId = c.Detalle.Acreedor?.Id, AcreedorNombre = c.Detalle.Acreedor?.Nombre, SinComision = c.Detalle.SinComision,
+            };
             return c.Destino == DestinoCargo.Aparte && sueltos.TryDequeue(out var suelto) ? dto with { Cantidad = suelto.Cantidad, Importe = suelto.Importe }
                 : dto with { Importe = Redondeo.Dos(enLineas.Sum(l => l.Cantidad * CalculoCargos.DeUnCargo(l.Cargos, orden) * (c.Destino == DestinoCargo.EnElPrecio ? 1m - (l.Descuento / 100m) : 1m))) };
         }).ToList();
@@ -81,9 +151,11 @@ public sealed class CargosDeVenta
     private readonly IConsultaProductos _productos;
     private readonly IResolverIvaEmpresa _resolverIva;
     private readonly IAvisosPeticion _avisos;
+    private readonly DetallesDeCargos _detalles;
 
-    public CargosDeVenta(IRepositorioCargosDefecto defecto, IConsultaProductos productos, IResolverIvaEmpresa resolverIva, IAvisosPeticion avisos)
+    public CargosDeVenta(IRepositorioCargosDefecto defecto, IConsultaProductos productos, IResolverIvaEmpresa resolverIva, IAvisosPeticion avisos, DetallesDeCargos detalles)
     {
+        _detalles = detalles;
         _defecto = defecto;
         _productos = productos;
         _resolverIva = resolverIva;
@@ -94,6 +166,11 @@ public sealed class CargosDeVenta
     /// <param name="moneda">La del documento. La empresa los tiene puestos en euros.</param>
     internal async Task<IReadOnlyList<DatosCargo>> PorDefectoAsync(Guid empresaId, ClienteDto cliente, MonedaDocumento moneda, CancellationToken ct) =>
         CargosAbonosAplicables.Resolver(await _defecto.ListarActivosAsync(empresaId, ct).ConfigureAwait(false), cliente.Id, cliente.Tipo).Select(c => c.Datos().Pasar(MonedaDocumento.Euro, moneda)).ToList();
+
+    /// <summary>Los que la empresa tiene guardados para elegirlos al hacer un documento: no se aplican solos a nadie.</summary>
+    /// <param name="moneda">La del documento. La empresa los tiene puestos en euros.</param>
+    internal async Task<IReadOnlyList<DatosCargo>> GuardadosAsync(Guid empresaId, MonedaDocumento moneda, CancellationToken ct) =>
+        (await _defecto.ListarActivosAsync(empresaId, ct).ConfigureAwait(false)).Where(c => c.Ambito == AmbitoCargoAbono.AMano).Select(c => c.Datos().Pasar(MonedaDocumento.Euro, moneda)).ToList();
 
     /// <summary>Los de un documento, comprobados y con el IVA que les toca según el régimen del cliente.</summary>
     /// <param name="deSiempre">
@@ -115,6 +192,13 @@ public sealed class CargosDeVenta
             datos.Add(suyo.Valor);
         }
 
+        var comprobados = await _detalles.ComprobarAsync(empresaId, datos, ct).ConfigureAwait(false);
+        if (comprobados.EsFallo)
+        {
+            return Resultado.Fallo<IReadOnlyList<CargoConIva>>(comprobados.Error);
+        }
+
+        datos = [.. comprobados.Valor];
         if (deSiempre && cliente is not null)
         {
             datos.AddRange((await PorDefectoAsync(empresaId, cliente, moneda, ct).ConfigureAwait(false)).Where(c => esFactura || c.Destino != DestinoCargo.Aparte));

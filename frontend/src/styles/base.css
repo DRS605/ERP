@@ -4166,6 +4166,23 @@ td .contacto-lote {
   gap: 4px 8px;
   font-size: 13px;
 }
+.linea-cargo .detalle-cargo {
+  grid-column: 1 / -1;
+  padding: 10px 12px 4px;
+  background: var(--band);
+  border-radius: 6px;
+}
+.anadir-cargo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.anadir-cargo select {
+  width: auto;
+  max-width: 100%;
+  font-size: 13px;
+}
 .linea-cargo .a-donde select {
   width: auto;
   max-width: 100%;

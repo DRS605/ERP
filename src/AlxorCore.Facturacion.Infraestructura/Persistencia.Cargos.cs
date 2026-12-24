@@ -29,6 +29,10 @@ internal static class MapeoCargos
         cargo.Property(c => c.Reparto).HasColumnName("reparto").HasConversion<string>().HasMaxLength(LongitudEnumerado).IsRequired();
         cargo.Property(c => c.Base).HasColumnName("base").HasConversion<string>().HasMaxLength(LongitudEnumerado).IsRequired();
         cargo.Property(c => c.PorDefecto).HasColumnName("por_defecto").HasDefaultValue(false).IsRequired();
+        cargo.Property(c => c.CuentaContable).HasColumnName("cuenta_contable").HasMaxLength(DetalleCargo.LongitudMaximaCuenta);
+        cargo.Property(c => c.AcreedorId).HasColumnName("acreedor_id");
+        cargo.Property(c => c.AcreedorNombre).HasColumnName("acreedor_nombre").HasMaxLength(AcreedorCargo.LongitudMaximaNombre);
+        cargo.Property(c => c.SinComision).HasColumnName("sin_comision").HasDefaultValue(false).IsRequired();
     }
 
     /// <summary>Lo mismo en un cargo o abono por defecto de la empresa.</summary>
@@ -42,6 +46,20 @@ internal static class MapeoCargos
         cargo.Property(c => c.Destino).HasColumnName("destino").HasConversion<string>().HasMaxLength(LongitudEnumerado).IsRequired();
         cargo.Property(c => c.Reparto).HasColumnName("reparto").HasConversion<string>().HasMaxLength(LongitudEnumerado).IsRequired();
         cargo.Property(c => c.Base).HasColumnName("base").HasConversion<string>().HasMaxLength(LongitudEnumerado).IsRequired();
+        cargo.Property(c => c.CuentaContable).HasColumnName("cuenta_contable").HasMaxLength(DetalleCargo.LongitudMaximaCuenta);
+        cargo.Property(c => c.AcreedorId).HasColumnName("acreedor_id");
+        cargo.Property(c => c.AcreedorNombre).HasColumnName("acreedor_nombre").HasMaxLength(AcreedorCargo.LongitudMaximaNombre);
+        cargo.Property(c => c.SinComision).HasColumnName("sin_comision").HasDefaultValue(false).IsRequired();
+    }
+
+    /// <summary>Lo que se le puso al cargo o abono del que es una línea de una factura.</summary>
+    public static void DetalleDelCargo(this OwnedNavigationBuilder<Factura, LineaFactura> linea)
+    {
+        linea.Property(l => l.CuentaContable).HasColumnName("cuenta_contable").HasMaxLength(Dominio.DetalleCargo.LongitudMaximaCuenta);
+        linea.Property(l => l.AcreedorId).HasColumnName("acreedor_id");
+        linea.Property(l => l.AcreedorNombre).HasColumnName("acreedor_nombre").HasMaxLength(AcreedorCargo.LongitudMaximaNombre);
+        linea.Property(l => l.SinComision).HasColumnName("sin_comision").HasDefaultValue(false).IsRequired();
+        linea.Ignore(l => l.BaseComision);
     }
 
     /// <summary>Lo que pesa y abulta cada unidad de una línea y los cargos que lleva en su precio o en su coste.</summary>

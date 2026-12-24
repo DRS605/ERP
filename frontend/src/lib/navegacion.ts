@@ -72,6 +72,7 @@ export const AREAS: Area[] = [
           e("/cambios-precio", "Cambios de precio"),
           e("/margenes", "Márgenes"),
           e("/comisiones", "Comisiones"),
+          e("/cargos-acreedor", "Cargos por acreedor"),
           e("/objetivos-venta", "Objetivos de venta"),
         ],
       },

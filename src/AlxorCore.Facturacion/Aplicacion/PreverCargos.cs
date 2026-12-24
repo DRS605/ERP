@@ -69,6 +69,16 @@ public sealed class PreverCargos
             : Resultado.Ok<IReadOnlyList<CargoComando>>((await _cargos.PorDefectoAsync(empresaId, cliente, moneda.Valor, ct).ConfigureAwait(false)).Select(CargoComando.De).ToList());
     }
 
+    /// <summary>Los que la empresa tiene guardados para elegirlos a mano.</summary>
+    /// <param name="divisa">En qué moneda se quieren sus importes. Null = en euros.</param>
+    /// <param name="cambio">Las unidades de esa moneda que se dan por un euro. Null = el cambio de hoy.</param>
+    public async Task<Resultado<IReadOnlyList<CargoComando>>> GuardadosAsync(Guid empresaId, string? divisa = null, decimal? cambio = null, CancellationToken ct = default)
+    {
+        var moneda = await _monedas.ParaCalcularAsync(empresaId, divisa, cambio, _reloj.Hoy, ct).ConfigureAwait(false);
+        return moneda.EsFallo ? Resultado.Fallo<IReadOnlyList<CargoComando>>(moneda.Error)
+            : Resultado.Ok<IReadOnlyList<CargoComando>>((await _cargos.GuardadosAsync(empresaId, moneda.Valor, ct).ConfigureAwait(false)).Select(CargoComando.De).ToList());
+    }
+
     public async Task<Resultado<CargosPrevistos>> EjecutarAsync(Guid empresaId, PreverCargosComando d, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(d);

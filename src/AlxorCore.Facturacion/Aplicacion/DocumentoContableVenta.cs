@@ -96,7 +96,7 @@ internal static class DocumentoContableVenta
 
     private static decimal CuotaIgic(Factura f) => f.Lineas.Where(l => Impuesto.EsIgic(l.CodigoIva)).Sum(l => l.CuotaIva);
 
-    // Un abono, un descuento de documento o el pronto pago son líneas sin artículo y en negativo.
+    // Un abono, un descuento de documento o el pronto pago son líneas sin artículo y en negativo. Uno con su propia cuenta no rebaja las demás: va a ella.
     // Si el impuesto de los envases de plástico no va en su línea, lo que se repercute está dentro del precio de cada artículo.
     private static IEnumerable<LineaContabilizable> Reparto(Factura f, IReadOnlyList<NuevaLinea>? datos = null, Func<LineaFactura, bool>? cuales = null)
     {
@@ -119,7 +119,7 @@ internal static class DocumentoContableVenta
             var entregada = dato?.CantidadEntregada ?? 0m;
             var reconocida = Reconocida(l, entregada, dato?.Origen?.Albaran?.Tasa ?? f.Cambio);
             return aparte || l.ProductoId is null
-                ? [new LineaContabilizable(l.ProductoId, l.Base, reconocida, Descuento: l.ProductoId is null && l.PrecioUnitario < 0m)]
+                ? [new LineaContabilizable(l.ProductoId, l.Base, reconocida, Descuento: l is { ProductoId: null, CuentaContable: null, PrecioUnitario: < 0m }) { Cuenta = l.CuentaContable }]
                 : SinImpuesto(l.ProductoId, l.Base, reconocida, PlasticoDocumento.CuotaRepercutida(l.Plastico, l.Cantidad), PlasticoDocumento.CuotaRepercutida(l.Plastico, entregada));
         });
     }

@@ -1939,7 +1939,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   con recargo de equivalencia no sumaba el recargo a la cuota. Ahora el registro, su huella, el QR y el SII llevan la base más el IVA y el recargo.
   Los registros ya hechos no se tocan: siguen mostrando lo que declararon. Una rectificativa por diferencias lleva también el recargo que devuelve.
   Migración `ImporteDeclaradoEnVerifactu`. Tests: `VerifactuTests` y `VerifactuXmlEndpointsTests`.
-- Siguiente: lo que falta de cargos y series (V4), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
+- **V4c2 Acreedor, cuenta y comisión de los cargos** ✅ — en cada cargo o abono se dice a qué **proveedor** se lo paga la empresa, en qué **cuenta** va su línea y si
+  cuenta para la **comisión** del comercial. El cliente no lo ve. Pasa del presupuesto a la factura y llega al asiento y a la comisión. **Cargos por acreedor** (Ventas ›
+  Análisis) junta lo que se debe a cada uno por lo facturado y por lo entregado sin facturar. Además se pueden **guardar cargos para elegirlos** en un documento, sin que se
+  pongan solos. Un proveedor que solo sale en un cargo ya no se puede eliminar, aunque vaya dentro del precio o en una periódica. Migraciones `DetalleDeLosCargos`
+  (Facturación) y `UsoEnListas` (Organización). Ver `docs/modulos/cargos-abonos.md`.
+- Siguiente: los suplidos y las series (V4), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

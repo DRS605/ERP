@@ -6166,10 +6166,10 @@
       const por={PorKilo:"por kilo",PorUnidad:"por unidad",PorBulto:"por bulto",PorPale:"por palé"};
       const va={Aparte:"En una línea aparte",EnElPrecio:"Dentro del precio",SoloCoste:"Solo como coste"};
       const cuanto=c=>(c.esAbono?"−":"")+(c.calculo==="Porcentaje"?String(c.valor).replace(".",",")+" %":por[c.calculo]?eurPrecio(c.valor)+" "+por[c.calculo]:eur(c.valor));
-      const aQuien=c=>c.ambito==="TipoCliente"?"A los de tipo "+cpEscapar(c.tipoClienteDestino||""):c.ambito==="Cliente"?"A "+cpEscapar(deCliente[c.clienteDestinoId]||"un cliente"):"A todos los clientes";
+      const aQuien=c=>c.ambito==="TipoCliente"?"A los de tipo "+cpEscapar(c.tipoClienteDestino||""):c.ambito==="Cliente"?"A "+cpEscapar(deCliente[c.clienteDestinoId]||"un cliente"):c.ambito==="AMano"?"Solo cuando se elija":"A todos los clientes";
       const filas=(lista||[]).map(c=>`<tr style="cursor:pointer" onclick="modalCargoDefecto('${c.id}')"><td><strong>${cpEscapar(c.concepto)}</strong>${c.activo?'':' <span class="pill neg">Desactivado</span>'}</td><td>${c.esAbono?"Abono":"Cargo"}</td><td class="num">${cuanto(c)}</td><td>${va[c.destino]||""}</td><td class="mono">${c.destino==="Aparte"?cpEscapar(c.codigoIva):""}</td><td>${aQuien(c)}</td>
           <td class="right"><button class="btn small ghost" onclick="event.stopPropagation();modalCargoDefecto('${c.id}')">Abrir</button></td></tr>`).join("");
-      return panel("Cargos y abonos",filas?`<table class="lista-limpia"><thead><tr><th>Concepto</th><th>Suma o resta</th><th class="num">Cuánto</th><th>A dónde va</th><th>IVA</th><th>Se aplica</th><th></th></tr></thead><tbody>${filas}</tbody></table>`:'<p class="muted">No se aplica ninguno siempre. En cada documento se pueden añadir los que hagan falta.</p>',`<button class="btn small" onclick="modalCargoDefecto()">+ Nuevo cargo o abono</button>`);
+      return panel("Cargos y abonos",filas?`<table class="lista-limpia"><thead><tr><th>Concepto</th><th>Suma o resta</th><th class="num">Cuánto</th><th>A dónde va</th><th>IVA</th><th>Se aplica</th><th></th></tr></thead><tbody>${filas}</tbody></table>`:'<p class="muted">No hay ninguno guardado. En cada documento se pueden añadir los que hagan falta.</p>',`<button class="btn small" onclick="modalCargoDefecto()">+ Nuevo cargo o abono</button>`);
     }
     function modalCargoDefecto(id){ abrirFichaReact("cargo-defecto", id||null); }
     function panelCobroHtml(){

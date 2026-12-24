@@ -220,24 +220,41 @@ export function recuperadasDeAnulada(f: Pick<Factura, "estado" | "lineas">, docu
 }
 
 /**
- * Lo mismo que otra factura: sus artículos con los precios que tenga hoy el cliente y lo que se describió a mano con el suyo. Lo que restaba pasa a ser un abono.
+ * Lo mismo que otra factura: sus artículos con los precios que tenga hoy el cliente y lo que se describió a mano con el suyo. Lo que restaba, y lo que se le paga a otro o lleva
+ * su cuenta o su comisión, pasa a ser un cargo o un abono. Los que iban dentro del precio, o solo en el coste, también, por lo que sumaban entre todas las líneas.
  * El pronto pago, el impuesto de los envases y los cargos que la empresa aplica siempre o que traen sus documentos se calculan de nuevo.
  * @param recuperadas Las que vuelven a salir de sus documentos.
  * @param seAnaden Lo que se le añade solo a la nueva por esos documentos.
  */
-export function copiaDeFactura(f: Pick<Factura, "id" | "lineas">, deSiempre: DatosCargo[], recuperadas: Map<LineaFactura, LineaEnAlbaran> = new Map(), seAnaden: string[] = []): { lineas: LineaEnAlbaran[]; abonos: DatosCargo[] } {
+export function copiaDeFactura(f: Pick<Factura, "id" | "lineas">, deSiempre: DatosCargo[], recuperadas: Map<LineaFactura, LineaEnAlbaran> = new Map(), seAnaden: string[] = []): { lineas: LineaEnAlbaran[]; cargos: DatosCargo[] } {
   const [conceptos, anadidos] = [vanAparte(deSiempre).map((c) => c.concepto), seAnaden.map(sinDocumento)];
   const deNuevo = (l: LineaFactura) => l.esImpuestoPlastico || l.descripcion.startsWith(PRONTO_PAGO) || anadidos.includes(sinDocumento(l.descripcion)) || conceptos.some((c) => l.descripcion === c || l.descripcion.startsWith(`${c} (`));
   const suyas = f.lineas.filter((l) => l.productoId || recuperadas.has(l) || !deNuevo(l));
+  const esCargo = (l: LineaFactura) => !l.productoId && !recuperadas.has(l) && (l.base < 0 || !!l.cuentaContable || !!l.acreedorId || !!l.sinComision);
   return {
-    lineas: suyas.filter((l) => l.productoId || recuperadas.has(l) || l.base >= 0).map((l, i) => recuperadas.get(l) ?? {
+    lineas: suyas.filter((l) => !esCargo(l)).map((l, i) => recuperadas.get(l) ?? {
       clave: `copia-${f.id}-${i}`, productoId: l.productoId ?? "", descripcion: l.descripcion, cantidad: l.cantidad, precioUnitario: l.precioUnitario, descuento: l.productoId ? 0 : l.porcentajeDescuento, codigoIva: l.codigoIva,
       lote: "", esKit: !!l.kit, referenciaCliente: l.referenciaCliente, facturada: 0, aMano: !l.productoId,
     }),
-    abonos: suyas.filter((l) => !l.productoId && !recuperadas.has(l) && l.base < 0).map((l) => ({
-      concepto: l.descripcion, valor: Math.abs(l.base), codigoIva: l.codigoIva, calculo: "Importe", esAbono: true, destino: "Aparte", reparto: "PorImporte", base: "Neto",
-    })),
+    cargos: [...enLaMercancia(suyas.filter((l) => !recuperadas.has(l)), deSiempre.map((c) => c.concepto)), ...suyas.filter(esCargo).map((l): DatosCargo => ({
+      concepto: l.descripcion, valor: Math.abs(l.base), codigoIva: l.codigoIva, calculo: "Importe", esAbono: l.base < 0, destino: "Aparte", reparto: "PorImporte", base: "Neto",
+      cuenta: l.cuentaContable, acreedorId: l.acreedorId, acreedorNombre: l.acreedorNombre, sinComision: l.sinComision,
+    }))],
   };
+}
+/** Los cargos y abonos repartidos en el precio o en el coste de unas líneas, cada uno con lo que suma en total. */
+function enLaMercancia(lineas: LineaFactura[], menos: string[]): DatosCargo[] {
+  const suman = new Map<string, DatosCargo & { suma: number }>();
+  for (const l of lineas) {
+    for (const c of (l.cargos ?? []).filter((x) => x.destino !== "Aparte" && !menos.includes(x.concepto))) {
+      const clave = [c.destino, c.acreedor?.id, !!c.sinComision, c.concepto].join("|");
+      const antes = suman.get(clave) ?? {
+        suma: 0, concepto: c.concepto, valor: 0, codigoIva: l.codigoIva, calculo: "Importe", esAbono: false, destino: c.destino, reparto: "PorImporte", base: "Neto", acreedorId: c.acreedor?.id, acreedorNombre: c.acreedor?.nombre, sinComision: c.sinComision,
+      };
+      suman.set(clave, { ...antes, suma: antes.suma + redondear(l.cantidad * c.porUnidad * (c.destino === "EnElPrecio" ? 1 - l.porcentajeDescuento / 100 : 1)) });
+    }
+  }
+  return [...suman.values()].map(({ suma, ...c }) => ({ ...c, valor: Math.abs(redondear(suma)), esAbono: suma < 0 })).filter((c) => c.valor > 0);
 }
 /** De la cabecera, lo que no cambia con el día. Al rehacer una anulada, también lo que era solo de ella. */
 export const cabeceraCopiada = (f: Factura): Partial<FormularioNueva> => ({

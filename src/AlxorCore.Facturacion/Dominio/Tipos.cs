@@ -86,7 +86,11 @@ public sealed record NuevaLinea(
     bool ImpuestoPlastico = false,
     OrigenDeLinea? Origen = null,
     bool EnEuros = false,
-    LineaRectificada? Rectifica = null);
+    LineaRectificada? Rectifica = null)
+{
+    /// <summary>Si la línea es de un cargo o abono que va aparte, lo que tiene de puertas adentro.</summary>
+    public DetalleCargo? Cargo { get; init; }
+}
 
 /// <summary>De dónde sale lo que factura una línea.</summary>
 /// <param name="Albaran">Con el que se entregó. Null si la mercancía sale con la factura.</param>

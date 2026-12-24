@@ -1029,10 +1029,19 @@ $null = Call POST "/parametros/cargos-defecto" @{ concepto = "Gastos de gestion"
 $conPortes = Call POST "/presupuestos" @{ clienteId = $clientes[2]; diasValidez = 15; omitirCargosDefecto = $true; cabecera = @{ portes = "Pagados"; observaciones = "Precios con el transporte incluido." }
     lineas = @(@{ productoId = $esmalte; cantidad = 40 }, @{ productoId = $papel; cantidad = 20 }); cargos = @(
         @{ concepto = "Ecotasa"; valor = 0.05; calculo = "PorKilo"; destino = "EnElPrecio"; porDefecto = $true },
-        @{ concepto = "Transporte"; valor = 90; calculo = "Importe"; destino = "EnElPrecio"; reparto = "PorKilos" },
+        @{ concepto = "Transporte"; valor = 90; calculo = "Importe"; destino = "EnElPrecio"; reparto = "PorKilos"; acreedorId = $acreedorTba },
         @{ concepto = "Seguro de la mercancia"; valor = 1; calculo = "Porcentaje"; destino = "SoloCoste" },
         @{ concepto = "Envases"; valor = 0.5; codigoIva = "IVA21"; calculo = "PorBulto"; destino = "Aparte" }) }
 Paso "2 cargos que se aplican siempre y el presupuesto $($conPortes.numeroCompleto) con el transporte en el precio, los envases aparte y el seguro como coste"
+# Uno guardado para elegirlo, con su cuenta y el transportista al que se le paga, y dos ventas que lo llevan: una ya facturada y otra solo entregada.
+$null = Call POST "/parametros/cargos-defecto" @{ concepto = "Portes urgentes"; valor = 38; codigoIva = "IVA21"; destino = "Aparte"; orden = 30; ambito = "AMano"; cuenta = "75900001"
+    acreedorId = $acreedorTba; sinComision = $true }
+$urgentes = @{ concepto = "Portes urgentes"; valor = 38; codigoIva = "IVA21"; destino = "Aparte"; cuenta = "75900001"; acreedorId = $acreedorTba; sinComision = $true }
+$conAcreedor = Call POST "/facturas" @{ clienteId = $clientes[2]; omitirCargosDefecto = $true; lineas = @(@{ productoId = $papel; cantidad = 30 }); cargos = @(
+        $urgentes, @{ concepto = "Mediacion"; valor = 2; calculo = "Porcentaje"; destino = "SoloCoste"; acreedorId = $acreedorAgente }) }
+$porFacturar = Call POST "/albaranes-venta" @{ clienteId = $clientes[2]; omitirCargosDefecto = $true; lineas = @(@{ productoId = $esmalte; cantidad = 6 }); cargos = @(
+        @{ concepto = "Transporte"; valor = 24; calculo = "Importe"; destino = "EnElPrecio"; acreedorId = $acreedorTba }) }
+Paso "los portes urgentes, guardados para elegirlos, y lo que se debe por ellos al transportista en $($conAcreedor.numeroCompleto) y en $($porFacturar.numeroCompleto), sin facturar"
 
 # Presupuestos en cada estado: uno que va por la segunda version, otro que caduca pasado manana, uno caducado, uno rechazado, y uno aceptado del que ha salido
 # su pedido.

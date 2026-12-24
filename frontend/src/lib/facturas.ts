@@ -1,5 +1,6 @@
 import type { KitDeLinea } from "../components/DescripcionLinea";
 import type { TicketCanjeado } from "./canje";
+import type { CargoDeLinea } from "./cargosVenta";
 import type { ImporteCentro } from "./centrosCoste";
 import { formatearIban } from "./iban";
 import { dineroEn, type ConMoneda } from "./moneda";
@@ -129,6 +130,13 @@ export interface LineaFactura {
   baseDivisa?: number | null;
   kit?: KitDeLinea | null;
   referenciaCliente?: string | null;
+  /** Los cargos y abonos que lleva dentro de su precio o que solo son coste. */
+  cargos?: CargoDeLinea[];
+  /** Si es la línea de un cargo o abono, lo que tiene de puertas adentro: su cuenta, a quién se le paga y si cuenta para la comisión. */
+  cuentaContable?: string | null;
+  acreedorId?: string | null;
+  acreedorNombre?: string | null;
+  sinComision?: boolean;
   /** El cliente que lo recibió, si no es al que se factura. */
   entregadoAId?: string | null;
   entregadoANombre?: string | null;

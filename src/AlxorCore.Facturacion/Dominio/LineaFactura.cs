@@ -60,6 +60,7 @@ public sealed class LineaFactura : EntidadBase<Guid>
         SuReferencia = string.IsNullOrWhiteSpace(datos.Origen?.SuReferencia) ? null : datos.Origen.SuReferencia.Trim();
         RectificaFacturaId = datos.Rectifica?.FacturaId;
         RectificaLineaId = datos.Rectifica?.LineaId;
+        (CuentaContable, AcreedorId, AcreedorNombre, SinComision) = (datos.Cargo?.Cuenta, datos.Cargo?.Acreedor?.Id, datos.Cargo?.Acreedor?.Nombre, datos.Cargo?.SinComision ?? false);
 
         if (datos.PreciosConIvaIncluido)
         {
@@ -101,6 +102,7 @@ public sealed class LineaFactura : EntidadBase<Guid>
         (Base, CuotaIva, CuotaRecargo, BaseDivisa, CuotaIvaDivisa, CuotaRecargoDivisa) = (l.Base, l.CuotaIva, l.CuotaRecargo, l.BaseDivisa, l.CuotaIvaDivisa, l.CuotaRecargoDivisa);
         (Kit, ReferenciaCliente, Medidas, Cargos) = (l.Kit, l.ReferenciaCliente, l.Medidas is { } m ? m with { } : null, l.Cargos.Select(c => c with { }).ToList());
         (Plastico, EsImpuestoPlastico, SuReferencia) = (l.Plastico, l.EsImpuestoPlastico, l.SuReferencia);
+        (CuentaContable, AcreedorId, AcreedorNombre, SinComision) = (l.CuentaContable, l.AcreedorId, l.AcreedorNombre, l.SinComision);
         CantidadEntregada = EsVentaDeMercancia ? Cantidad : 0m;
     }
 
@@ -240,7 +242,22 @@ public sealed class LineaFactura : EntidadBase<Guid>
         // Lo que cuestan sus cargos se vuelve a sumar al crearla.
         CosteUnitario - moneda.PrecioAEuros(CalculoCargos.EnElCoste(Cargos)), PorcentajeRecargo, conIvaIncluido, UnidadPrecio, PrecioEnUnidadPrecio, FactorPrecio,
         PermiteImporteNegativo: PrecioDocumento < 0m, Instantanea: Instantanea(), Plastico: Plastico,
-        Origen: EntregadoAId is { } id ? new OrigenDeLinea(null, null, null, Entregado: new ReceptorDeLinea(id, EntregadoANombre ?? string.Empty)) : null, Rectifica: rectifica);
+        Origen: EntregadoAId is { } id ? new OrigenDeLinea(null, null, null, Entregado: new ReceptorDeLinea(id, EntregadoANombre ?? string.Empty)) : null, Rectifica: rectifica)
+    {
+        Cargo = CuentaContable is null && AcreedorId is null && !SinComision ? null
+            : new DetalleCargo(CuentaContable, AcreedorId is { } acreedor ? new AcreedorCargo(acreedor, AcreedorNombre ?? string.Empty) : null, SinComision),
+    };
+
+    /// <summary>La cuenta que se le puso al cargo del que es la línea. Null = la que digan el artículo o las reglas de contabilización.</summary>
+    public string? CuentaContable { get; private set; }
+
+    /// <summary>Si es de un cargo, el proveedor al que se lo paga la empresa.</summary>
+    public Guid? AcreedorId { get; private set; }
+
+    public string? AcreedorNombre { get; private set; }
+
+    /// <summary>Es de un cargo que no cuenta para la comisión del comercial.</summary>
+    public bool SinComision { get; private set; }
 
     /// <summary>Base imponible de la línea (cantidad × precio − descuento).</summary>
     public decimal Base { get; private set; }
@@ -277,8 +294,25 @@ public sealed class LineaFactura : EntidadBase<Guid>
     /// </summary>
     public decimal? PorcentajeComision { get; private set; }
 
-    /// <summary>Comisión de la línea (base × % congelado); 0 sin comercial.</summary>
-    public decimal ImporteComision => PorcentajeComision is { } p ? Redondeo.Dos(Base * p / 100m) : 0m;
+    /// <summary>De la base de la línea, lo que cuenta para la comisión: sin los cargos y abonos de su precio que no cuentan.</summary>
+    public decimal BaseComision
+    {
+        get
+        {
+            var fuera = Cargos.Where(c => c is { Destino: DestinoCargo.EnElPrecio, SinComision: true }).Sum(c => c.PorUnidad);
+            if (SinComision || fuera == 0m || BaseDocumento == 0m)
+            {
+                return SinComision ? 0m : Base;
+            }
+
+            // Los cargos de una línea están en la moneda de la factura.
+            var suyo = Redondeo.Dos(Cantidad * fuera * (1m - (PorcentajeDescuento / 100m)));
+            return Base - (BaseDivisa is null ? suyo : Redondeo.Dos(suyo * Base / BaseDocumento));
+        }
+    }
+
+    /// <summary>Comisión de la línea (lo que cuenta para ella × % congelado); 0 sin comercial.</summary>
+    public decimal ImporteComision => PorcentajeComision is { } p ? Redondeo.Dos(BaseComision * p / 100m) : 0m;
 
     internal void FijarComision(decimal? porcentaje) => PorcentajeComision = porcentaje;
 }

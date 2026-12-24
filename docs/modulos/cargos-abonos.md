@@ -13,6 +13,9 @@ uno a otro. Viven en **Facturación** (`Dominio/CargosVenta.cs`: `DatosCargo`, `
 | Reparto (`Reparto`) | Un importe que entra en el precio o en el coste se reparte por **importe**, por **kilos**, por **unidades** o por **bultos**. |
 | Base (`Base`) | Un tanto por ciento va sobre el precio **con descuento**, **sin descuento** o **con los cargos anteriores** encima. |
 | Orden | Se aplican de arriba abajo. Solo importa en los tantos por ciento sobre los cargos anteriores. |
+| **Acreedor** | El proveedor al que se lo paga la empresa: el transportista, la aseguradora, un agente… El cliente no lo ve. |
+| **Cuenta contable** | La de su línea en el asiento, si va aparte. |
+| **Comisión** | Si cuenta para la del comercial. Cuenta mientras no se diga lo contrario. |
 
 - **Dentro del precio.** Cada línea guarda el precio que se le puso (`precioSinCargos`), el que queda (`precioUnitario`) y cuánto le suma cada uno (`cargos`). El
   IVA, el recargo, la comisión, la contabilidad y los informes salen del precio final: el cliente ve un solo precio.
@@ -24,6 +27,35 @@ uno a otro. Viven en **Facturación** (`Dominio/CargosVenta.cs`: `DatosCargo`, `
 - En una línea aparte se cuentan **bultos y palés enteros**: los bultos de cada línea se redondean hacia arriba, y los palés, los de todo el documento. En el
   precio van en proporción exacta, para que no cambie según se entregue junto o por partes.
 - El reparto cuadra al céntimo: lo que sobra del redondeo va a la última línea. El precio por unidad guarda 6 decimales.
+
+## Acreedor, cuenta y comisión (V4c2)
+
+Lo que un cargo tiene de puertas adentro (`DetalleCargo`). En el editor está plegado en cada uno: «Acreedor, cuenta y comisión». Pasa de un documento a otro y llega a la
+factura; **no se imprime ni sale en la factura electrónica ni en el portal**. En la ficha de la factura se lee «El cliente no lo ve: para Transportes Vega, cuenta 75900001».
+
+- **Cuenta.** De 3 a 12 dígitos, y ha de estar en el plan o colgar de una de sus cuentas (`cargo.cuenta_invalida`, `cargo.cuenta_inexistente`). Solo la tienen los que van
+  aparte: lo que entra en el precio va a la cuenta de cada artículo. Sin ella mandan las reglas de contabilización, como antes. Un **abono con cuenta** va a la suya en vez
+  de rebajar las de ventas; y un descuento del documento no rebaja lo que tiene cuenta propia, salvo que no haya otra cosa que rebajar.
+- **Comisión.** Uno que no cuenta deja su parte fuera de la base de la comisión, vaya aparte o dentro del precio: ni la sube si es un cargo ni la baja si es un abono. Los que
+  son solo coste no se miran.
+- **Acreedor.** Vale en los tres destinos. Se guarda con el nombre que tenía. En un documento se admite uno de baja (puede ser de antes); al guardarlo en los de la empresa,
+  no (`cargo.acreedor_de_baja`), salvo que ya lo tuviera. Un proveedor que sale en algún cargo **no se puede eliminar**.
+
+### Cargos por acreedor
+
+**Ventas › Análisis › Cargos por acreedor** (`/cargos-acreedor`): lo que se le debe a cada uno entre dos fechas, para casarlo con sus facturas. Sale de los documentos:
+
+- Las **facturas** de esos días: la línea del que va aparte, y lo que suman a cada línea los que van en el precio (con el descuento de la línea) o en el coste.
+- Los **albaranes** de esos días que aún no se han facturado, con su parte de los cargos del pedido o del presupuesto. Los de importe fijo, con el primero que quede por
+  facturar. De un albarán que se cerró sin factura solo quedan los que son coste.
+- Una factura anulada, o sustituida por su rectificativa, no cuenta. Una rectificativa por diferencias resta lo suyo. Una factura por un ticket (F3) no lo repite.
+
+En euros y sin IVA. Se imprime y se exporta. Cruzarlo con la factura del acreedor y darlo por pagado es del módulo de **Compras**.
+
+## Los que se guardan para elegirlos (V4c2)
+
+En «Se aplica» se puede decir **«Solo cuando se elija en un documento»** (`AMano`): no se pone solo a ningún cliente. En los cargos de cualquier documento sale en «+ Añadir
+uno guardado», ya con su importe, su IVA, su acreedor y su cuenta, y allí se puede cambiar. Si el documento va en otra moneda, su importe se pasa a ella.
 
 ## Los que se aplican siempre
 
@@ -58,7 +90,7 @@ En los **impresos** el cliente ve los que van aparte, uno a uno, y el precio fin
 ## API
 
 ```
-CargoComando(Concepto, Valor, CodigoIva?, Porcentaje = false, EsAbono = false, Calculo?, Destino?, Reparto?, Base?, PorDefecto = false)
+CargoComando(Concepto, Valor, CodigoIva?, Porcentaje = false, EsAbono = false, Calculo?, Destino?, Reparto?, Base?, PorDefecto = false, Cuenta?, AcreedorId?, SinComision = false)
 ```
 
 `Porcentaje: true` sigue valiendo por `Calculo: "Porcentaje"`. Sin `Destino`, va aparte.
@@ -66,6 +98,9 @@ CargoComando(Concepto, Valor, CodigoIva?, Porcentaje = false, EsAbono = false, C
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | `GET` | `/ventas/cargos/cliente/{id}` | `factura.leer` | Los que la empresa aplica siempre a ese cliente. |
+| `GET` | `/ventas/cargos/guardados` | `factura.leer` | Los que se guardan para elegirlos (`divisa` y `cambio`, si el documento no va en euros). |
+| `GET` | `/informes/cargos-acreedor` · `/pdf` | `informe.leer` | Lo que se debe a cada acreedor: `desde`, `hasta` (sin ellos, este mes), `acreedor`, `situacion` (`Todo`, `Facturado`, `SinFacturar`). |
+| `GET` | `/informes/cargos-acreedor/csv` | `datos.exportar` | Lo mismo en CSV, un cargo por fila. |
 | `POST` | `/ventas/cargos/calcular` | `factura.leer` | Cómo quedan las líneas, los cargos y el total de un documento sin guardarlo. |
 | `GET` `POST` | `/parametros/cargos-defecto` | `empresa.ajustes` | Los que se aplican siempre. |
 | `GET` `PUT` `DELETE` | `/parametros/cargos-defecto/{id}` | `empresa.ajustes` | Uno. |
@@ -79,15 +114,21 @@ nada tiene los de siempre. En `PUT`, `cargos: null` deja los que hay y `[]` los 
 Migración `CargosEnElPrecio`: tablas `linea_cargo_presupuesto` y `linea_cargo_albaran_venta` (la del pedido ya estaba), columna `cargos` (jsonb) y medidas en las líneas de los
 cuatro documentos, y cómo se calcula y a dónde va en `linea_cargo_pedido_venta` y `cargo_abono_defecto`. Los de antes quedan como estaban: aparte, con su importe o su tanto por ciento.
 
+Migración `DetalleDeLosCargos`: `cuenta_contable`, `acreedor_id`, `acreedor_nombre` y `sin_comision` en `linea_factura`, en las tres tablas de cargos y en `cargo_abono_defecto`.
+Los que van en el precio o en el coste lo llevan dentro del jsonb `cargos` de la línea, y los de una periódica en el suyo. La función que comprueba si un registro está en uso
+mira también dentro de esos jsonb (migración `UsoEnListas` de Organización).
+
 ## Tests
 
 - **Unitarios** (`CalculoCargosTests`): cada cálculo, cada reparto, el céntimo que sobra, tantos por ciento encadenados, abonos, bultos y palés enteros, servicios, medidas que faltan.
 - **Integración** (`CargosEnElPrecioTests`): presupuesto → pedido → albarán en dos entregas → factura al céntimo, coste y margen, los de siempre en el primer documento y los
   de aparte en la factura, fijos una sola vez, albarán con algo facturado, lo que se ve antes de guardar y lo que queda después. También `CargosDefectoTests` y
   `CargosPedidoVentaTests`.
-- **React** (`cargos-venta.test.tsx`) y clásica (`impuestosEmpresa.test.ts`).
+- **Acreedor, cuenta y comisión**: `DetalleDeCargosTests`, `AsientoDocumentoTests` e `ImpresoCargosAcreedorTests` (unitarios) y `DetalleDeCargosEndpointsTests` (integración: del pedido
+  a la factura, el asiento, la comisión, el informe, lo que no ve el cliente, rectificativas y anuladas, los guardados y el proveedor en uso).
+- **React** (`cargos-venta.test.tsx`, `cargos-acreedor.test.tsx`) y clásica (`impuestosEmpresa.test.ts`).
 
 ## Para más adelante
 
-Cuenta contable y acreedor de cada cargo (transportista, asegurador), suplidos, si cuenta para la comisión y plantillas de cargos (V4). En **Compras**, los
+Suplidos (V4c3). En **Compras**, la liquidación de lo que se debe a cada acreedor contra su factura, y los
 portes y gastos de una compra repartidos en el coste de la mercancía.

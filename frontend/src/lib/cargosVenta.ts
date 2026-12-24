@@ -28,7 +28,18 @@ export const BASES_CARGO: Opcion<BaseCargo>[] = [
   { valor: "Neto", nombre: "Sobre el precio con descuento" }, { valor: "Bruto", nombre: "Sobre el precio sin descuento" }, { valor: "Acumulado", nombre: "Sobre el precio con los cargos anteriores" },
 ];
 
-export interface DatosCargo {
+/** Lo que un cargo tiene de puertas adentro: el cliente no lo ve. */
+export interface DetalleCargo {
+  /** La cuenta contable de su línea, si va aparte. Sin ella, la que digan las reglas de contabilización. */
+  cuenta?: string | null;
+  /** El proveedor al que se lo paga la empresa. */
+  acreedorId?: string | null;
+  /** Solo para enseñarlo: al guardar se toma el de su ficha. */
+  acreedorNombre?: string | null;
+  /** No cuenta para la comisión del comercial. */
+  sinComision?: boolean;
+}
+export interface DatosCargo extends DetalleCargo {
   concepto: string;
   /** Nunca negativo: el signo lo da `esAbono`. */
   valor: number;
@@ -52,7 +63,7 @@ export interface CargoVenta extends DatosCargo {
   porcentajeIva?: number | null;
 }
 /** Lo que un cargo suma a cada unidad de una línea. */
-export interface CargoDeLinea { concepto: string; destino: DestinoCargo; porUnidad: number; orden?: number; heredado?: boolean }
+export interface CargoDeLinea { concepto: string; destino: DestinoCargo; porUnidad: number; orden?: number; heredado?: boolean; acreedor?: { id: string; nombre: string } | null; sinComision?: boolean }
 
 /** Cuánto es: «0,05 € por kilo», «2 %», «30,00 €». Con menos si es un abono. */
 export function cuantoEs(c: Pick<DatosCargo, "calculo" | "valor" | "esAbono">, divisa?: string): string {
@@ -72,6 +83,15 @@ export function enTotales(c: CargoVenta): string {
 /** «Ecotasa (0,05 € por kilo), 107,40 €; Comisión (2 %), 12,00 €» */
 export const enumerarCargos = (cargos: CargoVenta[], divisa?: string) =>
   cargos.map((c) => `${c.concepto}${c.calculo === "Importe" ? "" : ` (${cuantoEs(c, divisa)})`}, ${dineroEn(divisa).dinero(c.importe)}`).join("; ");
+/** Lo de puertas adentro que se manda: la cuenta es solo de los que van aparte, y la comisión no mira los que son solo coste. */
+export const cuerpoDetalle = (c: DetalleCargo & Pick<DatosCargo, "destino">): DetalleCargo => ({
+  cuenta: (c.destino === "Aparte" && c.cuenta?.trim()) || undefined, acreedorId: c.acreedorId || undefined, sinComision: (c.destino !== "SoloCoste" && c.sinComision) || undefined,
+});
+/** Lo que tiene, dicho en partes: «para Transportes Vega», «cuenta 7590001», «sin comisión». */
+export const partesDetalle = (c: DetalleCargo & Pick<DatosCargo, "destino">): string[] => {
+  const suyo = cuerpoDetalle(c);
+  return [suyo.acreedorId && `para ${c.acreedorNombre || "un proveedor"}`, suyo.cuenta && `cuenta ${suyo.cuenta}`, suyo.sinComision && "sin comisión"].filter((x): x is string => !!x);
+};
 export const vanAparte = <C extends Pick<DatosCargo, "destino">>(cargos: C[] | null | undefined) => (cargos ?? []).filter((c) => c.destino === "Aparte");
 
 // ---------------------------------------------------------------------------- Lo que se escribe
@@ -84,10 +104,12 @@ export const cargoNuevo = (codigoIva: string): CargoEscrito =>
   ({ clave: clave(), concepto: "", valor: "", codigoIva, calculo: "Importe", esAbono: false, destino: "Aparte", reparto: "PorImporte", base: "Neto", porDefecto: false });
 export const cargoEscrito = (c: DatosCargo): CargoEscrito => ({
   clave: clave(), concepto: c.concepto, valor: String(c.valor), codigoIva: c.codigoIva, calculo: c.calculo, esAbono: c.esAbono, destino: c.destino, reparto: c.reparto, base: c.base, porDefecto: !!c.porDefecto,
+  cuenta: c.cuenta, acreedorId: c.acreedorId, acreedorNombre: c.acreedorNombre, sinComision: c.sinComision,
 });
 const enBlanco = (c: CargoEscrito) => !c.concepto.trim() && !c.valor.trim();
 export const cuerpoCargo = (c: CargoEscrito): DatosCargo => ({
   concepto: c.concepto.trim(), valor: Number(c.valor) || 0, codigoIva: c.codigoIva, calculo: c.calculo, esAbono: c.esAbono, destino: c.destino, reparto: c.reparto, base: c.base, porDefecto: !!c.porDefecto,
+  ...cuerpoDetalle(c),
 });
 
 /** Los de un documento y de qué cliente son los que la empresa aplica siempre que ya se le han puesto. */
@@ -178,6 +200,20 @@ export function useCargosDeSiempre(clienteId: string, moneda: MonedaEnUso = EN_E
     return () => { vigente = false; };
   }, [ruta]);
   return suyos && suyos.de === ruta ? suyos.lista : null;
+}
+
+/** Los que la empresa tiene guardados para elegirlos en un documento, en su moneda. */
+export function useCargosGuardados(moneda: MonedaEnUso): DatosCargo[] {
+  const { divisa, cambio } = monedaParaCalcular(moneda);
+  const ruta = cambio === null ? "" : `/ventas/cargos/guardados${divisa ? `?divisa=${divisa}&cambio=${cambio}` : ""}`;
+  const [guardados, setGuardados] = useState<DatosCargo[]>([]);
+  useEffect(() => {
+    if (!ruta) return;
+    let vigente = true;
+    Promise.resolve(api.get<DatosCargo[]>(ruta)).then((l) => vigente && setGuardados(Array.isArray(l) ? l : [])).catch(() => vigente && setGuardados([]));
+    return () => { vigente = false; };
+  }, [ruta]);
+  return guardados;
 }
 
 /** Los de siempre que siguen valiendo lo que valían, con lo que valen ahora. */

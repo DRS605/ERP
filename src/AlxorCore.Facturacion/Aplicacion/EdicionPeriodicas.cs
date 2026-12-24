@@ -44,11 +44,13 @@ public sealed class EdicionPeriodicas
     private readonly CalculoPeriodicas _calculo;
     private readonly IAvisosPeticion _avisos;
     private readonly IReloj _reloj;
+    private readonly DetallesDeCargos _detalles;
 
     public EdicionPeriodicas(IConsultaClientes clientes, IConsultaProductos productos, IRepositorioFacturasRecurrentes repositorio, IUnidadDeTrabajoFacturacion unidad, LineasDeVenta lineasDeVenta,
         MonedasDeVenta monedas, CabecerasDeVenta cabeceras, ImputacionCentros centros, IConsultaAlmacenes almacenes, ControlBloqueosTercero bloqueos, IUsuariosDeEmpresa usuarios, CalculoPeriodicas calculo,
-        IAvisosPeticion avisos, IReloj reloj)
+        IAvisosPeticion avisos, IReloj reloj, DetallesDeCargos detalles)
     {
+        _detalles = detalles;
         _clientes = clientes;
         _productos = productos;
         _repositorio = repositorio;
@@ -311,7 +313,7 @@ public sealed class EdicionPeriodicas
             return Resultado.Fallo<DatosPeriodica>(cabecera.Error);
         }
 
-        var cargos = CargosDe(datos, actual);
+        var cargos = await CargosDeAsync(empresaId, datos, actual, ct).ConfigureAwait(false);
         if (cargos.EsFallo)
         {
             return Resultado.Fallo<DatosPeriodica>(cargos.Error);
@@ -344,7 +346,7 @@ public sealed class EdicionPeriodicas
         });
     }
 
-    private static Resultado<IReadOnlyList<DatosCargo>?> CargosDe(DatosFacturaRecurrente datos, FacturaRecurrente? actual)
+    private async Task<Resultado<IReadOnlyList<DatosCargo>?>> CargosDeAsync(Guid empresaId, DatosFacturaRecurrente datos, FacturaRecurrente? actual, CancellationToken ct)
     {
         if (datos.CargosDeLaEmpresa || datos.Cargos is null)
         {
@@ -363,7 +365,8 @@ public sealed class EdicionPeriodicas
             suyos.Add(leido.Valor);
         }
 
-        return Resultado.Ok<IReadOnlyList<DatosCargo>?>(suyos);
+        var comprobados = await _detalles.ComprobarAsync(empresaId, suyos, ct).ConfigureAwait(false);
+        return comprobados.EsFallo ? Resultado.Fallo<IReadOnlyList<DatosCargo>?>(comprobados.Error) : Resultado.Ok<IReadOnlyList<DatosCargo>?>(comprobados.Valor);
     }
 
     private async Task<Resultado<Autor?>> ResponsableAsync(Guid empresaId, Guid? pedido, FacturaRecurrente? actual, Autor quien, CancellationToken ct)

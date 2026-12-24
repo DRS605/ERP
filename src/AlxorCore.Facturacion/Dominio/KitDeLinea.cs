@@ -34,6 +34,9 @@ public sealed record InstantaneaDeLinea(KitDeLinea? Kit = null, string? Referenc
     /// <summary>Con otro precio puesto a mano, lo que venía dentro del anterior deja de contar. Lo que es solo coste sigue.</summary>
     public InstantaneaDeLinea ConOtroPrecio() => this with { Cargos = Cargos?.Where(c => c.Destino != DestinoCargo.EnElPrecio).ToList() };
 
+    /// <summary>Lo mismo al corregir el precio de una factura: lo que se le paga a un acreedor se le sigue debiendo, y lo que no cuenta para la comisión sigue sin contar.</summary>
+    public InstantaneaDeLinea ConPrecioCorregido() => this with { Cargos = Cargos?.Where(c => c.Destino != DestinoCargo.EnElPrecio || c.Acreedor is not null || c.SinComision).ToList() };
+
     /// <summary>El documento cambia de moneda: lo que llevaba dentro del precio o del coste, en la nueva.</summary>
     public InstantaneaDeLinea Pasar(MonedaDocumento de, MonedaDocumento a)
     {

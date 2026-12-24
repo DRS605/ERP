@@ -12,7 +12,10 @@ namespace AlxorCore.Api.Comun;
 /// </summary>
 public static class ReferenciasRegistros
 {
-    /// <summary>Referencias que impiden borrar: «esquema.tabla.columna» → descripción para el usuario.</summary>
+    /// <summary>
+    /// Referencias que impiden borrar: «esquema.tabla.columna» → descripción para el usuario. Si está dentro de una columna jsonb, detrás va por dónde se
+    /// llega a él: «esquema.tabla.columna$[*].acreedor.id».
+    /// </summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<(string Referencia, string Descripcion)>> Mapa { get; } =
         new Dictionary<string, IReadOnlyList<(string, string)>>
         {
@@ -49,6 +52,13 @@ public static class ReferenciasRegistros
                 ("gastos.gasto.proveedor_id", "facturas de gasto"),
                 ("recepcion.factura_recibida.proveedor_id", "facturas recibidas"),
                 ("compras.pedido_compra.proveedor_id", "pedidos de compra"),
+                ("facturacion.linea_factura.acreedor_id", "cargos de facturas que se le pagan"),
+                ("facturacion.linea_cargo_albaran_venta.acreedor_id", "cargos de albaranes de venta que se le pagan"),
+                ("facturacion.linea_cargo_pedido_venta.acreedor_id", "cargos de pedidos de venta que se le pagan"),
+                ("facturacion.linea_cargo_presupuesto.acreedor_id", "cargos de presupuestos que se le pagan"),
+                ("facturacion.cargo_abono_defecto.acreedor_id", "cargos y abonos que se le pagan"),
+                ("facturacion.linea_factura.cargos$[*].acreedor.id", "cargos de facturas que se le pagan"),
+                ("facturacion.factura_recurrente.cargos$[*].detalle.acreedor.id", "cargos de facturas periódicas que se le pagan"),
                 ("terceros.comercial.proveedor_id", "un comercial que factura sus comisiones con esta ficha"),
                 ("terceros.transportista.proveedor_id", "un transportista que factura sus portes con esta ficha"),
                 ("terceros.agricultor.proveedor_id", "un agricultor al que se le compra con esta ficha"),

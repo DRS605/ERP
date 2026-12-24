@@ -1111,10 +1111,19 @@ def main():
     con_portes = llamar("POST", "/presupuestos", {"clienteId": clientes[2], "diasValidez": 15, "omitirCargosDefecto": True, "cabecera": {"portes": "Pagados", "observaciones": "Precios con el transporte incluido."},
                                                   "lineas": [{"productoId": esmalte, "cantidad": 40}, {"productoId": papel, "cantidad": 20}], "cargos": [
         {"concepto": "Ecotasa", "valor": 0.05, "calculo": "PorKilo", "destino": "EnElPrecio", "porDefecto": True},
-        {"concepto": "Transporte", "valor": 90, "calculo": "Importe", "destino": "EnElPrecio", "reparto": "PorKilos"},
+        {"concepto": "Transporte", "valor": 90, "calculo": "Importe", "destino": "EnElPrecio", "reparto": "PorKilos", "acreedorId": acreedor_tba},
         {"concepto": "Seguro de la mercancía", "valor": 1, "calculo": "Porcentaje", "destino": "SoloCoste"},
         {"concepto": "Envases", "valor": 0.5, "codigoIva": "IVA21", "calculo": "PorBulto", "destino": "Aparte"}]})
     paso(f"2 cargos que se aplican siempre y el presupuesto {con_portes['numeroCompleto']} con el transporte en el precio, los envases aparte y el seguro como coste")
+    # Uno guardado para elegirlo, con su cuenta y el transportista al que se le paga, y dos ventas que lo llevan: una ya facturada y otra solo entregada.
+    llamar("POST", "/parametros/cargos-defecto", {"concepto": "Portes urgentes", "valor": 38, "codigoIva": "IVA21", "destino": "Aparte", "orden": 30, "ambito": "AMano", "cuenta": "75900001",
+                                                  "acreedorId": acreedor_tba, "sinComision": True})
+    urgentes = {"concepto": "Portes urgentes", "valor": 38, "codigoIva": "IVA21", "destino": "Aparte", "cuenta": "75900001", "acreedorId": acreedor_tba, "sinComision": True}
+    con_acreedor = llamar("POST", "/facturas", {"clienteId": clientes[2], "omitirCargosDefecto": True, "lineas": [{"productoId": papel, "cantidad": 30}], "cargos": [
+        urgentes, {"concepto": "Mediación", "valor": 2, "calculo": "Porcentaje", "destino": "SoloCoste", "acreedorId": acreedor_agente}]})
+    por_facturar = llamar("POST", "/albaranes-venta", {"clienteId": clientes[2], "omitirCargosDefecto": True, "lineas": [{"productoId": esmalte, "cantidad": 6}], "cargos": [
+        {"concepto": "Transporte", "valor": 24, "calculo": "Importe", "destino": "EnElPrecio", "acreedorId": acreedor_tba}]})
+    paso(f"los portes urgentes, guardados para elegirlos, y lo que se debe por ellos al transportista en {con_acreedor['numeroCompleto']} y en {por_facturar['numeroCompleto']}, sin facturar")
 
     # Presupuestos en cada estado: uno que va por la segunda versión, otro que caduca pasado mañana, uno caducado, uno rechazado, y uno aceptado del que ha salido
     # su pedido.

@@ -26,6 +26,9 @@ public enum OrigenCuenta
 
     /// <summary>La genérica de ingresos (705) o de gastos (629).</summary>
     Generica = 6,
+
+    /// <summary>La que se le puso al cargo o abono en su documento.</summary>
+    Cargo = 7,
 }
 
 /// <summary>
@@ -361,7 +364,8 @@ public sealed class PosterDocumento
         var partes = new List<Parte>();
         foreach (var linea in propias)
         {
-            var cuenta = await _resolver.ResolverAsync(await PeticionAsync(doc, linea, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+            var cuenta = linea.Cuenta is { } suya ? new CuentaResuelta(suya, OrigenCuenta.Cargo, "Puesta en el cargo o abono")
+                : await _resolver.ResolverAsync(await PeticionAsync(doc, linea, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
             var parte = partes.Find(p => p.Cuenta.Cuenta == cuenta.Cuenta);
             if (parte is null)
             {
@@ -395,7 +399,13 @@ public sealed class PosterDocumento
             return;
         }
 
+        // Lo que tiene su propia cuenta (unos portes, un seguro) no se rebaja con los descuentos de la venta, si hay algo más que rebajar.
         var rebajables = partes.Where(p => p.Base != 0m && Math.Sign(p.Base) == -Math.Sign(descuento)).ToList();
+        if (rebajables.Exists(p => p.Cuenta.Origen != OrigenCuenta.Cargo))
+        {
+            rebajables.RemoveAll(p => p.Cuenta.Origen == OrigenCuenta.Cargo);
+        }
+
         if (rebajables.Count == 0)
         {
             rebajables = partes;

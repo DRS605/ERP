@@ -1,0 +1,68 @@
+// «Cargos por acreedor»: lo que hay que pagar a cada uno por los cargos de las ventas, para casarlo con sus facturas.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { ProveedorToast } from "../lib/toast";
+
+const { get, descargar } = vi.hoisted(() => ({ get: vi.fn(), descargar: vi.fn() }));
+vi.mock("../lib/cliente", () => ({ api: { get } }));
+vi.mock("../lib/listadoTerceros", () => ({ descargarListado: descargar }));
+vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
+
+import { CargosAcreedor } from "./CargosAcreedor";
+
+const cargo = (mas: object) => ({ acreedorId: "v1", acreedor: "Transportes Vega", concepto: "Portes", destino: "Aparte", documentoId: "f1", esAlbaran: false, documento: "FA2026/000001", fecha: "2026-12-03", clienteId: "c1", cliente: "Frutas Pérez", importe: 30, ...mas });
+const INFORME = {
+  desde: "2026-12-01", hasta: "2026-12-24", situacion: "Todo", total: 37.5, acreedores: [
+    { acreedorId: "v2", acreedor: "Álamo Seguros", total: 12.5, cargos: [cargo({ concepto: "Seguro", destino: "EnElPrecio", importe: 12.5 })] },
+    { acreedorId: "v1", acreedor: "Transportes Vega", total: 25, cargos: [cargo({}), cargo({ documentoId: "a1", esAlbaran: true, documento: "ALB2026/000004", concepto: "Montaje", destino: "SoloCoste", importe: -5 })] },
+  ],
+};
+let informe: object;
+let router: ReturnType<typeof createMemoryRouter>;
+const abrir = () => render(<ProveedorToast><RouterProvider router={(router = createMemoryRouter([{ path: "/cargos-acreedor", element: <CargosAcreedor /> }, { path: "*", element: <p>otra pantalla</p> }], { initialEntries: ["/cargos-acreedor"] }))} /></ProveedorToast>);
+const pedidos = () => get.mock.calls.map(([r]) => r as string).filter((r) => r.startsWith("/informes/"));
+const texto = (e: HTMLElement) => e.textContent!.replace(/\u00a0/g, " ");
+
+describe("Cargos por acreedor", () => {
+  beforeEach(() => {
+    informe = INFORME;
+    descargar.mockReset().mockResolvedValue(undefined);
+    get.mockReset().mockImplementation((ruta: string) => Promise.resolve(ruta === "/proveedores" ? [{ id: "v1", nombre: "Transportes Vega", activo: true }] : informe));
+  });
+
+  it("junta lo de cada uno, con su total, y lleva a cada documento", async () => {
+    abrir();
+    const vega = await screen.findByRole("rowgroup", { name: "Transportes Vega" });
+    expect(texto(vega)).toContain("Transportes Vega 2 cargos");
+    expect(texto(vega)).toContain("Total de Transportes Vega25,00 €");
+    expect(within(vega).getByText("Sin facturar")).toBeInTheDocument();
+    expect(within(vega).getByText("No se le cobra")).toBeInTheDocument();
+    expect(texto(screen.getByRole("table"))).toMatch(/Total37,50 €$/);
+  });
+
+  it.each([["FA2026/000001", "Transportes Vega", "/facturas/f1"], ["Albarán ALB2026/000004", "Transportes Vega", "/albaranes/a1"], ["Álamo Seguros", "Álamo Seguros", "/proveedores/v2"]])("%s lleva a su ficha", async (nombre, de, ruta) => {
+    abrir();
+    fireEvent.click(within(await screen.findByRole("rowgroup", { name: de })).getByRole("button", { name: nombre }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(ruta));
+  });
+
+  it("se pide por fechas, acreedor y si está facturado, y se descarga lo que se ve", async () => {
+    abrir();
+    await screen.findByRole("table");
+    fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2026-11-01" } });
+    // El que ya no está entre los proveedores se puede elegir si tiene algo.
+    fireEvent.change(screen.getByLabelText("Acreedor"), { target: { value: "v2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entregado sin facturar" }));
+    await waitFor(() => expect(pedidos().pop()).toMatch(/desde=2026-11-01&hasta=\d{4}-\d\d-\d\d&acreedor=v2&situacion=SinFacturar$/));
+    fireEvent.click(screen.getByRole("button", { name: "Imprimir" }));
+    await waitFor(() => expect(descargar.mock.calls[0][0]).toMatch(/^\/informes\/cargos-acreedor\/pdf\?desde=2026-11-01.*SinFacturar$/));
+  });
+
+  it("sin nada entre esos días lo dice y no hay qué imprimir", async () => {
+    informe = { ...INFORME, total: 0, acreedores: [] };
+    abrir();
+    expect(await screen.findByText(/Ningún documento de esos días/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Imprimir" })).toBeDisabled();
+  });
+});

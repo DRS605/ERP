@@ -5,6 +5,7 @@ import { EnEuros } from "../components/CampoDivisa";
 import { CambiarPorFactura } from "../components/CambiarPorFactura";
 import { CobroDeFactura, CobroDeSusTickets } from "../components/CobroDeFactura";
 import { DescripcionLinea } from "../components/DescripcionLinea";
+import { partesDetalle } from "../lib/cargosVenta";
 import { DialogoMotivo } from "../components/DialogoMotivo";
 import { DatosDocumento } from "../components/DocumentoLeido";
 import { Enlace } from "../components/Enlace";
@@ -335,7 +336,7 @@ function Lineas({ factura: f }: { factura: Factura }) {
             <Fragment key={i}>
               {(l.albaranId || l.pedidoId || l.presupuestoId || l.ticket) && !mismoOrigen(l, f.lineas[i - 1]) && <tr className="origen-lineas"><td colSpan={conDto ? 6 : 5}><Origen linea={l} conReceptor={!f.entregadoA} /></td></tr>}
               <tr>
-                <td data-titulo="Descripción"><DescripcionLinea linea={l} a={l.productoId ? `/productos/${l.productoId}` : null} />{l.rectificaNumero && <span className="dato-menor">Corrige la <span className="mono">{l.rectificaNumero}</span></span>}</td>
+                <td data-titulo="Descripción"><DescripcionLinea linea={l} a={l.productoId ? `/productos/${l.productoId}` : null} /><DeDentro linea={l} />{l.rectificaNumero && <span className="dato-menor">Corrige la <span className="mono">{l.rectificaNumero}</span></span>}</td>
                 <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
                 <td data-titulo="Precio" className="num">{unitario(l.precioUnitario, 6)}</td>
                 {conDto && <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>}
@@ -348,6 +349,12 @@ function Lineas({ factura: f }: { factura: Factura }) {
       </table>
     </div>
   );
+}
+
+/** Lo que tiene la línea de un cargo o abono de puertas adentro. */
+function DeDentro({ linea }: { linea: LineaFactura }) {
+  const partes = partesDetalle({ ...linea, cuenta: linea.cuentaContable, destino: "Aparte" });
+  return partes.length === 0 ? null : <span className="dato-menor">El cliente no lo ve: {partes.join(", ")}</span>;
 }
 
 /** @param conReceptor Lo recibieron varios clientes: se dice cuál en cada parte. */

@@ -421,7 +421,27 @@ describe("Una factura como otra", () => {
     // De la misma quedan 10: la segunda ya no cabe, y va como un artículo suelto.
     expect(recuperar("Anulada", [deNaranja, { ...deNaranja }])).toEqual([["lv1", 6]]);
     expect(recuperar("Anulada", [deNaranja], [{ ...ALBARAN, impedimento: "Bloqueado" }])).toEqual([]);
-    expect(copiaDeFactura({ id: "f", lineas: [deNaranja] }, [])).toMatchObject({ lineas: [{ productoId: "nar", aMano: false }], abonos: [] });
+    expect(copiaDeFactura({ id: "f", lineas: [deNaranja] }, [])).toMatchObject({ lineas: [{ productoId: "nar", aMano: false }], cargos: [] });
+  });
+
+  it("lo que se le paga a otro, o lleva su cuenta o su comisión, vuelve como cargo con todo ello", () => {
+    const portes = linea("Portes", 38, { cuentaContable: "75900001", acreedorId: "v7", acreedorNombre: "Transportes Vega", sinComision: true });
+    const { lineas, cargos } = copiaDeFactura({ id: "f", lineas: [linea("Montaje", 40), portes, linea("Rápel", -5, { sinComision: true })] }, []);
+    expect(lineas.map((l) => l.descripcion)).toEqual(["Montaje"]);
+    expect(cargos).toMatchObject([
+      { concepto: "Portes", valor: 38, esAbono: false, calculo: "Importe", destino: "Aparte", cuenta: "75900001", acreedorId: "v7", acreedorNombre: "Transportes Vega", sinComision: true }, { concepto: "Rápel", valor: 5, esAbono: true, sinComision: true },
+    ]);
+  });
+
+  it("los que iban dentro del precio o en el coste vuelven con lo que sumaban, menos los que se aplican siempre", () => {
+    const vega = { id: "v7", nombre: "Transportes Vega" };
+    const con = (cantidad: number, porcentajeDescuento: number, transporte: number) => linea("Naranja", 30, {
+      productoId: "nar", cantidad, porcentajeDescuento,
+      cargos: [{ concepto: "Transporte", destino: "EnElPrecio", porUnidad: transporte, acreedor: vega, sinComision: true }, { concepto: "Montaje", destino: "SoloCoste", porUnidad: -0.5 }, { concepto: "Gestión", destino: "EnElPrecio", porUnidad: 1 }],
+    });
+    const { lineas, cargos } = copiaDeFactura({ id: "f", lineas: [con(10, 0, 0.8), con(20, 10, 1)] }, [GESTION]);
+    expect(lineas).toHaveLength(2);
+    expect(cargos.map((c) => [c.concepto, c.destino, c.calculo, c.valor, c.esAbono, c.acreedorId, !!c.sinComision])).toEqual([["Transporte", "EnElPrecio", "Importe", 26, false, "v7", true], ["Montaje", "SoloCoste", "Importe", 15, true, undefined, false]]);
   });
 });
 

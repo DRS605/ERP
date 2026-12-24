@@ -58,6 +58,10 @@ public sealed record LineaComando(
     [System.Text.Json.Serialization.JsonIgnore]
     public InstantaneaDeLinea? Instantanea { get; init; }
 
+    /// <summary>Si corrige la línea de un cargo o abono, lo que tenía de puertas adentro. No se admite de fuera.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DetalleCargo? Cargo { get; init; }
+
     /// <summary>El albarán, el pedido o el presupuesto de los que sale. No se admite de fuera.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public OrigenDeLinea? Origen { get; init; }
@@ -695,7 +699,8 @@ public sealed class EmitirFactura
         }
 
         // Cada uno es una línea más, con su propio IVA.
-        var lineasDeCargos = aparte.Where(c => c.Importe != 0m).Select(c => new LineaComando(c.Cantidad, c.ConceptoConMedida, c.Precio, c.Cargo.CodigoIva)).ToList();
+        aparte.RemoveAll(c => c.Importe == 0m);
+        var lineasDeCargos = aparte.ConvertAll(c => new LineaComando(c.Cantidad, c.ConceptoConMedida, c.Precio, c.Cargo.CodigoIva));
         if (lineasDeCargos.Count > 0)
         {
             var resCargos = await ResolucionLineasFactura.ResolverAsync(lineasDeCargos, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, ivaRegimen: ivaRegimen).ConfigureAwait(false);
@@ -704,7 +709,7 @@ public sealed class EmitirFactura
                 return Resultado.Fallo<FacturaPreparada>(resCargos.Error);
             }
 
-            lineas = [.. lineas, .. resCargos.Valor.Select(nl => nl with { PermiteImporteNegativo = true })];
+            lineas = [.. lineas, .. resCargos.Valor.Zip(aparte, (nl, c) => nl with { PermiteImporteNegativo = true, Cargo = c.Cargo.Detalle })];
         }
 
         // El impuesto de los envases de plástico, tras los cargos y descuentos: no se rebaja con ellos.
@@ -1091,7 +1096,7 @@ internal static class ResolucionLineasFactura
             resueltas.Add(new NuevaLinea(
                 descripcion, linea.Cantidad, precio.Value, codigoResuelto, porcentaje, descuento, linea.ProductoId, coste ?? 0m, porcentajeRecargo, preciosConIvaIncluido,
                 linea.UnidadPrecio, linea.PrecioEnUnidadPrecio, linea.FactorPrecio, CantidadEntregada: linea.CantidadEntregada,
-                Instantanea: linea.ProductoId is { } id ? DeArticulo(id, linea.Instantanea) : linea.Instantanea, Origen: linea.Origen, Rectifica: linea.Rectifica));
+                Instantanea: linea.ProductoId is { } id ? DeArticulo(id, linea.Instantanea) : linea.Instantanea, Origen: linea.Origen, Rectifica: linea.Rectifica) { Cargo = linea.Cargo });
         }
 
         return Resultado.Ok(resueltas);

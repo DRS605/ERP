@@ -206,7 +206,7 @@ public sealed class BajasTercerosTests : IClassFixture<FabricaApiPruebas>
     {
         using var ambito = _fabrica.Services.CreateScope();
         var db = ambito.ServiceProvider.GetRequiredService<AlxorCore.Organizacion.Infraestructura.Persistencia.OrganizacionDbContext>();
-        var patrones = new[] { @"(^|_)cliente(_destino)?_id$", @"(^|_)proveedor(_habitual)?_id$", @"^tercero_id$", @"(^|_)comercial_id$", @"(^|_)transportista(_habitual)?_id$",
+        var patrones = new[] { @"(^|_)cliente(_destino)?_id$", @"(^|_)proveedor(_habitual)?_id$", @"(^|_)acreedor_id$", @"^tercero_id$", @"(^|_)comercial_id$", @"(^|_)transportista(_habitual)?_id$",
             @"(^|_)producto(_padre|_origen|_destino)?_id$", @"^componente_id$", @"(^|_)articulo_id$", @"(^|_)familia_id$",
             @"(^|_)almacen(_origen|_destino)?_id$", @"(^|_)ubicacion(_\w+)?_id$" };
         var columnas = await db.Database.SqlQueryRaw<string>("""
@@ -224,6 +224,10 @@ public sealed class BajasTercerosTests : IClassFixture<FabricaApiPruebas>
 
         // Y a la inversa: todo lo mapeado existe (una errata en el mapa haría fallar la función SQL).
         var existentes = columnas.ToHashSet();
-        mapeadas.Where(m => !existentes.Contains(m)).Should().BeEmpty("el mapa no puede citar columnas que no existen");
+        mapeadas.Where(m => !m.Contains('$') && !existentes.Contains(m)).Should().BeEmpty("el mapa no puede citar columnas que no existen");
+        var listas = (await db.Database.SqlQueryRaw<string>("""
+            SELECT table_schema || '.' || table_name || '.' || column_name AS "Value" FROM information_schema.columns WHERE data_type = 'jsonb'
+            """).ToListAsync()).ToHashSet();
+        mapeadas.Where(m => m.Contains('$') && !listas.Contains(m.Split('$')[0])).Should().BeEmpty("lo que va dentro de una lista ha de ser de una columna jsonb");
     }
 }

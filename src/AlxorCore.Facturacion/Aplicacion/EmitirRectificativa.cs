@@ -390,7 +390,7 @@ public sealed class EmitirRectificativa
     private static LineaComando ComoEntonces(LineaComando l, LineaFactura suya, LineaRectificada? rectifica, Factura original, bool? impuestoAparte)
     {
         var mismoPrecio = l.PrecioUnitario is { } precio && Redondeo.PrecioLinea(precio) == suya.PrecioDocumento;
-        l = l with { Instantanea = mismoPrecio ? suya.Instantanea() : suya.Instantanea().ConOtroPrecio() };
+        l = l with { Instantanea = mismoPrecio ? suya.Instantanea() : suya.Instantanea().ConPrecioCorregido() };
         if (rectifica is null)
         {
             return l;
@@ -402,6 +402,7 @@ public sealed class EmitirRectificativa
         {
             Rectifica = rectifica,
             Origen = copia.Origen,
+            Cargo = copia.Cargo,
             CosteUnitario = copia.CosteUnitario - (impuestoAparte == false ? PlasticoDocumento.KgRepercutidos(suya.Plastico) * ImpuestoPlastico.EurosPorKg : 0m),
             Servicio = l.Servicio || (suya.ProductoId is null && original.RecargoEquivalencia && suya.PorcentajeRecargo == 0m),
         };
@@ -506,7 +507,7 @@ public sealed class EmitirRectificativa
             UnidadPrecio = enUnidad is null ? null : copia.UnidadPrecio,
             FactorPrecio = enUnidad is null ? 1m : copia.FactorPrecio,
             PorcentajeDescuento = descuento,
-            Instantanea = precio == linea.PrecioDocumento ? copia.Instantanea : copia.Instantanea?.ConOtroPrecio(),
+            Instantanea = precio == linea.PrecioDocumento ? copia.Instantanea : copia.Instantanea?.ConPrecioCorregido(),
         };
         if (!otroIva)
         {

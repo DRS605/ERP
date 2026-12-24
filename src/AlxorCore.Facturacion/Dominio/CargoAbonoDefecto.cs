@@ -16,13 +16,17 @@ public enum AmbitoCargoAbono
 
     /// <summary>Solo a las facturas de un <b>cliente</b> concreto.</summary>
     Cliente = 2,
+
+    /// <summary>Nunca sola: está guardado para elegirlo al hacer un documento.</summary>
+    AMano = 3,
 }
 
 /// <summary>
 /// <b>Cargo o abono por defecto</b> de la empresa: el que se <b>aplica solo</b> a las ventas, salvo que se omita (recargo financiero,
 /// gastos de gestión, ecotasa, transporte propio…). Los que van aparte se añaden al facturar; los que entran en el precio o en el
 /// coste, en el documento en el que se escribe la línea (presupuesto, pedido, albarán o factura), y ya no se vuelven a aplicar en
-/// los siguientes. Su <see cref="Ambito"/> decide a quién alcanza: a todos los clientes, a los de un tipo o a uno. Es de la empresa.
+/// los siguientes. Su <see cref="Ambito"/> decide a quién alcanza: a todos los clientes, a los de un tipo, a uno o a ninguno, si solo se
+/// guarda para elegirlo a mano. Es de la empresa.
 /// </summary>
 public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
 {
@@ -38,7 +42,9 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
     private CargoAbonoDefecto(Guid id, Guid empresaId, DatosCargo datos, int orden, AmbitoCargoAbono ambito, string? tipoClienteDestino, Guid? clienteDestinoId, DateTimeOffset ahora)
         : base(id, empresaId)
     {
-        (Concepto, Valor, CodigoIva, Calculo, EsAbono, Destino, Reparto, Base, _) = datos;
+        Concepto = null!;
+        CodigoIva = null!;
+        Tomar(datos);
         Orden = orden;
         Ambito = ambito;
         TipoClienteDestino = tipoClienteDestino;
@@ -102,7 +108,28 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
 
     public DateTimeOffset ActualizadoEn { get; private set; }
 
-    public DatosCargo Datos() => new(Concepto, Valor, CodigoIva, Calculo, EsAbono, Destino, Reparto, Base, PorDefecto: true);
+    /// <summary>La de su línea en la factura, si va aparte. Null = la que digan las reglas de contabilización.</summary>
+    public string? CuentaContable { get; private set; }
+
+    /// <summary>El proveedor al que se lo paga la empresa.</summary>
+    public Guid? AcreedorId { get; private set; }
+
+    public string? AcreedorNombre { get; private set; }
+
+    /// <summary>No cuenta para la comisión del comercial.</summary>
+    public bool SinComision { get; private set; }
+
+    private void Tomar(DatosCargo datos)
+    {
+        (Concepto, Valor, CodigoIva, Calculo, EsAbono, Destino, Reparto, Base, _) = datos;
+        (CuentaContable, AcreedorId, AcreedorNombre, SinComision) = (datos.Detalle.Cuenta, datos.Detalle.Acreedor?.Id, datos.Detalle.Acreedor?.Nombre, datos.Detalle.SinComision);
+    }
+
+    /// <summary>Uno guardado para elegirlo a mano no es, en el documento, de los que la empresa aplica siempre.</summary>
+    public DatosCargo Datos() => new(Concepto, Valor, CodigoIva, Calculo, EsAbono, Destino, Reparto, Base, PorDefecto: Ambito != AmbitoCargoAbono.AMano)
+    {
+        Detalle = new DetalleCargo(CuentaContable, AcreedorId is { } id ? new AcreedorCargo(id, AcreedorNombre ?? string.Empty) : null, SinComision),
+    };
 
     /// <summary>¿Alcanza a este cliente, que es de este tipo?</summary>
     public bool AplicaA(Guid clienteId, string? tipoCliente) => Ambito switch
@@ -139,7 +166,7 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo(ambitoVal.Error);
         }
 
-        (Concepto, Valor, CodigoIva, Calculo, EsAbono, Destino, Reparto, Base, _) = datos;
+        Tomar(datos);
         Orden = orden;
         Ambito = ambito;
         TipoClienteDestino = ambitoVal.Valor.TipoCliente;
@@ -153,7 +180,7 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
     {
         switch (ambito)
         {
-            case AmbitoCargoAbono.Global:
+            case AmbitoCargoAbono.Global or AmbitoCargoAbono.AMano:
                 return Resultado.Ok<(string?, Guid?)>((null, null));
             case AmbitoCargoAbono.TipoCliente:
                 var t = (tipoClienteDestino ?? string.Empty).Trim();

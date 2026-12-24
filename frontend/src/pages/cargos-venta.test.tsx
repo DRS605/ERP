@@ -10,7 +10,7 @@ vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t"
 
 import { NotaCargos } from "../components/CargosDocumento";
 import { cuandoSeAplica, cuerpoCargoDefecto, formularioCargo, type CargoDefecto } from "../lib/cargosDefecto";
-import { cuantoEs, enTotales, enumerarCargos, sumanAlPrecio, type CargosPrevistos, type CargoVenta, type DatosCargo } from "../lib/cargosVenta";
+import { cuantoEs, enTotales, enumerarCargos, partesDetalle, sumanAlPrecio, type CargosPrevistos, type CargoVenta, type DatosCargo } from "../lib/cargosVenta";
 import { AlbaranesVenta } from "./AlbaranesVenta";
 import { CargosDefecto } from "./CargosDefecto";
 import { facturaDePrueba } from "../lib/facturas.fixture";
@@ -142,6 +142,56 @@ describe("Los cargos y abonos de un documento nuevo", () => {
     expect(mandado(post, "/presupuestos").cargos).toEqual([cargo("Portes", { valor: 30, destino: "EnElPrecio", reparto: "PorKilos" })]);
   });
 
+  it("se dice a quién se le paga, en qué cuenta va y que no cuenta para la comisión", async () => {
+    Object.assign(datos, { "/proveedores": [{ id: "v1", codigo: "7", nombre: "Transportes Vega", activo: true }, { id: "v2", nombre: "Ya no está", activo: false }], "/contabilidad/cuentas-articulo": [{ codigo: "759", nombre: "Ingresos por servicios diversos", enPlan: true }] });
+    await nuevoPresupuesto(/Bar Sol/);
+    fireEvent.click(screen.getByRole("button", { name: "+ Añadir cargo o abono" }));
+    poner("Concepto de cargo 1", "Portes");
+    poner("Valor de Portes", "30");
+    fireEvent.click(screen.getByRole("button", { name: "Acreedor, cuenta y comisión de Portes" }));
+    await screen.findByRole("option", { name: /Transportes Vega/ });
+    expect(screen.queryByRole("option", { name: /Ya no está/ })).toBeNull();
+    poner("Se le paga a", "v1");
+    poner("Cuenta contable", "759001");
+    expect(await screen.findByText(/Ingresos por servicios diversos/, { selector: ".nota-campo" })).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Cuenta para la comisión del comercial"));
+    // Plegado, se ve lo que tiene.
+    fireEvent.click(screen.getByRole("button", { name: "Acreedor, cuenta y comisión de Portes" }));
+    expect(screen.getByRole("button", { name: "Acreedor, cuenta y comisión de Portes" })).toHaveTextContent("Para Transportes Vega · cuenta 759001 · sin comisión");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(mandado(post, "/presupuestos")).toBeDefined());
+    expect(mandado(post, "/presupuestos").cargos).toEqual([cargo("Portes", { valor: 30, cuenta: "759001", acreedorId: "v1", sinComision: true })]);
+  });
+
+  it("si pasa a ir dentro del precio, la cuenta ya no se manda", async () => {
+    await nuevoPresupuesto(/Bar Sol/);
+    fireEvent.click(screen.getByRole("button", { name: "+ Añadir cargo o abono" }));
+    poner("Concepto de cargo 1", "Portes");
+    poner("Valor de Portes", "30");
+    fireEvent.click(screen.getByRole("button", { name: "Acreedor, cuenta y comisión de Portes" }));
+    poner("Cuenta contable", "759001");
+    poner("A dónde va Portes", "EnElPrecio");
+    expect(screen.queryByLabelText("Cuenta contable")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(mandado(post, "/presupuestos")).toBeDefined());
+    expect(mandado(post, "/presupuestos").cargos![0].cuenta).toBeUndefined();
+  });
+
+  it("se elige uno de los guardados, y se puede poner dos veces", async () => {
+    datos["/ventas/cargos/guardados"] = [cargo("Portes urgentes", { valor: 45, cuenta: "759001", acreedorId: "v1", acreedorNombre: "Transportes Vega" }), cargo("Montaje", { valor: 5, calculo: "PorBulto" })];
+    await nuevoPresupuesto(/Bar Sol/);
+    const guardados = await screen.findByLabelText("Añadir un cargo o abono guardado");
+    expect(within(guardados).getAllByRole("option").map((o) => o.textContent!.replace(/\u00a0/g, " "))).toEqual(["+ Añadir uno guardado", "Portes urgentes · 45,00 €", "Montaje · 5,00 € por bulto"]);
+    fireEvent.change(guardados, { target: { value: "0" } });
+    expect(await screen.findByDisplayValue("Portes urgentes")).toBeInTheDocument();
+    expect((guardados as HTMLSelectElement).value).toBe("");
+    fireEvent.change(guardados, { target: { value: "0" } });
+    expect(await screen.findAllByDisplayValue("Portes urgentes")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(mandado(post, "/presupuestos")).toBeDefined());
+    expect(mandado(post, "/presupuestos").cargos![0]).toEqual(cargo("Portes urgentes", { valor: 45, cuenta: "759001", acreedorId: "v1" }));
+  });
+
   it("al cambiar de cliente salen los del anterior y se quedan los escritos", async () => {
     await nuevoPresupuesto();
     await screen.findByDisplayValue("Ecotasa");
@@ -224,6 +274,23 @@ describe("Los cargos y abonos del albarán", () => {
     expect(cargos).toEqual([cargo("Ecotasa", { ...ECOTASA, porDefecto: false }), cargo("Portes", { valor: 10 })]);
   });
 
+  it("guardar no le quita a un cargo su acreedor ni su cuenta, y ya facturado se leen", async () => {
+    put.mockResolvedValue(ALBARAN);
+    const portes = guardado("Portes", 3, { valor: 3, cuenta: "759001", acreedorId: "v9", acreedorNombre: "Transportes Vega", sinComision: true });
+    datos["/albaranes-venta/v1"] = { ...ALBARAN, cargos: [portes] };
+    const { unmount } = abrirAlbaran("/albaranes/v1");
+    expect(await screen.findByText("Para Transportes Vega · cuenta 759001 · sin comisión")).toBeInTheDocument();
+    poner("Valor de Portes", "10");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(mandado(put, "/albaranes-venta/v1")).toBeDefined());
+    expect(mandado(put, "/albaranes-venta/v1").cargos).toEqual([cargo("Portes", { valor: 10, cuenta: "759001", acreedorId: "v9", sinComision: true })]);
+    unmount();
+
+    datos["/albaranes-venta/v1"] = { ...ALBARAN, cargos: [portes], estado: "Facturado", basePendiente: 0, lineas: [{ ...ALBARAN.lineas[0], cantidadFacturada: 10, pendienteFacturar: 0 }] };
+    abrirAlbaran("/albaranes/v1");
+    expect(await screen.findByText("El cliente no lo ve: Portes, para Transportes Vega, cuenta 759001, sin comisión.")).toBeInTheDocument();
+  });
+
   it("con algo facturado ya no se cambian: se leen y no se mandan", async () => {
     datos["/albaranes-venta/v1"] = { ...ALBARAN, estado: "FacturadoParcial", lineas: [{ ...ALBARAN.lineas[0], cantidadFacturada: 4, pendienteFacturar: 6 }] };
     abrirAlbaran("/albaranes/v1");
@@ -295,6 +362,27 @@ describe("La pantalla «Cargos y abonos»", () => {
     }));
   });
 
+  it("uno para elegirlo a mano, con su acreedor y su cuenta, no se aplica a nadie", async () => {
+    Object.assign(datos, { "/proveedores": [{ id: "v1", nombre: "Transportes Vega", activo: true }] });
+    abrir("/cargos-abonos/nuevo");
+    await screen.findByRole("heading", { name: "Nuevo cargo o abono" });
+    poner(/^Concepto(?! en)/, "Portes urgentes");
+    poner(/^Valor/, "45");
+    fireEvent.click(screen.getByRole("tab", { name: "A quién se aplica" }));
+    poner("Se aplica", "AMano");
+    expect(screen.getByText(/sale en «Añadir uno guardado»/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Acreedor y cuenta" }));
+    await screen.findByRole("option", { name: /Transportes Vega/ });
+    poner("Se le paga a", "v1");
+    poner("Cuenta contable", "7590001");
+    post.mockImplementation((ruta: string) => (ruta === "/parametros/cargos-defecto" ? Promise.reject(Object.assign(new Error("La cuenta 7590001 no está en el plan."), { codigo: "cargo.cuenta_inexistente" })) : Promise.resolve([])));
+    fireEvent.click(screen.getByRole("tab", { name: "A quién se aplica" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("La cuenta 7590001 no está en el plan.")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Acreedor y cuenta/ })).toHaveAttribute("aria-selected", "true");
+    expect(mandado(post, "/parametros/cargos-defecto")).toMatchObject({ ambito: "AMano", clienteDestinoId: null, tipoClienteDestino: null, cuenta: "7590001", acreedorId: "v1" });
+  });
+
   it("el de un cliente enseña su nombre y se le puede pasar a otro; se desactiva y se elimina", async () => {
     del.mockResolvedValue(undefined);
     abrir("/cargos-abonos/k2?pestana=a-quien");
@@ -314,6 +402,9 @@ describe("La pantalla «Cargos y abonos»", () => {
     expect(cuandoSeAplica(cargo("x"))).toContain("al facturar");
     expect(cuandoSeAplica(ECOTASA)).toMatch(/el cliente ve el precio ya con él\. Necesita el peso neto/);
     expect(cuandoSeAplica(cargo("x", { destino: "SoloCoste", calculo: "PorPale" }))).toMatch(/no lo ve ni lo paga.*en cada palé/);
+    expect(cuandoSeAplica({ ...cargo("x"), ambito: "AMano" })).toBe("Va en una línea aparte, con su propio IVA.");
+    expect(cuandoSeAplica({ ...ECOTASA, ambito: "AMano" })).toMatch(/^Entra en el precio de cada artículo: el cliente ve/);
+    expect(partesDetalle({ destino: "SoloCoste", cuenta: "759", sinComision: true, acreedorId: "v1", acreedorNombre: "Vega" })).toEqual(["para Vega"]);
     expect(cuerpoCargoDefecto({ ...formularioCargo(DE_SIEMPRE[1], "IVA21"), ambito: "Global" })).toMatchObject({ clienteDestinoId: null, tipoClienteDestino: null, orden: 20 });
   });
 });

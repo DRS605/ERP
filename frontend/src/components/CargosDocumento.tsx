@@ -1,17 +1,20 @@
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
-  BASES_CARGO, calculosEn, cargoNuevo, cuantoEs, DESTINOS_CARGO, enTotales, enumerarCargos, REPARTOS_CARGO, vanAparte, type BaseCargo, type CalculoCargo, type CargoDeLinea, type CargoEscrito,
+  BASES_CARGO, calculosEn, cargoNuevo, cuantoEs, DESTINOS_CARGO, enTotales, enumerarCargos, partesDetalle, REPARTOS_CARGO, useCargosGuardados, vanAparte, cargoEscrito, type BaseCargo, type CalculoCargo, type CargoDeLinea, type CargoEscrito,
   type CargosPrevistos, type CargoVenta, type ControlCargos, type DatosCargo, type DestinoCargo, type RepartoCargo,
 } from "../lib/cargosVenta";
 import { etiquetaCorta, impuestosDeVenta, ivaGeneral, type Impuesto } from "../lib/impuestos";
 import { useDinero, useMonedaEnUso } from "../lib/moneda";
 import type { IvaRegimen } from "../lib/regimenIva";
 import { EnEuros } from "./CampoDivisa";
+import { CamposDetalleCargo } from "./CamposDetalleCargo";
 import { TotalDocumento } from "./TotalDocumento";
 import { codigoIvaEfectivo } from "../lib/totalesVenta";
 import { SelectorIva } from "./SelectorIva";
 
 interface Opcion<T> { valor: T; nombre: string }
+/** «Para Transportes Vega · cuenta 7590001» */
+const enFrase = (partes: string[]) => partes.join(" · ").replace(/^./, (l) => l.toLocaleUpperCase("es"));
 export function Elegir<T extends string>({ nombre, valor, opciones, onCambio, id }: { nombre?: string; valor: T; opciones: Opcion<T>[]; onCambio: (valor: T) => void; id?: string }) {
   return <select id={id} aria-label={nombre} value={valor} onChange={(e) => onCambio(e.target.value as T)}>{opciones.map((o) => <option key={o.valor} value={o.valor}>{o.nombre}</option>)}</select>;
 }
@@ -19,8 +22,11 @@ export function Elegir<T extends string>({ nombre, valor, opciones, onCambio, id
 /** Los cargos y abonos de un documento de venta mientras se escribe: cuánto son, a dónde van y lo que suman. */
 export function CargosDocumento({ control, impuestos, ivaRegimen }: { control: ControlCargos; impuestos: Impuesto[]; ivaRegimen?: IvaRegimen | null }) {
   const { lista, cambiar, enLaFactura, error, previstos } = control;
-  const { divisa } = useMonedaEnUso();
+  const moneda = useMonedaEnUso();
+  const { divisa } = moneda;
   const { dinero } = useDinero();
+  const guardados = useCargosGuardados(moneda);
+  const [abiertos, setAbiertos] = useState<string[]>([]);
   const deVenta = impuestosDeVenta(impuestos);
   const poner = (clave: string, cambio: Partial<CargoEscrito>) => cambiar((antes) => antes.map((c) => (c.clave === clave ? { ...c, ...cambio } : c)));
   const subir = (i: number) => cambiar((antes) => [...antes.slice(0, i - 1), antes[i], antes[i - 1], ...antes.slice(i + 1)]);
@@ -33,6 +39,7 @@ export function CargosDocumento({ control, impuestos, ivaRegimen }: { control: C
             const cual = c.concepto.trim() || `el cargo ${i + 1}`;
             const suIva = codigoIvaEfectivo(c.codigoIva, impuestos, ivaRegimen);
             const suma = control.cargo(c.clave);
+            const abierto = abiertos.includes(c.clave);
             return (
               <div key={c.clave} className="linea-cargo">
                 <input aria-label={`Concepto de ${c.concepto.trim() ? cual : `cargo ${i + 1}`}`} placeholder="Concepto" maxLength={200} autoFocus={!c.concepto && !c.porDefecto} value={c.concepto} onChange={(e) => poner(c.clave, { concepto: e.target.value })} />
@@ -48,14 +55,26 @@ export function CargosDocumento({ control, impuestos, ivaRegimen }: { control: C
                   {c.destino === "Aparte" && (ivaRegimen && suIva === ivaRegimen.codigo ? <span title={ivaRegimen.nombre}>{etiquetaCorta(ivaRegimen)}</span>
                     : <SelectorIva corto valor={c.codigoIva} opciones={deVenta} nombre={`IVA de ${cual}`} onCambio={(codigoIva) => poner(c.clave, { codigoIva })} />)}
                   {i > 0 && <button type="button" className="enlace" aria-label={`Subir ${cual}`} onClick={() => subir(i)}>Subir</button>}
+                  <button type="button" className="enlace" aria-expanded={abierto} aria-label={`Acreedor, cuenta y comisión de ${cual}`} onClick={() => setAbiertos((a) => (abierto ? a.filter((x) => x !== c.clave) : [...a, c.clave]))}>
+                    {(!abierto && enFrase(partesDetalle(c))) || "Acreedor, cuenta y comisión"}
+                  </button>
                   {c.porDefecto && <span className="pill">Se aplica siempre</span>}
                 </div>
+                {abierto && <CamposDetalleCargo id={c.clave} que={cual} valor={c} onCambio={(detalle) => poner(c.clave, detalle)} />}
               </div>
             );
           })}
         </>
       )}
-      <button type="button" className="btn small ghost" onClick={() => cambiar((antes) => [...antes, cargoNuevo(ivaGeneral(impuestos))])}>+ Añadir cargo o abono</button>
+      <div className="anadir-cargo">
+        <button type="button" className="btn small ghost" onClick={() => cambiar((antes) => [...antes, cargoNuevo(ivaGeneral(impuestos))])}>+ Añadir cargo o abono</button>
+        {guardados.length > 0 && (
+          <select aria-label="Añadir un cargo o abono guardado" value="" onChange={(e) => { const elegido = guardados[Number(e.target.value)]; if (elegido) cambiar((antes) => [...antes, cargoEscrito(elegido)]); }}>
+            <option value="">+ Añadir uno guardado</option>
+            {guardados.map((g, i) => <option key={i} value={i}>{g.concepto} · {cuantoEs(g, divisa)}</option>)}
+          </select>
+        )}
+      </div>
       {error && <p className="aviso error" role="alert">{error}</p>}
       {previstos?.avisos.map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
       <EnLaFactura cargos={enLaFactura} />
@@ -79,7 +98,7 @@ export function NotaCargos({ precio, cargos }: { precio?: number | null; cargos:
   const conSigno = (n: number) => `${n < 0 ? "" : "+"}${unitario(n)}`;
   const [enPrecio, coste] = [suman("EnElPrecio"), suman("SoloCoste")];
   if (enPrecio.length + coste.length === 0) return null;
-  const enumerados = (lista: CargoDeLinea[]) => lista.map((c) => `${c.concepto} ${conSigno(c.porUnidad)}`).join(" y ");
+  const enumerados = (lista: CargoDeLinea[]) => lista.map((c) => `${c.concepto} ${conSigno(c.porUnidad)}${c.acreedor ? ` para ${c.acreedor.nombre}` : ""}`).join(" y ");
   if (precio === undefined) return <span className="nota-cargos">{[enPrecio.length > 0 && `Incluye ${enumerados(enPrecio)}`, coste.length > 0 && `Al coste, ${enumerados(coste)}`].filter(Boolean).join(". ")}</span>;
   return (
     <span className="nota-cargos">
@@ -89,15 +108,17 @@ export function NotaCargos({ precio, cargos }: { precio?: number | null; cargos:
   );
 }
 
-/** Dónde han ido los cargos y abonos de un documento que no se ven en sus líneas: en el precio de la mercancía o solo en su coste. */
+/** Dónde han ido los cargos y abonos de un documento que no se ven en sus líneas: en el precio de la mercancía o solo en su coste. Y lo que tienen de puertas adentro. */
 export function ResumenCargos({ cargos }: { cargos: CargoVenta[] | null | undefined }) {
   const { divisa } = useMonedaEnUso();
   const de = (destino: DestinoCargo) => (cargos ?? []).filter((c) => c.destino === destino);
   const [enPrecio, coste] = [de("EnElPrecio"), de("SoloCoste")];
+  const conDetalle = (cargos ?? []).filter((c) => partesDetalle(c).length > 0);
   return (
     <>
       {enPrecio.length > 0 && <p className="nota-totales" role="note">Los precios ya llevan: {enumerarCargos(enPrecio, divisa)}.</p>}
       {coste.length > 0 && <p className="nota-totales" role="note">Solo como coste, sin cobrarlo: {enumerarCargos(coste, divisa)}.</p>}
+      {conDetalle.length > 0 && <p className="nota-totales" role="note">El cliente no lo ve: {conDetalle.map((c) => `${c.concepto}, ${partesDetalle(c).join(", ")}`).join("; ")}.</p>}
     </>
   );
 }

@@ -293,6 +293,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("AcreedorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("acreedor_id");
+
+                    b.Property<string>("AcreedorNombre")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("acreedor_nombre");
+
                     b.Property<bool>("Activo")
                         .HasColumnType("boolean")
                         .HasColumnName("activo");
@@ -346,6 +355,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<string>("CuentaContable")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("cuenta_contable");
+
                     b.Property<string>("Destino")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -369,6 +383,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("reparto");
+
+                    b.Property<bool>("SinComision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("sin_comision");
 
                     b.Property<string>("TipoClienteDestino")
                         .HasMaxLength(80)
@@ -2348,6 +2368,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
+                            b1.Property<Guid?>("AcreedorId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("acreedor_id");
+
+                            b1.Property<string>("AcreedorNombre")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("acreedor_nombre");
+
                             b1.Property<string>("Base")
                                 .IsRequired()
                                 .HasMaxLength(20)
@@ -2371,6 +2400,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(200)
                                 .HasColumnType("character varying(200)")
                                 .HasColumnName("concepto");
+
+                            b1.Property<string>("CuentaContable")
+                                .HasMaxLength(12)
+                                .HasColumnType("character varying(12)")
+                                .HasColumnName("cuenta_contable");
 
                             b1.Property<string>("Destino")
                                 .IsRequired()
@@ -2401,6 +2435,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(20)
                                 .HasColumnType("character varying(20)")
                                 .HasColumnName("reparto");
+
+                            b1.Property<bool>("SinComision")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("boolean")
+                                .HasDefaultValue(false)
+                                .HasColumnName("sin_comision");
 
                             b1.Property<decimal>("Valor")
                                 .HasColumnType("numeric(14,4)")
@@ -3161,6 +3201,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
+                            b1.Property<Guid?>("AcreedorId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("acreedor_id");
+
+                            b1.Property<string>("AcreedorNombre")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("acreedor_nombre");
+
                             b1.Property<DateOnly?>("AlbaranFecha")
                                 .HasColumnType("date")
                                 .HasColumnName("albaran_fecha");
@@ -3212,6 +3261,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<decimal>("CosteUnitario")
                                 .HasColumnType("numeric(18,6)")
                                 .HasColumnName("coste_unitario");
+
+                            b1.Property<string>("CuentaContable")
+                                .HasMaxLength(12)
+                                .HasColumnType("character varying(12)")
+                                .HasColumnName("cuenta_contable");
 
                             b1.Property<decimal>("CuotaIva")
                                 .HasColumnType("numeric(14,2)")
@@ -3343,6 +3397,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(60)
                                 .HasColumnType("character varying(60)")
                                 .HasColumnName("referencia_cliente");
+
+                            b1.Property<bool>("SinComision")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("boolean")
+                                .HasDefaultValue(false)
+                                .HasColumnName("sin_comision");
 
                             b1.Property<string>("SuReferencia")
                                 .HasMaxLength(200)
@@ -3906,6 +3966,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
+                            b1.Property<Guid?>("AcreedorId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("acreedor_id");
+
+                            b1.Property<string>("AcreedorNombre")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("acreedor_nombre");
+
                             b1.Property<string>("Base")
                                 .IsRequired()
                                 .HasMaxLength(20)
@@ -3929,6 +3998,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(200)
                                 .HasColumnType("character varying(200)")
                                 .HasColumnName("concepto");
+
+                            b1.Property<string>("CuentaContable")
+                                .HasMaxLength(12)
+                                .HasColumnType("character varying(12)")
+                                .HasColumnName("cuenta_contable");
 
                             b1.Property<string>("Destino")
                                 .IsRequired()
@@ -3959,6 +4033,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(20)
                                 .HasColumnType("character varying(20)")
                                 .HasColumnName("reparto");
+
+                            b1.Property<bool>("SinComision")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("boolean")
+                                .HasDefaultValue(false)
+                                .HasColumnName("sin_comision");
 
                             b1.Property<decimal>("Valor")
                                 .HasColumnType("numeric(14,4)")
@@ -4219,6 +4299,15 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
+                            b1.Property<Guid?>("AcreedorId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("acreedor_id");
+
+                            b1.Property<string>("AcreedorNombre")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("acreedor_nombre");
+
                             b1.Property<string>("Base")
                                 .IsRequired()
                                 .HasMaxLength(20)
@@ -4242,6 +4331,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(200)
                                 .HasColumnType("character varying(200)")
                                 .HasColumnName("concepto");
+
+                            b1.Property<string>("CuentaContable")
+                                .HasMaxLength(12)
+                                .HasColumnType("character varying(12)")
+                                .HasColumnName("cuenta_contable");
 
                             b1.Property<string>("Destino")
                                 .IsRequired()
@@ -4272,6 +4366,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasMaxLength(20)
                                 .HasColumnType("character varying(20)")
                                 .HasColumnName("reparto");
+
+                            b1.Property<bool>("SinComision")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("boolean")
+                                .HasDefaultValue(false)
+                                .HasColumnName("sin_comision");
 
                             b1.Property<decimal>("Valor")
                                 .HasColumnType("numeric(14,4)")

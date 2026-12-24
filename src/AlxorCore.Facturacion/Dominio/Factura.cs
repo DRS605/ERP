@@ -271,7 +271,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         foreach (var linea in _lineas)
         {
             // El impuesto repercutido no es una venta del comercial.
-            linea.FijarComision(ComercialId is null || linea.EsImpuestoPlastico ? null : porcentaje(linea));
+            linea.FijarComision(ComercialId is null || linea.EsImpuestoPlastico || linea.SinComision ? null : porcentaje(linea));
         }
 
         ComisionCongelada = true;

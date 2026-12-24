@@ -27,6 +27,20 @@ public sealed record LineaFacturaDto(
 
     public decimal? CuotaRecargoDivisa { get; init; }
 
+    /// <summary>Los cargos y abonos que lleva dentro de su precio o que solo son coste, por unidad y en la moneda de la factura.</summary>
+    public IReadOnlyList<CargoDeLinea> Cargos { get; init; } = [];
+
+    /// <summary>La cuenta que se le puso al cargo del que es la línea. Null = la que digan el artículo o las reglas de contabilización.</summary>
+    public string? CuentaContable { get; init; }
+
+    /// <summary>Si es de un cargo, el proveedor al que se lo paga la empresa.</summary>
+    public Guid? AcreedorId { get; init; }
+
+    public string? AcreedorNombre { get; init; }
+
+    /// <summary>Es de un cargo que no cuenta para la comisión del comercial.</summary>
+    public bool SinComision { get; init; }
+
     /// <summary>El albarán con el que se entregó, si la línea viene de uno.</summary>
     public Guid? AlbaranId { get; init; }
 
@@ -294,6 +308,7 @@ public sealed record FacturaDto(
             l.Plastico.Count == 0 ? null : l.Plastico, l.EsImpuestoPlastico)
         {
             Id = l.Id,
+            Cargos = l.Cargos, CuentaContable = l.CuentaContable, AcreedorId = l.AcreedorId, AcreedorNombre = l.AcreedorNombre, SinComision = l.SinComision,
             AlbaranId = l.AlbaranId, AlbaranNumero = l.AlbaranNumero, AlbaranFecha = l.AlbaranFecha, PedidoId = l.PedidoId, PedidoNumero = l.PedidoNumero,
             PresupuestoId = l.PresupuestoId, PresupuestoNumero = l.PresupuestoNumero, SuReferencia = l.SuReferencia,
             EntregadoAId = l.EntregadoAId, EntregadoANombre = l.EntregadoANombre,

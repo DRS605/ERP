@@ -11,7 +11,8 @@ public static class ComprobacionUsoSql
     /// <summary>
     /// <c>alxor_en_uso(referencias, id)</c>: la primera referencia («esquema.tabla.columna») en la que aparece el
     /// identificador, o NULL. La subcuenta de un tercero (<c>contabilidad.cuenta.tercero_id</c>) solo cuenta como uso
-    /// si tiene apuntes.
+    /// si tiene apuntes. Si el identificador está dentro de una columna jsonb, detrás de ella va por dónde se llega a él, como en una ruta de PostgreSQL:
+    /// «esquema.tabla.columna$[*].acreedor.id».
     /// </summary>
     public const string FuncionEnUso = """
         DROP FUNCTION IF EXISTS public.alxor_en_uso(text[], uuid);
@@ -22,6 +23,7 @@ public static class ComprobacionUsoSql
             grupo uuid := NULLIF(current_setting('app.grupo_actual', true), '')::uuid;
             emp uuid;
             r text;
+            columna text;
             hay boolean;
         BEGIN
             IF grupo IS NULL THEN
@@ -36,6 +38,14 @@ public static class ComprobacionUsoSql
                             JOIN contabilidad.asiento s ON s.empresa_id = c.empresa_id
                             JOIN contabilidad.apunte a ON a.asiento_id = s.id AND a.cuenta_codigo = c.codigo
                             WHERE c.tercero_id = p_id) INTO hay;
+                    ELSIF strpos(r, '$') > 0 THEN
+                        columna := split_part(r, '$', 1);
+                        IF array_length(string_to_array(columna, '.'), 1) <> 3 THEN
+                            RAISE EXCEPTION 'Referencia no válida: %', r;
+                        END IF;
+                        EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I.%I WHERE jsonb_path_exists(%I, $1, $2))',
+                            split_part(columna, '.', 1), split_part(columna, '.', 2), split_part(columna, '.', 3))
+                            INTO hay USING (substr(r, strpos(r, '$')) || ' ? (@ == $id)')::jsonpath, jsonb_build_object('id', p_id::text);
                     ELSE
                         IF array_length(string_to_array(r, '.'), 1) <> 3 THEN
                             RAISE EXCEPTION 'Referencia no válida: %', r;

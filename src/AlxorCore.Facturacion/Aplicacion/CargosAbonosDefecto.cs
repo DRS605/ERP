@@ -14,9 +14,23 @@ public sealed record CargoAbonoDefectoDto(
     /// <summary>Cómo se llama en los otros idiomas de los documentos, por código de idioma.</summary>
     public IReadOnlyDictionary<string, string> ConceptoEnIdiomas { get; init; } = Traducciones.Ninguna;
 
+    /// <summary>La cuenta contable de su línea, si va aparte. Null = la que digan las reglas de contabilización.</summary>
+    public string? Cuenta { get; init; }
+
+    /// <summary>El proveedor al que se lo paga la empresa. Null = a nadie.</summary>
+    public Guid? AcreedorId { get; init; }
+
+    public string? AcreedorNombre { get; init; }
+
+    /// <summary>No cuenta para la comisión del comercial.</summary>
+    public bool SinComision { get; init; }
+
     public static CargoAbonoDefectoDto Desde(CargoAbonoDefecto c) =>
         new(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Activo, c.Orden,
-            c.Ambito.ToString(), c.TipoClienteDestino, c.ClienteDestinoId, c.Calculo, c.Destino, c.Reparto, c.Base) { ConceptoEnIdiomas = c.ConceptoEnIdiomas };
+            c.Ambito.ToString(), c.TipoClienteDestino, c.ClienteDestinoId, c.Calculo, c.Destino, c.Reparto, c.Base)
+        {
+            ConceptoEnIdiomas = c.ConceptoEnIdiomas, Cuenta = c.CuentaContable, AcreedorId = c.AcreedorId, AcreedorNombre = c.AcreedorNombre, SinComision = c.SinComision,
+        };
 }
 
 /// <summary>Datos para crear o actualizar un cargo/abono por defecto.</summary>
@@ -26,11 +40,11 @@ public sealed record CargoAbonoDefectoComando(
     string? Concepto, decimal Valor, string? CodigoIva, bool Porcentaje = false, bool EsAbono = false, int Orden = 0,
     AmbitoCargoAbono Ambito = AmbitoCargoAbono.Global, string? TipoClienteDestino = null, Guid? ClienteDestinoId = null, CalculoCargo? Calculo = null,
     DestinoCargo Destino = DestinoCargo.Aparte, RepartoCargo Reparto = RepartoCargo.PorImporte, BaseCargo Base = BaseCargo.Neto,
-    IReadOnlyDictionary<string, string?>? ConceptoEnIdiomas = null)
+    IReadOnlyDictionary<string, string?>? ConceptoEnIdiomas = null, string? Cuenta = null, Guid? AcreedorId = null, bool SinComision = false)
 {
     internal Resultado<DatosCargo> Datos() => Destino == DestinoCargo.Aparte && string.IsNullOrWhiteSpace(CodigoIva)
         ? Resultado.Fallo<DatosCargo>(Error.Validacion("cargo.iva_obligatorio", "Indica el IVA del cargo o abono: va en una línea aparte."))
-        : new CargoComando(Concepto, Valor, CodigoIva, Porcentaje, EsAbono, Calculo, Destino, Reparto, Base, PorDefecto: true).Datos();
+        : new CargoComando(Concepto, Valor, CodigoIva, Porcentaje, EsAbono, Calculo, Destino, Reparto, Base, PorDefecto: true, Cuenta, AcreedorId, SinComision).Datos();
 }
 
 /// <summary>Repositorio de cargos/abonos por defecto (por empresa).</summary>
@@ -62,9 +76,11 @@ public sealed class GestionCargosDefecto
     private readonly IUnidadDeTrabajoFacturacion _unidad;
     private readonly IReloj _reloj;
     private readonly IConsultaTiposTercero? _tipos;
+    private readonly DetallesDeCargos _detalles;
 
-    public GestionCargosDefecto(IRepositorioCargosDefecto repositorio, IUnidadDeTrabajoFacturacion unidad, IReloj reloj, IConsultaTiposTercero? tipos = null)
+    public GestionCargosDefecto(IRepositorioCargosDefecto repositorio, IUnidadDeTrabajoFacturacion unidad, IReloj reloj, DetallesDeCargos detalles, IConsultaTiposTercero? tipos = null)
     {
+        _detalles = detalles;
         _repositorio = repositorio;
         _unidad = unidad;
         _reloj = reloj;
@@ -91,6 +107,19 @@ public sealed class GestionCargosDefecto
             : Resultado.Ok(comando with { TipoClienteDestino = nombre });
     }
 
+    private async Task<Resultado<DatosCargo>> DatosAsync(Guid empresaId, CargoAbonoDefectoComando comando, Guid? acreedorActual, CancellationToken ct)
+    {
+        var datos = comando.Datos();
+        if (datos.EsFallo)
+        {
+            return datos;
+        }
+
+        // Un acreedor que se dio de baja después se queda donde estaba.
+        var comprobado = await _detalles.ComprobarAsync(empresaId, [datos.Valor], ct, soloDeAlta: comando.AcreedorId != acreedorActual).ConfigureAwait(false);
+        return comprobado.EsFallo ? Resultado.Fallo<DatosCargo>(comprobado.Error) : Resultado.Ok(comprobado.Valor[0]);
+    }
+
     public async Task<IReadOnlyList<CargoAbonoDefectoDto>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
         (await _repositorio.ListarAsync(empresaId, ct).ConfigureAwait(false)).Select(CargoAbonoDefectoDto.Desde).ToList();
 
@@ -108,7 +137,7 @@ public sealed class GestionCargosDefecto
         }
 
         comando = tipo.Valor;
-        var datos = comando.Datos();
+        var datos = await DatosAsync(empresaId, comando, null, ct).ConfigureAwait(false);
         if (datos.EsFallo)
         {
             return Resultado.Fallo<CargoAbonoDefectoDto>(datos.Error);
@@ -146,7 +175,7 @@ public sealed class GestionCargosDefecto
         }
 
         comando = tipo.Valor;
-        var datos = comando.Datos();
+        var datos = await DatosAsync(empresaId, comando, cargo.AcreedorId, ct).ConfigureAwait(false);
         if (datos.EsFallo)
         {
             return Resultado.Fallo<CargoAbonoDefectoDto>(datos.Error);

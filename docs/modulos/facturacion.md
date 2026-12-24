@@ -233,7 +233,7 @@ caben **líneas de varios documentos y líneas nuevas**:
 - Se emite solo con su botón: como no se puede borrar, no vale Ctrl + S.
 
 Se puede abrir con algo puesto: `?cliente=`, `?albaran=` (uno o varios, separados por comas), `?pedido=`, `?presupuesto=` o `?copia=`. **Copiar** una factura toma los precios de hoy de
-los artículos; si la copiada está **anulada**, recupera sus líneas de los mismos documentos, que vuelven a estar por facturar. Desde **Facturar** en un albarán,
+los artículos y vuelve a poner sus cargos y abonos con su acreedor, su cuenta y su comisión (los que iban dentro del precio o solo en el coste, por lo que sumaban); si la copiada está **anulada**, recupera sus líneas de los mismos documentos, que vuelven a estar por facturar. Desde **Facturar** en un albarán,
 «Añadir algo más a la factura» trae aquí lo elegido.
 
 Lo que recibe un cliente y paga otro se factura al que paga, y en cada línea consta quién lo recibió. En la factura nueva, el diálogo de recuperar deja ver solo lo de una tienda.

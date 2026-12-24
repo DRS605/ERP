@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Confirmacion } from "../components/BajaTercero";
+import { CamposDetalleCargo } from "../components/CamposDetalleCargo";
 import { BuscadorCliente } from "../components/BuscadorCliente";
 import { Elegir } from "../components/CargosDocumento";
 import { Enlace } from "../components/Enlace";
@@ -24,7 +25,7 @@ interface Props {
   pestana?: string;
 }
 
-/** Un cargo o abono que la empresa aplica siempre: cuánto es, si va en el precio, aparte o solo al coste, y a qué clientes. */
+/** Un cargo o abono que la empresa aplica siempre, o que guarda para elegirlo: cuánto es, si va en el precio, aparte o solo al coste, a qué clientes, a quién se le paga y en qué cuenta va. */
 export function FichaCargoDefecto({ cargo, onCerrar, onGuardado, onCambio, pestana }: Props) {
   const { impuestos, general } = useImpuestos();
   const [activo, setActivo] = useState(cargo?.activo ?? true);
@@ -53,9 +54,10 @@ export function FichaCargoDefecto({ cargo, onCerrar, onGuardado, onCambio, pesta
     const cuerpo = { ...cuerpoCargoDefecto(form), codigoIva };
     try {
       const guardado = cargo ? await api.put<CargoDefecto>(`/parametros/cargos-defecto/${cargo.id}`, cuerpo) : await api.post<CargoDefecto>("/parametros/cargos-defecto", cuerpo);
-      onGuardado(guardado, cargo ? "Cambios guardados." : `«${cuerpo.concepto}» se aplicará desde ahora.`);
+      onGuardado(guardado, cargo ? "Cambios guardados." : form.ambito === "AMano" ? `«${cuerpo.concepto}» ya se puede elegir en los documentos.` : `«${cuerpo.concepto}» se aplicará desde ahora.`);
     } catch (e) {
-      throw new ErrorFicha(e instanceof Error ? e.message : "No se pudo guardar.", "datos");
+      const codigo = (e as { codigo?: string })?.codigo ?? "";
+      throw new ErrorFicha(e instanceof Error ? e.message : "No se pudo guardar.", /^cargo\.(cuenta|acreedor)_/.test(codigo) ? "interno" : "datos");
     }
   }
   async function activar(si: boolean) {
@@ -103,8 +105,22 @@ export function FichaCargoDefecto({ cargo, onCerrar, onGuardado, onCambio, pesta
               <button type="button" className="btn small ghost" onClick={() => { setCliente(null); set("clienteId", ""); }}>Cambiar</button>
             </p>
           ) : <Campo etiqueta="Cliente" id="cd_cliente" ancho={3} obligatorio><BuscadorCliente id="cd_cliente" onElegir={(c) => { setCliente(c); set("clienteId", c.id); }} /></Campo>)}
-          <p className="nota-campo nota-fila" role="note">A un cliente le llegan los de todos, los de su tipo y los suyos. En cada documento se pueden cambiar o quitar.</p>
+          <p className="nota-campo nota-fila" role="note">
+            {form.ambito === "AMano" ? "No se pone solo: sale en «Añadir uno guardado» al escribir los cargos y abonos de un documento." : "A un cliente le llegan los de todos, los de su tipo y los suyos. En cada documento se pueden cambiar o quitar."}
+          </p>
         </div>
+      ),
+    },
+    {
+      id: "interno", titulo: "Acreedor y cuenta",
+      contenido: (
+        <>
+          <CamposDetalleCargo id="cd" valor={form} onCambio={(detalle) => setForm((f) => ({ ...f, ...detalle }))} />
+          <p className="nota-campo nota-fila" role="note">
+            {form.destino === "Aparte" ? "Sin cuenta, va a la que digan las reglas de contabilización. " : form.destino === "EnElPrecio" ? "Dentro del precio va a la cuenta de cada artículo. " : ""}
+            Lo de cada acreedor se ve en <Enlace a="/cargos-acreedor">Cargos por acreedor</Enlace>.
+          </p>
+        </>
       ),
     },
   ];

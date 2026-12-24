@@ -65,6 +65,35 @@ public sealed class AsientoDocumentoTests
     }
 
     [Fact]
+    public async Task Un_cargo_con_su_cuenta_va_a_ella_y_los_descuentos_no_la_tocan()
+    {
+        var portes = new LineaContabilizable(null, 30m) { Cuenta = "75900001" };
+        var asiento = await AsientoAsync(Venta(120m, 0m, new(Vino, 100m), portes, new(null, -10m, Descuento: true)));
+
+        Haber(asiento).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["70100001"] = 90m, ["75900001"] = 30m });
+        _plan.Nombre("75900001").Should().NotBeNullOrEmpty("se da de alta si no estaba");
+
+        // Si no hay nada más que rebajar, sale de él: el asiento ha de cuadrar.
+        Haber(await AsientoAsync(Venta(20m, 0m, portes, new(null, -10m, Descuento: true)))).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["75900001"] = 20m });
+    }
+
+    [Fact]
+    public async Task Un_abono_con_su_cuenta_va_a_ella_en_vez_de_rebajar_las_ventas()
+    {
+        var asiento = await AsientoAsync(Venta(95m, 0m, new(Vino, 100m), new LineaContabilizable(null, -5m) { Cuenta = "709" }));
+
+        Haber(asiento).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["70100001"] = 100m });
+        Debe(asiento).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["430"] = 95m, ["709"] = 5m });
+    }
+
+    [Fact]
+    public async Task La_propuesta_dice_que_la_cuenta_es_la_del_cargo_y_avisa_si_no_esta_en_el_plan()
+    {
+        var doc = DocumentoPendiente.Crear(Empresa, Venta(130m, 0m, new(Vino, 100m), new LineaContabilizable(null, 30m) { Cuenta = "759" }), DateTimeOffset.UnixEpoch);
+        (await Poster().ProponerAsync(doc)).Apuntes.Single(a => a.CuentaCodigo == "759").Motivo.Should().Be("Puesta en el cargo o abono");
+    }
+
+    [Fact]
     public async Task La_factura_regulariza_lo_de_los_albaranes_y_el_descuento_sale_de_los_ingresos()
     {
         // Se entregó todo con albarán (4309 por 100) y la factura trae un 5 % de pronto pago: la 4309 ha de quedar a cero.

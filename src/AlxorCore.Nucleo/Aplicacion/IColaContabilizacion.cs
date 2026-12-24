@@ -78,7 +78,11 @@ public sealed record DocumentoContabilizable(
 /// <param name="Impuesto">
 /// Impuesto especial sobre los envases de plástico que se repercute al cliente: no es ingreso, se debe a Hacienda, y ningún descuento lo rebaja.
 /// </param>
-public sealed record LineaContabilizable(Guid? ProductoId, decimal Base, decimal BaseReconocida = 0m, bool Descuento = false, bool Impuesto = false);
+public sealed record LineaContabilizable(Guid? ProductoId, decimal Base, decimal BaseReconocida = 0m, bool Descuento = false, bool Impuesto = false)
+{
+    /// <summary>La cuenta que se le puso en el documento (la de un cargo o abono). Null = la que digan el artículo, su familia o las reglas.</summary>
+    public string? Cuenta { get; init; }
+}
 
 /// <summary>Reparto de la base de un documento por artículos.</summary>
 public static class RepartoContable
@@ -92,8 +96,8 @@ public static class RepartoContable
         ArgumentNullException.ThrowIfNull(lineas);
         return lineas
             .Where(l => l.Base != 0m || l.BaseReconocida != 0m)
-            .GroupBy(l => (l.ProductoId, l.Descuento, l.Impuesto, Negativa: l.Base < 0m))
-            .Select(g => new LineaContabilizable(g.Key.ProductoId, g.Sum(l => l.Base), g.Sum(l => l.BaseReconocida), g.Key.Descuento, g.Key.Impuesto))
+            .GroupBy(l => (l.ProductoId, l.Descuento, l.Impuesto, l.Cuenta, Negativa: l.Base < 0m))
+            .Select(g => new LineaContabilizable(g.Key.ProductoId, g.Sum(l => l.Base), g.Sum(l => l.BaseReconocida), g.Key.Descuento, g.Key.Impuesto) { Cuenta = g.Key.Cuenta })
             .ToList();
     }
 
@@ -107,8 +111,8 @@ public static class RepartoContable
         ArgumentNullException.ThrowIfNull(anteriores);
         return nuevas.Select(l => l with { BaseReconocida = 0m })
             .Concat(anteriores.Select(l => l with { Base = -l.Base, BaseReconocida = 0m }))
-            .GroupBy(l => (l.ProductoId, l.Descuento, l.Impuesto))
-            .Select(g => new LineaContabilizable(g.Key.ProductoId, g.Sum(l => l.Base), 0m, g.Key.Descuento, g.Key.Impuesto))
+            .GroupBy(l => (l.ProductoId, l.Descuento, l.Impuesto, l.Cuenta))
+            .Select(g => new LineaContabilizable(g.Key.ProductoId, g.Sum(l => l.Base), 0m, g.Key.Descuento, g.Key.Impuesto) { Cuenta = g.Key.Cuenta })
             .Where(l => l.Base != 0m)
             .ToList();
     }
