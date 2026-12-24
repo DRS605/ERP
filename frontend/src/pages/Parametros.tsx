@@ -1,33 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
-import { fecha } from "../lib/format";
 import { useConsulta } from "../lib/ruta";
 
 interface Codificacion { entidad: string; longitud: number; prefijo: string; }
 interface Ajuste { clave: string; seccion: string; tipo: string; descripcion: string; valorPorDefecto: string; valorGrupo: string | null; valorEmpresa: string | null; valorEfectivo: string; }
-interface Bloqueo { tipo: string; fecha: string | null; }
 
 const seccionEstilo = { background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius)", overflow: "hidden" } as const;
 
 export function Parametros() {
   const toast = useToast();
   const ver = useConsulta().get("ver");
-  const [tab, setTab] = useState<"codificacion" | "ajustes" | "bloqueos">("codificacion");
+  const [tab, setTab] = useState<"codificacion" | "ajustes">("codificacion");
   const [cod, setCod] = useState<Codificacion[]>([]);
   const [ajustes, setAjustes] = useState<Ajuste[]>([]);
-  const [bloqueos, setBloqueos] = useState<Bloqueo[]>([]);
   const [error, setError] = useState("");
 
   const cargar = useCallback(() => {
     api.get<Codificacion[]>("/parametros/codificacion").then(setCod).catch((e: Error) => setError(e.message));
     api.get<Ajuste[]>("/parametros/ajustes").then(setAjustes).catch(() => setAjustes([]));
-    api.get<Bloqueo[]>("/parametros/bloqueos").then(setBloqueos).catch(() => setBloqueos([]));
   }, []);
   useEffect(cargar, [cargar]);
   // Desde otra pantalla se llega al apartado que hay que rellenar (?ver=ajustes).
   useEffect(() => {
-    if (ver === "ajustes" || ver === "bloqueos") setTab(ver);
+    if (ver === "ajustes") setTab(ver);
   }, [ver]);
 
   async function guardarCod() {
@@ -38,10 +34,6 @@ export function Parametros() {
     const cambios = ajustes.map((a) => ({ clave: a.clave, ambito: "empresa", valor: a.valorEmpresa }));
     await api.put("/parametros/ajustes", cambios).then(() => { toast("Ajustes guardados.", "ok"); cargar(); }).catch((e: Error) => toast(e.message, "err"));
   }
-  async function guardarBloqueos() {
-    await api.put("/parametros/bloqueos", bloqueos.map((b) => ({ tipo: b.tipo, fecha: b.fecha })))
-      .then(() => { toast("Bloqueos guardados.", "ok"); cargar(); }).catch((e: Error) => toast(e.message, "err"));
-  }
 
   const secciones = [...new Set(ajustes.map((a) => a.seccion))];
 
@@ -50,7 +42,7 @@ export function Parametros() {
       <h1 style={{ marginTop: 0 }}>Parámetros</h1>
       {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
       <div style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--line)", marginBottom: 16 }}>
-        {([["codificacion", "Codificación"], ["ajustes", "Ajustes"], ["bloqueos", "Bloqueos de periodo"]] as const).map(([k, t]) => (
+        {([["codificacion", "Codificación"], ["ajustes", "Ajustes"]] as const).map(([k, t]) => (
           <button key={k} onClick={() => setTab(k)} className={tab === k ? "btn small" : "btn small ghost"}
             style={{ borderRadius: "var(--radius) var(--radius) 0 0", borderBottom: tab === k ? "2px solid var(--brand1)" : "2px solid transparent" }}>{t}</button>
         ))}
@@ -110,26 +102,6 @@ export function Parametros() {
             </div>
           ))}
           {secciones.length > 0 && <div style={{ display: "flex", justifyContent: "flex-end" }}><button className="btn" onClick={guardarAjustes}>Guardar ajustes</button></div>}
-        </>
-      )}
-
-      {tab === "bloqueos" && (
-        <>
-          <div style={seccionEstilo}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead><tr style={{ color: "var(--muted)", textAlign: "left" }}><th style={{ padding: "10px 12px" }}>Tipo de documento</th><th style={{ padding: "10px 12px" }}>Bloqueado hasta</th></tr></thead>
-              <tbody>
-                {bloqueos.map((b, i) => (
-                  <tr key={b.tipo} style={{ borderTop: "1px solid var(--line)" }}>
-                    <td style={{ padding: "8px 12px" }}><strong>{b.tipo}</strong>{b.fecha && <span className="muted" style={{ marginLeft: 8 }}>({fecha(b.fecha)})</span>}</td>
-                    <td style={{ padding: "8px 12px" }}><input type="date" value={b.fecha ? b.fecha.slice(0, 10) : ""} aria-label={`Bloqueo ${b.tipo}`} onChange={(e) => setBloqueos(bloqueos.map((x, j) => j === i ? { ...x, fecha: e.target.value || null } : x))} /></td>
-                  </tr>
-                ))}
-                {bloqueos.length === 0 && <tr><td colSpan={2} className="muted" style={{ padding: 12 }}>Sin tipos de documento.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}><button className="btn" onClick={guardarBloqueos} disabled={bloqueos.length === 0}>Guardar bloqueos</button></div>
         </>
       )}
     </div>

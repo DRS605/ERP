@@ -5,68 +5,67 @@ using AlxorCore.Nucleo.Tiempo;
 namespace AlxorCore.Organizacion.Dominio;
 
 /// <summary>
-/// <b>Bloqueo de periodo</b> por tipo de documento: fija una fecha hasta la cual (inclusive) no se pueden
-/// crear, modificar ni anular documentos de ese tipo en la empresa. Es el cierre operativo por documento,
-/// complementario al cierre contable de asientos. Pertenece a la empresa.
+/// <b>Cierre de periodo</b> de un tipo de documento: hasta ese día (incluido) no se hacen, no se cambian ni se anulan. Se cierra lo ya declarado o entregado a la asesoría, sin esperar al
+/// cierre contable del ejercicio. Al abrirlo se conserva quién lo hizo y cuándo.
 /// </summary>
 public sealed class BloqueoDocumento : RaizAgregadoEmpresa<Guid>
 {
-    /// <summary>Tipos de documento para los que tiene sentido fijar un bloqueo de periodo.</summary>
-    public static readonly IReadOnlyList<TipoDocumento> TiposBloqueables = new[]
-    {
+    /// <summary>Los que se pueden cerrar: los que cuentan en un periodo, por el IVA o por el almacén.</summary>
+    public static readonly IReadOnlyList<TipoDocumento> TiposBloqueables =
+    [
         TipoDocumento.Factura,
-        TipoDocumento.Ticket,
         TipoDocumento.Rectificativa,
+        TipoDocumento.Ticket,
         TipoDocumento.AlbaranVenta,
         TipoDocumento.DevolucionVenta,
         TipoDocumento.AlbaranCompra,
-    };
+    ];
 
     private BloqueoDocumento(Guid id)
         : base(id, Guid.Empty)
     {
     }
 
-    private BloqueoDocumento(Guid id, Guid empresaId, TipoDocumento tipo, DateOnly fechaBloqueo, DateTimeOffset ahora)
+    private BloqueoDocumento(Guid id, Guid empresaId, TipoDocumento tipo, DateTimeOffset ahora)
         : base(id, empresaId)
     {
         Tipo = tipo;
-        FechaBloqueo = fechaBloqueo;
         CreadoEn = ahora;
-        ActualizadoEn = ahora;
     }
 
-    /// <summary>Tipo de documento al que aplica el bloqueo.</summary>
     public TipoDocumento Tipo { get; private set; }
 
-    /// <summary>Fecha de cierre: no se admiten documentos con fecha <b>igual o anterior</b> a esta.</summary>
-    public DateOnly FechaBloqueo { get; private set; }
+    /// <summary>El último día cerrado. Null = se volvió a abrir.</summary>
+    public DateOnly? FechaBloqueo { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
 
+    /// <summary>Quién lo cerró o lo abrió la última vez.</summary>
+    public string? CambiadoPor { get; private set; }
+
     public static bool EsBloqueable(TipoDocumento tipo) => TiposBloqueables.Contains(tipo);
 
-    public static Resultado<BloqueoDocumento> Crear(Guid empresaId, TipoDocumento tipo, DateOnly fechaBloqueo, IReloj reloj)
+    public static Resultado<BloqueoDocumento> Crear(Guid empresaId, TipoDocumento tipo, DateOnly fechaBloqueo, string? quien, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
         if (!EsBloqueable(tipo))
         {
-            return Resultado.Fallo<BloqueoDocumento>(Error.Validacion("bloqueo.tipo_invalido", "Ese tipo de documento no admite bloqueo de periodo."));
+            return Resultado.Fallo<BloqueoDocumento>(Error.Validacion("bloqueo.tipo_invalido", "El periodo de esos documentos no se cierra."));
         }
 
-        return Resultado.Ok(new BloqueoDocumento(Guid.NewGuid(), empresaId, tipo, fechaBloqueo, reloj.AhoraUtc));
+        var nuevo = new BloqueoDocumento(Guid.NewGuid(), empresaId, tipo, reloj.AhoraUtc);
+        nuevo.Cambiar(fechaBloqueo, quien, reloj);
+        return Resultado.Ok(nuevo);
     }
 
-    /// <summary>Cambia la fecha de bloqueo.</summary>
-    public void EstablecerFecha(DateOnly fechaBloqueo, IReloj reloj)
+    /// <summary>Lo cierra hasta otro día o, sin fecha, lo abre.</summary>
+    public void Cambiar(DateOnly? hasta, string? quien, IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(reloj);
-        FechaBloqueo = fechaBloqueo;
+        FechaBloqueo = hasta;
+        CambiadoPor = quien;
         ActualizadoEn = reloj.AhoraUtc;
     }
-
-    /// <summary>¿Se permite un documento con esta fecha? (debe ser posterior a la fecha de bloqueo).</summary>
-    public bool PermiteFecha(DateOnly fecha) => fecha > FechaBloqueo;
 }

@@ -15,7 +15,7 @@ internal sealed class ConsultaRecepciones : IConsultaRecepciones
     {
         ArgumentNullException.ThrowIfNull(entradas);
         var resultado = new Dictionary<EntradaApuntada, RecepcionDeCompra>();
-        var numeros = entradas.Select(e => Numero(e.Referencia)).OfType<int>().Distinct().ToList();
+        var numeros = entradas.Select(e => DeReferencia(e.Referencia)?.Numero).OfType<int>().Distinct().ToList();
         if (numeros.Count == 0)
         {
             return resultado;
@@ -24,7 +24,9 @@ internal sealed class ConsultaRecepciones : IConsultaRecepciones
         var albaranes = (await _ctx.Albaranes.AsNoTracking().Where(a => a.EmpresaId == empresaId && numeros.Contains(a.Numero)).ToListAsync(ct).ConfigureAwait(false)).ToLookup(a => a.Numero);
         var deEntrada = entradas.Distinct()
             // El albarán se hace antes de que entre la mercancía: es el último con ese número hecho antes.
-            .Select(e => (Entrada: e, Albaran: Numero(e.Referencia) is { } n ? albaranes[n].Where(a => a.CreadoEn <= e.Apuntada).MaxBy(a => a.CreadoEn) : null))
+            .Select(e => (Entrada: e, Albaran: DeReferencia(e.Referencia) is var (n, completo)
+                ? albaranes[n].Where(a => a.CreadoEn <= e.Apuntada && (completo is null || a.NumeroCompleto == completo)).MaxBy(a => a.CreadoEn)
+                : null))
             .Where(x => x.Albaran is not null).ToList();
         var ids = deEntrada.Select(x => x.Albaran!.PedidoId).Distinct().ToList();
         var pedidos = await _ctx.Pedidos.AsNoTracking().Where(p => p.EmpresaId == empresaId && ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
@@ -37,9 +39,17 @@ internal sealed class ConsultaRecepciones : IConsultaRecepciones
         return resultado;
     }
 
-    private static int? Numero(string referencia)
+    /// <summary>El número suelto y, si lo lleva, el completo. Lo apuntado antes de que cada serie tuviera su cuenta va sin ella: «Albarán 12».</summary>
+    private static (int Numero, string? Completo)? DeReferencia(string referencia)
     {
-        var suelto = referencia[(referencia.LastIndexOf(' ') + 1)..];
-        return int.TryParse(suelto, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && referencia == IConsultaRecepciones.Referencia(n) ? n : null;
+        var principio = IConsultaRecepciones.Referencia(string.Empty);
+        if (!referencia.StartsWith(principio, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var completo = referencia[principio.Length..];
+        var barra = completo.LastIndexOf('/');
+        return int.TryParse(completo[(barra + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? (n, barra < 0 ? null : completo) : null;
     }
 }

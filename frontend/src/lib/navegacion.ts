@@ -134,7 +134,7 @@ export const AREAS: Area[] = [
     clave: "impuestos",
     etiqueta: "Impuestos",
     grupos: [
-      { titulo: "Configuración", entradas: [e("/tipos-iva", "Tipos de IVA"), e("/series", "Series y numeración")] },
+      { titulo: "Configuración", entradas: [e("/tipos-iva", "Tipos de IVA"), e("/series", "Series y numeración"), e("/cierre-periodos", "Cierre de periodos")] },
       { titulo: "Modelos", entradas: [e("/informes?categoria=fiscal", "Modelos oficiales"), e("/iva-impagados", "IVA de impagados"), e("/impuesto-plastico", "Envases de plástico (592)")] },
     ],
   },
@@ -173,7 +173,7 @@ export const AREAS: Area[] = [
     etiqueta: "Ajustes",
     alPie: true,
     grupos: [
-      { titulo: "Empresa", entradas: [e("/empresa", "Datos de la empresa"), e("/parametros", "Parámetros"), e("/modulos", "Módulos"), e("/series", "Series y numeración")] },
+      { titulo: "Empresa", entradas: [e("/empresa", "Datos de la empresa"), e("/parametros", "Parámetros"), e("/modulos", "Módulos"), e("/series", "Series y numeración"), e("/cierre-periodos", "Cierre de periodos")] },
       { titulo: "Personas", entradas: [e("/usuarios", "Usuarios"), e("/roles", "Roles"), e("/actividades", "Actividades")] },
       {
         titulo: "Sistema",

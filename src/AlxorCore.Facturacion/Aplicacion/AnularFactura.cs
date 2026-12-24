@@ -4,6 +4,7 @@ using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
+using AlxorCore.Organizacion.Dominio;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
@@ -41,6 +42,7 @@ public sealed class AnularFactura
     private readonly IReservasStock _reservas;
     private readonly IProyectosFacturacion _proyectos;
     private readonly IConsultaCartasPorte _cartas;
+    private readonly IControlBloqueoDocumentos _control;
     private readonly IReloj _reloj;
 
     public AnularFactura(
@@ -61,6 +63,7 @@ public sealed class AnularFactura
         IReservasStock reservas,
         IProyectosFacturacion proyectos,
         IConsultaCartasPorte cartas,
+        IControlBloqueoDocumentos control,
         IReloj reloj)
     {
         _facturas = facturas;
@@ -80,6 +83,7 @@ public sealed class AnularFactura
         _reservas = reservas;
         _proyectos = proyectos;
         _cartas = cartas;
+        _control = control;
         _reloj = reloj;
     }
 
@@ -106,6 +110,14 @@ public sealed class AnularFactura
         {
             return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.rectificativa_no_anulable",
                 "Una rectificativa no se anula: emite otra rectificativa que la corrija."));
+        }
+
+        // Lo que ya se declaró no se quita de su periodo: se corrige en el de ahora.
+        if (factura.Estado == EstadoFactura.Emitida && await _control.NoDejaTocarAsync(empresaId, factura.TipoFactura == TipoFactura.Simplificada ? TipoDocumento.Ticket : TipoDocumento.Factura,
+                factura.FechaEmision, "factura", factura.TipoFactura == TipoFactura.Simplificada ? $"El ticket {factura.NumeroCompleto}" : $"La factura {factura.NumeroCompleto}",
+                factura.EsCanje ? "abre el periodo si hay que anularla" : "haz una rectificativa", ct).ConfigureAwait(false) is { } cerrado)
+        {
+            return Resultado.Fallo<FacturaDto>(cerrado);
         }
 
         if (factura.EsCanje)

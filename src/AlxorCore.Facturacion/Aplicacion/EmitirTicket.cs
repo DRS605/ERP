@@ -510,9 +510,9 @@ public sealed class EmitirTicket
             return Fallo(articulo);
         }
 
-        if (!comando.Completa && !await _control.PermiteAsync(empresaId, TipoDocumento.Ticket, fecha, ct).ConfigureAwait(false))
+        if (!comando.Completa && await _control.NoAdmiteAsync(empresaId, TipoDocumento.Ticket, fecha, "ticket", ct).ConfigureAwait(false) is { } cerrado)
         {
-            return Fallo(Error.Validacion("ticket.periodo_bloqueado", "El periodo de tickets está cerrado para esa fecha."));
+            return Fallo(cerrado);
         }
 
         // La indicada, la de las condiciones del cliente en esta empresa o la suya habitual.

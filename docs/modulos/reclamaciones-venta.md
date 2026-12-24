@@ -88,7 +88,7 @@ Leer pide `factura.leer`; lo demás, `factura.emitir`; la hoja de cálculo, `dat
 ## Persistencia y pruebas
 
 - Migración `ReclamacionesDeVenta`: `reclamacion_venta`, con sus líneas, compensaciones, apuntes y adjuntos, y en `motivo_incidencia` cómo se compensa y si es porque no llegó.
-- El cierre de periodo y las series tienen su tipo, `ReclamacionVenta`. Por defecto, `RC`.
+- Las series tienen su tipo, `ReclamacionVenta`. Por defecto, `RC`. El cierre de periodo no las afecta: no son un documento fiscal ni mueven mercancía.
 - Quien compensa reserva antes sus facturas, sus albaranes y la reclamación, siempre en el mismo orden: dos a la vez no abonan dos veces lo mismo.
 - `ReclamacionVentaTests` (reglas), `ReclamacionesVentaEndpointsTests` (de principio a fin, varias facturas, albarán sin facturar, reposición, devolución, fotos, plazos, permisos y aislamiento) y React
   `reclamaciones-venta.test.tsx`.

@@ -1950,7 +1950,9 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   se puede elegir la serie en todos. Manda la elegida, luego la del cliente o proveedor, la del centro y la general. El **repaso** dice los números que faltan, los repetidos y las fechas desordenadas. **Arreglado**: el número se tomaba antes de
   guardar y un fallo dejaba un hueco; los pedidos y albaranes compartían la cuenta entre series y salían a saltos; y los pedidos de compra repetían el «1» con cada proveedor. Al actualizar, ningún documento cambia de número. Migraciones
   `SeriesConSuCuenta`, `NumerosPorSerie`, `NumerosPorSerieEnCompras` y `NumeroDelDocumentoExpedido`. Ver `docs/modulos/numeracion-series.md`.
-- Siguiente: que el cierre de periodo se cumpla en los albaranes y al anular (V4e), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
+- **V4e Cierre de periodos** ✅ — su propia pantalla, con todos los documentos a la vez, quién cerró y quién abrió, y lo que queda a medias antes de cerrar. **Arreglado**: la fecha de cierre de los albaranes de venta y de compra se
+  guardaba, pero nadie la miraba, y una factura o un ticket de un periodo cerrado se podían anular. Migración `CierreConQuienLoHizo`. Ver `docs/modulos/parametros.md`.
+- Siguiente: los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

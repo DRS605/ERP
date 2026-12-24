@@ -79,6 +79,7 @@ import { Avisos } from "./pages/Avisos";
 import { FacturasRecurrentes } from "./pages/FacturasRecurrentes";
 import { Mostrador } from "./pages/Mostrador";
 import { Cajas } from "./pages/Cajas";
+import { CierrePeriodos } from "./pages/CierrePeriodos";
 import { CierresCaja } from "./pages/CierresCaja";
 import { Consolidacion } from "./pages/Consolidacion";
 import { Agro } from "./pages/Agro";
@@ -187,6 +188,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/objetivos-venta", element: <ObjetivosVenta /> },
   { path: "/empresa", element: <Empresa /> },
   { path: "/parametros", element: <Parametros /> },
+  { path: "/cierre-periodos", element: <CierrePeriodos /> },
   { path: "/modulos", element: <Modulos /> },
   { path: "/personalizacion", element: <Personalizacion /> },
   { path: "/integraciones", element: <Integraciones /> },

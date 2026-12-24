@@ -110,32 +110,41 @@ Ampliar el catálogo es añadir una `DefinicionAjuste` (una línea), sin tocar e
 - Eliminar el override de empresa revierte al valor de grupo.
 - Clave desconocida, valor no válido para el tipo y ámbito inválido → 400.
 
-## Bloqueo de periodo por tipo de documento
+## Cierre de periodos (V4e)
 
-Cierre operativo por documento: fija una **fecha de bloqueo** por tipo; no se admiten documentos de ese
-tipo con fecha **igual o anterior**. Complementa al cierre contable de asientos (que ya existe en
-Contabilidad) adelantando el control al momento de **crear** el documento.
+Pantalla **Cierre de periodos** (`/cierre-periodos`, en Impuestos › Configuración y en Ajustes › Empresa). Dice, por documento, hasta qué día está cerrado. Hasta ese día, **incluido**, no se
+hacen, no se cambian ni se anulan: es lo que ya se ha declarado o se ha entregado a la asesoría. No sustituye al cierre contable del ejercicio, que está en Contabilidad.
 
-- **Tipos bloqueables**: `Factura`, `Ticket`, `Rectificativa`, `AlbaranVenta`, `DevolucionVenta`, `AlbaranCompra` (por empresa).
-- **Enforcement activo hoy**: emisión de **factura de venta** (`EmitirFactura` rechaza con
-  `factura.periodo_bloqueado` una fecha dentro del periodo cerrado). El resto de tipos son configurables y
-  su enforcement se añade conforme cada flujo adopte el puerto.
+| Documento | Con el periodo cerrado | Lo que sí se puede |
+|---|---|---|
+| Facturas y tickets | Ni emitir con esa fecha ni anular los de esas fechas | Rectificarlos con fecha de después |
+| Facturas rectificativas | Ni emitir con esa fecha | |
+| Albaranes de venta | Ni hacerlos, ni cambiar lo que llevan, el almacén o el día, ni anularlos | Ponerles precio, cambiar a quién se facturan y demás datos, facturarlos, cerrarlos sin factura y hacer una devolución |
+| Devoluciones de clientes | Ni hacerlas, ni recibirlas con esa fecha, ni anular las que ya entraron | Abonarlas o cerrarlas sin abono |
+| Albaranes de compra | Ni recibir mercancía con esa fecha | Facturar el pedido |
+
+- Se cierra todo de una vez («Cerrar hasta» y «Aplicar a todos») o cada documento por su lado. No se puede cerrar un día que aún no ha llegado (`bloqueo.fecha_futura`).
+- **Pendientes**: lo que queda a medias hasta ese día, con su enlace: albaranes sin precio o por facturar, devoluciones por recibir o por abonar, facturas periódicas sin emitir, pedidos de
+  compra recibidos sin su factura, cajas sin cerrar y documentos sin contabilizar. Lo recuerda; no impide cerrar.
+- **Reabrir** pide confirmación y dice qué fechas quedan otra vez a mano. Queda anotado quién cerró o abrió cada documento la última vez, y cuándo.
+- El que no puede hacer algo lee hasta qué día está cerrado y qué puede hacer en su lugar. Códigos: `{factura|ticket|rectificativa|canje|albaranventa|devolucion|albaran}.periodo_bloqueado`, 400 al hacer
+  uno nuevo y 409 al tocar uno que ya existe.
+- Las facturas de compra y los gastos no se cierran todavía: la factura de un proveedor puede llegar con fecha de un periodo ya cerrado y hay que registrarla en el actual. Irá con su fecha de registro, en Compras.
 
 ### Diseño
 
-- Agregado **`BloqueoDocumento`** (`AlxorCore.Organizacion`), por empresa, único `(empresa, tipo)`.
-  Guarda `FechaBloqueo` y sabe `PermiteFecha(fecha)` (= `fecha > FechaBloqueo`).
-- Puerto **`IControlBloqueoDocumentos`** (`AlxorCore.Organizacion.Aplicacion.Puertos`): lo publica Organización (`AdaptadorControlBloqueoDocumentos`) y lo consume
-  Facturación. Sin bloqueo configurado, permite cualquier fecha (compatibilidad hacia atrás).
-- API: `GET /parametros/bloqueos` (tipos bloqueables con su fecha o `null`) y `PUT /parametros/bloqueos`
-  (lista `{tipo, fecha}`; **fecha nula elimina** el bloqueo). Permiso: *ajustes de empresa*.
+- Agregado **`BloqueoDocumento`** (`AlxorCore.Organizacion`), por empresa, único `(empresa, tipo)`: `FechaBloqueo` (vacía = abierto), `CambiadoPor` y `ActualizadoEn`.
+- Puerto **`IControlBloqueoDocumentos.CerradoHastaAsync`** y sus extensiones `CierreDePeriodo.NoAdmiteAsync` (uno nuevo) y `NoDejaTocarAsync` (uno que ya existe), que dan siempre el mismo mensaje. Los usan
+  Facturación y Compras.
+- **`IPendientesDePeriodo`** (Núcleo): cada módulo dice lo que tiene a medias (`PendientesDeVentas`, `PendientesDeCompras`, `PendientesDeCajas`, `PendientesDeContabilidad`).
+- API, con permiso de *ajustes de empresa*: `GET /parametros/bloqueos`, `PUT /parametros/bloqueos` (lista `{tipo, fecha}`; sin fecha, se abre; se guardan todos o ninguno) y
+  `GET /parametros/bloqueos/pendiente?hasta=`.
+- Migración `CierreConQuienLoHizo`.
 
 ### Tests
 
-- Listar devuelve los tipos bloqueables sin fecha por defecto.
-- Factura con fecha dentro del periodo bloqueado → 400; fuera → se emite.
-- Fecha nula elimina el bloqueo y vuelve a permitir la fecha.
-- Tipo no bloqueable o desconocido → 400.
+- `BloqueoDocumentoTests` (unitarias) y `BloqueoPeriodoTests` (integración): cada documento de la tabla, quién cerró y quién abrió, y lo que queda a medias.
+- `cierre-periodos.test.tsx`.
 
 ## Cargos y abonos que se aplican siempre
 

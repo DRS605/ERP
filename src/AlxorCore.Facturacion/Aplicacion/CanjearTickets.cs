@@ -197,9 +197,9 @@ public sealed class CanjearTickets
         }
 
         var fecha = _reloj.Hoy;
-        if (!await _control.PermiteAsync(empresaId, TipoDocumento.Factura, fecha, ct).ConfigureAwait(false))
+        if (await _control.NoAdmiteAsync(empresaId, TipoDocumento.Factura, fecha, "canje", ct).ConfigureAwait(false) is { } cerrado)
         {
-            return Fallo(Error.Validacion("canje.periodo_bloqueado", "El periodo está cerrado para emitir facturas con fecha de hoy."));
+            return Fallo(cerrado);
         }
 
         // En el SII se declara en el mes de sus tickets, que ha de ser uno.

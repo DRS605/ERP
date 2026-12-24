@@ -298,6 +298,12 @@ public sealed class GestionDevoluciones
 
         var (devolucion, documentos) = leida.Valor;
         var habiaEntrado = devolucion.Recibida;
+        if (habiaEntrado && await _control.NoDejaTocarAsync(empresaId, TipoDocumento.DevolucionVenta, devolucion.FechaRecepcion ?? devolucion.Fecha, "devolucion",
+                $"La recepción de la devolución {devolucion.NumeroCompleto}", "abre el periodo si hay que anularla", ct).ConfigureAwait(false) is { } cerrado)
+        {
+            return No(cerrado);
+        }
+
         if (devolucion.Anular(motivo, _reloj.AhoraUtc) is { EsFallo: true } no)
         {
             return No(no.Error);
@@ -322,9 +328,8 @@ public sealed class GestionDevoluciones
     private static OrigenesPedidos De(IReadOnlyList<LineaDevolverComando> lineas) =>
         new(lineas.Select(l => l.AlbaranId).OfType<Guid>().Distinct().ToList(), lineas.Select(l => l.FacturaId).OfType<Guid>().Distinct().ToList());
 
-    private async Task<Error?> PeriodoCerradoAsync(Guid empresaId, DateOnly fecha, CancellationToken ct) =>
-        await _control.PermiteAsync(empresaId, TipoDocumento.DevolucionVenta, fecha, ct).ConfigureAwait(false) ? null
-            : Error.Validacion("devolucion.periodo_bloqueado", "El periodo está cerrado para hacer devoluciones con esa fecha.");
+    private Task<Error?> PeriodoCerradoAsync(Guid empresaId, DateOnly fecha, CancellationToken ct) =>
+        _control.NoAdmiteAsync(empresaId, TipoDocumento.DevolucionVenta, fecha, "devolucion", ct);
 
     /// <summary>La devolución y sus documentos, reservados y tal como están ahora.</summary>
     /// <param name="ademas">Los documentos de los que va a salir, si se cambia lo que lleva.</param>

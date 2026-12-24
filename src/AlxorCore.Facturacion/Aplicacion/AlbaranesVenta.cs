@@ -4,6 +4,8 @@ using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
+using AlxorCore.Organizacion.Dominio;
 using AlxorCore.Terceros.Aplicacion;
 using AlxorCore.Terceros.Dominio;
 
@@ -581,14 +583,16 @@ public sealed class GestionAlbaranesVenta
     private readonly ObtenerAlbaranVenta _obtener;
     private readonly DevolucionesDeAlbaran _devoluciones;
     private readonly CompensacionesDeReclamacion _reclamaciones;
+    private readonly IControlBloqueoDocumentos _control;
     private readonly IReloj _reloj;
 
     public GestionAlbaranesVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, PresupuestosEnPedidos enPresupuestos,
         PreparacionAlbaranes preparacion, PagadoresDeVenta pagadores, CabecerasDeVenta cabeceras,
         IUnidadDeTrabajoFacturacion unidad, DespacharSalida despachar, ContabilidadAlbaranes contabilidad, IConsultaClientes clientes, ImputacionCentros centros, IConsultaCartasPorte cartas,
         IConsultaAlmacenes almacenes, PlasticoEnVentas plastico, IStockVentas stock, ObtenerAlbaranVenta obtener,
-        DevolucionesDeAlbaran devoluciones, CompensacionesDeReclamacion reclamaciones, IReloj reloj)
+        DevolucionesDeAlbaran devoluciones, CompensacionesDeReclamacion reclamaciones, IControlBloqueoDocumentos control, IReloj reloj)
     {
+        _control = control;
         _devoluciones = devoluciones;
         _reclamaciones = reclamaciones;
         _albaranes = albaranes;
@@ -676,6 +680,15 @@ public sealed class GestionAlbaranesVenta
         if (cambiaMercancia && await _cartas.DeEntregasAsync(empresaId, [albaranId], [], ct).ConfigureAwait(false) is [var carta, ..])
         {
             return No(Error.Conflicto("albaranventa.con_carta", $"El albarán va en la carta de porte {carta.NumeroCompleto}, que dice qué mercancía lleva: {carta.ComoSeQuita}."));
+        }
+
+        // Con el periodo cerrado, lo que se entregó y cuándo ya no cambia. El precio y lo demás, sí: aún hay que facturarlo.
+        var fecha = d.Fecha ?? fechaAntes;
+        if ((cambiaMercancia || fecha != fechaAntes)
+            && (await CerradoAsync(albaran, "solo se le pueden cambiar los precios y los datos que no mueven mercancía", ct).ConfigureAwait(false)
+                ?? await _control.NoAdmiteAsync(empresaId, TipoDocumento.AlbaranVenta, fecha, "albaranventa", ct).ConfigureAwait(false)) is { } periodo)
+        {
+            return No(periodo);
         }
 
         // Entregarle algo más es como hacerle otro albarán.
@@ -776,6 +789,10 @@ public sealed class GestionAlbaranesVenta
 
     private static Resultado<AlbaranVentaDto> No(Error error) => Resultado.Fallo<AlbaranVentaDto>(error);
 
+    /// <summary>Si su periodo está cerrado, lo dice con lo que sí se puede hacer.</summary>
+    private Task<Error?> CerradoAsync(AlbaranVenta albaran, string queHacer, CancellationToken ct) =>
+        _control.NoDejaTocarAsync(albaran.EmpresaId, TipoDocumento.AlbaranVenta, albaran.Fecha, "albaranventa", $"El albarán {albaran.NumeroCompleto}", queHacer, ct);
+
     /// <summary>Las líneas del albarán tal como están, con los precios que se cambian.</summary>
     private static List<LineaAlbaranComando> ConPrecios(AlbaranVenta albaran, IReadOnlyList<PrecioLineaAlbaranComando> precios)
     {
@@ -873,6 +890,12 @@ public sealed class GestionAlbaranesVenta
         if (await _cartas.DeEntregasAsync(empresaId, [albaranId], [], ct).ConfigureAwait(false) is [var carta, ..])
         {
             return Resultado.Fallo<AlbaranVentaDto>(Error.Conflicto("albaranventa.con_carta", $"El albarán va en la carta de porte {carta.NumeroCompleto}: {carta.ComoSeQuita}."));
+        }
+
+        if (albaran.Estado is not EstadoAlbaranVenta.Anulado
+            && await CerradoAsync(albaran, "si la mercancía ha vuelto, haz una devolución; si no se va a cobrar, ciérralo sin factura", ct).ConfigureAwait(false) is { } periodo)
+        {
+            return Resultado.Fallo<AlbaranVentaDto>(periodo);
         }
 
         var estabaCerrado = albaran.Estado is EstadoAlbaranVenta.SinFactura;

@@ -3,6 +3,7 @@ import { api } from "../lib/cliente";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
+import { useConsulta } from "../lib/ruta";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 import { PendientesContables } from "../components/PendientesContables";
@@ -18,7 +19,7 @@ const lineaVacia: LineaAsiento = { cuentaCodigo: "", debe: "", haber: "", concep
 
 export function Contabilidad() {
   const toast = useToast();
-  const [tab, setTab] = useState<"diario" | "cuentas" | "pendientes" | "existencias">("diario");
+  const [tab, setTab] = useState<"diario" | "cuentas" | "pendientes" | "existencias">(useConsulta().get("ver") === "pendientes" ? "pendientes" : "diario");
   const [diario, setDiario] = useState<Asiento[] | null>(null);
   const [cuentas, setCuentas] = useState<Cuenta[] | null>(null);
   const [error, setError] = useState("");

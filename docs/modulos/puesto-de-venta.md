@@ -66,7 +66,7 @@ devuelve: se quita con una rectificativa, y el diálogo lleva a ella. Un cambio 
 
 ## Cierre de periodo
 
-Los tickets se pueden bloquear en **Parámetros › Bloqueos de periodo**, aparte de las facturas. Antes no salían en la lista.
+Los tickets se cierran en **Cierre de periodos**, aparte de las facturas. Antes no salían en la lista.
 
 ## API
 

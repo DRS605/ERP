@@ -650,16 +650,18 @@ public sealed class RecibirMercancia
     private readonly IRepositorioTransportistas? _transportistas;
     private readonly IConsultaProveedores _proveedores;
 
+    private readonly IControlBloqueoDocumentos _control;
     private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
     private readonly PreciosAlRecibirPedido? _precios;
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaProductos? _productos;
 
     public RecibirMercancia(IRepositorioPedidos pedidos, IRepositorioAlbaranes albaranes, IResolverSerie resolverSerie, IUnidadDeTrabajoCompras unidad,
         EncolarSalidaCompras encolarSalida, DespacharSalidaCompras despacharSalida, ControlBloqueosTercero bloqueos, IConsultaProveedores proveedores,
-        IReloj reloj, IEntradaInventarioCompras? inventario = null, IAsignacionVentas? asignacionVentas = null, ICondicionesTerceros? condiciones = null,
+        IControlBloqueoDocumentos control, IReloj reloj, IEntradaInventarioCompras? inventario = null, IAsignacionVentas? asignacionVentas = null, ICondicionesTerceros? condiciones = null,
         IRepositorioTransportistas? transportistas = null, AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null, PreciosAlRecibirPedido? precios = null,
         AlxorCore.Catalogo.Aplicacion.IConsultaProductos? productos = null)
     {
+        _control = control;
         _precios = precios;
         _productos = productos;
         _centros = centros;
@@ -690,6 +692,12 @@ public sealed class RecibirMercancia
             return Resultado.Fallo<AlbaranDto>(Error.Validacion("albaran.sin_lineas", "Indica qué se ha recibido."));
         }
 
+        var fecha = comando.Fecha ?? _reloj.Hoy;
+        if (await _control.NoAdmiteAsync(empresaId, TipoDocumento.AlbaranCompra, fecha, "albaran", ct).ConfigureAwait(false) is { } cerrado)
+        {
+            return Resultado.Fallo<AlbaranDto>(cerrado);
+        }
+
         // Proveedor bloqueado para recepciones (o para compras): no se le admite mercancía.
         if (pedido.ProveedorId is { } proveedorId
             && await _bloqueos.ProveedorAsync(proveedorId, ProcesoBloqueado.RecepcionesCompra, comando.Fecha, ct).ConfigureAwait(false) is { } bloqueo)
@@ -716,7 +724,6 @@ public sealed class RecibirMercancia
             return Resultado.Fallo<AlbaranDto>(registro.Error);
         }
 
-        var fecha = comando.Fecha ?? _reloj.Hoy;
         var serie = await _resolverSerie.ParaAsync(empresaId, TipoDocumento.AlbaranCompra, fecha.Year, comando.Serie, pedido.ProveedorId, comando.CentroCosteId ?? pedido.CentroCosteId, ct).ConfigureAwait(false);
         if (serie.EsFallo)
         {
@@ -788,7 +795,7 @@ public sealed class RecibirMercancia
         var avisos = new List<string>();
         if (_inventario is not null)
         {
-            var referencia = IConsultaRecepciones.Referencia(numero);
+            var referencia = IConsultaRecepciones.Referencia(albaran.Valor.NumeroCompleto);
             var origen = string.Join(" · ", new[] { pedido.ProveedorTexto, $"albarán {albaran.Valor.NumeroCompleto}", albaran.Valor.Referencia is { Length: > 0 } suyo ? $"su albarán {suyo}" : null }.Where(t => !string.IsNullOrWhiteSpace(t)));
             var recibidos = new HashSet<Guid>();
             foreach (var ((lp, recibida), suyos) in lineas.Zip(lotes.Valor))

@@ -323,7 +323,8 @@ internal sealed class ConfiguracionBloqueoDocumento : IEntityTypeConfiguration<B
         builder.Property(b => b.Id).HasColumnName("id");
         builder.Property(b => b.EmpresaId).HasColumnName("empresa_id").IsRequired();
         builder.Property(b => b.Tipo).HasColumnName("tipo").HasMaxLength(20).HasConversion<string>().IsRequired();
-        builder.Property(b => b.FechaBloqueo).HasColumnName("fecha_bloqueo").IsRequired();
+        builder.Property(b => b.FechaBloqueo).HasColumnName("fecha_bloqueo");
+        builder.Property(b => b.CambiadoPor).HasColumnName("cambiado_por").HasMaxLength(200);
         builder.Property(b => b.CreadoEn).HasColumnName("creado_en").IsRequired();
         builder.Property(b => b.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
         builder.HasIndex(b => new { b.EmpresaId, b.Tipo }).IsUnique().HasDatabaseName("ux_bloqueo_documento_empresa_tipo");

@@ -20,6 +20,7 @@ public static class RegistroServicios
         var conexion = configuracion.GetConnectionString(CadenaConexion)
             ?? throw new InvalidOperationException($"Falta la cadena de conexión «{CadenaConexion}».");
 
+        servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IPendientesDePeriodo, PendientesDeCompras>();
         servicios.AddScoped<InterceptorEmpresa>();
         servicios.AddDbContext<ComprasDbContext>((sp, opciones) =>
             opciones.UseNpgsql(conexion, npgsql =>

@@ -622,9 +622,9 @@ public sealed class EmitirFactura
         }
 
         // Cierre de periodo: no se emiten facturas con fecha dentro de un periodo bloqueado.
-        if (!await _control.PermiteAsync(empresaId, TipoDocumento.Factura, fechaEmision, ct).ConfigureAwait(false))
+        if (await _control.NoAdmiteAsync(empresaId, TipoDocumento.Factura, fechaEmision, "factura", ct).ConfigureAwait(false) is { } cerrado)
         {
-            return Resultado.Fallo<FacturaPreparada>(Error.Validacion("factura.periodo_bloqueado", "El periodo de facturación está cerrado para esa fecha."));
+            return Resultado.Fallo<FacturaPreparada>(cerrado);
         }
 
         // Comercial de la venta: el indicado en el comando o, por defecto, el comercial habitual del cliente; si el id

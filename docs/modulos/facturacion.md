@@ -286,7 +286,7 @@ La pantalla propone la primera para lo que se acuerda después de vender (devolu
 - La causa «Otra» hay que explicarla (`rectificativa.sin_motivo`); en las demás la explicación es optativa.
 - Con «Datos del cliente equivocados» sale con los que tenga hoy su ficha. En las demás, con los de la original.
 - Lleva como **fecha de operación** la de la original, como pide la AEAT, y no puede tener una fecha anterior a la suya (`rectificativa.fecha_anterior`).
-- Respeta el **cierre de periodo** «Rectificativa» de Parámetros (`rectificativa.periodo_bloqueado`).
+- Respeta el **cierre de periodos** de las rectificativas (`rectificativa.periodo_bloqueado`).
 - Si han pasado más de **cuatro años** se avisa (LIVA art. 89.Uno), pero se deja emitir.
 - Guarda cómo era la original (`Rectificadas`: número, fechas, cliente e importes): es lo que hay que decir de ella.
 - Lo que no se puede emitir se rechaza **antes de numerar**, para no dejar huecos en la serie.

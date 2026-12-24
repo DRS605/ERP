@@ -247,9 +247,8 @@ public sealed class EmitirRectificativa
         _ => Error.Validacion("rectificativa.varias_enteras", "Para corregir varias facturas a la vez, la rectificativa solo puede llevar lo que cambia."),
     };
 
-    private async Task<Error?> PeriodoCerradoAsync(Guid empresaId, DateOnly fecha, CancellationToken ct) =>
-        await _control.PermiteAsync(empresaId, TipoDocumento.Rectificativa, fecha, ct).ConfigureAwait(false) ? null
-            : Error.Validacion("rectificativa.periodo_bloqueado", "El periodo está cerrado para emitir rectificativas con esa fecha.");
+    private Task<Error?> PeriodoCerradoAsync(Guid empresaId, DateOnly fecha, CancellationToken ct) =>
+        _control.NoAdmiteAsync(empresaId, TipoDocumento.Rectificativa, fecha, "rectificativa", ct);
 
     private async Task<Resultado<Preparada>> PrepararAsync(Guid empresaId, RectificarFacturasComando comando, bool reservar, CancellationToken ct)
     {

@@ -5,6 +5,8 @@ using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
+using AlxorCore.Organizacion.Dominio;
 using AlxorCore.Terceros.Aplicacion;
 using AlxorCore.Terceros.Dominio;
 
@@ -79,11 +81,13 @@ public sealed class PrepararEntregas
     private readonly IConsultaProductos _productos;
     private readonly CalculoExpedicion _expedicion;
     private readonly CabecerasDeVenta _cabeceras;
+    private readonly IControlBloqueoDocumentos _control;
     private readonly IReloj _reloj;
 
     public PrepararEntregas(IRepositorioPedidosVenta pedidos, IConsultaClientes clientes, ControlBloqueosTercero bloqueos, IConsultaAlmacenes almacenes, IStockParaEntregar stock,
-        IConsultaProductos productos, CalculoExpedicion expedicion, CabecerasDeVenta cabeceras, IReloj reloj)
+        IConsultaProductos productos, CalculoExpedicion expedicion, CabecerasDeVenta cabeceras, IControlBloqueoDocumentos control, IReloj reloj)
     {
+        _control = control;
         _pedidos = pedidos;
         _clientes = clientes;
         _bloqueos = bloqueos;
@@ -104,6 +108,11 @@ public sealed class PrepararEntregas
         ArgumentNullException.ThrowIfNull(comando);
         var fecha = comando.Fecha ?? _reloj.Hoy;
         var hasta = comando.Hasta ?? fecha;
+        if (await _control.NoAdmiteAsync(empresaId, TipoDocumento.AlbaranVenta, fecha, "albaranventa", ct).ConfigureAwait(false) is { } cerrado)
+        {
+            return Resultado.Fallo<PropuestaEntregas>(cerrado);
+        }
+
         if (comando.AlmacenId is { } deEste && await _almacenes.ParaServirAsync(deEste, ct).ConfigureAwait(false) is { EsFallo: true } noSirve)
         {
             return Resultado.Fallo<PropuestaEntregas>(noSirve.Error);

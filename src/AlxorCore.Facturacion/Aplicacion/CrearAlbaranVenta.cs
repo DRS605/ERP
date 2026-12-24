@@ -64,6 +64,7 @@ public sealed class CrearAlbaranVenta
     private readonly IConsultaAlmacenes _almacenes;
     private readonly IStockVentas _stock;
     private readonly IResolverSerie _series;
+    private readonly IControlBloqueoDocumentos _control;
     private readonly PlasticoEnVentas _plastico;
     private readonly IUnidadDeTrabajoFacturacion _unidad;
     private readonly EncolarSalida _encolar;
@@ -71,7 +72,7 @@ public sealed class CrearAlbaranVenta
     private readonly ObtenerAlbaranVenta _obtener;
     private readonly IReloj _reloj;
 
-    public CrearAlbaranVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, PreparacionAlbaranes preparacion, PagadoresDeVenta pagadores, CabecerasDeVenta cabeceras, IConsultaClientes clientes, ImputacionCentros centros, IConsultaAlmacenes almacenes, IStockVentas stock, IResolverSerie series, PlasticoEnVentas plastico,
+    public CrearAlbaranVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, PreparacionAlbaranes preparacion, PagadoresDeVenta pagadores, CabecerasDeVenta cabeceras, IConsultaClientes clientes, ImputacionCentros centros, IConsultaAlmacenes almacenes, IStockVentas stock, IResolverSerie series, IControlBloqueoDocumentos control, PlasticoEnVentas plastico,
         IUnidadDeTrabajoFacturacion unidad, EncolarSalida encolar, DespacharSalida despachar, ObtenerAlbaranVenta obtener, IReloj reloj)
     {
         _albaranes = albaranes;
@@ -84,6 +85,7 @@ public sealed class CrearAlbaranVenta
         _almacenes = almacenes;
         _stock = stock;
         _series = series;
+        _control = control;
         _plastico = plastico;
         _unidad = unidad;
         _encolar = encolar;
@@ -135,6 +137,11 @@ public sealed class CrearAlbaranVenta
         }
 
         var fecha = d.Fecha ?? _reloj.Hoy;
+        if (await _control.NoAdmiteAsync(empresaId, TipoDocumento.AlbaranVenta, fecha, "albaranventa", ct).ConfigureAwait(false) is { } cerrado)
+        {
+            return No(cerrado);
+        }
+
         var cliente = await _clientes.ObtenerAsync(d.ClienteId, ct).ConfigureAwait(false);
         var soloLoPedido = pedidas.All(l => l.LineaPedidoId is not null);
         if (await _preparacion.ClienteNoValidoAsync(d.ClienteId, cliente, soloLoPedido, fecha, ct).ConfigureAwait(false) is { } noVale)

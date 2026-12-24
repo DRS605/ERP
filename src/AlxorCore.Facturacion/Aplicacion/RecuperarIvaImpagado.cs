@@ -220,9 +220,9 @@ public sealed class RecuperarIvaImpagado
             return Resultado.Fallo<Preparada>(Error.Validacion("impago.fecha", "La rectificativa no puede llevar una fecha posterior a hoy."));
         }
 
-        if (!await _control.PermiteAsync(empresaId, TipoDocumento.Rectificativa, fecha, ct).ConfigureAwait(false))
+        if (await _control.NoAdmiteAsync(empresaId, TipoDocumento.Rectificativa, fecha, "rectificativa", ct).ConfigureAwait(false) is { } cerrado)
         {
-            return Resultado.Fallo<Preparada>(Error.Validacion("rectificativa.periodo_bloqueado", "El periodo está cerrado para emitir rectificativas con esa fecha."));
+            return Resultado.Fallo<Preparada>(cerrado);
         }
 
         var serie = await _numeracion.SerieAsync(empresaId, TipoDocumento.Rectificativa, fecha, pedida, ultima.ClienteId, ultima.CentroCosteId, ct).ConfigureAwait(false);

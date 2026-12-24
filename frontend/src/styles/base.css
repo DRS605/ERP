@@ -746,6 +746,15 @@ kbd {
   }
 }
 
+.fecha-con-boton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.fecha-con-boton input {
+  width: 160px;
+}
+
 /* -------------------------------------------------------------- Ficha con pestañas (maestros) */
 /* Ficha abierta dentro de la interfaz clásica (marco): fondo transparente para que se vea la pantalla de debajo. */
 html.embebida,

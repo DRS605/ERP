@@ -43,6 +43,10 @@ public static class EndpointsParametros
             .WithSummary("Fecha de bloqueo de periodo por tipo de documento (null = sin bloqueo).")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
+        g.MapGet("/bloqueos/pendiente", AntesDeCerrarAsync)
+            .WithSummary("Lo que queda a medias en un periodo antes de cerrarlo.")
+            .RequierePermiso(Permisos.EmpresaAjustes);
+
         g.MapPut("/bloqueos", GuardarBloqueosAsync)
             .WithSummary("Fija (o elimina con fecha nula) el bloqueo de periodo de cada tipo de documento.")
             .RequierePermiso(Permisos.EmpresaAjustes);
@@ -150,6 +154,11 @@ public static class EndpointsParametros
         return Results.Ok(await caso.ListarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
     }
 
+    private static async Task<IResult> AntesDeCerrarAsync(DateOnly hasta, IContextoEmpresa contexto, GestionBloqueosDocumento caso, CancellationToken ct) =>
+        contexto.EmpresaId is { } empresa
+            ? Results.Ok(await caso.AntesDeCerrarAsync(empresa, hasta, ct).ConfigureAwait(false))
+            : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+
     private static async Task<IResult> GuardarBloqueosAsync(IReadOnlyList<BloqueoPeticion> peticion, IContextoEmpresa contexto, GestionBloqueosDocumento caso, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(peticion);
@@ -158,6 +167,7 @@ public static class EndpointsParametros
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
+        var cambios = new List<CerrarPeriodoComando>();
         foreach (var p in peticion)
         {
             if (!Enum.TryParse<TipoDocumento>(p.Tipo, ignoreCase: true, out var tipo))
@@ -165,14 +175,10 @@ public static class EndpointsParametros
                 return ResultadosHttp.AProblema(Error.Validacion("bloqueo.tipo_invalido", "Tipo de documento no reconocido."));
             }
 
-            var r = await caso.GuardarAsync(contexto.EmpresaId.Value, tipo, p.Fecha, ct).ConfigureAwait(false);
-            if (r.EsFallo)
-            {
-                return ResultadosHttp.AProblema(r.Error);
-            }
+            cambios.Add(new CerrarPeriodoComando(tipo, p.Fecha));
         }
 
-        return Results.NoContent();
+        return (await caso.GuardarAsync(contexto.EmpresaId.Value, cambios, ct).ConfigureAwait(false)).ASinContenido();
     }
 
     private static bool TryParsearAmbito(string? ambito, out AmbitoAjuste valor)
