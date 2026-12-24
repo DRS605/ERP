@@ -59,8 +59,36 @@ public sealed record LineaMargenDto(
     Guid? ClienteId = null, string ClienteNombre = "",
     Guid? ComercialId = null, string ComercialNombre = "");
 
-/// <summary>Lo que suma una factura en una moneda.</summary>
-public sealed record ImportesFactura(decimal Base, decimal Iva, decimal Recargo, decimal Retencion, decimal Total);
+/// <summary>Qué corrige una rectificativa, por qué y en cuánto.</summary>
+/// <param name="Tipo">La clave con la que se declara: de R1 a R5.</param>
+/// <param name="Causa">Null en las anteriores a que se guardara.</param>
+/// <param name="Facturas">Las que corrige.</param>
+/// <param name="Antes">Lo que sumaban esas facturas.</param>
+/// <param name="Importe">Lo que cambia con la rectificativa: negativo si baja.</param>
+public sealed record RectificacionDto(string Tipo, CausaRectificacion? Causa, MetodoRectificacion Metodo, IReadOnlyList<FacturaRectificada> Facturas, ImportesFactura Antes, ImportesFactura Importe)
+{
+    /// <summary>La causa con palabras.</summary>
+    public string? CausaNombre => Causa is { } causa ? ReglasRectificacion.Nombre(causa) : null;
+
+    /// <summary>Lo que cambia en la moneda de la factura. Null si es el euro.</summary>
+    public ImportesFactura? ImporteDivisa { get; init; }
+
+    internal static RectificacionDto? De(Factura f)
+    {
+        if (f.TipoFactura != TipoFactura.Rectificativa || f.Rectificadas.Count == 0)
+        {
+            return null;
+        }
+
+        var porDiferencias = f.MetodoRectificacion == MetodoRectificacion.Diferencias;
+        var antes = f.Rectificadas.Aggregate(ImportesFactura.Cero, (suma, x) => suma.Mas(x.Importes));
+        var antesDivisa = f.Rectificadas.Aggregate(ImportesFactura.Cero, (suma, x) => suma.Mas(x.EnDivisa ?? x.Importes));
+        return new RectificacionDto(f.CodigoTipo, f.CausaRectificacion, f.MetodoRectificacion ?? MetodoRectificacion.Sustitucion, f.Rectificadas, antes, porDiferencias ? f.Importes : f.Importes.Menos(antes))
+        {
+            ImporteDivisa = f.ImportesDivisa is not { } suyo ? null : porDiferencias ? suyo : suyo.Menos(antesDivisa),
+        };
+    }
+}
 
 /// <summary>Vista de una factura. Sus importes son en euros, en los que se declara y se contabiliza; los de su moneda, si es otra, van aparte.</summary>
 public sealed record FacturaDto(
@@ -146,6 +174,12 @@ public sealed record FacturaDto(
     /// <summary>Lo que suma cada tipo de impuesto, en euros.</summary>
     public IReadOnlyList<LineaCuadroImpuestos> Impuestos => ContenidoLegalFactura.CuadroImpuestos(this);
 
+    /// <summary>La clave con la que se declara: F1, F2 (simplificada) o de R1 a R5.</summary>
+    public string? CodigoTipo { get; init; }
+
+    /// <summary>Qué corrige y en cuánto. Null si no es una rectificativa.</summary>
+    public RectificacionDto? Rectificacion { get; init; }
+
     /// <summary>El idioma en el que la recibe el cliente. Null = en español.</summary>
     public string? Idioma { get; init; }
 
@@ -184,6 +218,7 @@ public sealed record FacturaDto(
             CuotaRecargo = l.CuotaRecargoDivisa ?? l.CuotaRecargo,
         }).ToList(),
         Vencimientos = Vencimientos?.Select(v => v with { Importe = v.ImporteDivisa ?? v.Importe }).ToList(),
+        Rectificacion = Rectificacion is { ImporteDivisa: { } corregido } r ? r with { Importe = corregido } : Rectificacion,
     };
 
     public static FacturaDto Desde(Factura f) => new(
@@ -214,8 +249,12 @@ public sealed record FacturaDto(
         ImporteComision: f.ImporteComision, ComisionPorLinea: f.ComisionCongelada,
         CentrosCoste: AlxorCore.Nucleo.Aplicacion.RepartoCentros.Partes(f.CentroCosteId, f.RepartoCentros, f.BaseImponible),
         MencionPlastico: f.MencionPlastico,
-        FechaDevengo: f.FechaDevengo)
+        FechaDevengo: f.FechaDevengo,
+        RectificaNumero: f.Rectificadas.Count > 0 ? f.Rectificadas[0].Numero : null,
+        RectificaFecha: f.Rectificadas.Count > 0 ? f.Rectificadas[0].Fecha : null)
     {
+        CodigoTipo = f.CodigoTipo,
+        Rectificacion = RectificacionDto.De(f),
         NotasInternas = f.NotasInternas,
         EnviadaEn = f.EnviadaEn,
         EnviadaA = f.EnviadaA,
@@ -228,7 +267,7 @@ public sealed record FacturaDto(
         Divisa = f.Divisa,
         Cambio = f.Moneda.PorEuro,
         CambioPactado = f.CambioPactado,
-        EnDivisa = f.Moneda.EsEuro ? null : new ImportesFactura(f.BaseDivisa ?? 0m, f.CuotaIvaDivisa ?? 0m, f.RecargoDivisa ?? 0m, f.RetencionDivisa ?? 0m, f.TotalDocumento),
+        EnDivisa = f.ImportesDivisa,
     };
 
     /// <summary>
@@ -244,10 +283,8 @@ public sealed record FacturaDto(
 }
 
 /// <summary>
-/// Criterio único de qué estado de factura cuenta como venta efectiva. Una factura
-/// anulada o sustituida por una rectificativa no computa en informes ni objetivos.
-/// Centralizado aquí para que todos los consumidores (informes, analítica, portal)
-/// apliquen exactamente el mismo filtro.
+/// Qué facturas siguen vivas: ni anuladas ni sustituidas por una rectificativa. Es el criterio de lo que se cobra y de la lista de facturas. Para sumar las
+/// ventas o los impuestos de un periodo está <see cref="EfectoDeFacturas"/>, que deja cada venta en el suyo.
 /// </summary>
 public static class EstadosVentaFactura
 {
@@ -290,11 +327,85 @@ public sealed record FacturaResumen(
     /// <summary>Lo que ha de pagar el cliente en su moneda. Null si es el euro.</summary>
     public decimal? TotalDivisa { get; init; }
 
+    /// <summary>La factura que corrige, si es una rectificativa.</summary>
+    public Guid? RectificaFacturaId { get; init; }
+
+    /// <summary>La factura cuyo lugar ocupa. Null si no corrige a ninguna o si solo lleva lo que cambia.</summary>
+    public Guid? SustituyeA { get; init; }
+
+    /// <summary>La clave con la que se declara: F1, F2 (simplificada) o de R1 a R5.</summary>
+    public string CodigoTipo { get; init; } = Tipo switch { "Simplificada" => "F2", "Rectificativa" => "R1", _ => "F1" };
+
+    /// <summary>Las facturas que corrige, como estaban entonces.</summary>
+    public IReadOnlyList<FacturaRectificada> Rectificadas { get; init; } = [];
+
+    /// <summary>Lleva o llevaba retención de IRPF.</summary>
+    public bool ConRetencion { get; init; } = RetencionIrpf != 0m;
+
+    public bool EsRectificativa => Tipo == "Rectificativa";
+
     /// <summary>Base de las líneas que no llevan IGIC.</summary>
     public decimal BaseSinIgic => BaseImponible - BaseIgic;
 
     /// <summary>Cuota de IVA, sin el IGIC.</summary>
     public decimal CuotaSinIgic => CuotaIva - CuotaIgic;
+}
+
+/// <summary>
+/// Lo que pone cada factura en las ventas y en los impuestos, en su fecha. Todas las que no están anuladas cuentan: una rectificativa que ocupa el lugar de
+/// otra, solo por la diferencia con ella. Así una venta que se corrige en otro mes se queda en el suyo —donde ya se declaró y se contabilizó— y la corrección
+/// va en el mes en que se hace. La suma es la misma que la de las que siguen vivas.
+/// </summary>
+/// <remarks>Si la rectificativa cambia de cliente (nombre o NIF), se le quita entera al de antes y se le pone entera al de ahora.</remarks>
+public static class EfectoDeFacturas
+{
+    /// <param name="facturas">Todas las de la empresa: hacen falta las corregidas, sean de la fecha que sean.</param>
+    public static IReadOnlyList<FacturaResumen> Calcular(IReadOnlyCollection<FacturaResumen> facturas)
+    {
+        ArgumentNullException.ThrowIfNull(facturas);
+        var sustituidas = facturas.Select(f => f.SustituyeA).OfType<Guid>().ToHashSet();
+        var antes = facturas.Where(f => sustituidas.Contains(f.Id)).DistinctBy(f => f.Id).ToDictionary(f => f.Id);
+        return facturas.Where(f => !string.Equals(f.Estado, "Anulada", StringComparison.OrdinalIgnoreCase))
+            .SelectMany(f => f.SustituyeA is not { } id || !antes.TryGetValue(id, out var original) ? [f]
+                : MismoCliente(f, original) ? [Diferencia(f, original)]
+                : new[] { Quitar(f, original), f })
+            .ToList();
+    }
+
+    private static bool MismoCliente(FacturaResumen f, FacturaResumen original) =>
+        f.ClienteId == original.ClienteId && f.ClienteNif == original.ClienteNif && f.ClienteNombre == original.ClienteNombre;
+
+    /// <summary>Lo que la rectificativa le quita al cliente de la original.</summary>
+    private static FacturaResumen Quitar(FacturaResumen f, FacturaResumen original) => Diferencia(f with
+    {
+        ClienteId = original.ClienteId,
+        ClienteNombre = original.ClienteNombre,
+        ClienteNif = original.ClienteNif,
+        BaseImponible = 0m,
+        CuotaIva = 0m,
+        RetencionIrpf = 0m,
+        Total = 0m,
+        TotalDivisa = f.TotalDivisa is null ? null : 0m,
+        BaseIgic = 0m,
+        CuotaIgic = 0m,
+        SoloIgic = original.SoloIgic,
+        ConRetencion = original.ConRetencion,
+        ImporteComision = 0m,
+    }, original);
+
+    private static FacturaResumen Diferencia(FacturaResumen f, FacturaResumen original) => f with
+    {
+        BaseImponible = f.BaseImponible - original.BaseImponible,
+        CuotaIva = f.CuotaIva - original.CuotaIva,
+        RetencionIrpf = f.RetencionIrpf - original.RetencionIrpf,
+        Total = f.Total - original.Total,
+        TotalDivisa = f.TotalDivisa is { } suyo && original.TotalDivisa is { } era ? suyo - era : f.TotalDivisa,
+        BaseIgic = f.BaseIgic - original.BaseIgic,
+        CuotaIgic = f.CuotaIgic - original.CuotaIgic,
+        SoloIgic = f.SoloIgic && original.SoloIgic,
+        ConRetencion = f.ConRetencion || original.ConRetencion,
+        ImporteComision = f.ImporteComision - original.ImporteComision,
+    };
 }
 
 /// <summary>

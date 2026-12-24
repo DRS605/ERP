@@ -876,11 +876,11 @@ def main():
     comprar_film(25, max(inicio, HOY - timedelta(days=12)), "BL-7902")
     vender_fuera(bandeja, 3000, max(inicio, HOY - timedelta(days=3)))
     tarrinas = llamar("POST", "/facturas", {"clienteId": clientes[3], "lineas": [{"productoId": productos["TARRINA"], "cantidad": 1000}]})
-    llamar("POST", f"/facturas/{tarrinas['id']}/rectificar", {"motivo": "Devuelve 200 tarrinas", "lineas": [{"productoId": productos["TARRINA"], "cantidad": 800}]})
+    llamar("POST", f"/facturas/{tarrinas['id']}/rectificar", {"causa": "DevolucionMercancia", "motivo": "Devuelve 200 tarrinas", "lineas": [{"productoId": productos["TARRINA"], "cantidad": 800}]})
     # Las tarrinas se pagaron al contado, así que lo de esas 200 queda a favor del cliente. En la otra ya está descontado de su siguiente factura.
     carteles = llamar("POST", "/facturas", {"clienteId": clientes[0], "lineas": [{"descripcion": "Cartel de feria", "cantidad": 10, "precioUnitario": 12, "codigoIva": "IVA21"}]})
     llamar("POST", "/cobros", {"facturaId": carteles["id"], "importe": carteles["total"], "metodo": "Transferencia"})
-    menos_carteles = llamar("POST", f"/facturas/{carteles['id']}/rectificar", {"motivo": "Llegaron ocho", "lineas": [{"descripcion": "Cartel de feria", "cantidad": 8, "precioUnitario": 12, "codigoIva": "IVA21"}]})
+    menos_carteles = llamar("POST", f"/facturas/{carteles['id']}/rectificar", {"causa": "ErrorImporte", "motivo": "Llegaron ocho", "lineas": [{"descripcion": "Cartel de feria", "cantidad": 8, "precioUnitario": 12, "codigoIva": "IVA21"}]})
     lona = llamar("POST", "/facturas", {"clienteId": clientes[0], "lineas": [{"descripcion": "Lona para la entrada", "cantidad": 1, "precioUnitario": 90, "codigoIva": "IVA21"}]})
     a_favor = round(carteles["total"] - menos_carteles["total"], 2)
     llamar("POST", f"/facturas/{menos_carteles['id']}/compensar", {"facturas": [{"facturaId": lona["id"], "importe": a_favor}]})

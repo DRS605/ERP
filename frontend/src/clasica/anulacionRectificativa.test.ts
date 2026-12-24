@@ -96,6 +96,7 @@ describe("Interfaz clásica: rectificativa con todas las líneas", () => {
     expect((ui.doc.getElementById("rc_desc_1") as HTMLInputElement).value).toBe("Portes");
     expect((ui.doc.getElementById("rc_iva_1") as HTMLSelectElement).value).toBe("IVA10");
 
+    (ui.doc.getElementById("rc_causa") as HTMLSelectElement).value = "CambioDePrecio";
     (ui.doc.getElementById("rc_motivo") as HTMLInputElement).value = "Precio pactado";
     const precio = ui.doc.getElementById("rc_prec_0") as HTMLInputElement;
     precio.value = "18";
@@ -105,6 +106,7 @@ describe("Interfaz clásica: rectificativa con todas las líneas", () => {
     await aceptar();
 
     expect(cuerpo("POST", "/facturas/f1/rectificar")).toEqual({
+      causa: "CambioDePrecio",
       motivo: "Precio pactado",
       lineas: [
         { productoId: "p1", descripcion: "Saco de pienso", cantidad: 10, precioUnitario: 18, porcentajeDescuento: 0, codigoIva: "IVA21" },
@@ -116,7 +118,9 @@ describe("Interfaz clásica: rectificativa con todas las líneas", () => {
   it("se puede quitar una línea de la rectificativa", async () => {
     await ui.win.modalRectificar("f1");
     ui.win.rcQuitar(1);
-    (ui.doc.getElementById("rc_motivo") as HTMLInputElement).value = "Sin portes";
+    await aceptar();
+    expect(cuerpo("POST", "/facturas/f1/rectificar")).toBeUndefined(); // hay que decir por qué
+    (ui.doc.getElementById("rc_causa") as HTMLSelectElement).value = "ErrorImporte";
 
     await aceptar();
 
@@ -166,11 +170,11 @@ describe("Interfaz clásica: cobros y anulación desde la ficha de la factura", 
     expect(cuerpo("POST", "/facturas/f1/anular")).toEqual({ motivo: "Duplicada" });
   });
 
-  it("una rectificativa no ofrece anular", async () => {
+  it("una rectificativa no se anula: se corrige con otra", async () => {
     ui.responder("/facturas/f1", { cuerpo: { ...FACTURA, tipo: "Rectificativa" } });
     await ui.win.abrirFactura("f1");
     const botones = [...ui.doc.querySelectorAll("#modalBody button")].map((b) => b.textContent);
     expect(botones).not.toContain("Anular…");
-    expect(botones).not.toContain("Rectificar");
+    expect(botones).toContain("Rectificar");
   });
 });

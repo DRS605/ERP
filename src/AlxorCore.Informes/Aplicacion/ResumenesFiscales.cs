@@ -29,6 +29,12 @@ public sealed record Modelo303Dto(
 {
     /// <summary>Total a deducir: IVA soportado más compensaciones del REAGP.</summary>
     public decimal TotalADeducir => IvaDeducibleCuota + CompensacionesReagp;
+
+    /// <summary>Lo que ponen o quitan las rectificativas, que está en lo devengado y se declara aparte: casilla 14 (modificación de bases).</summary>
+    public decimal RectificativasBase { get; init; }
+
+    /// <summary>La cuota de esas rectificativas: casilla 15.</summary>
+    public decimal RectificativasCuota { get; init; }
 }
 
 /// <summary>
@@ -79,9 +85,8 @@ public sealed class GenerarResumenesFiscales
         var facturas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(g => EstadosGasto.Computa(g.Estado)).ToList();
 
-        // Solo cuentan las facturas realmente emitidas (se excluyen las anuladas y las ya
-        // sustituidas por una rectificativa, que aportaría los importes corregidos).
-        var emitidas = facturas.Where(f => f.Estado == "Emitida").ToList();
+        // Cada factura en su trimestre, aunque después se rectifique; la rectificativa, por la diferencia, en el suyo.
+        var emitidas = EfectoDeFacturas.Calcular(facturas);
         var compensaciones = await CompensacionesReagp.CargarAsync(empresaId, _usoIva, ct).ConfigureAwait(false);
 
         var (desde, hasta) = RangoTrimestre(anio, trimestre);
@@ -114,7 +119,11 @@ public sealed class GenerarResumenesFiscales
 
         return new Modelo303Dto(anio, trimestre, desde, hasta, devBase, devCuota, dedBase, dedCuota,
             Redondeo.Dos(devCuota - dedCuota - reagpCompensacion), reagpBase, reagpCompensacion,
-            deOtraFecha.Count, Redondeo.Dos(deOtraFecha.Sum(f => f.CuotaSinIgic)), deOtroTrimestre.Count, Redondeo.Dos(deOtroTrimestre.Sum(f => f.CuotaSinIgic)));
+            deOtraFecha.Count, Redondeo.Dos(deOtraFecha.Sum(f => f.CuotaSinIgic)), deOtroTrimestre.Count, Redondeo.Dos(deOtroTrimestre.Sum(f => f.CuotaSinIgic)))
+        {
+            RectificativasBase = Redondeo.Dos(devengado.Where(f => f.EsRectificativa).Sum(f => f.BaseSinIgic)),
+            RectificativasCuota = Redondeo.Dos(devengado.Where(f => f.EsRectificativa).Sum(f => f.CuotaSinIgic)),
+        };
     }
 
     private static Modelo130Dto Calcular130(int anio, int trimestre, IReadOnlyList<FacturaResumen> facturas, IReadOnlyList<GastoDto> gastos)
@@ -129,8 +138,8 @@ public sealed class GenerarResumenesFiscales
             var (_, hasta) = RangoTrimestre(anio, t);
             var inicioAnio = new DateOnly(anio, 1, 1);
 
-            // Un ingreso es del día en que se entrega o se presta el servicio, no del de la factura.
-            var delPeriodo = facturas.Where(f => f.FechaOperacion >= inicioAnio && f.FechaOperacion <= hasta).ToList();
+            // Un ingreso es del día en que se entrega o se presta el servicio, no del de la factura; lo que se corrige después, de cuando se corrige.
+            var delPeriodo = facturas.Where(f => (f.EsRectificativa ? f.FechaDevengo : f.FechaOperacion) is var dia && dia >= inicioAnio && dia <= hasta).ToList();
             var ingresos = Redondeo.Dos(delPeriodo.Sum(f => f.BaseImponible));
             var gastosAcum = Redondeo.Dos(gastos.Where(g => g.Fecha >= inicioAnio && g.Fecha <= hasta).Sum(g => g.BaseImponible));
             var retenciones = Redondeo.Dos(delPeriodo.Sum(f => f.RetencionIrpf));

@@ -114,7 +114,7 @@ public sealed class GastosNoComputablesTests : IClassFixture<FabricaApiPruebas>
     }
 
     [Fact]
-    public async Task El_libro_de_iva_repercutido_excluye_anuladas_y_rectificadas_y_cuadra_con_el_303()
+    public async Task El_libro_de_iva_repercutido_excluye_las_anuladas_lleva_lo_rectificado_y_cuadra_con_el_303()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var clienteId = (await (await cliente.PostAsJsonAsync("/clientes", new { Nombre = "Cliente SL", NifFiscal = "B12345674" })).Content.ReadFromJsonAsync<IdResp>())!.Id;
@@ -140,8 +140,8 @@ public sealed class GastosNoComputablesTests : IClassFixture<FabricaApiPruebas>
         var libro = (await cliente.GetFromJsonAsync<LibroResp>("/informes/libro-iva?tipo=Repercutido&desde=2026-01-01&hasta=2026-12-31"))!;
         var resumen = (await cliente.GetFromJsonAsync<ResumenResp>("/informes/resumen-trimestral?anio=2026&trimestre=1"))!;
 
-        libro.Asientos.Should().HaveCount(2);                 // la vigente y la rectificativa
-        libro.TotalBase.Should().Be(400m);                    // 100 + 300
+        libro.Asientos.Should().HaveCount(3);                 // la vigente, la rectificada y lo que le quita su rectificativa
+        libro.TotalBase.Should().Be(400m);                    // 100 + 400 - 100
         libro.TotalBase.Should().Be(resumen.Modelo303.IvaDevengadoBase);
         libro.TotalCuota.Should().Be(resumen.Modelo303.IvaDevengadoCuota);
     }

@@ -171,19 +171,30 @@ public class ResumenesFiscalesTests
     }
 
     [Fact]
-    public async Task Las_facturas_anuladas_o_rectificadas_no_cuentan()
+    public async Task Las_facturas_anuladas_no_cuentan()
     {
-        var caso = Caso(
-            [
-                Factura(new DateOnly(2026, 2, 10), 1000m, 210m, estado: "Emitida"),
-                Factura(new DateOnly(2026, 2, 11), 500m, 105m, estado: "Rectificada"),
-                Factura(new DateOnly(2026, 2, 12), 300m, 63m, estado: "Anulada"),
-            ],
-            []);
+        var caso = Caso([Factura(new DateOnly(2026, 2, 10), 1000m, 210m), Factura(new DateOnly(2026, 2, 12), 300m, 63m, estado: "Anulada")], []);
 
         var resumen = await caso.EjecutarAsync(Empresa, 2026, 1);
         resumen.Modelo303.IvaDevengadoBase.Should().Be(1000m);
         resumen.Modelo303.IvaDevengadoCuota.Should().Be(210m);
+    }
+
+    [Fact]
+    public async Task Rectificar_no_toca_el_trimestre_declarado_y_la_diferencia_va_en_el_de_la_rectificativa()
+    {
+        var original = Factura(new DateOnly(2026, 2, 10), 1000m, 210m, retencion: 150m, estado: "Rectificada");
+        var rectificativa = Factura(new DateOnly(2026, 4, 20), 800m, 168m, retencion: 120m) with { Tipo = "Rectificativa", RectificaFacturaId = original.Id, SustituyeA = original.Id };
+        var caso = Caso([original, rectificativa, Factura(new DateOnly(2026, 5, 1), 300m, 63m)], []);
+
+        var primero = await caso.EjecutarAsync(Empresa, 2026, 1);
+        primero.Modelo303.Should().BeEquivalentTo(new { IvaDevengadoBase = 1000m, IvaDevengadoCuota = 210m, RectificativasBase = 0m, RectificativasCuota = 0m });
+        primero.Modelo130.IngresosAcumulados.Should().Be(1000m);
+
+        var segundo = await caso.EjecutarAsync(Empresa, 2026, 2);
+        segundo.Modelo303.Should().BeEquivalentTo(new { IvaDevengadoBase = 100m, IvaDevengadoCuota = 21m, RectificativasBase = -200m, RectificativasCuota = -42m });
+        segundo.Modelo130.IngresosAcumulados.Should().Be(1100m);
+        segundo.Modelo130.RetencionesAcumuladas.Should().Be(120m);
     }
 
     [Theory]

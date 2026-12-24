@@ -206,6 +206,7 @@ export interface Factura extends ConMoneda {
   idioma?: string | null;
   mencionPlastico?: string | null;
   motivoRectificacion?: string | null;
+  rectificacion?: Rectificacion | null;
   motivoAnulacion?: string | null;
   rectificaFacturaId?: string | null;
   rectificaNumero?: string | null;
@@ -213,11 +214,49 @@ export interface Factura extends ConMoneda {
   centrosCoste?: ImporteCentro[] | null;
 }
 
+/** Por qué se rectifica una factura. */
+export type CausaRectificacion = "DevolucionMercancia" | "DevolucionEnvases" | "DescuentoPosterior" | "CambioDePrecio" | "OperacionSinEfecto" | "ErrorIva" | "ErrorDatosCliente" | "ErrorImporte" | "Otra";
+/** La clave con la que se declara a Hacienda. */
+export type TipoRectificativa = "R1" | "R2" | "R3" | "R4" | "R5";
+/** Las causas, con lo que las distingue: las que cambian lo que vale la venta (artículo 80 de la Ley del IVA) o el impuesto van con la clave R1; las demás, con la R4. */
+export const CAUSAS_RECTIFICACION: { valor: CausaRectificacion; nombre: string; tipo: TipoRectificativa }[] = [
+  { valor: "ErrorImporte", nombre: "Cantidad, precio o descuento equivocados", tipo: "R4" },
+  { valor: "ErrorIva", nombre: "Tipo o régimen de IVA mal aplicado", tipo: "R1" },
+  { valor: "ErrorDatosCliente", nombre: "Datos del cliente equivocados", tipo: "R4" },
+  { valor: "DevolucionMercancia", nombre: "Devolución de mercancía", tipo: "R1" },
+  { valor: "DevolucionEnvases", nombre: "Devolución de envases", tipo: "R1" },
+  { valor: "DescuentoPosterior", nombre: "Descuento posterior a la venta", tipo: "R1" },
+  { valor: "CambioDePrecio", nombre: "Cambio de precio acordado después de la venta", tipo: "R1" },
+  { valor: "OperacionSinEfecto", nombre: "La venta queda sin efecto", tipo: "R1" },
+  { valor: "Otra", nombre: "Otra causa", tipo: "R4" },
+];
+const DE_TICKET = [{ valor: "R5" as const, nombre: "R5 · Corrige una factura simplificada" }];
+const DE_FACTURA = [{ valor: "R1" as const, nombre: "R1 · Error de derecho o cambia lo que vale la venta" }, { valor: "R4" as const, nombre: "R4 · Las demás" }];
+/** Las claves que se pueden elegir al corregir una factura. Un ticket, y lo que lo corrige, siempre con la suya. */
+export const tiposRectificativa = (f: Pick<Factura, "tipo" | "rectificacion">): { valor: TipoRectificativa; nombre: string }[] =>
+  f.tipo === "Simplificada" || f.rectificacion?.tipo === "R5" ? DE_TICKET : DE_FACTURA;
+/** Lo que una rectificativa corrige y en cuánto. */
+export interface Rectificacion {
+  tipo: TipoRectificativa;
+  causa?: CausaRectificacion | null;
+  causaNombre?: string | null;
+  metodo: "Sustitucion" | "Diferencias";
+  facturas: { id: string; numero: string; fecha: string; clienteNombre: string; clienteNif?: string | null }[];
+  /** Lo que se rectifica: la diferencia con lo que había. */
+  importe: ImportesFactura;
+  importeDivisa?: ImportesFactura | null;
+}
+
+/** La causa y su explicación, o lo que haya de las dos. */
+export const motivoRectificacion = (f: Pick<Factura, "motivoRectificacion" | "rectificacion">) =>
+  [f.rectificacion?.causa !== "Otra" && f.rectificacion?.causaNombre, f.motivoRectificacion].filter(Boolean).join(". ");
+
 /** La factura con los importes en la moneda en la que la paga el cliente. */
 export const enSuMoneda = (f: Factura): Factura => (!f.enDivisa ? f : {
   ...f, baseImponible: f.enDivisa.base, cuotaIva: f.enDivisa.iva, recargoTotal: f.enDivisa.recargo, retencionIrpf: f.enDivisa.retencion, total: f.enDivisa.total, impuestos: f.impuestosDivisa ?? undefined,
   lineas: f.lineas.map((l) => ({ ...l, precioUnitario: l.precioDivisa ?? l.precioUnitario, base: l.baseDivisa ?? l.base })),
   vencimientos: f.vencimientos?.map((v) => ({ ...v, importe: v.importeDivisa ?? v.importe })),
+  rectificacion: f.rectificacion && { ...f.rectificacion, importe: f.rectificacion.importeDivisa ?? f.rectificacion.importe },
 });
 /** Lo que suma, en su moneda: «1.210,00 USD». */
 export const loQueSuma = (f: { total: number; divisa?: string; enDivisa?: { total: number } | null }) => dineroEn(f.divisa).dinero(f.enDivisa?.total ?? f.total);

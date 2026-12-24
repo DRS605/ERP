@@ -127,7 +127,7 @@ Orden HAC/1177/2024):
 
 - **Huella** = `SHA-256` (hex mayúsculas) de la cadena canónica de campos en el orden que fija la
   AEAT: `IDEmisorFactura`, `NumSerieFactura`, `FechaExpedicionFactura`, `TipoFactura` (F1 ordinaria /
-  F2 simplificada / R1 rectificativa), `CuotaTotal`, `ImporteTotal`, `Huella` (la anterior) y
+  F2 simplificada / R1 a R5 rectificativa), `CuotaTotal`, `ImporteTotal`, `Huella` (la anterior) y
   `FechaHoraHusoGenRegistro`. El cálculo vive en `AlxorCore.Facturacion.Dominio.Verifactu`.
 - **Hora y huso**: el registro declara la hora de la empresa con su huso (`2026-07-23T00:30:00+02:00`), la misma en la huella y en el
   XML. El instante se guarda en UTC y el huso aparte (`huso_gen_registro` y `huso_anulacion`, en minutos), así que la huella se puede volver
@@ -248,14 +248,40 @@ Lo que se declara no se toca: para eso está la rectificativa. Sí se cambia lo 
 Una rectificativa se queda con la cuenta de la que sustituye. Enviar la factura por correo, sola o con otras, anota el día y a qué direcciones fue; las que faltan por
 enviar tienen su filtro en la lista.
 
-## Rectificativas (R1)
+## Rectificativas
 
-Una **factura rectificativa** corrige a otra (invariante **F6**): referencia a la original, **motivo
-obligatorio**, tipo **R1** y su propia serie (por defecto `R`). Se emite *por sustitución* (con las
-líneas corregidas), congela los datos de cliente de la original, genera su registro **VeriFactu**
-encadenado y marca la **original como `Rectificada`**. Solo puede rectificarse una factura **emitida**
-(no un ticket, ni una ya rectificada/anulada). *La rectificativa por diferencias / abono total con
-importes negativos queda como mejora futura.*
+Una **factura rectificativa** corrige a otra (invariante **F6**) y lleva su propia serie (por defecto `R`). Se emite **por sustitución**: con todas las líneas como
+deben quedar. Genera su registro **VeriFactu** encadenado y marca la **original como `Rectificada`**. Se puede rectificar cualquiera que esté **emitida**: una factura, un
+ticket u otra rectificativa.
+
+**Por qué se rectifica** (`CausaRectificacion`) decide con qué clave se declara y en qué trimestre va la diferencia (`ReglasRectificacion`):
+
+| Causa | Clave | En qué declaración va |
+|---|---|---|
+| Devolución de mercancía o de envases, descuento posterior, cambio de precio, venta sin efecto (LIVA art. 80) | R1 | La del día en que se rectifica |
+| Tipo o régimen de IVA mal aplicado (error de derecho) | R1 | La del día en que se rectifica |
+| Cantidad, precio o descuento equivocados; datos del cliente; otra | R4 | Si baja la cuota, la del día en que se rectifica; si la sube, la de la original (LIVA art. 89.Cinco), y se avisa si ya se presentó |
+| Cualquiera, en un ticket | R5 | Según la causa |
+
+- La clave se puede cambiar entre R1 y R4. R2 y R3 (concurso e incobrables) no corrigen la venta y no se eligen aquí.
+- La causa «Otra» hay que explicarla (`rectificativa.sin_motivo`); en las demás la explicación es optativa.
+- Con «Datos del cliente equivocados» sale con los que tenga hoy su ficha. En las demás, con los de la original.
+- Lleva como **fecha de operación** la de la original, como pide la AEAT, y no puede tener una fecha anterior a la suya (`rectificativa.fecha_anterior`).
+- Respeta el **cierre de periodo** «Rectificativa» de Parámetros (`rectificativa.periodo_bloqueado`).
+- Si han pasado más de **cuatro años** se avisa (LIVA art. 89.Uno), pero se deja emitir.
+- Guarda cómo era la original (`Rectificadas`: número, fechas, cliente e importes): es lo que hay que decir de ella.
+- Lo que no se puede emitir se rechaza **antes de numerar**, para no dejar huecos en la serie.
+
+**Qué se dice de ella:**
+
+- **Impreso**: a cuál corrige, por qué y el **importe de la rectificación** (base, IVA y total), que es obligatorio al sustituir (RD 1619/2012, art. 15.5).
+- **VeriFactu** y **SII**: `TipoRectificativa` S, `FacturasRectificadas` e `ImporteRectificacion`. La de un ticket (R5), sin destinatario.
+- **Facturae**: el bloque `Corrective` con el código de su causa y el trimestre en que se declaró la original.
+- **349**: si la original se declaró en otro trimestre, un registro de rectificación (ver [modelo 349](modelo-349.md)).
+
+**Cada venta se queda en su mes.** En los impuestos, los libros, las ventas, los márgenes, las comisiones, el panel y los objetivos, la original cuenta en su fecha y la
+rectificativa solo por la **diferencia**, en la suya (`EfectoDeFacturas`). Lo que ya se declaró o se cerró no cambia al corregirlo después. Si cambia de cliente, se le
+quita entera a uno y se le pone entera al otro. Las que se hicieron antes de guardar la causa están como R1.
 
 Fuera de la factura, la rectificativa **sustituye** a la original en todo lo que esta había movido:
 

@@ -102,14 +102,16 @@ describe("Ficha de factura: cobros, anulación y rectificativa", () => {
     await screen.findByRole("dialog", { name: "Rectificar FA2026-7" });
     expect((screen.getByLabelText("Descripción", { selector: "#rc_desc_1" }) as HTMLInputElement).value).toBe("Portes");
 
-    fireEvent.change(screen.getByLabelText("Motivo de la rectificación"), { target: { value: "Precio pactado" } });
+    fireEvent.change(screen.getByLabelText("Por qué se rectifica"), { target: { value: "CambioDePrecio" } });
+    expect(screen.getByLabelText("Clave para Hacienda")).toHaveValue("R1");
+    fireEvent.change(screen.getByLabelText("Explicación, si hace falta"), { target: { value: "Precio pactado" } });
     fireEvent.change(document.getElementById("rc_prec_0")!, { target: { value: "18" } });
     fireEvent.click(screen.getByText("Emitir rectificativa"));
 
     await waitFor(() => expect(post).toHaveBeenCalled());
     expect(post.mock.calls[0][0]).toBe("/facturas/f1/rectificar");
     expect(post.mock.calls[0][1]).toEqual({
-      motivo: "Precio pactado",
+      causa: "CambioDePrecio", tipo: null, motivo: "Precio pactado",
       lineas: [
         { productoId: "p1", descripcion: "Saco de pienso", cantidad: 10, precioUnitario: 18, porcentajeDescuento: 0, codigoIva: "IVA21" },
         { productoId: null, descripcion: "Portes", cantidad: 1, precioUnitario: 100, porcentajeDescuento: 0, codigoIva: "IVA21" },
@@ -117,13 +119,13 @@ describe("Ficha de factura: cobros, anulación y rectificativa", () => {
     });
   });
 
-  it("una rectificativa no ofrece anular ni rectificar", async () => {
+  it("una rectificativa no se anula: se corrige con otra", async () => {
     get.mockImplementation((ruta: string) =>
       ruta === "/facturas/f1" ? Promise.resolve({ ...DETALLE, tipo: "Rectificativa" }) : respuesta(ruta));
     render(<ProveedorToast><Facturas /></ProveedorToast>);
     fireEvent.click(await screen.findByText("FA2026-7"));
     await screen.findByRole("heading", { name: "Factura rectificativa FA2026-7" });
     expect(screen.queryByText("Anular…")).toBeNull();
-    expect(screen.queryByText("Rectificar…")).toBeNull();
+    expect(screen.getByText("Rectificar…")).toBeInTheDocument();
   });
 });

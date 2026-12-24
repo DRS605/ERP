@@ -37,7 +37,7 @@ public sealed class ObtenerDashboard
     {
         var hoy = _reloj.Hoy;
 
-        var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(f => EstadosVentaFactura.Cuenta(f.Estado)).ToList();
+        var facturas = EfectoDeFacturas.Calcular(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false));
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false)).Where(g => EstadosGasto.Computa(g.Estado)).ToList();
 
         var facturasMes = facturas.Where(f => f.FechaEmision.Year == hoy.Year && f.FechaEmision.Month == hoy.Month).ToList();
@@ -53,7 +53,7 @@ public sealed class ObtenerDashboard
             hoy.Month,
             Redondeo.Dos(facturasMes.Sum(f => f.Total)),
             Redondeo.Dos(gastosMes.Sum(g => g.Total)),
-            facturasMes.Count,
+            facturasMes.Count(f => !f.EsRectificativa),
             Redondeo.Dos(totalFacturado - cobrado),
             Redondeo.Dos(totalGastos - pagado));
     }

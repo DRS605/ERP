@@ -775,11 +775,11 @@ $null = Call POST "/impuesto-plastico/presentadas/$($presentada.id)/pago" @{ fec
 ComprarFilm 25 (NoAntes ($dia.AddDays(-12))) "BL-7902"
 VenderFuera $bandeja 3000 (NoAntes ($dia.AddDays(-3)))
 $tarrinas = Call POST "/facturas" @{ clienteId = $clientes[3]; lineas = @(@{ productoId = $productos["TARRINA"]; cantidad = 1000 }) }
-$null = Call POST "/facturas/$($tarrinas.id)/rectificar" @{ motivo = "Devuelve 200 tarrinas"; lineas = @(@{ productoId = $productos["TARRINA"]; cantidad = 800 }) }
+$null = Call POST "/facturas/$($tarrinas.id)/rectificar" @{ causa = "DevolucionMercancia"; motivo = "Devuelve 200 tarrinas"; lineas = @(@{ productoId = $productos["TARRINA"]; cantidad = 800 }) }
 # Las tarrinas se pagaron al contado, asi que lo de esas 200 queda a favor del cliente. En la otra ya esta descontado de su siguiente factura.
 $carteles = Call POST "/facturas" @{ clienteId = $clientes[0]; lineas = @(@{ descripcion = "Cartel de feria"; cantidad = 10; precioUnitario = 12; codigoIva = "IVA21" }) }
 $null = Call POST "/cobros" @{ facturaId = $carteles.id; importe = $carteles.total; metodo = "Transferencia" }
-$menosCarteles = Call POST "/facturas/$($carteles.id)/rectificar" @{ motivo = "Llegaron ocho"; lineas = @(@{ descripcion = "Cartel de feria"; cantidad = 8; precioUnitario = 12; codigoIva = "IVA21" }) }
+$menosCarteles = Call POST "/facturas/$($carteles.id)/rectificar" @{ causa = "ErrorImporte"; motivo = "Llegaron ocho"; lineas = @(@{ descripcion = "Cartel de feria"; cantidad = 8; precioUnitario = 12; codigoIva = "IVA21" }) }
 $lona = Call POST "/facturas" @{ clienteId = $clientes[0]; lineas = @(@{ descripcion = "Lona para la entrada"; cantidad = 1; precioUnitario = 90; codigoIva = "IVA21" }) }
 $aFavor = [Math]::Round($carteles.total - $menosCarteles.total, 2)
 $null = Call POST "/facturas/$($menosCarteles.id)/compensar" @{ facturas = @(@{ facturaId = $lona.id; importe = $aFavor }) }

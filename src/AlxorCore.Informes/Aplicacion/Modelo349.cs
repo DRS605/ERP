@@ -1,4 +1,5 @@
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Gastos.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
@@ -13,17 +14,26 @@ namespace AlxorCore.Informes.Aplicacion;
 /// </summary>
 public sealed record Modelo349OperadorDto(string Clave, string NifIva, string Nombre, decimal BaseImponible);
 
+/// <summary>Lo que se corrige en este periodo de lo que se declaró de un operador en uno anterior.</summary>
+/// <param name="Ejercicio">El de la declaración que se corrige.</param>
+/// <param name="Periodo">El de la declaración que se corrige: de «1T» a «4T».</param>
+/// <param name="BaseRectificada">Todo lo de ese operador en aquel periodo, ya corregido.</param>
+/// <param name="BaseAnterior">Lo que se había declarado de él.</param>
+public sealed record Modelo349RectificacionDto(string Clave, string NifIva, string Nombre, int Ejercicio, string Periodo, decimal BaseRectificada, decimal BaseAnterior);
+
 /// <summary>
 /// Resumen del <b>modelo 349</b> (declaración recapitulativa de operaciones intracomunitarias) de un
 /// periodo. Un tercero es operador intracomunitario si tiene <b>NIF-IVA (VIES)</b> de otro Estado
 /// miembro: el prefijo del NIF-IVA (o, si no lo lleva, el país de la ficha) no es «ES» y es de la UE.
-/// <paramref name="Rectificaciones"/> son los operadores con base negativa en el periodo (abonos que
-/// superan las operaciones): no van en el fichero porque se declaran como rectificación del periodo
-/// en que se declaró la operación original.
 /// </summary>
+/// <param name="Rectificaciones">Las rectificativas de facturas que se declararon en otro periodo. Van en el fichero en sus propios registros.</param>
+/// <param name="Negativos">
+/// Los operadores con base negativa en el periodo por abonos que no dicen qué factura corrigen: no van en el fichero, porque hay que
+/// declararlos como rectificación del periodo en que se declaró la operación.
+/// </param>
 public sealed record Modelo349Dto(
     int Anio, int Trimestre, string Periodo, decimal BaseTotal, IReadOnlyList<Modelo349OperadorDto> Operadores,
-    IReadOnlyList<Modelo349OperadorDto>? Rectificaciones = null);
+    IReadOnlyList<Modelo349RectificacionDto>? Rectificaciones = null, IReadOnlyList<Modelo349OperadorDto>? Negativos = null);
 
 /// <summary>
 /// Caso de uso: calcula el modelo 349 a partir de las facturas emitidas a clientes con NIF-IVA
@@ -54,15 +64,14 @@ public sealed class GenerarModelo349
     public async Task<Modelo349Dto> EjecutarAsync(Guid empresaId, int anio, int trimestre, CancellationToken ct = default)
     {
         var (desde, hasta) = RangoTrimestre(anio, trimestre);
-        var todos = await OperadoresAsync(empresaId, desde, hasta, ct).ConfigureAwait(false);
+        var (todos, rectificaciones) = await OperadoresAsync(empresaId, desde, hasta, ct).ConfigureAwait(false);
         var operadores = todos.Where(o => o.BaseImponible > 0m).ToList();
-        var rectificaciones = todos.Where(o => o.BaseImponible < 0m).ToList();
         var total = Redondeo.Dos(operadores.Sum(o => o.BaseImponible));
-        return new Modelo349Dto(anio, trimestre, $"{trimestre}T", total, operadores, rectificaciones);
+        return new Modelo349Dto(anio, trimestre, $"{trimestre}T", total, operadores, rectificaciones, todos.Where(o => o.BaseImponible < 0m).ToList());
     }
 
     /// <summary>
-    /// Genera el fichero telemático del 349; null si no hay empresa ni operadores.
+    /// Genera el fichero telemático del 349; null si no hay empresa o no hay nada que declarar.
     /// <paramref name="presentacion"/> lleva el nº de justificante, la declaración que se sustituye y
     /// la persona de contacto (null = justificante por defecto).
     /// </summary>
@@ -76,7 +85,7 @@ public sealed class GenerarModelo349
         }
 
         var modelo = await EjecutarAsync(empresaId, anio, trimestre, ct).ConfigureAwait(false);
-        if (modelo.Operadores.Count == 0)
+        if (modelo is { Operadores.Count: 0, Rectificaciones: null or { Count: 0 } })
         {
             return null;
         }
@@ -84,7 +93,7 @@ public sealed class GenerarModelo349
         return FicheroModelo349.Generar(DeclaranteAeat.Desde(empresa.Nif, empresa.RazonSocial, empresa.Telefono), modelo, presentacion);
     }
 
-    private async Task<List<Modelo349OperadorDto>> OperadoresAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct)
+    private async Task<(List<Modelo349OperadorDto> Operadores, List<Modelo349RectificacionDto> Rectificaciones)> OperadoresAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct)
     {
         var facturas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
         var gastos = await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false);
@@ -108,13 +117,42 @@ public sealed class GenerarModelo349
             : f.ClienteNif is { Length: > 0 } nif && intraPorNif.TryGetValue(IdentificadorAeat.Nif(nif), out var porNif) ? porNif
             : null;
 
-        var entregas = facturas
-            .Where(f => f.Estado == "Emitida" && f.FechaDevengo >= desde && f.FechaDevengo <= hasta)
+        // Lo de cada factura, con el trimestre en que se declaró la operación: el de la primera, si es una rectificativa.
+        var porId = facturas.ToDictionary(f => f.Id);
+        DateOnly DeLaOperacion(FacturaResumen f)
+        {
+            var vistas = new HashSet<Guid>();
+            while (f.RectificaFacturaId is { } id && vistas.Add(f.Id) && porId.TryGetValue(id, out var anterior))
+            {
+                f = anterior;
+            }
+
+            return f.FechaDevengo;
+        }
+
+        var ventas = EfectoDeFacturas.Calcular(facturas)
+            .Where(f => f.FechaDevengo <= hasta)
             .Select(f => (Factura: f, Operador: ClienteIntra(f)))
             .Where(x => x.Operador is not null)
-            .GroupBy(x => x.Operador!.Value.NifIva!)
-            .Select(g => new Modelo349OperadorDto(ClaveEntregas, g.Key, g.First().Operador!.Value.Ficha.Nombre,
-                Redondeo.Dos(g.Sum(x => x.Factura.BaseImponible))));
+            .Select(x => (x.Factura.FechaDevengo, Base: x.Factura.BaseImponible, NifIva: x.Operador!.Value.NifIva!, x.Operador.Value.Ficha.Nombre, DeQue: Trimestre(DeLaOperacion(x.Factura))))
+            .ToList();
+        var este = Trimestre(desde);
+        var delPeriodo = ventas.Where(v => v.FechaDevengo >= desde).ToLookup(v => v.DeQue == este);
+        var entregas = delPeriodo[true]
+            .GroupBy(v => v.NifIva)
+            .Select(g => new Modelo349OperadorDto(ClaveEntregas, g.Key, g.First().Nombre, Redondeo.Dos(g.Sum(v => v.Base))));
+
+        // Lo que corrige otro periodo se declara diciendo cuánto era todo lo del operador en él y cuánto es ahora, contando lo que ya se hubiera corregido.
+        var rectificaciones = delPeriodo[false]
+            .GroupBy(v => (v.NifIva, v.DeQue))
+            .Select(g =>
+            {
+                var antes = Redondeo.Dos(ventas.Where(v => v.NifIva == g.Key.NifIva && v.DeQue == g.Key.DeQue && v.FechaDevengo < desde).Sum(v => v.Base));
+                return new Modelo349RectificacionDto(ClaveEntregas, g.Key.NifIva, g.First().Nombre, g.Key.DeQue.Anio, $"{g.Key.DeQue.Trimestre}T", Redondeo.Dos(antes + g.Sum(v => v.Base)), antes);
+            })
+            .Where(r => r.BaseRectificada != r.BaseAnterior)
+            .OrderBy(r => r.Ejercicio).ThenBy(r => r.Periodo, StringComparer.Ordinal).ThenBy(r => r.NifIva, StringComparer.Ordinal)
+            .ToList();
 
         // Adquisiciones: gastos de proveedores que son operadores intracomunitarios.
         var proveedoresIntra = proveedores
@@ -129,11 +167,14 @@ public sealed class GenerarModelo349
             .Select(g => new Modelo349OperadorDto(ClaveAdquisiciones, g.Key, proveedoresIntra[g.First().ProveedorId!.Value].Ficha.Nombre,
                 Redondeo.Dos(g.Sum(x => x.BaseImponible))));
 
-        return entregas.Concat(adquisiciones)
+        var operadores = entregas.Concat(adquisiciones)
             .Where(o => o.BaseImponible != 0m)
             .OrderBy(o => o.Clave).ThenByDescending(o => o.BaseImponible)
             .ToList();
+        return (operadores, rectificaciones);
     }
+
+    private static (int Anio, int Trimestre) Trimestre(DateOnly fecha) => (fecha.Year, DevengoIva.Trimestre(fecha));
 
     private static (DateOnly Desde, DateOnly Hasta) RangoTrimestre(int anio, int trimestre)
     {

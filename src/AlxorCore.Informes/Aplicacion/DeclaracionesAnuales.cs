@@ -26,6 +26,12 @@ public sealed record Modelo390Dto(
 {
     /// <summary>Total a deducir: IVA soportado más compensaciones del REAGP.</summary>
     public decimal TotalADeducir => IvaDeducibleCuota + CompensacionesReagp;
+
+    /// <summary>Lo que ponen o quitan las rectificativas, que está en lo devengado y se declara aparte: casilla 29 (modificación de bases).</summary>
+    public decimal RectificativasBase { get; init; }
+
+    /// <summary>La cuota de esas rectificativas: casilla 30.</summary>
+    public decimal RectificativasCuota { get; init; }
 }
 
 /// <summary>
@@ -136,10 +142,9 @@ public sealed class GenerarDeclaracionAnual
         var clientes = await _clientes.ListarAsync(empresaId, true, ct: ct).ConfigureAwait(false);
         var proveedores = await _proveedores.ListarAsync(empresaId, true, ct: ct).ConfigureAwait(false);
 
-        // Solo cuentan las facturas realmente emitidas (se excluyen anuladas y ya rectificadas, cuya
-        // rectificativa aporta los importes corregidos) cuyo impuesto se devenga en el ejercicio.
-        var emitidas = facturas
-            .Where(f => f.Estado == "Emitida" && f.FechaDevengo >= desde && f.FechaDevengo <= hasta)
+        // Aquellas cuyo impuesto se devenga en el ejercicio. Una que se rectifica en otro sigue en el suyo, y la rectificativa va en el de ella por la diferencia.
+        var emitidas = EfectoDeFacturas.Calcular(facturas)
+            .Where(f => f.FechaDevengo >= desde && f.FechaDevengo <= hasta)
             .ToList();
         var gastosAnio = gastos.Where(g => EstadosGasto.Computa(g.Estado) && g.Fecha >= desde && g.Fecha <= hasta).ToList();
 
@@ -161,7 +166,11 @@ public sealed class GenerarDeclaracionAnual
         var dedCuota = Redondeo.Dos(conIva.Sum(g => g.CuotaIva));
         var reagpBase = Redondeo.Dos(reagp.Sum(g => g.BaseImponible));
         var reagpCompensacion = Redondeo.Dos(reagp.Sum(g => g.CuotaIva));
-        return new Modelo390Dto(anio, devBase, devCuota, dedBase, dedCuota, Redondeo.Dos(devCuota - dedCuota - reagpCompensacion), reagpBase, reagpCompensacion);
+        return new Modelo390Dto(anio, devBase, devCuota, dedBase, dedCuota, Redondeo.Dos(devCuota - dedCuota - reagpCompensacion), reagpBase, reagpCompensacion)
+        {
+            RectificativasBase = Redondeo.Dos(facturas.Where(f => f.EsRectificativa).Sum(f => f.BaseSinIgic)),
+            RectificativasCuota = Redondeo.Dos(facturas.Where(f => f.EsRectificativa).Sum(f => f.CuotaSinIgic)),
+        };
     }
 
     private static Modelo347Dto Calcular347(
@@ -189,17 +198,18 @@ public sealed class GenerarDeclaracionAnual
         foreach (var f in facturas)
         {
             var ficha = FichaCliente(f);
-            if (f.RetencionIrpf != 0m)
+            var cuenta = f.EsRectificativa ? 0 : 1;
+            if (f.ConRetencion)
             {
-                conRetencion++;
+                conRetencion += cuenta;
             }
             else if (ficha is not null && !EsTerceroNacional(ficha.Pais, ficha.NifIva))
             {
-                extranjero++;
+                extranjero += cuenta;
             }
             else if (ficha is { ExcluirModelo347: true })
             {
-                excluidosFicha++;
+                excluidosFicha += cuenta;
             }
             else
             {

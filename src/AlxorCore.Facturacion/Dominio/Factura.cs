@@ -495,8 +495,35 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     public TipoFactura TipoFactura { get; private set; }
     public Guid? RectificaFacturaId { get; private set; }
 
-    /// <summary>Motivo de la rectificación (obligatorio en las rectificativas).</summary>
+    public const int LongitudMaximaMotivoRectificacion = 300;
+
+    /// <summary>La explicación de por qué rectifica a otra, si hace falta más que la causa.</summary>
     public string? MotivoRectificacion { get; private set; }
+
+    /// <summary>Por qué rectifica a otra. Null si no es una rectificativa o si es anterior a que se guardara.</summary>
+    public CausaRectificacion? CausaRectificacion { get; private set; }
+
+    /// <summary>La clave con la que se declara si es una rectificativa.</summary>
+    public TipoRectificativa? TipoRectificativa { get; private set; }
+
+    /// <summary>Si es una rectificativa, si lleva la factura entera como debe quedar o solo lo que cambia.</summary>
+    public MetodoRectificacion? MetodoRectificacion { get; private set; }
+
+    /// <summary>Las facturas que corrige, como estaban entonces. Vacía si no es una rectificativa.</summary>
+    public IReadOnlyList<FacturaRectificada> Rectificadas { get; private set; } = [];
+
+    /// <summary>La factura cuyo lugar ocupa: en las ventas y en los impuestos cuenta solo por la diferencia con ella.</summary>
+    public Guid? SustituyeA => MetodoRectificacion == Dominio.MetodoRectificacion.Sustitucion ? RectificaFacturaId : null;
+
+    /// <summary>La clave con la que se declara: F1, F2 (simplificada) o de R1 a R5.</summary>
+    public string CodigoTipo => TipoRectificativa?.ToString() ?? Verifactu.TipoCodigo(TipoFactura);
+
+    /// <summary>Lo que suma, en euros.</summary>
+    public ImportesFactura Importes => new(BaseImponible, CuotaIva, RecargoTotal, RetencionIrpf, Total);
+
+    /// <summary>Lo que suma en su moneda. Null si es el euro.</summary>
+    public ImportesFactura? ImportesDivisa => Moneda.EsEuro ? null
+        : new ImportesFactura(BaseDivisa ?? 0m, CuotaIvaDivisa ?? 0m, RecargoDivisa ?? 0m, RetencionDivisa ?? 0m, TotalDocumento);
 
     public DateTimeOffset CreadoEn { get; private set; }
 
@@ -552,7 +579,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         FechaHoraGenRegistro = generadoEn.ToUniversalTime();
         HusoGenRegistro = (int)generadoEn.Offset.TotalMinutes;
         Huella = Verifactu.CalcularHuella(
-            nifEmisor, NumeroCompleto, FechaEmision, Verifactu.TipoCodigo(TipoFactura), CuotaIva, Total, huellaAnterior, generadoEn);
+            nifEmisor, NumeroCompleto, FechaEmision, CodigoTipo, CuotaIva, Total, huellaAnterior, generadoEn);
         IdRegistro = Id.ToString("N");
         EstadoEnvioAeat = "Registrado";
     }
@@ -792,8 +819,9 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     }
 
     /// <summary>
-    /// Emite una <b>factura rectificativa</b> (por sustitución) que corrige a otra factura: referencia
-    /// a la original, motivo obligatorio y tipo R1. Calcula sus importes como una factura ordinaria.
+    /// Emite una <b>factura rectificativa</b> por sustitución: lleva la factura entera como debe quedar y guarda lo que sumaba la
+    /// original, porque ha de decir en cuánto la corrige. Calcula sus importes como una factura ordinaria. La operación es la de la original,
+    /// con su fecha; el impuesto que cambia, del periodo en que se rectifica.
     /// La factura original debe marcarse aparte con <see cref="MarcarRectificada"/> (invariante F6).
     /// </summary>
     public static Resultado<Factura> EmitirRectificativa(
@@ -803,19 +831,27 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         ClienteFacturado cliente,
         IReadOnlyList<NuevaLinea> lineas,
         decimal porcentajeIrpf,
-        Guid facturaOriginalId,
-        string? motivo,
-        IReloj reloj,
-        MonedaDocumento? moneda = null)
+        Factura original,
+        DatosRectificacion datos,
+        IReloj reloj)
     {
         ArgumentNullException.ThrowIfNull(numero);
         ArgumentNullException.ThrowIfNull(cliente);
         ArgumentNullException.ThrowIfNull(lineas);
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(datos);
         ArgumentNullException.ThrowIfNull(reloj);
 
-        if (string.IsNullOrWhiteSpace(motivo))
+        var deTicket = original.CodigoTipo is "F2" or nameof(Dominio.TipoRectificativa.R5);
+        if (ReglasRectificacion.Comprobar(datos, deTicket) is { } noValen)
         {
-            return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.sin_motivo", "La rectificativa necesita un motivo."));
+            return Resultado.Fallo<Factura>(noValen);
+        }
+
+        if (fechaEmision < original.FechaEmision)
+        {
+            return Resultado.Fallo<Factura>(Error.Validacion("rectificativa.fecha_anterior",
+                $"La rectificativa no puede llevar una fecha anterior a la de la factura que corrige ({original.FechaEmision.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)})."));
         }
 
         if (lineas.Count == 0)
@@ -837,13 +873,24 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             }
         }
 
-        var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, fechaEmision, fechaEmision, cliente, porcentajeIrpf, reloj.AhoraUtc, moneda)
+        var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, original.FechaOperacion, fechaEmision, cliente, porcentajeIrpf, reloj.AhoraUtc, original.Moneda)
         {
+            FechaDevengo = fechaEmision,
             TipoFactura = TipoFactura.Rectificativa,
-            RectificaFacturaId = facturaOriginalId,
-            MotivoRectificacion = motivo.Trim(),
+            RectificaFacturaId = original.Id,
+            MotivoRectificacion = string.IsNullOrWhiteSpace(datos.Motivo) ? null : datos.Motivo.Trim(),
+            CausaRectificacion = datos.Causa,
+            TipoRectificativa = datos.Tipo ?? ReglasRectificacion.TipoDe(datos.Causa, deTicket),
+            MetodoRectificacion = Dominio.MetodoRectificacion.Sustitucion,
+            Rectificadas = [FacturaRectificada.De(original)],
         };
         factura.PonerLineas(lineas);
+
+        // Lo que se cobró de menos por un error de hecho es impuesto del periodo de la original, no del de hoy (LIVA art. 89.Cinco).
+        if (!ReglasRectificacion.ModificaLaBase(datos.Causa) && factura.CuotaIva + factura.RecargoTotal > original.CuotaIva + original.RecargoTotal)
+        {
+            factura.FechaDevengo = original.FechaDevengo;
+        }
 
         factura.RegistrarEvento(new FacturaEmitida(factura.Id, empresaId, factura.NumeroCompleto, factura.Total, reloj.AhoraUtc));
         return Resultado.Ok(factura);

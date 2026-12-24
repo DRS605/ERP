@@ -39,7 +39,8 @@ public static class GeneradorXmlVerifactu
         w.WriteEndElement();
 
         w.WriteElementString("NombreRazonEmisor", emisor.RazonSocial);
-        w.WriteElementString("TipoFactura", Verifactu.TipoCodigo(TipoFacturaDe(factura.Tipo)));
+        w.WriteElementString("TipoFactura", TipoFactura(factura));
+        EscribirRectificacion(w, factura, emisor);
         if (factura.FechaOperacion != factura.FechaEmision)
         {
             w.WriteElementString("FechaOperacion", factura.FechaOperacion.ToString("dd-MM-yyyy", Inv));
@@ -47,8 +48,8 @@ public static class GeneradorXmlVerifactu
 
         w.WriteElementString("DescripcionOperacion", DescripcionOperacion(factura));
 
-        // Destinatario (salvo tickets sin cliente identificado).
-        if (factura.ClienteId is not null || !string.IsNullOrWhiteSpace(factura.ClienteNif))
+        // Destinatario: una factura simplificada, y la que la corrige, se declaran sin él.
+        if (TipoFactura(factura) is not ("F2" or "R5") && (factura.ClienteId is not null || !string.IsNullOrWhiteSpace(factura.ClienteNif)))
         {
             w.WriteStartElement("Destinatarios");
             w.WriteStartElement("IDDestinatario");
@@ -139,12 +140,49 @@ public static class GeneradorXmlVerifactu
         w.WriteEndElement();
     }
 
-    private static TipoFactura TipoFacturaDe(string tipo) => tipo switch
+    private static string TipoFactura(FacturaDto factura) => factura.CodigoTipo ?? Verifactu.TipoCodigo(factura.Tipo switch
     {
-        "Simplificada" => TipoFactura.Simplificada,
-        "Rectificativa" => TipoFactura.Rectificativa,
-        _ => TipoFactura.Ordinaria,
-    };
+        "Simplificada" => Facturacion.Dominio.TipoFactura.Simplificada,
+        "Rectificativa" => Facturacion.Dominio.TipoFactura.Rectificativa,
+        _ => Facturacion.Dominio.TipoFactura.Ordinaria,
+    });
+
+    /// <summary>Cómo corrige (por sustitución o por diferencias), a qué facturas y, si las sustituye, lo que sumaban.</summary>
+    private static void EscribirRectificacion(XmlWriter w, FacturaDto factura, EmpresaDto emisor)
+    {
+        if (factura.Rectificacion is not { } r)
+        {
+            return;
+        }
+
+        var sustituye = r.Metodo == MetodoRectificacion.Sustitucion;
+        w.WriteElementString("TipoRectificativa", sustituye ? "S" : "I");
+        w.WriteStartElement("FacturasRectificadas");
+        foreach (var f in r.Facturas)
+        {
+            w.WriteStartElement("IDFacturaRectificada");
+            w.WriteElementString("IDEmisorFactura", emisor.Nif);
+            w.WriteElementString("NumSerieFactura", f.Numero);
+            w.WriteElementString("FechaExpedicionFactura", f.Fecha.ToString("dd-MM-yyyy", Inv));
+            w.WriteEndElement();
+        }
+
+        w.WriteEndElement();
+        if (!sustituye)
+        {
+            return;
+        }
+
+        w.WriteStartElement("ImporteRectificacion");
+        w.WriteElementString("BaseRectificada", r.Antes.Base.ToString("F2", Inv));
+        w.WriteElementString("CuotaRectificada", r.Antes.Iva.ToString("F2", Inv));
+        if (r.Antes.Recargo != 0m)
+        {
+            w.WriteElementString("CuotaRecargoRectificado", r.Antes.Recargo.ToString("F2", Inv));
+        }
+
+        w.WriteEndElement();
+    }
 
     private static string DescripcionOperacion(FacturaDto factura) =>
         factura.Lineas.Count > 0 ? factura.Lineas[0].Descripcion : "Operación";

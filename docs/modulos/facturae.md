@@ -78,8 +78,19 @@ envío en vivo de VeriFactu a la AEAT—:
 Ambos son **aditivos**: se conectan sobre este generador sin rehacerlo, del mismo modo que VeriFactu
 deja el envío SOAP a expensas del certificado. El XML producido ya es el que se firmaría y remitiría.
 
-Las **rectificativas** salen con su clase (`OR`), pero todavía sin el bloque `Corrective` (qué factura corrigen y por qué), que pide FACe:
-va con las rectificativas completas (V3).
+Las **rectificativas** salen con su clase (`OR`) y el bloque `Corrective`: a qué factura corrigen y de qué fecha, el trimestre en que se declaró, si es por sustitución
+(`01`) o por diferencias (`02`), y el motivo con el código y la descripción literal del esquema:
+
+| Causa | Código |
+|---|---|
+| Devolución de envases | 82 |
+| Descuento posterior | 83 |
+| Tipo o régimen de IVA | 11 |
+| Datos del cliente | 07 si cambia el NIF, 05 si cambia el nombre, 09 si es el domicilio |
+| Otra, o las de antes de guardar la causa | 10 |
+| Las demás | 16 |
+
+La explicación que se escribió va en `AdditionalReasonDescription`.
 
 ## Persistencia
 

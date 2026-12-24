@@ -11,17 +11,23 @@ using AlxorCore.Terceros.Aplicacion;
 namespace AlxorCore.Facturacion.Aplicacion;
 
 /// <summary>Datos para emitir una factura rectificativa que corrige a otra.</summary>
+/// <param name="Motivo">La explicación. Hace falta si no se dice la causa.</param>
+/// <param name="Lineas">Cómo debe quedar la factura, entera.</param>
+/// <param name="Causa">Por qué se rectifica: decide con qué clave y en qué periodo se declara. Null = otra, que se explica en el motivo.</param>
+/// <param name="Tipo">La clave con la que se declara, si no es la que le toca a la causa.</param>
 public sealed record EmitirRectificativaComando(
-    string Motivo,
+    string? Motivo,
     IReadOnlyList<LineaComando> Lineas,
     DateOnly? FechaEmision = null,
     decimal? PorcentajeIrpf = null,
-    string? Serie = null);
+    string? Serie = null,
+    CausaRectificacion? Causa = null,
+    TipoRectificativa? Tipo = null);
 
 /// <summary>
 /// Caso de uso: emitir una <b>factura rectificativa</b> (por sustitución). Referencia a la factura
-/// original (que debe estar emitida), congela sus datos de cliente, numera en su serie (por defecto
-/// <c>R</c>), genera su registro VeriFactu (tipo R1, encadenado) y marca la original como rectificada.
+/// original (que debe estar emitida), congela sus datos de cliente (los de la ficha, si lo que se corrige son esos datos), numera en
+/// su serie (por defecto <c>R</c>), genera su registro VeriFactu (de R1 a R5 según la causa, encadenado) y marca la original como rectificada.
 /// Como la sustituye, también toma su lugar fuera de la factura: se <b>contabiliza la diferencia</b> con
 /// la original, el <b>stock</b> se ajusta a la diferencia de cantidades, la rectificativa reparte su
 /// total en los <b>plazos</b> de la original y los <b>cobros</b> de la original pasan a ella.
@@ -46,6 +52,8 @@ public sealed class EmitirRectificativa
     private readonly IStockVentas _stock;
     private readonly IReasignacionCobros _cobros;
     private readonly IRepositorioAlbaranesVenta _albaranes;
+    private readonly IControlBloqueoDocumentos _control;
+    private readonly IAvisosPeticion _avisos;
     private readonly IReloj _reloj;
     private readonly IRepositorioComerciales? _comerciales;
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? _familias;
@@ -69,6 +77,8 @@ public sealed class EmitirRectificativa
         IStockVentas stock,
         IReasignacionCobros cobros,
         IRepositorioAlbaranesVenta albaranes,
+        IControlBloqueoDocumentos control,
+        IAvisosPeticion avisos,
         IReloj reloj,
         IRepositorioComerciales? comerciales = null,
         AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? familias = null,
@@ -94,6 +104,8 @@ public sealed class EmitirRectificativa
         _stock = stock;
         _cobros = cobros;
         _albaranes = albaranes;
+        _control = control;
+        _avisos = avisos;
         _reloj = reloj;
     }
 
@@ -118,6 +130,13 @@ public sealed class EmitirRectificativa
         if (marcado.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(marcado.Error);
+        }
+
+        var hoy = _reloj.Hoy;
+        var fecha = comando.FechaEmision ?? hoy;
+        if (!await _control.PermiteAsync(empresaId, TipoDocumento.Rectificativa, fecha, ct).ConfigureAwait(false))
+        {
+            return Resultado.Fallo<FacturaDto>(Error.Validacion("rectificativa.periodo_bloqueado", "El periodo está cerrado para emitir rectificativas con esa fecha."));
         }
 
         // La rectificativa corrige la original en sus mismos términos fiscales: lleva recargo de
@@ -145,13 +164,7 @@ public sealed class EmitirRectificativa
         var conPlastico = await _plastico.EnFacturaAsync(empresaId, resolucion.Valor, ficha, original.FechaEmision, aparte, plasticoOriginal, ct).ConfigureAwait(false);
         var lineasNuevas = conPlastico.Lineas;
         var mencionFiscal = await ResolucionLineasFactura.MencionFiscalAsync(empresaId, lineasNuevas, _resolverIva, ct).ConfigureAwait(false);
-        // Si la original se hizo sin el NIF del cliente, la rectificativa lleva el que tenga ahora: es una de las cosas que se corrigen así.
-        var cliente = new ClienteFacturado(
-            original.ClienteId, original.ClienteNombre, original.ClienteNif ?? ficha?.NifEnDocumentos(),
-            original.ClienteCalle, original.ClienteCodigoPostal, original.ClientePoblacion, original.ClienteProvincia, original.Pais, original.ActividadNegocioId);
-
-        var hoy = _reloj.Hoy;
-        var fecha = comando.FechaEmision ?? hoy;
+        var cliente = Cliente(original, comando.Causa == CausaRectificacion.ErrorDatosCliente ? ficha : null, ficha);
         var porcentajeIrpf = comando.PorcentajeIrpf ?? original.PorcentajeIrpf;
         var serie = comando.Serie;
         if (string.IsNullOrWhiteSpace(serie))
@@ -161,15 +174,21 @@ public sealed class EmitirRectificativa
 
         serie = string.IsNullOrWhiteSpace(serie) ? SeriePorDefecto : serie;
 
+        // Se comprueba que se puede emitir antes de numerar, para no gastar un número y dejar un hueco en la serie.
+        var datos = new DatosRectificacion(comando.Motivo, comando.Causa ?? CausaRectificacion.Otra, comando.Tipo);
+        Resultado<Factura> Emitir(NumeroFactura suyo) => Factura.EmitirRectificativa(empresaId, suyo, fecha, cliente, lineasNuevas, porcentajeIrpf, original, datos, _reloj);
+        if (Emitir(new NumeroFactura(serie.Trim().ToUpperInvariant(), fecha.Year, 1)) is { EsFallo: true } noSePuede)
+        {
+            return Resultado.Fallo<FacturaDto>(noSePuede.Error);
+        }
+
         var numero = await _numeracion.SiguienteAsync(empresaId, TipoDocumento.Factura, fecha.Year, serie, ct).ConfigureAwait(false);
         if (numero.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(numero.Error);
         }
 
-        var numeroFactura = new NumeroFactura(numero.Valor.Prefijo, numero.Valor.Ejercicio, numero.Valor.Numero);
-        var rectificativa = Factura.EmitirRectificativa(
-            empresaId, numeroFactura, fecha, cliente, lineasNuevas, porcentajeIrpf, facturaOriginalId, comando.Motivo, _reloj, original.Moneda);
+        var rectificativa = Emitir(new NumeroFactura(numero.Valor.Prefijo, numero.Valor.Ejercicio, numero.Valor.Numero));
         if (rectificativa.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(rectificativa.Error);
@@ -218,11 +237,39 @@ public sealed class EmitirRectificativa
         // Cartera: lo cobrado de la original se aplica a la rectificativa que la sustituye.
         await _cobros.ReasignarCobrosFacturaAsync(empresaId, original.Id, r.Id, ct).ConfigureAwait(false);
 
-        return Resultado.Ok(FacturaDto.Desde(r) with
+        foreach (var aviso in Avisos(r, original, hoy))
         {
-            RectificaNumero = original.NumeroCompleto,
-            RectificaFecha = original.FechaEmision,
-        });
+            _avisos.Avisar(aviso);
+        }
+
+        return Resultado.Ok(FacturaDto.Desde(r));
+    }
+
+    /// <summary>A quién va: al de la original y como estaba, salvo que lo que se corrija sean sus datos. Si se hizo sin su NIF, lleva el que tenga ahora.</summary>
+    private static ClienteFacturado Cliente(Factura original, ClienteDto? corregido, ClienteDto? ficha) => corregido is null
+        ? new ClienteFacturado(
+            original.ClienteId, original.ClienteNombre, original.ClienteNif ?? ficha?.NifEnDocumentos(),
+            original.ClienteCalle, original.ClienteCodigoPostal, original.ClientePoblacion, original.ClienteProvincia, original.Pais, original.ActividadNegocioId)
+        : new ClienteFacturado(
+            corregido.Id, corregido.Nombre, corregido.NifEnDocumentos(),
+            corregido.Calle, corregido.CodigoPostal, corregido.Poblacion, corregido.Provincia, corregido.Pais, original.ActividadNegocioId);
+
+    private static IEnumerable<string> Avisos(Factura r, Factura original, DateOnly hoy)
+    {
+        if (original.FechaDevengo.AddYears(ReglasRectificacion.AniosParaRectificar) < r.FechaEmision)
+        {
+            yield return $"Han pasado más de cuatro años desde la {original.NumeroCompleto}: el IVA ya no se puede rectificar (artículo 89 de la Ley del IVA). Consúltalo con tu asesoría.";
+        }
+
+        // Un error de hecho que sube la cuota va en la declaración de la original, no en la de hoy.
+        var cuotaIgic = CuotaIgic(r) - CuotaIgic(original);
+        if (r.FechaDevengo == original.FechaDevengo && r.FechaDevengo != r.FechaEmision
+            && DevengoIva.AvisoFueraDePlazo(r.FechaDevengo, r.CuotaIva - original.CuotaIva - cuotaIgic, cuotaIgic, hoy) is { } fueraDePlazo)
+        {
+            yield return fueraDePlazo;
+        }
+
+        static decimal CuotaIgic(Factura f) => f.Lineas.Where(l => Impuesto.EsIgic(l.CodigoIva)).Sum(l => l.CuotaIva);
     }
 
     /// <summary>Documento contable con la diferencia rectificativa − original (null si no cambia ningún importe).</summary>

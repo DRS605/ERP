@@ -166,14 +166,36 @@ describe("Lo que se puede hacer con una factura", () => {
 
   it("al rectificarla se abre la rectificativa", async () => {
     post.mockResolvedValue({ id: "r1", numeroCompleto: "R2026/000001" });
-    respuestas["/facturas/r1"] = facturaDePrueba({ id: "r1", numeroCompleto: "R2026/000001", tipo: "Rectificativa", rectificaFacturaId: "f1", rectificaNumero: "FA2026/000001", rectificaFecha: "2026-12-01", motivoRectificacion: "Precio" });
+    respuestas["/facturas/r1"] = facturaDePrueba({ id: "r1", numeroCompleto: "R2026/000001", tipo: "Rectificativa", rectificaFacturaId: "f1", rectificaNumero: "FA2026/000001", rectificaFecha: "2026-12-01", motivoRectificacion: "Lo acordado por teléfono",
+      rectificacion: { tipo: "R4", causa: "ErrorImporte", causaNombre: "Cantidad, precio o descuento equivocados", metodo: "Sustitucion", facturas: [], importe: { base: -20, iva: -4.2, recargo: 0, retencion: 0, total: -24.2 } } });
     const router = montar();
     fireEvent.click(await screen.findByRole("button", { name: "Rectificar…" }));
-    poner("Motivo de la rectificación", "Precio");
+    fireEvent.click(screen.getByRole("button", { name: "Emitir rectificativa" }));
+    expect(await screen.findByText("Elige por qué se rectifica.")).toBeInTheDocument();
+    poner("Por qué se rectifica", "Otra");
+    fireEvent.click(screen.getByRole("button", { name: "Emitir rectificativa" }));
+    expect(await screen.findByText("Explica por qué se rectifica.")).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+    poner("Por qué se rectifica", "ErrorImporte");
+    poner("Clave para Hacienda", "R1");
     fireEvent.click(screen.getByRole("button", { name: "Emitir rectificativa" }));
     expect(await screen.findByRole("heading", { name: "Factura rectificativa R2026/000001" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/facturas/r1");
-    expect(screen.queryByRole("button", { name: "Rectificar…" })).toBeNull();
+    expect(post).toHaveBeenCalledWith("/facturas/f1/rectificar", expect.objectContaining({ causa: "ErrorImporte", tipo: "R1", motivo: null }));
+    const nota = screen.getByText(/Rectifica a la factura/).closest("p")!;
+    expect(nota).toHaveTextContent("Motivo: Cantidad, precio o descuento equivocados. Lo acordado por teléfono");
+    expect(nota.textContent!.replace(/\u00a0/g, " ").replace(/\u2212/g, "-")).toContain("Importe de la rectificación: -24,20 €, con una base de -20,00 €. Se declara con la clave R4.");
+    expect(screen.queryByRole("button", { name: "Anular…" })).toBeNull();
+  });
+
+  it("un ticket se corrige siempre con la clave R5", async () => {
+    servir({ ...FACTURA, tipo: "Simplificada" });
+    post.mockResolvedValue({ id: "f1", numeroCompleto: "R2026/000001" });
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Rectificar…" }));
+    poner("Por qué se rectifica", "DevolucionMercancia");
+    expect(screen.getByLabelText("Clave para Hacienda")).toHaveValue("R5");
+    expect(screen.getByLabelText("Clave para Hacienda")).toBeDisabled();
   });
 
   it("su registro fiscal enseña la huella, la anterior y el QR", async () => {

@@ -178,7 +178,7 @@ public class Modelo349Tests
     }
 
     [Fact]
-    public async Task Un_operador_con_base_negativa_va_a_rectificaciones_y_no_al_fichero()
+    public async Task Un_abono_que_no_dice_que_corrige_se_avisa_y_no_va_al_fichero()
     {
         var aleman = Cliente("DE-1", "DE", "DE111111111", "Abono GmbH");
         var italiano = Cliente("IT-1", "IT", "IT22222222222", "Vendite SRL");
@@ -187,11 +187,50 @@ public class Modelo349Tests
 
         var m = await caso.EjecutarAsync(Empresa, 2026, 1);
         m.Operadores.Should().ContainSingle(o => o.NifIva == "IT22222222222");
-        m.Rectificaciones.Should().ContainSingle(o => o.NifIva == "DE111111111" && o.BaseImponible == -250m);
+        m.Negativos.Should().ContainSingle(o => o.NifIva == "DE111111111" && o.BaseImponible == -250m);
+        m.Rectificaciones.Should().BeEmpty();
         m.BaseTotal.Should().Be(900m);
 
         var lineas = Encoding.Latin1.GetString((await caso.FicheroAsync(Empresa, 2026, 1))!).Split("\r\n");
         lineas.Should().HaveCount(2);
         Campo(lineas[0], 138, 146).Should().Be("000000001");
+    }
+
+    [Fact]
+    public async Task Lo_que_corrige_otro_trimestre_dice_cuanto_era_todo_lo_del_operador_y_cuanto_es()
+    {
+        var aleman = Cliente("DE-1", "DE", "DE111111111", "Abono GmbH");
+        var corregida = FacturaDe(aleman, new DateOnly(2025, 11, 10), 1000m) with { Estado = "Rectificada" };
+        var otra = FacturaDe(aleman, new DateOnly(2025, 12, 1), 400m);
+        var rectificativa = FacturaDe(aleman, new DateOnly(2026, 1, 10), 700m) with { Tipo = "Rectificativa", RectificaFacturaId = corregida.Id, SustituyeA = corregida.Id };
+        var caso = CasoCon([aleman], [corregida, otra, rectificativa, FacturaDe(aleman, new DateOnly(2026, 2, 1), 50m)]);
+
+        (await caso.EjecutarAsync(Empresa, 2025, 4)).Operadores.Should().ContainSingle(o => o.BaseImponible == 1400m, "lo que se declaró no cambia");
+        var m = await caso.EjecutarAsync(Empresa, 2026, 1);
+        m.Operadores.Should().ContainSingle(o => o.BaseImponible == 50m);
+        m.Rectificaciones.Should().Equal(new Modelo349RectificacionDto("E", "DE111111111", "Abono GmbH", 2025, "4T", 1100m, 1400m));
+        m.Negativos.Should().BeEmpty();
+
+        var lineas = Encoding.Latin1.GetString((await caso.FicheroAsync(Empresa, 2026, 1))!).Split("\r\n");
+        lineas.Should().HaveCount(3);
+        Campo(lineas[0], 138, 146).Should().Be("000000001");
+        Campo(lineas[0], 162, 170).Should().Be("000000001");
+        Campo(lineas[0], 171, 185).Should().Be("000000000110000");
+        Campo(lineas[2], 134, 146).Trim().Should().BeEmpty();
+        Campo(lineas[2], 147, 152).Should().Be("20254T");
+        Campo(lineas[2], 153, 165).Should().Be("0000000110000");
+        Campo(lineas[2], 166, 178).Should().Be("0000000140000");
+    }
+
+    [Fact]
+    public async Task Lo_que_corrige_el_mismo_trimestre_no_es_una_rectificacion()
+    {
+        var aleman = Cliente("DE-1", "DE", "DE111111111", "Abono GmbH");
+        var corregida = FacturaDe(aleman, new DateOnly(2026, 1, 10), 1000m) with { Estado = "Rectificada" };
+        var rectificativa = FacturaDe(aleman, new DateOnly(2026, 3, 10), 700m) with { Tipo = "Rectificativa", RectificaFacturaId = corregida.Id, SustituyeA = corregida.Id };
+
+        var m = await CasoCon([aleman], [corregida, rectificativa]).EjecutarAsync(Empresa, 2026, 1);
+        m.Operadores.Should().ContainSingle(o => o.BaseImponible == 700m);
+        m.Rectificaciones.Should().BeEmpty();
     }
 }

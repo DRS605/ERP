@@ -1249,7 +1249,7 @@
           ${(f.tipo!=="Simplificada"&&(f.clienteId||f.clienteNif))?`<button class="btn small ghost" onclick="abrirFacturae('${f.id}')" title="Factura electrónica Facturae 3.2.2 (para FACe)">Facturae (XML)</button>`:""}
           <button class="btn small ghost" onclick="cerrarModal();duplicarFactura('${f.id}')">Duplicar</button>
           <button class="btn small ghost" onclick="cerrarModal();avisoSobre('factura','${f.id}','Factura ${f.numeroCompleto}','facturas')" title="Avisar a un compañero sobre esta factura">Avisar</button>
-          ${(f.estado==="Emitida"&&f.tipo==="Ordinaria")?`<button class="btn small secondary" onclick="cerrarModal();modalRectificar('${f.id}')">Rectificar</button>`:""}
+          ${f.estado==="Emitida"?`<button class="btn small secondary" onclick="cerrarModal();modalRectificar('${f.id}')">Rectificar</button>`:""}
           ${(f.estado==="Emitida"&&f.tipo!=="Rectificativa")?`<button class="btn small secondary" style="margin-left:auto" onclick="cerrarModal();modalAnular('${f.id}','${f.numeroCompleto}')">Anular…</button>`:""}
         </div>`;
         abrir("Factura "+f.numeroCompleto,body,null);
@@ -1835,11 +1835,10 @@
       const estadoPill=f=>{const c=f.estado==="Rectificada"?"wait":(f.estado==="Anulada"?"neg":"ok");return `<span class="pill ${c}"${f.estado==="Anulada"&&f.motivoAnulacion?` title="${(f.motivoAnulacion||'').replace(/"/g,'&quot;')}"`:''}>${f.estado}</span>`;};
       // Se rectifica una factura ordinaria emitida; se anula también un ticket, pero no una rectificativa
       // (se corrige con otra) ni una ya rectificada o anulada.
-      const editable=f=>f.estado==="Emitida"&&f.tipo==="Ordinaria";
       const acts=f=>`<div class="acts">`
         +`<button class="actbtn" title="Descargar PDF" onclick="abrirPdfFactura('${f.id}')">${_actIcon.pdf}</button>`
         +`<button class="actbtn" title="Duplicar" onclick="duplicarFactura('${f.id}')">${_actIcon.dup}</button>`
-        +(editable(f)?`<button class="actbtn" title="Rectificar" onclick="modalRectificar('${f.id}')">${_actIcon.rect}</button>`:``)
+        +(f.estado==="Emitida"?`<button class="actbtn" title="Rectificar" onclick="modalRectificar('${f.id}')">${_actIcon.rect}</button>`:``)
         +((f.estado==="Emitida"&&f.tipo!=="Rectificativa")?`<button class="actbtn danger" title="Anular (antifraude: no se borra)" onclick="modalAnular('${f.id}','${f.numeroCompleto}')">${_actIcon.ban}</button>`:``)
         +`</div>`;
       listaServidor({
@@ -4766,7 +4765,7 @@
       const m349=await api(`/informes/modelo-349?anio=${anio}&trimestre=${trimSel}`).catch(()=>null);
       const m115=await api(`/informes/modelo-115?anio=${anio}&trimestre=${trimSel}`).catch(()=>null);
       const panelGraficos=graficosHtml(facturas,gastos,anio);
-      const filas=libro.asientos.map(a=>`<tr><td class="muted">${fdate(a.fecha)}${a.fechaOperacion?`<div>Operación ${fdate(a.fechaOperacion)}</div>`:''}</td><td><strong>${a.documento}</strong></td><td>${a.tercero}</td><td class="num">${eur(a.base)}</td><td class="num">${eur(a.cuota)}</td></tr>`).join("");
+      const filas=libro.asientos.map(a=>`<tr><td class="muted">${fdate(a.fecha)}${a.fechaOperacion?`<div>Operación ${fdate(a.fechaOperacion)}</div>`:''}</td><td><strong>${a.documento}</strong>${a.rectifica?`<div class="muted">Rectifica a ${cpEscapar(a.rectifica)}</div>`:''}</td><td>${a.tercero}</td><td class="num">${eur(a.base)}</td><td class="num">${eur(a.cuota)}</td></tr>`).join("");
       const total=`<tr><td colspan="3" class="right"><strong>Totales</strong></td><td class="num"><strong>${eur(libro.totalBase)}</strong></td><td class="num"><strong>${eur(libro.totalCuota)}</strong></td></tr>`;
       const cuerpo=libro.asientos.length?`<table><thead><tr><th>Fecha</th><th>Documento</th><th>Cliente</th><th class="num">Base</th><th class="num">Cuota IVA</th></tr></thead><tbody>${filas}${total}</tbody></table>`:vacio("informes","Sin movimientos en el periodo","Emite facturas para ver aquí tu libro de IVA repercutido.");
       const panelLibro=panel(`Libro de IVA repercutido · ${anio}`,cuerpo,`<button class="btn small ghost" onclick="descargarCsv()">↓ Exportar CSV (gestoría)</button>`);
@@ -5550,13 +5549,15 @@
     function panelIntracomunitarias(m,anio){
       const clave=c=>({E:"Entregas (ventas)",A:"Adquisiciones (compras)"}[c]||c);
       const filas=m.operadores.map(o=>`<tr><td><span class="pill" style="font-size:11px">${o.clave}</span> ${clave(o.clave)}</td><td>${cpEscapar(o.nombre)}</td><td class="mono muted">${cpEscapar(o.nifIva)}</td><td class="num"><strong>${eur(o.baseImponible)}</strong></td></tr>`).join("");
-      const rect=m.rectificaciones||[];
-      const avisoRect=rect.length?avisoAeatHtml([`${rect.length===1?"1 operador tiene":rect.length+" operadores tienen"} base negativa en el ${m.periodo} (${rect.map(o=>cpEscapar(o.nombre)+" "+cpEscapar(o.nifIva)+" "+eur(o.baseImponible)).join(", ")}): son rectificaciones de periodos anteriores y no van en el fichero.`]):"";
+      const rect=m.rectificaciones||[], neg=m.negativos||[], avisos349=[];
+      if(rect.length) avisos349.push(`En el fichero va también lo que corrige de otros periodos: ${rect.map(o=>`${cpEscapar(o.nombre)} ${cpEscapar(o.nifIva)} en el ${cpEscapar(o.periodo)} de ${o.ejercicio}, ${eur(o.baseRectificada)} en lugar de ${eur(o.baseAnterior)}`).join("; ")}.`);
+      if(neg.length) avisos349.push(`${neg.length===1?"1 operador tiene":neg.length+" operadores tienen"} base negativa en el ${m.periodo} (${neg.map(o=>cpEscapar(o.nombre)+" "+cpEscapar(o.nifIva)+" "+eur(o.baseImponible)).join(", ")}) por abonos que no dicen qué factura corrigen: no van en el fichero.`);
+      const avisoRect=avisos349.length?avisoAeatHtml(avisos349):"";
       const cuerpo=(m.operadores.length
         ? `<table><thead><tr><th>Tipo</th><th>Operador</th><th>NIF-IVA</th><th class="num">Base imponible</th></tr></thead><tbody>${filas}<tr><td colspan="3" class="right"><strong>Total</strong></td><td class="num"><strong>${eur(m.baseTotal)}</strong></td></tr></tbody></table>`
         : `<p class="muted">Sin operaciones intracomunitarias en el ${m.periodo}. Marca a tus clientes/proveedores de la UE con su NIF-IVA para que aparezcan aquí.</p>`)+avisoRect;
       const nota=`<p class="muted" style="font-size:12px;margin:14px 0 0">Operaciones con clientes/proveedores que tienen NIF-IVA intracomunitario. El fichero sigue el diseño de la AEAT; <strong>valídalo con el servicio de predeclaración de la AEAT</strong> antes de presentarlo.</p>`;
-      const acc=selTrim(anio)+(m.operadores.length?` <button class="btn small ghost" onclick="descargarModelo349(${anio},${m.trimestre})">↓ Fichero oficial 349</button>`:"");
+      const acc=selTrim(anio)+(m.operadores.length||rect.length?` <button class="btn small ghost" onclick="descargarModelo349(${anio},${m.trimestre})">↓ Fichero oficial 349</button>`:"");
       return panel(`Modelo 349 · Operaciones intracomunitarias · ${anio}`,cuerpo+nota,acc);
     }
     function descargarModelo349(anio,trimestre){ ficheroAeat("349",anio,trimestre); }
@@ -5731,6 +5732,7 @@
       const fila=(l,v,fuerte)=>`<tr><td class="${fuerte?'':'muted'}">${l}</td><td class="num">${fuerte?'<strong>':''}${eur(v)}${fuerte?'</strong>':''}</td></tr>`;
       const t303=`<table><tbody>
         ${fila('IVA repercutido (facturas)',c3.ivaDevengadoCuota)}
+        ${c3.rectificativasCuota?fila('De ello, rectificativas (casilla 15)',c3.rectificativasCuota):''}
         ${fila('IVA soportado (gastos)',c3.ivaDeducibleCuota)}
         ${c3.compensacionesReagp?fila('Compensaciones REAGP (casilla 42)',c3.compensacionesReagp):''}
         <tr><td><strong>Resultado</strong> <span class="pill ${cls303}">${signo303}</span></td><td class="num"><strong>${eur(Math.abs(c3.resultado))}</strong></td></tr>
@@ -7409,18 +7411,22 @@
     // Rectificativa por sustitución: parte de TODAS las líneas de la original (con su artículo, para que el
     // stock se mueva solo por la diferencia) y se corrigen cantidades, precios, descuentos o IVA.
     let _rcLineas=[];
+    const CAUSAS_RECTIFICACION=[["ErrorImporte","Cantidad, precio o descuento equivocados"],["ErrorIva","Tipo o régimen de IVA mal aplicado"],["ErrorDatosCliente","Datos del cliente equivocados"],["DevolucionMercancia","Devolución de mercancía"],["DevolucionEnvases","Devolución de envases"],["DescuentoPosterior","Descuento posterior a la venta"],["CambioDePrecio","Cambio de precio acordado después de la venta"],["OperacionSinEfecto","La venta queda sin efecto"],["Otra","Otra causa"]];
     async function modalRectificar(id){ const [f]=await Promise.all([api("/facturas/"+id),cargarImpuestos()]);
       const aparte=(f.lineas||[]).some(l=>l.esImpuestoPlastico), suyas=sinImpuestoPlastico(f.lineas), kgDe=l=>aparte?(l.plastico||[]).filter(p=>p.fabricado&&p.regimen==="Sujeto").reduce((s,p)=>s+p.kgNoReciclado,0):0;
       _rcLineas=(suyas.length?suyas:[{descripcion:"",cantidad:1,precioUnitario:0,codigoIva:ivaGeneral()}])
         .map(l=>({productoId:l.productoId||null,descripcion:l.descripcion||"",cantidad:l.cantidad,precio:l.precioUnitario,dto:l.porcentajeDescuento||0,iva:l.codigoIva||ivaGeneral(),kgPlastico:kgDe(l)}));
-      abrir(`Rectificar ${f.numeroCompleto}`,`<p style="margin:0 0 14px">Se emitirá una <strong>factura rectificativa (R1)</strong> para ${cpEscapar(f.clienteNombre)} que sustituye a esta: su propia numeración, encadenada en VeriFactu, contabiliza solo la diferencia y hereda los plazos y los cobros. La original quedará <em>rectificada</em>.</p>
-        <label>Motivo de la rectificación</label><input id="rc_motivo"/>
+      abrir(`Rectificar ${f.numeroCompleto}`,`<p style="margin:0 0 14px">Se emitirá una <strong>factura rectificativa</strong> para ${cpEscapar(f.clienteNombre)} que sustituye a esta: su propia numeración, encadenada en VeriFactu, contabiliza solo la diferencia y hereda los plazos y los cobros. La original quedará <em>rectificada</em>.</p>
+        <label for="rc_causa">Por qué se rectifica</label><select id="rc_causa"><option value=""></option>${CAUSAS_RECTIFICACION.map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select>
+        <label for="rc_motivo" style="margin-top:16px">Explicación</label><input id="rc_motivo" maxlength="300"/>
         <label style="margin-top:16px">Líneas corregidas</label>
         <div id="rc_lineas">${rcLineasHtml()}</div>
         <div id="rc_total" style="text-align:right;font-weight:650;margin-top:8px"></div>`,
         async()=>{ const lineas=_rcLineas.filter(l=>l.descripcion.trim()&&l.cantidad>0).map(l=>({productoId:l.productoId,descripcion:l.descripcion,cantidad:l.cantidad,precioUnitario:l.precio,porcentajeDescuento:l.dto||0,codigoIva:l.iva}));
           if(!lineas.length) throw new Error("Deja al menos una línea con descripción y cantidad.");
-          await api("/facturas/"+id+"/rectificar",{method:"POST",body:JSON.stringify({motivo:val("rc_motivo"),lineas})}); toast("Rectificativa emitida.","ok"); vFacturas(); },true);
+          if(!val("rc_causa")) throw new Error("Elige por qué se rectifica.");
+          if(val("rc_causa")==="Otra"&&!val("rc_motivo").trim()) throw new Error("Explica por qué se rectifica.");
+          await api("/facturas/"+id+"/rectificar",{method:"POST",body:JSON.stringify({causa:val("rc_causa"),motivo:val("rc_motivo").trim()||null,lineas})}); toast("Rectificativa emitida.","ok"); vFacturas(); },true);
       rcTotal(); }
     function rcLineasHtml(){ return _rcLineas.map((l,i)=>`<div class="row" style="align-items:end">
       <div style="flex:2"><label>Descripción</label><input id="rc_desc_${i}" value="${cpEscapar(l.descripcion)}" oninput="_rcLineas[${i}].descripcion=this.value"/></div>

@@ -1,3 +1,4 @@
+using AlxorCore.Facturacion.Dominio;
 using System.Globalization;
 using System.Text;
 using System.Xml;
@@ -78,10 +79,11 @@ public sealed class GenerarSii
         // Lo gravado con IGIC se suministra a la Agencia Tributaria Canaria, no al SII de la AEAT.
         if (tipo == TipoLibroSii.Emitidas)
         {
-            var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            var todas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
+            var facturas = todas
                 .Where(f => f.Estado != "Anulada" && f.FechaDevengo >= desde && f.FechaDevengo <= hasta && ImpuestoIndirecto.LlevaIva(f))
                 .OrderBy(f => f.FechaEmision).ThenBy(f => f.NumeroCompleto).ToList();
-            EscribirEmitidas(w, empresa, ejercicio, periodoTexto, facturas);
+            EscribirEmitidas(w, empresa, ejercicio, periodoTexto, facturas, todas.ToDictionary(f => f.Id));
         }
         else
         {
@@ -137,7 +139,7 @@ public sealed class GenerarSii
         w.WriteEndElement();
     }
 
-    private static void EscribirEmitidas(XmlWriter w, EmpresaDto empresa, int ejercicio, string periodo, IReadOnlyList<FacturaResumen> facturas)
+    private static void EscribirEmitidas(XmlWriter w, EmpresaDto empresa, int ejercicio, string periodo, IReadOnlyList<FacturaResumen> facturas, IReadOnlyDictionary<Guid, FacturaResumen> todas)
     {
         w.WriteStartElement("siiLR", "SuministroLRFacturasEmitidas", NsLr);
         EscribirCabecera(w, empresa);
@@ -157,7 +159,8 @@ public sealed class GenerarSii
             w.WriteEndElement();
 
             w.WriteStartElement("FacturaExpedida", NsLr);
-            w.WriteElementString("TipoFactura", NsLr, f.Tipo == "Rectificativa" ? "R1" : "F1");
+            w.WriteElementString("TipoFactura", NsLr, f.CodigoTipo);
+            EscribirRectificacion(w, f, todas);
             if (f.FechaOperacion != f.FechaEmision)
             {
                 w.WriteElementString("FechaOperacion", NsLr, f.FechaOperacion.ToString("dd-MM-yyyy", Inv));
@@ -167,18 +170,60 @@ public sealed class GenerarSii
             w.WriteElementString("ImporteTotal", NsLr, Importe(f.Total));
             w.WriteElementString("DescripcionOperacion", NsLr, "Venta");
 
-            w.WriteStartElement("Contraparte", NsLr);
-            w.WriteElementString("NombreRazon", NsLr, f.ClienteNombre);
-            if (!string.IsNullOrWhiteSpace(f.ClienteNif))
+            // De una factura simplificada, y de la que la corrige, solo si se sabe quién es.
+            var conNif = !string.IsNullOrWhiteSpace(f.ClienteNif);
+            if (conNif || f.CodigoTipo is not ("F2" or "R5"))
             {
-                EscribirIdentificacion(w, f.ClienteNif, f.ClientePais);
-            }
+                w.WriteStartElement("Contraparte", NsLr);
+                w.WriteElementString("NombreRazon", NsLr, f.ClienteNombre);
+                if (conNif)
+                {
+                    EscribirIdentificacion(w, f.ClienteNif!, f.ClientePais);
+                }
 
-            w.WriteEndElement();
+                w.WriteEndElement();
+            }
 
             EscribirDesgloseSujeta(w, "CuotaRepercutida", f.BaseSinIgic, f.CuotaSinIgic);
             w.WriteEndElement(); // FacturaExpedida
             w.WriteEndElement(); // RegistroLRFacturasEmitidas
+        }
+
+        w.WriteEndElement();
+    }
+
+    /// <summary>Cómo corrige (por sustitución o por diferencias), a qué facturas y, si las sustituye, lo que sumaban.</summary>
+    private static void EscribirRectificacion(XmlWriter w, FacturaResumen f, IReadOnlyDictionary<Guid, FacturaResumen> todas)
+    {
+        if (f.Rectificadas.Count == 0)
+        {
+            return;
+        }
+
+        w.WriteElementString("TipoRectificativa", NsLr, f.SustituyeA is null ? "I" : "S");
+        w.WriteStartElement("FacturasRectificadas", NsLr);
+        foreach (var r in f.Rectificadas)
+        {
+            w.WriteStartElement("IDFacturaRectificada", NsLr);
+            w.WriteElementString("NumSerieFacturaEmisor", NsLr, r.Numero);
+            w.WriteElementString("FechaExpedicionFacturaEmisor", NsLr, r.Fecha.ToString("dd-MM-yyyy", Inv));
+            w.WriteEndElement();
+        }
+
+        w.WriteEndElement();
+        if (f.SustituyeA is null)
+        {
+            return;
+        }
+
+        // Lo gravado con IGIC no va a la AEAT tampoco aquí.
+        var importes = f.Rectificadas.Select(r => todas.TryGetValue(r.Id, out var era) ? (Base: era.BaseSinIgic, Cuota: era.CuotaSinIgic, r.Importes.Recargo) : (r.Importes.Base, Cuota: r.Importes.Iva, r.Importes.Recargo)).ToList();
+        w.WriteStartElement("ImporteRectificacion", NsLr);
+        w.WriteElementString("BaseRectificada", NsLr, Importe(importes.Sum(i => i.Base)));
+        w.WriteElementString("CuotaRectificada", NsLr, Importe(importes.Sum(i => i.Cuota)));
+        if (importes.Sum(i => i.Recargo) is var recargo && recargo != 0m)
+        {
+            w.WriteElementString("CuotaRecargoRectificado", NsLr, Importe(recargo));
         }
 
         w.WriteEndElement();

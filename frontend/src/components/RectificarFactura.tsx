@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { api } from "../lib/cliente";
-import type { Factura } from "../lib/facturas";
+import { CAUSAS_RECTIFICACION, tiposRectificativa, type CausaRectificacion, type Factura, type TipoRectificativa } from "../lib/facturas";
 import { impuestosDeVenta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
 import { simboloDe, useDinero, useMonedaEnUso } from "../lib/moneda";
 import { cuotaPlastico, kgRepercutidos } from "../lib/plastico";
@@ -37,6 +37,9 @@ export function RectificarFactura({ factura, onCerrar, onHecha }: { factura: Fac
   const { dinero } = useDinero();
   const { impuestos, general } = useImpuestos(true);
   const deVenta = useMemo(() => impuestosDeVenta(impuestos), [impuestos]);
+  const tipos = tiposRectificativa(factura);
+  const [causa, setCausa] = useState<CausaRectificacion | "">("");
+  const [tipo, setTipo] = useState<TipoRectificativa | "">("");
   const [motivo, setMotivo] = useState("");
   const [lineas, setLineas] = useState<LineaRect[]>(() => {
     const aparte = factura.lineas.some((l) => l.esImpuestoPlastico);
@@ -65,12 +68,15 @@ export function RectificarFactura({ factura, onCerrar, onHecha }: { factura: Fac
     return { total: redondear(suma), plastico: cuota };
   }, [lineas, impuestos, general, aplicado]);
 
+  const antes = redondear(factura.baseImponible + factura.cuotaIva);
+
   async function emitir() {
-    if (!motivo.trim()) throw new Error("Indica el motivo de la rectificación.");
+    if (!causa) throw new Error("Elige por qué se rectifica.");
+    if (causa === "Otra" && !motivo.trim()) throw new Error("Explica por qué se rectifica.");
     const utiles = lineas.filter((l) => l.descripcion.trim() !== "" && Number(l.cantidad) > 0);
     if (utiles.length === 0) throw new Error("Deja al menos una línea con descripción y cantidad.");
     const hecha = await api.post<{ id: string; numeroCompleto: string }>(`/facturas/${factura.id}/rectificar`, {
-      motivo: motivo.trim(),
+      causa, tipo: tipo || null, motivo: motivo.trim() || null,
       lineas: utiles.map((l) => ({
         productoId: l.productoId, descripcion: l.descripcion, cantidad: Number(l.cantidad) || 0, precioUnitario: Number(l.precioUnitario) || 0, porcentajeDescuento: Number(l.descuento) || 0,
         codigoIva: l.codigoIva || general,
@@ -84,8 +90,21 @@ export function RectificarFactura({ factura, onCerrar, onHecha }: { factura: Fac
     <Modal ancho={780} titulo={`Rectificar ${factura.numeroCompleto}`} onGuardar={emitir} onCerrar={onCerrar} textoGuardar="Emitir rectificativa">
       <p>La rectificativa sustituye a esta factura: contabiliza solo la diferencia y hereda sus vencimientos y sus cobros. La original queda <strong>rectificada</strong>.</p>
       <div className="rejilla">
-        <Campo etiqueta="Motivo de la rectificación" id="rc_motivo" ancho={6}><input id="rc_motivo" autoFocus value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Campo>
+        <Campo etiqueta="Por qué se rectifica" id="rc_causa" ancho={3}>
+          <select id="rc_causa" autoFocus value={causa} onChange={(e) => { setCausa(e.target.value as CausaRectificacion | ""); setTipo(""); }}>
+            <option value=""></option>
+            {CAUSAS_RECTIFICACION.map((c) => <option key={c.valor} value={c.valor}>{c.nombre}</option>)}
+          </select>
+        </Campo>
+        <Campo etiqueta="Clave para Hacienda" id="rc_tipo" ancho={3}>
+          <select id="rc_tipo" disabled={!causa || tipos.length === 1} value={tipo || (causa && (tipos.length === 1 ? tipos[0].valor : CAUSAS_RECTIFICACION.find((c) => c.valor === causa)!.tipo))} onChange={(e) => setTipo(e.target.value as TipoRectificativa)}>
+            {!causa && <option value=""></option>}
+            {tipos.map((t) => <option key={t.valor} value={t.valor}>{t.nombre}</option>)}
+          </select>
+        </Campo>
+        <Campo etiqueta={causa === "Otra" ? "Explicación" : "Explicación, si hace falta"} id="rc_motivo" ancho={6}><input id="rc_motivo" maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Campo>
       </div>
+      {causa === "ErrorDatosCliente" && <p className="aviso" role="note">Sale con los datos que tiene hoy la ficha del cliente: corrígelos allí antes de emitirla.</p>}
       {lineas.map((l, i) => (
         <div key={l.clave} className="linea-rectificada">
           <div className="rejilla">
@@ -100,7 +119,7 @@ export function RectificarFactura({ factura, onCerrar, onHecha }: { factura: Fac
           </div>
         </div>
       ))}
-      <p className="total-dialogo">Base + {nombreImpuesto(lineas.map((l) => l.codigoIva))} corregidos: <strong>{dinero(total)}</strong></p>
+      <p className="total-dialogo">Base + {nombreImpuesto(lineas.map((l) => l.codigoIva))} corregidos: <strong>{dinero(total)}</strong>{total !== antes && <span className="dato-menor">Antes, {dinero(antes)}</span>}</p>
       {plastico > 0 && <p className="nota-totales" role="note">Con {dinero(plastico)} del impuesto de los envases de plástico, que se calcula con lo que queda.</p>}
     </Modal>
   );

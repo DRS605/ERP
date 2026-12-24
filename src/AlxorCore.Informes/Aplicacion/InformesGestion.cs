@@ -37,14 +37,14 @@ public sealed class GenerarVentasPorCliente
 
     public async Task<VentasPorClienteDto> EjecutarAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {
-        var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
-            .Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta && EstadosVenta.Cuenta(f.Estado))
+        var facturas = EfectoDeFacturas.Calcular(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            .Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta)
             .ToList();
 
         var clientes = facturas
             .GroupBy(f => new { f.ClienteId, f.ClienteNombre })
             .Select(g => new VentaClienteDto(
-                g.Key.ClienteId, g.Key.ClienteNombre, g.Count(),
+                g.Key.ClienteId, g.Key.ClienteNombre, g.Count(f => !f.EsRectificativa),
                 Redondeo.Dos(g.Sum(f => f.BaseImponible)), Redondeo.Dos(g.Sum(f => f.CuotaIva)), Redondeo.Dos(g.Sum(f => f.Total))))
             .OrderByDescending(c => c.Total)
             .ToList();
@@ -266,8 +266,8 @@ public sealed class GenerarComparativaMensual
 
     public async Task<ComparativaAnualDto> EjecutarAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {
-        var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
-            .Where(f => f.FechaEmision.Year == ejercicio && EstadosVenta.Cuenta(f.Estado))
+        var facturas = EfectoDeFacturas.Calcular(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            .Where(f => f.FechaEmision.Year == ejercicio)
             .ToList();
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(g => g.Fecha.Year == ejercicio && EstadosGasto.Computa(g.Estado))
@@ -312,8 +312,8 @@ public sealed class GenerarComparativaInteranual
     public async Task<ComparativaInteranualDto> EjecutarAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
     {
         var anterior = ejercicio - 1;
-        var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
-            .Where(f => EstadosVenta.Cuenta(f.Estado) && (f.FechaEmision.Year == ejercicio || f.FechaEmision.Year == anterior))
+        var facturas = EfectoDeFacturas.Calcular(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            .Where(f => f.FechaEmision.Year == ejercicio || f.FechaEmision.Year == anterior)
             .ToList();
 
         decimal VentasMes(int anio, int mes) =>
@@ -365,8 +365,8 @@ public sealed class GenerarInformePorActividad
 
     public async Task<InformePorActividadDto> EjecutarAsync(Guid empresaId, Guid grupoId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {
-        var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
-            .Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta && EstadosVenta.Cuenta(f.Estado))
+        var facturas = EfectoDeFacturas.Calcular(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            .Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta)
             .ToList();
         var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Where(g => g.Fecha >= desde && g.Fecha <= hasta && EstadosGasto.Computa(g.Estado))

@@ -110,7 +110,7 @@ describe("El impuesto en los documentos de venta", () => {
     // 500 × 0,30 = 150 €, y 10 kg de plástico: 4,50 €. Con su IVA, 186,95 €.
     expect(await screen.findByText((t) => normal(t) === "186,95 €")).toBeInTheDocument();
     expect(normal(screen.getByRole("note").textContent)).toBe("Con 4,50 € del impuesto de los envases de plástico, que se calcula con lo que queda.");
-    fireEvent.change(screen.getByLabelText("Motivo de la rectificación"), { target: { value: "Devolución" } });
+    fireEvent.change(screen.getByLabelText("Por qué se rectifica"), { target: { value: "DevolucionMercancia" } });
     fireEvent.click(screen.getByRole("button", { name: "Emitir rectificativa" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas/f1/rectificar", expect.objectContaining({ lineas: [expect.objectContaining({ productoId: "p1", cantidad: 500 })] })));
   });

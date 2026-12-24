@@ -152,7 +152,16 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(f => f.TipoFactura).HasColumnName("tipo_factura").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(f => f.RectificaFacturaId).HasColumnName("rectifica_factura_id");
-        builder.Property(f => f.MotivoRectificacion).HasColumnName("motivo_rectificacion").HasMaxLength(300);
+        builder.Property(f => f.MotivoRectificacion).HasColumnName("motivo_rectificacion").HasMaxLength(Factura.LongitudMaximaMotivoRectificacion);
+        builder.Property(f => f.CausaRectificacion).HasColumnName("causa_rectificacion").HasMaxLength(30).HasConversion<string>();
+        builder.Property(f => f.TipoRectificativa).HasColumnName("tipo_rectificativa").HasMaxLength(2).HasConversion<string>();
+        builder.Property(f => f.MetodoRectificacion).HasColumnName("metodo_rectificacion").HasMaxLength(20).HasConversion<string>();
+        builder.Property(f => f.Rectificadas).HasColumnName("rectificadas").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<FacturaRectificada>(), AlxorCore.Persistencia.ConversionJson.ComparadorLista<FacturaRectificada>());
+        builder.Ignore(f => f.SustituyeA);
+        builder.Ignore(f => f.CodigoTipo);
+        builder.Ignore(f => f.Importes);
+        builder.Ignore(f => f.ImportesDivisa);
 
         builder.Property(f => f.CreadoEn).HasColumnName("creado_en").IsRequired();
 
@@ -423,18 +432,7 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             return null;
         }
 
-        var dto = FacturaDto.Desde(factura);
-        if (factura.RectificaFacturaId is not { } rectificadaId)
-        {
-            return dto;
-        }
-
-        // La rectificativa identifica en el impreso la factura que rectifica (número y fecha).
-        var rectificada = await _contexto.Facturas.AsNoTracking()
-            .Where(f => f.Id == rectificadaId)
-            .Select(f => new { f.NumeroCompleto, f.FechaEmision })
-            .SingleOrDefaultAsync(ct).ConfigureAwait(false);
-        return rectificada is null ? dto : dto with { RectificaNumero = rectificada.NumeroCompleto, RectificaFecha = rectificada.FechaEmision };
+        return FacturaDto.Desde(factura);
     }
 
     private static FacturaResumen Resumen(Factura f)
@@ -451,6 +449,10 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             Referencia = f.Referencia,
             Divisa = f.Divisa,
             TotalDivisa = f.TotalDivisa,
+            RectificaFacturaId = f.RectificaFacturaId,
+            SustituyeA = f.SustituyeA,
+            CodigoTipo = f.CodigoTipo,
+            Rectificadas = f.Rectificadas,
             Pedidos = f.Lineas.Select(l => l.PedidoNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
             Albaranes = f.Lineas.Select(l => l.AlbaranNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
         };
@@ -533,12 +535,18 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
     public async Task<IReadOnlyList<LineaMargenDto>> ListarLineasMargenAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {
         var facturas = await _contexto.Facturas
-            .Where(f => f.EmpresaId == empresaId && f.Estado == EstadoFactura.Emitida && f.FechaEmision >= desde && f.FechaEmision <= hasta)
+            .Where(f => f.EmpresaId == empresaId && f.Estado != EstadoFactura.Anulada && f.FechaEmision >= desde && f.FechaEmision <= hasta)
             .ToListAsync(ct).ConfigureAwait(false);
 
+        // Una rectificativa que ocupa el lugar de otra cuenta por la diferencia (EfectoDeFacturas): sus líneas menos las de aquella, que puede ser de otra fecha.
+        var ids = facturas.Select(f => f.SustituyeA).OfType<Guid>().ToList();
+        var sustituidas = ids.Count == 0 ? [] : await _contexto.Facturas.Where(f => f.EmpresaId == empresaId && ids.Contains(f.Id)).ToDictionaryAsync(f => f.Id, ct).ConfigureAwait(false);
         return facturas
-            .SelectMany(f => f.Lineas.Select(l => new LineaMargenDto(l.ProductoId, l.Descripcion, l.Cantidad, l.Base, l.CosteTotal, f.ClienteId, f.ClienteNombre, f.ComercialId, f.ComercialNombre ?? "")))
+            .SelectMany(f => Lineas(f, f, 1).Concat(f.SustituyeA is { } id && sustituidas.TryGetValue(id, out var antes) ? Lineas(antes, f, -1) : []))
             .ToList();
+
+        static IEnumerable<LineaMargenDto> Lineas(Factura f, Factura venta, int signo) => f.Lineas.Select(l => new LineaMargenDto(
+            l.ProductoId, l.Descripcion, signo * l.Cantidad, signo * l.Base, signo * l.CosteTotal, venta.ClienteId, venta.ClienteNombre, venta.ComercialId, venta.ComercialNombre ?? ""));
     }
 
     public async Task<IReadOnlyList<SugerenciaVentaDto>> ArticulosFrecuentesDeClienteAsync(Guid empresaId, Guid clienteId, int limite, CancellationToken ct = default)
@@ -565,18 +573,23 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
 
     public async Task<IReadOnlyList<TotalCentroFactura>> TotalesPorCentroAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)
     {
-        // Una factura va entera a su centro o, si está repartida por artículos, cada parte al suyo.
-        var emitida = nameof(EstadoFactura.Emitida);
+        // Una factura va entera a su centro o, si está repartida por artículos, cada parte al suyo. De lo que pone una rectificativa se quita lo de la que sustituye.
+        var (anulada, sustitucion) = (nameof(EstadoFactura.Anulada), nameof(MetodoRectificacion.Sustitucion));
         return await _contexto.Database.SqlQuery<TotalCentroFactura>($"""
             WITH f AS (
-                SELECT centro_coste_id, base_imponible, reparto_centros FROM facturacion.factura
-                WHERE empresa_id = {empresaId} AND estado = {emitida}
+                SELECT id, rectifica_factura_id, metodo_rectificacion, centro_coste_id, base_imponible, reparto_centros FROM facturacion.factura
+                WHERE empresa_id = {empresaId} AND estado <> {anulada}
                   AND ({desde}::date IS NULL OR fecha_emision >= {desde}) AND ({hasta}::date IS NULL OR fecha_emision <= {hasta})
+            ), suman AS (
+                SELECT centro_coste_id, base_imponible, reparto_centros, 1 AS signo FROM f
+                UNION ALL
+                SELECT o.centro_coste_id, o.base_imponible, o.reparto_centros, -1 FROM f JOIN facturacion.factura o ON o.id = f.rectifica_factura_id
+                WHERE f.metodo_rectificacion = {sustitucion}
             )
             SELECT x.centro AS "CentroCosteId", SUM(x.importe) AS "Base" FROM (
-                SELECT centro_coste_id AS centro, base_imponible AS importe FROM f WHERE reparto_centros = '[]'::jsonb
+                SELECT centro_coste_id AS centro, signo * base_imponible AS importe FROM suman WHERE reparto_centros = '[]'::jsonb
                 UNION ALL
-                SELECT (p ->> 'centroCosteId')::uuid, (p ->> 'base')::numeric FROM f CROSS JOIN LATERAL jsonb_array_elements(f.reparto_centros) p
+                SELECT (p ->> 'centroCosteId')::uuid, signo * (p ->> 'base')::numeric FROM suman CROSS JOIN LATERAL jsonb_array_elements(suman.reparto_centros) p
             ) x GROUP BY x.centro
             """).ToListAsync(ct).ConfigureAwait(false);
     }

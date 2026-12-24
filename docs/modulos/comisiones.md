@@ -7,7 +7,7 @@ este informe dice cuánto le corresponde a cada uno.
 
 ## Cálculo
 
-Cada factura del periodo que cuenta como venta (no anulada ni rectificada) se atribuye al **comercial
+Cada factura del periodo que cuenta como venta (no anulada; una rectificativa, por la diferencia con la que corrige) se atribuye al **comercial
 fijado en la propia factura** (`Factura.ComercialId`, tomado al emitir del cliente o elegido a mano), de
 modo que la comisión es de quien hizo la venta aunque después cambie el comercial habitual del cliente.
 

@@ -83,7 +83,7 @@ el **IGIC** y el **SII**. Lo entregado en marzo y facturado en abril se declara 
 | Venta normal | El día de la operación (con varios albaranes, el del último) |
 | Entrega exenta a otro país de la Unión | El día de la factura o, si se hace después, el 15 del mes siguiente al del envío (art. 75.Uno.8.º) |
 | Periódica y ticket | El día de la factura |
-| Rectificativa | El día en que se hace (art. 89.Cinco) |
+| Rectificativa | El día en que se hace; si sube la cuota por un error, el de la original (art. 89.Cinco) |
 
 - El **130** cuenta el ingreso el día de la operación.
 - El 303 dice cuántas facturas con fecha de otro trimestre cuentan en este y cuántas de este cuentan en otro, con su cuota: es la
@@ -142,12 +142,12 @@ los gastos, los dos modelos que un autónomo en estimación directa presenta cad
   **retenciones soportadas** (el IRPF que los clientes retuvieron en tus facturas) y los **pagos
   fraccionados de los trimestres anteriores**. Nunca resulta negativo (mínimo 0).
 
-Solo cuentan las facturas en estado **Emitida**: se excluyen las **anuladas** y las ya
-**rectificadas** (sustituidas por su rectificativa, que aporta los importes corregidos). De los gastos
+Las facturas **anuladas** no cuentan. Una **rectificada** sigue contando en su trimestre, que es donde se declaró, y su rectificativa pone o quita
+solo la **diferencia** en el suyo (`EfectoDeFacturas`). El 303 y el 390 dicen cuánto de lo devengado es de rectificativas (casillas 14 y 15, y 29 y 30). De los gastos
 solo cuentan los **registrados**: ni los anulados ni los pendientes de aprobación. Requiere el
 permiso `informe.leer`.
 
-**Un solo criterio en todos los informes.** Qué venta cuenta lo decide `EstadosVentaFactura.Cuenta`
+**Un solo criterio en todos los informes.** Qué venta cuenta, cuánto y en qué fecha lo decide `EfectoDeFacturas`
 (Facturación) y qué gasto cuenta, `EstadosGasto.Computa` (Gastos). Lo aplican el 303 y el 130, el 390
 y el 347, el 349, el 111, el 115 y el 190, los libros de IVA (repercutido y soportado), el SII de recibidas,
 el beneficio, el panel, la cartera (extracto y periodo medio de pago), los informes de compras y el

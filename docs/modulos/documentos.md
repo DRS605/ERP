@@ -17,7 +17,7 @@ La factura A4 lleva el contenido obligatorio del RD 1619/2012, que calcula
   entre 30 y 40), y solo en la primera página;
 - número, fecha de expedición y, si difiere, **fecha de la operación**;
 - emisor y destinatario con NIF y **domicilio** (calle; CP, población y provincia; país, con su nombre, si no es España);
-- en la rectificativa, la **factura que rectifica** (número y fecha), el **motivo** y la modalidad;
+- en la rectificativa, la **factura que rectifica** (número y fecha), el **motivo**, la modalidad y el **importe de la rectificación**;
 - líneas con cantidad, precio, **descuento** (si alguna lo lleva), % de IVA y base;
 - **cuadro de impuestos**: base, % y cuota de cada tipo de IVA y, si hay, de recargo de equivalencia;
 - totales (base, IVA, recargo, retención y total), observaciones y mención fiscal;

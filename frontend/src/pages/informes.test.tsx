@@ -213,20 +213,25 @@ describe("Informes: hub de reporting", () => {
     expect(screen.getByText(/1 tercero sin provincia \(Taller sin ficha\)/)).toBeInTheDocument();
   });
 
-  it("Modelo 349 avisa de los operadores con base negativa", async () => {
+  it("Modelo 349 enseña lo que corrige de otros trimestres y avisa de los abonos que no dicen qué corrigen", async () => {
     get.mockImplementation((r: string) => {
       if (r === "/clientes" || r === "/proveedores") return Promise.resolve([]);
       if (r.startsWith("/informes/vistas")) return Promise.resolve([]);
       if (r.startsWith("/informes/modelo-349")) return Promise.resolve({ anio: 2026, trimestre: 1, periodo: "1T", baseTotal: 900,
         operadores: [{ clave: "E", nifIva: "IT22222222222", nombre: "Vendite SRL", baseImponible: 900 }],
-        rectificaciones: [{ clave: "E", nifIva: "DE111111111", nombre: "Abono GmbH", baseImponible: -250 }] });
+        rectificaciones: [{ clave: "E", nifIva: "FR22222222222", nombre: "Ventes SARL", ejercicio: 2025, periodo: "4T", baseRectificada: 800, baseAnterior: 1000 }],
+        negativos: [{ clave: "E", nifIva: "DE111111111", nombre: "Abono GmbH", baseImponible: -250 }] });
       return Promise.resolve([]);
     });
     montar();
     fireEvent.click(screen.getByRole("button", { name: /Modelo 349/ }));
     fireEvent.click(screen.getByText("Generar"));
-    expect(await screen.findByText("Vendite SRL")).toBeInTheDocument();
-    expect(screen.getByText(/1 operador tiene base negativa en el trimestre \(Abono GmbH DE111111111\)/)).toBeInTheDocument();
+    // Donde no hay dato no pone un cero.
+    expect([...(await screen.findByText("Vendite SRL")).closest("tr")!.children].slice(-3).map((c) => c.textContent)).toEqual(["", "", ""]);
+    const corrige = screen.getByText("Ventes SARL").closest("tr")!;
+    expect(corrige).toHaveTextContent("4T de 2025");
+    expect(corrige.textContent!.replace(/\u00a0/g, " ")).toMatch(/800,00 €.*1\.?000,00 €/);
+    expect(screen.getByText(/1 operador tiene base negativa en el trimestre \(Abono GmbH DE111111111\) por abonos que no dicen qué factura corrigen/)).toBeInTheDocument();
   });
 
   it("el fichero AEAT pide justificante, sustitutiva y contacto y los manda en la petición", async () => {

@@ -78,7 +78,7 @@ public sealed class ConsultarActividadTerceros
         }
 
         var (anio, hasta) = periodo.Valor;
-        var documentos = (await DocumentosAsync(empresaId, lado, ct).ConfigureAwait(false)).Where(d => d.Cuenta && d.TerceroId is not null).ToList();
+        var documentos = (await DocumentosAsync(empresaId, lado, ct).ConfigureAwait(false)).Suman.Where(d => d.TerceroId is not null).ToList();
         var terceros = documentos
             .GroupBy(d => d.TerceroId!.Value)
             .Select(g => Resumen(g.Key, g.ToList(), anio, hasta))
@@ -103,9 +103,10 @@ public sealed class ConsultarActividadTerceros
         }
 
         var (anio, hasta) = periodo.Valor;
-        var suyos = (await DocumentosAsync(empresaId, lado, ct).ConfigureAwait(false)).Where(d => d.TerceroId == terceroId).ToList();
+        var documentos = await DocumentosAsync(empresaId, lado, ct).ConfigureAwait(false);
+        var suyos = documentos.Todos.Where(d => d.TerceroId == terceroId).ToList();
         var computables = suyos.Where(d => d.Cuenta).ToList();
-        var r = Resumen(terceroId, computables, anio, hasta);
+        var r = Resumen(terceroId, documentos.Suman.Where(d => d.TerceroId == terceroId).ToList(), anio, hasta);
 
         var tipo = lado == LadoActividad.Clientes ? TipoDocumentoTesoreria.Factura : TipoDocumentoTesoreria.Gasto;
         var liquidado = await _tesoreria.LiquidadoPorDocumentosAsync(tipo, computables.Select(d => d.Id).ToList(), ct).ConfigureAwait(false);
@@ -156,7 +157,7 @@ public sealed class ConsultarActividadTerceros
         var anteriores = documentos.Where(d => d.Fecha >= desdeAnterior && d.Fecha <= finAnterior).ToList();
         return new ActividadTerceroResumenDto(
             terceroId,
-            delEjercicio.Count,
+            delEjercicio.DistinctBy(d => d.Id).Count(),
             Redondeo.Dos(delEjercicio.Sum(d => d.Base)),
             Redondeo.Dos(delEjercicio.Sum(d => d.Total)),
             Redondeo.Dos(anteriores.Where(d => d.Fecha <= mismoDiaAnterior).Sum(d => d.Base)),
@@ -164,19 +165,23 @@ public sealed class ConsultarActividadTerceros
             documentos.Count == 0 ? null : documentos.Max(d => d.Fecha));
     }
 
-    private async Task<IReadOnlyList<Documento>> DocumentosAsync(Guid empresaId, LadoActividad lado, CancellationToken ct)
+    /// <summary>Los documentos tal como son y lo que suma cada uno: una rectificativa, solo la diferencia con la factura que corrige.</summary>
+    private async Task<(IReadOnlyList<Documento> Todos, IReadOnlyList<Documento> Suman)> DocumentosAsync(Guid empresaId, LadoActividad lado, CancellationToken ct)
     {
         if (lado == LadoActividad.Clientes)
         {
-            return (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
-                .Select(f => new Documento(f.Id, f.ClienteId, f.NumeroCompleto, null, f.FechaEmision, f.BaseImponible, f.Total, f.Estado, EstadosVentaFactura.Cuenta(f.Estado)))
-                .ToList();
+            var facturas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
+            return (facturas.Select(De).ToList(), EfectoDeFacturas.Calcular(facturas).Select(De).ToList());
         }
 
-        return (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
+        var gastos = (await _gastos.ListarAsync(empresaId, ct).ConfigureAwait(false))
             .Select(g => new Documento(
                 g.Id, g.ProveedorId, string.IsNullOrWhiteSpace(g.NumeroFacturaProveedor) ? "" : g.NumeroFacturaProveedor, g.Concepto, g.Fecha,
                 g.BaseImponible, g.Total, g.Estado, EstadosGasto.Computa(g.Estado)))
             .ToList();
+        return (gastos, gastos.Where(d => d.Cuenta).ToList());
+
+        static Documento De(FacturaResumen f) =>
+            new(f.Id, f.ClienteId, f.NumeroCompleto, null, f.FechaEmision, f.BaseImponible, f.Total, f.Estado, EstadosVentaFactura.Cuenta(f.Estado));
     }
 }

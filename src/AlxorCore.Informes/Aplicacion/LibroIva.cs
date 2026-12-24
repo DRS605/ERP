@@ -20,12 +20,16 @@ public enum TipoLibroIva
 /// <summary>Asiento (fila) de un libro de IVA.</summary>
 /// <param name="Fecha">La de expedición de la factura.</param>
 /// <param name="Porcentaje">Tipo de IVA o de compensación del gasto (libro de recibidas); null en el de expedidas, donde una factura puede llevar varios.</param>
-/// <param name="TipoDocumento">Libro de recibidas: «Factura», «Recibo REAGP» (expedido por la empresa al agricultor), «Autofactura» o «Sin factura».</param>
+/// <param name="TipoDocumento">
+/// Libro de recibidas: «Factura», «Recibo REAGP» (expedido por la empresa al agricultor), «Autofactura» o «Sin factura». En el de expedidas, la clave con la que
+/// se declara: F1, F2 (simplificada) o de R1 a R5.
+/// </param>
 /// <param name="Compensacion">Compensación del REAGP pagada en lugar de IVA (entonces la cuota de IVA es 0).</param>
 /// <param name="FechaOperacion">Cuándo se entregó, si no fue el día de la factura (art. 63.3 del Reglamento del IVA).</param>
+/// <param name="Rectifica">Las facturas que corrige. Si ocupa su lugar, su base y su cuota son la diferencia con ellas.</param>
 public sealed record AsientoIva(
     DateOnly Fecha, string Documento, string Tercero, string? Nif, decimal Base, decimal Cuota,
-    decimal? Porcentaje = null, string? TipoDocumento = null, decimal Compensacion = 0m, DateOnly? FechaOperacion = null);
+    decimal? Porcentaje = null, string? TipoDocumento = null, decimal Compensacion = 0m, DateOnly? FechaOperacion = null, string? Rectifica = null);
 
 /// <summary>
 /// Libro de IVA de un periodo, con sus asientos y totales (la compensación del REAGP, aparte del IVA). <paramref name="Impuesto"/>
@@ -56,13 +60,15 @@ public sealed class GenerarLibroIva
         if (tipo == TipoLibroIva.Repercutido)
         {
             var facturas = await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false);
-            // Cada factura va en el periodo en que se devenga su impuesto, el mismo que en las declaraciones.
-            asientos = facturas
-                .Where(f => EstadosVentaFactura.Cuenta(f.Estado) && f.FechaDevengo >= desde && f.FechaDevengo <= hasta && (igic ? ImpuestoIndirecto.LlevaIgic(f) : ImpuestoIndirecto.LlevaIva(f)))
+            // Cada factura va en el periodo en que se devenga su impuesto, el mismo que en las declaraciones, y una rectificativa por la diferencia.
+            asientos = EfectoDeFacturas.Calcular(facturas)
+                .Where(f => f.FechaDevengo >= desde && f.FechaDevengo <= hasta && (igic ? ImpuestoIndirecto.LlevaIgic(f) : ImpuestoIndirecto.LlevaIva(f)))
                 .OrderBy(f => f.FechaEmision).ThenBy(f => f.NumeroCompleto)
                 .Select(f => new AsientoIva(f.FechaEmision, f.NumeroCompleto, f.ClienteNombre, f.ClienteNif,
                     igic ? f.BaseIgic : f.BaseSinIgic, igic ? f.CuotaIgic : f.CuotaSinIgic,
-                    FechaOperacion: f.FechaOperacion == f.FechaEmision ? null : f.FechaOperacion))
+                    TipoDocumento: f.CodigoTipo,
+                    FechaOperacion: f.FechaOperacion == f.FechaEmision ? null : f.FechaOperacion,
+                    Rectifica: f.Rectificadas.Count == 0 ? null : string.Join(", ", f.Rectificadas.Select(r => r.Numero))))
                 .ToList();
         }
         else
@@ -118,20 +124,22 @@ public static class ExportadorLibroIvaCsv
         }
 
         var sb = new StringBuilder();
-        sb.AppendLine($"Fecha;Fecha de operación;Documento;Tercero;NIF;Base;Cuota {libro.Impuesto}");
+        sb.AppendLine($"Fecha;Fecha de operación;Documento;Tipo;Rectifica a;Tercero;NIF;Base;Cuota {libro.Impuesto}");
 
         foreach (var a in libro.Asientos)
         {
             sb.Append(a.Fecha.ToString("dd/MM/yyyy")).Append(';')
                 .Append(a.FechaOperacion?.ToString("dd/MM/yyyy")).Append(';')
                 .Append(Escapar(a.Documento)).Append(';')
+                .Append(a.TipoDocumento).Append(';')
+                .Append(Escapar(a.Rectifica ?? string.Empty)).Append(';')
                 .Append(Escapar(a.Tercero)).Append(';')
                 .Append(Escapar(a.Nif ?? string.Empty)).Append(';')
                 .Append(Redondeo.Formatear(a.Base)).Append(';')
                 .Append(Redondeo.Formatear(a.Cuota)).Append('\n');
         }
 
-        sb.Append("TOTALES;;;;;")
+        sb.Append("TOTALES;;;;;;;")
             .Append(Redondeo.Formatear(libro.TotalBase)).Append(';')
             .Append(Redondeo.Formatear(libro.TotalCuota)).Append('\n');
 

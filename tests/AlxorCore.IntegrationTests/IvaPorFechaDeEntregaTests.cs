@@ -155,6 +155,7 @@ public sealed class IvaPorFechaDeEntregaTests : IClassFixture<FabricaApiPruebas>
         resp.IsSuccessStatusCode.Should().BeTrue("{0}", await resp.Content.ReadAsStringAsync());
 
         (await resp.Content.ReadFromJsonAsync<FacturaResp>())!.FechaDevengo.Should().Be(F("2026-05-08"));
-        (await TrimestreAsync(c, 2)).Modelo303.IvaDevengadoCuota.Should().Be(189m);
+        (await TrimestreAsync(c, 1)).Modelo303.IvaDevengadoCuota.Should().Be(210m, "la venta ya se declaró en su trimestre");
+        (await TrimestreAsync(c, 2)).Modelo303.IvaDevengadoCuota.Should().Be(-21m);
     }
 }

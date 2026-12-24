@@ -33,8 +33,8 @@ public sealed class GenerarComisionesComerciales
 
     public async Task<ComisionesComercialesDto> EjecutarAsync(Guid empresaId, Guid grupoId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {
-        var facturas = (await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
-            .Where(f => EstadosVenta.Cuenta(f.Estado) && f.FechaEmision >= desde && f.FechaEmision <= hasta)
+        var facturas = EfectoDeFacturas.Calcular(await _facturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            .Where(f => f.FechaEmision >= desde && f.FechaEmision <= hasta)
             .ToList();
 
         var clientes = await _clientes.ListarAsync(grupoId, true, null, ct).ConfigureAwait(false);
@@ -60,12 +60,12 @@ public sealed class GenerarComisionesComerciales
             {
                 acumulado.TryGetValue(cm, out var cur);
                 var comision = f.ComisionPorLinea ? f.ImporteComision : Redondeo.Dos(f.BaseImponible * datosCm.ComisionPorcentaje / 100m);
-                acumulado[cm] = (cur.Base + f.BaseImponible, cur.Num + 1, cur.Comision + comision);
+                acumulado[cm] = (cur.Base + f.BaseImponible, cur.Num + (f.EsRectificativa ? 0 : 1), cur.Comision + comision);
             }
             else
             {
                 baseSin += f.BaseImponible;
-                numSin++;
+                numSin += f.EsRectificativa ? 0 : 1;
             }
         }
 

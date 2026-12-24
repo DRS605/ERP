@@ -1896,7 +1896,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   lista, la cartera y su portal, y se le **devuelve** o se **descuenta de otras facturas** que tenga por pagar, entero o por partes. El descuento no pasa por caja, se puede deshacer y respeta lo que ya va en una
   remesa. La conciliación reconoce la devolución en el extracto y la previsión la cuenta como dinero que sale. Migración `CompensacionDeFacturas`. Ver «Lo que el cliente tiene a favor» en
   `docs/modulos/tesoreria.md`.
-- Siguiente: las rectificativas completas (V3a), el IVA de los impagados, las devoluciones y las reclamaciones, y el diseñador de impresos.
+- **V3a1 Las rectificativas dicen por qué, con qué clave y en cuánto corrigen** ✅ — al rectificar se elige la **causa** (devolución, descuento posterior, IVA mal aplicado, datos del cliente…) y con ella
+  la clave de Hacienda (R1, R4 o R5) y el trimestre en que se declara la diferencia. El impreso lleva el **importe de la rectificación**, que es obligatorio y faltaba; VERI*FACTU, el SII, la
+  factura electrónica y el 349 dicen a qué factura corrige y cuánto. **Cada venta se queda en su mes**: antes, rectificar una factura de un trimestre ya declarado lo cambiaba y se llevaba la venta
+  al mes de la rectificativa. Se respeta el cierre de periodo, y se avisa de los cuatro años y de lo que toca regularizar en un trimestre presentado. También se corrigen desde la pantalla los
+  tickets y las propias rectificativas. Migración `CausaYTipoDeLasRectificativas`. Ver «Rectificativas» en `docs/modulos/facturacion.md`.
+- Siguiente: las rectificativas por diferencias y de varias facturas (V3a2), el IVA de los impagados, las devoluciones y las reclamaciones, y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

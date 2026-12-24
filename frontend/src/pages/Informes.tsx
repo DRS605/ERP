@@ -33,7 +33,7 @@ const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "
 const col = (clave: string, titulo: string, tipo?: ColumnaInforme["tipo"]): ColumnaInforme => ({ clave, titulo, tipo });
 /** Lo que se factura en un periodo va por la fecha en que se entregó, que consta si no es la de la factura. */
 const libroExpedidas = (cuota: string): ColumnaInforme[] => [col("fecha", "Fecha", "fecha"), col("fechaOperacion", "Operación", "fecha"), col("documento", "Documento"),
-  col("tercero", "Tercero"), col("nif", "NIF"), col("base", "Base", "moneda"), col("cuota", cuota, "moneda")];
+  col("tipoDocumento", "Tipo"), col("rectifica", "Rectifica a"), col("tercero", "Tercero"), col("nif", "NIF"), col("base", "Base", "moneda"), col("cuota", cuota, "moneda")];
 const lista = (dto: Resp, campo: string): Row[] => (Array.isArray(dto[campo]) ? (dto[campo] as Row[]) : []);
 const modelo347 = (d: Resp): Resp => ((d.modelo347 ?? {}) as Resp);
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
@@ -66,11 +66,15 @@ function avisos303(d: Resp): string[] {
 }
 
 function avisos349(d: Resp): string[] {
-  const rect = lista(d, "rectificaciones");
-  return rect.length > 0
-    ? [`${plural(rect.length, "operador tiene", "operadores tienen")} base negativa en el trimestre (${rect.map((o) => `${String(o.nombre)} ${String(o.nifIva)}`).join(", ")}): son rectificaciones de periodos anteriores y no van en el fichero.`]
+  const negativos = lista(d, "negativos");
+  return negativos.length > 0
+    ? [`${plural(negativos.length, "operador tiene", "operadores tienen")} base negativa en el trimestre (${negativos.map((o) => `${String(o.nombre)} ${String(o.nifIva)}`).join(", ")}) por abonos que no dicen qué factura corrigen: no van en el fichero.`]
     : [];
 }
+const COLUMNAS_349 = [col("clave", "Clave"), col("nifIva", "NIF-IVA"), col("nombre", "Operador"), col("baseImponible", "Base imponible", "moneda")];
+/** Los operadores del trimestre y, debajo, lo que corrige de otros: cuánto es ahora todo lo de aquel periodo y cuánto se declaró. */
+const filas349 = (d: Resp): Row[] => [...lista(d, "operadores"),
+  ...lista(d, "rectificaciones").map((r) => ({ clave: r.clave, nifIva: r.nifIva, nombre: r.nombre, corrige: `${String(r.periodo)} de ${String(r.ejercicio)}`, baseRectificada: r.baseRectificada, baseAnterior: r.baseAnterior }))];
 
 /** Liquidación del IGIC de un trimestre o del año; sin operaciones con IGIC en el periodo, nada. */
 const liquidacionIgic = (d: Resp): Row[] => {
@@ -141,6 +145,7 @@ const CATALOGO: DefInforme[] = [
     columnas: [col("concepto", "Concepto"), col("importe", "Importe", "moneda")],
     extraer: (d) => { const m = (d.modelo303 ?? {}) as Row; const p = (d.modelo130 ?? {}) as Row; return [
       { concepto: "IVA devengado · base", importe: m.ivaDevengadoBase }, { concepto: "IVA devengado · cuota", importe: m.ivaDevengadoCuota },
+      { concepto: "De ello, rectificativas · base (casilla 14)", importe: m.rectificativasBase }, { concepto: "De ello, rectificativas · cuota (casilla 15)", importe: m.rectificativasCuota },
       { concepto: "IVA deducible · base", importe: m.ivaDeducibleBase }, { concepto: "IVA deducible · cuota", importe: m.ivaDeducibleCuota },
       { concepto: "Compras a agricultores del REAGP · base", importe: m.comprasReagpBase },
       { concepto: "Compensaciones REAGP (casilla 42)", importe: m.compensacionesReagp }, { concepto: "Total a deducir", importe: m.totalADeducir },
@@ -151,6 +156,7 @@ const CATALOGO: DefInforme[] = [
     columnas: [col("concepto", "Concepto"), col("importe", "Importe", "moneda")],
     extraer: (d) => { const m = (d.modelo390 ?? {}) as Row; return [
       { concepto: "IVA devengado · base", importe: m.ivaDevengadoBase }, { concepto: "IVA devengado · cuota", importe: m.ivaDevengadoCuota },
+      { concepto: "De ello, rectificativas · base (casilla 29)", importe: m.rectificativasBase }, { concepto: "De ello, rectificativas · cuota (casilla 30)", importe: m.rectificativasCuota },
       { concepto: "IVA deducible · base", importe: m.ivaDeducibleBase }, { concepto: "IVA deducible · cuota", importe: m.ivaDeducibleCuota },
       { concepto: "Compras que originan compensaciones REAGP (casilla 60)", importe: m.comprasReagpBase },
       { concepto: "Compensaciones REAGP (casilla 61)", importe: m.compensacionesReagp }, { concepto: "Total a deducir", importe: m.totalADeducir },
@@ -158,7 +164,7 @@ const CATALOGO: DefInforme[] = [
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/modelo-390/csv", nombre: (f) => `modelo-390-${f.anio}.csv` } },
   { clave: "libro-igic", etiqueta: "Libro registro de IGIC", categoria: "Fiscal · Canarias", ruta: "/informes/libro-iva", filtro: "libroiva", igic: true, parametros: { impuesto: "IGIC" },
     columnas: libroExpedidas("Cuota IGIC"),
-    columnasPara: (d) => d.tipo === "Soportado" ? libroExpedidas("Cuota IGIC").filter((c) => c.clave !== "fechaOperacion") : libroExpedidas("Cuota IGIC"),
+    columnasPara: (d) => d.tipo === "Soportado" ? libroExpedidas("Cuota IGIC").filter((c) => !["fechaOperacion", "rectifica"].includes(c.clave)) : libroExpedidas("Cuota IGIC"),
     extraer: (d) => lista(d, "asientos"),
     fichero: { etiqueta: "Descargar CSV", ruta: () => "/informes/libro-iva/csv", nombre: (f) => `libro-igic-${f.tipoLibro.toLowerCase()}.csv` } },
   { clave: "igic-trimestral", etiqueta: "IGIC trimestral (modelo 420)", categoria: "Fiscal · Canarias", ruta: "/informes/resumen-trimestral", filtro: "trimestre", totales: false, igic: true,
@@ -183,8 +189,9 @@ const CATALOGO: DefInforme[] = [
     extraer: (d) => lista(d, "perceptores").map((p) => ({ ...p, claveSubclave: `${String(p.clave ?? "")}${String(p.subclave ?? "")}` })),
     fichero: { etiqueta: "Descargar fichero AEAT", ruta: () => "/informes/modelo-190/fichero", nombre: (f) => `modelo-190-${f.anio}.txt`, aeat: "190" } },
   { clave: "modelo-349", etiqueta: "Modelo 349 · Intracomunitarias", categoria: "Fiscal · AEAT", ruta: "/informes/modelo-349", filtro: "trimestre",
-    columnas: [col("clave", "Clave"), col("nifIva", "NIF-IVA"), col("nombre", "Operador"), col("baseImponible", "Base imponible", "moneda")],
-    extraer: (d) => lista(d, "operadores"), avisos: avisos349,
+    columnas: COLUMNAS_349, extraer: filas349, avisos: avisos349,
+    columnasPara: (d) => lista(d, "rectificaciones").length === 0 ? COLUMNAS_349 : [...COLUMNAS_349.map((c) => ({ ...c, enBlanco: true })), { ...col("corrige", "Corrige el"), enBlanco: true },
+      { ...col("baseRectificada", "Base rectificada", "moneda"), enBlanco: true }, { ...col("baseAnterior", "Se declaró", "moneda"), enBlanco: true }],
     fichero: { etiqueta: "Descargar fichero AEAT", ruta: () => "/informes/modelo-349/fichero", nombre: (f) => `modelo-349-${f.anio}-${f.trimestre}T.txt`, aeat: "349" } },
   { clave: "modelo-347", etiqueta: "Modelo 347 · Operaciones +3.005 €", categoria: "Fiscal · AEAT", ruta: "/informes/declaracion-anual", filtro: "anio-solo",
     columnas: [col("nombre", "Tercero"), col("nif", "NIF"), col("claveOperacion", "Clave"), col("codigoProvincia", "Prov."),

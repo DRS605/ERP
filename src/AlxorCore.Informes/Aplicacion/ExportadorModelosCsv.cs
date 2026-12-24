@@ -16,6 +16,8 @@ public static class ExportadorModelosCsv
         var sb = Cabecera($"Modelo 303 · IVA · {m.Anio} · {m.Trimestre}T");
         Fila(sb, "IVA devengado — base", m.IvaDevengadoBase);
         Fila(sb, "IVA devengado — cuota", m.IvaDevengadoCuota);
+        Fila(sb, "De ello, rectificativas — base (casilla 14)", m.RectificativasBase);
+        Fila(sb, "De ello, rectificativas — cuota (casilla 15)", m.RectificativasCuota);
         Fila(sb, "IVA deducible — base", m.IvaDeducibleBase);
         Fila(sb, "IVA deducible — cuota", m.IvaDeducibleCuota);
         Fila(sb, "Compras a agricultores del REAGP — base", m.ComprasReagpBase);
@@ -31,6 +33,8 @@ public static class ExportadorModelosCsv
         var sb = Cabecera($"Modelo 390 · Resumen anual de IVA · {m.Anio}");
         Fila(sb, "IVA devengado — base", m.IvaDevengadoBase);
         Fila(sb, "IVA devengado — cuota", m.IvaDevengadoCuota);
+        Fila(sb, "De ello, rectificativas — base (casilla 29)", m.RectificativasBase);
+        Fila(sb, "De ello, rectificativas — cuota (casilla 30)", m.RectificativasCuota);
         Fila(sb, "IVA deducible — base", m.IvaDeducibleBase);
         Fila(sb, "IVA deducible — cuota", m.IvaDeducibleCuota);
         Fila(sb, "Compras que originan compensaciones REAGP (casilla 60)", m.ComprasReagpBase);

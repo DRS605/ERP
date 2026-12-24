@@ -1,3 +1,4 @@
+using AlxorCore.Facturacion.Dominio;
 using System.Globalization;
 using AlxorCore.Nucleo.Comun;
 
@@ -11,7 +12,7 @@ public sealed record LineaCuadroImpuestos(
 /// Contenido que la factura impresa debe llevar por el Reglamento de facturación (RD 1619/2012):
 /// título según el tipo, domicilio del destinatario (art. 6.1.e), fecha de la operación si difiere
 /// de la de expedición (art. 6.1.l), cuadro con la base y la cuota de cada tipo impositivo (art. 6.2)
-/// y, en la rectificativa, su condición, la factura que rectifica y la causa (art. 15).
+/// y, en la rectificativa, su condición, la factura que rectifica, la causa y el importe de la rectificación (art. 15).
 /// Funciones puras sobre <see cref="FacturaDto"/>: las usan el PDF y cualquier otro impreso.
 /// </summary>
 public static class ContenidoLegalFactura
@@ -91,6 +92,17 @@ public static class ContenidoLegalFactura
         return factura.RectificaFecha is { } fecha
             ? $"Rectifica a la factura {factura.RectificaNumero} de {fecha.ToString("dd/MM/yyyy", Inv)}"
             : $"Rectifica a la factura {factura.RectificaNumero}";
+    }
+
+    /// <summary>Por qué se rectifica: la causa y su explicación, o lo que haya de las dos. Null si no es una rectificativa.</summary>
+    /// <param name="traducir">Pone la causa en el idioma del documento. Null = en español.</param>
+    public static string? MotivoRectificacion(FacturaDto factura, Func<string, string>? traducir = null)
+    {
+        ArgumentNullException.ThrowIfNull(factura);
+        var causa = factura.Rectificacion?.Causa is { } c and not CausaRectificacion.Otra ? ReglasRectificacion.Nombre(c) : null;
+        causa = causa is null || traducir is null ? causa : traducir(causa);
+        var motivo = string.IsNullOrWhiteSpace(factura.MotivoRectificacion) ? null : factura.MotivoRectificacion;
+        return causa is null || motivo is null ? causa ?? motivo : $"{causa}. {motivo}";
     }
 
     /// <summary>

@@ -20,14 +20,16 @@ Estado miembro**:
 - **Adquisiciones (clave A)**: gastos cuyo proveedor (por id) es operador intracomunitario.
 - Se agrupa por clave y NIF-IVA y se suma la **base imponible** del trimestre. Una entrega va en el trimestre en que se devenga: el día de la
   factura o, si se hace más tarde, el 15 del mes siguiente al del envío (ver [Informes](informes.md#a-qué-periodo-va-cada-venta-v1b2)).
-- Un operador con **base negativa** en el trimestre (abonos que superan las operaciones) no entra
-  en el fichero. Se devuelve en `Rectificaciones` porque hay que declararlo como rectificación del
-  periodo original, y la pantalla lo avisa.
+- **Rectificaciones**: una rectificativa de una factura que se declaró en otro trimestre no resta en este. Va aparte, diciendo qué ejercicio y periodo corrige, cuánto es
+  ahora **todo** lo de ese operador en aquel periodo (`BaseRectificada`) y cuánto se había declarado (`BaseAnterior`), contando lo que ya se hubiera corregido antes. Si es del
+  mismo trimestre, simplemente se declara lo que queda.
+- Un operador con **base negativa** en el trimestre por abonos sueltos, que no dicen qué factura corrigen, no entra en el fichero. Se devuelve en `Negativos` y la
+  pantalla lo avisa: hay que hacer la rectificativa de la factura que toque.
 
 ## API
 
 - `GET /informes/modelo-349?anio={a}&trimestre={1-4}` · `informe.leer` → resumen JSON
-  (`Operadores` y `Rectificaciones`).
+  (`Operadores`, `Rectificaciones` y `Negativos`).
 - `GET /informes/modelo-349/fichero?anio={a}&trimestre={1-4}` · `datos.exportar` → **fichero
   telemático** (`text/plain`). Admite `justificante`, `sustituye` y `contacto`, igual que el 347.
   El justificante por defecto es `349` + ejercicio + trimestre (2 cifras) + `0001`.
@@ -42,12 +44,15 @@ Estado miembro**:
 | | 59-135 | Teléfono, persona de contacto, nº de justificante, sustitutiva y nº sustituido |
 | | 136-137 | Periodo (`1T`–`4T`) |
 | | 138-161 | Nº de operadores e importe total (13+2, sin signo) |
-| | 162-185 | Nº e importe de rectificaciones (a ceros) |
+| | 162-185 | Nº de rectificaciones e importe total de sus bases rectificadas (13+2) |
 | Tipo 2 | 18-75 | En blanco |
 | | 76-92 | NIF-IVA del operador: país (2) + número |
 | | 93-132 | Nombre o razón social |
 | | 133 | Clave (E/A) |
-| | 134-146 | Base imponible (11+2, sin signo) |
+| | 134-146 | Base imponible (11+2, sin signo). En una rectificación, en blanco |
+| | 147-152 | Solo en una rectificación: ejercicio y periodo que corrige (`20261T`) |
+| | 153-165 | Base rectificada: todo lo del operador en aquel periodo, ya corregido (11+2) |
+| | 166-178 | Base que se había declarado (11+2) |
 
 La clave (133) y la base (134-146) están contrastadas con el diseño publicado. **Valida el fichero
 con el servicio de predeclaración de la AEAT** antes de presentarlo.
@@ -63,8 +68,8 @@ quedan como ampliación futura (una clave por operación en factura/gasto).
 
 - **Unitarios**:
   - `Modelo349Tests`: entregas y adquisiciones, filtro por trimestre, el fichero posición a posición,
-    NIF-IVA español excluido, país de la ficha sin prefijo, Grecia como EL, y la base negativa en
-    rectificaciones fuera del fichero.
+    NIF-IVA español excluido, país de la ficha sin prefijo, Grecia como EL, los registros de rectificación
+    y los abonos sueltos fuera del fichero.
   - `AeatPresentacionTests`: casos del NIF-IVA.
 - **Integración** (`FicherosAeatInformativasTests`, `InformesEndpointsTests`): cliente francés con
   NIF-IVA sin prefijo frente a un cliente con NIF-IVA español; el fichero en sus posiciones; un
@@ -73,6 +78,6 @@ quedan como ampliación futura (una clave por operación en factura/gasto).
 ## Interfaz
 
 En Terceros, campo **NIF-IVA intracomunitario** en las fichas de cliente y proveedor. En Informes
-(clásica y React), panel «Modelo 349» con los operadores del trimestre, el aviso de rectificaciones
+(clásica y React), panel «Modelo 349» con los operadores del trimestre, lo que corrige de otros, el aviso de los abonos sueltos
 y el botón **↓ Fichero oficial 349**, que pide el nº de justificante, la declaración que se
 sustituye y la persona de contacto.

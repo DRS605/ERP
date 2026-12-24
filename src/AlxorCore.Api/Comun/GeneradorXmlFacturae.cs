@@ -1,3 +1,4 @@
+using AlxorCore.Facturacion.Dominio;
 using System.Globalization;
 using System.Text;
 using System.Xml;
@@ -195,6 +196,7 @@ public static class GeneradorXmlFacturae
         El(w, "InvoiceNumber", factura.NumeroCompleto);
         El(w, "InvoiceDocumentType", factura.Tipo == "Simplificada" ? "FA" : "FC");
         El(w, "InvoiceClass", factura.Tipo == "Rectificativa" ? "OR" : "OO");
+        EscribirRectificacion(w, factura);
         w.WriteEndElement();
 
         Ini(w, "InvoiceIssueData");
@@ -248,6 +250,51 @@ public static class GeneradorXmlFacturae
 
         w.WriteEndElement(); // Invoice
     }
+
+    /// <summary>Qué factura corrige, por qué y en qué periodo se declaró. El esquema admite una sola: si son varias, la primera, y todas en la explicación.</summary>
+    private static void EscribirRectificacion(XmlWriter w, FacturaDto factura)
+    {
+        if (factura.Rectificacion is not { } r)
+        {
+            return;
+        }
+
+        var original = r.Facturas[0];
+        var (codigo, motivo) = Motivo(factura, r, original);
+        var inicio = new DateOnly(original.FechaDevengo.Year, ((DevengoIva.Trimestre(original.FechaDevengo) - 1) * 3) + 1, 1);
+        Ini(w, "Corrective");
+        El(w, "InvoiceNumber", original.Numero);
+        El(w, "ReasonCode", codigo);
+        El(w, "ReasonDescription", motivo);
+        Ini(w, "TaxPeriod");
+        El(w, "StartDate", inicio.ToString("yyyy-MM-dd", Inv));
+        El(w, "EndDate", inicio.AddMonths(3).AddDays(-1).ToString("yyyy-MM-dd", Inv));
+        w.WriteEndElement();
+        var sustituye = r.Metodo == MetodoRectificacion.Sustitucion;
+        El(w, "CorrectionMethod", sustituye ? "01" : "02");
+        El(w, "CorrectionMethodDescription", sustituye ? "Rectificación íntegra" : "Rectificación por diferencias");
+        var varias = r.Facturas.Count > 1 ? $"Rectifica a las facturas {string.Join(", ", r.Facturas.Select(f => f.Numero))}." : null;
+        if (string.Join(" ", new[] { ContenidoLegalFactura.MotivoRectificacion(factura), varias }.OfType<string>()) is { Length: > 0 } explicacion)
+        {
+            El(w, "AdditionalReasonDescription", Recorta(explicacion, 2500));
+        }
+
+        El(w, "InvoiceIssueDate", original.Fecha.ToString("yyyy-MM-dd", Inv));
+        w.WriteEndElement();
+    }
+
+    /// <summary>El código de Facturae de la causa y su descripción, que tiene que ser la suya literal.</summary>
+    private static (string Codigo, string Descripcion) Motivo(FacturaDto factura, RectificacionDto r, FacturaRectificada original) => r.Causa switch
+    {
+        CausaRectificacion.DevolucionEnvases => ("82", "Base imponible modificada por devolución de envases / embalajes"),
+        CausaRectificacion.DescuentoPosterior => ("83", "Base imponible modificada por descuentos y bonificaciones"),
+        CausaRectificacion.ErrorIva => ("11", "Porcentaje impositivo a aplicar"),
+        CausaRectificacion.ErrorDatosCliente when factura.ClienteNif != original.ClienteNif => ("07", "Identificación fiscal Receptor"),
+        CausaRectificacion.ErrorDatosCliente when factura.ClienteNombre != original.ClienteNombre => ("05", "Nombre y apellidos/Razón Social-Receptor"),
+        CausaRectificacion.ErrorDatosCliente => ("09", "Domicilio Receptor"),
+        null or CausaRectificacion.Otra => ("10", "Detalle Operación"),
+        _ => ("16", "Base imponible"),
+    };
 
     /// <summary>Cuándo y cómo se paga: cada vencimiento con su importe y, si hay que ingresar, en qué cuenta. Sin saber cómo se paga no se escribe.</summary>
     private static void EscribirCobro(XmlWriter w, FacturaDto factura, MedioPago? medio)

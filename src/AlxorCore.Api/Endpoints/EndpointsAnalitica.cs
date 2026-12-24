@@ -162,8 +162,8 @@ public static class EndpointsAnalitica
             .Where(o => o.ComercialId == comercialId)
             .ToDictionary(o => o.Mes, o => o.Importe);
 
-        var facturas = (await consultaFacturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
-            .Where(f => f.FechaEmision.Year == anio && EstadosVentaFactura.Cuenta(f.Estado) && (comercialId is null || f.ComercialId == comercialId))
+        var facturas = EfectoDeFacturas.Calcular(await consultaFacturas.ListarAsync(empresaId, ct).ConfigureAwait(false))
+            .Where(f => f.FechaEmision.Year == anio && (comercialId is null || f.ComercialId == comercialId))
             .ToList();
 
         var meses = new List<FilaCumplimientoDto>(12);

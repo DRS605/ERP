@@ -18,7 +18,7 @@ import { consultaDocumentos } from "../lib/cartasPorte";
 import { api } from "../lib/cliente";
 import { PORTES } from "../lib/comercioExterior";
 import {
-  cuerpoFactura, domicilioDestinatario, enSuMoneda, faltaPorRepartir, formularioDeFactura, mismoOrigen, nombreTipoFactura, situacionFactura, type CobroFactura, type Factura, type FormularioFactura, type LineaFactura,
+  cuerpoFactura, domicilioDestinatario, enSuMoneda, faltaPorRepartir, formularioDeFactura, mismoOrigen, motivoRectificacion, nombreTipoFactura, situacionFactura, type CobroFactura, type Factura, type FormularioFactura, type LineaFactura,
 } from "../lib/facturas";
 import type { FormaPago } from "../lib/formasPago";
 import { cantidad, fecha, fechaHora, trimestre } from "../lib/format";
@@ -125,7 +125,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
           <>
             {/* La rectificativa se corrige con otra rectificativa, no se anula. */}
             {edita && f.tipo !== "Rectificativa" && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular…</button>}
-            {edita && f.tipo === "Ordinaria" && <button type="button" className="btn small terciario" onClick={() => setDialogo("rectificar")}>Rectificar…</button>}
+            {edita && <button type="button" className="btn small terciario" onClick={() => setDialogo("rectificar")}>Rectificar…</button>}
             {puede && ir && f.tipo === "Ordinaria" && f.clienteId && <button type="button" className="btn small terciario" onClick={() => ir(`/facturas/nuevo?copia=${f.id}`)}>Copiar</button>}
             {ir && conCarta && <button type="button" className="btn small terciario" onClick={() => ir(`/cartas-porte/nuevo?${consultaDocumentos({ albaranes: [], facturas: [f.id] })}`)}>Carta de porte</button>}
             {f.tipo !== "Simplificada" && f.clienteNif && <button type="button" className="btn small terciario" onClick={() => bajar("facturae.xml")}>Factura electrónica</button>}
@@ -145,7 +145,8 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
                   <p className="aviso" role="note">
                     <span>
                       Rectifica a la factura {f.rectificaNumero && f.rectificaFacturaId ? <Enlace a={`/facturas/${f.rectificaFacturaId}`} className="mono">{f.rectificaNumero}</Enlace> : f.rectificaNumero ?? "anterior"}
-                      {f.rectificaFecha && ` del ${fecha(f.rectificaFecha)}`}.{f.motivoRectificacion && ` Motivo: ${f.motivoRectificacion}`}
+                      {f.rectificaFecha && ` del ${fecha(f.rectificaFecha)}`}.{motivoRectificacion(f) && ` Motivo: ${motivoRectificacion(f)}`}
+                      {f.rectificacion && <span className="dato-menor">Importe de la rectificación: {dinero(f.rectificacion.importe.total)}, con una base de {dinero(f.rectificacion.importe.base)}. Se declara con la clave {f.rectificacion.tipo}.</span>}
                     </span>
                   </p>
                 )}

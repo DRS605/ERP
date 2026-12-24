@@ -148,8 +148,8 @@ public sealed class InformesEndpointsTests : IClassFixture<FabricaApiPruebas>
         respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
         respuesta.Content.Headers.ContentType!.MediaType.Should().Be("text/csv");
         var csv = await respuesta.Content.ReadAsStringAsync();
-        csv.Should().Contain("Fecha;Fecha de operación;Documento;Tercero;NIF;Base;Cuota IVA");
-        csv.Should().Contain("TOTALES;;;;;200,00;42,00");
+        csv.Should().Contain("Fecha;Fecha de operación;Documento;Tipo;Rectifica a;Tercero;NIF;Base;Cuota IVA");
+        csv.Should().Contain("TOTALES;;;;;;;200,00;42,00");
     }
 
     [Fact]

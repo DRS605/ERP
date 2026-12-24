@@ -591,6 +591,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasDefaultValue(false)
                         .HasColumnName("cambio_pactado");
 
+                    b.Property<string>("CausaRectificacion")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("causa_rectificacion");
+
                     b.Property<Guid?>("CentroCosteId")
                         .HasColumnType("uuid")
                         .HasColumnName("centro_coste_id");
@@ -800,6 +805,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("mencion_plastico");
 
+                    b.Property<string>("MetodoRectificacion")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("metodo_rectificacion");
+
                     b.Property<string>("MotivoAnulacion")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
@@ -872,6 +882,13 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("rectifica_factura_id");
 
+                    b.Property<string>("Rectificadas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("rectificadas")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<string>("Referencia")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
@@ -902,6 +919,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("tipo_operacion");
+
+                    b.Property<string>("TipoRectificativa")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("tipo_rectificativa");
 
                     b.Property<decimal>("Total")
                         .HasColumnType("numeric(14,2)")

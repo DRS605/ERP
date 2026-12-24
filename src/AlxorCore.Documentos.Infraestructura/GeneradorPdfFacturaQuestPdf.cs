@@ -97,7 +97,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                     (t["Moneda"], t.Moneda(factura.Divisa)),
                 ]);
 
-                // Rectificativa: su condición, la factura que rectifica y la causa (art. 15 del RD 1619/2012).
+                // Rectificativa: su condición, la factura que rectifica, la causa y el importe de la rectificación (art. 15 del RD 1619/2012).
                 if (ContenidoLegalFactura.EsRectificativa(factura))
                 {
                     PlantillaImpreso.EscribirAviso(col, PlantillaImpreso.Tinta, aviso =>
@@ -105,9 +105,14 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         aviso.Line(string.IsNullOrWhiteSpace(factura.RectificaNumero) ? t["Rectifica a una factura anterior"]
                             : factura.RectificaFecha is { } dia ? t.Con("Rectifica a la factura {0} de {1}", factura.RectificaNumero, t.Dia(dia))
                             : t.Con("Rectifica a la factura {0}", factura.RectificaNumero)).SemiBold();
-                        if (!string.IsNullOrWhiteSpace(factura.MotivoRectificacion))
+                        if (ContenidoLegalFactura.MotivoRectificacion(factura, causa => t[causa]) is { } motivo)
                         {
-                            aviso.Line(t.Con("Motivo: {0}", factura.MotivoRectificacion));
+                            aviso.Line(t.Con("Motivo: {0}", motivo));
+                        }
+
+                        if (factura.Rectificacion is { } r)
+                        {
+                            aviso.Line(t.Con("Importe de la rectificación: {0}", ImporteRectificacion(t, impuesto, r.Importe, factura)));
                         }
 
                         aviso.Span(t[ContenidoLegalFactura.ModalidadRectificacion(factura)!]).FontSize(8.5f);
@@ -201,6 +206,24 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
 
             pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor, textos: t));
         }));
+    }
+
+    /// <summary>Lo que cambian la base, el impuesto y el total con la rectificativa.</summary>
+    private static string ImporteRectificacion(TextosImpreso t, string impuesto, ImportesFactura importe, FacturaDto factura)
+    {
+        List<string> trozos = [$"{t["Base imponible"]} {t.Numero(importe.Base)}", $"{impuesto} {t.Numero(importe.Iva)}"];
+        if (importe.Recargo != 0m)
+        {
+            trozos.Add($"{t["Recargo de equivalencia"]} {t.Numero(importe.Recargo)}");
+        }
+
+        if (importe.Retencion != 0m)
+        {
+            trozos.Add($"{t.Con("Retención IRPF ({0})", t.Porcentaje(factura.PorcentajeIrpf))} {t.Numero(-importe.Retencion)}");
+        }
+
+        trozos.Add($"{t["Total"]} {t.Importe(importe.Total, factura.Divisa)}");
+        return string.Join(" · ", trozos);
     }
 
     /// <summary>
