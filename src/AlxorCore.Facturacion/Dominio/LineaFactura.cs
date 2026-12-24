@@ -215,7 +215,7 @@ public sealed class LineaFactura : EntidadBase<Guid>
 
     /// <summary>La misma línea con otra cantidad, para corregirla en una rectificativa.</summary>
     /// <param name="moneda">La de la factura.</param>
-    /// <param name="conIvaIncluido">Es de un ticket: su precio se redondea con el IVA dentro.</param>
+    /// <param name="conIvaIncluido">Se vendió a precio de etiqueta: se redondea con el IVA dentro.</param>
     internal NuevaLinea Copia(decimal cantidad, MonedaDocumento moneda, bool conIvaIncluido, LineaRectificada rectifica) => new(
         Descripcion, cantidad, PrecioDocumento, CodigoIva, PorcentajeIva, PorcentajeDescuento, ProductoId,
         // Lo que cuestan sus cargos se vuelve a sumar al crearla.

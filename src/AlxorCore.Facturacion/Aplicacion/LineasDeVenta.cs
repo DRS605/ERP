@@ -108,19 +108,64 @@ public sealed class LineasDeVenta
     public VentaConTarifa Venta(Guid? clienteId, DateOnly fecha, bool aMano, MonedaDocumento moneda, IReadOnlyCollection<PrecioAcordado>? acordados = null) =>
         new(_precios, _referencias, clienteId, fecha, aMano, moneda, acordados);
 
+    /// <summary>Los precios de unos artículos para un cliente un día, en euros.</summary>
+    /// <param name="clienteId">Null = venta sin cliente: la tarifa por defecto.</param>
+    public Task<LibroPrecios> PreciosAsync(Guid empresaId, Guid? clienteId, DateOnly fecha, IReadOnlyCollection<ProductoDto> articulos, CancellationToken ct = default) =>
+        _precios.DeClienteAsync(empresaId, clienteId, fecha, articulos, ct);
+
     /// <summary>Resuelve las líneas. Las que no llevan IVA ni artículo toman el de por defecto de la empresa (ajuste <c>ventas.iva_defecto</c>).</summary>
     public async Task<Resultado<List<NuevaLinea>>> ResolverAsync(Guid empresaId, IReadOnlyList<LineaComando> lineas, VentaConTarifa venta, IvaResuelto? ivaRegimen = null,
         bool recargoEquivalencia = false, bool preciosConIvaIncluido = false, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lineas);
         ArgumentNullException.ThrowIfNull(venta);
-        string? ivaDefecto = null;
-        if (lineas.Any(l => l.ProductoId is null && l.CodigoIva is null))
+        var ivaDefecto = lineas.Any(l => l.ProductoId is null && l.CodigoIva is null) ? await IvaDefectoAsync(empresaId, ct).ConfigureAwait(false) : null;
+        return await ResolucionLineasFactura.ResolverAsync(lineas, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, preciosConIvaIncluido, venta, ivaDefecto, ivaRegimen).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Las líneas de un ticket con sus precios sin IVA. El que se escribe en el mostrador es el de la etiqueta, con el IVA que le toca al artículo: al volver a
+    /// ponérselo sale el mismo.
+    /// </summary>
+    public async Task<Resultado<IReadOnlyList<LineaComando>>> SinIvaAsync(Guid empresaId, IReadOnlyList<LineaTicket> lineas, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        var conIva = lineas.Where(l => l.PrecioConIva is not null).ToList();
+        var articulos = await _productos.ObtenerVariosAsync(conIva.Select(l => l.ProductoId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
+        var ivaDefecto = conIva.Any(l => l.ProductoId is null && l.CodigoIva is null) ? await IvaDefectoAsync(empresaId, ct).ConfigureAwait(false) : null;
+        var resueltas = new List<LineaComando>(lineas.Count);
+        foreach (var l in lineas)
         {
-            var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
-            ivaDefecto = await _ajustes.ObtenerTextoAsync(empresa?.GrupoId ?? Guid.Empty, empresaId, CatalogoAjustes.VentasIvaDefecto, ct).ConfigureAwait(false);
+            var precio = l.PrecioUnitario;
+            if (l.PrecioConIva is { } etiqueta)
+            {
+                var codigo = l.CodigoIva ?? (l.ProductoId is { } id ? articulos.GetValueOrDefault(id)?.CodigoIva : null) ?? (string.IsNullOrWhiteSpace(ivaDefecto) ? Impuesto.IvaGeneral.Codigo : ivaDefecto);
+                decimal porcentaje;
+                if (await _resolverIva.ResolverAsync(empresaId, codigo, ct).ConfigureAwait(false) is { } iva)
+                {
+                    porcentaje = iva.PorcentajeRepercutido;
+                }
+                else if (Impuesto.PorCodigoImpuesto(codigo) is { EsCorrecto: true } estatal)
+                {
+                    porcentaje = estatal.Valor.Porcentaje;
+                }
+                else
+                {
+                    return Resultado.Fallo<IReadOnlyList<LineaComando>>(Impuesto.PorCodigoImpuesto(codigo).Error);
+                }
+
+                precio = Redondeo.PrecioLinea(Redondeo.Dos(etiqueta) / (1m + (porcentaje / 100m)));
+            }
+
+            resueltas.Add(new LineaComando(l.Cantidad, l.Descripcion, precio, l.CodigoIva, l.PorcentajeDescuento, l.ProductoId, l.CosteUnitario, Servicio: l.Servicio));
         }
 
-        return await ResolucionLineasFactura.ResolverAsync(lineas, _productos, ct, recargoEquivalencia, empresaId, _resolverIva, preciosConIvaIncluido, venta, ivaDefecto, ivaRegimen).ConfigureAwait(false);
+        return Resultado.Ok<IReadOnlyList<LineaComando>>(resueltas);
+    }
+
+    private async Task<string?> IvaDefectoAsync(Guid empresaId, CancellationToken ct)
+    {
+        var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
+        return await _ajustes.ObtenerTextoAsync(empresa?.GrupoId ?? Guid.Empty, empresaId, CatalogoAjustes.VentasIvaDefecto, ct).ConfigureAwait(false);
     }
 }

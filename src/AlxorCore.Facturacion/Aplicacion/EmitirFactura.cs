@@ -96,6 +96,20 @@ internal sealed record OrigenFactura(decimal YaContado, Func<Factura, Resultado>
     public IReadOnlySet<Guid>? Suyos { get; init; }
 
     public bool EsSuyo(Guid id) => Suyos?.Contains(id) != false;
+
+    /// <summary>Se hace en el mostrador: sus precios llevan el IVA dentro y se cobra al darla. Null si no.</summary>
+    public CobroAlDarla? Mostrador { get; init; }
+
+    /// <summary>El identificador que ha de llevar. Null = uno nuevo.</summary>
+    public Guid? Id { get; init; }
+}
+
+/// <summary>Lo que se cobra al dar una factura en el mostrador.</summary>
+/// <param name="Cobrado">Null = entera.</param>
+/// <param name="Metodos">Con qué se paga.</param>
+internal sealed record CobroAlDarla(decimal? Cobrado = null, string? Metodos = null)
+{
+    public decimal Pendiente(decimal total) => Cobrado is { } dado ? total - dado : 0m;
 }
 
 /// <summary>Cómo saldría una factura si se emitiera ahora, en euros. No tiene número ni se guarda.</summary>
@@ -367,6 +381,20 @@ public sealed class EmitirFactura
     internal Task<Resultado<FacturaDto>> DeDocumentosAsync(Guid empresaId, EmitirFacturaComando comando, Guid solicitanteUsuarioId, OrigenFactura origen, CancellationToken ct = default)
         => EmitirAsync(empresaId, comando, solicitanteUsuarioId, origen, ct);
 
+    /// <summary>Emite la factura completa que pide un cliente en el mostrador, en vez del ticket.</summary>
+    internal Task<Resultado<FacturaDto>> EnMostradorAsync(Guid empresaId, EmitirFacturaComando comando, Guid usuarioId, OrigenFactura origen, CancellationToken ct = default)
+        => EmitirAsync(empresaId, comando, usuarioId, origen, ct);
+
+    /// <summary>Calcula esa factura sin numerarla ni guardar nada.</summary>
+    internal async Task<Resultado<(Factura Factura, string? Serie, IReadOnlyList<string> Avisos)>> PreverEnMostradorAsync(Guid empresaId, EmitirFacturaComando comando, Guid usuarioId, OrigenFactura origen,
+        CancellationToken ct = default)
+    {
+        var preparada = await PrepararAsync(empresaId, comando, usuarioId, origen, ct).ConfigureAwait(false);
+        var provisional = preparada.EsFallo ? Resultado.Fallo<Factura>(preparada.Error) : preparada.Valor.Provisional(empresaId, _reloj);
+        return provisional.EsFallo ? Resultado.Fallo<(Factura, string?, IReadOnlyList<string>)>(provisional.Error)
+            : Resultado.Ok<(Factura, string?, IReadOnlyList<string>)>((provisional.Valor, preparada.Valor.Serie, new[] { AvisoIva(provisional.Valor), AvisoSinNif(provisional.Valor) }.OfType<string>().ToList()));
+    }
+
     /// <summary>Factura un presupuesto que se acepta: la mercancía sale con la factura.</summary>
     internal Task<Resultado<FacturaDto>> DePresupuestoAsync(Guid empresaId, EmitirFacturaComando comando, Presupuesto presupuesto, CancellationToken ct = default)
         => EmitirAsync(empresaId, comando, Guid.Empty, new OrigenFactura(0m, f =>
@@ -483,8 +511,8 @@ public sealed class EmitirFactura
         public Resultado<Factura> Provisional(Guid empresaId, IReloj reloj) => ConNumero(empresaId,
             new NumeroFactura(string.IsNullOrWhiteSpace(Serie) ? SerieNumeracion.PrefijoFacturaPorDefecto : Serie!, FechaEmision.Year, 0), Cobro, reloj);
 
-        public Resultado<Factura> ConNumero(Guid empresaId, NumeroFactura numero, CobroFactura cobro, IReloj reloj) =>
-            Factura.Emitir(empresaId, numero, FechaEmision, FechaOperacion, Facturado, Lineas, PorcentajeIrpf, reloj, cobro.Plazos.UltimoVencimiento(FechaEmision), EntregaIntracomunitaria, Moneda);
+        public Resultado<Factura> ConNumero(Guid empresaId, NumeroFactura numero, CobroFactura cobro, IReloj reloj, Guid? id = null) =>
+            Factura.Emitir(empresaId, numero, FechaEmision, FechaOperacion, Facturado, Lineas, PorcentajeIrpf, reloj, cobro.Plazos.UltimoVencimiento(FechaEmision), EntregaIntracomunitaria, Moneda, id);
     }
 
     /// <summary>
@@ -493,6 +521,12 @@ public sealed class EmitirFactura
     /// </summary>
     private async Task<Resultado<(string? Aviso, CobroFactura Cobro)>> ComprobarRiesgoAsync(Guid empresaId, FacturaPreparada p, decimal total, OrigenFactura? origen, CancellationToken ct)
     {
+        // Lo que se paga en el mostrador no se debe: solo cuenta lo que quede pendiente.
+        if (origen?.Mostrador is { } alDarla && (total = alDarla.Pendiente(total)) <= 0m)
+        {
+            return Resultado.Ok<(string?, CobroFactura)>((null, new CobroFactura(PlazosPago.Contado, alDarla.Metodos)));
+        }
+
         if (p.Cliente.LimiteRiesgo is not > 0m)
         {
             return Resultado.Ok<(string?, CobroFactura)>((null, p.Cobro));
@@ -503,6 +537,11 @@ public sealed class EmitirFactura
         if (decision.EsFallo)
         {
             return Resultado.Fallo<(string?, CobroFactura)>(decision.Error);
+        }
+
+        if (decision.Valor.ForzarContado && origen?.Mostrador is not null)
+        {
+            return Resultado.Fallo<(string?, CobroFactura)>(EmitirTicket.HayQueCobrarlo(p.Cliente.Nombre, total));
         }
 
         // Se emite, pero puede forzarse el cobro al contado: un único vencimiento en la fecha de emisión.
@@ -625,7 +664,7 @@ public sealed class EmitirFactura
         // Quien la escribe no puede cambiar un precio que la tarifa deja fijo; lo que viene de un pedido, un presupuesto, un
         // proyecto o una periódica lleva el precio que se acordó.
         var venta = _lineasDeVenta.Venta(cliente.Id, fechaEmision, aMano: solicitanteUsuarioId != Guid.Empty, moneda, origen?.Acordados);
-        var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, comando.Lineas, venta, ivaRegimen, recargoEquivalencia, ct: ct).ConfigureAwait(false);
+        var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, comando.Lineas, venta, ivaRegimen, recargoEquivalencia, preciosConIvaIncluido: origen?.Mostrador is not null, ct: ct).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
             return Resultado.Fallo<FacturaPreparada>(resolucion.Error);
@@ -669,7 +708,8 @@ public sealed class EmitirFactura
         }
 
         // El impuesto de los envases de plástico, tras los cargos y descuentos: no se rebaja con ellos.
-        var conPlastico = await _plastico.EnFacturaAsync(empresaId, lineas, cliente, fechaEmision, ct: ct).ConfigureAwait(false);
+        // En el mostrador va dentro del precio, como en un ticket.
+        var conPlastico = await _plastico.EnFacturaAsync(empresaId, lineas, cliente, fechaEmision, aparte: origen?.Mostrador is null ? null : false, ct: ct).ConfigureAwait(false);
         lineas = conPlastico.Lineas;
 
         var mencionFiscal = await ResolucionLineasFactura.MencionFiscalAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false);
@@ -788,6 +828,12 @@ public sealed class EmitirFactura
 
         if (solicitanteUsuarioId != Guid.Empty && await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, total, ct).ConfigureAwait(false))
         {
+            if (origen?.Mostrador is not null)
+            {
+                return Resultado.Fallo<FacturaDto>(Error.Conflicto("ticket.factura_con_aprobacion",
+                    $"Una factura de {Redondeo.Formatear(total)} € la tiene que aprobar otra persona: hazla en «Facturas» y cóbrala cuando se apruebe."));
+            }
+
             // Se guarda con los precios y los cargos de hoy: es lo que se aprueba, aunque al emitirla la tarifa haya cambiado.
             var comandoJson = System.Text.Json.JsonSerializer.Serialize(comando with
             {
@@ -830,7 +876,7 @@ public sealed class EmitirFactura
         }
 
         var numeroFactura = new NumeroFactura(numero.Valor.Prefijo, numero.Valor.Ejercicio, numero.Valor.Numero);
-        var factura = p.ConNumero(empresaId, numeroFactura, cobro, _reloj);
+        var factura = p.ConNumero(empresaId, numeroFactura, cobro, _reloj, origen?.Id);
         if (factura.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(factura.Error);
@@ -904,7 +950,7 @@ public sealed class EmitirFactura
 
         // Si la forma de pago registra el pago automáticamente, se cobra el total en el acto (queda
         // saldada, fuera de la cartera). Se omite si el pago se registra aparte.
-        if (p.FormaPago?.RegistrarPagoAutomatico == true)
+        if (p.FormaPago?.RegistrarPagoAutomatico == true && origen?.Mostrador is null)
         {
             await _pagos.RegistrarCobroTotalAsync(empresaId, f.Id, f.Total, f.FechaEmision, MetodoPagoAutomatico(p.FormaPago), ct).ConfigureAwait(false);
         }

@@ -1923,7 +1923,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   calendario antes de guardar, y después las facturas que han salido y el historial. Se saltan, se adelantan, se pausan y se revisan varias a la vez. **Arreglado**: los periodos que no podían facturarse se perdían sin decir
   nada, y la factura y el avance de la fecha se guardaban por separado. Ahora van juntos y lo que no sale queda como «sin facturar», con su motivo y un aviso. Las fichas abiertas en la interfaz clásica ya no tienen enlaces
   que metían la aplicación entera en su recuadro. Migración `FacturasPeriodicasCompletas`. Ver `docs/modulos/facturas-periodicas.md`.
-- Siguiente: lo que falta de cargos, tickets y series (V4), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
+- **V4b1 El puesto de venta (TPV), de nuevo** ✅ — en React, con ratón, dedo o teclado y lector: los más vendidos, familias, precio de la tarifa del cliente, existencias, descuentos y conceptos sueltos. Se cobra de **varias maneras a la
+  vez** con su cambio, un cliente conocido puede **dejar a deber** (y cuenta en su riesgo) y se da **ticket o factura completa** ya cobrada. Dice cuándo la ley obliga a hacer factura. Hay **tickets a medias** para todos los puestos, últimas
+  ventas para volver a imprimir o mandar, y el papel sale solo de la impresora. **Arreglado**: el número se pedía antes de comprobar el tope y dejaba huecos en la serie; el ticket no miraba el riesgo ni los bloqueos, no llevaba comercial y sumaba
+  con el IVA fuera, a veces con un céntimo de diferencia con la etiqueta; y los tickets no se podían cerrar por periodo. Desaparece el TPV de la interfaz clásica, que abre este. Migración `VentaEnMostrador`. Ver
+  `docs/modulos/puesto-de-venta.md`.
+- Siguiente: las cajas con su apertura y su arqueo, el canje de tickets por factura, lo que falta de cargos y series (V4), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

@@ -1164,5 +1164,29 @@ try {
     Paso "omitida ($($_.Exception.Message))"
 }
 
+# 12) Puesto de venta. El precio lo pone la tarifa y se paga con lo que sume: por eso antes se pide cuanto es.
+function En-Caja($lineasTicket, $metodos, $mas = @{}) {
+    $cuerpo = @{ lineas = @($lineasTicket) }
+    foreach ($k in $mas.Keys) { $cuerpo[$k] = $mas[$k] }
+    $resto = [decimal](Call POST "/tickets/prever" $cuerpo).total
+    $cobrosTicket = @()
+    foreach ($m in @($metodos)) {
+        $importe = if ($m.importe) { [decimal]$m.importe } else { $resto }
+        $resto -= $importe
+        $pago = @{ metodo = $m.metodo; importe = $importe }
+        if ($m.metodo -eq "Efectivo") { $pago["entregado"] = ([math]::Floor($importe / 5) + 1) * 5 }
+        $cobrosTicket += $pago
+    }
+    $cuerpo["cobros"] = @($cobrosTicket)
+    return Call POST "/tickets" $cuerpo
+}
+$null = En-Caja @(@{ productoId = $zumo; cantidad = 2 }, @{ productoId = $papel; cantidad = 1 }) @(@{ metodo = "Efectivo" })
+$null = En-Caja @(@{ productoId = $productos["LIBRO"]; cantidad = 2 }, @{ descripcion = "Papel de regalo"; cantidad = 2; precioConIva = 1.5; codigoIva = "IVA21" }) @(@{ metodo = "Tarjeta"; importe = 30 }, @{ metodo = "Efectivo" })
+$fiado = En-Caja @(@{ productoId = $zumo; cantidad = 3 }) @() @{ clienteId = $clientes[3] }
+$enFactura = En-Caja @(@{ productoId = $papel; cantidad = 2 }) @(@{ metodo = "Tarjeta" }) @{ clienteId = $clientes[1]; completa = $true }
+$unLibro = @(@{ productoId = $productos["LIBRO"]; descripcion = "Libro tecnico"; cantidad = 1 })
+$null = Call POST "/tickets/aparcados" @{ nombre = "La del carrito azul"; total = (Call POST "/tickets/prever" @{ lineas = $unLibro }).total; lineas = $unLibro }
+Paso "4 ventas de mostrador: en efectivo, con tarjeta y efectivo, el $($fiado.numeroCompleto) que el bar deja a deber y la factura $($enFactura.numeroCompleto); y un ticket a medias"
+
 Write-Host "`nListo! Datos de demo cargados."
 Credenciales

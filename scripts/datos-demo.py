@@ -1237,6 +1237,22 @@ def main():
     except RuntimeError as e:
         paso(f"omitida ({e})")
 
+    print("Puesto de venta")
+    # El precio lo pone la tarifa y se paga con lo que sume: por eso antes se pide cuánto es.
+    def en_caja(lineas, metodos, **mas):
+        total = llamar("POST", "/tickets/prever", {"lineas": lineas, **mas})["total"]
+        cobros = [{"metodo": metodo, "importe": importe if importe else round(total - sum(i or 0 for _, i in metodos), 2)} for metodo, importe in metodos]
+        if cobros and cobros[-1]["metodo"] == "Efectivo":
+            cobros[-1]["entregado"] = (int(cobros[-1]["importe"] / 5) + 1) * 5
+        return llamar("POST", "/tickets", {"lineas": lineas, "cobros": cobros, **mas})
+    en_caja([{"productoId": zumo, "cantidad": 2}, {"productoId": papel, "cantidad": 1}], [("Efectivo", None)])
+    en_caja([{"productoId": productos["LIBRO"], "cantidad": 2}, {"descripcion": "Papel de regalo", "cantidad": 2, "precioConIva": 1.5, "codigoIva": "IVA21"}], [("Tarjeta", 30), ("Efectivo", None)])
+    fiado = en_caja([{"productoId": zumo, "cantidad": 3}], [], clienteId=clientes[3])
+    en_factura = en_caja([{"productoId": papel, "cantidad": 2}], [("Tarjeta", None)], clienteId=clientes[1], completa=True)
+    un_libro = [{"productoId": productos["LIBRO"], "descripcion": "Libro técnico", "cantidad": 1}]
+    llamar("POST", "/tickets/aparcados", {"nombre": "La del carrito azul", "total": llamar("POST", "/tickets/prever", {"lineas": un_libro})["total"], "lineas": un_libro})
+    paso(f"4 ventas de mostrador: en efectivo, con tarjeta y efectivo, el {fiado['numeroCompleto']} que el bar deja a deber y la factura {en_factura['numeroCompleto']}; y un ticket a medias")
+
     print("\n¡Listo! Datos de demo cargados.")
     credenciales()
 

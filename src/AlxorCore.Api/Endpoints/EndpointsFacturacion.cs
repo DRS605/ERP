@@ -67,11 +67,6 @@ public static class EndpointsFacturacion
             .WithSummary("Descarga la factura electrónica (Facturae 3.2.2, XML) de la factura, con centros DIR3 si el cliente es AAPP.")
             .RequierePermiso(Permisos.FacturaLeer);
 
-        rutas.MapPost("/tickets", EmitirTicketAsync)
-            .WithTags("TPV / Tickets")
-            .WithSummary("Emite un ticket (factura simplificada) desde el TPV.")
-            .RequierePermiso(Permisos.FacturaEmitir);
-
         facturas.MapGet("/rectificar/propuesta", async (Guid[] ids, IContextoEmpresa contexto, EmitirRectificativa caso, CancellationToken ct) =>
                 contexto.EmpresaId is { } empresa ? (await caso.ProponerAsync(empresa, ids, ct).ConfigureAwait(false)).AOk() : SinEmpresa())
             .WithSummary("Cómo están hoy unas facturas, con lo que ya les han corregido, para decir cómo han de quedar.")
@@ -275,17 +270,6 @@ public static class EndpointsFacturacion
 
     private static Task<IResult> RechazarPresupuestoAsync(Guid id, RechazarPresupuestoCuerpo? cuerpo, IContextoEmpresa contexto, DecidirPresupuesto caso, ObtenerPresupuesto obtener, CancellationToken ct) =>
         CambiarPresupuestoAsync(contexto, obtener, id, e => caso.RechazarAsync(e, id, cuerpo?.Motivo, ct), ct);
-
-    private static async Task<IResult> EmitirTicketAsync(EmitirTicketComando comando, IContextoEmpresa contexto, EmitirTicket caso, CancellationToken ct)
-    {
-        if (contexto.EmpresaId is null)
-        {
-            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        }
-
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
-        return resultado.EsCorrecto ? resultado.ACreado($"/facturas/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
-    }
 
     private static async Task<IResult> EmitirAsync(EmitirFacturaComando comando, IContextoEmpresa contexto, System.Security.Claims.ClaimsPrincipal usuario,
         AlxorCore.Organizacion.Aplicacion.CasosDeUso.IConsultaVisibilidad visibilidad, NuevaFactura caso, CancellationToken ct)

@@ -77,5 +77,8 @@
   --link: #8db4ff;
   --navy: #e7eaf0;
   --rail: #070c14;
+  --pos: #63c795;
+  --neg: #ff8f86;
+  --warn: #e3b35c;
   --shadow: 0 1px 0 rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.45);
 }

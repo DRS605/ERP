@@ -116,7 +116,7 @@ Cierre operativo por documento: fija una **fecha de bloqueo** por tipo; no se ad
 tipo con fecha **igual o anterior**. Complementa al cierre contable de asientos (que ya existe en
 Contabilidad) adelantando el control al momento de **crear** el documento.
 
-- **Tipos bloqueables**: `Factura`, `Rectificativa`, `AlbaranVenta`, `AlbaranCompra` (por empresa).
+- **Tipos bloqueables**: `Factura`, `Ticket`, `Rectificativa`, `AlbaranVenta`, `DevolucionVenta`, `AlbaranCompra` (por empresa).
 - **Enforcement activo hoy**: emisión de **factura de venta** (`EmitirFactura` rechaza con
   `factura.periodo_bloqueado` una fecha dentro del periodo cerrado). El resto de tipos son configurables y
   su enforcement se añade conforme cada flujo adopte el puerto.

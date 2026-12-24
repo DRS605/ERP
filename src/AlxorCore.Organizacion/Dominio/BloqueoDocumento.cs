@@ -15,6 +15,7 @@ public sealed class BloqueoDocumento : RaizAgregadoEmpresa<Guid>
     public static readonly IReadOnlyList<TipoDocumento> TiposBloqueables = new[]
     {
         TipoDocumento.Factura,
+        TipoDocumento.Ticket,
         TipoDocumento.Rectificativa,
         TipoDocumento.AlbaranVenta,
         TipoDocumento.DevolucionVenta,

@@ -50,6 +50,7 @@ import { FichaCargoDefecto } from "./FichaCargoDefecto";
 import type { CargoDefecto } from "../lib/cargosDefecto";
 import { FichaTarifa } from "./FichaTarifa";
 import { FichaFacturaPeriodica } from "./FichaFacturaPeriodica";
+import { Mostrador } from "./Mostrador";
 import type { Tarifa } from "../lib/tarifas";
 
 const RUTAS: Record<string, string> = {
@@ -57,10 +58,12 @@ const RUTAS: Record<string, string> = {
   transportista: "/transportistas", "carta-porte": "/cartas-porte", "tipo-tercero": "/tipos-tercero", agricultor: "/agricultores",
   "entidad-bancaria": "/entidades-bancarias", articulo: "/productos",
   "unidad-medida": "/unidades-medida", marca: "/marcas", fabricante: "/fabricantes", mercancia: "/codigos-mercancia", peligrosa: "/mercancias-peligrosas", familia: "/familias", caracteristica: "/caracteristicas", tarifa: "/tarifas",
-  "cargo-defecto": "/cargos-abonos", "factura-periodica": "/facturas-recurrentes",
+  "cargo-defecto": "/cargos-abonos", "factura-periodica": "/facturas-recurrentes", tpv: "/inicio",
 };
-/** La que lee por sí misma lo que necesita. */
+/** Las que leen por sí mismas lo que necesitan. */
 const PERIODICA = "factura-periodica";
+/** El puesto de venta, sin menú: /ficha/tpv/nuevo. */
+const MOSTRADOR = "tpv";
 /** Las que no se leen de la misma dirección que su lista. */
 const LECTURAS: Record<string, string> = { "cargo-defecto": "/parametros/cargos-defecto" };
 
@@ -154,6 +157,7 @@ export function FichaEmbebida() {
     );
   }
 
+  if (entidad === MOSTRADOR) return <div className="mostrador-entero"><Mostrador onSalir={() => terminar("cerrada")} /></div>;
   if (entidad === PERIODICA) {
     return <FichaFacturaPeriodica id={alta ? null : id} consulta={consulta} onCerrar={() => terminar("cerrada")} onCambio={() => enMarco && avisarMarco("cambio")} onCreada={(r) => terminar("guardada", "Factura periódica creada.", r.id)} />;
   }

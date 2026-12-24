@@ -1,5 +1,4 @@
-// Interfaz clásica: unidades de compra y códigos de barras. El punto de venta añade las unidades de la caja que se lee
-// y manda el artículo en el ticket (sin él no se descontaban existencias), y las compras se piden en su unidad.
+// Interfaz clásica: unidades de compra y códigos de barras. Las compras se piden en la unidad del artículo.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cargarInterfazClasica, type InterfazClasica } from "../test/interfazClasica";
 
@@ -15,7 +14,6 @@ const PAN = { id: "p2", nombre: "Pan de molde", referencia: "PAN-2", precioUnita
 
 let ui: InterfazClasica;
 const evaluar = <T,>(codigo: string) => (ui.win as unknown as { eval: (c: string) => T }).eval(codigo);
-const texto = (selector: string) => (ui.doc.querySelector(selector)?.textContent ?? "").replace(/\s+/g, " ").trim();
 const campo = <T extends HTMLElement = HTMLInputElement>(selector: string) => ui.doc.querySelector(selector) as unknown as T;
 
 beforeEach(() => {
@@ -32,54 +30,6 @@ beforeEach(() => {
 afterEach(() => {
   expect(ui.errores).toEqual([]);
   ui.cerrar();
-});
-
-describe("Interfaz clásica: punto de venta", () => {
-  const carrito = () => evaluar<{ productoId: string; cantidad: number }[]>("tpvCart").map((l) => [l.productoId, l.cantidad]);
-  const leer = async (codigo: string) => {
-    const inp = campo("#tpvBuscar");
-    inp.value = codigo;
-    inp.dispatchEvent(new ui.win.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    await ui.esperar();
-  };
-  beforeEach(async () => {
-    await ui.win.vTpv();
-    await ui.esperar();
-  });
-
-  it("leer la botella añade una y leer la caja añade seis", async () => {
-    await leer(EAN);
-    await leer(DUN);
-    expect(carrito()).toEqual([["p1", 7]]);
-    expect(ui.textoToast()).toBe("Añadido: Agua 1,5 l · caja de 6");
-    expect(campo("#tpvBuscar").value).toBe("");
-  });
-
-  it("por nombre, Intro añade si solo hay uno; un código desconocido avisa y no añade nada", async () => {
-    await leer("pan de");
-    expect(carrito()).toEqual([["p2", 1]]);
-    await leer("4006381333931");
-    expect(carrito()).toEqual([["p2", 1]]);
-    expect(ui.textoToast()).toBe("Ningún artículo tiene el código 4006381333931.");
-  });
-
-  it("el buscador encuentra por el código de la caja", () => {
-    campo("#tpvBuscar").value = DUN;
-    ui.win.tpvPintarResultados();
-    expect(texto("#tpvResultados")).toContain("Agua 1,5 l");
-    expect(texto("#tpvResultados")).not.toContain("Pan de molde");
-  });
-
-  it("el ticket lleva el artículo de cada línea, para que descuente existencias", async () => {
-    ui.responder("/tickets", { estado: 201, cuerpo: { id: "t1", numeroCompleto: "T2026/000001", total: 3.96 } });
-    ui.responder("/cobros", { estado: 201, cuerpo: {} });
-    ui.responder("/facturas/t1", { cuerpo: { id: "t1", numeroCompleto: "T2026/000001", fechaEmision: "2026-12-21", lineas: [] } });
-    await leer(DUN);
-    await ui.win.tpvCobrar();
-    await ui.esperar();
-    const enviado = ui.peticiones.find((p) => p.metodo === "POST" && p.url === "/tickets")?.cuerpo as { lineas: unknown[] };
-    expect(enviado.lineas).toEqual([{ productoId: "p1", descripcion: null, cantidad: 6, precioUnitario: 0.6, porcentajeDescuento: 0, codigoIva: "IVA10" }]);
-  });
 });
 
 describe("Interfaz clásica: compras en la unidad del artículo", () => {

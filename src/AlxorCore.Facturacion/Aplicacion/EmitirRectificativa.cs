@@ -363,7 +363,7 @@ public sealed class EmitirRectificativa
 
     /// <summary>Si el impuesto de los envases iba en su línea, dentro del precio o, si no lo repercutía, como diga el ajuste.</summary>
     private static bool? ImpuestoAparte(Factura original) => original.ImpuestoPlasticoAparte ? true
-        : original.TipoFactura == TipoFactura.Simplificada || original.Lineas.Any(l => PlasticoDocumento.KgRepercutidos(l.Plastico) > 0m) ? false
+        : original.PreciosConIvaIncluido || original.Lineas.Any(l => PlasticoDocumento.KgRepercutidos(l.Plastico) > 0m) ? false
         : null;
 
     private static LineaComando ComoEntonces(LineaComando l, LineaFactura suya, LineaRectificada? rectifica, Factura original, bool? impuestoAparte)
@@ -509,7 +509,7 @@ public sealed class EmitirRectificativa
         }
 
         var resueltas = await _lineasDeVenta.ResolverAsync(empresaId, pedidas.Valor, _lineasDeVenta.Venta(como.ClienteId, como.FechaEmision, aMano: false, como.Moneda), recargoEquivalencia: como.RecargoEquivalencia,
-            preciosConIvaIncluido: ReglasRectificacion.EsDeTicket(como), ct: ct).ConfigureAwait(false);
+            preciosConIvaIncluido: como.PreciosConIvaIncluido, ct: ct).ConfigureAwait(false);
         if (resueltas.EsFallo)
         {
             return resueltas;

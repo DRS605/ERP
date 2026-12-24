@@ -29,6 +29,12 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     /// </summary>
     public const decimal TicketImporteMaximo = 3000m;
 
+    /// <summary>
+    /// Lo más que puede sumar un ticket, con IVA, si quien compra es una empresa o un profesional: para vender al por menor hasta <see cref="TicketImporteMaximo"/>
+    /// ha de ser el consumidor final (Reglamento de facturación, art. 4.1.a y 4.2.a).
+    /// </summary>
+    public const decimal TicketImporteMaximoEmpresa = 400m;
+
     private readonly List<LineaFactura> _lineas = [];
     private readonly List<VencimientoFactura> _vencimientos = [];
 
@@ -108,6 +114,22 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     public static Error? ComprobarPeriodo(DateOnly? desde, DateOnly? hasta) =>
         desde is null != hasta is null ? Error.Validacion("factura.periodo_a_medias", "Di de qué día a qué día se factura, o ninguno de los dos.")
         : hasta < desde ? Error.Validacion("factura.periodo_al_reves", "El periodo que se factura no puede terminar antes de empezar.") : null;
+
+    /// <summary>
+    /// Se ha vendido a precio de etiqueta, con el IVA dentro: la base de cada línea sale de lo que paga el cliente, y no al revés. Es así en los tickets, en las
+    /// facturas que se dan en el mostrador y en lo que las corrige.
+    /// </summary>
+    public bool PreciosConIvaIncluido { get; private set; }
+
+    /// <summary>A qué hora se vendió en el mostrador, quién atendió y cómo se pagó. Null si no se ha hecho en él.</summary>
+    public VentaMostrador? Mostrador { get; private set; }
+
+    /// <summary>Anota cómo se ha vendido en el mostrador.</summary>
+    public void VendidaEnMostrador(VentaMostrador venta)
+    {
+        ArgumentNullException.ThrowIfNull(venta);
+        Mostrador = venta;
+    }
 
     /// <summary>Anota la factura periódica de la que sale.</summary>
     public void VieneDePeriodica(Guid recurrenteId) => FacturaRecurrenteId = recurrenteId;
@@ -482,6 +504,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             _lineas.Add(new LineaFactura(EmpresaId, _lineas.Count + 1, datos, moneda));
         }
 
+        PreciosConIvaIncluido = lineas.Any(l => l.PreciosConIvaIncluido);
         BaseImponible = Redondeo.Dos(_lineas.Sum(l => l.Base));
         CuotaIva = Redondeo.Dos(_lineas.Sum(l => l.CuotaIva));
         RecargoTotal = Redondeo.Dos(_lineas.Sum(l => l.CuotaRecargo));
@@ -777,7 +800,8 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         IReloj reloj,
         DateOnly? fechaVencimiento = null,
         bool entregaIntracomunitaria = false,
-        MonedaDocumento? moneda = null)
+        MonedaDocumento? moneda = null,
+        Guid? id = null)
     {
         ArgumentNullException.ThrowIfNull(numero);
         ArgumentNullException.ThrowIfNull(cliente);
@@ -813,7 +837,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             }
         }
 
-        var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, fechaOperacion, fechaVencimiento ?? fechaEmision, cliente, porcentajeIrpf, reloj.AhoraUtc, moneda)
+        var factura = new Factura(id ?? Guid.NewGuid(), empresaId, numero, fechaEmision, fechaOperacion, fechaVencimiento ?? fechaEmision, cliente, porcentajeIrpf, reloj.AhoraUtc, moneda)
         {
             FechaDevengo = DevengoIva.Fecha(fechaEmision, fechaOperacion, entregaIntracomunitaria),
         };
@@ -828,13 +852,17 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     /// IRPF, admitiendo un destinatario sin identificar y con el tope de importe
     /// <see cref="TicketImporteMaximo"/>. Comparte el cálculo de importes y el congelado de datos.
     /// </summary>
+    /// <param name="id">El suyo, si ya lo trae. Null = uno nuevo.</param>
+    /// <param name="soloCalcular">Para saber lo que suma antes de emitirlo: puede pasar del tope.</param>
     public static Resultado<Factura> EmitirSimplificada(
         Guid empresaId,
         NumeroFactura numero,
         DateOnly fecha,
         ClienteFacturado cliente,
         IReadOnlyList<NuevaLinea> lineas,
-        IReloj reloj)
+        IReloj reloj,
+        Guid? id = null,
+        bool soloCalcular = false)
     {
         ArgumentNullException.ThrowIfNull(numero);
         ArgumentNullException.ThrowIfNull(cliente);
@@ -855,13 +883,13 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             }
         }
 
-        var factura = new Factura(Guid.NewGuid(), empresaId, numero, fecha, fecha, fecha, cliente, 0m, reloj.AhoraUtc)
+        var factura = new Factura(id ?? Guid.NewGuid(), empresaId, numero, fecha, fecha, fecha, cliente, 0m, reloj.AhoraUtc)
         {
             TipoFactura = TipoFactura.Simplificada,
         };
         factura.PonerLineas(lineas);
 
-        if (factura.Total > TicketImporteMaximo)
+        if (!soloCalcular && factura.Total > TicketImporteMaximo)
         {
             return Resultado.Fallo<Factura>(Error.Validacion(
                 "ticket.importe_excedido",

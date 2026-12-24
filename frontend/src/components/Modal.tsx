@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 interface Props {
   titulo: string;
@@ -8,12 +8,23 @@ interface Props {
   textoGuardar?: string;
   /** Ancho máximo en píxeles. */
   ancho?: number;
+  /** Escape lo cierra: donde se trabaja con el teclado y no se pierde nada que cueste volver a escribir. */
+  conEscape?: boolean;
 }
 
 /** Diálogo modal reutilizable con botón de guardar que muestra el error si la acción falla. */
-export function Modal({ titulo, children, onGuardar, onCerrar, textoGuardar = "Guardar", ancho = 520 }: Props) {
+export function Modal({ titulo, children, onGuardar, onCerrar, textoGuardar = "Guardar", ancho = 520, conEscape = false }: Props) {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const cerrar = useRef(onCerrar);
+  cerrar.current = onCerrar;
+  useEffect(() => {
+    if (!conEscape) return;
+    const oir = (e: KeyboardEvent) => { if (e.key === "Escape") cerrar.current(); };
+    window.addEventListener("keydown", oir);
+    return () => window.removeEventListener("keydown", oir);
+  }, [conEscape]);
 
   async function guardar() {
     if (!onGuardar) return;

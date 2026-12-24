@@ -126,7 +126,7 @@ public static class ReglasRectificacion
     /// <summary>Pasado este plazo desde que se devengó el impuesto ya no se puede rectificar (LIVA art. 89.Uno, Reglamento de facturación art. 15.3).</summary>
     public const int AniosParaRectificar = 4;
 
-    /// <summary>Es una factura simplificada, o corrige a una: sus precios llevan el IVA dentro y se rectifica con la clave R5.</summary>
+    /// <summary>Es una factura simplificada, o corrige a una: se rectifica con la clave R5.</summary>
     public static bool EsDeTicket(Factura factura)
     {
         ArgumentNullException.ThrowIfNull(factura);

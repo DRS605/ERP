@@ -48,8 +48,8 @@ public sealed class FacturaVigente
     /// <summary>Sus líneas y las que le han añadido, sin la del impuesto de los envases de plástico, que sale de ellas.</summary>
     public IReadOnlyList<LineaVigente> Lineas { get; }
 
-    /// <summary>Su precio lleva el IVA dentro: es un ticket, o corrige a uno.</summary>
-    public bool ConIvaIncluido => ReglasRectificacion.EsDeTicket(Factura);
+    /// <summary>Su precio lleva el IVA dentro.</summary>
+    public bool ConIvaIncluido => Factura.PreciosConIvaIncluido;
 
     /// <summary>Lo que suma hoy, con lo que le han cambiado, en euros.</summary>
     public ImportesFactura Importes => Correcciones.Aggregate(Factura.Importes, (suma, c) => suma.Mas(Suyo(c).Cambia ?? ImportesFactura.Cero));

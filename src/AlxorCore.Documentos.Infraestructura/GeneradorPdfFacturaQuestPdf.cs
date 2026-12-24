@@ -12,14 +12,28 @@ using QuestPDF.Infrastructure;
 namespace AlxorCore.Documentos.Infraestructura;
 
 /// <summary>Genera el PDF de una factura con QuestPDF: en A4, o en rollo de 80 mm si es un ticket.</summary>
-internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
+internal sealed partial class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
 {
-    public byte[] Generar(FacturaDto factura, EmpresaDto emisor)
+    public byte[] Generar(FacturaDto factura, EmpresaDto emisor, bool enRollo = false)
     {
         ArgumentNullException.ThrowIfNull(factura);
         ArgumentNullException.ThrowIfNull(emisor);
-        return Documento(factura, emisor).GeneratePdf();
+        return (enRollo && factura.Mostrador is not null ? Rollo(factura, emisor) : Documento(factura, emisor)).GeneratePdf();
     }
+
+    public string EnRollo(FacturaDto factura, EmpresaDto emisor)
+    {
+        ArgumentNullException.ThrowIfNull(factura);
+        ArgumentNullException.ThrowIfNull(emisor);
+        return ConMedidas(Rollo(factura, emisor).GenerateSvg().First());
+    }
+
+    /// <summary>El dibujo sale en puntos y sin decirlo: con sus medidas se imprime a su tamaño y se puede ajustar al papel.</summary>
+    private static string ConMedidas(string svg) =>
+        MedidasDelDibujo().Replace(svg, m => $"width=\"{m.Groups[1].Value}pt\" height=\"{m.Groups[2].Value}pt\" viewBox=\"0 0 {m.Groups[1].Value} {m.Groups[2].Value}\"", 1);
+
+    [System.Text.RegularExpressions.GeneratedRegex("width=\"([0-9.]+)\" height=\"([0-9.]+)\"")]
+    private static partial System.Text.RegularExpressions.Regex MedidasDelDibujo();
 
     public byte[] GenerarVarias(IReadOnlyList<FacturaDto> facturas, EmpresaDto emisor)
     {
@@ -31,7 +45,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
     // Un ticket (factura simplificada) se imprime en formato rollo de 80 mm; el resto en A4.
     private static Document Documento(FacturaDto factura, EmpresaDto emisor) =>
         string.Equals(factura.Tipo, "Simplificada", StringComparison.OrdinalIgnoreCase)
-            ? Ticket(factura, emisor)
+            ? Rollo(factura, emisor)
             : FacturaA4(factura, emisor);
 
     /// <summary>
@@ -281,10 +295,20 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
         return escrito!;
     }
 
-    /// <summary>Genera el PDF de un ticket (factura simplificada) en formato rollo de 80 mm.</summary>
-    private static Document Ticket(FacturaDto factura, EmpresaDto emisor)
+    private static void Fila(ColumnDescriptor col, string que, decimal cuanto, float letra = 7) => col.Item().Row(f =>
+    {
+        f.RelativeItem().Text(que).FontSize(letra);
+        f.ConstantItem(70).AlignRight().Text($"{Redondeo.Formatear(cuanto)} €").FontSize(letra);
+    });
+
+    /// <summary>
+    /// El papel de 80 mm del mostrador. Un ticket lleva lo que pide el Reglamento de facturación en su art. 7; una factura completa, lo del art. 6: además, el
+    /// domicilio del cliente y el precio de cada unidad sin el impuesto.
+    /// </summary>
+    private static Document Rollo(FacturaDto factura, EmpresaDto emisor)
     {
         var impuesto = ContenidoLegalFactura.NombreImpuesto(factura);
+        var esTicket = string.Equals(factura.Tipo, "Simplificada", StringComparison.OrdinalIgnoreCase);
         return Document.Create(contenedor =>
         {
             contenedor.Page(pagina =>
@@ -331,10 +355,30 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                     if (contactoTicket is not null) Centrado(col.Item(), contactoTicket, 7);
                     col.Item().PaddingVertical(3).LineHorizontal(0.5f).LineColor(Colors.Black);
 
-                    col.Item().AlignCenter().Text($"Ticket {factura.NumeroCompleto} · {factura.FechaEmision:dd/MM/yyyy}").FontSize(8);
+                    if (ContenidoLegalFactura.EsAnulada(factura))
+                    {
+                        Centrado(col.Item(), esTicket ? "ANULADO" : "ANULADA", 12).Bold();
+                    }
+
+                    var hora = factura.Mostrador is { } vendida ? $" · {vendida.Hora:HH:mm}" : string.Empty;
+                    Centrado(col.Item(), $"{(esTicket ? "Ticket" : ContenidoLegalFactura.Titulo(factura))} {factura.NumeroCompleto} · {factura.FechaEmision:dd/MM/yyyy}{hora}", 8);
+                    if (factura.Mostrador?.Atendio is { } atendio)
+                    {
+                        Centrado(col.Item(), $"Le atendió {atendio}", 7);
+                    }
+
                     if (factura.ClienteId is not null)
                     {
+                        col.Item().PaddingVertical(3).LineHorizontal(0.5f).LineColor(Colors.Black);
                         Centrado(col.Item(), string.IsNullOrWhiteSpace(factura.ClienteNif) ? factura.ClienteNombre : $"{factura.ClienteNombre} · {PlantillaImpreso.ConNif(factura.ClienteNif)}", 7);
+                        // Con su NIF y su domicilio puede deducirse el IVA (Reglamento de facturación, art. 7.2).
+                        if (!string.IsNullOrWhiteSpace(factura.ClienteNif))
+                        {
+                            foreach (var renglon in ContenidoLegalFactura.DomicilioDestinatario(factura))
+                            {
+                                Centrado(col.Item(), renglon, 7);
+                            }
+                        }
                     }
 
                     col.Item().PaddingVertical(3).LineHorizontal(0.5f).LineColor(Colors.Black);
@@ -351,7 +395,8 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         });
                         col.Item().Row(fila =>
                         {
-                            fila.RelativeItem().Text($"{TextosImpreso.Espanol.Cantidad(linea.Cantidad)} × {Redondeo.Formatear(precioFinalUnidad)} €{descuento}").FontSize(7);
+                            var sinImpuesto = esTicket ? string.Empty : $" · sin {impuesto} {Redondeo.FormatearPrecio(linea.PrecioUnitario)} €";
+                            fila.RelativeItem().Text($"{TextosImpreso.Espanol.Cantidad(linea.Cantidad)} × {Redondeo.Formatear(precioFinalUnidad)} €{descuento}{sinImpuesto}").FontSize(7);
                             fila.ConstantItem(70).AlignRight().Text($"{Impuesto.NombreDe([linea.CodigoIva])} {ContenidoLegalFactura.Porcentaje(linea.PorcentajeIva)}").FontSize(7);
                         });
                         if (PlantillaImpreso.SuReferencia(TextosImpreso.Espanol, linea.ReferenciaCliente) is { } suya)
@@ -367,11 +412,26 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
 
                     col.Item().PaddingVertical(3).LineHorizontal(0.5f).LineColor(Colors.Black);
 
-                    col.Item().Row(f => { f.RelativeItem().Text("Base imponible").FontSize(7); f.ConstantItem(70).AlignRight().Text($"{Redondeo.Formatear(factura.BaseImponible)} €").FontSize(7); });
-                    col.Item().Row(f => { f.RelativeItem().Text($"Cuota {impuesto}").FontSize(7); f.ConstantItem(70).AlignRight().Text($"{Redondeo.Formatear(factura.CuotaIva)} €").FontSize(7); });
+                    // Con varios tipos, la base y la cuota de cada uno (arts. 6.2 y 7.1).
+                    var tipos = ContenidoLegalFactura.CuadroImpuestos(factura);
+                    if (tipos.Count > 1)
+                    {
+                        foreach (var tipo in tipos)
+                        {
+                            var suyo = $"{(tipo.EsIgic ? "IGIC" : "IVA")} {ContenidoLegalFactura.Porcentaje(tipo.PorcentajeIva)}";
+                            Fila(col, $"{suyo} de {Redondeo.Formatear(tipo.Base)} €", tipo.CuotaIva);
+                            if (tipo.CuotaRecargo != 0m)
+                            {
+                                Fila(col, $"Recargo {ContenidoLegalFactura.Porcentaje(tipo.PorcentajeRecargo)} de {Redondeo.Formatear(tipo.Base)} €", tipo.CuotaRecargo);
+                            }
+                        }
+                    }
+
+                    Fila(col, "Base imponible", factura.BaseImponible);
+                    Fila(col, $"Cuota {impuesto}", factura.CuotaIva);
                     if (factura.RecargoTotal > 0m)
                     {
-                        col.Item().Row(f => { f.RelativeItem().Text("Recargo de equivalencia").FontSize(7); f.ConstantItem(70).AlignRight().Text($"{Redondeo.Formatear(factura.RecargoTotal)} €").FontSize(7); });
+                        Fila(col, "Recargo de equivalencia", factura.RecargoTotal);
                     }
 
                     col.Item().PaddingTop(3).BorderTop(1.4f).BorderColor(Colors.Black).PaddingTop(3).Row(f =>
@@ -380,6 +440,25 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         f.ConstantItem(80).AlignRight().Text($"{Redondeo.Formatear(factura.Total)} €").Bold().FontSize(13);
                     });
                     col.Item().AlignCenter().Text($"{impuesto} incluido{(impuesto == "Impuestos" ? "s" : string.Empty)}").FontSize(7);
+                    if (factura.Mostrador is { } venta)
+                    {
+                        col.Item().PaddingVertical(3).LineHorizontal(0.5f).LineColor(Colors.Black);
+                        foreach (var cobro in venta.Cobros)
+                        {
+                            Fila(col, cobro.Metodo, cobro.Importe, 8);
+                            if (cobro.Entregado is { } entregado)
+                            {
+                                Fila(col, "Entregado", entregado);
+                                Fila(col, "Cambio", cobro.Cambio, 8);
+                            }
+                        }
+
+                        if (venta.Pendiente > 0m)
+                        {
+                            Fila(col, "Queda a deber", venta.Pendiente, 8);
+                            Centrado(col.Item(), $"Vence el {factura.FechaVencimiento:dd/MM/yyyy}", 7);
+                        }
+                    }
 
                     if (!string.IsNullOrWhiteSpace(factura.MencionFiscal))
                     {

@@ -24,6 +24,7 @@ public static class ReferenciasRegistros
                 ("facturacion.albaran_venta.facturar_a_id", "albaranes de otros clientes que se le facturan"),
                 ("facturacion.devolucion_venta.cliente_id", "devoluciones de venta"),
                 ("facturacion.devolucion_venta.facturar_a_id", "devoluciones de otros clientes que se le abonan"),
+                ("facturacion.ticket_aparcado.cliente_id", "tickets a medias"),
                 ("facturacion.reclamacion_venta.cliente_id", "reclamaciones"),
                 ("facturacion.reclamacion_venta.facturar_a_id", "reclamaciones de otros clientes de lo que se le factura"),
                 ("facturacion.pedido_venta.cliente_id", "pedidos de venta"),

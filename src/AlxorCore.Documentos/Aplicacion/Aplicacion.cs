@@ -17,10 +17,14 @@ public sealed record QrImpreso(byte[] Imagen, string Encima, string? Destacado =
 public interface IGeneradorPdfFactura
 {
     /// <summary>Genera el PDF de la factura con los datos del emisor (la empresa), en el idioma de la factura.</summary>
-    byte[] Generar(FacturaDto factura, EmpresaDto emisor);
+    /// <param name="enRollo">Una factura hecha en el mostrador, en el papel de 80 mm y en español, como los tickets.</param>
+    byte[] Generar(FacturaDto factura, EmpresaDto emisor, bool enRollo = false);
 
     /// <summary>Un solo PDF con esas facturas, una detrás de otra. Cada una numera sus propias páginas.</summary>
     byte[] GenerarVarias(IReadOnlyList<FacturaDto> facturas, EmpresaDto emisor);
+
+    /// <summary>El papel de 80 mm de un ticket, o de una factura hecha en el mostrador, para mandarlo a la impresora desde el navegador sin pasar por un visor de PDF.</summary>
+    string EnRollo(FacturaDto factura, EmpresaDto emisor);
 
     /// <summary>El QR tributario de la factura con su rótulo y, en VERI*FACTU, su leyenda. Null si no lo lleva (empresa del SII).</summary>
     QrImpreso? Qr(FacturaDto factura, EmpresaDto emisor);
@@ -160,10 +164,11 @@ public sealed class GenerarPdfFactura
         _generador = generador;
     }
 
-    public Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default) => EjecutarAsync(empresaId, facturaId, null, ct);
+    public Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default) => EjecutarAsync(empresaId, facturaId, null, ct: ct);
 
     /// <param name="idioma">En cuál. Null = en el de la factura; «es» = en español.</param>
-    public async Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid facturaId, string? idioma, CancellationToken ct = default)
+    /// <param name="enRollo">En el papel de 80 mm del mostrador, siempre en español.</param>
+    public async Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid facturaId, string? idioma, bool enRollo = false, CancellationToken ct = default)
     {
         var datos = await DatosAsync(empresaId, facturaId, ct).ConfigureAwait(false);
         if (datos.EsFallo)
@@ -171,15 +176,30 @@ public sealed class GenerarPdfFactura
             return Resultado.Fallo<DocumentoPdf>(datos.Error);
         }
 
-        var elegido = Idiomas.Elegir(idioma, datos.Valor.Factura.Idioma);
+        var elegido = Idiomas.Elegir(enRollo ? Idiomas.Espanol : idioma, datos.Valor.Factura.Idioma);
         if (elegido.EsFallo)
         {
             return Resultado.Fallo<DocumentoPdf>(elegido.Error);
         }
 
         var factura = await ParaPagarAsync(await _traduccion.EnAsync(empresaId, datos.Valor.Factura, elegido.Valor, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
-        return Resultado.Ok(new DocumentoPdf($"{factura.NumeroCompleto.Replace('/', '-')}.pdf", _generador.Generar(factura, datos.Valor.Empresa),
+        return Resultado.Ok(new DocumentoPdf($"{factura.NumeroCompleto.Replace('/', '-')}.pdf", _generador.Generar(factura, datos.Valor.Empresa, enRollo),
             TextosImpreso.De(factura.Idioma).Con("Factura {0}", factura.NumeroCompleto)) { Idioma = factura.Idioma });
+    }
+
+    /// <summary>El papel de 80 mm de lo que se ha vendido en el mostrador, en SVG.</summary>
+    public async Task<Resultado<string>> RolloAsync(Guid empresaId, Guid facturaId, CancellationToken ct = default)
+    {
+        var datos = await DatosAsync(empresaId, facturaId, ct).ConfigureAwait(false);
+        if (datos.EsFallo)
+        {
+            return Resultado.Fallo<string>(datos.Error);
+        }
+
+        var factura = datos.Valor.Factura;
+        return factura.Mostrador is null && factura.Tipo != nameof(Facturacion.Dominio.TipoFactura.Simplificada)
+            ? Resultado.Fallo<string>(Error.Validacion("factura.no_es_de_mostrador", "Solo se imprime en el papel del mostrador lo que se ha vendido en él."))
+            : Resultado.Ok(_generador.EnRollo(await _traduccion.EnAsync(empresaId, factura, Idiomas.Espanol, ct).ConfigureAwait(false), datos.Valor.Empresa));
     }
 
     /// <summary>

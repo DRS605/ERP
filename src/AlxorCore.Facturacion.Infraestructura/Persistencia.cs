@@ -42,6 +42,8 @@ public sealed class FacturacionDbContext : DbContextEmpresaBase, IUnidadDeTrabaj
 
     public DbSet<AdjuntoReclamacion> AdjuntosReclamacion => Set<AdjuntoReclamacion>();
 
+    public DbSet<TicketAparcado> TicketsAparcados => Set<TicketAparcado>();
+
     public DbSet<CartaPorte> CartasPorte => Set<CartaPorte>();
 
     public DbSet<FicheroDeca> FicherosDeca => Set<FicheroDeca>();
@@ -116,6 +118,8 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.PeriodoDesde).HasColumnName("periodo_desde");
         builder.Property(f => f.PeriodoHasta).HasColumnName("periodo_hasta");
         builder.Property(f => f.FacturaRecurrenteId).HasColumnName("factura_recurrente_id");
+        builder.Property(f => f.PreciosConIvaIncluido).HasColumnName("precios_con_iva").IsRequired();
+        builder.Property(f => f.Mostrador).HasColumnName("mostrador").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<VentaMostrador>());
         builder.HasIndex(f => f.FacturaRecurrenteId).HasDatabaseName("ix_factura_recurrente").HasFilter("factura_recurrente_id IS NOT NULL");
         builder.Property(f => f.PresupuestoId).HasColumnName("presupuesto_id");
         builder.HasIndex(f => f.PresupuestoId).HasDatabaseName("ix_factura_presupuesto").HasFilter("presupuesto_id IS NOT NULL");

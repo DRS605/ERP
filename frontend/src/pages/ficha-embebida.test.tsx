@@ -153,6 +153,14 @@ describe("Ficha embebida en la interfaz clásica", () => {
     expect(marco.avisar).toHaveBeenCalledWith("cerrada", { mensaje: undefined, id: undefined });
   });
 
+  it("el puesto de venta va a toda la ventana, y al salir vuelve a la clásica", async () => {
+    get.mockImplementation((r: string) => (r === "/tickets/opciones" ? Promise.resolve({ metodos: ["Efectivo"], cobrosMaximos: 10, maximoTicket: 3000 }) : r.startsWith("/tickets") || r.startsWith("/familias") ? Promise.resolve([]) : respuesta(r)));
+    abrir("/ficha/tpv/nuevo");
+    expect(await screen.findByLabelText("Artículo o código de barras")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Salir" }));
+    expect(marco.avisar).toHaveBeenCalledWith("cerrada", expect.anything());
+  });
+
   it("una entidad que no es cliente ni proveedor no existe", async () => {
     abrir("/ficha/tractor/a1");
     expect(await screen.findByRole("alert")).toHaveTextContent("Esta ficha no existe.");

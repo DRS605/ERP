@@ -179,6 +179,9 @@ public sealed record FacturaDto(
     /// <summary>La factura periódica de la que ha salido.</summary>
     public Guid? FacturaRecurrenteId { get; init; }
 
+    /// <summary>A qué hora se vendió en el mostrador, quién atendió y cómo se pagó. Null si no se ha hecho en él.</summary>
+    public VentaMostrador? Mostrador { get; init; }
+
     /// <summary>Cuándo se le mandó al cliente por última vez, y a qué correos.</summary>
     public DateTimeOffset? EnviadaEn { get; init; }
 
@@ -301,6 +304,7 @@ public sealed record FacturaDto(
         PeriodoDesde = f.PeriodoDesde,
         PeriodoHasta = f.PeriodoHasta,
         FacturaRecurrenteId = f.FacturaRecurrenteId,
+        Mostrador = f.Mostrador,
         EnviadaEn = f.EnviadaEn,
         EnviadaA = f.EnviadaA,
         CuentaCobro = CuentaCobroDto.De(f.CuentaCobro),

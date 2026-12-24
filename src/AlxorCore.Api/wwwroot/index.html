@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Core Evolution · Map Technology</title>
-  <!-- BUILD:tpv-centimo-v2 -->
-  <meta name="coreevo-build" content="tpv-centimo-v2" />
+  <!-- BUILD:puesto-de-venta-v1 -->
+  <meta name="coreevo-build" content="puesto-de-venta-v1" />
   <!-- Lato incluida en la aplicación (sin depender de internet); la genera `npm run sync:tokens`. -->
   <link rel="stylesheet" href="/fuentes.css" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect width='34' height='34' rx='6' fill='%23f2a93b'/%3E%3Cpath d='M24 11.5a9 9 0 1 0 0 11' fill='none' stroke='%230f1a2a' stroke-width='2.8' stroke-linecap='round'/%3E%3Cpath d='M21 14.5a4.6 4.6 0 1 0 0 5' fill='none' stroke='%230f1a2a' stroke-width='2.8' stroke-linecap='round' opacity='.55'/%3E%3C/svg%3E" />
@@ -314,23 +314,6 @@
     :root[data-theme="dark"] .btn.small.danger:hover { background:rgba(220,80,70,.14); }
     .btn.small[disabled] { opacity:.45; cursor:not-allowed; box-shadow:none; }
 
-    /* ---------- TPV / Tickets ---------- */
-    .tpv { display:grid; grid-template-columns: 1fr 380px; gap: 20px; align-items:start; }
-    @media (max-width: 980px){ .tpv { grid-template-columns: 1fr; } }
-    .tpv-cart { position: sticky; top: 20px; }
-    .scanbar { display:flex; gap:10px; margin-bottom:14px; }
-    .scanbar input { flex:1; }
-    #tpvVideoWrap { display:none; margin-bottom:14px; border-radius:14px; overflow:hidden; background:#04121e; position:relative; }
-    #tpvVideo { width:100%; max-height:280px; object-fit:cover; display:block; }
-    .scanline { position:absolute; left:7%; right:7%; height:2px; background:var(--brand1); box-shadow:0 0 12px var(--brand1); animation:scan 1.7s ease-in-out infinite; }
-    @keyframes scan { 0%,100%{ top:18% } 50%{ top:82% } }
-    .scanhint { position:absolute; left:0; right:0; bottom:0; padding:8px 12px; font-size:12px; color:#fff; background:linear-gradient(transparent, rgba(0,0,0,.55)); }
-    .tpv-res { display:grid; grid-template-columns:repeat(auto-fill,minmax(148px,1fr)); gap:10px; }
-    .tpv-card { border:1px solid var(--line); border-radius:12px; padding:12px; cursor:pointer; background:var(--surface); transition:border-color .15s, transform .1s, box-shadow .15s; }
-    .tpv-card:hover { border-color:var(--accent); transform:translateY(-1px); box-shadow: var(--shadow); }
-    .tpv-card .n { font-weight:650; font-size:13.5px; color:var(--ink); }
-    .tpv-card .c { font-size:11.5px; color:var(--muted); }
-    .tpv-card .p { margin-top:6px; font-weight:750; color:var(--accent-ink); }
     .linea-doc { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1.5fr) 78px 104px 70px 96px 78px 40px 40px; gap:4px 8px; align-items:end; }
     .linea-doc label { margin-top:8px; white-space:nowrap; }
     .linea-doc input[type=number] { text-align:right; padding-inline:8px; appearance:textfield; }
@@ -338,12 +321,6 @@
     .linea-doc .btn { width:100%; padding-inline:0; }
     .linea-doc-nota { font-size:12.5px; margin:4px 0 10px; }
     @media (max-width: 820px){ .linea-doc { grid-template-columns:repeat(4,minmax(0,1fr)); } .linea-doc > :nth-child(-n+2) { grid-column:1/-1; } .modal-bg { padding:12px; } }
-    .cart-line { display:flex; align-items:center; gap:8px; padding:9px 0; border-bottom:1px solid var(--line); }
-    .cart-line .cl-n { flex:1; font-size:13.5px; }
-    .cart-line .cl-n small { color:var(--muted); }
-    .step { display:inline-flex; align-items:center; gap:7px; }
-    .step button { width:25px; height:25px; border-radius:7px; border:1px solid var(--line); background:#fff; font-weight:700; line-height:1; color:var(--ink); }
-    .step button:hover { border-color:var(--accent); color:var(--accent-ink); }
     .cart-tot { display:flex; justify-content:space-between; padding:5px 0; font-size:14px; color:var(--muted); }
     .cart-tot span:last-child { color:var(--ink); font-weight:600; }
     .cart-tot.big { font-size:21px; font-weight:760; color:var(--ink); border-top:2px solid var(--line); margin-top:8px; padding-top:12px; }
@@ -720,7 +697,7 @@
     const moduloActivo = (k, min) => (typeof k === "string" && (k.startsWith("cfg_") || NUCLEO_SIEMPRE.includes(k))) ? true : (MODULOS_ACTIVOS ? MODULOS_ACTIVOS.includes(k) : ((min||1) <= PLAN));
     const NAV = [
       { t:"item", k:"inicio", l:"Inicio", min:1 },
-      { t:"grupo", k:"ventas", l:"Ventas", cerrado:false, items:[["clientes","Clientes",1],["presupuestos","Presupuestos",1],["pedidosventa","Pedidos de venta",2],["facturas","Facturas",1],["recurrentes","Facturación periódica",1],["tpv","TPV · Tickets",1]] },
+      { t:"grupo", k:"ventas", l:"Ventas", cerrado:false, items:[["clientes","Clientes",1],["presupuestos","Presupuestos",1],["pedidosventa","Pedidos de venta",2],["facturas","Facturas",1],["recurrentes","Facturación periódica",1],["tpv","Puesto de venta",1]] },
       { t:"grupo", k:"compras", l:"Compras y gastos", cerrado:false, items:[["proveedores","Proveedores",1],["solicitudes","Solicitudes",2],["pedidos","Pedidos de compra",2],["recepcion","Buzón de facturas",1],["gastos","Gastos",1]] },
       { t:"grupo", k:"articulos", l:"Artículos y almacén", cerrado:false, items:[["productos","Artículos",1],["familias","Familias",1],["inventario","Inventario / Almacenes",2],["produccion","Producción",3],["agro","Agro · Trazabilidad",2]] },
       { t:"grupo", k:"tesoreria", l:"Tesorería", cerrado:false, items:[["bancos","Cuentas bancarias",1],["cobros","Cobros",1],["pagos","Pagos",1],["remesas","Remesas SEPA",2],["conciliacion","Conciliación bancaria",2],["cartera","Cartera inicial",2],["financiacion","Préstamos y leasing",2],["prevision","Previsión de tesorería",1]] },
@@ -740,7 +717,7 @@
       ] },
       { t:"item", k:"instalaciones", l:"Instalaciones", min:1, soloAdmin:true },
     ];
-    const TITULOS = { inicio:"Inicio", presupuestos:"Presupuestos", facturas:"Facturas", tpv:"TPV · Tickets", recurrentes:"Facturación periódica", pedidosventa:"Pedidos de venta", clientes:"Clientes", sujetos:"Sujetos · identidad fiscal", cobros:"Cobros", remesas:"Remesas SEPA", gastos:"Gastos", solicitudes:"Solicitudes de compra", pedidos:"Pedidos de compra", recepcion:"Recepción de facturas", proveedores:"Proveedores", pagos:"Pagos", conciliacion:"Conciliación bancaria", productos:"Artículos", familias:"Familias de artículos", inventario:"Inventario / Almacenes", agro:"Agro · Trazabilidad", produccion:"Producción", personal:"Personal", proyectos:"Proyectos", prevision:"Previsión de tesorería", bancos:"Cuentas bancarias", cartera:"Cartera inicial", financiacion:"Préstamos y leasing", informes:"Informes", gestion:"Análisis de gestión", contabilidad:"Contabilidad", inmovilizado:"Inmovilizado y amortizaciones", divisas:"Divisas y tipos de cambio", aprobaciones:"Aprobaciones y control de firmas", integraciones:"API pública y webhooks", ajustes:"Ajustes", instalaciones:"Instalaciones · Panel de la plataforma" };
+    const TITULOS = { inicio:"Inicio", presupuestos:"Presupuestos", facturas:"Facturas", tpv:"Puesto de venta", recurrentes:"Facturación periódica", pedidosventa:"Pedidos de venta", clientes:"Clientes", sujetos:"Sujetos · identidad fiscal", cobros:"Cobros", remesas:"Remesas SEPA", gastos:"Gastos", solicitudes:"Solicitudes de compra", pedidos:"Pedidos de compra", recepcion:"Recepción de facturas", proveedores:"Proveedores", pagos:"Pagos", conciliacion:"Conciliación bancaria", productos:"Artículos", familias:"Familias de artículos", inventario:"Inventario / Almacenes", agro:"Agro · Trazabilidad", produccion:"Producción", personal:"Personal", proyectos:"Proyectos", prevision:"Previsión de tesorería", bancos:"Cuentas bancarias", cartera:"Cartera inicial", financiacion:"Préstamos y leasing", informes:"Informes", gestion:"Análisis de gestión", contabilidad:"Contabilidad", inmovilizado:"Inmovilizado y amortizaciones", divisas:"Divisas y tipos de cambio", aprobaciones:"Aprobaciones y control de firmas", integraciones:"API pública y webhooks", ajustes:"Ajustes", instalaciones:"Instalaciones · Panel de la plataforma" };
     function renderNav() {
       return NAV.map(n => {
         if (n.t === "item") {
@@ -1003,7 +980,7 @@
       // No se puede entrar a un módulo desactivado para esta empresa (ni por ⌘K ni por enlace directo).
       // Las secciones de configuración/maestros (cfg_*) no son módulos: no pasan por el filtro.
       if(MODULOS_ACTIVOS && k!=="instalaciones" && !CFG[k] && !moduloActivo(k)) k="inicio";
-      if(vista==="tpv" && k!=="tpv" && typeof tpvParar==="function") tpvParar(); vista=k;
+      vista=k;
       document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("active",a.dataset.k===k));
       // Si la sección activa está dentro de una carpeta cerrada, la abrimos para que se vea resaltada.
       const act=document.querySelector("#nav a.active"); const grp=act&&act.closest(".navgroup"); if(grp) grp.classList.remove("closed"); const sg=act&&act.closest(".navsubgroup"); if(sg) sg.classList.remove("closed");
@@ -1944,6 +1921,8 @@
     const almEntrada=as=>almEnUso(as).filter(a=>!a.bloqueado&&a.tipo!=="Transito");
     const almTexto=a=>cpEscapar(a.codigo+" · "+a.nombre)+(a.bloqueado?" (bloqueado)":"");
     // Para el buscador de las líneas: código y nombre a la vista, y además se encuentra por sus códigos de barras.
+    // Códigos de barras de un artículo (el suyo y los de sus envases), para buscarlo por cualquiera de ellos.
+    const codigosDe=p=>(p.codigosBarras||[]).map(c=>c.codigo).join(" ");
     const comboArticulos=ps=>seVenden(ps).map(p=>({v:p.id,l:(p.referencia?p.referencia+" · ":"")+p.nombre,b:codigosDe(p)}));
     async function modalPresupuestoVenta(src){ const [cs,prods]=await Promise.all([api("/clientes"),api("/productos").catch(()=>[]),cargarImpuestos()]); _cacheCli=cs;
       if(!cs.length){ alert("Primero crea un cliente para poder hacerle un presupuesto."); return; }
@@ -2198,86 +2177,10 @@
         else await api("/pagos",{method:"POST",body:JSON.stringify({gastoId:a.sugerencia.documentoId,importe:-a.importe,fecha:a.fecha,metodo:"Transferencia"})});
         a.hecho=true; concPintar(); toast("Movimiento registrado","ok");
       }catch(e){ toast(e.message,"err"); } }
-    /* ---------- TPV / Tickets ---------- */
-    let tpvProductos=[], tpvCart=[], tpvStream=null, tpvTimer=null, tpvDetector=null, tpvUltimo=0, tpvMetodo="Efectivo", tpvUltimoTicket=null;
-    let tpvClientes=[], tpvCliente="", tpvPrecios={}, tpvTurno=0;   // tpvPrecios: el de una unidad de cada artículo, para quien compra
-    async function vTpv() {
-      view('<div class="muted">Cargando artículos…</div>');
-      const [prods,clientes]=await Promise.all([api("/productos"),api("/clientes").catch(()=>[]),cargarImpuestos()]);
-      tpvProductos = seVenden(prods);
-      tpvClientes=(clientes||[]).filter(c=>c.activo!==false&&!c.esPotencial);
-      _comboData['tpvcli']=[{v:"",l:"Sin cliente"},...tpvClientes.map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre+(c.nifFiscal?" · "+c.nifFiscal:"")}))];
-      tpvCart=[]; tpvCliente=""; tpvPrecios={};
-      const soporta = ('BarcodeDetector' in window);
-      const scanBtn = soporta
-        ? `<button class="btn small" onclick="tpvEscanear()" id="tpvScanBtn">Escanear con cámara</button>`
-        : `<button class="btn small secondary" onclick="tpvSinCamara()">Escáner de cámara</button>`;
-      const izq=`<div class="panel"><div class="panel-head"><h2>Punto de venta</h2><div style="display:flex;gap:8px">${scanBtn}<button class="btn small ghost" onclick="modalCierreCaja()">Cierre de caja</button></div></div>
-        <div style="padding:16px 18px">
-          <div id="tpvUltimo"></div>
-          <div id="tpvVideoWrap"><video id="tpvVideo" playsinline muted></video><div class="scanline"></div><div class="scanhint">Apunta al código de barras del artículo · <a href="#" onclick="tpvParar();return false" style="color:#7fe3f7">detener</a></div></div>
-          <div class="scanbar"><input id="tpvBuscar" placeholder="Buscar" oninput="tpvPintarResultados()" onkeydown="tpvBuscarKey(event)" autofocus/></div>
-          <div class="tpv-res" id="tpvResultados"></div>
-        </div></div>`;
-      const der=`<div class="panel tpv-cart"><div class="panel-head"><h2>Ticket</h2><span class="pill part">Serie T</span></div>
-        <div style="padding:14px 18px"><label style="margin-top:0">Cliente</label>${comboHtml('tpvCli','tpvcli','','Buscar','tpvElegirCliente')}<div id="tpvCart"></div></div></div>`;
-      view(`<div class="tpv">${izq}${der}</div>`);
-      tpvPintarResultados(); tpvPintarCarrito(); tpvPintarUltimo();
-    }
-    // Los precios de quien compra: los suyos si se elige cliente; si no, los de la tarifa por defecto o la ficha.
-    const tpvPedirPrecios=lineas=>api("/precios-venta",{method:"POST",body:JSON.stringify({clienteId:tpvCliente||null,fecha:null,lineas})});
-    async function tpvElegirCliente(id){ tpvCliente=id||""; tpvPrecios={}; tpvPintarResultados(); await tpvPreciar(); }
-    // Pone a cada línea el precio de su cantidad. false si no se han podido leer.
-    async function tpvPreciar(){ const turno=++tpvTurno, lineas=[...tpvCart], pedidas=lineas.map(l=>({productoId:l.productoId,cantidad:l.cantidad})); if(!lineas.length) return true;
-      let ps; try{ ps=await tpvPedirPrecios(pedidas); }catch(e){ if(turno===tpvTurno) toast("No se han podido leer los precios: "+e.message,"err"); return false; }
-      if(turno!==tpvTurno) return true;
-      let cambia=false;
-      lineas.forEach((l,j)=>{ const t=ps[j]; if(!t||l.cantidad!==pedidas[j].cantidad) return;
-        if(l.precioUnitario!==t.precioSinDescuento||l.dto!==t.descuentoPorcentaje||l.origen!==t.origen){ cambia=true; l.precioUnitario=t.precioSinDescuento; l.dto=t.descuentoPorcentaje; l.origen=t.origen; } });
-      if(cambia) tpvPintarCarrito(); return true; }
-    // Como el servidor: el precio de la etiqueta (con IVA, a dos decimales) por la cantidad, menos el descuento.
-    const tpvR2=x=>Math.round((x+Number.EPSILON)*100)/100;
-    function tpvImporte(precio,iva,dto,cantidad){ const etiqueta=tpvR2(precio*(1+(iva||0)/100)); return {etiqueta,importe:tpvR2(cantidad*etiqueta*(1-(dto||0)/100))}; }
-    function tpvTotales(){ let base=0,iva=0,rec=0; const c=tpvClientes.find(x=>x.id===tpvCliente);
-      const lineas=tpvCart.map(l=>{ const {etiqueta,importe}=tpvImporte(l.precioUnitario,l.porcentajeIva,l.dto,l.cantidad), b=tpvR2(importe/(1+l.porcentajeIva/100)), p=tpvProductos.find(x=>x.id===l.productoId)||{};
-        base+=b; iva+=importe-b; if(c&&c.recargoEquivalencia&&l.porcentajeIva>0&&p.tipo!=="Servicio"&&!p.sinRecargo) rec+=tpvR2(b*recargoPct(l.codigoIva)/100);
-        return {etiqueta,importe}; });
-      base=tpvR2(base); iva=tpvR2(iva); rec=tpvR2(rec); return {lineas,base,iva,rec,total:tpvR2(base+iva+rec)}; }
-    function tpvPintarUltimo(){ const el=document.getElementById("tpvUltimo"); if(!el)return;
-      if(!tpvUltimoTicket){ el.innerHTML=""; return; }
-      el.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--accent-soft);border-radius:12px;padding:10px 14px;margin-bottom:14px"><span>Último ticket: <strong class="mono">${tpvUltimoTicket.numero}</strong> · ${eur(tpvUltimoTicket.total)} <span class="muted">(${tpvUltimoTicket.metodo})</span></span><button class="btn small ghost" onclick="imprimirTicket('${tpvUltimoTicket.id}')">Imprimir ticket</button></div>`; }
-    function tpvSinCamara(){ toast("Tu navegador no permite escáner de cámara aquí. Usa un lector USB o el buscador.","err"); }
-    // Intro (o el lector de códigos): añade el artículo de ese código o, si se buscaba por nombre y solo sale uno, ese.
-    async function tpvBuscarKey(e){ if(e.key!=="Enter")return; const inp=e.target, q=inp.value.trim(); if(!q)return;
-      const lista=tpvEncontrados(q), esCodigo=/^\S*\d\S*$/.test(q);
-      if(esCodigo) inp.value="";   // el lector puede mandar el siguiente sin esperar
-      const leido=await tpvLeer(q);
-      if(leido||(lista.length===1&&tpvAdd(lista[0].id))){ if(inp.value===q) inp.value=""; }
-      else if(esCodigo&&lista.length>1){ if(!inp.value) inp.value=q; }
-      else if(!lista.length) toast("Ningún artículo tiene el código "+q+".","err");
-      tpvPintarResultados(); }
-    const tpvEncontrados=q=>{ const t=q.toLowerCase().trim(); return tpvProductos.filter(p=>!t||(p.nombre+" "+(p.referencia||"")+" "+codigosDe(p)).toLowerCase().includes(t)); };
-    // Códigos de barras de un artículo (el suyo y los de sus envases), para buscarlo por cualquiera de ellos.
-    const codigosDe=p=>(p.codigosBarras||[]).map(c=>c.codigo).join(" ");
-    // Añade al ticket el artículo de un código con las unidades que lleve (una caja de 6 añade 6). false si no es de ninguno.
-    async function tpvLeer(code){ let l; try{ l=await api("/productos/por-codigo?uso=Venta"+(tpvCliente?"&clienteId="+tpvCliente:"")+"&codigo="+encodeURIComponent(code)); }catch(e){ return false; }
-      if(!l||!l.producto) return false;
-      if(!tpvProductos.some(p=>p.id===l.producto.id)) tpvProductos.push(l.producto);
-      tpvAdd(l.producto.id,l.cantidad||1);
-      toast("Añadido: "+l.producto.nombre+(l.factor!==1?" · "+l.unidad+" de "+numCant(l.factor):""),"ok"); return true; }
-    function tpvPintarResultados(){ const lista=tpvEncontrados(document.getElementById("tpvBuscar")?.value||"").slice(0,12);
-      const suyo=p=>{ const t=tpvPrecios[p.id]; return tpvImporte(t?t.precioSinDescuento:p.precioUnitario,p.porcentajeIva,t?t.descuentoPorcentaje:0,1).importe; };
-      const html=lista.map(p=>`<div class="tpv-card" onclick="tpvAdd('${p.id}')"><div class="n">${cpEscapar(p.nombre)}</div><div class="c mono">${cpEscapar(p.referencia||"—")}</div><div class="p" data-precio="${p.id}">${eur(suyo(p))}</div></div>`).join("");
-      const el=document.getElementById("tpvResultados"); if(el) el.innerHTML=html||`<div class="muted" style="padding:10px">Sin artículos. Créalos en Artículos con su código.</div>`;
-      const faltan=lista.filter(p=>!tpvPrecios[p.id]), cliente=tpvCliente; if(!faltan.length) return;
-      tpvPedirPrecios(faltan.map(p=>({productoId:p.id,cantidad:1}))).then(ps=>{ if(cliente!==tpvCliente) return;
-        faltan.forEach((p,j)=>{ if(!ps[j]) return; tpvPrecios[p.id]=ps[j]; const c=document.querySelector(`#tpvResultados [data-precio="${p.id}"]`); if(c) c.textContent=eur(suyo(p)); }); }).catch(()=>{}); }
-    function tpvAdd(id,n=1){ const p=tpvProductos.find(x=>x.id===id); if(!p)return false;
-      const ex=tpvCart.find(l=>l.productoId===id); if(ex) ex.cantidad=Math.round((ex.cantidad+n)*1000)/1000; else { const t=tpvPrecios[id]; tpvCart.push({productoId:id,descripcion:p.nombre,referencia:p.referencia,precioUnitario:t?t.precioSinDescuento:p.precioUnitario,dto:t?t.descuentoPorcentaje:0,origen:t?t.origen:null,codigoIva:p.codigoIva,porcentajeIva:p.porcentajeIva,cantidad:n}); }
-      tpvPintarCarrito(); tpvPreciar(); return true; }
-    function tpvPaso(i,d){ tpvCart[i].cantidad=Math.round((tpvCart[i].cantidad+d)*1000)/1000; if(tpvCart[i].cantidad<=0) tpvCart.splice(i,1); tpvPintarCarrito(); tpvPreciar(); }
-    function tpvSetCant(i,v){ const n=Number(String(v).replace(",",".")); tpvCart[i].cantidad=isNaN(n)||n<0?0:n; if(tpvCart[i].cantidad===0) tpvCart.splice(i,1); tpvPintarCarrito(); tpvPreciar(); }
-    function tpvCantidad(i){ const l=tpvCart[i]; if(!l)return; const v=prompt("Cantidad de "+l.descripcion+":",numCant(l.cantidad)); if(v===null)return; tpvSetCant(i,String(v)); }
+    /* ---------- Puesto de venta (TPV) ---------- */
+    // Es una pantalla React: se abre encima, sin menú.
+    function vTpv(){ abrirFichaReact("tpv", null);
+      view('<div class="panel"><div class="panel-head"><h2>Puesto de venta</h2></div><div style="padding:18px"><button class="btn small" onclick="abrirFichaReact(\'tpv\',null)">Abrir</button></div></div>'); }
     const numCant=n=>(Number(n)||0).toLocaleString("es-ES",{maximumFractionDigits:3});   // cantidad: siempre con separador de miles
     // Lo que lleva el kit de una línea («6 ud · Aceite 1 l»), y la cantidad de un componente con su merma.
     const lineasKit=l=>(l.kit?.componentes||[]).map(c=>`${numCant(c.cantidad*l.cantidad)} ${c.unidad} · ${cpEscapar(c.descripcion)}`);
@@ -2287,50 +2190,6 @@
     // Nombre legible de un tipo de movimiento de stock (el libro único de existencias los guarda en inglés-técnico: «DevolucionVenta»).
     const TIPOS_MOV_STOCK={Entrada:"Entrada",Salida:"Salida",Ajuste:"Ajuste",TraspasoSalida:"Traspaso (salida)",TraspasoEntrada:"Traspaso (entrada)",Consumo:"Consumo",Venta:"Venta",DevolucionVenta:"Devolución de venta"};
     const tipoMov=t=>TIPOS_MOV_STOCK[t]||t;
-    function tpvPintarCarrito(){ const el=document.getElementById("tpvCart"); if(!el)return;
-      if(!tpvCart.length){ el.innerHTML=`<div class="empty" style="padding:28px 6px"><div class="big">${ICON.tpv}</div><h3>Ticket vacío</h3><p>Escanea o toca un artículo para añadirlo.</p></div>`; return; }
-      // Precios de venta CON IVA incluido: el total es la suma de los precios de estantería (lo que paga
-      // el cliente). La base y el IVA se desglosan hacia atrás, igual que en el servidor, para que cuadre.
-      const {lineas,base,iva,rec,total}=tpvTotales();
-      const especial={Cliente:" · precio del cliente",TipoCliente:" · precio de su tipo de cliente"};
-      const filas=tpvCart.map((l,i)=>{ const {etiqueta,importe}=lineas[i];   // 2 uds × 1,35 = 2,70 (no 2,71)
-        return `<div class="cart-line"><div class="cl-n">${cpEscapar(l.descripcion)}<br><small>${eur(etiqueta)}${l.dto?` −${numCant(l.dto)} %`:""} · IVA ${numCant(l.porcentajeIva)} %${especial[l.origen]||""}</small></div><div class="step"><button onclick="tpvPaso(${i},-1)">−</button><button onclick="tpvCantidad(${i})" title="Tocar para escribir la cantidad" style="min-width:50px;padding:6px 8px;font-weight:700;font-size:15px;cursor:pointer">${numCant(l.cantidad)}</button><button onclick="tpvPaso(${i},1)">+</button></div><div class="num" style="width:78px;text-align:right"><strong>${eur(importe)}</strong></div></div>`; }).join("");
-      const metodos=["Efectivo","Tarjeta","Bizum"].map(m=>`<option value="${m}"${m===tpvMetodo?" selected":""}>${m}</option>`).join("");
-      const cambio=tpvMetodo==="Efectivo"?`<div class="grid2" style="margin-top:10px"><div><label>Entregado (€)</label><input id="tpvEnt" type="number" step="0.01" oninput="tpvCambio(${total})"/></div><div><label>Cambio a devolver</label><div id="tpvCambioOut" style="font-weight:750;font-size:18px;padding:8px 0">—</div></div></div>`:"";
-      el.innerHTML=filas+`<div style="margin-top:12px">
-        <div class="cart-tot"><span>Base</span><span>${eur(base)}</span></div>
-        <div class="cart-tot"><span>IVA</span><span>${eur(iva)}</span></div>
-        ${rec>0?`<div class="cart-tot"><span>Recargo de equivalencia</span><span>${eur(rec)}</span></div>`:""}
-        <div class="cart-tot big"><span>Total</span><span>${eur(total)}</span></div>
-        <label style="margin-top:12px">Método de pago</label><select id="tpvMetodo" onchange="tpvMetodo=this.value;tpvPintarCarrito()">${metodos}</select>
-        ${cambio}
-        <button class="btn" style="margin-top:14px" onclick="tpvCobrar()">Cobrar y emitir ticket · ${eur(total)}</button></div>`; }
-    function tpvCambio(total){ const e=Number(document.getElementById("tpvEnt").value||0); const out=document.getElementById("tpvCambioOut"); if(!out)return;
-      if(e<=0){ out.textContent="—"; out.style.color=""; return; }
-      const c=e-total; out.textContent=c>=0?eur(c):"Falta "+eur(-c); out.style.color=c>=0?"var(--pos)":"var(--neg)"; }
-    async function modalCierreCaja(){
-      const hoy=hoyIso();
-      let c; try{ c=await api("/informes/cierre-caja?dia="+hoy); }catch(e){ toast(e.message,"err"); return; }
-      const filas=(c.cobrosPorMetodo||[]).map(m=>`<div class="cart-tot"><span>${m.metodo} <span class="muted">(${m.numero})</span></span><span>${eur(m.importe)}</span></div>`).join("")||'<p class="muted">Sin cobros hoy.</p>';
-      abrir("Cierre de caja · "+fdate(hoy),`${filas}
-        <div class="cart-tot big" style="margin-top:8px"><span>Cobrado</span><span style="color:var(--pos)">${eur(c.totalCobrado)}</span></div>
-        <div class="cart-tot"><span>Pagado (salidas)</span><span style="color:var(--neg)">${eur(c.totalPagado)}</span></div>
-        <div class="cart-tot big"><span>Neto en caja</span><span>${eur(c.neto)}</span></div>
-        `,()=>{}); }
-    async function tpvCobrar(){ if(!tpvCart.length){ toast("Añade artículos al ticket.","err"); return; }
-      // Se cobra lo que se ve: si el precio ha cambiado mientras tanto, se enseña el total nuevo antes de cobrar.
-      const visto=tpvTotales().total; if(!await tpvPreciar()) return;
-      const ahora=tpvTotales().total; if(ahora!==visto){ toast(`Han cambiado los precios: el total es ${eur(ahora)}. Vuelve a cobrar.`,"err"); return; }
-      const lineas=tpvCart.map(l=>({productoId:l.productoId,descripcion:null,cantidad:l.cantidad,precioUnitario:l.precioUnitario,porcentajeDescuento:l.dto||0,codigoIva:l.codigoIva}));
-      try{ const t=await api("/tickets",{method:"POST",body:JSON.stringify({clienteId:tpvCliente||null,lineas})});
-        // El ticket se cobra en el acto: registramos el cobro por el total con su método de pago.
-        try{ await api("/cobros",{method:"POST",body:JSON.stringify({facturaId:t.id,importe:t.total,metodo:tpvMetodo})}); }catch(e){ toast("Ticket emitido, pero el cobro no se registró: "+e.message,"err"); }
-        tpvUltimoTicket={id:t.id,numero:t.numeroCompleto,total:t.total,metodo:tpvMetodo};
-        tpvCart=[]; if(tpvCliente){ comboSet("tpvCli",""); tpvElegirCliente(""); }   // el siguiente empieza sin cliente
-        tpvPintarCarrito(); tpvPintarUltimo();
-        imprimirTicket(t.id);   // imprime el ticket automáticamente al emitir (silencioso con el acceso de tienda)
-        toast(`Ticket ${t.numeroCompleto} cobrado (${tpvMetodo}) · ${eur(t.total)}`,"ok"); }
-      catch(e){ toast(e.message,"err"); } }
     async function abrirXml(id){ try{
         const r=await fetch(`/facturas/${id}/verifactu.xml`,{headers:{Authorization:"Bearer "+token}});
         if(!r.ok) throw new Error("No se pudo generar el XML");
@@ -2343,81 +2202,6 @@
       }catch(e){ toast(e.message,"err"); } }
     async function abrirPdfFactura(id, imprimir){ try{ await abrirPdfRuta(`/facturas/${id}/pdf`, imprimir); }
       catch(e){ toast(e.message,"err"); } }
-    // Impresión DIRECTA del ticket: construye el ticket como HTML (80 mm, todo en negro, con su QR tributario)
-    // y lo manda a la impresora sin pasar por el visor de PDF (Adobe).
-    const escTk=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-    // Emblema por defecto (cesta de la compra, negro) cuando la empresa no tiene logo subido.
-    const EMBLEMA_CESTA='<svg width="46" height="46" viewBox="0 0 64 64"><g fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 26 h36 l-4 26 h-28 z"/><path d="M20 26 a12 11 0 0 1 24 0"/><line x1="24" y1="31" x2="22" y2="47"/><line x1="32" y1="31" x2="32" y2="47"/><line x1="40" y1="31" x2="42" y2="47"/></g></svg>';
-    function ticketHtml(f, emp, qr){
-      const e=emp||{};
-      const dir=[e.calle,[e.codigoPostal,e.poblacion].filter(Boolean).join(" "),e.provincia].filter(Boolean).join(" · ");
-      const contacto=[e.telefono,e.web,e.emailContacto].filter(Boolean).join(" · ");
-      const icono=e.logoPng?`<img src="data:image/png;base64,${e.logoPng}" style="max-height:52px;max-width:62%"/>`:EMBLEMA_CESTA;
-      const lineas=(f.lineas||[]).map(l=>{ const pct=l.porcentajeIva||0; const pFinalU=l.precioUnitario*(1+pct/100); const lineaFinal=(l.base+l.cuotaIva);
-        return `<div class="it"><div class="row"><span class="b">${escTk(l.descripcion)}</span><span class="b">${eur(lineaFinal)}</span></div><div class="row s"><span>${numCant(l.cantidad)} × ${eur(pFinalU)}${l.porcentajeDescuento?` · dto. ${numCant(l.porcentajeDescuento)} %`:""}</span><span>${esIgic(l.codigoIva)?"IGIC":"IVA"} ${numCant(pct)} %</span></div>${l.referenciaCliente?`<div class="s">Su ref.: ${escTk(l.referenciaCliente)}</div>`:""}${l.kit?.desglosar?lineasKit(l).map(t=>`<div class="s">${t}</div>`).join(""):""}</div>`; }).join("");
-      const mencion=[f.mencionFiscal,f.mencionPlastico].filter(Boolean).map(m=>`<div class="s" style="margin-top:6px;font-style:italic">${escTk(m)}</div>`).join("");
-      const pie=(e.textoPie&&e.textoPie.trim())?escTk(e.textoPie):"Gracias por su compra";
-      const fecha=fdate(f.fechaEmision);
-      const cab=[e.nif?("NIF "+escTk(e.nif)):"",dir?escTk(dir):""].filter(Boolean).join(" · ");
-      const impuesto=nombreImpuesto((f.lineas||[]).map(l=>l.codigoIva));
-      // Lo primero del ticket, como en su PDF: entre 30 y 40 mm sin contar el margen blanco.
-      const codigo=qr?`<div class="c s">${escTk(qr.encima)}</div><div class="c" style="margin:6px 0"><img src="data:image/png;base64,${qr.imagen}" alt="" style="width:32mm;height:32mm;image-rendering:pixelated"/></div>${qr.destacado?`<div class="c b">${escTk(qr.destacado)}</div><div class="c s">${escTk(qr.debajo)}</div>`:""}<div class="dot"></div>`:"";
-      return `<!doctype html><html><head><meta charset="utf-8"><style>
-        @page{size:72mm auto;margin:0}
-        html,body{margin:0;padding:0}
-        body{width:72mm;padding:5mm 3mm;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-        *{color:#000!important}
-        .c{text-align:center} .b{font-weight:700} .s{font-size:10px}
-        .row{display:flex;justify-content:space-between;gap:8px}
-        .dot{border-top:1.5px dotted #000;margin:8px 0}
-        .dbl{border-top:3px double #000;margin:7px 0}
-        .big{font-size:16px;font-weight:800}
-        .name{font-size:15px;font-weight:800;margin-top:4px}
-        .it{margin-top:6px}
-      </style></head><body>
-        ${codigo}<div class="c">${icono}</div>
-        <div class="c name">${escTk(e.razonSocial||"")}</div>
-        ${cab?`<div class="c s">${cab}</div>`:""}
-        ${contacto?`<div class="c s">${contacto}</div>`:""}
-        <div class="dot"></div>
-        <div class="c s">Ticket ${escTk(f.numeroCompleto)} · ${fecha}</div>
-        ${f.clienteId?`<div class="c s">${escTk(f.clienteNombre)}${f.clienteNif?" · NIF "+escTk(f.clienteNif):""}</div>`:""}
-        <div class="dot"></div>
-        ${lineas}
-        <div class="dot"></div>
-        <div class="row s"><span>Base imponible</span><span>${eur(f.baseImponible)}</span></div>
-        <div class="row s"><span>Cuota ${impuesto}</span><span>${eur(f.cuotaIva)}</span></div>
-        ${f.recargoTotal>0?`<div class="row s"><span>Recargo de equivalencia</span><span>${eur(f.recargoTotal)}</span></div>`:""}
-        <div class="dbl"></div>
-        <div class="row big"><span>TOTAL</span><span>${eur(f.total)}</span></div>
-        <div class="c s">${impuesto} incluido${impuesto==="Impuestos"?"s":""}</div>
-        ${mencion}
-        <div class="dot"></div>
-        <div class="c b" style="font-size:13px">${pie}</div>
-        <div class="c s" style="margin-top:6px">Emitido con Core Evolution · Map Technology</div>
-      </body></html>`;
-    }
-    async function imprimirTicket(id){ try{
-        const f=await api(`/facturas/${id}`);
-        const emp=await api("/empresas/actual").catch(()=>null);
-        const html=ticketHtml(f,emp,await api(`/facturas/${id}/qr`));
-        let ifr=document.getElementById("ticketPrint"); if(ifr) ifr.remove();
-        ifr=document.createElement("iframe"); ifr.id="ticketPrint";
-        // Fuera de pantalla pero con tamaño real (más fiable que 0×0 para que renderice e imprima).
-        ifr.style.cssText="position:fixed;left:-9999px;top:0;width:80mm;height:600px;border:0";
-        ifr.onload=()=>{ setTimeout(()=>{ try{ ifr.contentWindow.focus(); ifr.contentWindow.print(); }catch(e){} }, 120); };
-        document.body.appendChild(ifr); ifr.srcdoc=html;
-      }catch(e){ toast(e.message,"err"); } }
-    async function tpvEscanear(){ if(!('BarcodeDetector' in window)){ tpvSinCamara(); return; }
-      try{ tpvStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
-        const v=document.getElementById("tpvVideo"); v.srcObject=tpvStream; await v.play();
-        document.getElementById("tpvVideoWrap").style.display="block";
-        tpvDetector=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","itf","code_128","qr_code","data_matrix"]});
-        tpvTimer=setInterval(async()=>{ try{ const cs=await tpvDetector.detect(v); if(cs&&cs.length) tpvPorCodigo(cs[0].rawValue); }catch{} },350);
-      }catch(e){ toast("No se pudo abrir la cámara: "+e.message,"err"); } }
-    function tpvParar(){ if(tpvTimer){clearInterval(tpvTimer);tpvTimer=null;} if(tpvStream){tpvStream.getTracks().forEach(t=>t.stop());tpvStream=null;} const w=document.getElementById("tpvVideoWrap"); if(w)w.style.display="none"; }
-    async function tpvPorCodigo(code){ const now=Date.now(); if(now-tpvUltimo<1200)return; tpvUltimo=now;
-      if(!await tpvLeer(code)) toast("Ningún artículo tiene el código "+code+".","err"); }
     let toastT=null;
     function toast(msg,tipo=""){ let el=document.getElementById("toast"); if(!el){ el=document.createElement("div"); el.id="toast"; el.className="toast"; document.body.appendChild(el);} el.className="toast "+tipo; el.textContent=msg; requestAnimationFrame(()=>el.classList.add("show")); clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove("show"),2600); }
 
@@ -6966,7 +6750,7 @@
       catch(e){ toast("No se puede abrir la ficha: el navegador no deja guardar la sesión.","err"); return; }
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
-      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="carta-porte"?"Carta de porte":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":entidad==="marca"?"Ficha de la marca":entidad==="fabricante"?"Ficha del fabricante":entidad==="mercancia"?"Ficha del código de mercancía":entidad==="peligrosa"?"Ficha de la mercancía peligrosa":entidad==="familia"?"Ficha de la familia":entidad==="tarifa"?"Ficha de la tarifa de venta":entidad==="factura-periodica"?"Factura periódica":entidad==="caracteristica"?"Ficha de la característica":"Ficha del proveedor";
+      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="carta-porte"?"Carta de porte":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":entidad==="marca"?"Ficha de la marca":entidad==="fabricante"?"Ficha del fabricante":entidad==="mercancia"?"Ficha del código de mercancía":entidad==="peligrosa"?"Ficha de la mercancía peligrosa":entidad==="familia"?"Ficha de la familia":entidad==="tarifa"?"Ficha de la tarifa de venta":entidad==="factura-periodica"?"Factura periódica":entidad==="tpv"?"Puesto de venta":entidad==="caracteristica"?"Ficha de la característica":"Ficha del proveedor";
       const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"", opc.copia?"copia="+encodeURIComponent(opc.copia):"", opc.padre?"padre="+encodeURIComponent(opc.padre):"", opc.albaran?"albaran="+encodeURIComponent(opc.albaran):"",
         opc.desde&&opc.hasta?"desde="+encodeURIComponent(opc.desde)+"&hasta="+encodeURIComponent(opc.hasta):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
@@ -7260,7 +7044,7 @@
     // la pone el servidor al emitir: al copiar o rectificar una factura se quita la que traía.
     const cuotaPlastico=kg=>red2(Math.round(Number((kg*1000).toPrecision(14)))/1000*0.45);
     const sinImpuestoPlastico=ls=>(ls||[]).filter(l=>!l.esImpuestoPlastico);
-    const mencionesDocHtml=d=>[d.mencionFiscal,d.mencionPlastico].filter(Boolean).map(m=>`<p style="margin:12px 0 0;font-size:13px;font-style:italic">${escTk(m)}</p>`).join("");
+    const mencionesDocHtml=d=>[d.mencionFiscal,d.mencionPlastico].filter(Boolean).map(m=>`<p style="margin:12px 0 0;font-size:13px;font-style:italic">${cpEscapar(m)}</p>`).join("");
     const facLineaDe=l=>({productoId:l.productoId||null,descripcion:l.descripcion,cantidad:l.cantidad,precio:l.precioUnitario,iva:l.codigoIva,dto:l.porcentajeDescuento||0,up:l.unidadPrecio||null,pep:l.precioEnUnidadPrecio||null,fp:l.factorPrecio||1,aMano:true});
     // Cada línea con artículo lleva el precio y el descuento que le tocan al cliente ese día por esa cantidad, salvo los que se
     // ponen a mano (si su tarifa lo permite) y los que ya tenía el documento que se cambia. Se vuelven a pedir al cambiar el
@@ -7310,7 +7094,7 @@
       <div><label>Artículo</label>${comboHtml('fprod_'+i,'prod',l.productoId||'','Buscar','facLineaProd',i)}</div>
       <div><label>Descripción</label><input value="${(l.descripcion||'').replace(/"/g,'&quot;')}" oninput="_facLineas[${i}].descripcion=this.value"/></div>
       <div><label>Cant.</label><input type="number" step="0.001" value="${l.cantidad}" oninput="facCantidad(${i},this.value)"/></div>
-      <div><label>Precio €${l.pep?` <span class="muted" style="font-size:10px">${numCant(l.pep)}/${escTk(l.up||'ud')}×${numCant(l.fp||1)}</span>`:''}</label><input id="fac_p_${i}" type="number" step="any" value="${l.pep?(Math.round(l.pep*(l.fp||1)*1e6)/1e6):l.precio}" ${facFijo(l)?'disabled title="Su tarifa no deja cambiar el precio en los documentos"':l.pep?'readonly title="Precio por unidad pactada; usa ⚖ para cambiarlo"':''} oninput="facAMano(${i},'precio',this.value)"/></div>
+      <div><label>Precio €${l.pep?` <span class="muted" style="font-size:10px">${numCant(l.pep)}/${cpEscapar(l.up||'ud')}×${numCant(l.fp||1)}</span>`:''}</label><input id="fac_p_${i}" type="number" step="any" value="${l.pep?(Math.round(l.pep*(l.fp||1)*1e6)/1e6):l.precio}" ${facFijo(l)?'disabled title="Su tarifa no deja cambiar el precio en los documentos"':l.pep?'readonly title="Precio por unidad pactada; usa ⚖ para cambiarlo"':''} oninput="facAMano(${i},'precio',this.value)"/></div>
       <div><label>Dto %</label><input id="fac_d_${i}" type="number" step="0.01" value="${l.dto||0}" ${facFijo(l)?'disabled title="Su tarifa no deja cambiar el precio en los documentos"':''} oninput="facAMano(${i},'dto',this.value)"/></div>
       <div><label>IVA</label><select onchange="_facLineas[${i}].iva=this.value;facTotal()">${ivaOpts(l.iva,"venta",true)}</select></div>
       <div><label>Margen</label><div class="num" id="fac_m_${i}" style="font-size:12px;padding-bottom:9px">—</div></div>

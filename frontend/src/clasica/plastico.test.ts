@@ -65,8 +65,4 @@ describe("Interfaz clásica: el impuesto de los envases de plástico", () => {
     expect(evaluar<number>("_rcLineas.length")).toBe(1);
     expect(texto("rc_total")).toBe("Total corregido (sin recargo ni retención): 373,89 €, con 9,00 € del impuesto de los envases de plástico");
   });
-
-  it("el ticket impreso dice lo que lleva dentro", () => {
-    expect(evaluar<string>(`ticketHtml(${JSON.stringify(FACTURA)}, null)`)).toContain(MENCION);
-  });
 });

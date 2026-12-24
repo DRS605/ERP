@@ -30,7 +30,20 @@ public static class EndpointsDocumentos
         ArgumentNullException.ThrowIfNull(rutas);
 
         rutas.MapGet("/facturas/{id:guid}/pdf", PdfAsync)
-            .WithTags("Documentos").WithSummary("Descarga el PDF de una factura, en el idioma en que se emitió o en otro (idioma=es para una copia en español).")
+            .WithTags("Documentos").WithSummary("Descarga el PDF de una factura, en el idioma en que se emitió o en otro (idioma=es para una copia en español). Con rollo=true, en el papel de 80 mm del mostrador.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        rutas.MapGet("/facturas/{id:guid}/rollo.svg", async (Guid id, IContextoEmpresa contexto, GenerarPdfFactura caso, CancellationToken ct) =>
+            {
+                if (contexto.EmpresaId is not { } empresaId)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                var rollo = await caso.RolloAsync(empresaId, id, ct).ConfigureAwait(false);
+                return rollo.EsCorrecto ? Results.Text(rollo.Valor, "image/svg+xml") : ResultadosHttp.AProblema(rollo.Error);
+            })
+            .WithTags("Documentos").WithSummary("El papel de 80 mm de un ticket o de una factura de mostrador, para mandarlo a la impresora desde el navegador.")
             .RequierePermiso(Permisos.FacturaLeer);
 
         rutas.MapGet("/facturas/{id:guid}/qr", async (Guid id, IContextoEmpresa contexto, GenerarPdfFactura caso, CancellationToken ct) =>
@@ -126,14 +139,14 @@ public static class EndpointsDocumentos
         return (await caso.EjecutarAsync(contexto.EmpresaId.Value, documento, id, ct).ConfigureAwait(false)).AOk();
     }
 
-    private static async Task<IResult> PdfAsync(Guid id, string? idioma, IContextoEmpresa contexto, GenerarPdfFactura caso, CancellationToken ct)
+    private static async Task<IResult> PdfAsync(Guid id, string? idioma, bool? rollo, IContextoEmpresa contexto, GenerarPdfFactura caso, CancellationToken ct)
     {
         if (contexto.EmpresaId is null)
         {
             return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
         }
 
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, idioma, ct).ConfigureAwait(false);
+        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, idioma, rollo == true, ct).ConfigureAwait(false);
         return resultado.EsCorrecto
             ? Results.File(resultado.Valor.Contenido, "application/pdf", resultado.Valor.NombreArchivo)
             : ResultadosHttp.AProblema(resultado.Error);

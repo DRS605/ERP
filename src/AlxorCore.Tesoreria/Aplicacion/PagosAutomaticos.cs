@@ -1,4 +1,5 @@
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Resultados;
 
 namespace AlxorCore.Tesoreria.Aplicacion;
 
@@ -20,6 +21,21 @@ public sealed class PagosAutomaticos : IPagosAutomaticos
 
     public Task RegistrarCobroTotalAsync(Guid empresaId, Guid facturaId, decimal importe, DateOnly fecha, string? metodo = null, CancellationToken ct = default) =>
         _cobro.EjecutarAsync(empresaId, new RegistrarCobroComando(facturaId, importe, fecha, string.IsNullOrWhiteSpace(metodo) ? "Contado" : metodo), ct);
+
+    public async Task<Resultado> RegistrarCobrosAsync(Guid empresaId, Guid facturaId, IReadOnlyList<(string Metodo, decimal Importe)> cobros, DateOnly fecha, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cobros);
+        foreach (var (metodo, importe) in cobros)
+        {
+            var apuntado = await _cobro.EjecutarAsync(empresaId, new RegistrarCobroComando(facturaId, importe, fecha, metodo), ct).ConfigureAwait(false);
+            if (apuntado.EsFallo)
+            {
+                return Resultado.Fallo(apuntado.Error);
+            }
+        }
+
+        return Resultado.Ok();
+    }
 
     public Task RegistrarPagoTotalAsync(Guid empresaId, Guid gastoId, decimal importe, DateOnly fecha, string? metodo = null, CancellationToken ct = default) =>
         _pago.EjecutarAsync(empresaId, new RegistrarPagoComando(gastoId, importe, fecha, string.IsNullOrWhiteSpace(metodo) ? "Contado" : metodo), ct);

@@ -1053,6 +1053,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("metodo_rectificacion");
 
+                    b.Property<string>("Mostrador")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("mostrador");
+
                     b.Property<string>("MotivoAnulacion")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
@@ -1106,6 +1110,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
                         .HasColumnName("portes");
+
+                    b.Property<bool>("PreciosConIvaIncluido")
+                        .HasColumnType("boolean")
+                        .HasColumnName("precios_con_iva");
 
                     b.Property<string>("Prefijo")
                         .IsRequired()
@@ -2216,6 +2224,69 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_solicitud_factura_empresa_estado");
 
                     b.ToTable("solicitud_factura_pendiente", "facturacion");
+                });
+
+            modelBuilder.Entity("AlxorCore.Facturacion.Dominio.TicketAparcado", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AparcadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("aparcado_en");
+
+                    b.Property<Guid?>("AparcadoPorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("aparcado_por_id");
+
+                    b.Property<string>("AparcadoPorNombre")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("aparcado_por_nombre");
+
+                    b.Property<Guid?>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
+                    b.Property<string>("ClienteNombre")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("cliente_nombre");
+
+                    b.Property<bool>("ConFactura")
+                        .HasColumnType("boolean")
+                        .HasColumnName("con_factura");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Lineas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("lineas")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nombre");
+
+                    b.Property<decimal>("Total")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("total");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "AparcadoEn")
+                        .HasDatabaseName("ix_ticket_aparcado_empresa");
+
+                    b.ToTable("ticket_aparcado", "facturacion");
                 });
 
             modelBuilder.Entity("AlxorCore.Facturacion.Dominio.AdjuntoReclamacion", b =>

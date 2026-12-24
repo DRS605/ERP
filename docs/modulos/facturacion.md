@@ -359,11 +359,9 @@ identifica se congela como *"Cliente de contado"* y `cliente_id` queda nulo) y c
 **serie** (`T` por defecto) y, al ser una factura más, aparece en listados, cobros y libros de IVA.
 
 El caso de uso `EmitirTicket` comparte con la emisión ordinaria la resolución de líneas y la
-numeración correlativa. El TPV de la interfaz añade artículos por **código de barras** (cámara del
-móvil vía `BarcodeDetector`, o lector USB / buscador), **cobra en el acto** (registra el cobro por el
-total con su método de pago en Tesorería) y permite **imprimir el ticket**. El PDF de un ticket se
-genera en **formato rollo de 80 mm** (el resto de facturas siguen en A4), reutilizando el mismo
-endpoint `GET /facturas/{id}/pdf`.
+numeración correlativa. La pantalla, el cobro, los tickets a medias, cuándo hay que hacer factura y la
+API están en `puesto-de-venta.md`. El PDF de un ticket se genera en **formato rollo de 80 mm** (el resto
+de facturas, en A4 salvo que se pida `?rollo=true`) con el mismo endpoint `GET /facturas/{id}/pdf`.
 
 Cada línea lleva el precio y el descuento del cliente que se elija o, sin cliente, los de la tarifa por defecto (ver
 `tarifas.md`). El precio de la etiqueta (con IVA, a dos decimales) se multiplica por la cantidad y después se descuenta. Con cliente, el
