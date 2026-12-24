@@ -226,7 +226,7 @@ public sealed class LotesYTrazabilidadTests : IClassFixture<FabricaApiPruebas>
         var n1 = (await c.GetFromJsonAsync<TrazaResp>($"/inventario/lotes/{await LoteAsync(c, "N-1")}/trazabilidad"))!;
         (n1.Proveedor, n1.ProveedorTelefono).Should().Be(("Cítricos del Sur SL", "950 111 222"));
         var entrada = n1.Entradas.Single();
-        (entrada.Cantidad, entrada.Documento, entrada.Proveedor, entrada.SuAlbaran).Should().Be((100m, "Albarán 1", "Cítricos del Sur SL", "AC-778"));
+        (entrada.Cantidad, entrada.Documento, entrada.Proveedor, entrada.SuAlbaran).Should().Be((100m, $"Albarán AC{Ayudas.Hoy.Year}/00001", "Cítricos del Sur SL", "AC-778"));
         n1.HechoCon.Should().BeEmpty();
         n1.UsadoEn.Select(p => (p.Nivel, p.Articulo, p.Lote, p.Cantidad, p.Documento)).Should().Equal((1, "Zumo", "Z-1", 30m, "OF-1"), (2, "Caja de zumo", "C-1", 3m, "OF-2"));
         n1.Ventas.Select(v => (v.Articulo, v.Cantidad, v.TipoDocumento, v.Documento, v.Cliente)).Should().BeEquivalentTo(

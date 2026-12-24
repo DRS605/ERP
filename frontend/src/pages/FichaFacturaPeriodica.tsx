@@ -6,6 +6,7 @@ import { CampoDivisa } from "../components/CampoDivisa";
 import { DireccionEnvio, useDireccionesEnvio } from "../components/DireccionEnvio";
 import { Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
+import { CampoSerie } from "../components/SelectorSerie";
 import { LineasVenta } from "../components/LineasVenta";
 import { RevisarPeriodicas } from "../components/RevisarPeriodicas";
 import { TotalesPrevistos } from "../components/TotalesPrevistos";
@@ -28,7 +29,7 @@ import { ContextoMoneda, dineroEn, useCambioDeDivisa, useMonedaDeVenta, useMoned
 import { usePrevisto } from "../lib/previsto";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import { useIr } from "../lib/ruta";
-import { useSeriesDeFactura } from "../lib/series";
+import { useSeriesElegibles } from "../lib/series";
 import { sesion } from "../lib/sesion";
 import type { Actividad, Cliente, CondicionPortes } from "../lib/tipos";
 import { useToast } from "../lib/toast";
@@ -245,7 +246,7 @@ export function FichaFacturaPeriodica({ id, consulta, onCerrar, onCreada, onCamb
           {
             id: "emision", titulo: "Emisión y cobro",
             contenido: leer(
-              <EmisionYCobro {...cabecera} para={para} actividades={actividades} periodica={r} divisa={<CampoDivisa {...cabecera} divisa={{ moneda, cambiar: cambiarDivisa }} />} />,
+              <EmisionYCobro {...cabecera} clienteId={clienteId} para={para} actividades={actividades} periodica={r} divisa={<CampoDivisa {...cabecera} divisa={{ moneda, cambiar: cambiarDivisa }} />} />,
             ),
           },
           { id: "envio", titulo: "Envío", contenido: leer(<Envio {...cabecera} para={para} sujetoId={cliente?.sujetoId} />) },
@@ -400,16 +401,17 @@ function Calendario({ form, poner, previa: p, dinero }: { form: FormularioPeriod
 }
 
 /** Quién la emite y a quién se avisa, y cómo se cobra. */
-function EmisionYCobro({ form, poner, maestros, para, actividades, periodica: r, divisa }: {
+function EmisionYCobro({ form, poner, maestros, clienteId, para, actividades, periodica: r, divisa }: {
   form: FormularioPeriodica;
   poner: Poner;
   maestros: MaestrosVenta;
+  clienteId: string;
   para: ParaPeriodica | null;
   actividades: Actividad[];
   periodica: FacturaPeriodica | null;
   divisa: ReactNode;
 }) {
-  const series = useSeriesDeFactura(form.proxima);
+  const elegibles = useSeriesElegibles("Factura", { terceroId: clienteId, centroId: form.centroCosteId });
   const propuesta = para?.propuesta;
   const suyo = maestros.comerciales.find((c) => c.id === propuesta?.comercialId)?.nombre;
   const usuarios = para?.usuarios ?? [];
@@ -435,14 +437,7 @@ function EmisionYCobro({ form, poner, maestros, para, actividades, periodica: r,
       <h3 className="seccion-ficha">Cobro y datos de la factura</h3>
       <div className="rejilla">
         <Campo etiqueta="Forma de pago" id="dv_pago"><SelectorMaestro id="dv_pago" valor={form.formaPagoId} opciones={maestros.formasPago} onCambio={(formaPagoId) => poner({ formaPagoId })} vacioTexto={laDelCliente(propuesta?.formaPago?.nombre)} /></Campo>
-        {(series.length > 1 || form.serie) && (
-          <Campo etiqueta="Serie" id="fp_serie">
-            <select id="fp_serie" value={form.serie} onChange={(e) => poner({ serie: e.target.value })}>
-              <option value="">La del cliente</option>
-              {[...new Set([...series, ...(form.serie ? [form.serie] : [])])].map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </Campo>
-        )}
+        <CampoSerie id="fp_serie" elegibles={elegibles} valor={form.serie} onCambio={(serie) => poner({ serie })} />
         {divisa}
         <Campo etiqueta="Comercial" id="dv_comercial">
           <SelectorMaestro id="dv_comercial" valor={form.comercialId} opciones={[{ id: NINGUNO, nombre: "Sin comercial" }, ...maestros.comerciales]} onCambio={(comercialId) => poner({ comercialId })} vacioTexto={elDelCliente(suyo)} />

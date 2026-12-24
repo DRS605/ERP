@@ -61,10 +61,9 @@ desde el agricultor enlazado a la ficha (ver [Terceros · Agricultores](terceros
   `gasto.documento_sin_nif` o `gasto.documento_sin_domicilio` («complétalo en su ficha»).
 - El recibo solo admite un tipo de IVA de clase *compensación agraria* (`REAGP12`, `REAGP105`): con otro, 400
   `gasto.recibo_sin_compensacion`.
-- El número sale de `IServicioNumeracion` con el tipo del documento, el ejercicio de la fecha de la compra y el prefijo
-  de la serie asignada al proveedor o a la empresa (`IResolverSerie`), o `RC`/`AF` si no hay ninguna: `RC2026/000001`.
+- El número sale de su [serie](numeracion-series.md) (la del proveedor, la del centro o la general; `RC` y `AF` de fábrica) y del año de la fecha de la compra: `RC2026/000001`.
   Se asigna al registrar, también si el gasto queda pendiente de aprobación; si luego se rechaza o se anula, el número
-  queda en el gasto anulado y la serie no tiene huecos.
+  queda en el gasto anulado. No se puede eliminar (409 `gasto.con_documento_expedido`): dejaría un hueco.
 - **Lugar de la operación** (`LugarOperacion`, hasta 120 caracteres; `gasto.lugar_largo`): sin indicar, la población
   del titular.
 - La referencia contable es `Recibo {nº} · {concepto}` o `Autofra. {nº} · {concepto}`.

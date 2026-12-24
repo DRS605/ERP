@@ -67,8 +67,7 @@ que se envíen o se marquen como enviados**. Sin cabecera propia, vale la habitu
 ## Pedido de venta
 
 Segundo eslabón. Se crea directamente o **desde uno o varios presupuestos**, enteros o en parte, congela el
-nombre del cliente y numera por empresa · ejercicio (con serie opcional resuelta por la numeración
-avanzada, `TipoDocumento.PedidoVenta`).
+nombre del cliente y se numera con su [serie](numeracion-series.md) (`PV` de fábrica).
 
 Lo de un presupuesto **se pide una sola vez**: cada línea del pedido sabe de cuál sale y le descuenta lo que se
 lleva. Convertir otra vez el mismo presupuesto (`/desde-presupuesto`) hace un pedido con lo que le quede; si no

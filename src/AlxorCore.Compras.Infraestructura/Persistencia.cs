@@ -128,8 +128,9 @@ internal sealed class ConfiguracionPedido : IEntityTypeConfiguration<PedidoCompr
         builder.Ignore(p => p.GastoIds);
 
         builder.HasIndex(p => new { p.EmpresaId, p.Estado }).HasDatabaseName("ix_pedido_empresa_estado");
-        builder.HasIndex(p => new { p.EmpresaId, p.Ejercicio, p.ProveedorId, p.Numero })
-            .IsUnique().HasDatabaseName("ux_pedido_serie_proveedor");
+        // Con el proveedor: antes cada uno llevaba su cuenta, y hay números repetidos de proveedores distintos.
+        builder.HasIndex(p => new { p.EmpresaId, p.Serie, p.Ejercicio, p.ProveedorId, p.Numero })
+            .IsUnique().AreNullsDistinct(false).HasFilter("proveedor_id IS NOT NULL").HasDatabaseName("ux_pedido_serie_proveedor");
         builder.Ignore(p => p.EventosDominio);
     }
 }
@@ -242,15 +243,13 @@ internal sealed class RepositorioPedidos : IRepositorioPedidos
         return p is null ? null : PedidoDto.Desde(p);
     }
 
-    public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, Guid? proveedorId, CancellationToken ct = default)
+    public async Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(serie);
         await _contexto.BloquearAsync(Turnos.Compras(empresaId), ct).ConfigureAwait(false);
-        var query = _contexto.Pedidos.AsNoTracking().Where(p => p.EmpresaId == empresaId && p.Ejercicio == ejercicio);
-        query = proveedorId is null
-            ? query.Where(p => p.ProveedorId == null)
-            : query.Where(p => p.ProveedorId == proveedorId);
-        var max = await query.MaxAsync(p => (int?)p.Numero, ct).ConfigureAwait(false);
-        return (max ?? 0) + 1;
+        var prefijo = serie.PrefijoONulo;
+        return NumeracionDocumentos.EnEntero(await _contexto.SiguienteNumeroAsync<PedidoCompra>("pedido_compra", empresaId, serie, p => p.EmpresaId == empresaId && p.Serie == prefijo, p => p.Ejercicio, p => p.Numero, ct)
+            .ConfigureAwait(false));
     }
 
     public async Task<IReadOnlyList<SugerenciaArticuloCompra>> ArticulosFrecuentesDeProveedorAsync(Guid empresaId, Guid proveedorId, int limite, CancellationToken ct = default)
@@ -328,15 +327,13 @@ internal sealed class RepositorioAlbaranes : IRepositorioAlbaranes
         return lista.Select(AlbaranDto.Desde).ToList();
     }
 
-    public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
+    public async Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(serie);
         await _contexto.BloquearAsync(Turnos.Compras(empresaId), ct).ConfigureAwait(false);
-        var desde = new DateOnly(ejercicio, 1, 1);
-        var hasta = new DateOnly(ejercicio, 12, 31);
-        var max = await _contexto.Albaranes.AsNoTracking()
-            .Where(a => a.EmpresaId == empresaId && a.Fecha >= desde && a.Fecha <= hasta)
-            .MaxAsync(a => (int?)a.Numero, ct).ConfigureAwait(false);
-        return (max ?? 0) + 1;
+        var prefijo = serie.PrefijoONulo;
+        return NumeracionDocumentos.EnEntero(await _contexto.SiguienteNumeroAsync<AlbaranCompra>("albaran_compra", empresaId, serie, a => a.EmpresaId == empresaId && a.Serie == prefijo, a => a.Fecha.Year, a => a.Numero, ct)
+            .ConfigureAwait(false));
     }
 }
 

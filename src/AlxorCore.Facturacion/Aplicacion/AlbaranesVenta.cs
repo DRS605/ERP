@@ -207,7 +207,10 @@ public sealed record AlbaranVentaDto(Guid Id, Guid? PedidoId, Guid ClienteId, st
 public sealed record AlbaranVentaResumen(Guid Id, string NumeroCompleto, DateOnly Fecha, Guid ClienteId, string ClienteNombre, string? Referencia, string Estado,
     string? ComercialNombre, string? AlmacenNombre, string? TransportistaNombre, string? DireccionEnvio, int Lineas, int SinPrecio, decimal Base, decimal BasePendiente,
     IReadOnlyList<DocumentoVinculado> Pedidos, IReadOnlyList<DocumentoVinculado> Facturas, string? FormaPagoNombre = null, Guid? FacturarAId = null,
-    string? FacturarANombre = null, string Divisa = DivisasConocidas.Euro, decimal? BaseDivisa = null, decimal? BasePendienteDivisa = null);
+    string? FacturarANombre = null, string Divisa = DivisasConocidas.Euro, decimal? BaseDivisa = null, decimal? BasePendienteDivisa = null)
+{
+    public Guid? CentroCosteId { get; init; }
+}
 
 /// <summary>Los albaranes que se buscan, los últimos primero.</summary>
 /// <param name="HayMas">Hay más de los que se enseñan: conviene acotar la búsqueda.</param>
@@ -253,7 +256,8 @@ public interface IRepositorioAlbaranesVenta
 
     Task<IReadOnlyList<AlbaranVentaDto>> ListarPorPedidoAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default);
 
-    Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);
+    /// <summary>El número que le toca al siguiente de la serie. Queda reservado hasta que se guarda, y si no se guarda lo lleva otro.</summary>
+    Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default);
 }
 
 /// <summary>Lectura de los albaranes de venta.</summary>

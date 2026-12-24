@@ -816,17 +816,30 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
-                    b.Property<int>("Ejercicio")
-                        .HasColumnType("integer")
-                        .HasColumnName("ejercicio");
-
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
+
+                    b.Property<string>("Inicios")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("inicios")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nombre");
 
                     b.Property<string>("Prefijo")
                         .IsRequired()
@@ -834,9 +847,13 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(10)")
                         .HasColumnName("prefijo");
 
-                    b.Property<long>("SiguienteNumero")
-                        .HasColumnType("bigint")
-                        .HasColumnName("siguiente_numero");
+                    b.Property<bool>("ReiniciaCadaAnio")
+                        .HasColumnType("boolean")
+                        .HasColumnName("reinicia_cada_anio");
+
+                    b.Property<bool>("SeElige")
+                        .HasColumnType("boolean")
+                        .HasColumnName("se_elige");
 
                     b.Property<string>("TipoDocumento")
                         .IsRequired()
@@ -846,9 +863,9 @@ namespace AlxorCore.Organizacion.Infraestructura.Persistencia.Migraciones
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmpresaId", "TipoDocumento", "Ejercicio", "Prefijo")
+                    b.HasIndex("EmpresaId", "TipoDocumento", "Prefijo")
                         .IsUnique()
-                        .HasDatabaseName("ux_serie_empresa_tipo_ejercicio_prefijo");
+                        .HasDatabaseName("ux_serie_numeracion_empresa_tipo_prefijo");
 
                     b.ToTable("serie_numeracion", "organizacion");
                 });

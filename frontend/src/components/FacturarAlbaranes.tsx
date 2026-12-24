@@ -11,15 +11,16 @@ import { EURO } from "../lib/divisas";
 import { dineroEn, enPalabras, esEuro } from "../lib/moneda";
 import { redondear } from "../lib/redondeo";
 import { useIr } from "../lib/ruta";
-import { useSeriesDeFactura } from "../lib/series";
+import { hayQueElegirSerie, useSeriesElegibles } from "../lib/series";
 import { sesion } from "../lib/sesion";
 import type { Cliente } from "../lib/tipos";
 import { EnSuMoneda } from "./CampoDivisa";
 import { PERMISO_FORZAR_RIESGO, type useControlRiesgo } from "./ControlRiesgo";
 import { Campo } from "./Ficha";
+import { CampoSerie } from "./SelectorSerie";
 import { Modal } from "./Modal";
 
-type AFacturar = Pick<ResumenAlbaran, "id" | "numeroCompleto" | "fecha" | "clienteId" | "clienteNombre" | "facturarAId" | "facturarANombre" | "estado" | "basePendiente" | "referencia" | "pedidos" | "formaPagoNombre" | "divisa" | "basePendienteDivisa">;
+type AFacturar = Pick<ResumenAlbaran, "id" | "numeroCompleto" | "fecha" | "clienteId" | "clienteNombre" | "facturarAId" | "facturarANombre" | "estado" | "basePendiente" | "referencia" | "pedidos" | "formaPagoNombre" | "divisa" | "basePendienteDivisa" | "centroCosteId">;
 /** Su total es en euros; lo que suma en su moneda, si es otra, va aparte. */
 export interface FacturaHecha { id: string; numeroCompleto: string; total: number; divisa?: string; enDivisa?: { total: number } | null }
 
@@ -103,7 +104,8 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
     };
   }, [parte, ids]);
 
-  const deFactura = useSeriesDeFactura(dia);
+  // Con albaranes de varios centros la factura no es de ninguno.
+  const elegibles = useSeriesElegibles("Factura", { terceroId: clienteId, centroId: enOrden.every((a) => a.centroCosteId === enOrden[0].centroCosteId) ? enOrden[0].centroCosteId : null });
   const ahora = (l: LineaAlbaran) => (l.id in escrito ? numeroDe(escrito[l.id]) ?? 0 : l.pendienteFacturar);
   const baseDe = (l: LineaAlbaran) => redondear(ahora(l) * (l.precioUnitario ?? 0) * (1 - l.porcentajeDescuento / 100));
   const base = parte && lineas ? lineas.reduce((t, x) => t + baseDe(x.linea), 0) : enOrden.reduce((t, a) => t + falta(a), 0);
@@ -156,20 +158,13 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
       <p><strong>{enOrden[0].facturarANombre ?? enOrden[0].clienteNombre}</strong></p>
       <div className="rejilla">
         <Campo etiqueta="Fecha de la factura" id="fa_fecha" obligatorio><input id="fa_fecha" type="date" value={dia} onChange={(e) => setDia(e.target.value)} /></Campo>
-        <Campo etiqueta="Forma de pago" id="fa_forma" ancho={deFactura.length > 1 ? 2 : 4}>
+        <Campo etiqueta="Forma de pago" id="fa_forma" ancho={hayQueElegirSerie(elegibles) ? 2 : 4}>
           <select id="fa_forma" value={formaPagoId} onChange={(e) => setFormaPagoId(e.target.value)}>
             <option value="">{sinElegir}</option>
             {formas.filter((f) => f.activo).map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}
           </select>
         </Campo>
-        {deFactura.length > 1 && (
-          <Campo etiqueta="Serie" id="fa_serie">
-            <select id="fa_serie" value={serie} onChange={(e) => setSerie(e.target.value)}>
-              <option value="">La del cliente</option>
-              {deFactura.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </Campo>
-        )}
+        <CampoSerie id="fa_serie" elegibles={elegibles} valor={serie} onCambio={setSerie} />
         {cabenVarias && (
           <Campo etiqueta="Facturas" id="fa_como">
             <select id="fa_como" value={parte ? "TodoJunto" : agrupacion} disabled={parte} onChange={(e) => setAgrupacion(e.target.value as AgrupacionFactura)}>

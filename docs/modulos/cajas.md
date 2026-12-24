@@ -12,7 +12,7 @@ Son **opcionales**. Mientras la empresa no dé de alta ninguna, el mostrador fun
 |---|---|
 | Almacén | De dónde sale lo que se vende en ella. Sin él, del principal |
 | Centro de coste | Si lo tiene, toda la venta de esa caja va a él |
-| Serie de los tickets y de las facturas | La numeración propia de un punto de venta (art. 6.1.a del Reglamento de facturación). Manda sobre la del cliente. Los tickets y las facturas no pueden ir en la misma serie (art. 7) |
+| Serie de los tickets y de las facturas | La numeración propia de un punto de venta (art. 6.1.a del Reglamento de facturación). Manda sobre la del cliente. Los tickets y las facturas no pueden ir en la misma serie (art. 7). Se eligen entre las que hay en [Series y numeración](numeracion-series.md) |
 | Fondo habitual | Lo que se deja en el cajón para dar cambio |
 | Avisar si hay más de | Desde ese efectivo, el puesto de venta propone sacar una parte |
 | Con qué se cobra | Las formas de pago que admite. Sin marcar ninguna en especial, todas |

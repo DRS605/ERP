@@ -108,9 +108,12 @@ public enum TipoDocumento
 
     /// <summary>Reclamación de un cliente.</summary>
     ReclamacionVenta = 12,
+
+    /// <summary>Carta de porte.</summary>
+    CartaPorte = 13,
 }
 
-/// <summary>Ámbito al que se asigna una serie: la empresa (por defecto) o un tercero concreto.</summary>
+/// <summary>De quién es la serie: general de la empresa, o de los documentos de alguien. Gana la de quien está más cerca del documento: cliente o proveedor, centro y empresa.</summary>
 public enum AmbitoSerie
 {
     /// <summary>Serie por defecto de la empresa para el tipo de documento.</summary>
@@ -121,6 +124,9 @@ public enum AmbitoSerie
 
     /// <summary>Serie específica para un proveedor.</summary>
     Proveedor = 3,
+
+    /// <summary>Serie de los documentos de un centro de coste: una tienda, una delegación.</summary>
+    Centro = 4,
 }
 
 /// <summary>Estado de una membresía (usuario dentro de una empresa).</summary>

@@ -163,6 +163,13 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
     /// </summary>
     public DocumentoExpedido? DocumentoExpedido { get; private set; }
 
+    /// <summary>La serie del documento que expidió la empresa. Su número entero está en <see cref="NumeroFacturaProveedor"/>.</summary>
+    public string? ExpedidoSerie { get; private set; }
+
+    public int? ExpedidoEjercicio { get; private set; }
+
+    public int? ExpedidoNumero { get; private set; }
+
     /// <summary>Lugar donde se hizo la operación (dónde se entregó el producto), que figura en el recibo o la autofactura.</summary>
     public string? LugarOperacion { get; private set; }
 
@@ -263,19 +270,13 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
 
     /// <summary>
     /// Deja constancia de que la empresa expide por esta compra un <paramref name="tipo"/> de documento con el
-    /// <paramref name="numero"/> que le dio su serie (y el NIF del proveedor que figura en él). Una sola vez.
+    /// <paramref name="numero"/> que le toca en su serie el año del gasto (y el NIF del proveedor que figura en él). Una sola vez.
     /// </summary>
-    public Resultado ExpedirDocumento(DocumentoExpedido tipo, string? numero, string? nif, string? lugarOperacion)
+    public Resultado ExpedirDocumento(DocumentoExpedido tipo, string serie, int numero, string? nif, string? lugarOperacion)
     {
         if (DocumentoExpedido is { } ya)
         {
             return Resultado.Fallo(Error.Conflicto("gasto.documento_ya_expedido", $"Este gasto ya tiene {Nombre(ya)} {NumeroFacturaProveedor}."));
-        }
-
-        var n = Normalizar(numero);
-        if (n is null || n.Length > LongitudMaximaNumeroFactura)
-        {
-            return Resultado.Fallo(Error.Validacion("gasto.numero_documento_invalido", $"El nº {De(tipo)} no es válido."));
         }
 
         var lugar = EstablecerLugarOperacion(lugarOperacion);
@@ -285,7 +286,8 @@ public sealed class Gasto : RaizAgregadoEmpresa<Guid>
         }
 
         DocumentoExpedido = tipo;
-        NumeroFacturaProveedor = n;
+        (ExpedidoSerie, ExpedidoEjercicio, ExpedidoNumero) = (serie, Fecha.Year, numero);
+        NumeroFacturaProveedor = $"{serie}{Fecha.Year}/{numero:D6}";
         ProveedorNif = NormalizarNif(nif) ?? ProveedorNif;
         return Resultado.Ok();
     }

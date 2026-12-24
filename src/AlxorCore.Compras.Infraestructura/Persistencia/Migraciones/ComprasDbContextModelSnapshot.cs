@@ -267,9 +267,12 @@ namespace AlxorCore.Compras.Infraestructura.Persistencia.Migraciones
                     b.HasIndex("EmpresaId", "Estado")
                         .HasDatabaseName("ix_pedido_empresa_estado");
 
-                    b.HasIndex("EmpresaId", "Ejercicio", "ProveedorId", "Numero")
+                    b.HasIndex("EmpresaId", "Serie", "Ejercicio", "ProveedorId", "Numero")
                         .IsUnique()
-                        .HasDatabaseName("ux_pedido_serie_proveedor");
+                        .HasDatabaseName("ux_pedido_serie_proveedor")
+                        .HasFilter("proveedor_id IS NOT NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("EmpresaId", "Serie", "Ejercicio", "ProveedorId", "Numero"), false);
 
                     b.ToTable("pedido_compra", "compras");
                 });

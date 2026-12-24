@@ -1,4 +1,5 @@
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
 
 namespace AlxorCore.Facturacion.Aplicacion;
 
@@ -201,6 +202,9 @@ public interface IUsuariosDeEmpresa
 public interface IRepositorioReclamacionesVenta
 {
     void Agregar(ReclamacionVenta reclamacion);
+
+    /// <summary>El número que le toca a la siguiente de la serie. Queda reservado hasta que se guarda, y si no se guarda lo lleva otra.</summary>
+    Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default);
 
     Task<ReclamacionVenta?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default);
 

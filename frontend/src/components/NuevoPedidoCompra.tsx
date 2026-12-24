@@ -10,6 +10,7 @@ import type { CondicionPortes, Opcion, Proveedor } from "../lib/tipos";
 import { cantidadCon, useUnidades, type UnidadMedida } from "../lib/unidades";
 import { LectorCodigos } from "./LectorCodigos";
 import { Modal } from "./Modal";
+import { useCampoSerie } from "./SelectorSerie";
 import { SelectorUnidad } from "./SelectorUnidad";
 import { hoyIso, masDias } from "../lib/hoy";
 
@@ -32,6 +33,7 @@ export function NuevoPedidoCompra({ proveedores, productos, transportistas, onCr
   const unidades = useUnidades() ?? [];
   const deArticulo = useMemo(() => new Map(productos.map((p) => [p.id, p])), [productos]);
   const ficha = proveedores.find((p) => p.id === cab.proveedorId);
+  const numeracion = useCampoSerie("pc_serie", "PedidoCompra", { terceroId: cab.proveedorId }, true);
   const total = lineas.reduce((s, l) => s + importeLinea(l), 0);
   const cambiar = (clave: string, cambio: (l: LineaForm) => LineaForm) => setLineas((prev) => prev.map((l) => (l.clave === clave ? cambio(l) : l)));
 
@@ -56,6 +58,7 @@ export function NuevoPedidoCompra({ proveedores, productos, transportistas, onCr
       proveedorId: cab.proveedorId || null,
       proveedorTexto: cab.proveedorId ? null : cab.proveedorTexto.trim() || null,
       fecha: cab.fecha || null,
+      serie: numeracion.serie,
       // Vacío viaja vacío (no null) para que no se vuelva a tomar de la ficha lo que se ha quitado aquí.
       incoterm: cab.incoterm,
       portes: cab.portes,
@@ -108,6 +111,7 @@ export function NuevoPedidoCompra({ proveedores, productos, transportistas, onCr
             {transportistas.filter((t) => t.activo !== false || t.id === cab.transportistaId).map((t) => (<option key={t.id} value={t.id}>{t.nombre}</option>))}
           </select>
         </div>
+        {numeracion.campo}
         <div className="ancha">
           <label htmlFor="pc_obs">Observaciones</label>
           <input id="pc_obs" maxLength={1000} value={cab.observaciones} onChange={(e) => setCab({ ...cab, observaciones: e.target.value })} />

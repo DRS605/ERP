@@ -169,7 +169,7 @@ Notación: **Agregado** { campos clave }. Todo agregado de negocio lleva `empres
 - **Cliente** { NIF/NIE/VAT, nombre, dirección, email, IRPF por defecto }
 - **Producto** { referencia, nombre, tipo (bien/servicio), precio, impuesto por defecto, unidad }
 - **Impuesto** { código, tipo (IVA/IRPF), porcentaje, vigencia }
-- **SerieNumeracion** { tipo de documento, ejercicio, prefijo, **siguiente número** }
+- **SerieNumeracion** { tipo de documento, prefijo, nombre, cómo se cuenta } — el número lo toma el documento al guardarse
 - **Factura** { serie+número, cliente (datos **congelados**), líneas, base, cuota IVA, retención
   IRPF, total, estado, **fecha emisión**, **fecha operación**, tipo (ordinaria/rectificativa),
   factura rectificada (ref), tipo de operación, *campos VeriFactu reservados* }
@@ -245,7 +245,7 @@ actualizado_en timestamptz`; sin borrado físico de documentos fiscales; índice
 - `empresa` (id, nif, razon_social, direccion_*, regimen_iva, moneda, pais, timestamps)
 - `membresia` (id, usuario_id, empresa_id, rol, estado, UNIQUE(usuario_id, empresa_id))
 - `rol` / `permiso` / `rol_permiso`
-- `serie_numeracion` (id, empresa_id, tipo_documento, ejercicio, prefijo, siguiente_numero, UNIQUE(empresa_id, tipo_documento, ejercicio, prefijo))
+- `serie_numeracion` (id, empresa_id, tipo_documento, prefijo, nombre, reinicia_cada_anio, se_elige, activa, inicios, UNIQUE(empresa_id, tipo_documento, prefijo))
 - `cliente` (id, empresa_id, nif, nombre, direccion(jsonb), email, irpf_defecto)
 - `producto` (id, empresa_id, referencia, nombre, tipo, precio_unitario, impuesto_defecto_id, unidad)
 - `impuesto` (id, empresa_id, codigo, tipo[IVA|IRPF], porcentaje, vigente_desde, vigente_hasta)
@@ -345,8 +345,8 @@ llega después espera y lee ya lo del primero. Las claves están en `Turnos` (`s
 empresa o de un grupo: nadie espera por lo que haga otra empresa.
 
 - **Números**: presupuesto, pedido, albarán, carta de porte, liquidación de comisiones, pedido y albarán de compra, orden de fabricación,
-  proyecto, remesa, asiento, documentos de almacén y recuentos. Facturas y recibos usan la serie (`IServicioNumeracion`, un `UPDATE …
-  RETURNING`).
+  proyecto, remesa, asiento, documentos de almacén y recuentos. Todo lo que lleva serie, con un
+  turno por serie (`NumeracionDocumentos`).
 - **Códigos**: clientes, proveedores, comerciales, transportistas, agricultores, artículos, familias, formas de pago y subcuentas. El que
   propone una ficha nueva (`CodigoPropuestoAsync`) no espera ni se guarda para nadie: se da al grabar.
 - **Lo que solo puede hacerse una vez**: recibir o facturar un pedido de compra, remesar un recibo, liquidar una comisión, cerrar un

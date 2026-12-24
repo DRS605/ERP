@@ -48,12 +48,8 @@ public class CajasTests
     [InlineData("T 1", null, null)]
     [InlineData("T/1", null, "caja.serie_no_valida")]
     [InlineData("TICKETSNORTE", null, "caja.serie_no_valida")]
-    [InlineData("FA", null, "caja.serie_mezclada")]
-    [InlineData("R", null, "caja.serie_mezclada")]
-    [InlineData(null, "R", "caja.serie_mezclada")]
-    [InlineData(null, "T", "caja.serie_mezclada")]
     [InlineData("N", "n", "caja.serie_mezclada")]
-    public void Los_tickets_las_facturas_y_las_rectificativas_no_comparten_serie(string? tickets, string? facturas, string? codigo)
+    public void Los_tickets_y_las_facturas_no_comparten_serie(string? tickets, string? facturas, string? codigo)
     {
         var caja = Caja.Crear(Empresa, new DatosCaja("01", "Tienda") { SerieTickets = tickets, SerieFacturas = facturas }, Ahora);
 

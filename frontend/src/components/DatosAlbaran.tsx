@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { FormularioAlbaran } from "../lib/albaranesVenta";
 import { CampoAlmacen, CampoCentro, CampoComercial, CampoFormaPago, CampoIncoterm, CamposDestino, type MaestrosVenta } from "./CabeceraVenta";
 import { CampoDivisa, type ControlDivisa } from "./CampoDivisa";
@@ -10,13 +11,15 @@ interface Props {
 }
 
 /** De un albarán: el día, de dónde sale, quién lo vendió, cómo se paga y con qué referencia. */
-export function CamposAlbaran({ suAlmacen = "", almacenFijo, formaPagoCliente, divisa, ...suyos }: Props & {
+export function CamposAlbaran({ suAlmacen = "", almacenFijo, formaPagoCliente, divisa, serie, ...suyos }: Props & {
   /** El almacén con el que se guardó: se cambia por otro, pero ya no se deja sin decir. */
   suAlmacen?: string;
   almacenFijo?: boolean;
   /** Cómo paga el cliente si no se dice otra cosa. */
   formaPagoCliente?: string | null;
   divisa: ControlDivisa;
+  /** Con qué serie se numera uno nuevo, si se puede elegir. */
+  serie?: ReactNode;
 }) {
   const { form, poner } = suyos;
   return (
@@ -28,6 +31,7 @@ export function CamposAlbaran({ suAlmacen = "", almacenFijo, formaPagoCliente, d
       <CampoFormaPago {...suyos} delCliente={formaPagoCliente} />
       <CampoDivisa {...suyos} divisa={divisa} />
       <CampoCentro {...suyos} />
+      {serie}
     </div>
   );
 }

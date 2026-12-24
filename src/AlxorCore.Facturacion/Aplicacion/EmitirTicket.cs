@@ -89,12 +89,10 @@ public sealed record TicketPrevisto(IReadOnlyList<LineaTicketPrevista> Lineas, d
 public sealed class EmitirTicket
 {
     /// <summary>Serie por defecto de los tickets.</summary>
-    public const string SeriePorDefecto = "T";
 
     private readonly IConsultaClientes _clientes;
     private readonly IConsultaProductos _productos;
-    private readonly IServicioNumeracion _numeracion;
-    private readonly IResolverSerie _resolverSerie;
+    private readonly NumeracionFacturas _numeracion;
     private readonly IRepositorioFacturas _facturas;
     private readonly IConsultaEmpresas _empresas;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
@@ -124,8 +122,7 @@ public sealed class EmitirTicket
     public EmitirTicket(
         IConsultaClientes clientes,
         IConsultaProductos productos,
-        IServicioNumeracion numeracion,
-        IResolverSerie resolverSerie,
+        NumeracionFacturas numeracion,
         IRepositorioFacturas facturas,
         IConsultaEmpresas empresas,
         IUnidadDeTrabajoFacturacion unidadDeTrabajo,
@@ -155,7 +152,6 @@ public sealed class EmitirTicket
         _clientes = clientes;
         _productos = productos;
         _numeracion = numeracion;
-        _resolverSerie = resolverSerie;
         _facturas = facturas;
         _empresas = empresas;
         _unidadDeTrabajo = unidadDeTrabajo;
@@ -205,7 +201,7 @@ public sealed class EmitirTicket
                 return Resultado.Fallo<TicketPrevisto>(calculada.Error);
             }
 
-            (prevista, serie) = (calculada.Valor.Factura, calculada.Valor.Serie ?? SerieNumeracion.PrefijoFacturaPorDefecto);
+            (prevista, serie) = (calculada.Valor.Factura, calculada.Valor.Serie);
             avisos.AddRange(calculada.Valor.Avisos);
         }
         else
@@ -216,7 +212,7 @@ public sealed class EmitirTicket
                 return Resultado.Fallo<TicketPrevisto>(calculado.Error);
             }
 
-            (prevista, serie) = (calculado.Valor.Provisional, calculado.Valor.Serie);
+            (prevista, serie) = (calculado.Valor.Provisional, calculado.Valor.Serie.Prefijo);
         }
 
         var articulos = await _productos.ObtenerVariosAsync(p.Lineas.Select(l => l.ProductoId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
@@ -296,14 +292,7 @@ public sealed class EmitirTicket
             return Resultado.Fallo<FacturaDto>(noSeFia);
         }
 
-        // Todo comprobado: el número es lo último que se pide, para no dejar huecos en la serie.
-        var numero = await _numeracion.SiguienteAsync(empresaId, TipoDocumento.Factura, p.Fecha.Year, c.Serie, ct).ConfigureAwait(false);
-        if (numero.EsFallo)
-        {
-            return Resultado.Fallo<FacturaDto>(numero.Error);
-        }
-
-        var emitido = Factura.EmitirSimplificada(empresaId, new NumeroFactura(numero.Valor.Prefijo, numero.Valor.Ejercicio, numero.Valor.Numero), p.Fecha, p.Cliente, c.Lineas, _reloj, comando.Id);
+        var emitido = Factura.EmitirSimplificada(empresaId, await _numeracion.SiguienteAsync(empresaId, c.Serie, p.Fecha, ct).ConfigureAwait(false), p.Fecha, p.Cliente, c.Lineas, _reloj, comando.Id);
         if (emitido.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(emitido.Error);
@@ -447,7 +436,7 @@ public sealed class EmitirTicket
         (Guid Id, string Nombre)? Almacen, CajaAbierta? Caja, Guid? Centro);
 
     /// <summary>Un ticket calculado, a falta de su número.</summary>
-    private sealed record TicketCalculado(Factura Provisional, List<NuevaLinea> Lineas, string? MencionFiscal, string? MencionPlastico, string Serie);
+    private sealed record TicketCalculado(Factura Provisional, List<NuevaLinea> Lineas, string? MencionFiscal, string? MencionPlastico, NumeracionSerie Serie);
 
     private async Task<Resultado<TicketPreparado>> PrepararAsync(Guid empresaId, EmitirTicketComando comando, bool emitiendo, CancellationToken ct)
     {
@@ -586,17 +575,17 @@ public sealed class EmitirTicket
 
         // El precio de estantería ya lleva el impuesto de los envases de plástico: el ticket solo dice cuánto es.
         var conPlastico = await _plastico.EnFacturaAsync(empresaId, resolucion.Valor, p.Ficha, p.Fecha, aparte: false, ct: ct).ConfigureAwait(false);
-        var serie = string.IsNullOrWhiteSpace(comando.Serie) ? p.Caja?.SerieTickets : comando.Serie;
-        if (string.IsNullOrWhiteSpace(serie))
+        var serie = await _numeracion.SerieAsync(empresaId, TipoDocumento.Ticket, p.Fecha, string.IsNullOrWhiteSpace(comando.Serie) ? p.Caja?.SerieTickets : comando.Serie, comando.ClienteId, p.Centro, ct)
+            .ConfigureAwait(false);
+        if (serie.EsFallo)
         {
-            serie = await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.Ticket, comando.ClienteId, ct).ConfigureAwait(false);
+            return Resultado.Fallo<TicketCalculado>(serie.Error);
         }
 
-        serie = string.IsNullOrWhiteSpace(serie) ? SeriePorDefecto : serie;
-        var provisional = Factura.EmitirSimplificada(empresaId, new NumeroFactura(serie, p.Fecha.Year, 0), p.Fecha, p.Cliente, conPlastico.Lineas, _reloj, soloCalcular: true);
+        var provisional = Factura.EmitirSimplificada(empresaId, new NumeroFactura(serie.Valor.Prefijo, serie.Valor.Ejercicio, 0), p.Fecha, p.Cliente, conPlastico.Lineas, _reloj, soloCalcular: true);
         return provisional.EsFallo ? Resultado.Fallo<TicketCalculado>(provisional.Error)
             : Resultado.Ok(new TicketCalculado(provisional.Valor, conPlastico.Lineas, await ResolucionLineasFactura.MencionFiscalAsync(empresaId, conPlastico.Lineas, _resolverIva, ct).ConfigureAwait(false),
-                conPlastico.Mencion, serie));
+                conPlastico.Mencion, serie.Valor));
     }
 
     /// <summary>Cómo se paga. Null si no se dice.</summary>

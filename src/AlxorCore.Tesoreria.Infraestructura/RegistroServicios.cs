@@ -1,3 +1,4 @@
+using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Persistencia;
 using AlxorCore.Tesoreria.Aplicacion;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +35,7 @@ public static class RegistroServicios
         servicios.AddScoped<IRepositorioPrevisiones, RepositorioPrevisiones>();
 
         servicios.AddScoped<IRepositorioCajas, RepositorioCajas>();
+        servicios.AddScoped<IUsosDeSerie, SeriesDeCajas>();
         servicios.AddScoped<GestionCajas>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.ICajasMostrador>(sp => sp.GetRequiredService<GestionCajas>());
         servicios.AddScoped<RegistrarCobro>();

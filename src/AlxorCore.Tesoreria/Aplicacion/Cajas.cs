@@ -5,6 +5,8 @@ using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
+using AlxorCore.Organizacion.Dominio;
 using AlxorCore.Tesoreria.Dominio;
 
 namespace AlxorCore.Tesoreria.Aplicacion;
@@ -132,11 +134,12 @@ public sealed class GestionCajas : ICajasMostrador
     private readonly IConsultaMostrador _ventas;
     private readonly IConsultaGastos _gastos;
     private readonly IUsuariosDeEmpresa _usuarios;
+    private readonly IResolverSerie _series;
     private readonly IUnidadDeTrabajoTesoreria _unidad;
     private readonly IReloj _reloj;
 
-    public GestionCajas(IRepositorioCajas cajas, IConsultaAlmacenes almacenes, ImputacionCentros centros, IConsultaMostrador ventas, IConsultaGastos gastos, IUsuariosDeEmpresa usuarios, IUnidadDeTrabajoTesoreria unidad,
-        IReloj reloj)
+    public GestionCajas(IRepositorioCajas cajas, IConsultaAlmacenes almacenes, ImputacionCentros centros, IConsultaMostrador ventas, IConsultaGastos gastos, IUsuariosDeEmpresa usuarios, IResolverSerie series,
+        IUnidadDeTrabajoTesoreria unidad, IReloj reloj)
     {
         _cajas = cajas;
         _almacenes = almacenes;
@@ -144,6 +147,7 @@ public sealed class GestionCajas : ICajasMostrador
         _ventas = ventas;
         _gastos = gastos;
         _usuarios = usuarios;
+        _series = series;
         _unidad = unidad;
         _reloj = reloj;
     }
@@ -530,6 +534,20 @@ public sealed class GestionCajas : ICajasMostrador
             return noSirve.Error;
         }
 
-        return await _centros.ComprobarAsync(caja.EmpresaId, caja.CentroCosteId, centroActual, ct).ConfigureAwait(false);
+        if (await _centros.ComprobarAsync(caja.EmpresaId, caja.CentroCosteId, centroActual, ct).ConfigureAwait(false) is { } noEsElCentro)
+        {
+            return noEsElCentro;
+        }
+
+        // Lo último, porque la que no esté se crea ya: una caja nueva suele estrenar la suya.
+        foreach (var (tipo, serie) in new[] { (TipoDocumento.Ticket, caja.SerieTickets), (TipoDocumento.Factura, caja.SerieFacturas) })
+        {
+            if (serie is not null && await _series.AsegurarAsync(caja.EmpresaId, tipo, serie, ct).ConfigureAwait(false) is { EsFallo: true } noVale)
+            {
+                return noVale.Error;
+            }
+        }
+
+        return null;
     }
 }

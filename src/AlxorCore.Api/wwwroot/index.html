@@ -5588,16 +5588,12 @@
     }
     async function estadoInstalacion(id,estado){ try{ await api(`/plataforma/instalaciones/${id}/estado`,{method:"POST",body:JSON.stringify({estado})}); toast("Estado: "+estado,"ok"); vInstalaciones(); }catch(e){ toast(e.message,"err"); } }
     async function panelSeriesHtml(){
+      const nueva=`<button class="btn small" onclick="abrirFichaReact('serie',null)">+ Nueva serie</button>`;
       const series=await api("/series");
-      const filas=series.sort((a,b)=>b.ejercicio-a.ejercicio||(a.prefijo<b.prefijo?-1:1)).map(s=>{
-        const prox=`${s.prefijo}${s.ejercicio}/${String(s.siguienteNumero).padStart(6,"0")}`;
-        const def=s.prefijo==="FA"?'<span class="pill part" style="margin-left:8px">Por defecto</span>':"";
-        return `<tr><td><strong class="mono">${s.prefijo}</strong>${def}</td><td class="muted">${s.tipoDocumento}</td><td class="muted">${s.ejercicio}</td><td class="num mono">${prox}</td></tr>`;}).join("");
-      const cuerpo=series.length?`<table><thead><tr><th>Serie</th><th>Documento</th><th>Ejercicio</th><th class="num">Próximo número</th></tr></thead><tbody>${filas}</tbody></table>`
-        :vacio("ajustes","Aún no hay series propias","La serie <b>FA</b> se crea sola al emitir tu primera factura. Crea más series (p. ej. <b>R</b> para rectificativas o <b>T</b> para tickets) cuando las necesites.",`<button class="btn small" onclick="modalSerie()">+ Nueva serie</button>`);
-      const intro=``;
-      return panel("Series de facturación",intro+cuerpo,`<button class="btn small" onclick="modalSerie()">+ Nueva serie</button>`);
+      const filas=series.map(s=>`<tr style="cursor:pointer" onclick="abrirFichaReact('serie','${s.id}')"><td>${cpEscapar(nombreDocSerie(s.tipoDocumento))}</td><td><strong class="mono">${cpEscapar(s.prefijo)}</strong></td><td>${cpEscapar(s.nombre)}${s.general?'<span class="pill part" style="margin-left:8px">General</span>':""}${s.activa?"":'<span class="pill err" style="margin-left:8px">De baja</span>'}</td><td class="mono">${cpEscapar(s.siguiente)}</td><td class="num">${s.documentos||""}</td><td class="num">${s.faltan?`<span class="pill err">${s.faltan}</span>`:""}</td></tr>`).join("");
+      return panel("Series y numeración",`<table><thead><tr><th>Documento</th><th>Prefijo</th><th>Serie</th><th>El próximo</th><th class="num">Este año</th><th class="num">Le faltan</th></tr></thead><tbody>${filas}</tbody></table>`,nueva);
     }
+    const nombreDocSerie=d=>({Factura:"Facturas",Rectificativa:"Facturas rectificativas",Ticket:"Tickets",Presupuesto:"Presupuestos",PedidoVenta:"Pedidos de venta",AlbaranVenta:"Albaranes de venta",DevolucionVenta:"Devoluciones de clientes",ReclamacionVenta:"Reclamaciones de clientes",CartaPorte:"Cartas de porte",PedidoCompra:"Pedidos de compra",AlbaranCompra:"Albaranes de compra",ReciboCompensacion:"Recibos de compensación (REAGP)",Autofactura:"Autofacturas"}[d]||d);
     const CLASES_IVA=[["Ordinario","Ordinario (repercute IVA)"],["Exento","Exento (art. 20 LIVA)"],["NoSujeto","No sujeto (art. 7 LIVA)"],["InversionSujetoPasivo","Inversión del sujeto pasivo"],["Importacion","Importación"],["Intracomunitario","Intracomunitario (exento)"],["Viajeros","Régimen de viajeros (DIVA)"],["BienesUsados","Bienes usados · REBU"],["AgenciasViajes","Agencias de viajes"],["OroInversion","Oro de inversión"],["CriterioCaja","Criterio de caja"],["AgriculturaCompensacion","Agricultura · REAGP"],["Exportacion","Exportación (exenta)"],["VentanillaUnicaOSS","Ventanilla única · OSS"],["Igic","IGIC (Canarias)"]];
     const claseIvaLabel=c=>(CLASES_IVA.find(x=>x[0]===c)||[c,c])[1];
     async function panelTiposIvaHtml(){
@@ -5699,7 +5695,7 @@
     // Registro de secciones de configuración/maestros: cada una renderiza su panel por separado (menú en árbol).
     const CFG = {
       cfg_datos:{t:"Datos de empresa",f:()=>panelDatosHtml()},
-      cfg_series:{t:"Series y numeración",f:async()=>(await panelSeriesHtml())+(await panelAsignacionesHtml())},
+      cfg_series:{t:"Series y numeración",f:panelSeriesHtml},
       cfg_formas:{t:"Formas de pago",f:panelFormasPagoHtml},
       cfg_tarifas:{t:"Tarifas de venta",f:panelTarifasHtml},
       cfg_centros:{t:"Centros de coste",f:panelCentrosCosteHtml},
@@ -5746,18 +5742,8 @@
     }
     async function vAjustes() {
       view('<div class="muted">Cargando…</div>');
-      const series=await api("/series");
-      const anio=anioActual();
-      const filas=series.sort((a,b)=>b.ejercicio-a.ejercicio||(a.prefijo<b.prefijo?-1:1)).map(s=>{
-        const prox=`${s.prefijo}${s.ejercicio}/${String(s.siguienteNumero).padStart(6,"0")}`;
-        const def=s.prefijo==="FA"?'<span class="pill part" style="margin-left:8px">Por defecto</span>':"";
-        return `<tr><td><strong class="mono">${s.prefijo}</strong>${def}</td><td class="muted">${s.tipoDocumento}</td><td class="muted">${s.ejercicio}</td><td class="num mono">${prox}</td></tr>`;}).join("");
-      const cuerpo=series.length?`<table><thead><tr><th>Serie</th><th>Documento</th><th>Ejercicio</th><th class="num">Próximo número</th></tr></thead><tbody>${filas}</tbody></table>`
-        :vacio("ajustes","Aún no hay series propias","La serie <b>FA</b> se crea sola al emitir tu primera factura. Crea más series (p. ej. <b>R</b> para rectificativas o <b>T</b> para tickets) cuando las necesites.",`<button class="btn small" onclick="modalSerie()">+ Nueva serie</button>`);
-      const intro=``;
-      const panelSeries=panel("Series de facturación",intro+cuerpo,`<button class="btn small" onclick="modalSerie()">+ Nueva serie</button>`);
-      let panelAsig="";
-      try{ panelAsig=await panelAsignacionesHtml(); }catch(e){ panelAsig=""; }
+      let panelSeries="";
+      try{ panelSeries=await panelSeriesHtml(); }catch(e){ panelSeries=""; }
       let panelFormas="";
       try{ panelFormas=await panelFormasPagoHtml(); }catch(e){ panelFormas=""; }
       let panelRiesgo="";
@@ -5791,7 +5777,7 @@
       try{ panelImplantacion=panelImplantacionHtml(); }catch(e){ panelImplantacion=""; }
       let panelSaldos="";
       try{ panelSaldos=panelSaldosInicialesHtml(); }catch(e){ panelSaldos=""; }
-      view(panelAparienciaHtml()+panelPlan+panelModulos+panelSeries+panelAsig+panelPlantilla+panelFormas+panelRiesgo+panelAntifraude+panelImport+panelCentros+panelPersonalizacion+panelImplantacion+panelSaldos+panelValoracion+panelCobroHtml()+panelUsuarios+panelRoles+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
+      view(panelAparienciaHtml()+panelPlan+panelModulos+panelSeries+panelPlantilla+panelFormas+panelRiesgo+panelAntifraude+panelImport+panelCentros+panelPersonalizacion+panelImplantacion+panelSaldos+panelValoracion+panelCobroHtml()+panelUsuarios+panelRoles+panelSeguridad+panelDatosHtml()+panelSistema+panelAudit);
     }
     function panelAparienciaHtml(){
       const act=paletaActual();
@@ -6064,34 +6050,6 @@
        });
       siPreview();
     }
-    const DOCS_SERIE=[["Factura","Facturas"],["Ticket","Tickets / TPV"],["Rectificativa","Rectificativas"],["Presupuesto","Presupuestos"],["PedidoCompra","Pedidos de compra"],["AlbaranCompra","Albaranes de compra"],["DevolucionVenta","Devoluciones de clientes"],["ReclamacionVenta","Reclamaciones de clientes"]];
-    async function panelAsignacionesHtml(){
-      const [asig,clientes,proveedores]=await Promise.all([api("/series/asignaciones").catch(()=>[]),api("/clientes").catch(()=>[]),api("/proveedores").catch(()=>[])]);
-      _cacheAsigTerceros={clientes,proveedores};
-      const doc=d=>(DOCS_SERIE.find(x=>x[0]===d)||[d,d])[1];
-      const ambito=a=>({Empresa:"Empresa (por defecto)",Cliente:"Cliente",Proveedor:"Proveedor"}[a]||a);
-      const nombreTercero=(a,id)=>{ if(a==="Empresa"||!id)return"—"; const arr=a==="Cliente"?clientes:proveedores; const t=arr.find(x=>x.id===id); return t?t.nombre:id.slice(0,8); };
-      const filas=asig.map(a=>`<tr><td><strong class="mono">${a.prefijo}</strong></td><td class="muted">${doc(a.tipoDocumento)}</td><td>${ambito(a.ambito)}</td><td class="muted">${nombreTercero(a.ambito,a.terceroId)}</td><td class="right"><button class="btn small ghost" onclick="eliminarAsignacion('${a.id}')" title="Eliminar">✕</button></td></tr>`).join("");
-      const cuerpo=asig.length
-        ? `<table><thead><tr><th>Serie</th><th>Documento</th><th>Ámbito</th><th>Tercero</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
-        : vacio("ajustes","Sin series asignadas","Asigna una serie por defecto a la empresa o una serie específica a un cliente o proveedor: al emitir el documento se usará automáticamente.",`<button class="btn small" onclick="modalAsignacion()">+ Asignar serie</button>`);
-      const intro=``;
-      return panel("Asignación de series",intro+cuerpo,`<button class="btn small" onclick="modalAsignacion()">+ Asignar serie</button>`);
-    }
-    let _cacheAsigTerceros={clientes:[],proveedores:[]};
-    function modalAsignacion(){
-      const docOpts=DOCS_SERIE.map(d=>`<option value="${d[0]}">${d[1]}</option>`).join("");
-      abrir("Asignar serie",`<div class="grid2"><div><label>Documento</label><select id="as_doc">${docOpts}</select></div><div><label>Prefijo de la serie</label><input id="as_pref" maxlength="10" style="text-transform:uppercase"/></div></div>
-        <label>Ámbito</label><select id="as_ambito" onchange="asignAmbitoCambio()"><option value="Empresa">Empresa (serie por defecto)</option><option value="Cliente">Un cliente concreto</option><option value="Proveedor">Un proveedor concreto</option></select>
-        <div id="as_tercero_box" style="display:none;margin-top:12px"><label>Tercero</label><select id="as_tercero"></select></div>`,
-        async()=>{ const ambito=val("as_ambito"); const b=JSON.stringify({tipoDocumento:val("as_doc"),ambito,terceroId:ambito==="Empresa"?null:(val("as_tercero")||null),prefijo:val("as_pref")}); await api("/series/asignaciones",{method:"POST",body:b}); toast("Serie asignada.","ok"); vAjustes(); });
-    }
-    function asignAmbitoCambio(){ const a=val("as_ambito"); const box=document.getElementById("as_tercero_box"); const sel=document.getElementById("as_tercero");
-      if(a==="Empresa"){ box.style.display="none"; return; }
-      const arr=a==="Cliente"?_cacheAsigTerceros.clientes:_cacheAsigTerceros.proveedores;
-      sel.innerHTML=arr.map(t=>`<option value="${t.id}">${t.nombre}${t.nifFiscal?" · "+t.nifFiscal:""}</option>`).join("")||'<option value="">(no hay)</option>';
-      box.style.display=""; }
-    async function eliminarAsignacion(id){ if(!confirm("¿Eliminar la asignación de serie?"))return; try{ await api("/series/asignaciones/"+id,{method:"DELETE"}); toast("Asignación eliminada.","ok"); vAjustes(); }catch(e){ toast(e.message,"err"); } }
     async function panelValoracionHtml(){
       const emp=await api("/empresas/actual").catch(()=>null); const actual=emp?.metodoValoracion||"Estandar";
       const opts=[["Estandar","Precio estándar (ficha del artículo)"],["UltimaCompra","Precio de última compra"],["Pmp","Precio medio ponderado (PMP)"],["Fifo","FIFO (primeras entradas, primeras salidas)"]]
@@ -6589,12 +6547,6 @@
           vAjustes(); }); }
     async function cambiarRol(id,rol){ try{ await api(`/usuarios/${id}/rol`,{method:"POST",body:JSON.stringify({rol})}); toast("Rol actualizado.","ok"); }catch(e){ toast(e.message,"err"); vAjustes(); } }
     async function revocarMiembro(id,nombre){ if(!confirm(`¿Revocar el acceso de ${nombre}?`))return; try{ await api(`/usuarios/${id}/revocar`,{method:"POST"}); toast("Acceso revocado.","ok"); vAjustes(); }catch(e){ toast(e.message,"err"); } }
-    function modalSerie(){ const anio=anioActual();
-      abrir("Nueva serie de facturación",`<label>Prefijo de la serie</label><input id="s_pref" maxlength="10" style="text-transform:uppercase"/>
-        <div class="grid2"><div><label>Ejercicio</label><input id="s_anio" type="number" value="${anio}"/></div><div><label>Documento</label><select id="s_tipo"><option value="Factura">Factura</option></select></div></div>
-        `,
-        async()=>{ await api("/series",{method:"POST",body:JSON.stringify({tipoDocumento:val("s_tipo"),ejercicio:Number(val("s_anio")),prefijo:val("s_pref")})}); vAjustes(); }); }
-
     async function descargarCsv(){ const anio=anioActual();
       const r=await fetch(`/informes/libro-iva/csv?tipo=Repercutido&desde=${anio}-01-01&hasta=${anio}-12-31`,{headers:{Authorization:"Bearer "+token}});
       const b=await r.blob(); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download="libro-iva.csv"; a.click(); URL.revokeObjectURL(u); }
@@ -6750,7 +6702,7 @@
       catch(e){ toast("No se puede abrir la ficha: el navegador no deja guardar la sesión.","err"); return; }
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
-      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="carta-porte"?"Carta de porte":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":entidad==="marca"?"Ficha de la marca":entidad==="fabricante"?"Ficha del fabricante":entidad==="mercancia"?"Ficha del código de mercancía":entidad==="peligrosa"?"Ficha de la mercancía peligrosa":entidad==="familia"?"Ficha de la familia":entidad==="tarifa"?"Ficha de la tarifa de venta":entidad==="factura-periodica"?"Factura periódica":entidad==="tpv"?"Puesto de venta":entidad==="caracteristica"?"Ficha de la característica":"Ficha del proveedor";
+      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="carta-porte"?"Carta de porte":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":entidad==="marca"?"Ficha de la marca":entidad==="fabricante"?"Ficha del fabricante":entidad==="mercancia"?"Ficha del código de mercancía":entidad==="peligrosa"?"Ficha de la mercancía peligrosa":entidad==="familia"?"Ficha de la familia":entidad==="tarifa"?"Ficha de la tarifa de venta":entidad==="factura-periodica"?"Factura periódica":entidad==="serie"?"Ficha de la serie":entidad==="tpv"?"Puesto de venta":entidad==="caracteristica"?"Ficha de la característica":"Ficha del proveedor";
       const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"", opc.copia?"copia="+encodeURIComponent(opc.copia):"", opc.padre?"padre="+encodeURIComponent(opc.padre):"", opc.albaran?"albaran="+encodeURIComponent(opc.albaran):"",
         opc.desde&&opc.hasta?"desde="+encodeURIComponent(opc.desde)+"&hasta="+encodeURIComponent(opc.hasta):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
@@ -6962,7 +6914,7 @@
       if(p) ponerIvaCompra("g_iva",ivaCompraProveedor(p,window._tiposIvaGasto)||ivaGeneral());
       const clave=document.getElementById("g_clave"); if(clave) clave.value=(p&&p.claveRetencion)||"G01"; gDocCompra();
       const nif=document.getElementById("g_nif"); if(nif) nif.value=p?(p.nifFiscal||p.nifIva||""):""; }
-    async function modalFactura(src){ const [cs,series,formas,,prods,coms,alms,trs,acts]=await Promise.all([api("/clientes"),api("/series").catch(()=>[]),api("/formas-pago?uso=cobros").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[]),api("/comerciales?soloActivos=true").catch(()=>[]),api("/inventario/almacenes").catch(()=>[]),api("/transportistas?soloActivos=true").catch(()=>[]),api("/actividades").catch(()=>[]),cargarImpuestos()]); _cacheCli=cs; _cacheFormasPago=formas;
+    async function modalFactura(src){ const [cs,series,formas,,prods,coms,alms,trs,acts]=await Promise.all([api("/clientes"),api("/series/elegibles?tipo=Factura").catch(()=>null),api("/formas-pago?uso=cobros").catch(()=>[]),cargarCentros(),api("/productos").catch(()=>[]),api("/comerciales?soloActivos=true").catch(()=>[]),api("/inventario/almacenes").catch(()=>[]),api("/transportistas?soloActivos=true").catch(()=>[]),api("/actividades").catch(()=>[]),cargarImpuestos()]); _cacheCli=cs; _cacheFormasPago=formas;
       _facProdMap={}; (prods||[]).forEach(p=>_facProdMap[p.id]=p);
       _facProdOpts=`<option value="">— Artículo —</option>`+seVenden(prods).map(p=>`<option value="${p.id}">${cpEscapar(p.nombre)}</option>`).join("");
       _comboData['cli']=(cs||[]).map(c=>({v:c.id,l:(c.codigo?c.codigo+" · ":"")+c.nombre+(c.esPotencial?" (potencial)":"")}));
@@ -6973,8 +6925,8 @@
       const incoList=["EXW","FCA","FAS","FOB","CFR","CIF","CPT","CIP","DAP","DPU","DDP"];
       const incoOpts=`<option value="">— Sin Incoterm —</option>`+incoList.map(i=>`<option value="${i}">${i}</option>`).join("");
       const portesOpts=`<option value="NoAplica">No se indican</option><option value="Pagados">Pagados</option><option value="Debidos">Debidos</option>`;
-      const prefijos=[...new Set(["FA",...series.map(s=>s.prefijo)])];
-      const serieBox=prefijos.length>1?`<div><label>Serie</label><select id="f_serie">${prefijos.map(p=>`<option value="${p}">${p}</option>`).join("")}</select></div>`:`<div></div>`;
+      const deFactura=(series&&series.series)||[];
+      const serieBox=deFactura.length>1?`<div><label>Serie</label><select id="f_serie"><option value="">La del cliente o la general</option>${deFactura.map(s=>`<option value="${cpEscapar(s.prefijo)}">${cpEscapar(s.prefijo+" · "+s.nombre)}</option>`).join("")}</select></div>`:`<div></div>`;
       const vencSel=`<select id="f_venc" onchange="facTotal()"><option value="0">Contado</option><option value="15">15 días</option><option value="30">30 días</option><option value="60">60 días</option><option value="90">90 días</option></select>`;
       const actOpts=`<option value="">— Sin actividad —</option>`+(acts||[]).map(a=>`<option value="${a.id}">${cpEscapar(a.nombre||a.codigo||'')}</option>`).join("");
       const hoy=hoyIso();

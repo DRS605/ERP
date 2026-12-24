@@ -20,7 +20,6 @@ import { facturaDePrueba, facturaEnLista } from "../lib/facturas.fixture";
 import { hoyIso } from "../lib/hoy";
 import { lineaRecuperada, type DocumentoRecuperable, type LineaEnAlbaran, type LineaRecuperable } from "../lib/lineasAlbaran";
 import { redondear } from "../lib/redondeo";
-import { seriesDeFactura } from "../lib/series";
 import { Facturas } from "./Facturas";
 
 const NARANJA = { id: "nar", referencia: "N-1", nombre: "Naranja", precioUnitario: 3, codigoIva: "IVA21", controlarStock: false, unidad: null } as unknown as Articulo;
@@ -72,7 +71,7 @@ beforeEach(() => {
     "/tesoreria/cuentas-bancarias/opciones": [{ id: "b1", alias: "Principal", iban: "ES9121000418450200051332", activa: true }, { id: "b2", alias: "Campaña", iban: "ES7921000813610123456789", activa: true }],
     "/tipos-iva": [{ codigo: "IVA21", nombre: "IVA 21%", porcentaje: 21, activo: true, repercute: true, clase: "Ordinario" }], "/impuestos": [{ codigo: "IVA21", nombre: "IVA 21%", porcentaje: 21, recargoEquivalencia: 5.2 }],
     "/productos/buscar": { elementos: [NARANJA] }, "/productos/nar": NARANJA,
-    "/series": [{ tipoDocumento: "Factura", ejercicio: 2026, prefijo: "FA2026/" }, { tipoDocumento: "Factura", ejercicio: 2026, prefijo: "EXP2026/" }, { tipoDocumento: "Factura", ejercicio: 2025, prefijo: "FA2025/" }, { tipoDocumento: "Pedido", ejercicio: 2026, prefijo: "PV2026/" }],
+    "/series/elegibles": { porDefecto: "FA", series: [{ prefijo: "FA", nombre: "Facturas" }, { prefijo: "EXP", nombre: "Exportación" }] },
   };
   get.mockImplementation((r: string) => Promise.resolve(datos[r.split("?")[0]] ?? []));
   post.mockImplementation((r: string, c: Cuerpo) => Promise.resolve(r === "/facturas/prever" ? prever(c, mas) : r === "/facturas" ? HECHA : []));
@@ -129,7 +128,7 @@ describe("Factura nueva", () => {
     // 30 − 3 = 27; 5,67 de IVA y 4,05 de retención.
     await waitFor(() => expect(totales()).toBe("Suma de las líneas30,00 €Descuento por pronto pago (10%)-3,00 €Base imponible27,00 €IVA 21 %5,67 €Retención IRPF 15 %-4,05 €Total28,62 €"));
     escribir("Su número de pedido o referencia", " PO-1 ");
-    escribir("Serie", "EXP2026/");
+    escribir("Serie", "EXP");
     escribir("Almacén", "a2");
     enPestana("Envío");
     escribir("Portes", "Debidos");
@@ -140,7 +139,7 @@ describe("Factura nueva", () => {
     pulsar("Emitir factura");
     await waitFor(() => expect(mandado("/facturas")).toBeDefined());
     expect(mandado("/facturas")).toMatchObject({
-      clienteId: "c1", fechaEmision: hoyIso(), fechaOperacion: hoyIso(), serie: "EXP2026/", referencia: "PO-1", comercialId: "co1", transportistaId: NINGUNO, almacenId: "a2", centroCosteId: NINGUNO, formaPagoId: NINGUNO, incoterm: "CPT",
+      clienteId: "c1", fechaEmision: hoyIso(), fechaOperacion: hoyIso(), serie: "EXP", referencia: "PO-1", comercialId: "co1", transportistaId: NINGUNO, almacenId: "a2", centroCosteId: NINGUNO, formaPagoId: NINGUNO, incoterm: "CPT",
       portes: "Debidos", observaciones: "", notasInternas: "Cobrar en mano", descuentoProntoPago: 10, porcentajeIrpf: 15, recargoEquivalencia: false, vencimientos: null, cuentaCobro: null, sinCuentaCobro: false, totalPrevisto: 28.62,
       // El precio que no se ha tocado lo pone el servidor.
       lineas: [{ productoId: "nar", cantidad: 10, precioUnitario: null, albaranId: null, pedidoId: null, presupuestoId: null }],
@@ -474,9 +473,5 @@ describe("Lo que se propone y se avisa según los documentos", () => {
     expect(avisoFacturasSeparadas("PorPedido", de(ALBARAN), todos)).toBeNull();
     expect(avisoVariosMeses(de(...todos), todos)).toMatch(/^Hay entregas de 2 meses distintos/);
     expect(avisoVariosMeses(de(ALBARAN, PEDIDO), todos)).toBeNull();
-  });
-
-  it("las series son las de facturas de ese año", () => {
-    expect(seriesDeFactura(datos["/series"] as never, "2026-05-01")).toEqual(["FA2026/", "EXP2026/"]);
   });
 });

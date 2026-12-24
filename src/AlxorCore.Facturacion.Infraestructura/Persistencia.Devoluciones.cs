@@ -165,6 +165,14 @@ internal sealed class RepositorioDevolucionesVenta : IRepositorioDevolucionesVen
 
     public void Agregar(DevolucionVenta devolucion) => _contexto.DevolucionesVenta.Add(devolucion);
 
+    public async Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(serie);
+        var prefijo = serie.Prefijo;
+        return NumeracionDocumentos.EnEntero(await _contexto.SiguienteNumeroAsync<DevolucionVenta>("devolucion_venta", empresaId, serie, d => d.EmpresaId == empresaId && d.Serie == prefijo, d => d.Ejercicio, d => d.Numero, ct)
+            .ConfigureAwait(false));
+    }
+
     Task<DevolucionVenta?> IRepositorioDevolucionesVenta.ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct) =>
         _contexto.DevolucionesVenta.AsSplitQuery().SingleOrDefaultAsync(d => d.EmpresaId == empresaId && d.Id == id, ct);
 

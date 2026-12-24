@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { DevolucionVenta, FormularioDevolucion, MotivoIncidencia } from "../lib/devolucionesVenta";
 import { useMotivosParaDevolver } from "../lib/devolucionesVenta";
 import type { Almacen } from "../lib/movimientosStock";
@@ -10,7 +11,7 @@ interface Props {
 }
 
 /** Por qué se devuelve, cuándo y en qué almacén entra. */
-export function CamposDevolucion({ form, poner, motivos, almacenes, series = [], de, esFalta }: Props & { motivos: MotivoIncidencia[]; almacenes: Almacen[]; series?: string[]; /** La que se está cambiando. */ de?: DevolucionVenta; /** Se le quita porque no le llegó: no hay nada que recibir. */ esFalta?: boolean }) {
+export function CamposDevolucion({ form, poner, motivos, almacenes, serie, de, esFalta }: Props & { motivos: MotivoIncidencia[]; almacenes: Almacen[]; /** Con qué serie se numera, si se puede elegir. */ serie?: ReactNode; /** La que se está cambiando. */ de?: DevolucionVenta; /** Se le quita porque no le llegó: no hay nada que recibir. */ esFalta?: boolean }) {
   const elegibles = useMotivosParaDevolver(motivos, [form.motivoId]);
   const motivo = motivos.find((m) => m.id === form.motivoId);
   const recibida = de ? de.estado !== "PorRecibir" : false;
@@ -35,14 +36,7 @@ export function CamposDevolucion({ form, poner, motivos, almacenes, series = [],
           </Campo>
         )}
         <Campo etiqueta="Su referencia" id="dv_ref"><input id="dv_ref" maxLength={60} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
-        {series.length > 1 && (
-          <Campo etiqueta="Serie" id="dv_serie">
-            <select id="dv_serie" value={form.serie} onChange={(e) => poner({ serie: e.target.value })}>
-              <option value="">La del cliente</option>
-              {series.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </Campo>
-        )}
+        {serie}
       </div>
       {esFalta && !de && <p className="aviso" role="note">No le llegó: no entra nada en el almacén, y se le quita de lo que paga.</p>}
       {!de && !esFalta && (

@@ -1112,8 +1112,11 @@ Paso "2 librerias que reciben y su central, que paga: lo de las dos en la factur
 
 # Fuera de la zona euro: una distribuidora de libros de Miami paga en dolares, con su tarifa, y recibe sus documentos en ingles. En el presupuesto se acordo el cambio, que sigue hasta la factura;
 # un pedido posterior va al de su dia.
+# Lo de fuera lleva su propia numeracion, sin tener que elegirla cada vez.
+$null = Call POST "/series" @{ tipoDocumento = "Factura"; prefijo = "EXP"; nombre = "Facturas de exportacion" }
 $miami = (Call POST "/clientes" @{ nombre = "Camino Books Inc"; nifIva = "US591234567"; calle = "1200 Brickell Avenue"; codigoPostal = "33131"; poblacion = "Miami"; pais = "US"
     email = "orders@caminobooks.example"; regimenIva = "Exportacion"; divisa = "USD"; idioma = "en"; incoterm = "FCA"; tarifaId = $exportacion; formaPagoDefectoId = $formas.transferencia30 }).id
+$null = Call PUT "/series/asignaciones" @{ tipoDocumento = "Factura"; ambito = "Cliente"; terceroId = $miami; prefijo = "EXP" }
 $acordado = Call POST "/presupuestos" @{ clienteId = $miami; diasValidez = 30; cambio = 1.08; lineas = @(@{ productoId = $productos["LIBRO"]; cantidad = 12 }, @{ productoId = $papel; cantidad = 2 }) }
 $null = Call POST "/presupuestos/$($acordado.id)/enviado"
 $embarque = Call POST "/pedidos-venta/desde-presupuesto" @{ presupuestoId = $acordado.id; referencia = "PO-7741"; confirmar = $true }
@@ -1181,6 +1184,7 @@ try {
 # 12) Puesto de venta. El precio lo pone la tarifa y se paga con lo que sume: por eso antes se pide cuanto es.
 # Se vende en la caja de la tienda, que se abre, se cuenta y se cierra; la de la feria se cierra a ciegas y aun no se ha abierto.
 $caja = (Call POST "/cajas" @{ codigo = "01"; nombre = "Tienda"; almacenId = $tienda; fondoHabitual = 100; efectivoMaximo = 400 }).id
+$null = Call POST "/series" @{ tipoDocumento = "Ticket"; prefijo = "TF"; nombre = "Tickets de la feria"; seElige = $false }
 $null = Call POST "/cajas" @{ codigo = "02"; nombre = "Feria"; serieTickets = "TF"; fondoHabitual = 50; metodos = @("Efectivo", "Tarjeta"); arqueoCiego = $true }
 $null = Call POST "/cajas/$caja/abrir" @{ fondo = 100 }
 $null = Call POST "/inventario/entrada" @{ productoId = $papel; almacenId = $tienda; cantidad = 24; costeUnitario = 3.1; motivo = "Papel para la tienda" }

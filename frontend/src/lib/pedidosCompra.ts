@@ -19,7 +19,7 @@ export interface LineaPedido {
 export interface Pedido {
   id: string; estado: string; ejercicio: number; numero: number; numeroCompleto: string;
   proveedorId: string | null; proveedorTexto: string; fecha: string; solicitudOrigenId: string | null;
-  total: number; recibidoCompleto: boolean; lineas: LineaPedido[];
+  total: number; recibidoCompleto: boolean; lineas: LineaPedido[]; centroCosteId?: string | null;
   incoterm?: string | null; portes?: CondicionPortes; transportistaId?: string | null; transportistaNombre?: string | null; observaciones?: string | null;
   /** Gastos (facturas del proveedor) que han facturado el pedido, del primero al último. */
   gastoIds?: string[];

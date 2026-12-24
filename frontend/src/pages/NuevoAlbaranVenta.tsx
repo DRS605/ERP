@@ -8,6 +8,7 @@ import { useDireccionesEnvio } from "../components/DireccionEnvio";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { LineasVenta } from "../components/LineasVenta";
 import { RecuperarLineas } from "../components/RecuperarLineas";
+import { useCampoSerie } from "../components/SelectorSerie";
 import { conPropuesta, cuerpoAlbaranNuevo, formularioAlbaranVacio, propuestaDeAlbaran, SIN_PROPUESTA, type AlbaranVenta, type FormularioAlbaran } from "../lib/albaranesVenta";
 import { ApiError } from "../lib/api";
 import { useCargosDocumento } from "../lib/cargosVenta";
@@ -40,6 +41,7 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
   const pagador = usePagador(form.facturarAId, cliente, tiposIva, para && { otro: para.propuesta.facturarA, formaPago: para.propuesta.formaPago?.nombre });
   const { ivaRegimen } = pagador;
   const direcciones = useDireccionesEnvio(cliente?.sujetoId);
+  const numeracion = useCampoSerie("av_serie", "AlbaranVenta", { terceroId: cliente?.id, centroId: form.centroCosteId });
 
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
   const moneda = useMonedaDeVenta(form, form.fecha);
@@ -96,7 +98,7 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
     const falta = faltaEnLineas(form.lineas);
     if (falta) throw new ErrorFicha(falta, "albaran");
     try {
-      await riesgo.ejecutar((cabeceras) => api.post<AlbaranVenta>("/albaranes-venta", { ...cuerpoAlbaranNuevo(cliente.id, form, suIva), ...cargos.cuerpo() }, cabeceras), onHecho);
+      await riesgo.ejecutar((cabeceras) => api.post<AlbaranVenta>("/albaranes-venta", { ...cuerpoAlbaranNuevo(cliente.id, form, suIva), ...cargos.cuerpo(), serie: numeracion.serie }, cabeceras), onHecho);
     } catch (e) {
       throw e instanceof ApiError && e.codigo === "albaranventa.fechas" ? new ErrorFicha(e.message, "envio") : e;
     }
@@ -122,7 +124,7 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
                 )}
                 {cliente && (
                   <>
-                    <CamposAlbaran form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} divisa={{ moneda, cambiar: cambiarDivisa, fija: form.lineas.some((l) => l.origen) }} />
+                    <CamposAlbaran form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} serie={numeracion.campo} divisa={{ moneda, cambiar: cambiarDivisa, fija: form.lineas.some((l) => l.origen) }} />
                     <h3 className="seccion-ficha">Lo que se entrega</h3>
                     {[varios, otrosPagadores].filter(Boolean).map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
                     {otros.length > 0 && (

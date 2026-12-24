@@ -177,16 +177,15 @@ internal sealed class RepositorioSeries : IRepositorioSeries
 
     public void Agregar(SerieNumeracion serie) => _contexto.Series.Add(serie);
 
-    public async Task<IReadOnlyList<SerieNumeracion>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
-        await _contexto.Series.Where(s => s.EmpresaId == empresaId).OrderBy(s => s.Prefijo).ToListAsync(ct).ConfigureAwait(false);
+    public void Eliminar(SerieNumeracion serie) => _contexto.Series.Remove(serie);
 
-    public Task<bool> ExisteAsync(Guid empresaId, TipoDocumento tipo, int ejercicio, string prefijo, CancellationToken ct = default) =>
-        _contexto.Series.AnyAsync(
-            s => s.EmpresaId == empresaId && s.TipoDocumento == tipo && s.Ejercicio == ejercicio && s.Prefijo == prefijo,
-            ct);
+    public Task<SerieNumeracion?> ObtenerAsync(Guid id, CancellationToken ct = default) => _contexto.Series.SingleOrDefaultAsync(s => s.Id == id, ct);
+
+    public async Task<IReadOnlyList<SerieNumeracion>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
+        await _contexto.Series.Where(s => s.EmpresaId == empresaId).OrderBy(s => s.CreadoEn).ThenBy(s => s.Prefijo).ToListAsync(ct).ConfigureAwait(false);
 }
 
-internal sealed class RepositorioAsignacionesSerie : IRepositorioAsignacionesSerie, IResolverSerie
+internal sealed class RepositorioAsignacionesSerie : IRepositorioAsignacionesSerie
 {
     private readonly OrganizacionDbContext _contexto;
 
@@ -201,32 +200,12 @@ internal sealed class RepositorioAsignacionesSerie : IRepositorioAsignacionesSer
 
     public async Task<IReadOnlyList<AsignacionSerie>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
         await _contexto.AsignacionesSerie.Where(a => a.EmpresaId == empresaId)
-            .OrderBy(a => a.TipoDocumento).ThenBy(a => a.Ambito).ToListAsync(ct).ConfigureAwait(false);
+            .OrderBy(a => a.TipoDocumento).ThenBy(a => a.Ambito).ThenBy(a => a.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
 
-    public Task<bool> ExisteAsync(Guid empresaId, TipoDocumento tipo, AmbitoSerie ambito, Guid terceroId, CancellationToken ct = default) =>
-        _contexto.AsignacionesSerie.AnyAsync(
-            a => a.EmpresaId == empresaId && a.TipoDocumento == tipo && a.Ambito == ambito && a.TerceroId == terceroId, ct);
-
-    public async Task<string?> ResolverPrefijoAsync(Guid empresaId, TipoDocumento tipoDocumento, Guid? terceroId, CancellationToken ct = default)
-    {
-        // La serie del tercero (si tiene una asignada) tiene prioridad sobre la de la empresa.
-        if (terceroId is { } id && id != Guid.Empty)
-        {
-            var especifica = await _contexto.AsignacionesSerie.AsNoTracking()
-                .Where(a => a.EmpresaId == empresaId && a.TipoDocumento == tipoDocumento && a.TerceroId == id)
-                .Select(a => a.Prefijo)
-                .FirstOrDefaultAsync(ct).ConfigureAwait(false);
-            if (especifica is not null)
-            {
-                return especifica;
-            }
-        }
-
-        return await _contexto.AsignacionesSerie.AsNoTracking()
-            .Where(a => a.EmpresaId == empresaId && a.TipoDocumento == tipoDocumento && a.Ambito == AmbitoSerie.Empresa)
-            .Select(a => a.Prefijo)
-            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
-    }
+    public async Task<IReadOnlyList<AsignacionSerie>> DeAsync(Guid empresaId, TipoDocumento tipo, IReadOnlyCollection<Guid> quienes, CancellationToken ct = default) =>
+        await _contexto.AsignacionesSerie.AsNoTracking()
+            .Where(a => a.EmpresaId == empresaId && a.TipoDocumento == tipo && (a.Ambito == AmbitoSerie.Empresa || quienes.Contains(a.TerceroId)))
+            .ToListAsync(ct).ConfigureAwait(false);
 }
 
 /// <summary>Consultas de lectura del módulo Organización (join membresía-empresa).</summary>

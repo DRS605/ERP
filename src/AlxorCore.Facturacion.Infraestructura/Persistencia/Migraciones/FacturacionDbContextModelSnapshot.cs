@@ -1921,9 +1921,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasDatabaseName("ix_pedido_venta_facturar_a")
                         .HasFilter("facturar_a_id IS NOT NULL");
 
-                    b.HasIndex("EmpresaId", "Ejercicio", "Numero")
+                    b.HasIndex("EmpresaId", "Serie", "Ejercicio", "Numero")
                         .IsUnique()
-                        .HasDatabaseName("ux_pedido_venta_empresa_ejercicio_numero");
+                        .HasDatabaseName("ux_pedido_venta_empresa_serie_ejercicio_numero");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("EmpresaId", "Serie", "Ejercicio", "Numero"), false);
 
                     b.ToTable("pedido_venta", "facturacion");
                 });
@@ -1983,6 +1985,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasDefaultValue("EUR")
                         .HasColumnName("divisa");
 
+                    b.Property<int>("Ejercicio")
+                        .HasColumnType("integer")
+                        .HasColumnName("ejercicio");
+
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
                         .HasColumnName("empresa_id");
@@ -2035,6 +2041,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(300)")
                         .HasColumnName("motivo_rechazo");
 
+                    b.Property<int>("Numero")
+                        .HasColumnType("integer")
+                        .HasColumnName("numero");
+
                     b.Property<string>("NumeroCompleto")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -2052,6 +2062,12 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.Property<DateTimeOffset?>("RechazadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("rechazado_en");
+
+                    b.Property<string>("Serie")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("serie");
 
                     b.Property<decimal>("Total")
                         .HasColumnType("numeric(14,2)")
@@ -2079,6 +2095,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
 
                     b.HasIndex("EmpresaId", "Fecha")
                         .HasDatabaseName("ix_presupuesto_empresa_fecha");
+
+                    b.HasIndex("EmpresaId", "Serie", "Ejercicio", "Numero", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ux_presupuesto_empresa_serie_ejercicio_numero");
 
                     b.ToTable("presupuesto", "facturacion");
                 });

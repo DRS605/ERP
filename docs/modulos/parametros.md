@@ -125,8 +125,7 @@ Contabilidad) adelantando el control al momento de **crear** el documento.
 
 - Agregado **`BloqueoDocumento`** (`AlxorCore.Organizacion`), por empresa, único `(empresa, tipo)`.
   Guarda `FechaBloqueo` y sabe `PermiteFecha(fecha)` (= `fecha > FechaBloqueo`).
-- Puerto **`IControlBloqueoDocumentos`** (`AlxorCore.Organizacion.Aplicacion.Puertos`, patrón de
-  `IServicioNumeracion`): lo publica Organización (`AdaptadorControlBloqueoDocumentos`) y lo consume
+- Puerto **`IControlBloqueoDocumentos`** (`AlxorCore.Organizacion.Aplicacion.Puertos`): lo publica Organización (`AdaptadorControlBloqueoDocumentos`) y lo consume
   Facturación. Sin bloqueo configurado, permite cualquier fecha (compatibilidad hacia atrás).
 - API: `GET /parametros/bloqueos` (tipos bloqueables con su fecha o `null`) y `PUT /parametros/bloqueos`
   (lista `{tipo, fecha}`; **fecha nula elimina** el bloqueo). Permiso: *ajustes de empresa*.

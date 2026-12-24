@@ -1,4 +1,5 @@
 using AlxorCore.Gastos.Aplicacion;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Persistencia;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -28,6 +29,7 @@ public static class RegistroServicios
 
         servicios.AddScoped<IUnidadDeTrabajoGastos>(sp => sp.GetRequiredService<GastosDbContext>());
         servicios.AddScoped<RepositorioGastos>();
+        servicios.AddScoped<INumerosUsados, NumerosDeGastos>();
         servicios.AddScoped<IRepositorioGastos>(sp => sp.GetRequiredService<RepositorioGastos>());
         servicios.AddScoped<IConsultaGastos>(sp => sp.GetRequiredService<RepositorioGastos>());
         servicios.AddScoped<IConsultaFechasGasto>(sp => sp.GetRequiredService<RepositorioGastos>());

@@ -7,6 +7,7 @@ import { PERMISO_FORZAR_RIESGO } from "../components/ControlRiesgo";
 import { DocumentosJuntos } from "../components/DocumentosJuntos";
 import { Enlace } from "../components/Enlace";
 import { SelectorMaestro } from "../components/Ficha";
+import { CampoSerie } from "../components/SelectorSerie";
 import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
 import { CABECERA_FORZAR_RIESGO } from "../lib/api";
 import { api } from "../lib/cliente";
@@ -17,12 +18,12 @@ import {
 import { eur, fecha } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
 import { leerLista, leerMaestrosFiltro, SIN_MAESTROS_FILTRO, type MaestrosFiltro, type Opcion } from "../lib/maestrosFiltro";
-import { seriesDeFactura, type SerieDocumento } from "../lib/series";
+import { useSeriesElegibles } from "../lib/series";
 import { sesion } from "../lib/sesion";
 import { useTandas, type Proceso } from "../lib/tandas";
 
-interface Maestros extends MaestrosFiltro { formas: Opcion[]; series: SerieDocumento[] }
-const SIN_MAESTROS: Maestros = { ...SIN_MAESTROS_FILTRO, formas: [], series: [] };
+interface Maestros extends MaestrosFiltro { formas: Opcion[] }
+const SIN_MAESTROS: Maestros = { ...SIN_MAESTROS_FILTRO, formas: [] };
 
 const facturas = (n: number) => (n === 1 ? "1 factura" : `${n} facturas`);
 
@@ -45,11 +46,12 @@ export function FacturacionEnBloque() {
   const [abiertas, setAbiertas] = useState<Set<string>>(new Set());
   const [confirmando, setConfirmando] = useState(false);
   const [vez, setVez] = useState(0);
+  const elegibles = useSeriesElegibles("Factura");
   const emision = useTandas<FacturaPropuesta, FacturaDeBloque>(DE_CADA_VEZ);
 
   useEffect(() => {
-    void Promise.all([leerMaestrosFiltro(), leerLista<Opcion>("/formas-pago?uso=cobros"), leerLista<SerieDocumento>("/series")])
-      .then(([m, formas, series]) => setMaestros({ ...m, formas, series }));
+    void Promise.all([leerMaestrosFiltro(), leerLista<Opcion>("/formas-pago?uso=cobros")])
+      .then(([m, formas]) => setMaestros({ ...m, formas }));
   }, []);
 
   const viendoResultado = emision.proceso !== null;
@@ -79,7 +81,6 @@ export function FacturacionEnBloque() {
   const abrir = (clave: string) => setAbiertas((antes) => marcarFilas(antes, [clave], !antes.has(clave)));
   const porRiesgo = propuestas.filter((f) => f.codigoImpedimento === "riesgo.superado").length;
   const puedeForzar = sesion.tienePermiso(PERMISO_FORZAR_RIESGO);
-  const deFactura = seriesDeFactura(maestros.series, filtros.fechaEmision);
   const conMas = [filtros.desde, filtros.tipoCliente, filtros.zonaId, filtros.comercialId, filtros.almacenId, filtros.serie, filtros.formaPagoId].filter(Boolean).length;
   const enCurso = propuestas.filter((f) => f.peticion !== null && !f.periodoTerminado).length;
 
@@ -136,12 +137,7 @@ export function FacturacionEnBloque() {
               <div className="campo"><label htmlFor="fb_zona">Zona de reparto</label><SelectorMaestro id="fb_zona" valor={filtros.zonaId} opciones={maestros.zonas} onCambio={(v) => poner({ zonaId: v })} vacioTexto="Todas" /></div>
               <div className="campo"><label htmlFor="fb_comercial">Comercial</label><SelectorMaestro id="fb_comercial" valor={filtros.comercialId} opciones={maestros.comerciales} onCambio={(v) => poner({ comercialId: v })} vacioTexto="Todos" /></div>
               {maestros.almacenes.length > 1 && <div className="campo"><label htmlFor="fb_almacen">Almacén</label><SelectorMaestro id="fb_almacen" valor={filtros.almacenId} opciones={maestros.almacenes} onCambio={(v) => poner({ almacenId: v })} vacioTexto="Todos" /></div>}
-              {deFactura.length > 1 && (
-                <div className="campo">
-                  <label htmlFor="fb_serie">Serie</label>
-                  <select id="fb_serie" value={filtros.serie} onChange={(e) => poner({ serie: e.target.value })}><option value="">La de cada cliente</option>{deFactura.map((s) => <option key={s} value={s}>{s}</option>)}</select>
-                </div>
-              )}
+              <CampoSerie id="fb_serie" elegibles={elegibles} deVarios="La de cada cliente" valor={filtros.serie} onCambio={(serie) => poner({ serie })} />
               <div className="campo"><label htmlFor="fb_forma">Forma de pago</label><SelectorMaestro id="fb_forma" valor={filtros.formaPagoId} opciones={maestros.formas} onCambio={(v) => poner({ formaPagoId: v })} vacioTexto="La de cada cliente" /></div>
             </>
           )}

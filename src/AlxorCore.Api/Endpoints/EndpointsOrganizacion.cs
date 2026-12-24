@@ -76,27 +76,6 @@ public static class EndpointsOrganizacion
             .WithSummary("Configura la plantilla de documentos (datos de cabecera, contacto, color, pie y logotipo).")
             .RequierePermiso(Permisos.EmpresaAjustes);
 
-        var series = rutas.MapGroup("/series").WithTags("Series");
-
-        series.MapGet("", ListarSeriesAsync)
-            .WithSummary("Lista las series de la empresa activa.")
-            .RequireAuthorization();
-
-        series.MapPost("", CrearSerieAsync)
-            .WithSummary("Crea una serie de numeración.")
-            .RequierePermiso(Permisos.EmpresaAjustes);
-
-        series.MapGet("/asignaciones", ListarAsignacionesAsync)
-            .WithSummary("Lista las asignaciones de serie (empresa/cliente/proveedor por documento).")
-            .RequireAuthorization();
-
-        series.MapPost("/asignaciones", AsignarSerieAsync)
-            .WithSummary("Asigna una serie a un tipo de documento (empresa, cliente o proveedor).")
-            .RequierePermiso(Permisos.EmpresaAjustes);
-
-        series.MapDelete("/asignaciones/{id:guid}", EliminarAsignacionAsync)
-            .WithSummary("Elimina una asignación de serie.")
-            .RequierePermiso(Permisos.EmpresaAjustes);
 
         var formasPago = rutas.MapGroup("/formas-pago").WithTags("Formas de pago");
 
@@ -220,28 +199,6 @@ public static class EndpointsOrganizacion
         }
 
         var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, id, ct).ConfigureAwait(false);
-        return r.EsCorrecto ? Results.NoContent() : ResultadosHttp.AProblema(r.Error);
-    }
-
-    private static async Task<IResult> ListarAsignacionesAsync(IContextoEmpresa contexto, ListarAsignacionesSerie caso, CancellationToken ct)
-        => contexto.EmpresaId is null
-            ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
-            : Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
-
-    private static async Task<IResult> AsignarSerieAsync(AsignarSerieComando comando, IContextoEmpresa contexto, AsignarSerie caso, CancellationToken ct)
-    {
-        if (contexto.EmpresaId is null)
-        {
-            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        }
-
-        var r = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
-        return r.EsCorrecto ? r.ACreado("/series/asignaciones") : ResultadosHttp.AProblema(r.Error);
-    }
-
-    private static async Task<IResult> EliminarAsignacionAsync(Guid id, EliminarAsignacionSerie caso, CancellationToken ct)
-    {
-        var r = await caso.EjecutarAsync(id, ct).ConfigureAwait(false);
         return r.EsCorrecto ? Results.NoContent() : ResultadosHttp.AProblema(r.Error);
     }
 
@@ -373,26 +330,4 @@ public static class EndpointsOrganizacion
         return resultado.AOk();
     }
 
-    private static async Task<IResult> ListarSeriesAsync(IContextoEmpresa contexto, ListarSeries caso, CancellationToken ct)
-    {
-        if (contexto.EmpresaId is null)
-        {
-            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        }
-
-        var series = await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false);
-        return Results.Ok(series);
-    }
-
-    private static async Task<IResult> CrearSerieAsync(CrearSeriePeticion peticion, IContextoEmpresa contexto, CrearSerie caso, CancellationToken ct)
-    {
-        if (contexto.EmpresaId is null)
-        {
-            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        }
-
-        var comando = new CrearSerieComando(peticion.TipoDocumento, peticion.Ejercicio, peticion.Prefijo);
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, comando, ct).ConfigureAwait(false);
-        return resultado.AOk();
-    }
 }

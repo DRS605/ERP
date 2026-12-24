@@ -206,7 +206,7 @@ public sealed class PedidoCompra : RaizAgregadoEmpresa<Guid>
     /// <summary>Ejercicio (año) del pedido.</summary>
     public int Ejercicio { get; private set; }
 
-    /// <summary>Número correlativo del pedido, por empresa · ejercicio · proveedor (serie por proveedor y año).</summary>
+    /// <summary>El que le tocó en su serie ese año.</summary>
     public int Numero { get; private set; }
 
     /// <summary>Prefijo de serie asignado (opcional); si es nulo, el número se muestra sin prefijo.</summary>

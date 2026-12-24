@@ -90,11 +90,11 @@ public sealed class OrganizacionEndpointsTests : IClassFixture<FabricaApiPruebas
         var alcance = await seleccion.Content.ReadFromJsonAsync<SeleccionRespuesta>();
         cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", alcance!.Token);
 
-        var crearSerie = await cliente.PostAsJsonAsync("/series", new { TipoDocumento = "Factura", Ejercicio = 2026, Prefijo = "FB" });
-        crearSerie.StatusCode.Should().Be(HttpStatusCode.OK);
+        var crearSerie = await cliente.PostAsJsonAsync("/series", new { TipoDocumento = "Factura", Prefijo = "FB" });
+        crearSerie.StatusCode.Should().Be(HttpStatusCode.Created);
 
         var series = await cliente.GetFromJsonAsync<List<SerieDto>>("/series");
-        series.Should().ContainSingle(s => s.Prefijo == "FB" && s.Ejercicio == 2026);
+        series.Should().ContainSingle(s => s.Prefijo == "FB" && s.Ejercicio == Ayudas.Hoy.Year);
     }
 
     [Fact]

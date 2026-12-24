@@ -246,45 +246,44 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     private Presupuesto(Guid id)
         : base(id, Guid.Empty)
     {
+        Serie = null!;
         NumeroCompleto = null!;
         ClienteNombre = null!;
     }
 
-    private Presupuesto(Guid id, Guid empresaId, string numeroCompleto, Guid clienteId, string clienteNombre, DateOnly fecha, DateOnly validez, DateTimeOffset ahora)
+    private Presupuesto(Guid id, Guid empresaId, string serie, int ejercicio, int numero, int version, Guid clienteId, string clienteNombre, DateOnly fecha, DateOnly validez, DateTimeOffset ahora)
         : base(id, empresaId)
     {
-        NumeroCompleto = numeroCompleto;
+        (Serie, Ejercicio, Numero, Version) = (serie, ejercicio, numero, version);
+        NumeroCompleto = $"{serie}{ejercicio}/{numero:D6}{(version == 1 ? null : $" v{version}")}";
         ClienteId = clienteId;
         ClienteNombre = clienteNombre;
         Fecha = fecha;
         Validez = validez;
         Estado = EstadoPresupuesto.Borrador;
         CreadoEn = ahora;
-        Version = 1;
         Cabecera = new CabeceraPresupuesto();
     }
 
-    public const string SeriePorDefecto = "P";
     public const int LongitudMaximaMotivo = 300;
     public const int LongitudMaximaDestinatarios = 500;
 
     /// <summary>El número con el que lo conoce el cliente: «P2026/000012», o «P2026/000012 v2» en su segunda versión.</summary>
     public string NumeroCompleto { get; private set; }
 
-    /// <summary>Lo que va delante del número: «P2026/».</summary>
-    /// <param name="serie">La que la empresa pone a sus presupuestos, o a los de un cliente. Null = «P».</param>
-    public static string PrefijoNumero(string? serie, int ejercicio) => $"{(string.IsNullOrWhiteSpace(serie) ? SeriePorDefecto : serie.Trim())}{ejercicio}/";
+    public string Serie { get; private set; }
+
+    /// <summary>El año con el que se numeró.</summary>
+    public int Ejercicio { get; private set; }
+
+    /// <summary>El mismo en todas sus versiones.</summary>
+    public int Numero { get; private set; }
 
     /// <summary>1 el primero que se hizo; las siguientes son otras ofertas de lo mismo.</summary>
     public int Version { get; private set; }
 
     /// <summary>La primera versión, en las que vienen después. Null en la primera.</summary>
     public Guid? OriginalId { get; private set; }
-
-    /// <summary>El número sin la versión.</summary>
-    private string NumeroSinVersion => Version == 1 ? NumeroCompleto : NumeroCompleto[..^Sufijo(Version).Length];
-
-    private static string Sufijo(int version) => $" v{version}";
 
     /// <summary>Quién lo lleva, dónde se entregaría, cómo se pagaría y lo que se le dice al cliente. Null en los anteriores a que la llevaran: vale la habitual del cliente.</summary>
     public CabeceraPresupuesto? Cabecera { get; private set; }
@@ -425,8 +424,11 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     }
 
     public static Resultado<Presupuesto> Crear(
-        Guid empresaId, string numeroCompleto, Guid clienteId, string clienteNombre, DateOnly fecha, DateOnly validez, IReadOnlyList<NuevaLinea> lineas, IReloj reloj,
-        IReadOnlyList<CargoConIva>? cargos = null)
+        Guid empresaId, string serie, int numero, Guid clienteId, string clienteNombre, DateOnly fecha, DateOnly validez, IReadOnlyList<NuevaLinea> lineas, IReloj reloj,
+        IReadOnlyList<CargoConIva>? cargos = null) => Crear(empresaId, serie, fecha.Year, numero, 1, clienteId, clienteNombre, fecha, validez, lineas, reloj, cargos);
+
+    private static Resultado<Presupuesto> Crear(Guid empresaId, string serie, int ejercicio, int numero, int version, Guid clienteId, string clienteNombre, DateOnly fecha, DateOnly validez,
+        IReadOnlyList<NuevaLinea> lineas, IReloj reloj, IReadOnlyList<CargoConIva>? cargos)
     {
         ArgumentNullException.ThrowIfNull(lineas);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -441,7 +443,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
             return Resultado.Fallo<Presupuesto>(CaducaAntes());
         }
 
-        var presupuesto = new Presupuesto(Guid.NewGuid(), empresaId, numeroCompleto, clienteId, clienteNombre, fecha, validez, reloj.AhoraUtc);
+        var presupuesto = new Presupuesto(Guid.NewGuid(), empresaId, serie, ejercicio, numero, version, clienteId, clienteNombre, fecha, validez, reloj.AhoraUtc);
         return presupuesto.EstablecerLineas(lineas, cargos ?? []) is { EsFallo: true } no ? Resultado.Fallo<Presupuesto>(no.Error) : Resultado.Ok(presupuesto);
     }
 
@@ -576,13 +578,13 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
         var lineas = Lineas.Select(l => new NuevaLinea(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.CodigoIva, l.PorcentajeIva, l.PorcentajeDescuento, l.ProductoId,
             Instantanea: new InstantaneaDeLinea(l.Kit, l.ReferenciaCliente, l.Medidas, l.Cargos))).ToList();
-        var nueva = Crear(EmpresaId, NumeroSinVersion + Sufijo(version), ClienteId, ClienteNombre, fecha, validez, lineas, reloj, Cargos.Select(c => new CargoConIva(c.Datos(), c.PorcentajeIva ?? 0m)).ToList());
+        var nueva = Crear(EmpresaId, Serie, Ejercicio, Numero, version, ClienteId, ClienteNombre, fecha, validez, lineas, reloj, Cargos.Select(c => new CargoConIva(c.Datos(), c.PorcentajeIva ?? 0m)).ToList());
         if (nueva.EsFallo)
         {
             return nueva;
         }
 
-        (nueva.Valor.Version, nueva.Valor.OriginalId) = (version, OriginalId ?? Id);
+        nueva.Valor.OriginalId = OriginalId ?? Id;
         nueva.Valor.EstablecerCabecera(Cabecera ?? new CabeceraPresupuesto());
         nueva.Valor.EstablecerFacturarA(FacturarAId, FacturarANombre);
         nueva.Valor.EstablecerMoneda(Moneda);

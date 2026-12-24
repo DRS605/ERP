@@ -3,6 +3,7 @@ import { Confirmacion } from "../components/BajaTercero";
 import { AbrirCaja } from "../components/DialogosCaja";
 import { Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
+import { SelectorSerie } from "../components/SelectorSerie";
 import { leerAlmacenes } from "../lib/almacenes";
 import { textoDiferencia, type Caja, type ResumenTurno } from "../lib/cajas";
 import { textoCentro, useCentrosCoste } from "../lib/centrosCoste";
@@ -10,6 +11,7 @@ import { api } from "../lib/cliente";
 import { eur, fechaHora } from "../lib/format";
 import type { OpcionesMostrador } from "../lib/mostrador";
 import type { Almacen } from "../lib/movimientosStock";
+import { useSeriesActivas } from "../lib/series";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 
@@ -40,6 +42,7 @@ export function FichaCaja({ caja, codigo, pestana, onCerrar, onGuardado, onCambi
   const [metodos, setMetodos] = useState(METODOS);
   const [dialogo, setDialogo] = useState<"abrir" | "baja" | "eliminar" | null>(null);
   const centros = useCentrosCoste();
+  const series = useSeriesActivas();
   const gestiona = sesion.tienePermiso("caja.gestionar");
   const cobra = sesion.tienePermiso("cobro.registrar");
   const set = <K extends keyof typeof form>(campo: K, valor: (typeof form)[K]) => setForm((f) => ({ ...f, [campo]: valor }));
@@ -105,9 +108,9 @@ export function FichaCaja({ caja, codigo, pestana, onCerrar, onGuardado, onCambi
         <div className="rejilla">
           <Campo etiqueta="Fondo habitual (€)" id="cj_fondo"><input id="cj_fondo" type="number" step="0.01" min="0" value={form.fondoHabitual} onChange={(e) => set("fondoHabitual", e.target.value)} /></Campo>
           <Campo etiqueta="Avisar si hay más de (€)" id="cj_maximo"><input id="cj_maximo" type="number" step="0.01" min="0" value={form.efectivoMaximo} onChange={(e) => set("efectivoMaximo", e.target.value)} /></Campo>
-          <Campo etiqueta="Serie de los tickets" id="cj_tickets" ancho={1}><input id="cj_tickets" className="mono" maxLength={10} value={form.serieTickets} onChange={(e) => set("serieTickets", e.target.value.toUpperCase())} /></Campo>
-          <Campo etiqueta="Serie de facturas" id="cj_facturas" ancho={1}><input id="cj_facturas" className="mono" maxLength={10} value={form.serieFacturas} onChange={(e) => set("serieFacturas", e.target.value.toUpperCase())} /></Campo>
-          <p className="nota-campo nota-fila" role="note">Sin serie propia, los tickets y las facturas de esta caja siguen la numeración de la empresa.</p>
+          <Campo etiqueta="Serie de los tickets" id="cj_tickets"><SelectorSerie id="cj_tickets" series={series.filter((s) => s.tipoDocumento === "Ticket")} valor={form.serieTickets} onCambio={(v) => set("serieTickets", v)} vacio="La general" /></Campo>
+          <Campo etiqueta="Serie de las facturas" id="cj_facturas"><SelectorSerie id="cj_facturas" series={series.filter((s) => s.tipoDocumento === "Factura")} valor={form.serieFacturas} onCambio={(v) => set("serieFacturas", v)} vacio="La general" /></Campo>
+          {sesion.tienePermiso("empresa.ajustes") && <p className="nota-campo nota-fila" role="note">Para que esta caja lleve su propia numeración, crea antes sus <Enlace a="/series">series</Enlace>.</p>}
           <fieldset className="campo ancho-6 grupo-casillas">
             <legend>Con qué se cobra</legend>
             {metodos.map((m) => <label key={m} className="casilla"><input type="checkbox" checked={marcado(m)} onChange={(e) => marcar(m, e.target.checked)} /><span>{m}</span></label>)}

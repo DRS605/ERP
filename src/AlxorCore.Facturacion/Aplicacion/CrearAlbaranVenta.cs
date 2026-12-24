@@ -30,6 +30,9 @@ public sealed record CrearAlbaranVentaComando(Guid ClienteId, IReadOnlyList<Line
     IReadOnlyList<CargoComando>? Cargos = null, bool OmitirCargosDefecto = false, Guid? FormaPagoId = null, Guid? FacturarAId = null,
     string? Divisa = null, decimal? Cambio = null)
 {
+    /// <summary>El prefijo de la serie con la que se numera. Null = la del cliente, la del centro o la general de la empresa.</summary>
+    public string? Serie { get; init; }
+
     internal MonedaPedida Moneda => new(Divisa, Cambio);
 }
 
@@ -39,7 +42,11 @@ public sealed record EntregaLineaComando(Guid LineaPedidoId, decimal Cantidad);
 public sealed record EntregarPedidoComando(IReadOnlyList<EntregaLineaComando> Lineas, DateOnly? Fecha = null, string? Referencia = null, Guid? ComercialId = null,
     Guid? AlmacenId = null, string? DireccionEnvio = null, string? Incoterm = null, Guid? TransportistaId = null, PortesFactura Portes = PortesFactura.NoAplica,
     string? Matricula = null, string? Conductor = null, DateOnly? FechaSalida = null, DateOnly? FechaLlegada = null,
-    Guid? CentroCosteId = null, string? Observaciones = null, string? NotasInternas = null, int? Bultos = null, decimal? PesoKg = null);
+    Guid? CentroCosteId = null, string? Observaciones = null, string? NotasInternas = null, int? Bultos = null, decimal? PesoKg = null)
+{
+    /// <summary>El prefijo de la serie con la que se numera. Null = la del cliente, la del centro o la general de la empresa.</summary>
+    public string? Serie { get; init; }
+}
 
 /// <summary>
 /// Hace un albarán: con artículos escritos en él, con lo que falta por servir de uno o varios pedidos, con lo de un presupuesto o con todo a la vez. Saca la
@@ -95,7 +102,7 @@ public sealed class CrearAlbaranVenta
             : await HacerAsync(empresaId, new CrearAlbaranVentaComando(pedido.ClienteId,
                 (d.Lineas ?? []).Select(l => new LineaAlbaranComando(l.Cantidad, PedidoId: pedidoId, LineaPedidoId: l.LineaPedidoId)).ToList(), d.Fecha, d.Referencia, d.ComercialId, d.AlmacenId,
                 d.DireccionEnvio, d.Incoterm, d.TransportistaId, d.Portes == PortesFactura.NoAplica ? null : d.Portes, d.Matricula, d.Conductor, d.FechaSalida, d.FechaLlegada, d.CentroCosteId,
-                d.Observaciones, d.NotasInternas, d.Bultos, d.PesoKg), ct).ConfigureAwait(false);
+                d.Observaciones, d.NotasInternas, d.Bultos, d.PesoKg) { Serie = d.Serie }, ct).ConfigureAwait(false);
     }
 
     public async Task<Resultado<AlbaranVentaDto>> EjecutarAsync(Guid empresaId, CrearAlbaranVentaComando d, CancellationToken ct = default)
@@ -174,10 +181,15 @@ public sealed class CrearAlbaranVenta
             return No(entrega.Error);
         }
 
-        var numero = await _albaranes.SiguienteNumeroAsync(empresaId, fecha.Year, ct).ConfigureAwait(false);
-        var serie = await _series.ResolverPrefijoAsync(empresaId, TipoDocumento.AlbaranVenta, d.ClienteId, ct).ConfigureAwait(false);
+        var serie = await _series.ParaAsync(empresaId, TipoDocumento.AlbaranVenta, fecha.Year, d.Serie, d.ClienteId, c.CentroCosteId, ct).ConfigureAwait(false);
+        if (serie.EsFallo)
+        {
+            return No(serie.Error);
+        }
+
+        var numero = await _albaranes.SiguienteNumeroAsync(empresaId, serie.Valor, ct).ConfigureAwait(false);
         var hecho = AlbaranVenta.Crear(empresaId, d.ClienteId, cliente?.Nombre ?? preparadas.Valor.PedidosQueQuedan[0].ClienteNombre, numero, fecha,
-            d.Referencia ?? ReferenciasDe(preparadas.Valor), lineas, _reloj, serie);
+            d.Referencia ?? ReferenciasDe(preparadas.Valor), lineas, _reloj, serie.Valor.PrefijoONulo);
         if (hecho.EsFallo)
         {
             return No(hecho.Error);

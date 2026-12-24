@@ -11,46 +11,6 @@ public sealed class RelojFijo : IReloj
     public DateTimeOffset AhoraUtc { get; init; } = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 }
 
-public class SerieNumeracionTests
-{
-    private static readonly IReloj Reloj = new RelojFijo();
-
-    [Fact]
-    public void AsignarSiguiente_es_correlativo_y_avanza_el_contador()
-    {
-        var serie = SerieNumeracion.Crear(Guid.NewGuid(), TipoDocumento.Factura, 2026, "FA", Reloj).Valor;
-
-        var primero = serie.AsignarSiguiente();
-        var segundo = serie.AsignarSiguiente();
-
-        primero.Numero.Should().Be(1);
-        segundo.Numero.Should().Be(2);
-        serie.SiguienteNumero.Should().Be(3);
-    }
-
-    [Fact]
-    public void NumeroDocumento_se_formatea_con_prefijo_ejercicio_y_correlativo()
-    {
-        var serie = SerieNumeracion.Crear(Guid.NewGuid(), TipoDocumento.Factura, 2026, "FA", Reloj).Valor;
-
-        serie.AsignarSiguiente().Formateado.Should().Be("FA2026/000001");
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void Crear_rechaza_prefijo_vacio(string prefijo)
-    {
-        SerieNumeracion.Crear(Guid.NewGuid(), TipoDocumento.Factura, 2026, prefijo, Reloj).EsFallo.Should().BeTrue();
-    }
-
-    [Fact]
-    public void Crear_rechaza_ejercicio_fuera_de_rango()
-    {
-        SerieNumeracion.Crear(Guid.NewGuid(), TipoDocumento.Factura, 1999, "FA", Reloj).EsFallo.Should().BeTrue();
-    }
-}
-
 public class EmpresaYMembresiaTests
 {
     private static readonly IReloj Reloj = new RelojFijo();

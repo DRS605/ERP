@@ -230,7 +230,8 @@ public interface IRepositorioPedidosVenta
     Task<IReadOnlyList<PedidoVenta>> ListarAbiertosAsync(Guid empresaId, Guid? clienteId, PapelCliente papel, CancellationToken ct = default);
 
     Task<PedidoVentaDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default);
-    Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);
+    /// <summary>El número que le toca al siguiente de la serie. Queda reservado hasta que se guarda, y si no se guarda lo lleva otro.</summary>
+    Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default);
 }
 
 /// <summary>Lectura de un pedido de venta por id (para generar su documento).</summary>
@@ -275,6 +276,9 @@ public sealed record CrearPedidoVentaComando(Guid ClienteId, IReadOnlyList<Linea
     bool OmitirCargosDefecto = false, Guid? FormaPagoId = null, string? SolicitadoPor = null, ViaPedido? Via = null, bool Urgente = false, string? NotasInternas = null, bool Confirmar = false,
     Guid? FacturarAId = null, string? Divisa = null, decimal? Cambio = null)
 {
+    /// <summary>El prefijo de la serie con la que se numera. Null = la del cliente, la del centro o la general de la empresa.</summary>
+    public string? Serie { get; init; }
+
     internal MonedaPedida Moneda => new(Divisa, Cambio);
 }
 
@@ -372,9 +376,14 @@ public sealed class CrearPedidoVenta
             return No(cabecera.Error);
         }
 
-        var numero = await _pedidos.SiguienteNumeroAsync(empresaId, fecha.Year, ct).ConfigureAwait(false);
-        var serie = await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.PedidoVenta, cliente.Id, ct).ConfigureAwait(false);
-        var hecho = PedidoVenta.Crear(empresaId, cliente.Id, cliente.Nombre, fecha, numero, lineas.Valor.Lineas, _reloj, serie);
+        var serie = await _resolverSerie.ParaAsync(empresaId, TipoDocumento.PedidoVenta, fecha.Year, comando.Serie, cliente.Id, cabecera.Valor.CentroCosteId, ct).ConfigureAwait(false);
+        if (serie.EsFallo)
+        {
+            return No(serie.Error);
+        }
+
+        var numero = await _pedidos.SiguienteNumeroAsync(empresaId, serie.Valor, ct).ConfigureAwait(false);
+        var hecho = PedidoVenta.Crear(empresaId, cliente.Id, cliente.Nombre, fecha, numero, lineas.Valor.Lineas, _reloj, serie.Valor.PrefijoONulo);
         if (hecho.EsFallo)
         {
             return No(hecho.Error);

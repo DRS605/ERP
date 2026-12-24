@@ -101,8 +101,8 @@ Migración `PlasticoEnVentas`. Pruebas: `PlasticoDocumentoTests` e `ImpuestoPlas
 
 ## Invariantes (probadas)
 
-- **F1 — Numeración correlativa sin huecos**: `IServicioNumeracion` asigna el número con un
-  `UPDATE … RETURNING` atómico; se asigna como último paso, tras validar todo.
+- **F1 — Numeración correlativa sin huecos**: el número se toma al guardar, en la misma transacción que la
+  factura y con un turno por [serie](numeracion-series.md).
 - **F2 — Inmutabilidad**: una factura emitida no expone métodos de modificación ni borrado.
 - **F3 — Cuadre de importes**: cálculo por línea con redondeo consistente.
 - **F4 — Datos congelados**: la factura guarda copia del cliente (nombre, NIF, dirección) y de las
@@ -506,11 +506,9 @@ de una fecha).*
 - El repositorio ofrece escritura (`IRepositorioFacturas`) y consultas (`IConsultaFacturas`), que
   usarán Tesorería e Informes.
 
-## Compromiso conocido (numeración)
+## Numeración
 
-El número se confirma en su propia transacción (la del servicio de numeración). Si la factura no se
-guardara después, podría quedar un hueco. Se asigna como último paso para minimizar la ventana; la
-numeración 100 % sin huecos ante fallos (misma transacción factura + serie) es una mejora futura.
+El número se toma al guardar la factura, en su misma transacción y con un turno por serie: ni se repite ni queda un hueco si algo falla. Ver [Series y numeración](numeracion-series.md).
 
 ## Tests
 

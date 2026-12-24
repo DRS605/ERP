@@ -5,12 +5,8 @@ using AlxorCore.Nucleo.Tiempo;
 namespace AlxorCore.Organizacion.Dominio;
 
 /// <summary>
-/// Asignación de una serie (prefijo) a un tipo de documento, bien como <b>serie por defecto de la
-/// empresa</b>, bien para un <b>cliente</b> o <b>proveedor</b> concreto. Al emitir un documento se
-/// resuelve la serie más específica: la del tercero si existe, si no la de la empresa.
-///
-/// <para>El tercero se guarda en <see cref="TerceroId"/>; para el ámbito <see cref="AmbitoSerie.Empresa"/>
-/// vale <see cref="Guid.Empty"/> (así el índice único casa sin nulos).</para>
+/// De quién es una serie: la general de la empresa para un tipo de documento, o la de los documentos de un cliente, de un proveedor o de un centro de coste.
+/// Quién es se guarda en <see cref="TerceroId"/>; en la general vale <see cref="Guid.Empty"/>, para que el índice único no tenga nulos.
 /// </summary>
 public sealed class AsignacionSerie : RaizAgregadoEmpresa<Guid>
 {
@@ -34,38 +30,48 @@ public sealed class AsignacionSerie : RaizAgregadoEmpresa<Guid>
 
     public AmbitoSerie Ambito { get; private set; }
 
-    /// <summary>Cliente o proveedor al que aplica; <see cref="Guid.Empty"/> para el ámbito Empresa.</summary>
+    /// <summary>El cliente, el proveedor o el centro de coste; <see cref="Guid.Empty"/> en la general de la empresa.</summary>
     public Guid TerceroId { get; private set; }
 
+    /// <summary>El de la serie, que es del mismo tipo de documento.</summary>
     public string Prefijo { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
 
-    public static Resultado<AsignacionSerie> Crear(
-        Guid empresaId, TipoDocumento tipoDocumento, AmbitoSerie ambito, Guid? terceroId, string? prefijo, IReloj reloj)
+    public static Resultado<AsignacionSerie> Crear(SerieNumeracion serie, AmbitoSerie ambito, Guid? terceroId, IReloj reloj)
     {
+        ArgumentNullException.ThrowIfNull(serie);
         ArgumentNullException.ThrowIfNull(reloj);
-
-        var pref = (prefijo ?? string.Empty).Trim().ToUpperInvariant();
-        if (pref.Length == 0)
-        {
-            return Resultado.Fallo<AsignacionSerie>(Error.Validacion("serie.prefijo_vacio", "El prefijo de la serie es obligatorio."));
-        }
-
-        if (pref.Length > SerieNumeracion.LongitudMaximaPrefijo)
-        {
-            return Resultado.Fallo<AsignacionSerie>(Error.Validacion("serie.prefijo_largo", "El prefijo de la serie es demasiado largo."));
-        }
-
+        var documento = DocumentosDeSerie.De(serie.TipoDocumento);
         if (ambito == AmbitoSerie.Empresa)
         {
             terceroId = Guid.Empty;
         }
+        else if (!Vale(documento, ambito))
+        {
+            return Resultado.Fallo<AsignacionSerie>(Error.Validacion("serie.ambito_no_valido",
+                $"Las series de {documento.EnPlural} no se le asignan a un {(ambito == AmbitoSerie.Cliente ? "cliente" : "proveedor")}."));
+        }
         else if (terceroId is null || terceroId == Guid.Empty)
         {
-            return Resultado.Fallo<AsignacionSerie>(Error.Validacion("serie.tercero_obligatorio", "Debes indicar el cliente o proveedor de la serie."));
+            return Resultado.Fallo<AsignacionSerie>(Error.Validacion("serie.tercero_obligatorio",
+                $"Di de qué {(ambito switch { AmbitoSerie.Cliente => "cliente", AmbitoSerie.Proveedor => "proveedor", _ => "centro" })} es la serie."));
         }
 
-        return Resultado.Ok(new AsignacionSerie(Guid.NewGuid(), empresaId, tipoDocumento, ambito, terceroId ?? Guid.Empty, pref, reloj.AhoraUtc));
+        return Resultado.Ok(new AsignacionSerie(Guid.NewGuid(), serie.EmpresaId, serie.TipoDocumento, ambito, terceroId ?? Guid.Empty, serie.Prefijo, reloj.AhoraUtc));
     }
+
+    /// <summary>Pasa a numerar con otra serie de los mismos documentos.</summary>
+    public void PasarA(SerieNumeracion serie)
+    {
+        ArgumentNullException.ThrowIfNull(serie);
+        (TipoDocumento, Prefijo) = (serie.TipoDocumento, serie.Prefijo);
+    }
+
+    private static bool Vale(DocumentoDeSerie documento, AmbitoSerie ambito) => ambito switch
+    {
+        AmbitoSerie.Cliente => documento is { DeCompra: false, TieneTercero: true },
+        AmbitoSerie.Proveedor => documento is { DeCompra: true, TieneTercero: true },
+        _ => true,
+    };
 }

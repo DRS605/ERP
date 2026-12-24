@@ -30,12 +30,12 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
    esa unidad y, al recibir, entran las unidades base que correspondan. El precio lleva hasta **6 decimales** (12,35 € cada mil son
    0,01235 €) y cada línea, dos **descuentos en cascada** y la **referencia del proveedor**; lo que se factura y el coste con el
    que entra en almacén van con los descuentos. Lo que no se indica lo pone el proveedor: ver
-   [precio de la línea](#precio-de-la-línea-y-precios-nuevos-al-recibir-a5b). Numeración **por empresa · ejercicio · proveedor** (serie propia
-   por proveedor y año): el `Numero` se asigna al crear el pedido.
+   [precio de la línea](#precio-de-la-línea-y-precios-nuevos-al-recibir-a5b). Se numera con su [serie](numeracion-series.md) (`PC` de fábrica): la
+   elegida, la del proveedor, la del centro o la general. El número se toma al guardar el pedido.
 3. **Albarán de recepción** (`AlbaranCompra`) — registra qué y cuánto se recibe contra el pedido;
    al crearse **actualiza** las cantidades recibidas del pedido (casación por línea). Admite
-   recepciones parciales; `RecibidoCompleto` indica si ya llegó todo. Numeración **por empresa ·
-   ejercicio**. Cada línea con artículo genera una **entrada automática de stock** en el almacén de la
+   recepciones parciales; `RecibidoCompleto` indica si ya llegó todo. Se numera con su
+   [serie](numeracion-series.md) (`AC` de fábrica), que también se puede elegir al recibir. Cada línea con artículo genera una **entrada automática de stock** en el almacén de la
    recepción (o, si no se indica, el del pedido), en la ubicación por defecto (proveedor+almacén o, si
    no hay, la del almacén). Sin almacén en ninguno de los dos, los artículos con control de stock entran
    en el **almacén por defecto** de la empresa (ver [Inventario](inventario.md#un-solo-libro-de-existencias)).
@@ -91,8 +91,7 @@ puerto `IContabilizador` (respeta el modo de contabilidad de la empresa). Multie
   pedido entero si no hay recepciones). No se cancela un pedido ya facturado entero.
 - El total del pedido = Σ(cantidad × precio × (1 − dto1) × (1 − dto2)) por línea, redondeada cada una al céntimo.
 - Un descuento va de 0 a 100 (400 `pedido.descuento_no_valido`); con el 100, la línea es sin cargo.
-- Numeración de pedidos **sin huecos por serie** (empresa · ejercicio · proveedor), garantizada por
-  índice único `ux_pedido_serie_proveedor`.
+- Numeración **sin huecos por serie y año**. Hasta V4d cada proveedor llevaba su cuenta y había varios pedidos «1».
 
 ## Precio de la línea y precios nuevos al recibir (A5b)
 
@@ -230,8 +229,8 @@ venta → necesidad → encargo → recepción → reserva de vuelta al pedido d
   - estados de la solicitud: aprobar → convertir.
 - **Integración**: la **cadena completa** solicitud → aprobar → pedido (desde la solicitud, que queda
   Convertida) → confirmar → recibir (albarán total) → facturar, comprobando que genera el gasto que
-  cuadra (40 base + 21 % = 48,40); que no se recibe un pedido sin confirmar (409); la **numeración por
-  proveedor y año** (serie independiente por proveedor); y la **entrada automática** al recibir con
+  cuadra (40 base + 21 % = 48,40); que no se recibe un pedido sin confirmar (409); la **numeración seguida**
+  de los pedidos, sean del proveedor que sean; y la **entrada automática** al recibir con
   almacén, que cae en la ubicación por defecto del proveedor (no en la general).
   `FacturacionPorEntregasTests` comprueba que se factura solo lo recibido (base 12 de 18) y que anular el
   gasto deja el pedido otra vez pendiente de facturar.

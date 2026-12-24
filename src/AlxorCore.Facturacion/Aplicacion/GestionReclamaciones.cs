@@ -30,7 +30,6 @@ public sealed class GestionReclamaciones
     private readonly IConsultaProductos _productos;
     private readonly IConsultaEmpresas _empresas;
     private readonly IAjustes _ajustes;
-    private readonly IServicioNumeracion _numeracion;
     private readonly IResolverSerie _series;
     private readonly IUsuariosDeEmpresa _usuarios;
     private readonly GestionAvisos _avisos;
@@ -38,7 +37,7 @@ public sealed class GestionReclamaciones
     private readonly IReloj _reloj;
 
     public GestionReclamaciones(IRepositorioReclamacionesVenta reclamaciones, IConsultaReclamacionesVenta consulta, OrigenesDeDevolucion origenes, GestionMotivosIncidencia motivos, CabecerasDeVenta cabeceras,
-        IConsultaClientes clientes, IConsultaProductos productos, IConsultaEmpresas empresas, IAjustes ajustes, IServicioNumeracion numeracion, IResolverSerie series,
+        IConsultaClientes clientes, IConsultaProductos productos, IConsultaEmpresas empresas, IAjustes ajustes, IResolverSerie series,
         IUsuariosDeEmpresa usuarios, GestionAvisos avisos, IUnidadDeTrabajoFacturacion unidad, IReloj reloj)
     {
         _reclamaciones = reclamaciones;
@@ -50,7 +49,6 @@ public sealed class GestionReclamaciones
         _productos = productos;
         _empresas = empresas;
         _ajustes = ajustes;
-        _numeracion = numeracion;
         _series = series;
         _usuarios = usuarios;
         _avisos = avisos;
@@ -163,10 +161,13 @@ public sealed class GestionReclamaciones
         }
 
         var plazo = d.SinPlazo ? null : d.ContestarAntesDe ?? await PlazoAsync(empresaId, fecha, ct).ConfigureAwait(false);
-        var serie = string.IsNullOrWhiteSpace(d.Serie) ? await _series.ResolverPrefijoAsync(empresaId, TipoDocumento.ReclamacionVenta, p.PagadorId ?? p.ClienteId, ct).ConfigureAwait(false) : d.Serie;
-        serie = string.IsNullOrWhiteSpace(serie) ? ReclamacionVenta.SeriePorDefecto : serie.Trim().ToUpperInvariant();
+        var serie = await _series.ParaAsync(empresaId, TipoDocumento.ReclamacionVenta, fecha.Year, d.Serie, p.ClienteId, ct: ct).ConfigureAwait(false);
+        if (serie.EsFallo)
+        {
+            return No(serie.Error);
+        }
 
-        // Con el número 0, para comprobar que se puede hacer antes de gastar uno y dejar un hueco.
+        // Con el número 0, para comprobar que se puede hacer antes de pedir el suyo.
         Resultado<ReclamacionVenta> Hacer(string prefijo, int numero)
         {
             var nueva = ReclamacionVenta.Crear(empresaId, p.ClienteId, p.ClienteNombre, fecha, prefijo, numero, motivo.Valor, d.Descripcion, d.Canal ?? CanalReclamacion.Telefono, quien, _reloj.AhoraUtc);
@@ -181,19 +182,13 @@ public sealed class GestionReclamaciones
             return new[] { r.CambiarLineas(p.Lineas, p.Moneda, p.PagadorId, p.PagadorNombre), r.EstablecerPlazo(plazo) }.FirstOrDefault(x => x.EsFallo) is { } no ? Resultado.Fallo<ReclamacionVenta>(no.Error) : nueva;
         }
 
-        var provisional = Hacer(serie, 0);
+        var provisional = Hacer(serie.Valor.Prefijo, 0);
         if (provisional.EsFallo)
         {
             return No(provisional.Error);
         }
 
-        var numero = await _numeracion.SiguienteAsync(empresaId, TipoDocumento.ReclamacionVenta, fecha.Year, serie, ct).ConfigureAwait(false);
-        if (numero.EsFallo)
-        {
-            return No(numero.Error);
-        }
-
-        var definitiva = Hacer(numero.Valor.Prefijo, (int)numero.Valor.Numero);
+        var definitiva = Hacer(serie.Valor.Prefijo, await _reclamaciones.SiguienteNumeroAsync(empresaId, serie.Valor, ct).ConfigureAwait(false));
         if (definitiva.EsFallo)
         {
             return No(definitiva.Error);

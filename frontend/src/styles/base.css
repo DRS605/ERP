@@ -1609,6 +1609,16 @@ fieldset.ficha-campos {
   width: 4.5em;
   text-align: right;
 }
+.como-numera {
+  margin: 8px 0 14px;
+}
+/* Números sueltos, en las columnas que quepan. */
+.lista-numeros {
+  margin: 6px 0 14px;
+  padding: 0;
+  list-style: none;
+  columns: 16em;
+}
 .tabla-series select {
   max-width: 220px;
 }

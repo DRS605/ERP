@@ -69,8 +69,7 @@ public sealed class RecuperarIvaImpagado
     private readonly IRepositorioFacturas _facturas;
     private readonly IConsultaClientes _clientes;
     private readonly IConsultaEmpresas _empresas;
-    private readonly IServicioNumeracion _numeracion;
-    private readonly IResolverSerie _resolverSerie;
+    private readonly NumeracionFacturas _numeracion;
     private readonly IControlBloqueoDocumentos _control;
     private readonly ICompensacionAbonos _compensacion;
     private readonly EncolarSalida _encolar;
@@ -79,7 +78,7 @@ public sealed class RecuperarIvaImpagado
     private readonly IReloj _reloj;
     private readonly TraduccionDocumentos? _traduccion;
 
-    public RecuperarIvaImpagado(IRepositorioFacturas facturas, IConsultaClientes clientes, IConsultaEmpresas empresas, IServicioNumeracion numeracion, IResolverSerie resolverSerie,
+    public RecuperarIvaImpagado(IRepositorioFacturas facturas, IConsultaClientes clientes, IConsultaEmpresas empresas, NumeracionFacturas numeracion,
         IControlBloqueoDocumentos control, ICompensacionAbonos compensacion, EncolarSalida encolar, DespacharSalida despachar, IUnidadDeTrabajoFacturacion unidadDeTrabajo, IReloj reloj,
         TraduccionDocumentos? traduccion = null)
     {
@@ -87,7 +86,6 @@ public sealed class RecuperarIvaImpagado
         _clientes = clientes;
         _empresas = empresas;
         _numeracion = numeracion;
-        _resolverSerie = resolverSerie;
         _control = control;
         _compensacion = compensacion;
         _encolar = encolar;
@@ -118,10 +116,10 @@ public sealed class RecuperarIvaImpagado
     public async Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, Guid recuperacionId, VolverARepercutirComando comando, CancellationToken ct = default) =>
         await EmitirAsync(empresaId, await PrepararAsync(empresaId, recuperacionId, comando, reservar: true, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
 
-    private sealed record Preparada(string Serie, DateOnly Fecha, ClienteDto? Ficha, Factura Ultima, IReadOnlyList<string> Avisos, Func<NumeroFactura, Resultado<Factura>> Emitir)
+    private sealed record Preparada(NumeracionSerie Serie, DateOnly Fecha, ClienteDto? Ficha, Factura Ultima, IReadOnlyList<string> Avisos, Func<NumeroFactura, Resultado<Factura>> Emitir)
     {
         /// <summary>Con el número 0, para comprobar que se puede emitir antes de gastar uno.</summary>
-        public Resultado<Factura> Provisional() => Emitir(new NumeroFactura(Serie, Fecha.Year, 0));
+        public Resultado<Factura> Provisional() => Emitir(new NumeroFactura(Serie.Prefijo, Serie.Ejercicio, 0));
     }
 
     private async Task<Resultado<Preparada>> PrepararAsync(Guid empresaId, RecuperarIvaComando comando, bool reservar, CancellationToken ct)
@@ -227,12 +225,16 @@ public sealed class RecuperarIvaImpagado
             return Resultado.Fallo<Preparada>(Error.Validacion("rectificativa.periodo_bloqueado", "El periodo está cerrado para emitir rectificativas con esa fecha."));
         }
 
-        var serie = string.IsNullOrWhiteSpace(pedida) ? await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.Rectificativa, ultima.ClienteId, ct).ConfigureAwait(false) : pedida;
-        serie = string.IsNullOrWhiteSpace(serie) ? EmitirRectificativa.SeriePorDefecto : serie.Trim().ToUpperInvariant();
+        var serie = await _numeracion.SerieAsync(empresaId, TipoDocumento.Rectificativa, fecha, pedida, ultima.ClienteId, ultima.CentroCosteId, ct).ConfigureAwait(false);
+        if (serie.EsFallo)
+        {
+            return Resultado.Fallo<Preparada>(serie.Error);
+        }
+
         var ficha = ultima.ClienteId is { } id ? await _clientes.ObtenerAsync(id, ct).ConfigureAwait(false) : null;
         var cliente = new ClienteFacturado(ultima.ClienteId, ultima.ClienteNombre, ultima.ClienteNif ?? ficha?.NifEnDocumentos(), ultima.ClienteCalle, ultima.ClienteCodigoPostal,
             ultima.ClientePoblacion, ultima.ClienteProvincia, ultima.Pais, ultima.ActividadNegocioId);
-        return Resultado.Ok(new Preparada(serie, fecha, ficha, ultima, avisos, numero => emitir(cliente, fecha, numero)));
+        return Resultado.Ok(new Preparada(serie.Valor, fecha, ficha, ultima, avisos, numero => emitir(cliente, fecha, numero)));
     }
 
     private static Resultado<RectificativaImpagoPrevista> Prever(Resultado<Preparada> preparada)
@@ -250,7 +252,7 @@ public sealed class RecuperarIvaImpagado
 
         var r = provisional.Valor;
         var vista = FacturaDto.Desde(r).EnSuMoneda();
-        return Resultado.Ok(new RectificativaImpagoPrevista(preparada.Valor.Serie, r.CodigoTipo, r.FechaEmision,
+        return Resultado.Ok(new RectificativaImpagoPrevista(preparada.Valor.Serie.Prefijo, r.CodigoTipo, r.FechaEmision,
             vista.Lineas.Select(l => new LineaRectificativaPrevista(l.Descripcion, l.Cantidad, l.PrecioUnitario, null, null, 0m, l.PorcentajeIva, l.Base, l.RectificaNumero)).ToList(),
             r.ImportesDivisa ?? r.Importes, Math.Abs(r.Rectificadas.Sum(f => f.Credito ?? 0m)), r.Divisa, preparada.Valor.Avisos));
     }
@@ -268,13 +270,7 @@ public sealed class RecuperarIvaImpagado
             return Resultado.Fallo<FacturaDto>(noSePuede.Error);
         }
 
-        var numero = await _numeracion.SiguienteAsync(empresaId, TipoDocumento.Factura, p.Fecha.Year, p.Serie, ct).ConfigureAwait(false);
-        if (numero.EsFallo)
-        {
-            return Resultado.Fallo<FacturaDto>(numero.Error);
-        }
-
-        var emitida = p.Emitir(new NumeroFactura(numero.Valor.Prefijo, numero.Valor.Ejercicio, numero.Valor.Numero));
+        var emitida = p.Emitir(await _numeracion.SiguienteAsync(empresaId, p.Serie, p.Fecha, ct).ConfigureAwait(false));
         if (emitida.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(emitida.Error);

@@ -51,12 +51,11 @@ const BANCOS_PROPIOS = [
   { id: "bp2", alias: "Sabadell", iban: "ES80 0081 0216 7300 0123 4567", banco: "Sabadell", predeterminada: false, activa: true },
 ];
 const SERIES = [
-  { id: "s-a", tipoDocumento: "Factura", ejercicio: 2026, prefijo: "FV", siguienteNumero: 10 },
-  { id: "s-b", tipoDocumento: "Factura", ejercicio: 2026, prefijo: "EXP", siguienteNumero: 1 },
-  { id: "s-c", tipoDocumento: "Factura", ejercicio: 2025, prefijo: "EXP", siguienteNumero: 50 },
-  { id: "s-d", tipoDocumento: "AlbaranVenta", ejercicio: 2026, prefijo: "AV", siguienteNumero: 1 },
-  { id: "s-e", tipoDocumento: "PedidoCompra", ejercicio: 2026, prefijo: "PC", siguienteNumero: 1 },
-  { id: "s-f", tipoDocumento: "PedidoCompra", ejercicio: 2026, prefijo: "PCX", siguienteNumero: 1 },
+  { tipoDocumento: "Factura", prefijo: "EXP", nombre: "Exportación" },
+  { tipoDocumento: "Factura", prefijo: "FV", nombre: "Facturas" },
+  { tipoDocumento: "AlbaranVenta", prefijo: "AV", nombre: "Albaranes de venta" },
+  { tipoDocumento: "PedidoCompra", prefijo: "PC", nombre: "Pedidos de compra" },
+  { tipoDocumento: "PedidoCompra", prefijo: "PCX", nombre: "Pedidos al extranjero" },
 ];
 const PLAN = [
   { codigo: "600", nombre: "Compras de mercaderías", enPlan: true },
@@ -84,7 +83,7 @@ function respuesta(ruta: string) {
   if (ruta === "/proveedores/p1/condiciones") return Promise.resolve(condicionesProveedor);
   if (ruta.startsWith("/formas-pago")) return Promise.resolve(FORMAS);
   if (ruta === "/tesoreria/cuentas-bancarias/opciones") return Promise.resolve(BANCOS_PROPIOS);
-  if (ruta === "/series") return Promise.resolve(SERIES);
+  if (ruta === "/series/activas") return Promise.resolve(SERIES);
   if (ruta === "/series/asignaciones") return Promise.resolve(asignaciones);
   if (ruta === "/contabilidad/cuentas-gasto") return Promise.resolve(PLAN);
   if (ruta.startsWith("/sujetos/") && ruta.endsWith("/bancos")) return Promise.resolve({ sujetoId: "s1", cuentas, fichas: [] });
@@ -126,11 +125,9 @@ beforeEach(() => {
   ];
   cuentas = [CUENTA_A, CUENTA_B];
   get.mockImplementation(respuesta);
-  post.mockResolvedValue({ id: "as9", tipoDocumento: "AlbaranVenta", ambito: "Cliente", terceroId: "c1", prefijo: "AV" });
   put.mockImplementation((ruta: string, cuerpo: Record<string, unknown>) =>
     Promise.resolve(ruta.endsWith("/condiciones") ? { ...cuerpo, personalizadas: true } : {}),
   );
-  del.mockResolvedValue({});
   entrarCon(["cliente.leer", "cliente.gestionar", "compra.leer", "gasto.gestionar", "empresa.ajustes", "contabilidad.leer"]);
 });
 afterEach(() => sesion.limpiar());
@@ -155,9 +152,9 @@ describe("Pestaña Empresa de la ficha de cliente", () => {
     expect(opciones(ficha, "Banco propio")[0]).toBe("El que se elija al remesar");
     expect(within(ficha).getByText(/Sus recibos solo se remesan por Sabadell/)).toBeInTheDocument();
 
-    // Series: las de su ámbito y tercero; los prefijos de la empresa sin repetir el de otro ejercicio.
+    // Series: las que tiene puestas él, entre las que se usan en la empresa.
     await waitFor(() => expect(valor(ficha, "Facturas")).toBe("EXP"));
-    expect(opciones(ficha, "Facturas")).toEqual(["La de la empresa", "EXP", "FV"]);
+    expect(opciones(ficha, "Facturas")).toEqual(["La general", "EXP · Exportación", "FV · Facturas"]);
     expect(valor(ficha, "Albaranes de venta")).toBe("");
     expect(within(ficha).getByLabelText("Tickets")).toBeInTheDocument();
     expect(within(ficha).queryByLabelText("Pedidos de compra")).not.toBeInTheDocument();
@@ -184,10 +181,12 @@ describe("Pestaña Empresa de la ficha de cliente", () => {
         }],
       ]),
     );
-    await waitFor(() => expect(del).toHaveBeenCalledWith("/series/asignaciones/as1"));
-    expect(post).toHaveBeenCalledWith("/series/asignaciones", { tipoDocumento: "AlbaranVenta", ambito: "Cliente", terceroId: "c1", prefijo: "AV" });
-    expect(del).toHaveBeenCalledTimes(1);
-    expect(post).toHaveBeenCalledTimes(1);
+    // Vacía: se le quita la suya.
+    await waitFor(() => expect(putsDe("/series/asignaciones").map((c) => c[1])).toEqual(expect.arrayContaining([
+      { tipoDocumento: "Factura", ambito: "Cliente", terceroId: "c1", prefijo: "" },
+      { tipoDocumento: "AlbaranVenta", ambito: "Cliente", terceroId: "c1", prefijo: "AV" },
+    ])));
+    expect(putsDe("/series/asignaciones")).toHaveLength(2);
   });
 
   it("sin cambios en la pestaña no toca las condiciones ni las series", async () => {
@@ -197,8 +196,7 @@ describe("Pestaña Empresa de la ficha de cliente", () => {
     await waitFor(() => expect(putsDe("/clientes/c1")).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Mercados Levante SA" })).not.toBeInTheDocument());
     expect(putsDe("/clientes/c1/condiciones")).toEqual([]);
-    expect(del).not.toHaveBeenCalled();
-    expect(post).not.toHaveBeenCalled();
+    expect(putsDe("/series/asignaciones")).toEqual([]);
   });
 
   it("no guarda un día de cobro fuera del mes y lleva a la pestaña", async () => {
@@ -271,7 +269,7 @@ describe("Pestaña Empresa de la ficha de proveedor", () => {
       ]),
     );
     await waitFor(() =>
-      expect(post).toHaveBeenCalledWith("/series/asignaciones", { tipoDocumento: "PedidoCompra", ambito: "Proveedor", terceroId: "p1", prefijo: "PCX" }),
+      expect(put).toHaveBeenCalledWith("/series/asignaciones", { tipoDocumento: "PedidoCompra", ambito: "Proveedor", terceroId: "p1", prefijo: "PCX" }),
     );
   });
 

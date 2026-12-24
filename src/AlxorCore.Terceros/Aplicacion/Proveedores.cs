@@ -62,6 +62,22 @@ public interface IConsultaProveedores
 
     Task<IReadOnlyList<ProveedorDto>> ListarAsync(Guid grupoId, bool incluirInactivos = false, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default);
 
+    /// <summary>El nombre de esos proveedores, también si están de baja.</summary>
+    async Task<IReadOnlyDictionary<Guid, string>> NombresAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var nombres = new Dictionary<Guid, string>();
+        foreach (var id in ids)
+        {
+            if (await ObtenerAsync(id, ct).ConfigureAwait(false) is { } proveedor)
+            {
+                nombres[id] = proveedor.Nombre;
+            }
+        }
+
+        return nombres;
+    }
+
     /// <summary>Búsqueda paginada y filtrada de proveedores (el filtrado ocurre en la base de datos).</summary>
     Task<PaginaResultado<ProveedorDto>> BuscarAsync(Guid grupoId, FiltroTerceros filtro, Paginacion paginacion, CancellationToken ct = default);
 }

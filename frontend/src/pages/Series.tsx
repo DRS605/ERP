@@ -1,113 +1,69 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { DataTable, useTabla, type Columna } from "../components/DataTable";
+import { FichaEnPagina } from "../components/Ficha";
 import { api } from "../lib/cliente";
+import { cantidad, fecha } from "../lib/format";
+import { RutaFicha, useFichaDeLista } from "../lib/ruta";
+import { nombreDeDocumentos, type FichaDeSerie, type Serie } from "../lib/series";
+import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
-import { anioActual } from "../lib/hoy";
-import { DataTable, type Columna } from "../components/DataTable";
-import { Modal } from "../components/Modal";
+import { FichaSerie } from "./FichaSerie";
 
-type TipoDocumento = "Factura" | "Ticket" | "Rectificativa" | "Presupuesto" | "PedidoCompra" | "AlbaranCompra" | "PedidoVenta" | "AlbaranVenta" | "DevolucionVenta" | "ReclamacionVenta"
-  | "ReciboCompensacion" | "Autofactura";
-const TIPOS: { valor: TipoDocumento; etiqueta: string }[] = [
-  { valor: "Factura", etiqueta: "Factura" },
-  { valor: "Rectificativa", etiqueta: "Factura rectificativa" },
-  { valor: "Ticket", etiqueta: "Ticket (TPV)" },
-  { valor: "Presupuesto", etiqueta: "Presupuesto" },
-  { valor: "PedidoVenta", etiqueta: "Pedido de venta" },
-  { valor: "AlbaranVenta", etiqueta: "Albarán de venta" },
-  { valor: "DevolucionVenta", etiqueta: "Devolución de venta" },
-  { valor: "ReclamacionVenta", etiqueta: "Reclamación de cliente" },
-  { valor: "PedidoCompra", etiqueta: "Pedido de compra" },
-  { valor: "AlbaranCompra", etiqueta: "Albarán de compra" },
-  { valor: "ReciboCompensacion", etiqueta: "Recibo de compensación (REAGP)" },
-  { valor: "Autofactura", etiqueta: "Autofactura (facturación por el destinatario)" },
-];
+/** De quién es, en una celda: la general, o a cuántos se les numera con ella. */
+const deQuien = (s: Serie) => [s.general && "La general", s.asignaciones > 0 && (s.asignaciones === 1 ? "1 asignada" : `${s.asignaciones} asignadas`)].filter(Boolean).join(", ");
 
-interface Serie {
-  id: string;
-  tipoDocumento: TipoDocumento;
-  ejercicio: number;
-  prefijo: string;
-  siguienteNumero: number;
-}
-
-interface Form {
-  tipoDocumento: TipoDocumento;
-  ejercicio: string;
-  prefijo: string;
-}
-
+/** Las series con las que se numeran los documentos: por cuál van este año, si les falta algún número y de quién es cada una. Cada una se abre a página completa (/series/{id}). */
 export function Series() {
   const toast = useToast();
   const [series, setSeries] = useState<Serie[] | null>(null);
   const [error, setError] = useState("");
-  const [abierto, setAbierto] = useState(false);
-  const [form, setForm] = useState<Form>({ tipoDocumento: "Factura", ejercicio: String(anioActual()), prefijo: "" });
-
-  const cargar = useCallback(() => {
-    api.get<Serie[]>("/series").then(setSeries).catch((e: Error) => setError(e.message));
-  }, []);
-  useEffect(cargar, [cargar]);
-
-  function abrirNuevo() {
-    setForm({ tipoDocumento: "Factura", ejercicio: String(anioActual()), prefijo: "" });
-    setAbierto(true);
-  }
-  async function guardar() {
-    await api.post("/series", {
-      tipoDocumento: form.tipoDocumento,
-      ejercicio: Number(form.ejercicio) || anioActual(),
-      prefijo: form.prefijo.trim(),
-    });
-    setAbierto(false);
-    toast("Serie creada.", "ok");
-    cargar();
-  }
-
-  const etiqueta = (t: TipoDocumento) => TIPOS.find((x) => x.valor === t)?.etiqueta ?? t;
+  const [verBajas, setVerBajas] = useState(false);
+  const leer = useCallback(() => api.get<Serie[]>("/series").then((l) => setSeries(Array.isArray(l) ? l : [])).catch((e: Error) => setError(e.message)), []);
+  useEffect(() => void leer(), [leer]);
+  const { ficha, abrir, cerrar, ruta, navegacion } = useFichaDeLista(series, { cargar: (id) => api.get<FichaDeSerie>(`/series/${id}`).then((f) => f.serie), alFallar: (m) => toast(m, "err") });
+  const filas = useMemo(() => (series ?? []).filter((s) => verBajas || s.activa), [series, verBajas]);
+  const bajas = (series ?? []).filter((s) => !s.activa).length;
 
   const columnas: Columna<Serie>[] = [
-    { clave: "tipo", titulo: "Tipo de documento", filtro: "opciones", render: (s) => <strong>{etiqueta(s.tipoDocumento)}</strong> },
-    { clave: "ej", titulo: "Ejercicio", numerica: true, render: (s) => s.ejercicio },
-    { clave: "prefijo", titulo: "Prefijo", render: (s) => <span className="mono">{s.prefijo || "—"}</span> },
-    { clave: "sig", titulo: "Siguiente nº", numerica: true, render: (s) => s.siguienteNumero },
+    { clave: "documento", titulo: "Documento", filtro: "opciones", valor: (s) => nombreDeDocumentos(s.tipoDocumento), render: (s) => nombreDeDocumentos(s.tipoDocumento) },
+    { clave: "prefijo", titulo: "Prefijo", valor: (s) => s.prefijo, render: (s) => <strong className="mono">{s.prefijo}</strong> },
+    { clave: "nombre", titulo: "Serie", valor: (s) => s.nombre, render: (s) => <>{s.nombre}{!s.activa && <span className="pill err marca-baja">De baja</span>}</> },
+    { clave: "quien", titulo: "De quién es", valor: deQuien, render: (s) => (s.general ? <><span className="pill ok">General</span>{s.asignaciones > 0 && <span className="dato-menor">{deQuien({ ...s, general: false })}</span>}</> : deQuien(s)) },
+    { clave: "siguiente", titulo: "El próximo", valor: (s) => s.siguiente, render: (s) => <span className="mono">{s.siguiente}</span> },
+    { clave: "documentos", titulo: "Este año", numerica: true, valor: (s) => s.documentos, render: (s) => (s.documentos > 0 ? cantidad(s.documentos) : "") },
+    { clave: "ultima", titulo: "El último es del", valor: (s) => s.ultimaFecha ?? "", render: (s) => (s.ultimaFecha ? fecha(s.ultimaFecha) : "") },
+    { clave: "faltan", titulo: "Le faltan", numerica: true, valor: (s) => s.faltan, render: (s) => (s.faltan > 0 ? <span className="pill err">{cantidad(s.faltan)}</span> : "") },
   ];
+  const tabla = useTabla(columnas, filas);
 
   return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <h1 style={{ margin: 0 }}>Series y numeración</h1>
-        <button className="btn small" onClick={abrirNuevo}>+ Nueva serie</button>
-      </div>
-
-      {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
-      {series === null && !error && <p className="muted">Cargando…</p>}
-
-      {series && (
-        <div className="tarjeta-lista">
-          <DataTable nombres={["serie", "series"]} columnas={columnas} filas={series} claveFila={(s) => s.id} vacio="Aún no hay series. Crea una por tipo de documento y ejercicio." />
-        </div>
-      )}
-
-      {abierto && (
-        <Modal titulo="Nueva serie" onGuardar={guardar} onCerrar={() => setAbierto(false)} textoGuardar="Crear">
-          <label htmlFor="se_tipo">Tipo de documento</label>
-          <select id="se_tipo" value={form.tipoDocumento} onChange={(e) => setForm({ ...form, tipoDocumento: e.target.value as TipoDocumento })}>
-            {TIPOS.map((t) => (
-              <option key={t.valor} value={t.valor}>{t.etiqueta}</option>
-            ))}
-          </select>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div>
-              <label htmlFor="se_ej">Ejercicio</label>
-              <input id="se_ej" type="number" value={form.ejercicio} onChange={(e) => setForm({ ...form, ejercicio: e.target.value })} />
-            </div>
-            <div>
-              <label htmlFor="se_prefijo">Prefijo</label>
-              <input id="se_prefijo" value={form.prefijo} onChange={(e) => setForm({ ...form, prefijo: e.target.value })} />
+    <>
+      <RutaFicha base="/series" {...ruta} />
+      {ficha ? (
+        <FichaEnPagina {...navegacion(tabla.visibles)}>
+          <FichaSerie key={ficha.apertura} serie={ficha.registro} pestana={ficha.consulta.get("pestana") ?? undefined} onCerrar={cerrar} onCambio={() => void leer()}
+            onGuardado={(mensaje) => { cerrar(); toast(mensaje, "ok"); void leer(); }} />
+        </FichaEnPagina>
+      ) : (
+        <div>
+          <div className="cabecera-lista">
+            <h1>Series y numeración</h1>
+            <div className="acciones-lista">
+              {(bajas > 0 || verBajas) && (
+                <button type="button" className={verBajas ? "btn small ghost" : "btn small secondary"} aria-pressed={verBajas} onClick={() => setVerBajas((v) => !v)}>{verBajas ? "Mostrando las de baja" : "Incluir las de baja"} <span className="cuenta">{bajas}</span></button>
+              )}
+              {sesion.tienePermiso("empresa.ajustes") && <button type="button" className="btn small" onClick={() => abrir(null)}>+ Nueva serie</button>}
             </div>
           </div>
-        </Modal>
+          {error && <p className="aviso error" role="alert">{error}</p>}
+          {series === null && !error && <p className="muted">Cargando…</p>}
+          {series && (
+            <div className="tarjeta-lista">
+              <DataTable tabla={tabla} nombres={["serie", "series"]} exportarComo="series" claveFila={(s) => s.id} onFila={(s) => abrir(s)} vacio="No hay series." />
+            </div>
+          )}
+        </div>
       )}
-    </div>
+    </>
   );
 }

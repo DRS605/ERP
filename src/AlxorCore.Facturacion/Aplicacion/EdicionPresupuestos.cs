@@ -22,7 +22,11 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <param name="Divisa">En qué moneda van los precios, con su código ISO 4217. Null = la que tiene o, en uno nuevo, la del cliente al que se factura. Si cambia, lo que no se escriba de nuevo se pasa a la nueva.</param>
 /// <param name="Cambio">Las unidades que se dan por un euro, si se ha acordado con el cliente. Null = el que tiene o, si no se había acordado y cambia de día, el de ese día; cero = el del día.</param>
 public sealed record DatosPresupuesto(Guid ClienteId, IReadOnlyList<LineaComando> Lineas, int? DiasValidez = null, IReadOnlyList<CargoComando>? Cargos = null, bool OmitirCargosDefecto = false,
-    DateOnly? Fecha = null, DateOnly? Validez = null, CabeceraPresupuesto? Cabecera = null, Guid? FacturarAId = null, string? Divisa = null, decimal? Cambio = null);
+    DateOnly? Fecha = null, DateOnly? Validez = null, CabeceraPresupuesto? Cabecera = null, Guid? FacturarAId = null, string? Divisa = null, decimal? Cambio = null)
+{
+    /// <summary>El prefijo de la serie con la que se numera al crearlo. Null = la del cliente, la del centro o la general de la empresa. Al cambiarlo no se mira: su número es el que es.</summary>
+    public string? Serie { get; init; }
+}
 
 /// <summary>Con qué se empieza un presupuesto de un cliente.</summary>
 /// <param name="DiasValidez">Los que valen los presupuestos de la empresa si no se dice otra cosa.</param>
@@ -103,10 +107,14 @@ public sealed class EdicionPresupuestos
 
         var p = preparado.Valor;
         var validez = datos.Validez ?? fecha.AddDays(Math.Max(0, datos.DiasValidez ?? await DiasValidezAsync(empresaId, ct).ConfigureAwait(false)));
-        var serie = await _series.ResolverPrefijoAsync(empresaId, TipoDocumento.Presupuesto, p.Cliente.Id, ct).ConfigureAwait(false);
-        var prefijo = Presupuesto.PrefijoNumero(serie, fecha.Year);
-        var numero = await _presupuestos.SiguienteNumeroAsync(empresaId, prefijo, ct).ConfigureAwait(false);
-        var presupuesto = Presupuesto.Crear(empresaId, $"{prefijo}{numero:000000}", p.Cliente.Id, p.Cliente.Nombre, fecha, validez, p.Lineas.Lineas, _reloj, p.Lineas.Cargos);
+        var serie = await _series.ParaAsync(empresaId, TipoDocumento.Presupuesto, fecha.Year, datos.Serie, p.Cliente.Id, p.Cabecera.CentroCosteId, ct).ConfigureAwait(false);
+        if (serie.EsFallo)
+        {
+            return No(serie.Error);
+        }
+
+        var numero = await _presupuestos.SiguienteNumeroAsync(empresaId, serie.Valor, ct).ConfigureAwait(false);
+        var presupuesto = Presupuesto.Crear(empresaId, serie.Valor.Prefijo, numero, p.Cliente.Id, p.Cliente.Nombre, fecha, validez, p.Lineas.Lineas, _reloj, p.Lineas.Cargos);
         if (presupuesto.EsFallo)
         {
             return No(presupuesto.Error);

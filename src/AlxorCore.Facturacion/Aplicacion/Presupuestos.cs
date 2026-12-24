@@ -286,8 +286,8 @@ public interface IRepositorioPresupuestos
     /// <summary>Ha salido de él algún pedido, albarán o factura, aunque ya no valgan.</summary>
     Task<bool> TieneDocumentosAsync(Guid id, CancellationToken ct = default);
 
-    /// <summary>Siguiente número correlativo de los que empiezan por ese prefijo.</summary>
-    Task<long> SiguienteNumeroAsync(Guid empresaId, string prefijo, CancellationToken ct = default);
+    /// <summary>El número que le toca al siguiente de la serie. Queda reservado hasta que se guarda, y si no se guarda lo lleva otro.</summary>
+    Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default);
 }
 
 /// <summary>Consultas de lectura de presupuestos.</summary>

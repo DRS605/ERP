@@ -38,7 +38,7 @@ const BASE: Record<string, unknown> = {
   "/clientes/c1": { id: "c1", nombre: "Frutas Pérez", albaranValorado: true },
   "/inventario/almacenes": [{ id: "a1", codigo: "C", nombre: "Central", activo: true, esPrincipal: true }, { id: "a2", codigo: "T", nombre: "Tienda", activo: true }],
   "/comerciales": [{ id: "co1", codigo: "1", nombre: "Lucía" }], "/formas-pago": [{ id: "fp1", nombre: "Transferencia 30 días", activo: true }],
-  "/series": [{ tipoDocumento: "Factura", ejercicio: new Date().getFullYear(), prefijo: "FA" }, { tipoDocumento: "Factura", ejercicio: new Date().getFullYear(), prefijo: "EX" }],
+  "/series/elegibles": { porDefecto: "FA", series: [{ prefijo: "FA", nombre: "Facturas" }, { prefijo: "EX", nombre: "Exportación" }] },
   "/transportistas": [{ id: "tr1", codigo: "FRI", nombre: "Fríos del Sur", activo: true, vehiculos: [{ matricula: "1234BBB", activo: true }, { matricula: "9999ZZZ", activo: false }], conductores: [{ nombre: "Pepe", activo: true }] }],
   "/tipos-iva": [{ codigo: "IVA21", nombre: "IVA 21%", porcentaje: 21, activo: true }, { codigo: "IVA10", nombre: "IVA 10%", porcentaje: 10, activo: true }],
 };
@@ -113,7 +113,7 @@ describe("Albaranes de venta", () => {
     expect(within(tabla).getAllByRole("row")[1]).toHaveTextContent("ALB2026/000001");
     expect(screen.queryByText(/meses distintos/)).toBeNull();
     escribir(/Fecha de la factura/, `${new Date().getFullYear()}-12-31`);
-    await waitFor(() => expect(within(screen.getByLabelText("Serie")).getByText("EX")).toBeInTheDocument());
+    await waitFor(() => expect(within(screen.getByLabelText("Serie")).getByText("EX · Exportación")).toBeInTheDocument());
     fireEvent.change(screen.getByLabelText("Serie"), { target: { value: "EX" } });
     fireEvent.change(screen.getByLabelText("Forma de pago"), { target: { value: "fp1" } });
     fireEvent.click(boton("Emitir factura"));

@@ -23,14 +23,14 @@ public sealed record CrearEmpresaComando(
 
 /// <summary>
 /// Caso de uso: crear una empresa. El usuario que la crea se convierte en <b>Propietario</b>.
-/// La serie de facturación por defecto se crea de forma perezosa la primera vez que se factura
-/// (ver <c>IServicioNumeracion</c>), momento en el que la empresa ya está activa en el contexto.
+/// Nace con una serie para cada documento, para que se pueda decir por qué número empieza antes de hacer el primero.
 /// </summary>
 public sealed class CrearEmpresa
 {
     private readonly IRepositorioEmpresas _empresas;
     private readonly IRepositorioGrupos _grupos;
     private readonly IRepositorioMembresias _membresias;
+    private readonly IRepositorioSeries _series;
     private readonly IUnidadDeTrabajoOrganizacion _unidadDeTrabajo;
     private readonly IContextoEmpresaMutable _contexto;
     private readonly IPermisosUsuario _permisos;
@@ -40,6 +40,7 @@ public sealed class CrearEmpresa
         IRepositorioEmpresas empresas,
         IRepositorioGrupos grupos,
         IRepositorioMembresias membresias,
+        IRepositorioSeries series,
         IUnidadDeTrabajoOrganizacion unidadDeTrabajo,
         IContextoEmpresaMutable contexto,
         IPermisosUsuario permisos,
@@ -48,6 +49,7 @@ public sealed class CrearEmpresa
         _empresas = empresas;
         _grupos = grupos;
         _membresias = membresias;
+        _series = series;
         _unidadDeTrabajo = unidadDeTrabajo;
         _contexto = contexto;
         _permisos = permisos;
@@ -112,6 +114,11 @@ public sealed class CrearEmpresa
         var membresia = Membresia.CrearPropietario(comando.UsuarioId, empresa.Valor.Id, _reloj);
 
         _empresas.Agregar(empresa.Valor);
+        foreach (var serie in SerieNumeracion.PorDefecto(empresa.Valor.Id, _reloj))
+        {
+            _series.Agregar(serie);
+        }
+
         _membresias.Agregar(membresia);
 
         // La base de datos solo deja escribir en la empresa activa: a partir de aquí es la nueva.

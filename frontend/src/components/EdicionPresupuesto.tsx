@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from "react";
 import { useCargosDocumento } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
 import { eur } from "../lib/format";
@@ -101,7 +101,9 @@ export function useEdicionPresupuesto(activo: boolean, inicial: () => Formulario
 export type EdicionDePresupuesto = ReturnType<typeof useEdicionPresupuesto>;
 
 /** Las pestañas en las que se escribe: lo que se ofrece, el envío y las notas. */
-export function pestanasEditables(e: EdicionDePresupuesto, { aviso, suAlmacen }: {
+export function pestanasEditables(e: EdicionDePresupuesto, { aviso, suAlmacen, serie }: {
+  /** Con qué serie se numera uno nuevo. */
+  serie?: ReactNode;
   /** Lo que hay que saber antes de cambiarlo. */
   aviso?: string;
   suAlmacen?: string;
@@ -121,7 +123,7 @@ export function pestanasEditables(e: EdicionDePresupuesto, { aviso, suAlmacen }:
             <>
               <EnCurso uno="Ya tiene un presupuesto sin contestar" varios="presupuestos sin contestar" ruta="/presupuestos" documentos={otros}
                 detalle={(p) => `: ${eur(p.base)}, ${situacionPresupuesto(p).nombre.toLowerCase()}`} />
-              <CamposPresupuesto form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={e.personas} suAlmacen={suAlmacen} divisa={{ moneda: e.moneda, cambiar: e.cambiarDivisa }} />
+              <CamposPresupuesto form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={e.personas} suAlmacen={suAlmacen} serie={serie} divisa={{ moneda: e.moneda, cambiar: e.cambiarDivisa }} />
               <h3 className="seccion-ficha">Lo que se ofrece</h3>
               {aviso && <p className="aviso" role="note">{aviso}</p>}
               <LineasVenta documento="presupuesto" lineas={form.lineas} onCambio={e.setLineas} clienteId={cliente.id} facturarAId={aQuienSeFactura(form.facturarAId)} fecha={form.fecha} almacenId={form.almacenId} impuestos={e.impuestos} ivaRegimen={pagador.ivaRegimen}

@@ -147,6 +147,7 @@ export interface ResumenAlbaran {
   /** El cliente al que se factura, si es otro. */
   facturarAId?: string | null;
   facturarANombre?: string | null;
+  centroCosteId?: string | null;
 }
 export interface ListaAlbaranes { albaranes: ResumenAlbaran[]; hayMas: boolean }
 

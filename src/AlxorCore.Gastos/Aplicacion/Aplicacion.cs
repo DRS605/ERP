@@ -84,6 +84,9 @@ public interface IRepositorioGastos
 
     /// <summary>Borra el gasto (solo permitido por el caso de uso cuando no tiene efectos vivos).</summary>
     void Eliminar(Gasto gasto);
+
+    /// <summary>El número que le toca al siguiente recibo o autofactura de la serie. Queda reservado hasta que se guarda, y si no se guarda lo lleva otro.</summary>
+    Task<int> SiguienteNumeroAsync(Guid empresaId, DocumentoExpedido documento, NumeracionSerie serie, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -167,12 +170,6 @@ public sealed record RegistrarGastoComando(
 /// </summary>
 public static class DocumentosDeCompra
 {
-    /// <summary>Prefijo de la serie de recibos de compensación cuando la empresa no ha asignado otro.</summary>
-    public const string PrefijoRecibos = "RC";
-
-    /// <summary>Prefijo de la serie de autofacturas cuando la empresa no ha asignado otro.</summary>
-    public const string PrefijoAutofacturas = "AF";
-
     /// <summary>El documento que expide la empresa por una compra del <paramref name="proveedor"/> en <paramref name="fecha"/> (null = ninguno).</summary>
     public static DocumentoExpedido? Para(ProveedorDto? proveedor, DateOnly fecha) =>
         proveedor is null ? null
@@ -185,10 +182,6 @@ public static class DocumentosDeCompra
         documento == DocumentoExpedido.ReciboCompensacion
             ? AlxorCore.Organizacion.Dominio.TipoDocumento.ReciboCompensacion
             : AlxorCore.Organizacion.Dominio.TipoDocumento.Autofactura;
-
-    /// <summary>Prefijo por defecto de la serie del documento.</summary>
-    public static string PrefijoPorDefecto(DocumentoExpedido documento) =>
-        documento == DocumentoExpedido.ReciboCompensacion ? PrefijoRecibos : PrefijoAutofacturas;
 
     /// <summary>
     /// Lo que el documento necesita para expedirse: que no se indique el nº de una factura del proveedor (el número lo
@@ -242,7 +235,6 @@ public sealed class RegistrarGasto
     private readonly IResolverIvaEmpresa? _ivaEmpresa;
     private readonly ControlBloqueosTercero _bloqueos;
     private readonly ICondicionesTerceros? _condiciones;
-    private readonly IServicioNumeracion? _numeracion;
     private readonly IResolverSerie? _resolverSerie;
     private readonly IReloj _reloj;
 
@@ -268,14 +260,12 @@ public sealed class RegistrarGasto
         IIvaPorClase? ivaPorClase = null,
         IResolverIvaEmpresa? ivaEmpresa = null,
         ICondicionesTerceros? condiciones = null,
-        IServicioNumeracion? numeracion = null,
         IResolverSerie? resolverSerie = null,
         ImputacionCentros? centros = null)
     {
         _centros = centros;
         _bloqueos = bloqueos;
         _condiciones = condiciones;
-        _numeracion = numeracion;
         _resolverSerie = resolverSerie;
         _ivaPorClase = ivaPorClase;
         _ivaEmpresa = ivaEmpresa;
@@ -482,11 +472,10 @@ public sealed class RegistrarGasto
         // el gasto, garantizando atomicidad (ni gasto sin contabilizar, ni al revés).
         var g = gasto.Valor;
 
-        // Numeración del recibo o la autofactura: lo último antes de guardar (minimiza huecos), con la serie del
-        // proveedor si tiene una asignada, la de la empresa o la de por defecto (RC / AF) del ejercicio.
+        // El número del recibo o de la autofactura es lo último: queda reservado hasta que se guarda.
         if (documento is { } expedir)
         {
-            var expedido = await ExpedirAsync(empresaId, g, expedir, ficha!, proveedorNif, comando.LugarOperacion, ct).ConfigureAwait(false);
+            var expedido = await ExpedirAsync(empresaId, g, expedir, ficha!, proveedorNif, comando.LugarOperacion, comando.CentroCosteId, ct).ConfigureAwait(false);
             if (expedido.EsFallo)
             {
                 return Resultado.Fallo<GastoDto>(expedido.Error);
@@ -540,29 +529,26 @@ public sealed class RegistrarGasto
         CuotaIgic: AlxorCore.Nucleo.Comun.Impuesto.EsIgic(g.CodigoIva) ? g.CuotaIva : 0m);
 
     /// <summary>
-    /// Expide el recibo de compensación o la autofactura del gasto: toma el siguiente número de su serie (la asignada
-    /// al proveedor, la de la empresa o la de por defecto) en el ejercicio de la fecha del gasto. El lugar de la
+    /// Expide el recibo de compensación o la autofactura del gasto con el siguiente número de su serie (la del
+    /// proveedor, la del centro o la general de la empresa) en el año de la fecha del gasto. El lugar de la
     /// operación, si no se indica, es la población del proveedor.
     /// </summary>
     private async Task<Resultado> ExpedirAsync(Guid empresaId, Gasto gasto, DocumentoExpedido documento, ProveedorDto proveedor, string? nif, string? lugar,
-        CancellationToken ct)
+        Guid? centroId, CancellationToken ct)
     {
-        if (_numeracion is null)
+        if (_resolverSerie is null)
         {
             return Resultado.Fallo(Error.Conflicto("gasto.sin_numeracion", $"No se puede numerar {Gasto.Nombre(documento)}: falta el servicio de series."));
         }
 
-        var tipo = DocumentosDeCompra.Serie(documento);
-        var prefijo = (_resolverSerie is null ? null : await _resolverSerie.ResolverPrefijoAsync(empresaId, tipo, proveedor.Id, ct).ConfigureAwait(false))
-            ?? DocumentosDeCompra.PrefijoPorDefecto(documento);
-        var numero = await _numeracion.SiguienteAsync(empresaId, tipo, gasto.Fecha.Year, prefijo, ct).ConfigureAwait(false);
-        if (numero.EsFallo)
+        var serie = await _resolverSerie.ParaAsync(empresaId, DocumentosDeCompra.Serie(documento), gasto.Fecha.Year, terceroId: proveedor.Id, centroId: centroId, ct: ct).ConfigureAwait(false);
+        if (serie.EsFallo)
         {
-            return Resultado.Fallo(numero.Error);
+            return Resultado.Fallo(serie.Error);
         }
 
-        var lugarOperacion = string.IsNullOrWhiteSpace(lugar) ? proveedor.Poblacion : lugar;
-        return gasto.ExpedirDocumento(documento, numero.Valor.Formateado, nif, lugarOperacion);
+        var numero = await _gastos.SiguienteNumeroAsync(empresaId, documento, serie.Valor, ct).ConfigureAwait(false);
+        return gasto.ExpedirDocumento(documento, serie.Valor.Prefijo, numero, nif, string.IsNullOrWhiteSpace(lugar) ? proveedor.Poblacion : lugar);
     }
 
     /// <summary>
@@ -830,6 +816,13 @@ public sealed class EliminarGasto
         {
             return Resultado.Fallo(Error.Conflicto("gasto.eliminar_registrado",
                 "No se elimina un gasto registrado: anúlalo primero (así se revierte su contabilización)."));
+        }
+
+        // Su número es de una serie nuestra: si se borrara, faltaría.
+        if (gasto.DocumentoExpedido is { } expedido)
+        {
+            return Resultado.Fallo(Error.Conflicto("gasto.con_documento_expedido",
+                $"Con este gasto se expidió {Gasto.Nombre(expedido)} {gasto.NumeroFacturaProveedor}: queda anulado, pero no se borra, para que no falte su número."));
         }
 
         var pagado = await _pagos.TotalPagadoGastoAsync(empresaId, gastoId, ct).ConfigureAwait(false);

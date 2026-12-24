@@ -8,6 +8,7 @@ import { useDireccionesEnvio } from "../components/DireccionEnvio";
 import { EnCurso } from "../components/DocumentoLeido";
 import { Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
+import { CampoSerie } from "../components/SelectorSerie";
 import { LineasVenta } from "../components/LineasVenta";
 import { RecuperarLineas } from "../components/RecuperarLineas";
 import { TotalesPrevistos } from "../components/TotalesPrevistos";
@@ -25,7 +26,7 @@ import { conRecuperadas, ivaDeLinea, lineaRecuperada, lineasPorCalcular, type Li
 import { ContextoMoneda, dineroEn, useCambioDeDivisa, useDinero, useMonedaDeVenta, useMonedaQueToca } from "../lib/moneda";
 import type { ClientePagador } from "../lib/pagadorVenta";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
-import { useSeriesDeFactura } from "../lib/series";
+import { useSeriesElegibles } from "../lib/series";
 import type { Actividad, Cliente } from "../lib/tipos";
 
 /** La que se acaba de hacer: emitida o, si por su importe tiene que verla otra persona, pendiente de que la apruebe. */
@@ -53,7 +54,7 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
   const [recibe, setRecibe] = useState("");
   const [actividades, setActividades] = useState<Actividad[]>([]);
   const maestros = useMaestrosVenta(true);
-  const series = useSeriesDeFactura(form.fechaEmision);
+  const elegibles = useSeriesElegibles("Factura", { terceroId: cliente?.id, centroId: form.centroCosteId });
   const { impuestos } = useImpuestos(true);
   const tiposIva = useTiposIvaEmpresa(true);
   const ivaRegimen = useMemo(() => ivaDelRegimen(cliente?.regimenIva, tiposIva), [cliente, tiposIva]);
@@ -215,14 +216,7 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
                         {/* Con otra forma de pago vence otro día y puede ingresarse en otra cuenta. */}
                         <SelectorMaestro id="dv_pago" valor={form.formaPagoId} opciones={maestros.formasPago} onCambio={(formaPagoId) => poner({ formaPagoId, plazos: null, cuentaId: null })} vacioTexto={eligePago ? "Elige cómo se cobra" : laDelCliente(para?.propuesta.formaPago?.nombre)} />
                       </Campo>
-                      {series.length > 1 && (
-                        <Campo etiqueta="Serie" id="fn_serie">
-                          <select id="fn_serie" value={form.serie} onChange={(e) => poner({ serie: e.target.value })}>
-                            <option value="">{!form.serie && prevista?.serie ? `La del cliente · ${prevista.serie}` : "La del cliente"}</option>
-                            {series.map((s) => <option key={s} value={s}>{s}</option>)}
-                          </select>
-                        </Campo>
-                      )}
+                      <CampoSerie id="fn_serie" elegibles={elegibles} valor={form.serie} onCambio={(serie) => poner({ serie })} />
                       <CampoDivisa {...cabecera} divisa={{ moneda, cambiar: cambiarDivisa, fija: form.lineas.some((l) => l.origen) }} />
                       <CampoComercial {...cabecera} />
                       {actividades.length > 0 && <Campo etiqueta="Actividad" id="fn_actividad"><SelectorMaestro id="fn_actividad" valor={form.actividadId} opciones={actividades} onCambio={(actividadId) => poner({ actividadId })} vacioTexto={para?.actividadNegocioId ? laDelCliente(actividadHabitual) : "Sin actividad"} /></Campo>}

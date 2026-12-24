@@ -1,19 +1,123 @@
-// Las series con las que se numeran los documentos.
+// Las series con las que se numeran los documentos: cuáles hay, cuáles se pueden elegir y con cuál va un documento si no se elige ninguna.
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./cliente";
 
-export interface SerieDocumento { tipoDocumento: string; ejercicio: number; prefijo: string }
+/** Los documentos que llevan serie, como los llama la API. */
+export const DOCUMENTOS_CON_SERIE = [
+  { tipo: "Factura", nombre: "Facturas" },
+  { tipo: "Rectificativa", nombre: "Facturas rectificativas" },
+  { tipo: "Ticket", nombre: "Tickets" },
+  { tipo: "Presupuesto", nombre: "Presupuestos" },
+  { tipo: "PedidoVenta", nombre: "Pedidos de venta" },
+  { tipo: "AlbaranVenta", nombre: "Albaranes de venta" },
+  { tipo: "DevolucionVenta", nombre: "Devoluciones de clientes" },
+  { tipo: "ReclamacionVenta", nombre: "Reclamaciones de clientes" },
+  { tipo: "CartaPorte", nombre: "Cartas de porte" },
+  { tipo: "PedidoCompra", nombre: "Pedidos de compra" },
+  { tipo: "AlbaranCompra", nombre: "Albaranes de compra" },
+  { tipo: "ReciboCompensacion", nombre: "Recibos de compensación (REAGP)" },
+  { tipo: "Autofactura", nombre: "Autofacturas" },
+] as const;
+export type TipoConSerie = (typeof DOCUMENTOS_CON_SERIE)[number]["tipo"];
+export const nombreDeDocumentos = (tipo: TipoConSerie) => DOCUMENTOS_CON_SERIE.find((d) => d.tipo === tipo)?.nombre ?? tipo;
 
-/** Los prefijos con los que se puede numerar un documento de ese tipo y ese día. Una rectificativa lleva una serie aparte. */
-export const seriesDeFactura = (series: SerieDocumento[], dia: string, tipo = "Factura"): string[] =>
-  [...new Set(series.filter((s) => s.tipoDocumento === tipo && s.ejercicio === Number(dia.slice(0, 4))).map((s) => s.prefijo))];
+/** Los que se le hacen a un cliente o a un proveedor: con los demás no puede tener serie propia. */
+export const DE_CLIENTE: TipoConSerie[] = ["Presupuesto", "PedidoVenta", "AlbaranVenta", "Factura", "Rectificativa", "Ticket", "DevolucionVenta", "ReclamacionVenta"];
+export const DE_PROVEEDOR: TipoConSerie[] = ["PedidoCompra", "AlbaranCompra", "ReciboCompensacion", "Autofactura"];
+export const DE_CENTRO: TipoConSerie[] = ["Presupuesto", "PedidoVenta", "AlbaranVenta", "Factura", "Rectificativa", "Ticket", "PedidoCompra", "AlbaranCompra", "ReciboCompensacion", "Autofactura"];
 
-export function useSeriesDe(tipo: string, dia: string): string[] {
-  const [series, setSeries] = useState<SerieDocumento[]>([]);
+export interface SerieElegible { prefijo: string; nombre: string }
+export interface SerieActiva extends SerieElegible { tipoDocumento: TipoConSerie }
+
+/** Las series en uso de la empresa, para ponérselas a un cliente, a un proveedor o a una caja. */
+export function useSeriesActivas(): SerieActiva[] {
+  const [series, setSeries] = useState<SerieActiva[]>([]);
   useEffect(() => {
-    api.get<SerieDocumento[]>("/series").then((l) => setSeries(Array.isArray(l) ? l : [])).catch(() => undefined);
+    api.get<SerieActiva[]>("/series/activas").then((l) => setSeries(Array.isArray(l) ? l : [])).catch(() => undefined);
   }, []);
-  return useMemo(() => seriesDeFactura(series, dia, tipo), [series, dia, tipo]);
+  return series;
 }
 
-export const useSeriesDeFactura = (dia: string, tipo: "Factura" | "Rectificativa" = "Factura") => useSeriesDe(tipo, dia);
+export interface SeriesDeDocumento {
+  /** La que lleva si no se elige otra. */
+  suya: string | null;
+  series: SerieElegible[];
+}
+const NINGUNA: SeriesDeDocumento = { suya: null, series: [] };
+
+/**
+ * Con qué series se puede numerar un documento.
+ * @param de De quién es (el cliente o proveedor y el centro), que pueden tener la suya. `suya`: cuando ya la ha dicho el servidor al preparar el documento.
+ */
+export function useSeriesElegibles(tipo: TipoConSerie, de: { terceroId?: string | null; centroId?: string | null; suya?: string | null } = {}): SeriesDeDocumento {
+  const { terceroId, centroId, suya } = de;
+  const [leidas, setLeidas] = useState(NINGUNA);
+  useEffect(() => {
+    let vigente = true;
+    const consulta = new URLSearchParams({ tipo, ...(terceroId ? { terceroId } : {}), ...(centroId ? { centroId } : {}) });
+    api.get<{ porDefecto: string | null; series: SerieElegible[] }>(`/series/elegibles?${consulta}`)
+      .then((r) => { if (vigente && Array.isArray(r?.series)) setLeidas({ suya: r.porDefecto, series: r.series }); }).catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [tipo, terceroId, centroId]);
+  return useMemo(() => (suya == null ? leidas : { ...leidas, suya }), [leidas, suya]);
+}
+
+/** Si hay alguna que elegir, además de la que lleva sin elegir. */
+export const hayQueElegirSerie = ({ suya, series }: SeriesDeDocumento) => series.some((s) => s.prefijo && s.prefijo !== suya);
+
+/** «FA · Facturas»; la que no lleva prefijo, por su nombre. */
+export const textoSerie = ({ prefijo, nombre }: SerieElegible) => (prefijo ? [prefijo, nombre].filter(Boolean).join(" · ") : `Sin prefijo · ${nombre}`);
+
+// ---------------------------------------------------------------------------- La ficha de una serie
+
+/** Una serie y por dónde va este año (GET /series). */
+export interface Serie {
+  id: string;
+  tipoDocumento: TipoConSerie;
+  /** El año en curso. */
+  ejercicio: number;
+  prefijo: string;
+  siguienteNumero: number;
+  nombre: string;
+  /** El próximo número entero: «FA2026/000012». */
+  siguiente: string;
+  reiniciaCadaAnio: boolean;
+  seElige: boolean;
+  activa: boolean;
+  /** La de la empresa para esos documentos, cuando nadie tiene otra. */
+  general: boolean;
+  inicios: { ejercicio: number; primerNumero: number }[];
+  /** Los que lleva este año, el día del último y los números que faltan. */
+  documentos: number;
+  ultimaFecha: string | null;
+  faltan: number;
+  /** Ha numerado algo, cualquier año. */
+  numerada: boolean;
+  /** A cuántos clientes, proveedores y centros se les numera con ella. */
+  asignaciones: number;
+}
+export type AmbitoSerie = "Empresa" | "Cliente" | "Proveedor" | "Centro";
+export interface AsignacionSerie { id: string; tipoDocumento: TipoConSerie; ambito: AmbitoSerie; terceroId: string | null; prefijo: string; nombre: string | null }
+/** GET /series/{id} */
+export interface FichaDeSerie { serie: Serie; asignadas: AsignacionSerie[]; /** Las cajas y las facturas periódicas que la tienen puesta. */ usos: { que: string; nombre: string }[] }
+/** Los números de un año, repasados (GET /series/{id}/numeracion). */
+export interface EjercicioDeSerie {
+  ejercicio: number; primerNumero: number | null; primero: string; ultimo: string; documentos: number; primeraFecha: string; ultimaFecha: string;
+  huecos: { desde: string; hasta: string; cuantos: number }[]; faltan: number;
+  repetidos: string[];
+  /** Los que llevan una fecha anterior a la de un número más bajo; van los primeros, y cuántos hay. */
+  desordenados: { numero: string; fecha: string; anterior: string; fechaAnterior: string }[]; totalDesordenados: number;
+}
+
+/** De quién puede ser una serie de esos documentos. */
+export const ambitosDe = (tipo: TipoConSerie): AmbitoSerie[] => [...(DE_CLIENTE.includes(tipo) ? ["Cliente" as const] : DE_PROVEEDOR.includes(tipo) ? ["Proveedor" as const] : []), ...(DE_CENTRO.includes(tipo) ? ["Centro" as const] : [])];
+
+/** Los que se pueden numerar sin nada delante. */
+export const SIN_PREFIJO: TipoConSerie[] = ["PedidoVenta", "AlbaranVenta", "CartaPorte", "PedidoCompra", "AlbaranCompra"];
+/** Los que llevan seis cifras; los demás, cinco. */
+const CON_SEIS: TipoConSerie[] = ["Factura", "Rectificativa", "Ticket", "Presupuesto", "ReciboCompensacion", "Autofactura"];
+/** Cómo se lee un número: «FA2026/000012»; sin prefijo, solo «12». La carta de porte lleva siempre el año. */
+export const numeroDeSerie = (tipo: TipoConSerie, prefijo: string, anio: number, numero: number) =>
+  prefijo || tipo === "CartaPorte" ? `${prefijo}${anio}/${String(numero).padStart(CON_SEIS.includes(tipo) ? 6 : 5, "0")}` : String(numero);

@@ -6,10 +6,12 @@
 // documentos en esta empresa. Se guarda con la ficha (PUT /clientes|proveedores/{id}/condiciones).
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/cliente";
+import { useSeriesActivas } from "../lib/series";
 import { sesion } from "../lib/sesion";
 import type { Opcion } from "../lib/tipos";
 import { formatearIban, type FilaCuenta } from "./BancosSujeto";
 import { Campo, SelectorMaestro } from "./Ficha";
+import { SelectorSerie } from "./SelectorSerie";
 
 export type RolCondiciones = "cliente" | "proveedor";
 
@@ -34,11 +36,6 @@ export interface BancoPropio {
   activa: boolean;
 }
 
-interface SerieApi {
-  tipoDocumento: string;
-  prefijo: string;
-}
-
 interface AsignacionApi {
   id: string;
   tipoDocumento: string;
@@ -57,6 +54,7 @@ interface CuentaPlan {
 /** Documentos que toman la serie del tercero, por rol (los que numeran con su serie si la tiene). */
 export const DOCUMENTOS_SERIE: Record<RolCondiciones, { tipo: string; nombre: string }[]> = {
   cliente: [
+    { tipo: "Presupuesto", nombre: "Presupuestos" },
     { tipo: "PedidoVenta", nombre: "Pedidos de venta" },
     { tipo: "AlbaranVenta", nombre: "Albaranes de venta" },
     { tipo: "Factura", nombre: "Facturas" },
@@ -149,7 +147,7 @@ export function useCondicionesEmpresa(rol: RolCondiciones, terceroId: string | n
   const [original, setOriginal] = useState<FormCondiciones>(formVacio);
   const [personalizadas, setPersonalizadas] = useState(false);
   const [bancos, setBancos] = useState<BancoPropio[]>([]);
-  const [prefijos, setPrefijos] = useState<Record<string, string[]>>({});
+  const series = useSeriesActivas();
   const [plan, setPlan] = useState<CuentaPlan[]>([]);
   const asignaciones = useRef<AsignacionApi[]>([]);
   const editado = useRef(false);
@@ -160,16 +158,6 @@ export function useCondicionesEmpresa(rol: RolCondiciones, terceroId: string | n
 
   useEffect(() => {
     api.get<BancoPropio[]>("/tesoreria/cuentas-bancarias/opciones").then((b) => setBancos(b ?? [])).catch(() => setBancos([]));
-    api.get<SerieApi[]>("/series")
-      .then((lista) => {
-        const porTipo: Record<string, string[]> = {};
-        for (const s of lista ?? []) {
-          const actuales = porTipo[s.tipoDocumento] ?? [];
-          if (!actuales.includes(s.prefijo)) porTipo[s.tipoDocumento] = [...actuales, s.prefijo].sort();
-        }
-        setPrefijos(porTipo);
-      })
-      .catch(() => setPrefijos({}));
     if (rol === "proveedor" && sesion.tienePermiso("contabilidad.leer")) {
       api.get<CuentaPlan[]>("/contabilidad/cuentas-gasto")
         .then((l) => setPlan(l ?? []))
@@ -244,19 +232,15 @@ export function useCondicionesEmpresa(rol: RolCondiciones, terceroId: string | n
         const quiere = form.series[tipo] ?? "";
         const actual = asignaciones.current.find((a) => a.tipoDocumento === tipo);
         if ((actual?.prefijo ?? "") === quiere) continue;
-        if (actual) await api.del(`/series/asignaciones/${actual.id}`);
-        asignaciones.current = asignaciones.current.filter((a) => a !== actual);
-        if (quiere) {
-          const nueva = await api.post<AsignacionApi>("/series/asignaciones", { tipoDocumento: tipo, ambito: AMBITO[rol], terceroId: id, prefijo: quiere });
-          if (nueva) asignaciones.current = [...asignaciones.current, nueva];
-        }
+        const nueva = await api.put<AsignacionApi | undefined>("/series/asignaciones", { tipoDocumento: tipo, ambito: AMBITO[rol], terceroId: id, prefijo: quiere });
+        asignaciones.current = [...asignaciones.current.filter((a) => a !== actual), ...(nueva ? [nueva] : [])];
       }
     }
     setOriginal(form);
     editado.current = false;
   }
 
-  return { rol, form, personalizadas, bancos, prefijos, plan, puede, puedeSeries, set, setDia, setSerie, revisar, guardar };
+  return { rol, form, personalizadas, bancos, series, plan, puede, puedeSeries, set, setDia, setSerie, revisar, guardar };
 }
 
 export type EstadoCondicionesEmpresa = ReturnType<typeof useCondicionesEmpresa>;
@@ -277,7 +261,7 @@ interface Props {
 
 /** Pestaña «Empresa»: cobro o pago, bancos, contabilidad (proveedor) y series del tercero en la empresa activa. */
 export function PestanaCondicionesEmpresa({ estado, prefijo, formasPago, formaFichaId, cuentasSujeto, tarifas = [], tarifaFichaId }: Props) {
-  const { rol, form, bancos, prefijos, plan, puede, puedeSeries } = estado;
+  const { rol, form, bancos, series, plan, puede, puedeSeries } = estado;
   const esCliente = rol === "cliente";
   const empresa = sesion.empresa?.razonSocial ?? "esta empresa";
   const formaFicha = formasPago.find((f) => f.id === formaFichaId)?.nombre;
@@ -411,18 +395,11 @@ export function PestanaCondicionesEmpresa({ estado, prefijo, formasPago, formaFi
         <tbody>
           {DOCUMENTOS_SERIE[rol].map(({ tipo, nombre }) => {
             const valor = form.series[tipo] ?? "";
-            const opciones = prefijos[tipo] ?? [];
             return (
               <tr key={tipo}>
                 <td><label htmlFor={`${p}_serie_${tipo}`}>{nombre}</label></td>
                 <td>
-                  <select id={`${p}_serie_${tipo}`} value={valor} disabled={!puedeSeries} onChange={(e) => estado.setSerie(tipo, e.target.value)}>
-                    <option value="">La de la empresa</option>
-                    {opciones.map((o) => (
-                      <option key={o} value={o}>{o}</option>
-                    ))}
-                    {valor && !opciones.includes(valor) && <option value={valor}>{valor}</option>}
-                  </select>
+                  <SelectorSerie id={`${p}_serie_${tipo}`} series={series.filter((s) => s.tipoDocumento === tipo)} valor={valor} vacio="La general" disabled={!puedeSeries} onCambio={(s) => estado.setSerie(tipo, s)} />
                 </td>
               </tr>
             );

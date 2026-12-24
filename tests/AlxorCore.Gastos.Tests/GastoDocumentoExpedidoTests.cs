@@ -26,7 +26,7 @@ public sealed class GastoDocumentoExpedidoTests
     private static Gasto Recibo()
     {
         var g = Compra();
-        g.ExpedirDocumento(DocumentoExpedido.ReciboCompensacion, "RC2026/000001", "12345678Z", "Catarroja").EsCorrecto.Should().BeTrue();
+        g.ExpedirDocumento(DocumentoExpedido.ReciboCompensacion, "RC", 1, "12345678Z", "Catarroja").EsCorrecto.Should().BeTrue();
         return g;
     }
 
@@ -43,6 +43,7 @@ public sealed class GastoDocumentoExpedidoTests
         g.DocumentoExpedido.Should().Be(DocumentoExpedido.ReciboCompensacion);
         g.NumeroFacturaProveedor.Should().Be("RC2026/000001");
         g.ProveedorNif.Should().Be("12345678Z");
+        (g.ExpedidoSerie, g.ExpedidoEjercicio, g.ExpedidoNumero).Should().Be(("RC", (int?)2026, (int?)1));
         g.LugarOperacion.Should().Be("Catarroja");
         g.FirmadoEn.Should().BeNull();
     }
@@ -53,7 +54,7 @@ public sealed class GastoDocumentoExpedidoTests
         var g = Compra();
         g.EstablecerFacturaProveedor(null, "B98765432");
 
-        g.ExpedirDocumento(DocumentoExpedido.Autofactura, "AF2026/000003", null, null).EsCorrecto.Should().BeTrue();
+        g.ExpedirDocumento(DocumentoExpedido.Autofactura, "AF", 3, null, null).EsCorrecto.Should().BeTrue();
 
         g.ProveedorNif.Should().Be("B98765432");
         g.LugarOperacion.Should().BeNull();
@@ -64,7 +65,7 @@ public sealed class GastoDocumentoExpedidoTests
     {
         var g = Recibo();
 
-        var otra = g.ExpedirDocumento(DocumentoExpedido.Autofactura, "AF2026/000001", null, null);
+        var otra = g.ExpedirDocumento(DocumentoExpedido.Autofactura, "AF", 1, null, null);
 
         otra.Error.Codigo.Should().Be("gasto.documento_ya_expedido");
         otra.Error.Mensaje.Should().Contain("el recibo de compensación RC2026/000001");
@@ -72,25 +73,12 @@ public sealed class GastoDocumentoExpedidoTests
         g.NumeroFacturaProveedor.Should().Be("RC2026/000001");
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("   ")]
-    public void Rechaza_un_numero_vacio(string? numero)
-    {
-        var g = Compra();
-
-        var r = g.ExpedirDocumento(DocumentoExpedido.ReciboCompensacion, numero, "12345678Z", null);
-
-        r.Error.Codigo.Should().Be("gasto.numero_documento_invalido");
-        g.DocumentoExpedido.Should().BeNull();
-    }
-
     [Fact]
     public void Rechaza_un_lugar_demasiado_largo_sin_expedir()
     {
         var g = Compra();
 
-        var r = g.ExpedirDocumento(DocumentoExpedido.ReciboCompensacion, "RC2026/000001", "12345678Z", new string('x', Gasto.LongitudMaximaLugar + 1));
+        var r = g.ExpedirDocumento(DocumentoExpedido.ReciboCompensacion, "RC", 1, "12345678Z", new string('x', Gasto.LongitudMaximaLugar + 1));
 
         r.Error.Codigo.Should().Be("gasto.lugar_largo");
         g.DocumentoExpedido.Should().BeNull();
@@ -227,12 +215,10 @@ public sealed class GastoDocumentoExpedidoTests
     }
 
     [Fact]
-    public void Series_y_prefijos_por_defecto()
+    public void Cada_uno_con_los_numeros_de_su_serie()
     {
         DocumentosDeCompra.Serie(DocumentoExpedido.ReciboCompensacion).Should().Be(AlxorCore.Organizacion.Dominio.TipoDocumento.ReciboCompensacion);
         DocumentosDeCompra.Serie(DocumentoExpedido.Autofactura).Should().Be(AlxorCore.Organizacion.Dominio.TipoDocumento.Autofactura);
-        DocumentosDeCompra.PrefijoPorDefecto(DocumentoExpedido.ReciboCompensacion).Should().Be("RC");
-        DocumentosDeCompra.PrefijoPorDefecto(DocumentoExpedido.Autofactura).Should().Be("AF");
     }
 
     [Fact]

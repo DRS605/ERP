@@ -1,3 +1,4 @@
+using AlxorCore.Organizacion.Dominio;
 using System.Globalization;
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
@@ -368,6 +369,12 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             .OrderBy(f => f.CreadoEn).ToListAsync(ct).ConfigureAwait(false);
     }
 
+    public Task<long> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(serie);
+        return _contexto.SiguienteNumeroAsync<Factura>("factura", empresaId, serie, f => f.EmpresaId == empresaId && f.Prefijo == serie.Prefijo, f => f.Ejercicio, f => f.Numero, ct);
+    }
+
     public Task<DateOnly?> UltimaFechaAsync(Guid empresaId, string serie, int ejercicio, CancellationToken ct = default) =>
         _contexto.Facturas.Where(f => f.EmpresaId == empresaId && f.Prefijo == serie && f.Ejercicio == ejercicio).MaxAsync(f => (DateOnly?)f.FechaEmision, ct);
 
@@ -629,6 +636,10 @@ internal sealed class ConfiguracionPresupuesto : IEntityTypeConfiguration<Presup
         builder.Property(p => p.Id).HasColumnName("id");
         builder.Property(p => p.EmpresaId).HasColumnName("empresa_id").IsRequired();
         builder.Property(p => p.NumeroCompleto).HasColumnName("numero_completo").HasMaxLength(30).IsRequired();
+        builder.Property(p => p.Serie).HasColumnName("serie").HasMaxLength(SerieNumeracion.LongitudMaximaPrefijo).IsRequired();
+        builder.Property(p => p.Ejercicio).HasColumnName("ejercicio").IsRequired();
+        builder.Property(p => p.Numero).HasColumnName("numero").IsRequired();
+        builder.HasIndex(p => new { p.EmpresaId, p.Serie, p.Ejercicio, p.Numero, p.Version }).IsUnique().HasDatabaseName("ux_presupuesto_empresa_serie_ejercicio_numero");
         builder.Property(p => p.ClienteId).HasColumnName("cliente_id").IsRequired();
         builder.Property(p => p.ClienteNombre).HasColumnName("cliente_nombre").HasMaxLength(200).IsRequired();
         builder.Property(p => p.FacturarAId).HasColumnName("facturar_a_id");
@@ -760,13 +771,12 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
         || await _contexto.AlbaranesVenta.AnyAsync(a => a.Lineas.Any(l => l.PresupuestoId == id), ct).ConfigureAwait(false)
         || await _contexto.Facturas.AnyAsync(f => f.PresupuestoId == id, ct).ConfigureAwait(false);
 
-    public async Task<long> SiguienteNumeroAsync(Guid empresaId, string prefijo, CancellationToken ct = default)
+    public async Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default)
     {
-        // Las versiones siguientes repiten el número de la primera.
-        await _contexto.BloquearAsync(Turnos.De("presupuesto", empresaId), ct).ConfigureAwait(false);
-        var ultimo = await _contexto.Presupuestos.Where(p => p.EmpresaId == empresaId && p.Version == 1 && p.NumeroCompleto.StartsWith(prefijo))
-            .MaxAsync(p => (string?)p.NumeroCompleto, ct).ConfigureAwait(false);
-        return ultimo is null ? 1 : long.Parse(ultimo.AsSpan(prefijo.Length), CultureInfo.InvariantCulture) + 1;
+        ArgumentNullException.ThrowIfNull(serie);
+        var prefijo = serie.Prefijo;
+        return NumeracionDocumentos.EnEntero(await _contexto.SiguienteNumeroAsync<Presupuesto>("presupuesto", empresaId, serie, p => p.EmpresaId == empresaId && p.Serie == prefijo, p => p.Ejercicio, p => p.Numero, ct)
+            .ConfigureAwait(false));
     }
 
     public async Task<PresupuestoDto?> ObtenerAsync(Guid id, CancellationToken ct = default)

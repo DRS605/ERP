@@ -1,4 +1,5 @@
 using AlxorCore.Compras.Aplicacion;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Persistencia;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -28,6 +29,7 @@ public static class RegistroServicios
         servicios.AddScoped<IUnidadDeTrabajoCompras>(sp => sp.GetRequiredService<ComprasDbContext>());
         servicios.AddScoped<IRepositorioSolicitudes, RepositorioSolicitudes>();
         servicios.AddScoped<IRepositorioPedidos, RepositorioPedidos>();
+        servicios.AddScoped<INumerosUsados, NumerosDeCompras>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IOrigenGasto, OrigenGastoCompras>();
         servicios.AddScoped<IRepositorioAlbaranes, RepositorioAlbaranes>();
         servicios.AddScoped<IConsultaRecepciones, ConsultaRecepciones>();

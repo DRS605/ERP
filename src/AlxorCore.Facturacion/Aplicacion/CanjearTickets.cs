@@ -54,8 +54,7 @@ public sealed class CanjearTickets
 {
     private readonly IRepositorioFacturas _facturas;
     private readonly IConsultaClientes _clientes;
-    private readonly IServicioNumeracion _numeracion;
-    private readonly IResolverSerie _series;
+    private readonly NumeracionFacturas _numeracion;
     private readonly IConsultaEmpresas _empresas;
     private readonly IControlBloqueoDocumentos _control;
     private readonly IConsultaPagosDocumento _cobros;
@@ -64,13 +63,12 @@ public sealed class CanjearTickets
     private readonly IAvisosPeticion _avisos;
     private readonly IReloj _reloj;
 
-    public CanjearTickets(IRepositorioFacturas facturas, IConsultaClientes clientes, IServicioNumeracion numeracion, IResolverSerie series, IConsultaEmpresas empresas, IControlBloqueoDocumentos control,
+    public CanjearTickets(IRepositorioFacturas facturas, IConsultaClientes clientes, NumeracionFacturas numeracion, IConsultaEmpresas empresas, IControlBloqueoDocumentos control,
         IConsultaPagosDocumento cobros, IUnidadDeTrabajoFacturacion unidadDeTrabajo, TraduccionDocumentos traduccion, IAvisosPeticion avisos, IReloj reloj)
     {
         _facturas = facturas;
         _clientes = clientes;
         _numeracion = numeracion;
-        _series = series;
         _empresas = empresas;
         _control = control;
         _cobros = cobros;
@@ -81,7 +79,7 @@ public sealed class CanjearTickets
     }
 
     /// <param name="Provisional">Con todo menos su número.</param>
-    private sealed record Preparado(IReadOnlyList<Factura> Tickets, ClienteFacturado Cliente, string? Idioma, string Serie, DateOnly Fecha, Factura Provisional, decimal Pendiente, IReadOnlyList<string> Avisos);
+    private sealed record Preparado(IReadOnlyList<Factura> Tickets, ClienteFacturado Cliente, string? Idioma, NumeracionSerie Serie, DateOnly Fecha, Factura Provisional, decimal Pendiente, IReadOnlyList<string> Avisos);
 
     /// <summary>La factura que saldría. No guarda nada.</summary>
     public async Task<Resultado<CanjePrevisto>> PreverAsync(Guid empresaId, CanjearTicketsComando comando, CancellationToken ct = default)
@@ -93,7 +91,7 @@ public sealed class CanjearTickets
         }
 
         var (p, f) = (preparado.Valor, FacturaDto.Desde(preparado.Valor.Provisional));
-        return Resultado.Ok(new CanjePrevisto(p.Serie, p.Fecha, f.FechaOperacion, f.ClienteId!.Value, f.ClienteNombre, f.ClienteNif, f.MencionFiscal, f.Canjeados,
+        return Resultado.Ok(new CanjePrevisto(p.Serie.Prefijo, p.Fecha, f.FechaOperacion, f.ClienteId!.Value, f.ClienteNombre, f.ClienteNif, f.MencionFiscal, f.Canjeados,
             f.Lineas.Select(l => new LineaCanjePrevista(l.Ticket?.Numero, l.Descripcion, l.Cantidad, l.PrecioUnitario, l.PorcentajeDescuento, l.PorcentajeIva, l.Base)).ToList(),
             p.Provisional.Importes, f.Impuestos, p.Pendiente, p.Avisos));
     }
@@ -106,15 +104,8 @@ public sealed class CanjearTickets
             return Resultado.Fallo<FacturaDto>(preparado.Error);
         }
 
-        // Todo comprobado: el número es lo último que se pide, para no dejar huecos en la serie.
         var p = preparado.Valor;
-        var numero = await _numeracion.SiguienteAsync(empresaId, TipoDocumento.Factura, p.Fecha.Year, p.Serie, ct).ConfigureAwait(false);
-        if (numero.EsFallo)
-        {
-            return Resultado.Fallo<FacturaDto>(numero.Error);
-        }
-
-        var emitida = Emitir(empresaId, new NumeroFactura(numero.Valor.Prefijo, numero.Valor.Ejercicio, numero.Valor.Numero), p.Fecha, p.Cliente, p.Tickets);
+        var emitida = Emitir(empresaId, await _numeracion.SiguienteAsync(empresaId, p.Serie, p.Fecha, ct).ConfigureAwait(false), p.Fecha, p.Cliente, p.Tickets);
         if (emitida.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(emitida.Error);
@@ -218,11 +209,15 @@ public sealed class CanjearTickets
             return Fallo(Error.Validacion("canje.varios_meses", "La factura se declara en el SII en el mes de sus tickets: haz una con los de cada mes."));
         }
 
-        var serie = await _series.ResolverPrefijoAsync(empresaId, TipoDocumento.Factura, clienteId, ct).ConfigureAwait(false);
-        serie = string.IsNullOrWhiteSpace(serie) ? SerieNumeracion.PrefijoFacturaPorDefecto : serie.Trim().ToUpperInvariant();
-        var provisional = Emitir(empresaId, new NumeroFactura(serie, fecha.Year, 0), fecha, cliente, tickets);
+        var serie = await _numeracion.SerieAsync(empresaId, TipoDocumento.Factura, fecha, null, clienteId, null, ct).ConfigureAwait(false);
+        if (serie.EsFallo)
+        {
+            return Fallo(serie.Error);
+        }
+
+        var provisional = Emitir(empresaId, new NumeroFactura(serie.Valor.Prefijo, serie.Valor.Ejercicio, 0), fecha, cliente, tickets);
         return provisional.EsFallo ? Fallo(provisional.Error)
-            : Resultado.Ok(new Preparado(tickets, cliente, ficha?.Idioma, serie, fecha, provisional.Valor, pendiente, avisos));
+            : Resultado.Ok(new Preparado(tickets, cliente, ficha?.Idioma, serie.Valor, fecha, provisional.Valor, pendiente, avisos));
 
         static Resultado<Preparado> Fallo(Error error) => Resultado.Fallo<Preparado>(error);
     }

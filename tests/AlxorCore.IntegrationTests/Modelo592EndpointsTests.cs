@@ -153,7 +153,7 @@ public sealed class Modelo592EndpointsTests : IClassFixture<FabricaApiPruebas>
         (Texto(primero, "periodo"), Texto(primero, "finPlazo"), Texto(primero, "impedimento")).Should().Be(("1T", "2030-04-22", "Falta el CIP de la empresa: ponlo en Datos del impuesto."));
         Casillas(primero).Should().Be((80m, 80m, 36m, 0m, 0m, 36m));
         Lista(primero, "libro").Select(a => (Numero(a, "numero"), Texto(a, "regimen"), Numero(a, "kg"), Texto(a, "justificante"), Texto(a, "fecha"), Texto(a, "nif"))).Should().Equal(
-            (1m, "Sujeto", 80m, "BL-77 (albarán 1)", "2030-01-18", "FR12345678901"), (2m, "ReenviadoFuera", 20m, "BL-77 (albarán 1)", "2030-01-18", "FR12345678901"));
+            (1m, "Sujeto", 80m, "BL-77 (albarán AC2030/00001)", "2030-01-18", "FR12345678901"), (2m, "ReenviadoFuera", 20m, "BL-77 (albarán AC2030/00001)", "2030-01-18", "FR12345678901"));
         Asiento(primero).Should().Equal(("602", 36m, 0m), ("4755", 0m, 36m));
         (await ErrorAsync(c.PostAsJsonAsync("/impuesto-plastico/presentadas", Presentacion("Adquirente", "1T", "2030-04-10", "Ingresar")))).Should().Be("plastico.no_se_puede");
 

@@ -4,8 +4,9 @@ import { cuerpoAbono, formularioAbono, type AbonoPrevisto, type DevolucionAbonad
 import { cantidad } from "../lib/format";
 import { ContextoMoneda, dineroEn, importeEn, type MonedaEnUso } from "../lib/moneda";
 import { usePrevisto } from "../lib/previsto";
-import { useSeriesDeFactura } from "../lib/series";
+import { useSeriesElegibles } from "../lib/series";
 import { Campo } from "./Ficha";
+import { CampoSerie } from "./SelectorSerie";
 import { Modal } from "./Modal";
 import { TotalesFactura } from "./TotalesFactura";
 
@@ -26,8 +27,7 @@ export function AbonarDevolucion({ devolucion: d, onHecho, onCerrar }: Props) {
   const { prevista, error, alDia } = usePrevisto<AbonoPrevisto>(`/devoluciones-venta/${d.id}/abonar/prever`, cuerpo.lineas.length > 0 && !deMas ? { ...cuerpo, motivo: null } : null, (p) => !!p?.rectificativas);
   const moneda = useMemo<MonedaEnUso>(() => ({ divisa: d.divisa, aplicado: d.cambio }), [d]);
   const { dinero } = dineroEn(d.divisa);
-  const series = useSeriesDeFactura(form.fecha, "Rectificativa");
-  const suya = prevista?.rectificativas[0]?.prevista.serie;
+  const elegibles = useSeriesElegibles("Rectificativa", { suya: prevista?.rectificativas[0]?.prevista.serie });
   const total = prevista?.rectificativas.reduce((t, r) => t + r.prevista.importes.total, 0) ?? 0;
 
   async function abonar() {
@@ -63,15 +63,8 @@ export function AbonarDevolucion({ devolucion: d, onHecho, onCerrar }: Props) {
             <input id="ad_gastos" type="number" step="0.01" min={0} className="num" value={form.gastos} onChange={(e) => poner({ gastos: e.target.value })} />
           </Campo>
           <Campo etiqueta="Por qué concepto" id="ad_concepto"><input id="ad_concepto" maxLength={200} disabled={!Number(form.gastos)} value={Number(form.gastos) ? form.conceptoGastos : ""} onChange={(e) => poner({ conceptoGastos: e.target.value })} /></Campo>
-          <Campo etiqueta="Explicación en la rectificativa" id="ad_motivo" ancho={series.some((s) => s !== suya) ? 4 : 6}><input id="ad_motivo" maxLength={300} value={form.motivo} onChange={(e) => poner({ motivo: e.target.value })} /></Campo>
-          {series.some((s) => s !== suya) && (
-            <Campo etiqueta="Serie" id="ad_serie">
-              <select id="ad_serie" value={form.serie} onChange={(e) => poner({ serie: e.target.value })}>
-                <option value="">La del cliente</option>
-                {series.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
-            </Campo>
-          )}
+          <Campo etiqueta="Explicación en la rectificativa" id="ad_motivo" ancho={6}><input id="ad_motivo" maxLength={300} value={form.motivo} onChange={(e) => poner({ motivo: e.target.value })} /></Campo>
+          <CampoSerie id="ad_serie" elegibles={elegibles} valor={form.serie} onCambio={(serie) => poner({ serie })} />
         </div>
         {error && <p className="aviso error" role="alert">{error}</p>}
         {prevista?.sinFacturar.map((l) => <p key={l.lineaId} className="aviso" role="note">{cantidad(l.cantidad)} de «{l.descripcion}» ya no {l.cantidad === 1 ? "está" : "están"} en ninguna factura: no hay nada que abonar de esa parte.</p>)}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { pestanasEditables, useEdicionPresupuesto } from "../components/EdicionPresupuesto";
+import { useCampoSerie } from "../components/SelectorSerie";
 import { Ficha } from "../components/Ficha";
 import { api } from "../lib/cliente";
 import { hoyIso, masDias } from "../lib/hoy";
@@ -19,6 +20,7 @@ interface Props {
 export function NuevoPresupuesto({ consulta, onHecho, onCerrar }: Props) {
   const edicion = useEdicionPresupuesto(true, formularioPresupuestoVacio, undefined, { copia: !!consulta.get("copia") });
   const { cliente, para, form, poner, empezar, setError, cargos } = edicion;
+  const numeracion = useCampoSerie("pr_serie", "Presupuesto", { terceroId: cliente?.id, centroId: form.centroCosteId });
   const [copiado, setCopiado] = useState<Presupuesto | null>(null);
 
   // Vale los días de siempre, si no se dice otra cosa.
@@ -42,8 +44,8 @@ export function NuevoPresupuesto({ consulta, onHecho, onCerrar }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const guardar = async (enviar: boolean) => onHecho(await api.post<Presupuesto>("/presupuestos", edicion.cuerpo()), enviar);
-  const { presupuesto, envio, notas } = pestanasEditables(edicion, { aviso: copiado ? `Es lo mismo que el ${copiado.numeroCompleto}, con los precios de hoy.` : undefined });
+  const guardar = async (enviar: boolean) => onHecho(await api.post<Presupuesto>("/presupuestos", { ...edicion.cuerpo(), serie: numeracion.serie }), enviar);
+  const { presupuesto, envio, notas } = pestanasEditables(edicion, { serie: numeracion.campo, aviso: copiado ? `Es lo mismo que el ${copiado.numeroCompleto}, con los precios de hoy.` : undefined });
   return (
     <ContextoMoneda.Provider value={edicion.moneda}>
       <Ficha titulo="Nuevo presupuesto" sigueAbierta onCerrar={onCerrar} onGuardar={() => guardar(false)} principal={{ texto: "Guardar y enviar", onHacer: () => guardar(true) }}

@@ -10,6 +10,7 @@ import { Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
 import { LineasVenta } from "../components/LineasVenta";
 import { RecuperarLineas } from "../components/RecuperarLineas";
+import { useCampoSerie } from "../components/SelectorSerie";
 import { useCargosDocumento } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
 import { eur, fecha } from "../lib/format";
@@ -47,6 +48,7 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
   const { ivaRegimen } = pagador;
   const direcciones = useDireccionesEnvio(cliente?.sujetoId);
   const personas = usePersonas(cliente?.sujetoId);
+  const numeracion = useCampoSerie("pv_serie", "PedidoVenta", { terceroId: cliente?.id, centroId: form.centroCosteId });
 
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
   const moneda = useMonedaDeVenta(form, form.fecha);
@@ -116,7 +118,7 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
     if (!cliente) throw new ErrorFicha("Elige de quién es el pedido.", "pedido");
     const falta = faltaEnPedido(form.lineas);
     if (falta) throw new ErrorFicha(falta, "pedido");
-    await riesgo.ejecutar((cabeceras) => api.post<PedidoVenta>("/pedidos-venta", { ...cuerpoPedidoNuevo(cliente.id, form, suIva), ...cargos.cuerpo(), confirmar }, cabeceras), onHecho);
+    await riesgo.ejecutar((cabeceras) => api.post<PedidoVenta>("/pedidos-venta", { ...cuerpoPedidoNuevo(cliente.id, form, suIva), ...cargos.cuerpo(), serie: numeracion.serie, confirmar }, cabeceras), onHecho);
   }
 
   const abiertos = para?.abiertos ?? [];
@@ -139,7 +141,7 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
                   <>
                     <EnCurso uno="Ya tiene un pedido por entregar" varios="pedidos por entregar" ruta="/pedidos-venta" documentos={abiertos}
                       detalle={(p) => `${p.fechaEntrega ? `, para el ${fecha(p.fechaEntrega)}` : ""}: ${eur(p.base)}, ${situacionDe(p).nombre.toLowerCase()}`} />
-                    <CamposPedido form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={personas} divisa={{ moneda, cambiar: cambiarDivisa, fija: form.lineas.some((l) => l.origen) }} />
+                    <CamposPedido form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={personas} serie={numeracion.campo} divisa={{ moneda, cambiar: cambiarDivisa, fija: form.lineas.some((l) => l.origen) }} />
                     {repetido && <p className="aviso error" role="alert">Su número {repetido.referencia} ya está en el pedido <Enlace a={`/pedidos-venta/${repetido.id}`} className="mono">{repetido.numeroCompleto}</Enlace>: comprueba que no esté repetido.</p>}
                     <h3 className="seccion-ficha">Lo que se pide</h3>
                     {otrosPagadores && <p className="aviso" role="note">{otrosPagadores}</p>}

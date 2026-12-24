@@ -1944,7 +1944,13 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   Análisis) junta lo que se debe a cada uno por lo facturado y por lo entregado sin facturar. Además se pueden **guardar cargos para elegirlos** en un documento, sin que se
   pongan solos. Un proveedor que solo sale en un cargo ya no se puede eliminar, aunque vaya dentro del precio o en una periódica. Migraciones `DetalleDeLosCargos`
   (Facturación) y `UsoEnListas` (Organización). Ver `docs/modulos/cargos-abonos.md`.
-- Siguiente: los suplidos y las series (V4), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
+- **V4c3 Suplidos** ✅ — lo que se paga por cuenta del cliente (tasas, un mensajero) va en la factura sin IVA, sin retención y sin comisión, con su justificante. Suma en lo que se paga, no en lo que se declara. **Arreglado**: el total de la
+  factura electrónica no restaba la retención de IRPF. Migraciones `Suplidos` (Facturación) y `SuplidosDelDocumento` (Contabilidad). Ver `docs/modulos/cargos-abonos.md`.
+- **V4d Series y numeración** ✅ — cada serie lleva su propia cuenta, con nombre, primer número y si empieza cada año; se dan de alta, se cambian y se dan de baja, y se ve quién usa cada una. Los trece documentos que se numeran van igual, y
+  se puede elegir la serie en todos. Manda la elegida, luego la del cliente o proveedor, la del centro y la general. El **repaso** dice los números que faltan, los repetidos y las fechas desordenadas. **Arreglado**: el número se tomaba antes de
+  guardar y un fallo dejaba un hueco; los pedidos y albaranes compartían la cuenta entre series y salían a saltos; y los pedidos de compra repetían el «1» con cada proveedor. Al actualizar, ningún documento cambia de número. Migraciones
+  `SeriesConSuCuenta`, `NumerosPorSerie`, `NumerosPorSerieEnCompras` y `NumeroDelDocumentoExpedido`. Ver `docs/modulos/numeracion-series.md`.
+- Siguiente: que el cierre de periodo se cumpla en los albaranes y al anular (V4e), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

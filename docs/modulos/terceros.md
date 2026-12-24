@@ -677,9 +677,9 @@ Si una cuenta del sujeto se borra, las condiciones que la usaban la olvidan.
   - **Precios** (solo cliente): la tarifa; la opción vacía es «La de la ficha (…)».
   - **Contabilidad** (solo proveedor): la cuenta de gasto, con la lista del plan (grupos 6 y 2) si se tiene `contabilidad.leer` y el nombre de la cuenta elegida.
   - **Series de sus documentos**:
-    - cliente: pedido, albarán, factura, rectificativa y ticket;
+    - cliente: presupuesto, pedido, albarán, factura, rectificativa, ticket, devolución y reclamación;
     - proveedor: pedido y albarán de compra;
-    - la opción vacía es «La de la empresa». Se cambian con `empresa.ajustes`, y sin ese permiso se ven, pero no se tocan.
+    - la opción vacía es «La general». Ver [Series y numeración](numeracion-series.md). Se cambian con `empresa.ajustes`, y sin ese permiso se ven, pero no se tocan.
   - Se guarda con la ficha, después de la subcuenta y de los datos adicionales. Solo se envía lo que ha cambiado, y las series se ajustan con `/series/asignaciones`.
   - Sin el permiso de gestión, la pestaña se ve, pero no se puede tocar.
 - **`/app/ficha/{cliente|proveedor}/{id}?pestana=empresa`** abre la ficha en esa pestaña. El botón «Condiciones» de las listas clásicas abre así la ficha React, y el modal antiguo se ha retirado.

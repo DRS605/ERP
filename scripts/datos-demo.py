@@ -1189,8 +1189,11 @@ def main():
 
     # Fuera de la zona euro: una distribuidora de libros de Miami paga en dólares, con su tarifa, y recibe sus documentos en inglés. En el presupuesto se acordó el cambio, que sigue hasta la factura;
     # un pedido posterior va al de su día.
+    # Lo de fuera lleva su propia numeración, sin tener que elegirla cada vez.
+    llamar("POST", "/series", {"tipoDocumento": "Factura", "prefijo": "EXP", "nombre": "Facturas de exportación"})
     miami = llamar("POST", "/clientes", {"nombre": "Camino Books Inc", "nifIva": "US591234567", "calle": "1200 Brickell Avenue", "codigoPostal": "33131", "poblacion": "Miami", "pais": "US",
                                          "email": "orders@caminobooks.example", "regimenIva": "Exportacion", "divisa": "USD", "idioma": "en", "incoterm": "FCA", "tarifaId": exportacion, "formaPagoDefectoId": formas["transferencia30"]})["id"]
+    llamar("PUT", "/series/asignaciones", {"tipoDocumento": "Factura", "ambito": "Cliente", "terceroId": miami, "prefijo": "EXP"})
     acordado = llamar("POST", "/presupuestos", {"clienteId": miami, "diasValidez": 30, "cambio": 1.08, "lineas": [{"productoId": productos["LIBRO"], "cantidad": 12}, {"productoId": papel, "cantidad": 2}]})
     llamar("POST", f"/presupuestos/{acordado['id']}/enviado")
     embarque = llamar("POST", "/pedidos-venta/desde-presupuesto", {"presupuestoId": acordado["id"], "referencia": "PO-7741", "confirmar": True})
@@ -1254,6 +1257,7 @@ def main():
     # El precio lo pone la tarifa y se paga con lo que sume: por eso antes se pide cuánto es.
     # Se vende en la caja de la tienda, que se abre, se cuenta y se cierra; la de la feria se cierra a ciegas y aún no se ha abierto.
     caja = llamar("POST", "/cajas", {"codigo": "01", "nombre": "Tienda", "almacenId": tienda, "fondoHabitual": 100, "efectivoMaximo": 400})["id"]
+    llamar("POST", "/series", {"tipoDocumento": "Ticket", "prefijo": "TF", "nombre": "Tickets de la feria", "seElige": False})
     llamar("POST", "/cajas", {"codigo": "02", "nombre": "Feria", "serieTickets": "TF", "fondoHabitual": 50, "metodos": ["Efectivo", "Tarjeta"], "arqueoCiego": True})
     llamar("POST", f"/cajas/{caja}/abrir", {"fondo": 100})
 

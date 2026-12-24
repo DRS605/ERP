@@ -209,7 +209,7 @@ public class AlbaranVentaTests
     [Fact]
     public void Un_presupuesto_se_entrega_en_varias_veces_y_deshacerlas_todas_lo_devuelve_a_borrador()
     {
-        var p = Presupuesto.Crear(Guid.NewGuid(), "P-1", Guid.NewGuid(), "Cliente SL", Fecha, Fecha.AddDays(30),
+        var p = Presupuesto.Crear(Guid.NewGuid(), "P", 1, Guid.NewGuid(), "Cliente SL", Fecha, Fecha.AddDays(30),
             [new NuevaLinea("Naranja", 10m, 2m, "IVA4", 4m), new NuevaLinea("Limón", 5m, 3m, "IVA4", 4m)], Reloj).Valor;
         var (naranja, limon) = (p.Lineas[0].Id, p.Lineas[1].Id);
         p.Recuperable.Should().BeTrue();

@@ -92,7 +92,7 @@ public sealed class AlbaranCompra : RaizAgregadoEmpresa<Guid>
 
     public Guid PedidoId { get; private set; }
 
-    /// <summary>Número correlativo del albarán de recepción (por empresa y ejercicio).</summary>
+    /// <summary>El que le tocó en su serie ese año.</summary>
     public int Numero { get; private set; }
 
     public DateOnly Fecha { get; private set; }

@@ -3,6 +3,7 @@ import { CambioDeImportes } from "../components/CambioDeImportes";
 import { ElegirFacturas } from "../components/ElegirFacturas";
 import { Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
+import { CampoSerie } from "../components/SelectorSerie";
 import { LineasPorRectificar } from "../components/LineasPorRectificar";
 import { TotalesFactura } from "../components/TotalesFactura";
 import { api } from "../lib/cliente";
@@ -14,7 +15,7 @@ import {
   cuerpoParaPrever, cuerpoRectificar, faltaEnRectificativa, formularioRectificar, metodoRectificar, noSePuedenCorregirSusDatos, rutaPropuesta, SOLO_SUPLIDOS, useRectificativaPrevista,
   type ControlRectificativa, type FormularioRectificar, type RectificacionPropuesta,
 } from "../lib/rectificar";
-import { useSeriesDeFactura } from "../lib/series";
+import { useSeriesElegibles, type SeriesDeDocumento } from "../lib/series";
 
 interface Props {
   /** La factura desde la que se entra y las demás que se corrigen con ella. */
@@ -31,7 +32,7 @@ export function RectificarFactura({ facturas, onHecha, onCerrar }: Props) {
   const [form, setForm] = useState<FormularioRectificar>(formularioRectificar);
   const [eligiendo, setEligiendo] = useState(false);
   const { impuestos } = useImpuestos(true);
-  const series = useSeriesDeFactura(form.fechaEmision, "Rectificativa");
+  const elegibles = useSeriesElegibles("Rectificativa", { suya: propuesta?.serie });
 
   const cuales = ids.join();
   useEffect(() => {
@@ -82,7 +83,7 @@ export function RectificarFactura({ facturas, onHecha, onCerrar }: Props) {
             contenido: (
               <>
                 {error && <p className="aviso error" role="alert">{error}</p>}
-                <ComoSeCorrige form={form} poner={poner} propuesta={propuesta} metodo={cuerpo.metodo} series={series} />
+                <ComoSeCorrige form={form} poner={poner} propuesta={propuesta} metodo={cuerpo.metodo} elegibles={elegibles} />
                 <LineasPorRectificar propuesta={propuesta} metodo={cuerpo.metodo} form={form} onCambio={setForm} impuestos={impuestos} onDejarFuera={(id) => setIds((antes) => antes.filter((x) => x !== id))}
                   onOtras={cuerpo.metodo === "Diferencias" && propuesta.clienteId && !propuesta.deTicket ? () => setEligiendo(true) : undefined} />
                 <ComoQueda previa={previa} form={form} poner={poner} soloSuplidos={cuerpo.metodo === "Diferencias" && cuerpo.lineas.length === 0 && cuerpo.suplidos.length > 0} />
@@ -102,8 +103,8 @@ const METODOS: { valor: MetodoRectificacion; nombre: string; detalle: string }[]
 ];
 
 /** Por qué, de qué manera, con qué clave y qué día. */
-function ComoSeCorrige({ form, poner, propuesta, metodo, series }: {
-  form: FormularioRectificar; poner: (cambio: Partial<FormularioRectificar>) => void; propuesta: RectificacionPropuesta; metodo: MetodoRectificacion; series: string[];
+function ComoSeCorrige({ form, poner, propuesta, metodo, elegibles }: {
+  form: FormularioRectificar; poner: (cambio: Partial<FormularioRectificar>) => void; propuesta: RectificacionPropuesta; metodo: MetodoRectificacion; elegibles: SeriesDeDocumento;
 }) {
   const tipos = tiposRectificativa(propuesta.deTicket);
   const suClave = tipos.length === 1 ? tipos[0].valor : CAUSAS_RECTIFICACION.find((c) => c.valor === form.causa)?.tipo ?? "";
@@ -125,14 +126,7 @@ function ComoSeCorrige({ form, poner, propuesta, metodo, series }: {
         </Campo>
         <Campo etiqueta={form.causa === "Otra" ? "Explicación" : "Explicación, si hace falta"} id="rf_motivo" ancho={6}><input id="rf_motivo" maxLength={300} value={form.motivo} onChange={(e) => poner({ motivo: e.target.value })} /></Campo>
         <Campo etiqueta="Fecha de la rectificativa" id="rf_fecha"><input id="rf_fecha" type="date" min={propuesta.facturas[propuesta.facturas.length - 1].fechaEmision} value={form.fechaEmision} onChange={(e) => poner({ fechaEmision: e.target.value })} /></Campo>
-        {series.some((s) => s !== propuesta.serie) && (
-          <Campo etiqueta="Serie" id="rf_serie">
-            <select id="rf_serie" value={form.serie} onChange={(e) => poner({ serie: e.target.value })}>
-              <option value="">La del cliente · {propuesta.serie}</option>
-              {series.filter((s) => s !== propuesta.serie).map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </Campo>
-        )}
+        <CampoSerie id="rf_serie" elegibles={elegibles} valor={form.serie} onCambio={(serie) => poner({ serie })} />
         {metodo === "Sustitucion" && <Campo etiqueta="Retención de IRPF, %" id="rf_irpf"><input id="rf_irpf" type="number" step="any" min={0} max={100} className="num" value={form.irpf || String(propuesta.porcentajeIrpf)} onChange={(e) => poner({ irpf: e.target.value })} /></Campo>}
       </div>
       <div className="elegir-destino metodo-rectificar" role="radiogroup" aria-label="Qué lleva la rectificativa">

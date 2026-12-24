@@ -48,6 +48,7 @@ beforeEach(() => {
   datos = {
     "/cajas": [caja(), FERIA], "/cajas/k1": caja(), "/cajas/k1/turno": turno(), "/cajas/cierres": [fila(turno()), fila(CERRADO)], "/cajas/cierres/t1": CERRADO, "/cajas/cierres/t2": turno(),
     "/inventario/almacenes": [{ id: "al1", nombre: "Tienda" }, { id: "al2", nombre: "Central" }],
+    "/series/activas": [{ tipoDocumento: "Ticket", prefijo: "T", nombre: "Tickets" }, { tipoDocumento: "Ticket", prefijo: "TT", nombre: "Terraza" }, { tipoDocumento: "Factura", prefijo: "FA", nombre: "Facturas" }],
     "/tickets/opciones": { metodos: ["Efectivo", "Tarjeta", "Bizum"], cobrosMaximos: 10, maximoTicket: 3000 }, "/tickets/articulos": [{ id: "p1", referencia: "A1", nombre: "Agua", unidad: "ud", precio: 2, hay: 20 }],
     "/informes/cartera-pagos": { totalPendiente: 80, vencimientos: [{ gastoId: "g1", concepto: "Hielo", numeroFacturaProveedor: "H-1", proveedorNombre: "Hielos SL", fechaGasto: "2026-12-20", numero: 1, totalPlazos: 1, fecha: "2026-12-24", importe: 80, pendiente: 80, diasVencido: 0, tramo: "" }] },
   };
@@ -103,7 +104,8 @@ describe("Cajas", () => {
     escribir("Vende del almacén", "al2");
     fireEvent.click(screen.getByRole("tab", { name: "Cobros" }));
     fireEvent.click(await screen.findByLabelText("Bizum"));
-    escribir("Serie de los tickets", "tt");
+    await screen.findByRole("option", { name: "TT · Terraza" });
+    escribir("Serie de los tickets", "TT");
     escribir("Fondo habitual (€)", "75.5");
     pulsar(/^Guardar/);
     await waitFor(() => expect(post).toHaveBeenCalledWith("/cajas", expect.objectContaining({ codigo: "03", nombre: "Terraza", almacenId: "al2", serieTickets: "TT", fondoHabitual: 75.5, efectivoMaximo: null, metodos: ["Efectivo", "Tarjeta"], arqueoCiego: false })));

@@ -125,9 +125,9 @@ public sealed class Caja : RaizAgregadoEmpresa<Guid>
         }
 
         // Tickets, facturas y rectificativas van en series distintas (Reglamento de facturación, arts. 6.1.a y 7.1.a).
-        if (tickets is SerieNumeracion.PrefijoFacturaPorDefecto or SerieRectificativas || (tickets ?? SerieTicketsPorDefecto) == facturas || facturas == SerieRectificativas)
+        if (tickets is not null && tickets == facturas)
         {
-            return Fallo("caja.serie_mezclada", "Los tickets, las facturas y las rectificativas van cada uno en su serie: elige otra.");
+            return Fallo("caja.serie_mezclada", "Los tickets y las facturas van cada uno en su serie: elige otra.");
         }
 
         var fondo = Redondeo.Dos(datos.FondoHabitual);
@@ -160,11 +160,6 @@ public sealed class Caja : RaizAgregadoEmpresa<Guid>
 
     /// <summary>¿Se puede cobrar así en ella?</summary>
     public bool Admite(string metodo) => Metodos.Count == 0 || Metodos.Contains(metodo, StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>La de los tickets, si no se dice otra.</summary>
-    private const string SerieTicketsPorDefecto = "T";
-
-    private const string SerieRectificativas = "R";
 
     private static string? Limpio(string? texto) => string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
 

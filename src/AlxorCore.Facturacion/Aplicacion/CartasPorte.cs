@@ -6,6 +6,7 @@ using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Modelos;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
+using AlxorCore.Organizacion.Dominio;
 using AlxorCore.Terceros.Aplicacion;
 using AlxorCore.Terceros.Dominio;
 
@@ -208,8 +209,8 @@ public interface IRepositorioCartasPorte
     /// <summary>La carta con sus líneas, para modificarla.</summary>
     Task<CartaPorte?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default);
 
-    /// <summary>Siguiente número correlativo para la empresa/serie/ejercicio (máximo actual + 1).</summary>
-    Task<int> SiguienteNumeroAsync(Guid empresaId, string? serie, int ejercicio, CancellationToken ct = default);
+    /// <summary>El número que le toca al siguiente de la serie. Queda reservado hasta que se guarda, y si no se guarda lo lleva otro.</summary>
+    Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default);
 
     /// <summary>Guarda un fichero del DeCA junto con el cambio que lo produce.</summary>
     void Agregar(FicheroDeca fichero);
@@ -619,17 +620,19 @@ public sealed class CrearCartaPorte
     private readonly IConsultaEmpresas _empresas;
     private readonly ResolutorCartaPorte _resolutor;
     private readonly CartaDesdeDocumentos _documentos;
+    private readonly IResolverSerie _series;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
     private readonly IAvisosPeticion _avisos;
     private readonly IReloj _reloj;
 
-    public CrearCartaPorte(IRepositorioCartasPorte cartas, IConsultaEmpresas empresas, ResolutorCartaPorte resolutor, CartaDesdeDocumentos documentos,
+    public CrearCartaPorte(IRepositorioCartasPorte cartas, IConsultaEmpresas empresas, ResolutorCartaPorte resolutor, CartaDesdeDocumentos documentos, IResolverSerie series,
         IUnidadDeTrabajoFacturacion unidadDeTrabajo, IAvisosPeticion avisos, IReloj reloj)
     {
         _cartas = cartas;
         _empresas = empresas;
         _resolutor = resolutor;
         _documentos = documentos;
+        _series = series;
         _unidadDeTrabajo = unidadDeTrabajo;
         _avisos = avisos;
         _reloj = reloj;
@@ -680,8 +683,14 @@ public sealed class CrearCartaPorte
             return Resultado.Fallo<CartaPorte>(datos.Error);
         }
 
-        var numero = await _cartas.SiguienteNumeroAsync(empresaId, comando.Serie, datos.Valor.FechaExpedicion.Year, ct).ConfigureAwait(false);
-        return CartaPorte.Crear(empresaId, comando.Serie, numero, empresa.RazonSocial, empresa.Nif,
+        var serie = await _series.ParaAsync(empresaId, TipoDocumento.CartaPorte, datos.Valor.FechaExpedicion.Year, comando.Serie, ct: ct).ConfigureAwait(false);
+        if (serie.EsFallo)
+        {
+            return Resultado.Fallo<CartaPorte>(serie.Error);
+        }
+
+        var numero = await _cartas.SiguienteNumeroAsync(empresaId, serie.Valor, ct).ConfigureAwait(false);
+        return CartaPorte.Crear(empresaId, serie.Valor.PrefijoONulo, numero, empresa.RazonSocial, empresa.Nif,
             ResolutorCartaPorte.Domicilio(empresa.Calle, empresa.CodigoPostal, empresa.Poblacion, empresa.Provincia, empresa.Pais), datos.Valor, _reloj);
     }
 }

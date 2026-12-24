@@ -1,5 +1,6 @@
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
 using System.Text.Json.Serialization;
 
@@ -165,6 +166,9 @@ public sealed record AbonarDevolucionComando(IReadOnlyList<LineaAbonarComando>? 
 public interface IRepositorioDevolucionesVenta
 {
     void Agregar(DevolucionVenta devolucion);
+
+    /// <summary>El número que le toca a la siguiente de la serie. Queda reservado hasta que se guarda, y si no se guarda lo lleva otra.</summary>
+    Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default);
 
     Task<DevolucionVenta?> ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct = default);
 

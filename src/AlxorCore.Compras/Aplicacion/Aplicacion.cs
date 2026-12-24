@@ -93,7 +93,8 @@ public interface IRepositorioPedidos
     Task<IReadOnlyList<PedidoCompra>> ListarAbiertosAsync(Guid empresaId, Guid? proveedorId, CancellationToken ct = default);
 
     Task<PedidoDto?> ObtenerDtoAsync(Guid id, CancellationToken ct = default);
-    Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, Guid? proveedorId, CancellationToken ct = default);
+    /// <summary>El número que le toca al siguiente de la serie. Queda reservado hasta que se guarda, y si no se guarda lo lleva otro.</summary>
+    Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default);
 
     /// <summary>Artículos que este proveedor suele suministrar, por frecuencia y recencia (con su último precio).</summary>
     Task<IReadOnlyList<SugerenciaArticuloCompra>> ArticulosFrecuentesDeProveedorAsync(Guid empresaId, Guid proveedorId, int limite, CancellationToken ct = default);
@@ -109,7 +110,8 @@ public interface IRepositorioAlbaranes
 {
     void Agregar(AlbaranCompra albaran);
     Task<IReadOnlyList<AlbaranDto>> ListarPorPedidoAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default);
-    Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default);
+    /// <summary>El número que le toca al siguiente de la serie. Queda reservado hasta que se guarda, y si no se guarda lo lleva otro.</summary>
+    Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default);
 }
 
 public interface IUnidadDeTrabajoCompras : IUnidadDeTrabajo;
@@ -179,7 +181,11 @@ public sealed record CrearPedidoComando(string? ProveedorTexto, IReadOnlyList<Li
     Guid? ProveedorId = null, DateOnly? Fecha = null, Guid? SolicitudOrigenId = null,
     Guid? AlmacenId = null, string? AlmacenNombre = null,
     string? Incoterm = null, Guid? TransportistaId = null, string? TransportistaNombre = null, PortesCompra Portes = PortesCompra.NoAplica,
-    Guid? CentroCosteId = null, string? Observaciones = null);
+    Guid? CentroCosteId = null, string? Observaciones = null)
+{
+    /// <summary>El prefijo de la serie con la que se numera. Null = la del proveedor, la del centro o la general de la empresa.</summary>
+    public string? Serie { get; init; }
+}
 
 /// <summary>Un lote de lo recibido en una línea, o un número de serie.</summary>
 /// <param name="Cantidad">En la unidad del pedido. Null con un solo lote (toda la línea) y con números de serie (una unidad cada uno).</param>
@@ -210,7 +216,11 @@ public sealed record RecibirMercanciaComando(IReadOnlyList<RecepcionLineaComando
     string? Referencia = null, Guid? AlmacenId = null, string? AlmacenNombre = null,
     string? Incoterm = null, Guid? TransportistaId = null, string? TransportistaNombre = null, PortesCompra Portes = PortesCompra.NoAplica,
     string? Matricula = null, string? Conductor = null, DateOnly? FechaSalida = null, DateOnly? FechaLlegada = null,
-    Guid? CentroCosteId = null, string? Observaciones = null, bool? ActualizarPrecios = null);
+    Guid? CentroCosteId = null, string? Observaciones = null, bool? ActualizarPrecios = null)
+{
+    /// <summary>El prefijo de la serie con la que se numera. Null = la del proveedor, la del centro o la general de la empresa.</summary>
+    public string? Serie { get; init; }
+}
 
 /// <summary>
 /// Datos de la factura del proveedor que factura el pedido: su nº (va al gasto, al libro de recibidas
@@ -378,8 +388,12 @@ public sealed class CrearPedido
         }
 
         var fecha = comando.Fecha ?? _reloj.Hoy;
-        var numero = await _pedidos.SiguienteNumeroAsync(empresaId, fecha.Year, comando.ProveedorId, ct).ConfigureAwait(false);
-        var serie = await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.PedidoCompra, comando.ProveedorId, ct).ConfigureAwait(false);
+        var serie = await _resolverSerie.ParaAsync(empresaId, TipoDocumento.PedidoCompra, fecha.Year, comando.Serie, comando.ProveedorId, comando.CentroCosteId, ct).ConfigureAwait(false);
+        if (serie.EsFallo)
+        {
+            return Resultado.Fallo<PedidoDto>(serie.Error);
+        }
+
         var lineas = new List<DatosLineaPedidoCompra>();
         foreach (var l in comando.Lineas ?? [])
         {
@@ -392,7 +406,8 @@ public sealed class CrearPedido
             lineas.Add(linea.Valor);
         }
 
-        var pedido = PedidoCompra.Crear(empresaId, comando.ProveedorId, proveedorTexto, fecha, numero, comando.SolicitudOrigenId, lineas, _reloj, serie);
+        var numero = await _pedidos.SiguienteNumeroAsync(empresaId, serie.Valor, ct).ConfigureAwait(false);
+        var pedido = PedidoCompra.Crear(empresaId, comando.ProveedorId, proveedorTexto, fecha, numero, comando.SolicitudOrigenId, lineas, _reloj, serie.Valor.PrefijoONulo);
         if (pedido.EsFallo)
         {
             return Resultado.Fallo<PedidoDto>(pedido.Error);
@@ -702,8 +717,11 @@ public sealed class RecibirMercancia
         }
 
         var fecha = comando.Fecha ?? _reloj.Hoy;
-        var numero = await _albaranes.SiguienteNumeroAsync(empresaId, fecha.Year, ct).ConfigureAwait(false);
-        var serie = await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.AlbaranCompra, pedido.ProveedorId, ct).ConfigureAwait(false);
+        var serie = await _resolverSerie.ParaAsync(empresaId, TipoDocumento.AlbaranCompra, fecha.Year, comando.Serie, pedido.ProveedorId, comando.CentroCosteId ?? pedido.CentroCosteId, ct).ConfigureAwait(false);
+        if (serie.EsFallo)
+        {
+            return Resultado.Fallo<AlbaranDto>(serie.Error);
+        }
 
         // Los lotes se comprueban ANTES de guardar nada: un albarán guardado cuya mercancía no puede entrar en el almacén
         // dejaría el pedido recibido y el stock sin subir.
@@ -719,7 +737,8 @@ public sealed class RecibirMercancia
         var lineasAlbaran = lineas.Select((l, i) => new LineaRecibida(l.Pedido.Id, l.Pedido.ProductoId, l.Pedido.Descripcion, l.Recibida.Cantidad, lotes.Valor[i],
             Plastico(l.Pedido, l.Recibida.Cantidad, plasticos))).ToList();
 
-        var albaran = AlbaranCompra.Crear(empresaId, pedidoId, numero, fecha, comando.Referencia, lineasAlbaran, _reloj, serie);
+        var numero = await _albaranes.SiguienteNumeroAsync(empresaId, serie.Valor, ct).ConfigureAwait(false);
+        var albaran = AlbaranCompra.Crear(empresaId, pedidoId, numero, fecha, comando.Referencia, lineasAlbaran, _reloj, serie.Valor.PrefijoONulo);
         if (albaran.EsFallo)
         {
             return Resultado.Fallo<AlbaranDto>(albaran.Error);

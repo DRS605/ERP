@@ -4,13 +4,14 @@ import { BuscarOrigenDevolucion } from "../components/BuscarOrigenDevolucion";
 import { CamposDevolucion, CamposTextos, CamposTransporte } from "../components/DatosDevolucion";
 import { Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
+import { CampoSerie } from "../components/SelectorSerie";
 import { LineasDevolucion } from "../components/LineasDevolucion";
 import { api } from "../lib/cliente";
 import {
   cuerpoDevolucionNueva, faltaEnDevolucion, formularioDevolucion, fuentesDeConsulta, useDevolvible, useMotivosIncidencia, type DevolucionVenta, type FormularioDevolucion, type FuenteDevolvible,
 } from "../lib/devolucionesVenta";
 import { documentosPorQuitar, partesDeReclamacion, type ReclamacionVenta } from "../lib/reclamacionesVenta";
-import { useSeriesDe } from "../lib/series";
+import { useSeriesElegibles } from "../lib/series";
 
 interface Props {
   /** Con qué se abre: ?cliente=, ?albaran= o ?factura=, que también vale para un ticket, o ?reclamacion=, para compensarla. */
@@ -26,8 +27,8 @@ export function NuevaDevolucionVenta({ consulta, onHecha, onCerrar }: Props) {
   const [texto, setTexto] = useState("");
   const [motivos] = useMotivosIncidencia();
   const maestros = useMaestrosVenta(true);
-  const series = useSeriesDe("DevolucionVenta", form.fecha);
   const { leido, error } = useDevolvible(fuentes, texto);
+  const elegibles = useSeriesElegibles("DevolucionVenta", { terceroId: leido?.clienteId });
   const poner = (cambio: Partial<FormularioDevolucion>) => setForm((f) => ({ ...f, ...cambio }));
   // Solo hay un motivo que elegir cuando es de una clase; si solo hay uno, es ese.
   const unico = useMemo(() => { const suyos = motivos.filter((m) => m.activo && m.paraDevoluciones); return suyos.length === 1 ? suyos[0].id : ""; }, [motivos]);
@@ -86,7 +87,8 @@ export function NuevaDevolucionVenta({ consulta, onHecha, onCerrar }: Props) {
                       : <button type="button" className="btn small ghost" onClick={empezarOtra}>Cambiar</button>}
                     {!deTodo && leido?.clienteId && <button type="button" className="btn small ghost" onClick={() => setFuentes((antes) => [...antes, { que: "clienteId", id: leido.clienteId! }])}>Ver todo lo que se ha llevado</button>}
                   </p>
-                  <CamposDevolucion form={form} poner={poner} motivos={motivos} almacenes={maestros.almacenes} series={series} esFalta={reclamacion?.esFalta} />
+                  <CamposDevolucion form={form} poner={poner} motivos={motivos} almacenes={maestros.almacenes} esFalta={reclamacion?.esFalta}
+                    serie={<CampoSerie id="dv_serie" elegibles={elegibles} valor={form.serie} onCambio={(serie) => poner({ serie })} />} />
                   <h3 className="seccion-ficha">Lo que se ha llevado</h3>
                   {deTodo && (
                     <div className="acciones-lista filtros-lista">

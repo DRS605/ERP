@@ -14,7 +14,7 @@ public sealed class PresupuestoTests
     private static readonly DateOnly Validez = new(2026, 1, 31);
     private static readonly DateTimeOffset Ahora = new(2026, 1, 5, 9, 0, 0, TimeSpan.Zero);
 
-    private static Presupuesto Nuevo(DateOnly? validez = null, IReadOnlyList<NuevaLinea>? lineas = null, IReadOnlyList<CargoConIva>? cargos = null) => Presupuesto.Crear(Guid.NewGuid(), "P2026/000012",
+    private static Presupuesto Nuevo(DateOnly? validez = null, IReadOnlyList<NuevaLinea>? lineas = null, IReadOnlyList<CargoConIva>? cargos = null) => Presupuesto.Crear(Guid.NewGuid(), "P", 12,
         Guid.NewGuid(), "Cliente SL", Fecha, validez ?? Validez, lineas ?? [new NuevaLinea("Naranja", 10m, 2m, "IVA4", 4m, ProductoId: Guid.NewGuid())], Reloj, cargos).Valor;
 
     private static Presupuesto Enviado()
@@ -34,7 +34,7 @@ public sealed class PresupuestoTests
     [Fact]
     public void No_puede_dejar_de_valer_antes_de_su_fecha()
     {
-        Presupuesto.Crear(Guid.NewGuid(), "P2026/000001", Guid.NewGuid(), "Cliente SL", Fecha, Fecha.AddDays(-1), [new NuevaLinea("X", 1m, 1m, "IVA21", 21m)], Reloj).Error.Codigo.Should().Be("presupuesto.validez");
+        Presupuesto.Crear(Guid.NewGuid(), "P", 1, Guid.NewGuid(), "Cliente SL", Fecha, Fecha.AddDays(-1), [new NuevaLinea("X", 1m, 1m, "IVA21", 21m)], Reloj).Error.Codigo.Should().Be("presupuesto.validez");
         Nuevo(Fecha).Validez.Should().Be(Fecha, "vale solo ese día");
         var p = Nuevo();
         NoSePuede(p.Actualizar(p.ClienteId, p.ClienteNombre, Fecha, Fecha.AddDays(-1), [new NuevaLinea("X", 1m, 1m, "IVA21", 21m)]), "presupuesto.validez", "antes de su fecha");
@@ -199,9 +199,14 @@ public sealed class PresupuestoTests
         p.Cabecera!.Incoterm.Should().BeNull("no existe");
     }
 
-    [Theory]
-    [InlineData(null, "P2026/")]
-    [InlineData(" ", "P2026/")]
-    [InlineData("OF", "OF2026/")]
-    public void El_numero_empieza_por_su_serie(string? serie, string prefijo) => Presupuesto.PrefijoNumero(serie, 2026).Should().Be(prefijo);
+    [Fact]
+    public void Una_version_del_anio_siguiente_conserva_el_numero()
+    {
+        var p = Nuevo();
+        p.AnotarEnvio(Reloj.AhoraUtc, null);
+
+        var v2 = p.NuevaVersion(2, new DateOnly(2027, 1, 8), new DateOnly(2027, 2, 7), Reloj).Valor;
+
+        (v2.NumeroCompleto, v2.Serie, v2.Ejercicio, v2.Numero, v2.Fecha.Year).Should().Be(("P2026/000012 v2", "P", 2026, 12, 2027));
+    }
 }

@@ -24,7 +24,6 @@ public sealed class GestionDevoluciones
     private readonly CabecerasDeVenta _cabeceras;
     private readonly IConsultaAlmacenes _almacenes;
     private readonly IStockVentas _stock;
-    private readonly IServicioNumeracion _numeracion;
     private readonly IResolverSerie _series;
     private readonly IControlBloqueoDocumentos _control;
     private readonly ContabilidadAlbaranes _contabilidad;
@@ -33,7 +32,7 @@ public sealed class GestionDevoluciones
     private readonly IReloj _reloj;
 
     public GestionDevoluciones(IRepositorioDevolucionesVenta devoluciones, IConsultaDevolucionesVenta consulta, OrigenesDeDevolucion origenes, PreparacionDevoluciones preparacion,
-        DevolucionesDeAlbaran deAlbaran, CompensacionesDeReclamacion reclamaciones, GestionMotivosIncidencia motivos, CabecerasDeVenta cabeceras, IConsultaAlmacenes almacenes, IStockVentas stock, IServicioNumeracion numeracion,
+        DevolucionesDeAlbaran deAlbaran, CompensacionesDeReclamacion reclamaciones, GestionMotivosIncidencia motivos, CabecerasDeVenta cabeceras, IConsultaAlmacenes almacenes, IStockVentas stock,
         IResolverSerie series, IControlBloqueoDocumentos control, ContabilidadAlbaranes contabilidad, DespacharSalida despachar, IUnidadDeTrabajoFacturacion unidad, IReloj reloj)
     {
         _devoluciones = devoluciones;
@@ -46,7 +45,6 @@ public sealed class GestionDevoluciones
         _cabeceras = cabeceras;
         _almacenes = almacenes;
         _stock = stock;
-        _numeracion = numeracion;
         _series = series;
         _control = control;
         _contabilidad = contabilidad;
@@ -137,10 +135,14 @@ public sealed class GestionDevoluciones
             return No(cabecera.Error);
         }
 
-        // Con el número 0, para comprobar que se puede hacer antes de gastar uno y dejar un hueco.
-        var serie = string.IsNullOrWhiteSpace(d.Serie) ? await _series.ResolverPrefijoAsync(empresaId, TipoDocumento.DevolucionVenta, preparada.Valor.PagadorId ?? preparada.Valor.ClienteId, ct).ConfigureAwait(false) : d.Serie;
-        serie = string.IsNullOrWhiteSpace(serie) ? DevolucionVenta.SeriePorDefecto : serie.Trim().ToUpperInvariant();
-        var provisional = Hacer(empresaId, preparada.Valor, fecha, serie, 0, motivo.Valor, d, cabecera.Valor);
+        var serie = await _series.ParaAsync(empresaId, TipoDocumento.DevolucionVenta, fecha.Year, d.Serie, preparada.Valor.ClienteId, ct: ct).ConfigureAwait(false);
+        if (serie.EsFallo)
+        {
+            return No(serie.Error);
+        }
+
+        // Con el número 0, para comprobar que se puede hacer antes de pedir el suyo.
+        var provisional = Hacer(empresaId, preparada.Valor, fecha, serie.Valor.Prefijo, 0, motivo.Valor, d, cabecera.Valor);
         if (provisional.EsFallo)
         {
             return No(provisional.Error);
@@ -156,13 +158,8 @@ public sealed class GestionDevoluciones
             return No(otraCosa);
         }
 
-        var numero = await _numeracion.SiguienteAsync(empresaId, TipoDocumento.DevolucionVenta, fecha.Year, serie, ct).ConfigureAwait(false);
-        if (numero.EsFallo)
-        {
-            return No(numero.Error);
-        }
-
-        var nueva = Hacer(empresaId, preparada.Valor, fecha, numero.Valor.Prefijo, (int)numero.Valor.Numero, motivo.Valor, d, cabecera.Valor);
+        var numero = await _devoluciones.SiguienteNumeroAsync(empresaId, serie.Valor, ct).ConfigureAwait(false);
+        var nueva = Hacer(empresaId, preparada.Valor, fecha, serie.Valor.Prefijo, numero, motivo.Valor, d, cabecera.Valor);
         if (nueva.EsFallo)
         {
             return No(nueva.Error);

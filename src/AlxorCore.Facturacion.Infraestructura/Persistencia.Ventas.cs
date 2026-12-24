@@ -1,6 +1,7 @@
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Persistencia;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -105,7 +106,7 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
         builder.Ignore(p => p.ConMovimiento);
         builder.Ignore(p => p.Carga);
 
-        builder.HasIndex(p => new { p.EmpresaId, p.Ejercicio, p.Numero }).IsUnique().HasDatabaseName("ux_pedido_venta_empresa_ejercicio_numero");
+        builder.HasIndex(p => new { p.EmpresaId, p.Serie, p.Ejercicio, p.Numero }).IsUnique().AreNullsDistinct(false).HasDatabaseName("ux_pedido_venta_empresa_serie_ejercicio_numero");
         builder.Ignore(p => p.EventosDominio);
     }
 }
@@ -344,12 +345,12 @@ internal sealed class RepositorioPedidosVenta : IRepositorioPedidosVenta, IConsu
 
     public Task<PedidoVentaDto?> ObtenerAsync(Guid id, CancellationToken ct = default) => ObtenerDtoAsync(id, ct);
 
-    public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
+    public async Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default)
     {
-        await _contexto.BloquearAsync(Turnos.De("pedido_venta", empresaId), ct).ConfigureAwait(false);
-        var max = await _contexto.PedidosVenta.Where(p => p.EmpresaId == empresaId && p.Ejercicio == ejercicio)
-            .Select(p => (int?)p.Numero).MaxAsync(ct).ConfigureAwait(false);
-        return (max ?? 0) + 1;
+        ArgumentNullException.ThrowIfNull(serie);
+        var prefijo = serie.PrefijoONulo;
+        return NumeracionDocumentos.EnEntero(await _contexto.SiguienteNumeroAsync<PedidoVenta>("pedido_venta", empresaId, serie, p => p.EmpresaId == empresaId && p.Serie == prefijo, p => p.Ejercicio, p => p.Numero, ct)
+            .ConfigureAwait(false));
     }
 }
 
@@ -445,7 +446,7 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
         return new ListaAlbaranesVenta(dtos.Select(a => new AlbaranVentaResumen(a.Id, a.NumeroCompleto, a.Fecha, a.ClienteId, a.ClienteNombre, a.Referencia, a.Estado,
             a.ComercialNombre, a.AlmacenNombre, a.TransportistaNombre, a.DireccionEnvio, a.Lineas.Count, a.Lineas.Count(l => l.PrecioUnitario is null), a.BaseEuros, a.BasePendienteEuros,
             a.Pedidos, a.Facturas, a.FormaPagoNombre, a.FacturarAId, a.FacturarANombre, a.Divisa, AlxorCore.Nucleo.Comun.DivisasConocidas.EsEuro(a.Divisa) ? null : a.Base,
-            AlxorCore.Nucleo.Comun.DivisasConocidas.EsEuro(a.Divisa) ? null : a.BasePendiente)).ToList(), hayMas);
+            AlxorCore.Nucleo.Comun.DivisasConocidas.EsEuro(a.Divisa) ? null : a.BasePendiente) { CentroCosteId = a.CentroCosteId }).ToList(), hayMas);
     }
 
     /// <summary>Con sus pedidos, sus facturas y sus devoluciones.</summary>
@@ -476,12 +477,12 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
         }).ToList();
     }
 
-    public async Task<int> SiguienteNumeroAsync(Guid empresaId, int ejercicio, CancellationToken ct = default)
+    public async Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default)
     {
-        await BloquearAsync(empresaId, ct).ConfigureAwait(false);
-        var max = await _contexto.AlbaranesVenta.Where(a => a.EmpresaId == empresaId && a.Fecha.Year == ejercicio)
-            .Select(a => (int?)a.Numero).MaxAsync(ct).ConfigureAwait(false);
-        return (max ?? 0) + 1;
+        ArgumentNullException.ThrowIfNull(serie);
+        var prefijo = serie.PrefijoONulo;
+        return NumeracionDocumentos.EnEntero(await _contexto.SiguienteNumeroAsync<AlbaranVenta>("albaran_venta", empresaId, serie, a => a.EmpresaId == empresaId && a.Serie == prefijo, a => a.Fecha.Year, a => a.Numero, ct)
+            .ConfigureAwait(false));
     }
 }
 
@@ -662,14 +663,12 @@ internal sealed class RepositorioCartasPorte : IRepositorioCartasPorte, IConsult
     public Task<CartaPorte?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.CartasPorte.AsSplitQuery().SingleOrDefaultAsync(c => c.Id == id, ct);
 
-    public async Task<int> SiguienteNumeroAsync(Guid empresaId, string? serie, int ejercicio, CancellationToken ct = default)
+    public async Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default)
     {
-        await _contexto.BloquearAsync(Turnos.De("carta_porte", empresaId), ct).ConfigureAwait(false);
-        var s = string.IsNullOrWhiteSpace(serie) ? null : serie.Trim().ToUpperInvariant();
-        var max = await _contexto.CartasPorte
-            .Where(c => c.EmpresaId == empresaId && c.Serie == s && c.Ejercicio == ejercicio)
-            .Select(c => (int?)c.Numero).MaxAsync(ct).ConfigureAwait(false);
-        return (max ?? 0) + 1;
+        ArgumentNullException.ThrowIfNull(serie);
+        var prefijo = serie.PrefijoONulo;
+        return NumeracionDocumentos.EnEntero(await _contexto.SiguienteNumeroAsync<CartaPorte>("carta_porte", empresaId, serie, c => c.EmpresaId == empresaId && c.Serie == prefijo, c => c.Ejercicio, c => c.Numero, ct)
+            .ConfigureAwait(false));
     }
 
     public async Task<CartaPorteDto?> ObtenerAsync(Guid id, CancellationToken ct = default)

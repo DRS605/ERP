@@ -604,6 +604,9 @@ public interface IRepositorioFacturas
     /// <summary>Las rectificativas por diferencias que corrigen alguna de esas facturas.</summary>
     Task<IReadOnlyList<Factura>> ListarDiferenciasAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default);
 
+    /// <summary>El número que le toca a la siguiente de la serie. Queda reservado hasta que se guarda, y si no se guarda lo lleva otra.</summary>
+    Task<long> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default);
+
     /// <summary>La fecha más reciente de las facturas de una serie en un ejercicio. Null si no hay ninguna.</summary>
     Task<DateOnly?> UltimaFechaAsync(Guid empresaId, string serie, int ejercicio, CancellationToken ct = default);
 }

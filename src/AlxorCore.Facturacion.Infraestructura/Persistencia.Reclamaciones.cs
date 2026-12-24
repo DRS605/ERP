@@ -2,6 +2,7 @@ using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
+using AlxorCore.Persistencia;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -160,6 +161,14 @@ internal sealed class RepositorioReclamacionesVenta : IRepositorioReclamacionesV
     public RepositorioReclamacionesVenta(FacturacionDbContext contexto) => _contexto = contexto;
 
     public void Agregar(ReclamacionVenta reclamacion) => _contexto.ReclamacionesVenta.Add(reclamacion);
+
+    public async Task<int> SiguienteNumeroAsync(Guid empresaId, NumeracionSerie serie, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(serie);
+        var prefijo = serie.Prefijo;
+        return NumeracionDocumentos.EnEntero(await _contexto.SiguienteNumeroAsync<ReclamacionVenta>("reclamacion_venta", empresaId, serie, r => r.EmpresaId == empresaId && r.Serie == prefijo, r => r.Ejercicio, r => r.Numero, ct)
+            .ConfigureAwait(false));
+    }
 
     Task<ReclamacionVenta?> IRepositorioReclamacionesVenta.ObtenerAsync(Guid empresaId, Guid id, CancellationToken ct) =>
         _contexto.ReclamacionesVenta.AsSplitQuery().SingleOrDefaultAsync(r => r.EmpresaId == empresaId && r.Id == id, ct);

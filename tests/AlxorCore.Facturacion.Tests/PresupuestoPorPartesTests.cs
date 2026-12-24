@@ -28,7 +28,7 @@ public sealed class PresupuestoPorPartesTests
     /// <summary>10 naranjas y 5 limones, con el montaje aparte.</summary>
     private static Presupuesto Oferta(bool enviado = true, DateOnly? validez = null, bool conMontaje = true)
     {
-        var p = Presupuesto.Crear(Guid.NewGuid(), "P2026/000012", Guid.NewGuid(), "Cliente SL", Fecha, validez ?? Fecha.AddDays(30),
+        var p = Presupuesto.Crear(Guid.NewGuid(), "P", 12, Guid.NewGuid(), "Cliente SL", Fecha, validez ?? Fecha.AddDays(30),
             [new NuevaLinea("Naranja", 10m, 2m, "IVA4", 4m, ProductoId: Guid.NewGuid()), new NuevaLinea("Limón", 5m, 3m, "IVA4", 4m)], Reloj, conMontaje ? [new CargoConIva(Montaje, 21m)] : null).Valor;
         if (enviado)
         {
@@ -185,7 +185,7 @@ public sealed class PresupuestoPorPartesTests
         var p = Oferta(validez: Fecha, conMontaje: false);
         p.Caducado(Reloj.Hoy).Should().BeFalse("el último día aún vale");
 
-        var viejo = Presupuesto.Crear(Guid.NewGuid(), "P2025/000003", Guid.NewGuid(), "Cliente SL", Fecha.AddDays(-60), Fecha.AddDays(-30), [new NuevaLinea("Naranja", 10m, 2m, "IVA4", 4m)], Reloj).Valor;
+        var viejo = Presupuesto.Crear(Guid.NewGuid(), "P", 3, Guid.NewGuid(), "Cliente SL", Fecha.AddDays(-60), Fecha.AddDays(-30), [new NuevaLinea("Naranja", 10m, 2m, "IVA4", 4m)], Reloj).Valor;
         viejo.AnotarEnvio(Reloj.AhoraUtc, null);
         var avisos = new AvisosDichos();
         var pedido = Pedido(viejo, De(viejo, 0, 4m));

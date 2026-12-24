@@ -9,6 +9,7 @@ import type { EtiquetaPedida } from "../lib/etiquetas";
 import { cuerpoLotes, loteVacio, SIN_REGLAS, type FilaLote, type ReglasLotes } from "../lib/lotes";
 import { EditorLotes } from "./EditorLotes";
 import { Modal } from "./Modal";
+import { useCampoSerie } from "./SelectorSerie";
 import { hoyIso } from "../lib/hoy";
 
 const variacion = (antes: number, ahora: number) => {
@@ -46,6 +47,7 @@ export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }:
     return () => { vivo = false; };
   }, [pedido.id]);
   const precios = useCambiosPrecio(pedido.id);
+  const numeracion = useCampoSerie("rec_serie", "AlbaranCompra", { terceroId: pedido.proveedorId, centroId: pedido.centroCosteId }, true);
   const [elegido, setElegido] = useState<boolean | null>(null);
   const [etiquetar, setEtiquetar] = useState(false);
   const poner = (l: LineaPedido, campo: "cantidad" | "lote", valor: string) => setLineas((prev) => ({ ...prev, [l.id]: { ...prev[l.id], [campo]: valor } }));
@@ -63,7 +65,7 @@ export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }:
     }));
     if (recibidas.length === 0) throw new Error("Indica qué cantidad ha llegado de alguna línea.");
     const albaran = await api.post<{ avisos?: string[] | null; lineas?: LineaRecibida[] | null } | undefined>(`/compras/pedidos/${pedido.id}/recibir`, {
-      lineas: recibidas, almacenId: form.almacenId || null, referencia: form.referencia.trim() || null, fecha: form.fecha || null, actualizarPrecios: cambios.length > 0 ? actualizar : null,
+      lineas: recibidas, almacenId: form.almacenId || null, referencia: form.referencia.trim() || null, fecha: form.fecha || null, serie: numeracion.serie, actualizarPrecios: cambios.length > 0 ? actualizar : null,
     });
     onRecibido(albaran?.avisos ?? [], etiquetar ? etiquetasDe(albaran?.lineas ?? [], pedido) : []);
   }
@@ -86,6 +88,7 @@ export function RecibirPedidoCompra({ pedido, almacenes, onRecibido, onCerrar }:
             {almacenes.map((a) => (<option key={a.id} value={a.id}>{a.nombre}</option>))}
           </select>
         </div>
+        {numeracion.campo}
       </div>
       <h3 className="seccion-ficha">Mercancía</h3>
       <table className="tabla-ficha tabla-lineas" aria-label="Líneas por recibir">

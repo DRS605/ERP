@@ -1,4 +1,5 @@
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Persistencia;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -54,6 +55,9 @@ public static class RegistroServicios
         servicios.AddScoped<PlasticoEnVentas>();
         servicios.AddScoped<AlxorCore.Nucleo.Aplicacion.IVentasPlastico, VentasPlastico>();
         servicios.AddScoped<CuentasDeCobro>();
+        servicios.AddScoped<NumeracionFacturas>();
+        servicios.AddScoped<INumerosUsados, NumerosDeVentas>();
+        servicios.AddScoped<IUsosDeSerie, NumerosDeVentas>();
         servicios.AddScoped<EmitirFactura>();
         servicios.AddScoped<CalculoPendienteFacturar>();
         servicios.AddScoped<ControlRiesgoVenta>();

@@ -65,6 +65,9 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
         builder.Property(g => g.ProveedorNif).HasColumnName("proveedor_nif").HasMaxLength(Gasto.LongitudMaximaNif);
         builder.Property(g => g.ClaveRetencion).HasColumnName("clave_retencion").HasMaxLength(3);
         builder.Property(g => g.DocumentoExpedido).HasColumnName("documento_expedido").HasMaxLength(30).HasConversion<string>();
+        builder.Property(g => g.ExpedidoSerie).HasColumnName("expedido_serie").HasMaxLength(10);
+        builder.Property(g => g.ExpedidoEjercicio).HasColumnName("expedido_ejercicio");
+        builder.Property(g => g.ExpedidoNumero).HasColumnName("expedido_numero");
         builder.Property(g => g.LugarOperacion).HasColumnName("lugar_operacion").HasMaxLength(Gasto.LongitudMaximaLugar);
         builder.Property(g => g.FirmadoEn).HasColumnName("firmado_en");
         builder.Property(g => g.Total).HasColumnName("total").HasColumnType("numeric(14,2)").IsRequired();
@@ -73,6 +76,8 @@ internal sealed class ConfiguracionGasto : IEntityTypeConfiguration<Gasto>
         builder.Property(g => g.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
         builder.HasIndex(g => new { g.EmpresaId, g.Fecha }).HasDatabaseName("ix_gasto_empresa_fecha");
+        builder.HasIndex(g => new { g.EmpresaId, g.DocumentoExpedido, g.ExpedidoSerie, g.ExpedidoEjercicio, g.ExpedidoNumero }).IsUnique()
+            .HasFilter("documento_expedido IS NOT NULL").HasDatabaseName("ux_gasto_documento_expedido");
         builder.Ignore(g => g.EventosDominio);
 
         // Vencimientos (plazos de pago): tabla propia, se cargan y guardan con el gasto.
@@ -104,6 +109,13 @@ internal sealed class RepositorioGastos : IRepositorioGastos, IConsultaGastos, I
     public void Agregar(Gasto gasto) => _contexto.Gastos.Add(gasto);
 
     public void Eliminar(Gasto gasto) => _contexto.Gastos.Remove(gasto);
+
+    public async Task<int> SiguienteNumeroAsync(Guid empresaId, DocumentoExpedido documento, NumeracionSerie serie, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(serie);
+        return NumeracionDocumentos.EnEntero(await _contexto.SiguienteNumeroAsync<Gasto>($"gasto_{documento}", empresaId, serie,
+            g => g.EmpresaId == empresaId && g.DocumentoExpedido == documento && g.ExpedidoSerie == serie.Prefijo, g => g.ExpedidoEjercicio ?? 0, g => g.ExpedidoNumero ?? 0, ct).ConfigureAwait(false));
+    }
 
     public async Task<GastoDto?> ObtenerAsync(Guid gastoId, CancellationToken ct = default)
     {

@@ -217,6 +217,9 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
         return await _contexto.Clientes.Where(c => ids.Contains(c.Id)).ToListAsync(ct).ConfigureAwait(false);
     }
 
+    async Task<IReadOnlyDictionary<Guid, string>> IConsultaClientes.NombresAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => ids.Count == 0 ? new Dictionary<Guid, string>()
+        : await _contexto.Clientes.Where(c => ids.Contains(c.Id)).Select(c => new { c.Id, c.Nombre }).ToDictionaryAsync(c => c.Id, c => c.Nombre, ct).ConfigureAwait(false);
+
     async Task<IReadOnlyList<ClienteFacturadoAOtro>> IConsultaClientes.FacturadosAAsync(Guid clienteId, CancellationToken ct) =>
         await _contexto.Clientes.AsNoTracking().Where(c => c.FacturarAId == clienteId).OrderBy(c => c.Nombre)
             .Select(c => new ClienteFacturadoAOtro(c.Id, c.Codigo, c.Nombre, c.Direccion.Poblacion, c.Activo)).ToListAsync(ct).ConfigureAwait(false);
@@ -370,6 +373,9 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
         _contexto = contexto;
         _formato = formato;
     }
+
+    async Task<IReadOnlyDictionary<Guid, string>> IConsultaProveedores.NombresAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => ids.Count == 0 ? new Dictionary<Guid, string>()
+        : await _contexto.Proveedores.Where(p => ids.Contains(p.Id)).Select(p => new { p.Id, p.Nombre }).ToDictionaryAsync(p => p.Id, p => p.Nombre, ct).ConfigureAwait(false);
 
     public Task<Proveedor?> ObtenerPorIdAsync(Guid id, CancellationToken ct = default) =>
         _contexto.Proveedores.SingleOrDefaultAsync(p => p.Id == id, ct);

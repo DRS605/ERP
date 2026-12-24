@@ -112,7 +112,7 @@ beforeEach(() => {
   [get, post, put, del, archivo].forEach((f) => f.mockReset());
   respuestas = {
     "/facturas/lista": { hayMas: false, facturas: [facturaEnLista()] }, "/facturas/rectificar/propuesta": propuesta(), "/facturas/f1": facturaDePrueba({ clienteNombre: "ACME SL" }),
-    "/impuestos": [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21 }, { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10 }, { codigo: "IVA4", nombre: "IVA superreducido", porcentaje: 4 }], "/series": [],
+    "/impuestos": [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21 }, { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10 }, { codigo: "IVA4", nombre: "IVA superreducido", porcentaje: 4 }],
   };
   get.mockImplementation((r: string) => Promise.resolve(respuestas[r] ?? respuestas[r.split("?")[0]] ?? []));
   post.mockImplementation((r: string) => Promise.resolve(r === "/facturas/rectificar/prever" ? PREVISTA : r === "/facturas/rectificar" ? { id: "r1", numeroCompleto: "R2026/000001" } : {}));

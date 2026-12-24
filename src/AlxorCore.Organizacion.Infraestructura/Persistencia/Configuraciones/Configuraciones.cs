@@ -106,14 +106,16 @@ internal sealed class ConfiguracionSerie : IEntityTypeConfiguration<SerieNumerac
         builder.Property(s => s.Id).HasColumnName("id");
         builder.Property(s => s.EmpresaId).HasColumnName("empresa_id").IsRequired();
         builder.Property(s => s.TipoDocumento).HasColumnName("tipo_documento").HasMaxLength(20).HasConversion<string>().IsRequired();
-        builder.Property(s => s.Ejercicio).HasColumnName("ejercicio").IsRequired();
         builder.Property(s => s.Prefijo).HasColumnName("prefijo").HasMaxLength(SerieNumeracion.LongitudMaximaPrefijo).IsRequired();
-        builder.Property(s => s.SiguienteNumero).HasColumnName("siguiente_numero").IsRequired();
+        builder.Property(s => s.Nombre).HasColumnName("nombre").HasMaxLength(SerieNumeracion.LongitudMaximaNombre).IsRequired();
+        builder.Property(s => s.ReiniciaCadaAnio).HasColumnName("reinicia_cada_anio").IsRequired();
+        builder.Property(s => s.SeElige).HasColumnName("se_elige").IsRequired();
+        builder.Property(s => s.Activa).HasColumnName("activa").IsRequired();
+        builder.Property(s => s.Inicios).HasColumnName("inicios").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<InicioSerie>(), AlxorCore.Persistencia.ConversionJson.ComparadorLista<InicioSerie>());
         builder.Property(s => s.CreadoEn).HasColumnName("creado_en").IsRequired();
 
-        builder.HasIndex(s => new { s.EmpresaId, s.TipoDocumento, s.Ejercicio, s.Prefijo })
-            .IsUnique()
-            .HasDatabaseName("ux_serie_empresa_tipo_ejercicio_prefijo");
+        builder.HasIndex(s => new { s.EmpresaId, s.TipoDocumento, s.Prefijo }).IsUnique().HasDatabaseName("ux_serie_numeracion_empresa_tipo_prefijo");
         builder.Ignore(s => s.EventosDominio);
     }
 }

@@ -78,7 +78,7 @@ public sealed class ComprasEndpointsTests : IClassFixture<FabricaApiPruebas>
     }
 
     [Fact]
-    public async Task Numeracion_de_pedidos_por_proveedor_y_ano()
+    public async Task Los_pedidos_se_numeran_seguidos_sean_del_proveedor_que_sean()
     {
         var (cliente, _) = await Ayudas.ConEmpresaAsync(_fabrica);
         var provA = (await (await cliente.PostAsJsonAsync("/proveedores", new { Nombre = "Proveedor A" })).Content.ReadFromJsonAsync<ProveedorResp>())!;
@@ -95,11 +95,10 @@ public sealed class ComprasEndpointsTests : IClassFixture<FabricaApiPruebas>
         var a2 = await Pedir(provA.Id);
         var b1 = await Pedir(provB.Id);
 
-        // La serie es independiente por proveedor: A→1,2 y B→1.
         a1.Ejercicio.Should().Be(2026);
         a1.Numero.Should().Be(1);
         a2.Numero.Should().Be(2);
-        b1.Numero.Should().Be(1);
+        b1.Numero.Should().Be(3);
     }
 
     [Fact]

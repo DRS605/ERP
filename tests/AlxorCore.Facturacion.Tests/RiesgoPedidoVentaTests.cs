@@ -182,7 +182,7 @@ public class RiesgoPedidoVentaTests
     [Fact]
     public void Los_cargos_del_albaran_cuentan_una_vez_y_los_de_su_presupuesto_tambien()
     {
-        var presupuesto = Presupuesto.Crear(Empresa, "P-1", Cliente, "Cliente SL", new DateOnly(2026, 3, 1), new DateOnly(2026, 4, 1),
+        var presupuesto = Presupuesto.Crear(Empresa, "P", 1, Cliente, "Cliente SL", new DateOnly(2026, 3, 1), new DateOnly(2026, 4, 1),
             [new NuevaLinea("Naranja", 10m, 2m, "IVA4", 4m)], Reloj, [new CargoConIva(new DatosCargo("Montaje", 30m, "IVA21"), 21m)]).Valor;
         var p = Pedido();
         p.RegistrarEntrega([(p.Lineas[0].Id, 10m)]);

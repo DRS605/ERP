@@ -115,7 +115,7 @@ public class FacturacionPedidoVentaTests
     [Fact]
     public void Un_presupuesto_se_factura_una_sola_vez_y_se_reabre_si_se_anula_su_factura()
     {
-        var presupuesto = Presupuesto.Crear(Guid.NewGuid(), "P-1", Guid.NewGuid(), "Cliente SL", Fecha, Fecha.AddDays(30),
+        var presupuesto = Presupuesto.Crear(Guid.NewGuid(), "P", 1, Guid.NewGuid(), "Cliente SL", Fecha, Fecha.AddDays(30),
             [new NuevaLinea("Naranja", 10m, 2m, "IVA4", 4m)], Reloj).Valor;
         var factura = Guid.NewGuid();
 

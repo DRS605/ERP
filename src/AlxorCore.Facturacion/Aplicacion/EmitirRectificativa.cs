@@ -23,12 +23,8 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// </summary>
 public sealed class EmitirRectificativa
 {
-    /// <summary>Serie por defecto de las rectificativas.</summary>
-    public const string SeriePorDefecto = "R";
-
     private readonly IConsultaProductos _productos;
-    private readonly IServicioNumeracion _numeracion;
-    private readonly IResolverSerie _resolverSerie;
+    private readonly NumeracionFacturas _numeracion;
     private readonly IRepositorioFacturas _facturas;
     private readonly IConsultaEmpresas _empresas;
     private readonly IUnidadDeTrabajoFacturacion _unidadDeTrabajo;
@@ -56,8 +52,7 @@ public sealed class EmitirRectificativa
 
     public EmitirRectificativa(
         IConsultaProductos productos,
-        IServicioNumeracion numeracion,
-        IResolverSerie resolverSerie,
+        NumeracionFacturas numeracion,
         IRepositorioFacturas facturas,
         IConsultaEmpresas empresas,
         IUnidadDeTrabajoFacturacion unidadDeTrabajo,
@@ -90,7 +85,6 @@ public sealed class EmitirRectificativa
         _familias = familias;
         _productos = productos;
         _numeracion = numeracion;
-        _resolverSerie = resolverSerie;
         _facturas = facturas;
         _empresas = empresas;
         _unidadDeTrabajo = unidadDeTrabajo;
@@ -145,8 +139,14 @@ public sealed class EmitirRectificativa
         }
 
         var ultima = facturas[^1].Factura;
+        var serie = await _numeracion.SerieAsync(empresaId, TipoDocumento.Rectificativa, _reloj.Hoy, null, ultima.ClienteId, ultima.CentroCosteId, ct).ConfigureAwait(false);
+        if (serie.EsFallo)
+        {
+            return Resultado.Fallo<RectificacionPropuesta>(serie.Error);
+        }
+
         return Resultado.Ok(new RectificacionPropuesta(ultima.ClienteId, ultima.ClienteNombre, ultima.ClienteNif, ultima.Divisa, ultima.Moneda.PorEuro, ultima.PorcentajeIrpf, ReglasRectificacion.EsDeTicket(ultima),
-            await SerieAsync(empresaId, null, ultima, ct).ConfigureAwait(false), NoSePuedeRehacer(facturas)?.Mensaje, facturas.ConvertAll(FacturaPorRectificar.De)));
+            serie.Valor.Prefijo, NoSePuedeRehacer(facturas)?.Mensaje, facturas.ConvertAll(FacturaPorRectificar.De)));
     }
 
     /// <summary>Lo que saldría, sin emitirla.</summary>
@@ -169,14 +169,14 @@ public sealed class EmitirRectificativa
         var vista = FacturaDto.Desde(r).EnSuMoneda();
         var antes = p.Corrige.Aggregate(ImportesFactura.Cero, (suma, f) => suma.Mas(f.ImportesDocumento));
         var suyos = r.ImportesDivisa ?? r.Importes;
-        return Resultado.Ok(new RectificativaPrevista(p.Serie, r.CodigoTipo, r.FechaEmision, r.FechaOperacion, r.FechaDevengo,
+        return Resultado.Ok(new RectificativaPrevista(p.Serie.Prefijo, r.CodigoTipo, r.FechaEmision, r.FechaOperacion, r.FechaDevengo,
             vista.Lineas.Select(l => new LineaRectificativaPrevista(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.UnidadPrecio, l.PrecioEnUnidadPrecio, l.PorcentajeDescuento, l.PorcentajeIva, l.Base, l.RectificaNumero)).ToList(),
             suyos, antes, p.Sustituye ? suyos : antes.Mas(suyos), vista.Impuestos, await QuitaMercanciaAsync(p, r, ct).ConfigureAwait(false), r.Divisa, Avisos(p, r).ToList()) { Suplidos = vista.Suplidos });
     }
 
     /// <summary>Una rectificativa con todo resuelto y comprobado, a falta de su número.</summary>
     /// <param name="Corrige">De la más antigua a la más reciente.</param>
-    private sealed record Preparada(IReadOnlyList<FacturaVigente> Corrige, bool Sustituye, ClienteDto? Ficha, DateOnly Fecha, string Serie, string? MencionFiscal, string? MencionPlastico, bool VuelveMercancia,
+    private sealed record Preparada(IReadOnlyList<FacturaVigente> Corrige, bool Sustituye, ClienteDto? Ficha, DateOnly Fecha, NumeracionSerie Serie, string? MencionFiscal, string? MencionPlastico, bool VuelveMercancia,
         Func<NumeroFactura, Resultado<Factura>> Emitir)
     {
         public Factura Ultima => Corrige[^1].Factura;
@@ -246,12 +246,6 @@ public sealed class EmitirRectificativa
             $"La {una.Factura.NumeroCompleto} ya está corregida por la {una.Correcciones[^1].NumeroCompleto}, que solo lleva lo que cambia: lo demás que haya que corregir va también así."),
         _ => Error.Validacion("rectificativa.varias_enteras", "Para corregir varias facturas a la vez, la rectificativa solo puede llevar lo que cambia."),
     };
-
-    private async Task<string> SerieAsync(Guid empresaId, string? pedida, Factura ultima, CancellationToken ct)
-    {
-        var serie = string.IsNullOrWhiteSpace(pedida) ? await _resolverSerie.ResolverPrefijoAsync(empresaId, TipoDocumento.Rectificativa, ultima.ClienteId, ct).ConfigureAwait(false) : pedida;
-        return string.IsNullOrWhiteSpace(serie) ? SeriePorDefecto : serie.Trim().ToUpperInvariant();
-    }
 
     private async Task<Error?> PeriodoCerradoAsync(Guid empresaId, DateOnly fecha, CancellationToken ct) =>
         await _control.PermiteAsync(empresaId, TipoDocumento.Rectificativa, fecha, ct).ConfigureAwait(false) ? null
@@ -400,7 +394,13 @@ public sealed class EmitirRectificativa
         var cliente = Cliente(original, comando.Causa == CausaRectificacion.ErrorDatosCliente ? ficha : null, ficha);
         var porcentajeIrpf = comando.PorcentajeIrpf ?? original.PorcentajeIrpf;
         var datos = new DatosRectificacion(comando.Motivo, comando.Causa ?? CausaRectificacion.Otra, comando.Tipo);
-        return Resultado.Ok(new Preparada([vigente], true, ficha, fecha, await SerieAsync(empresaId, comando.Serie, original, ct).ConfigureAwait(false),
+        var serie = await _numeracion.SerieAsync(empresaId, TipoDocumento.Rectificativa, fecha, comando.Serie, original.ClienteId, original.CentroCosteId, ct).ConfigureAwait(false);
+        if (serie.EsFallo)
+        {
+            return Resultado.Fallo<Preparada>(serie.Error);
+        }
+
+        return Resultado.Ok(new Preparada([vigente], true, ficha, fecha, serie.Valor,
             await ResolucionLineasFactura.MencionFiscalAsync(empresaId, conPlastico.Lineas, _resolverIva, ct).ConfigureAwait(false), conPlastico.Mencion, comando.VuelveMercancia,
             numero => Factura.EmitirRectificativa(empresaId, numero, fecha, cliente, conPlastico.Lineas, porcentajeIrpf, original, datos, _reloj, suplidos)));
     }
@@ -485,7 +485,13 @@ public sealed class EmitirRectificativa
 
         var cliente = Cliente(ultima, null, ficha);
         var datos = new DatosRectificacion(comando.Motivo, comando.Causa ?? CausaRectificacion.Otra, comando.Tipo);
-        return Resultado.Ok(new Preparada(facturas, false, ficha, fecha, await SerieAsync(empresaId, comando.Serie, ultima, ct).ConfigureAwait(false),
+        var serie = await _numeracion.SerieAsync(empresaId, TipoDocumento.Rectificativa, fecha, comando.Serie, ultima.ClienteId, ultima.CentroCosteId, ct).ConfigureAwait(false);
+        if (serie.EsFallo)
+        {
+            return Resultado.Fallo<Preparada>(serie.Error);
+        }
+
+        return Resultado.Ok(new Preparada(facturas, false, ficha, fecha, serie.Valor,
             await ResolucionLineasFactura.MencionFiscalAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false), null, comando.VuelveMercancia,
             numero => Factura.EmitirPorDiferencias(empresaId, numero, fecha, cliente, lineas, facturas, datos, _reloj, suplidos)));
     }
@@ -600,7 +606,7 @@ public sealed class EmitirRectificativa
     }
 
     /// <summary>La rectificativa con el número 0, para comprobar que se puede emitir antes de gastar un número y dejar un hueco en la serie.</summary>
-    private static Resultado<Factura> Provisional(Preparada p) => p.Emitir(new NumeroFactura(p.Serie, p.Fecha.Year, 0));
+    private static Resultado<Factura> Provisional(Preparada p) => p.Emitir(new NumeroFactura(p.Serie.Prefijo, p.Serie.Ejercicio, 0));
 
     /// <summary>
     /// Una devolución por abonar con lo que se quita. Si se quita aquí diciendo que vuelve, la mercancía entraría dos veces y se abonaría dos veces. Null si no la hay.
@@ -635,13 +641,7 @@ public sealed class EmitirRectificativa
             return Resultado.Fallo<FacturaDto>(porAbonar);
         }
 
-        var numero = await _numeracion.SiguienteAsync(empresaId, TipoDocumento.Factura, p.Fecha.Year, p.Serie, ct).ConfigureAwait(false);
-        if (numero.EsFallo)
-        {
-            return Resultado.Fallo<FacturaDto>(numero.Error);
-        }
-
-        var rectificativa = p.Emitir(new NumeroFactura(numero.Valor.Prefijo, numero.Valor.Ejercicio, numero.Valor.Numero));
+        var rectificativa = p.Emitir(await _numeracion.SiguienteAsync(empresaId, p.Serie, p.Fecha, ct).ConfigureAwait(false));
         if (rectificativa.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(rectificativa.Error);

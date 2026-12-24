@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { MotivoIncidencia } from "../lib/devolucionesVenta";
 import { CANALES, motivosParaReclamar, type CanalReclamacion, type FormularioReclamacion, type OpcionesReclamacion, type ReclamacionVenta } from "../lib/reclamacionesVenta";
 import { Campo } from "./Ficha";
@@ -8,8 +9,8 @@ interface Props {
 }
 
 /** Por qué reclama, qué cuenta, quién y cómo ha avisado, quién la lleva y para cuándo hay que contestarle. */
-export function CamposReclamacion({ form, poner, motivos, opciones, series = [], de, contestada }: Props & {
-  motivos: MotivoIncidencia[]; opciones: OpcionesReclamacion | null; series?: string[]; /** La que se está cambiando. */ de?: ReclamacionVenta; /** Lo que reclama ya no se cambia. */ contestada?: boolean;
+export function CamposReclamacion({ form, poner, motivos, opciones, serie, de, contestada }: Props & {
+  motivos: MotivoIncidencia[]; opciones: OpcionesReclamacion | null; /** Con qué serie se numera, si se puede elegir. */ serie?: ReactNode; /** La que se está cambiando. */ de?: ReclamacionVenta; /** Lo que reclama ya no se cambia. */ contestada?: boolean;
 }) {
   const responsables = opciones?.responsables ?? [];
   const suResponsable = de?.responsableId && !responsables.some((x) => x.id === de.responsableId) ? [{ id: de.responsableId, nombre: de.responsableNombre ?? "" }] : [];
@@ -39,14 +40,7 @@ export function CamposReclamacion({ form, poner, motivos, opciones, series = [],
           {[...suResponsable, ...responsables].map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
         </select>
       </Campo>
-      {series.length > 1 && (
-        <Campo etiqueta="Serie" id="rv_serie">
-          <select id="rv_serie" value={form.serie} onChange={(e) => poner({ serie: e.target.value })}>
-            <option value="">La del cliente</option>
-            {series.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </Campo>
-      )}
+      {serie}
     </div>
   );
 }

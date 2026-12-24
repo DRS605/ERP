@@ -10,10 +10,11 @@ import {
   type ReclamacionVenta,
 } from "../lib/reclamacionesVenta";
 import { redondear } from "../lib/redondeo";
-import { useSeriesDeFactura } from "../lib/series";
+import { useSeriesElegibles } from "../lib/series";
 import type { Transportista } from "../lib/transportistas";
 import { Enlace } from "./Enlace";
 import { Campo } from "./Ficha";
+import { CampoSerie } from "./SelectorSerie";
 import { Modal } from "./Modal";
 import { TotalesFactura } from "./TotalesFactura";
 
@@ -28,11 +29,11 @@ export function AbonarReclamacion({ reclamacion: r, onCerrar, onHecho }: Props) 
   const { dinero } = dineroEn(r.divisa);
   const [form, setForm] = useState<FormularioAbonoReclamacion>(formularioAbonoReclamacion);
   const poner = (cambio: Partial<FormularioAbonoReclamacion>) => setForm((f) => ({ ...f, ...cambio }));
-  const series = useSeriesDeFactura(form.fecha, "Rectificativa");
   const pendientes = pendientesDe(r, "Abono");
   const cuerpo = cuerpoAbonoReclamacion(form, r);
   const { prevista, error, alDia } = usePrevisto<AbonoReclamacionPrevisto>(`/reclamaciones-venta/${r.id}/abonar/prever`, cuerpo.lineas.length > 0 ? cuerpo : null, (p) => Array.isArray(p?.rectificativas));
   const conFactura = (prevista?.rectificativas.length ?? 0) > 0;
+  const elegibles = useSeriesElegibles("Rectificativa", { suya: prevista?.rectificativas[0]?.prevista.serie });
 
   async function abonar() {
     if (cuerpo.lineas.length === 0) throw new Error("Escribe cuánto se abona.");
@@ -69,15 +70,8 @@ export function AbonarReclamacion({ reclamacion: r, onCerrar, onHecho }: Props) 
                 {CAUSAS_RECTIFICACION.filter((c) => CAUSAS.includes(c.valor)).map((c) => <option key={c.valor} value={c.valor}>{c.nombre}</option>)}
               </select>
             </Campo>
-            <Campo etiqueta="Explicación en la rectificativa" id="ar_motivo" ancho={series.length > 1 ? 4 : 6} obligatorio={form.causa === "Otra"}><input id="ar_motivo" maxLength={300} value={form.motivo} onChange={(e) => poner({ motivo: e.target.value })} /></Campo>
-            {series.length > 1 && (
-              <Campo etiqueta="Serie" id="ar_serie">
-                <select id="ar_serie" value={form.serie} onChange={(e) => poner({ serie: e.target.value })}>
-                  <option value="">La del cliente</option>
-                  {series.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </Campo>
-            )}
+            <Campo etiqueta="Explicación en la rectificativa" id="ar_motivo" ancho={6} obligatorio={form.causa === "Otra"}><input id="ar_motivo" maxLength={300} value={form.motivo} onChange={(e) => poner({ motivo: e.target.value })} /></Campo>
+            <CampoSerie id="ar_serie" elegibles={elegibles} valor={form.serie} onCambio={(serie) => poner({ serie })} />
           </div>
         )}
         {error && <p className="aviso error" role="alert">{error}</p>}

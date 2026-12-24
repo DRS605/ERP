@@ -303,8 +303,7 @@ public sealed class PrepararFacturacion
     private async Task<IReadOnlyList<string>> AvisosAsync(Guid empresaId, DateOnly fecha, List<FacturaPropuesta> facturas, CancellationToken ct)
     {
         var avisos = new List<string>();
-        foreach (var serie in facturas.Where(f => f.Factura is not null)
-            .Select(f => string.IsNullOrWhiteSpace(f.Factura!.Serie) ? SerieNumeracion.PrefijoFacturaPorDefecto : f.Factura.Serie.Trim().ToUpperInvariant()).Distinct(StringComparer.Ordinal))
+        foreach (var serie in facturas.Select(f => f.Factura?.Serie).OfType<string>().Distinct(StringComparer.Ordinal))
         {
             if (await _facturas.UltimaFechaAsync(empresaId, serie, fecha.Year, ct).ConfigureAwait(false) is { } ultima && ultima > fecha)
             {

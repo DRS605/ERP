@@ -140,6 +140,22 @@ public interface IConsultaClientes
 
     Task<IReadOnlyList<ClienteDto>> ListarAsync(Guid grupoId, bool incluirInactivos = false, IReadOnlyCollection<Guid>? actividadesPermitidas = null, CancellationToken ct = default);
 
+    /// <summary>El nombre de esos clientes, también si están de baja.</summary>
+    async Task<IReadOnlyDictionary<Guid, string>> NombresAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var nombres = new Dictionary<Guid, string>();
+        foreach (var id in ids)
+        {
+            if (await ObtenerAsync(id, ct).ConfigureAwait(false) is { } cliente)
+            {
+                nombres[id] = cliente.Nombre;
+            }
+        }
+
+        return nombres;
+    }
+
     /// <summary>Los clientes cuyas entregas se facturan a este, también los que ya están de baja.</summary>
     Task<IReadOnlyList<ClienteFacturadoAOtro>> FacturadosAAsync(Guid clienteId, CancellationToken ct = default);
 

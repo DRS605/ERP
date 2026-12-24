@@ -86,6 +86,19 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(20)")
                         .HasColumnName("estado");
 
+                    b.Property<int?>("ExpedidoEjercicio")
+                        .HasColumnType("integer")
+                        .HasColumnName("expedido_ejercicio");
+
+                    b.Property<int?>("ExpedidoNumero")
+                        .HasColumnType("integer")
+                        .HasColumnName("expedido_numero");
+
+                    b.Property<string>("ExpedidoSerie")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("expedido_serie");
+
                     b.Property<DateOnly>("Fecha")
                         .HasColumnType("date")
                         .HasColumnName("fecha");
@@ -160,6 +173,11 @@ namespace AlxorCore.Gastos.Infraestructura.Persistencia.Migraciones
 
                     b.HasIndex("EmpresaId", "Fecha")
                         .HasDatabaseName("ix_gasto_empresa_fecha");
+
+                    b.HasIndex("EmpresaId", "DocumentoExpedido", "ExpedidoSerie", "ExpedidoEjercicio", "ExpedidoNumero")
+                        .IsUnique()
+                        .HasDatabaseName("ux_gasto_documento_expedido")
+                        .HasFilter("documento_expedido IS NOT NULL");
 
                     b.ToTable("gasto", "gastos");
                 });
