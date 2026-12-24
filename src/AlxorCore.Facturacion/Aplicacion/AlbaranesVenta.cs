@@ -566,15 +566,17 @@ public sealed class GestionAlbaranesVenta
     private readonly IStockVentas _stock;
     private readonly ObtenerAlbaranVenta _obtener;
     private readonly DevolucionesDeAlbaran _devoluciones;
+    private readonly CompensacionesDeReclamacion _reclamaciones;
     private readonly IReloj _reloj;
 
     public GestionAlbaranesVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, PresupuestosEnPedidos enPresupuestos,
         PreparacionAlbaranes preparacion, PagadoresDeVenta pagadores, CabecerasDeVenta cabeceras,
         IUnidadDeTrabajoFacturacion unidad, DespacharSalida despachar, ContabilidadAlbaranes contabilidad, IConsultaClientes clientes, ImputacionCentros centros, IConsultaCartasPorte cartas,
         IConsultaAlmacenes almacenes, PlasticoEnVentas plastico, IStockVentas stock, ObtenerAlbaranVenta obtener,
-        DevolucionesDeAlbaran devoluciones, IReloj reloj)
+        DevolucionesDeAlbaran devoluciones, CompensacionesDeReclamacion reclamaciones, IReloj reloj)
     {
         _devoluciones = devoluciones;
+        _reclamaciones = reclamaciones;
         _albaranes = albaranes;
         _pedidos = pedidos;
         _unidad = unidad;
@@ -719,6 +721,11 @@ public sealed class GestionAlbaranesVenta
             return No(noCambian.Error);
         }
 
+        if (await _reclamaciones.CargosCambiadosAsync(albaran, ct).ConfigureAwait(false) is { } deReclamacion)
+        {
+            return No(deReclamacion);
+        }
+
         if (albaran.EstablecerFacturarA(pagador.Id, pagador.Nombre) is { EsFallo: true } noAOtro)
         {
             return No(noAOtro.Error);
@@ -823,6 +830,11 @@ public sealed class GestionAlbaranesVenta
             return Resultado.Fallo<AlbaranVentaDto>(ObtenerAlbaranVenta.NoExiste());
         }
 
+        if (await _reclamaciones.QueReponeAsync(empresaId, albaranId, ct).ConfigureAwait(false) is { } reclamacion)
+        {
+            return Resultado.Fallo<AlbaranVentaDto>(Error.Conflicto("albaranventa.de_reclamacion", $"El albarán repone lo que se le reconoció en la reclamación {reclamacion}: no se factura."));
+        }
+
         if (albaran.Reabrir() is { EsFallo: true } no)
         {
             return Resultado.Fallo<AlbaranVentaDto>(no.Error);
@@ -855,6 +867,7 @@ public sealed class GestionAlbaranesVenta
             return Resultado.Fallo<AlbaranVentaDto>(no.Error);
         }
 
+        await _reclamaciones.QuitarAsync(empresaId, albaranId, ct).ConfigureAwait(false);
         foreach (var presupuesto in await _presupuestos.ListarPorIdsAsync(empresaId, albaran.PresupuestoIds, ct).ConfigureAwait(false))
         {
             presupuesto.DeshacerEntrega(albaran.Lineas.Where(l => l.PresupuestoId == presupuesto.Id && l.LineaPresupuestoId is not null).Select(l => (l.LineaPresupuestoId!.Value, l.Cantidad)).ToList());

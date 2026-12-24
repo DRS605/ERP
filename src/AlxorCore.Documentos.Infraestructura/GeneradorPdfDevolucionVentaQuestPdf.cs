@@ -78,6 +78,7 @@ internal sealed class GeneradorPdfDevolucionVentaQuestPdf : IGeneradorPdfDevoluc
         (t[d.Albaranes.Count > 1 ? "Albaranes" : "Albarán"], string.Join(", ", d.Albaranes.Select(a => a.Numero))),
         (t[d.Facturas.Count > 1 ? "Facturas" : "Factura"], string.Join(", ", d.Facturas.Select(f => f.Numero))),
         (t["Su referencia"], d.Referencia),
+        (t["Reclamación"], d.Reclamacion?.Numero),
         (t["Recibida el"], d.FechaRecepcion is { } dia ? t.Dia(dia) : null),
         (t["Almacén"], d.AlmacenNombre),
         (t["Transportista"], d.TransportistaNombre),

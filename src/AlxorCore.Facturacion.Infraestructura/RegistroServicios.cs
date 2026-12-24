@@ -141,6 +141,15 @@ public static class RegistroServicios
         servicios.AddScoped<EmitirAbonoDevolucion>();
         servicios.AddScoped<AbonarDevolucion>();
 
+        // Reclamaciones de los clientes.
+        servicios.AddScoped<RepositorioReclamacionesVenta>();
+        servicios.AddScoped<IRepositorioReclamacionesVenta>(sp => sp.GetRequiredService<RepositorioReclamacionesVenta>());
+        servicios.AddScoped<IConsultaReclamacionesVenta>(sp => sp.GetRequiredService<RepositorioReclamacionesVenta>());
+        servicios.AddScoped<CompensacionesDeReclamacion>();
+        servicios.AddScoped<GestionReclamaciones>();
+        servicios.AddScoped<EmitirAbonoReclamacion>();
+        servicios.AddScoped<CompensarReclamacion>();
+
         // Carta de porte (documento de control del transporte).
         servicios.AddScoped<RepositorioCartasPorte>();
         servicios.AddScoped<IRepositorioCartasPorte>(sp => sp.GetRequiredService<RepositorioCartasPorte>());

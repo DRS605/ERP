@@ -26,7 +26,7 @@ public static class ImpresosDevoluciones
         ArgumentNullException.ThrowIfNull(lista);
         var vigentes = lista.Devoluciones.Where(d => d.Estado != EstadoDevolucionVenta.Anulada).ToList();
         return new InformePdf("Devoluciones de venta", subtitulo,
-            [Col("Fecha", 1.1f), Col("Número", 1.4f), Col("Cliente", 2.4f), Col("Artículos", 2.4f), Col("Motivo", 1.6f), Col("De", 1.6f), Col("Estado", 1.4f), Col("Abonada en", 1.4f), Cifra("Base"), Cifra("Por abonar")],
+            [Col("Fecha", 1.25f), Col("Número", 1.5f), Col("Cliente", 2.2f), Col("Artículos", 2.2f), Col("Motivo", 1.6f), Col("De", 1.65f), Col("Estado", 1.4f), Col("Abonada en", 1.5f), Cifra("Base"), Cifra("Por abonar", 1.25f)],
             lista.Devoluciones.Select(d => Celdas(Fecha(d.Fecha), d.NumeroCompleto, d.FacturarANombre is { } paga ? $"{d.ClienteNombre} (se abona a {paga})" : d.ClienteNombre, d.Articulos, d.MotivoNombre,
                 Numeros([.. d.Albaranes, .. d.Facturas]), Estado(d.Estado), Numeros(d.Abonos), Redondeo.Formatear(d.Base), Redondeo.Formatear(d.BasePorAbonar))).ToList(),
             ["Total", "", "", "", "", "", "", "", Redondeo.Formatear(vigentes.Sum(d => d.Base)), Redondeo.Formatear(vigentes.Sum(d => d.BasePorAbonar))]);

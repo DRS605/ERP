@@ -976,6 +976,29 @@ $delMostrador = Call POST "/devoluciones-venta" @{ motivoId = $causas["NOQUIERE"
 $porLlegar = Call POST "/devoluciones-venta" @{ motivoId = $causas["SOBRA"]; recibida = $false; transportistaId = $tba; bultos = 1; referencia = "RMA-2291"
     lineas = @(@{ albaranId = $parte.id; lineaAlbaranId = $parte.lineas[0].id; cantidad = 7 }) }
 Paso "3 devoluciones: la $($zumosMalos.numeroCompleto) del bar, abonada con la $($abonadaCon.numero); la $($delMostrador.numeroCompleto) de un ticket, por abonar, y la $($porLlegar.numeroCompleto), que esta por llegar"
+# Lo que reclaman: el bar, un paquete de papel mojado, que se le repone, y un precio que no es el que recuerda, al que se le dice que no; el ayuntamiento, unos menus
+# que no llegaron, reconocidos en parte y por abonar; y una editorial, un retraso que nadie ha contestado todavia y ya esta fuera de plazo.
+function Reclamar([int]$cliente, [string]$motivo, [string]$descripcion, $lineasReclamadas = @(), [int]$hace = 0, $mas = @{}) {
+    $cuerpo = @{ clienteId = $clientes[$cliente]; motivoId = $causas[$motivo]; descripcion = $descripcion; fecha = (Get-Date).AddDays(-$hace).ToString("yyyy-MM-dd"); lineas = @($lineasReclamadas) }
+    foreach ($k in $mas.Keys) { $cuerpo[$k] = $mas[$k] }
+    return Call POST "/reclamaciones-venta" $cuerpo
+}
+$quien = @((Call GET "/reclamaciones-venta/opciones").responsables)[0].id
+$dePapel = @($varios.lineas | Where-Object { $_.productoId -eq $papel })[0]
+$mojado = Reclamar 3 "ROTURA" "El paquete de papel llego mojado y no se puede usar." @(@{ albaranId = $varios.id; lineaAlbaranId = $dePapel.id; cantidad = 1 }) 0 @{ canal = "Telefono"; contacto = "Marisa, desde la barra"; responsableId = $quien }
+$null = Call POST "/reclamaciones-venta/$($mojado.id)/resolver" @{ acepta = $true; respuesta = "Sentimos lo ocurrido. Le mandamos otro paquete con el proximo reparto, sin coste."
+    lineas = @(@{ lineaId = $mojado.lineas[0].id; compensacion = "Reposicion"; cantidad = 1 }) }
+$otroPapel = @((Call POST "/reclamaciones-venta/$($mojado.id)/reponer" @{}).hechas)[0]
+$caro = Reclamar 3 "PRECIO" "Dice que el zumo le salia mas barato el ano pasado." @(@{ albaranId = $alBar.id; lineaAlbaranId = $alBar.lineas[0].id; cantidad = 2 }) 0 @{ canal = "Comercial"; contacto = "Marisa" }
+$null = Call POST "/reclamaciones-venta/$($caro.id)/resolver" @{ acepta = $false; respuesta = "El precio es el de la tarifa vigente, que le enviamos en enero. No hay diferencia que abonar." }
+$menus = Reclamar 4 "FALTA" "Del reparto faltaban doce menus. Tuvieron que comprarlos fuera." @(@{ albaranId = $semanas[1].id; lineaAlbaranId = $semanas[1].lineas[0].id; cantidad = 12 }) ([Math]::Min(9, (Get-Date).Day - 1)) @{
+    canal = "Correo"; contacto = "Intervencion"; referencia = "Reg. 2291/E"; responsableId = $quien; notasInternas = "El conductor recuerda haber descargado todas las cajas. Hay foto del muelle." }
+$null = Call POST "/reclamaciones-venta/$($menus.id)/apuntes" @{ texto = "Hablado con cocina: salieron ocho menus de menos." }
+$null = Call POST "/reclamaciones-venta/$($menus.id)/resolver" @{ acepta = $true; respuesta = "Hemos comprobado que faltaron ocho menus. Se los abonamos."
+    lineas = @(@{ lineaId = $menus.lineas[0].id; compensacion = "Abono"; importe = [Math]::Round($menus.lineas[0].importeReclamado * 8 / 12, 2) }) }
+$tarde = Reclamar 2 "RETRASO" "El curso empezo sin los lotes de formacion: llegaron dos dias despues de lo acordado." @(@{ albaranId = $parte.id; lineaAlbaranId = $parte.lineas[0].id; cantidad = 10; importe = 0 }) 5 @{
+    canal = "EnPersona"; contacto = "Compras"; referencia = "PC-2291"; contestarAntesDe = (Get-Date).AddDays(-2).ToString("yyyy-MM-dd") }
+Paso "4 reclamaciones: la $($mojado.numeroCompleto), repuesta con el albaran $($otroPapel.numero); la $($caro.numeroCompleto), a la que se dice que no; la $($menus.numeroCompleto), por abonar, y la $($tarde.numeroCompleto), sin contestar y fuera de plazo"
 # Pedidos con su dia de entrega, para "Entregar pedidos en bloque": el del bar era para ayer; de tarrinas piden dos clientes mas de lo que hay, asi que
 # el segundo se queda con lo que sobre, y el del ayuntamiento es para la semana que viene.
 function Para([int]$cliente, [int]$dias, $lineasPedido, $mas = @{}) {

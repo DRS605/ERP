@@ -10,7 +10,7 @@ interface Props {
 }
 
 /** Por qué se devuelve, cuándo y en qué almacén entra. */
-export function CamposDevolucion({ form, poner, motivos, almacenes, series = [], de }: Props & { motivos: MotivoIncidencia[]; almacenes: Almacen[]; series?: string[]; /** La que se está cambiando. */ de?: DevolucionVenta }) {
+export function CamposDevolucion({ form, poner, motivos, almacenes, series = [], de, esFalta }: Props & { motivos: MotivoIncidencia[]; almacenes: Almacen[]; series?: string[]; /** La que se está cambiando. */ de?: DevolucionVenta; /** Se le quita porque no le llegó: no hay nada que recibir. */ esFalta?: boolean }) {
   const elegibles = useMotivosParaDevolver(motivos, [form.motivoId]);
   const motivo = motivos.find((m) => m.id === form.motivoId);
   const recibida = de ? de.estado !== "PorRecibir" : false;
@@ -26,7 +26,7 @@ export function CamposDevolucion({ form, poner, motivos, almacenes, series = [],
         </Campo>
         <Campo etiqueta="Qué ha pasado" id="dv_explicacion" ancho={3} obligatorio={motivo?.pideExplicacion}><input id="dv_explicacion" maxLength={500} value={form.explicacion} onChange={(e) => poner({ explicacion: e.target.value })} /></Campo>
         {!de && <Campo etiqueta="Fecha" id="dv_fecha"><input id="dv_fecha" type="date" value={form.fecha} onChange={(e) => poner({ fecha: e.target.value })} /></Campo>}
-        {almacenes.length > 1 && !recibida && (
+        {almacenes.length > 1 && !recibida && !esFalta && (
           <Campo etiqueta="Entra en" id="dv_almacen">
             <select id="dv_almacen" value={form.almacenId} onChange={(e) => poner({ almacenId: e.target.value })}>
               <option value="">El almacén del que salió</option>
@@ -44,7 +44,8 @@ export function CamposDevolucion({ form, poner, motivos, almacenes, series = [],
           </Campo>
         )}
       </div>
-      {!de && (
+      {esFalta && !de && <p className="aviso" role="note">No le llegó: no entra nada en el almacén, y se le quita de lo que paga.</p>}
+      {!de && !esFalta && (
         <div className="elegir-destino donde-esta" role="radiogroup" aria-label="Dónde está la mercancía">
           {LLEGADA.map((x) => (
             <label key={x.nombre} className="casilla">

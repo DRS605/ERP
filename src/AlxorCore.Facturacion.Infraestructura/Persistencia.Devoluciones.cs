@@ -23,6 +23,8 @@ internal sealed class ConfiguracionMotivoIncidencia : IEntityTypeConfiguration<M
         builder.Property(m => m.Destino).HasColumnName("destino").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(m => m.EsDeEnvases).HasColumnName("es_de_envases").IsRequired();
         builder.Property(m => m.PideExplicacion).HasColumnName("pide_explicacion").IsRequired();
+        builder.Property(m => m.EsFalta).HasColumnName("es_falta").IsRequired();
+        builder.Property(m => m.Compensacion).HasColumnName("compensacion").HasMaxLength(20).HasConversion<string>();
         builder.Property(m => m.Activo).HasColumnName("activo").IsRequired();
         builder.HasIndex(m => new { m.GrupoId, m.Codigo }).IsUnique().HasDatabaseName("ux_motivo_incidencia_codigo");
         builder.Ignore(m => m.EventosDominio);
@@ -53,6 +55,9 @@ internal sealed class ConfiguracionDevolucionVenta : IEntityTypeConfiguration<De
         builder.Property(d => d.MotivoId).HasColumnName("motivo_id").IsRequired();
         builder.Property(d => d.MotivoNombre).HasColumnName("motivo_nombre").HasMaxLength(MotivoIncidencia.LongitudMaximaNombre).IsRequired();
         builder.Property(d => d.EsDeEnvases).HasColumnName("es_de_envases").IsRequired();
+        builder.Property(d => d.EsFalta).HasColumnName("es_falta").IsRequired();
+        builder.Property(d => d.ReclamacionId).HasColumnName("reclamacion_id");
+        builder.Property(d => d.ReclamacionNumero).HasColumnName("reclamacion_numero").HasMaxLength(30);
         builder.Property(d => d.Explicacion).HasColumnName("explicacion").HasMaxLength(DevolucionVenta.LongitudMaximaExplicacion);
         builder.Property(d => d.Referencia).HasColumnName("referencia").HasMaxLength(DevolucionVenta.LongitudMaximaReferencia);
         builder.Property(d => d.AlmacenId).HasColumnName("almacen_id");
@@ -201,8 +206,8 @@ internal sealed class RepositorioDevolucionesVenta : IRepositorioDevolucionesVen
         var abonos = vinculos.Facturas;
         return DevolucionVentaDto.Desde(devolucion) with
         {
-            Albaranes = vinculos.AlbaranesDe(devolucion),
-            Facturas = vinculos.FacturasDe(devolucion),
+            Albaranes = vinculos.DeAlbaranes(devolucion.AlbaranIds),
+            Facturas = vinculos.DeFacturas(FacturasDe(devolucion)),
             Abonos = devolucion.Abonos.Select(a => abonos.GetValueOrDefault(a.FacturaId)).OfType<FacturaVinculada>().Distinct().OrderBy(f => f.Fecha).ThenBy(f => f.CreadoEn)
                 .Select(f => new AbonoDeDevolucionDto(f.Documento.Id, f.Documento.Numero, f.Fecha, f.Total, f.Divisa)).ToList(),
         };
@@ -243,7 +248,7 @@ internal sealed class RepositorioDevolucionesVenta : IRepositorioDevolucionesVen
         var vinculos = await VinculosAsync(suyas, ct).ConfigureAwait(false);
         return new ListaDevolucionesVenta(suyas.ConvertAll(d => new DevolucionVentaResumen(d.Id, d.NumeroCompleto, d.Fecha, d.FechaRecepcion, d.ClienteId, d.ClienteNombre, d.FacturarANombre, d.Estado,
             d.MotivoNombre, d.EsDeEnvases, d.Referencia, d.AlmacenNombre, d.TransportistaNombre, d.Lineas.Count, Articulos(d), d.Moneda.AEuros(d.Base), d.Moneda.AEuros(d.BasePorAbonar),
-            vinculos.AlbaranesDe(d), vinculos.FacturasDe(d), d.Abonos.Select(a => vinculos.Facturas.GetValueOrDefault(a.FacturaId)?.Documento).OfType<DocumentoVinculado>().Distinct().ToList(), d.Divisa)), hayMas);
+            vinculos.DeAlbaranes(d.AlbaranIds), vinculos.DeFacturas(FacturasDe(d)), vinculos.DeFacturas(d.Abonos.Select(a => a.FacturaId)), d.Divisa)), hayMas);
     }
 
     public async Task<IReadOnlyList<Guid>> FacturasDeAlbaranesAsync(Guid empresaId, IReadOnlyCollection<Guid> albaranIds, CancellationToken ct = default) =>
@@ -278,18 +283,18 @@ internal sealed class RepositorioDevolucionesVenta : IRepositorioDevolucionesVen
             """).ToListAsync(ct).ConfigureAwait(false);
     }
 
-    public async Task<OrigenesPedidos> EntregasDeClienteAsync(Guid empresaId, Guid clienteId, DateOnly? desde, string? texto, CancellationToken ct = default)
+    public async Task<OrigenesPedidos> EntregasDeClienteAsync(Guid empresaId, Guid clienteId, DateOnly? desde, string? texto, bool todo, CancellationToken ct = default)
     {
         var patron = string.IsNullOrWhiteSpace(texto) ? null : $"%{RepositorioPedidosVenta.Literal(texto.Trim())}%";
         var albaranes = await _contexto.AlbaranesVenta.AsNoTracking().Where(a => a.EmpresaId == empresaId && a.ClienteId == clienteId && a.Estado != EstadoAlbaranVenta.Anulado
-                && (desde == null || a.Fecha >= desde) && a.Lineas.Any(l => l.Cantidad > l.CantidadDevuelta)
+                && (desde == null || a.Fecha >= desde) && a.Lineas.Any(l => todo || l.Cantidad > l.CantidadDevuelta)
                 && (patron == null || EF.Functions.ILike(a.Serie == null ? a.Numero.ToString() : a.Serie + a.Fecha.Year.ToString() + "/" + a.Numero.ToString().PadLeft(5, '0'), patron, "\\")
                     || a.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\") || (l.ReferenciaCliente != null && EF.Functions.ILike(l.ReferenciaCliente, patron, "\\")))
                     || a.Facturaciones.Any(f => _contexto.Facturas.Any(x => x.Id == f.FacturaId && EF.Functions.ILike(x.NumeroCompleto, patron, "\\")))))
             .OrderByDescending(a => a.Fecha).ThenByDescending(a => a.Numero).Take(FiltroDevolvible.Maximo).Select(a => a.Id).ToListAsync(ct).ConfigureAwait(false);
         var facturas = await _contexto.Facturas.AsNoTracking().Where(f => f.EmpresaId == empresaId && f.Estado != EstadoFactura.Anulada && f.TipoFactura != TipoFactura.Rectificativa
                 && (desde == null || f.FechaEmision >= desde)
-                && f.Lineas.Any(l => l.AlbaranId == null && l.ProductoId != null && l.Cantidad > 0m && (l.EntregadoAId == clienteId || (l.EntregadoAId == null && f.ClienteId == clienteId)))
+                && f.Lineas.Any(l => l.AlbaranId == null && (todo || l.ProductoId != null) && l.Cantidad > 0m && (l.EntregadoAId == clienteId || (l.EntregadoAId == null && f.ClienteId == clienteId)))
                 && (patron == null || EF.Functions.ILike(f.NumeroCompleto, patron, "\\")
                     || f.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\") || (l.ReferenciaCliente != null && EF.Functions.ILike(l.ReferenciaCliente, patron, "\\")))))
             .OrderByDescending(f => f.FechaEmision).ThenByDescending(f => f.CreadoEn).Take(FiltroDevolvible.Maximo).Select(f => f.Id).ToListAsync(ct).ConfigureAwait(false);
@@ -302,26 +307,30 @@ internal sealed class RepositorioDevolucionesVenta : IRepositorioDevolucionesVen
         return nombres.Count <= ArticulosEnLista ? string.Join(", ", nombres) : $"{string.Join(", ", nombres.Take(ArticulosEnLista))} y {nombres.Count - ArticulosEnLista} más";
     }
 
-    private sealed record FacturaVinculada(DocumentoVinculado Documento, DateOnly Fecha, DateTimeOffset CreadoEn, decimal Total, string Divisa);
+    private static IEnumerable<Guid> FacturasDe(DevolucionVenta d) => d.Lineas.Select(l => l.FacturaId).OfType<Guid>().Distinct();
 
-    private sealed record Vinculos(IReadOnlyDictionary<Guid, DocumentoVinculado> Albaranes, IReadOnlyDictionary<Guid, FacturaVinculada> Facturas)
+    private Task<DocumentosVinculados> VinculosAsync(IReadOnlyList<DevolucionVenta> devoluciones, CancellationToken ct) =>
+        DocumentosVinculados.LeerAsync(_contexto, devoluciones.SelectMany(d => d.AlbaranIds), devoluciones.SelectMany(d => FacturasDe(d).Concat(d.Abonos.Select(a => a.FacturaId))), ct);
+}
+
+internal sealed record FacturaVinculada(DocumentoVinculado Documento, DateOnly Fecha, DateTimeOffset CreadoEn, decimal Total, string Divisa);
+
+/// <summary>Los albaranes y las facturas que nombran unos documentos, para enlazarlos.</summary>
+internal sealed record DocumentosVinculados(IReadOnlyDictionary<Guid, DocumentoVinculado> Albaranes, IReadOnlyDictionary<Guid, FacturaVinculada> Facturas)
+{
+    public List<DocumentoVinculado> DeAlbaranes(IEnumerable<Guid> ids) => ids.Distinct().Select(id => Albaranes.GetValueOrDefault(id)).OfType<DocumentoVinculado>().ToList();
+
+    public List<DocumentoVinculado> DeFacturas(IEnumerable<Guid> ids) => ids.Distinct().Select(id => Facturas.GetValueOrDefault(id)?.Documento).OfType<DocumentoVinculado>().ToList();
+
+    public static async Task<DocumentosVinculados> LeerAsync(FacturacionDbContext contexto, IEnumerable<Guid> albaranIds, IEnumerable<Guid> facturaIds, CancellationToken ct)
     {
-        public List<DocumentoVinculado> AlbaranesDe(DevolucionVenta d) => d.AlbaranIds.Select(id => Albaranes.GetValueOrDefault(id)).OfType<DocumentoVinculado>().ToList();
-
-        public List<DocumentoVinculado> FacturasDe(DevolucionVenta d) =>
-            d.Lineas.Select(l => l.FacturaId).OfType<Guid>().Distinct().Select(id => Facturas.GetValueOrDefault(id)?.Documento).OfType<DocumentoVinculado>().ToList();
-    }
-
-    private async Task<Vinculos> VinculosAsync(IReadOnlyList<DevolucionVenta> devoluciones, CancellationToken ct)
-    {
-        var deAlbaranes = devoluciones.SelectMany(d => d.AlbaranIds).Distinct().ToList();
-        var albaranes = deAlbaranes.Count == 0 ? [] : (await _contexto.AlbaranesVenta.AsNoTracking().Where(a => deAlbaranes.Contains(a.Id))
+        var (deAlbaranes, deFacturas) = (albaranIds.Distinct().ToList(), facturaIds.Distinct().ToList());
+        var albaranes = deAlbaranes.Count == 0 ? [] : (await contexto.AlbaranesVenta.AsNoTracking().Where(a => deAlbaranes.Contains(a.Id))
                 .Select(a => new { a.Id, a.Serie, a.Fecha, a.Numero, a.Estado, a.Referencia }).ToListAsync(ct).ConfigureAwait(false))
             .ToDictionary(a => a.Id, a => new DocumentoVinculado(a.Id, AlbaranVenta.NumeroDe(a.Serie, a.Fecha, a.Numero), a.Estado.ToString(), a.Referencia));
-        var deFacturas = devoluciones.SelectMany(d => d.Lineas.Select(l => l.FacturaId).OfType<Guid>().Concat(d.Abonos.Select(a => a.FacturaId))).Distinct().ToList();
-        var facturas = deFacturas.Count == 0 ? [] : (await _contexto.Facturas.AsNoTracking().Where(f => deFacturas.Contains(f.Id))
+        var facturas = deFacturas.Count == 0 ? [] : (await contexto.Facturas.AsNoTracking().Where(f => deFacturas.Contains(f.Id))
                 .Select(f => new { f.Id, f.NumeroCompleto, f.Estado, f.FechaEmision, f.CreadoEn, f.Total, f.TotalDivisa, f.Divisa }).ToListAsync(ct).ConfigureAwait(false))
             .ToDictionary(f => f.Id, f => new FacturaVinculada(new DocumentoVinculado(f.Id, f.NumeroCompleto, f.Estado.ToString()), f.FechaEmision, f.CreadoEn, f.TotalDivisa ?? f.Total, f.Divisa));
-        return new Vinculos(albaranes, facturas);
+        return new DocumentosVinculados(albaranes, facturas);
     }
 }

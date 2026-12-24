@@ -19,7 +19,6 @@ internal sealed record DevolvibleDe(Guid? ClienteId, string ClienteNombre, Linea
 public sealed class PreparacionDevoluciones
 {
     private readonly OrigenesDeDevolucion _origenes;
-    private readonly IConsultaDevolucionesVenta _consulta;
     private readonly GestionMotivosIncidencia _motivos;
     private readonly IConsultaProductos _productos;
     private readonly IConsultaClientes _clientes;
@@ -27,11 +26,10 @@ public sealed class PreparacionDevoluciones
     private readonly IStockVentas _stock;
     private readonly IReloj _reloj;
 
-    public PreparacionDevoluciones(OrigenesDeDevolucion origenes, IConsultaDevolucionesVenta consulta, GestionMotivosIncidencia motivos, IConsultaProductos productos, IConsultaClientes clientes,
+    public PreparacionDevoluciones(OrigenesDeDevolucion origenes, GestionMotivosIncidencia motivos, IConsultaProductos productos, IConsultaClientes clientes,
         ObtenerAlbaranVenta albaranes, IStockVentas stock, IReloj reloj)
     {
         _origenes = origenes;
-        _consulta = consulta;
         _motivos = motivos;
         _productos = productos;
         _clientes = clientes;
@@ -53,23 +51,10 @@ public sealed class PreparacionDevoluciones
 
         var texto = string.IsNullOrWhiteSpace(filtro.Texto) ? null : filtro.Texto.Trim();
         var deCliente = filtro.AlbaranId is null && filtro.FacturaId is null;
-        var cuales = filtro.AlbaranId is { } albaranId ? new OrigenesPedidos([albaranId], [])
-            : filtro.FacturaId is { } facturaId ? new OrigenesPedidos([], [facturaId])
-            : await _consulta.EntregasDeClienteAsync(empresaId, filtro.ClienteId!.Value, filtro.Desde, texto, ct).ConfigureAwait(false);
-        var documentos = await _origenes.LeerAsync(empresaId, cuales, ct).ConfigureAwait(false);
-
-        // De un albarán, solo lo suyo, aunque su factura lleve también otros. De una factura, también lo de los albaranes que factura.
-        var suyos = filtro.FacturaId is null ? documentos.Albaranes.Where(a => cuales.Albaranes.Contains(a.Id)).ToList() : documentos.Albaranes;
-        var facturas = cuales.Facturas.Count == 0 ? [] : (await _consulta.CadenaDeFacturasAsync(empresaId, cuales.Facturas, ct).ConfigureAwait(false)).ToHashSet();
-        var lineas = suyos.SelectMany(a => a.Lineas.Where(l => l.PrecioUnitario is null or >= 0m).Select(l => new DevolvibleDe(a.ClienteId, a.ClienteNombre, DeAlbaran(documentos, a, l))))
-            .Concat(documentos.SinAlbaran().Where(l => facturas.Contains(l.DeOrigen.Id)).Select(l => new DevolvibleDe(Receptor(l).Id, Receptor(l).Nombre, DeFactura(documentos, l))))
+        var entregado = await _origenes.BuscarAsync(empresaId, filtro, todo: false, ct).ConfigureAwait(false);
+        var lineas = entregado.EnAlbaranes.Select(x => new DevolvibleDe(x.Albaran.ClienteId, x.Albaran.ClienteNombre, DeAlbaran(entregado.Documentos, x.Albaran, x.Linea)))
+            .Concat(entregado.EnFacturas.Where(l => l.Origen.ProductoId is not null).Select(l => new DevolvibleDe(Receptor(l).Id, Receptor(l).Nombre, DeFactura(entregado.Documentos, l))))
             .Where(l => filtro.ClienteId is null || !deCliente || l.ClienteId == filtro.ClienteId).ToList();
-        if (filtro.FacturaId is not null)
-        {
-            // Lo que va en esa factura, no lo demás de sus albaranes.
-            var enElla = documentos.Facturas.Lineas.Where(l => facturas.Contains(l.DeOrigen.Id)).SelectMany(l => documentos.Albaranes.Select(a => FacturasDeHoy.LineaDe(a, l.Origen))).OfType<Guid>().ToHashSet();
-            lineas = lineas.FindAll(l => l.Linea.LineaAlbaranId is not { } id || enElla.Contains(id));
-        }
 
         var articulos = await _productos.ObtenerVariosAsync(lineas.Select(l => l.Linea.ProductoId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
         var hay = lineas.Where(l => l.Linea.Devolvible > 0m && (l.Linea.ProductoId is not { } id || articulos.GetValueOrDefault(id)?.Tipo != TipoProducto.Servicio) && (!deCliente || Coincide(l.Linea, texto)))
@@ -78,7 +63,7 @@ public sealed class PreparacionDevoluciones
         var clienteId = filtro.ClienteId ?? primera?.ClienteId;
         return Resultado.Ok(new LoDevolvible(clienteId, primera?.ClienteNombre ?? (clienteId is { } c ? (await _clientes.ObtenerAsync(c, ct).ConfigureAwait(false))?.Nombre : null) ?? string.Empty,
             hay.Take(FiltroDevolvible.Maximo).Select(l => l.Linea).ToList(),
-            hay.Count > FiltroDevolvible.Maximo || (deCliente && cuales.Albaranes.Count + cuales.Facturas.Count >= FiltroDevolvible.Maximo)));
+            hay.Count > FiltroDevolvible.Maximo || entregado.HayMas));
     }
 
     /// <summary>Los lotes con los que salió cada línea de un albarán o de una factura.</summary>
@@ -109,8 +94,10 @@ public sealed class PreparacionDevoluciones
         return lotes;
     }
 
-    private static bool Coincide(LineaDevolvible l, string? texto) => texto is null || TextoPlano.SinAcentos($"{l.Descripcion} {l.Numero} {l.ReferenciaCliente} {string.Join(' ', l.Facturas)}")
-        .Contains(TextoPlano.SinAcentos(texto), StringComparison.OrdinalIgnoreCase);
+    private static bool Coincide(LineaDevolvible l, string? texto) => Coincide(texto, l.Descripcion, l.Numero, l.ReferenciaCliente, string.Join(' ', l.Facturas));
+
+    internal static bool Coincide(string? texto, params string?[] donde) =>
+        texto is null || TextoPlano.SinAcentos(string.Join(' ', donde)).Contains(TextoPlano.SinAcentos(texto), StringComparison.OrdinalIgnoreCase);
 
     private static LineaDevolvible DeAlbaran(DocumentosDevueltos documentos, AlbaranVenta a, LineaAlbaranVenta l)
     {
@@ -136,7 +123,8 @@ public sealed class PreparacionDevoluciones
         };
     }
 
-    private static (Guid? Id, string Nombre) Receptor(LineaFacturada l) =>
+    /// <summary>Quién lo recibió.</summary>
+    internal static (Guid? Id, string Nombre) Receptor(LineaFacturada l) =>
         l.Origen.EntregadoAId is { } otro ? (otro, l.Origen.EntregadoANombre ?? string.Empty) : (l.Factura.Factura.ClienteId, l.Factura.Factura.ClienteNombre);
 
     // ------------------------------------------------------------------------- Lo que se devuelve

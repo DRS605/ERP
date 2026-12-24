@@ -123,7 +123,7 @@ public sealed class EmitirRectificativa
         await EmitirAsync(empresaId, await PrepararAsync(empresaId, comando, reservar: true, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
 
     /// <summary>Emite la que abona una devolución. La mercancía ya entró con ella: aquí no se mueve nada.</summary>
-    internal async Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, RectificarFacturasComando comando, AbonoDeDevolucion devolucion, CancellationToken ct) =>
+    internal async Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, RectificarFacturasComando comando, AbonoAnotado devolucion, CancellationToken ct) =>
         await EmitirAsync(empresaId, await PrepararAsync(empresaId, comando, reservar: true, ct).ConfigureAwait(false), ct, devolucion).ConfigureAwait(false);
 
     /// <summary>Cómo están hoy unas facturas, para decir cómo han de quedar.</summary>
@@ -557,7 +557,7 @@ public sealed class EmitirRectificativa
             : null;
     }
 
-    private async Task<Resultado<FacturaDto>> EmitirAsync(Guid empresaId, Resultado<Preparada> preparada, CancellationToken ct, AbonoDeDevolucion? devolucion = null)
+    private async Task<Resultado<FacturaDto>> EmitirAsync(Guid empresaId, Resultado<Preparada> preparada, CancellationToken ct, AbonoAnotado? devolucion = null)
     {
         if (preparada.EsFallo)
         {

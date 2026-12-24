@@ -96,6 +96,7 @@ function Devolucion({ devolucion: d, onCerrar, onCambio }: { devolucion: Devoluc
     ["Entró en", !porRecibir && d.almacenNombre && <Enlace a={`/almacenes/${d.almacenId}`}>{d.almacenNombre}</Enlace>],
     [d.albaranes.length === 1 ? "Albarán" : "Albaranes", d.albaranes.length > 0 && <DocumentosEnlazados documentos={d.albaranes} base="/albaranes" />],
     [d.facturas.length === 1 ? "Factura" : "Facturas", d.facturas.length > 0 && <DocumentosEnlazados documentos={d.facturas} base="/facturas" />],
+    ["Reclamación", d.reclamacion && <DocumentosEnlazados documentos={[d.reclamacion]} base="/reclamaciones" />],
     ["Divisa", textoMoneda(d)],
     ...(edita ? [] : [["Por qué", d.motivoNombre], ["Qué pasó", d.explicacion], ["Su referencia", d.referencia]] as [string, ReactNode][]),
   ];

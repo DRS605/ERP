@@ -5,6 +5,7 @@ import type { DocumentoVinculado } from "./albaranesVenta";
 import { escrito as o } from "./cabeceraVenta";
 import { api } from "./cliente";
 import { hoyIso } from "./hoy";
+import type { Compensacion } from "./reclamacionesVenta";
 import type { RectificativaPrevista } from "./rectificar";
 import { redondear } from "./redondeo";
 
@@ -36,6 +37,10 @@ export interface MotivoIncidencia {
   destino: DestinoDevolucion;
   esDeEnvases: boolean;
   pideExplicacion: boolean;
+  /** Reclaman algo que no les llegó. */
+  esFalta?: boolean;
+  /** Cómo se propone compensar a quien reclama por él. */
+  compensacion?: Compensacion | null;
   activo: boolean;
 }
 export function useMotivosIncidencia(): [MotivoIncidencia[], () => void] {
@@ -90,6 +95,10 @@ export interface DevolucionVenta {
   motivoId: string;
   motivoNombre: string;
   esDeEnvases: boolean;
+  /** Se le quita porque no le llegó. */
+  esFalta?: boolean;
+  /** La reclamación que compensa. */
+  reclamacion?: DocumentoVinculado | null;
   explicacion: string | null;
   referencia: string | null;
   almacenId: string | null;
@@ -181,6 +190,11 @@ export const documentoDe = (l: Origen) => l.albaranId ?? l.facturaId ?? "";
 
 /** De dónde se lee lo que se puede devolver. */
 export interface FuenteDevolvible { que: "clienteId" | "albaranId" | "facturaId"; id: string }
+
+const DE_LA_CONSULTA = { cliente: "clienteId", albaran: "albaranId", factura: "facturaId" } as const;
+/** De qué se parte: ?cliente=, ?albaran= o ?factura=, que también vale para un ticket. */
+export const fuentesDeConsulta = (q: URLSearchParams): FuenteDevolvible[] =>
+  (Object.keys(DE_LA_CONSULTA) as (keyof typeof DE_LA_CONSULTA)[]).flatMap((k) => { const id = q.get(k); return id ? [{ que: DE_LA_CONSULTA[k], id }] : []; }).slice(0, 1);
 
 /** Lo que se puede devolver de unos documentos o de un cliente, con lo que coincide con lo que se busca primero. */
 export function useDevolvible(fuentes: FuenteDevolvible[], texto: string) {
@@ -288,7 +302,7 @@ const lineas = (f: FormularioDevolucion) => seDevuelve(f).map((p) => ({
   cantidad: cuanto(p), albaranId: p.origen.albaranId, lineaAlbaranId: p.origen.lineaAlbaranId, facturaId: p.origen.facturaId, lineaFacturaId: p.origen.lineaFacturaId, destino: o(p.destino), lote: o(p.lote), motivoId: o(p.motivoId),
 }));
 /** El cuerpo de POST /devoluciones-venta. */
-export const cuerpoDevolucionNueva = (f: FormularioDevolucion) => ({ ...cabecera(f), fecha: o(f.fecha), recibida: f.recibida, serie: o(f.serie), lineas: lineas(f) });
+export const cuerpoDevolucionNueva = (f: FormularioDevolucion, reclamacionId: string | null = null) => ({ ...cabecera(f), fecha: o(f.fecha), recibida: f.recibida, serie: o(f.serie), reclamacionId, lineas: lineas(f) });
 /** El de PUT /devoluciones-venta/{id}. Lo que lleva solo se cambia mientras no ha llegado. */
 export const cuerpoDevolucion = (f: FormularioDevolucion, porRecibir: boolean) => ({ ...cabecera(f), lineas: porRecibir ? lineas(f) : null });
 

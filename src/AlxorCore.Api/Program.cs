@@ -78,6 +78,7 @@ builder.Services.AgregarModuloAnalitica(builder.Configuration);
 // que solo registraba en el log; debe registrarse tras los módulos para ser el resuelto.
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IPublicadorEventos, AlxorCore.Api.Comun.PublicadorEventosIntegraciones>();
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IComprobadorUso, AlxorCore.Api.Comun.ComprobadorUso>();
+builder.Services.AddScoped<AlxorCore.Facturacion.Aplicacion.IUsuariosDeEmpresa, AlxorCore.Api.Comun.UsuariosDeEmpresa>();
 builder.Services.AddScoped<AlxorCore.Nucleo.Aplicacion.IReferenciasCondicionesTercero, AlxorCore.Api.Comun.ReferenciasCondicionesTercero>();
 builder.Services.AddScoped<AlxorCore.Terceros.Aplicacion.IFamiliasArticulo, AlxorCore.Api.Comun.FamiliasArticulo>();
 builder.Services.AddScoped<AlxorCore.Catalogo.Aplicacion.IMaestrosDeFicha, AlxorCore.Api.Comun.MaestrosDeFichaCatalogo>();
@@ -323,6 +324,7 @@ app.MapearFacturacion();
 app.MapearVentas();
 app.MapearAlbaranesVenta();
 app.MapearDevolucionesVenta();
+app.MapearReclamacionesVenta();
 app.MapearCartasPorte();
 app.MapearGastos();
 app.MapearRecepcion();

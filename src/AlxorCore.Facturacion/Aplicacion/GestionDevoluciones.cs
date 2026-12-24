@@ -19,6 +19,7 @@ public sealed class GestionDevoluciones
     private readonly OrigenesDeDevolucion _origenes;
     private readonly PreparacionDevoluciones _preparacion;
     private readonly DevolucionesDeAlbaran _deAlbaran;
+    private readonly CompensacionesDeReclamacion _reclamaciones;
     private readonly GestionMotivosIncidencia _motivos;
     private readonly CabecerasDeVenta _cabeceras;
     private readonly IConsultaAlmacenes _almacenes;
@@ -32,7 +33,7 @@ public sealed class GestionDevoluciones
     private readonly IReloj _reloj;
 
     public GestionDevoluciones(IRepositorioDevolucionesVenta devoluciones, IConsultaDevolucionesVenta consulta, OrigenesDeDevolucion origenes, PreparacionDevoluciones preparacion,
-        DevolucionesDeAlbaran deAlbaran, GestionMotivosIncidencia motivos, CabecerasDeVenta cabeceras, IConsultaAlmacenes almacenes, IStockVentas stock, IServicioNumeracion numeracion,
+        DevolucionesDeAlbaran deAlbaran, CompensacionesDeReclamacion reclamaciones, GestionMotivosIncidencia motivos, CabecerasDeVenta cabeceras, IConsultaAlmacenes almacenes, IStockVentas stock, IServicioNumeracion numeracion,
         IResolverSerie series, IControlBloqueoDocumentos control, ContabilidadAlbaranes contabilidad, DespacharSalida despachar, IUnidadDeTrabajoFacturacion unidad, IReloj reloj)
     {
         _devoluciones = devoluciones;
@@ -40,6 +41,7 @@ public sealed class GestionDevoluciones
         _origenes = origenes;
         _preparacion = preparacion;
         _deAlbaran = deAlbaran;
+        _reclamaciones = reclamaciones;
         _motivos = motivos;
         _cabeceras = cabeceras;
         _almacenes = almacenes;
@@ -66,17 +68,23 @@ public sealed class GestionDevoluciones
     public async Task<Resultado<DevolucionVentaDto>> CrearAsync(Guid empresaId, DevolucionVentaComando d, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(d);
-        var motivo = await _motivos.ParaDevolverAsync(d.MotivoId, null, ct).ConfigureAwait(false);
+        var pedidas = d.Lineas ?? [];
+        var cuales = De(pedidas);
+        await _origenes.ReservarAsync(empresaId, () => Task.FromResult(cuales), ct).ConfigureAwait(false);
+        var reclamacion = d.ReclamacionId is { } compensa ? await _reclamaciones.LeerAsync(empresaId, compensa, ct).ConfigureAwait(false) : null;
+        if (reclamacion is { EsFallo: true })
+        {
+            return No(reclamacion.Error);
+        }
+
+        var motivo = await _motivos.ParaDevolverAsync(d.MotivoId ?? reclamacion?.Valor.MotivoId, reclamacion?.Valor.MotivoId, ct).ConfigureAwait(false);
         if (motivo.EsFallo)
         {
             return No(motivo.Error);
         }
 
-        var pedidas = d.Lineas ?? [];
-        var cuales = De(pedidas);
-        await _origenes.ReservarAsync(empresaId, () => Task.FromResult(cuales), ct).ConfigureAwait(false);
         var documentos = await _origenes.LeerAsync(empresaId, cuales, ct).ConfigureAwait(false);
-        var preparada = await _preparacion.LineasAsync(empresaId, documentos, pedidas, motivo.Valor, [], ct).ConfigureAwait(false);
+        var preparada = await _preparacion.LineasAsync(empresaId, documentos, pedidas, motivo.Valor, reclamacion?.Valor.Lineas.Select(l => l.MotivoId).OfType<Guid>().ToList() ?? [], ct).ConfigureAwait(false);
         if (preparada.EsFallo)
         {
             return No(preparada.Error);
@@ -108,6 +116,11 @@ public sealed class GestionDevoluciones
             return No(noEntra);
         }
 
+        if (reclamacion is not null && CompensacionesDeReclamacion.NoCubre(reclamacion.Valor, provisional.Valor) is { } otraCosa)
+        {
+            return No(otraCosa);
+        }
+
         var numero = await _numeracion.SiguienteAsync(empresaId, TipoDocumento.DevolucionVenta, fecha.Year, serie, ct).ConfigureAwait(false);
         if (numero.EsFallo)
         {
@@ -118,6 +131,15 @@ public sealed class GestionDevoluciones
         if (nueva.EsFallo)
         {
             return No(nueva.Error);
+        }
+
+        if (reclamacion is not null)
+        {
+            nueva.Valor.EstablecerReclamacion(reclamacion.Valor);
+            if (await _reclamaciones.PonerDevolucionAsync(reclamacion.Valor, nueva.Valor, nueva: true, ct).ConfigureAwait(false) is { EsFallo: true } noCompensa)
+            {
+                return No(noCompensa.Error);
+            }
         }
 
         _devoluciones.Agregar(nueva.Valor);
@@ -175,6 +197,12 @@ public sealed class GestionDevoluciones
             if (await _stock.NoSePuedeRecogerAsync(empresaId, _preparacion.Vuelven(documentos, devolucion), cabecera.Valor.AlmacenId, ct).ConfigureAwait(false) is { } noEntra)
             {
                 return No(noEntra);
+            }
+
+            if (devolucion.ReclamacionId is { } compensa && await _reclamaciones.LeerAsync(empresaId, compensa, ct).ConfigureAwait(false) is { EsCorrecto: true, Valor: var reclamacion }
+                && await _reclamaciones.PonerDevolucionAsync(reclamacion, devolucion, nueva: false, ct).ConfigureAwait(false) is { EsFallo: true } noCompensa)
+            {
+                return No(noCompensa.Error);
             }
         }
 
@@ -243,6 +271,7 @@ public sealed class GestionDevoluciones
             return No(no.Error);
         }
 
+        await _reclamaciones.QuitarAsync(empresaId, id, ct).ConfigureAwait(false);
         await GuardarAsync(devolucion, documentos, habiaEntrado ? a => a.QuitarDevolucion(id) : null, ct).ConfigureAwait(false);
         if (habiaEntrado)
         {

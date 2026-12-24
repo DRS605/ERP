@@ -44,7 +44,7 @@ internal static class FormatoPrecios
 
     public static InformePdfColumna Col(string titulo, float peso) => new(titulo, false, peso);
 
-    public static InformePdfColumna Cifra(string titulo) => new(titulo, true);
+    public static InformePdfColumna Cifra(string titulo, float? peso = null) => new(titulo, true, peso);
 
     private static string Escapar(string valor) =>
         valor.Contains(';', StringComparison.Ordinal) || valor.Contains('"', StringComparison.Ordinal) || valor.Contains('\n', StringComparison.Ordinal)

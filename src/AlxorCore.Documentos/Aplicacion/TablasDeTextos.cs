@@ -122,6 +122,31 @@ internal static class TablasDeTextos
         Factura {0} de {1}: {2} | Invoice {0} of {1}: {2} | Facture {0} du {1} : {2} | Rechnung {0} vom {1}: {2} | Fattura {0} del {1}: {2} | Fatura {0} de {1}: {2}
         Albarán {0} | Delivery note {0} | Bon de livraison {0} | Lieferschein {0} | Bolla di consegna {0} | Nota de entrega {0}
         Albarán {0} del {1} | Delivery note {0} of {1} | Bon de livraison {0} du {1} | Lieferschein {0} vom {1} | Bolla di consegna {0} del {1} | Nota de entrega {0} de {1}
+        Reclamación | Complaint | Réclamation | Reklamation | Reclamo | Reclamação
+        Reclamación {0} | Complaint {0} | Réclamation {0} | Reklamation {0} | Reclamo {0} | Reclamação {0}
+        Respuesta a la reclamación {0} | Reply to complaint {0} | Réponse à la réclamation {0} | Antwort auf die Reklamation {0} | Risposta al reclamo {0} | Resposta à reclamação {0}
+        Lo que nos ha indicado | What you reported | Ce que vous nous avez signalé | Ihre Beanstandung | Quanto ci ha segnalato | O que nos indicou
+        Nuestra respuesta | Our reply | Notre réponse | Unsere Antwort | La nostra risposta | A nossa resposta
+        Resultado | Outcome | Décision | Entscheidung | Esito | Resultado
+        Aceptada | Accepted | Acceptée | Anerkannt | Accolto | Aceite
+        Aceptada en parte | Partly accepted | Acceptée en partie | Teilweise anerkannt | Accolto in parte | Aceite em parte
+        No aceptada | Not accepted | Non acceptée | Nicht anerkannt | Non accolto | Não aceite
+        Fecha de la respuesta | Date of reply | Date de la réponse | Datum der Antwort | Data della risposta | Data da resposta
+        Reclamado | Claimed | Réclamé | Beanstandet | Reclamato | Reclamado
+        Compensación | Compensation | Compensation | Ausgleich | Compensazione | Compensação
+        Abono de {0} | Credit of {0} | Avoir de {0} | Gutschrift über {0} | Accredito di {0} | Crédito de {0}
+        Reposición de {0} | Replacement of {0} | Remplacement de {0} | Ersatzlieferung von {0} | Sostituzione di {0} | Reposição de {0}
+        Devolución de {0} | Return of {0} | Retour de {0} | Rückgabe von {0} | Reso di {0} | Devolução de {0}
+        Se descuentan {0} | Deduction of {0} | Déduction de {0} | Abzug von {0} | Detrazione di {0} | Dedução de {0}
+        Sin compensación | No compensation | Sans compensation | Kein Ausgleich | Nessuna compensazione | Sem compensação
+        Compensada con | Settled with | Compensée par | Ausgeglichen mit | Compensato con | Compensada com
+        Fotos | Photos | Photos | Fotos | Foto | Fotografias
+        Hemos recibido su reclamación y la estamos estudiando. | We have received your complaint and are looking into it. | Nous avons bien reçu votre réclamation et nous l'étudions. | Wir haben Ihre Reklamation erhalten und prüfen sie. | Abbiamo ricevuto il suo reclamo e lo stiamo esaminando. | Recebemos a sua reclamação e estamos a analisá-la.
+        Hemos recibido su reclamación y la estamos estudiando. Le contestaremos antes del {0}. | We have received your complaint and are looking into it. We will reply by {0}. | Nous avons bien reçu votre réclamation et nous l'étudions. Nous vous répondrons avant le {0}. | Wir haben Ihre Reklamation erhalten und prüfen sie. Sie erhalten bis zum {0} eine Antwort. | Abbiamo ricevuto il suo reclamo e lo stiamo esaminando. Le risponderemo entro il {0}. | Recebemos a sua reclamação e estamos a analisá-la. Responderemos até {0}.
+        Los importes no incluyen impuestos. | Amounts exclude taxes. | Montants hors taxes. | Beträge ohne Steuern. | Importi al netto delle imposte. | Valores sem impostos.
+        Adjuntamos la respuesta a su reclamación. | Please find attached our reply to your complaint. | Veuillez trouver ci-joint la réponse à votre réclamation. | Anbei erhalten Sie unsere Antwort auf Ihre Reklamation. | In allegato trova la risposta al suo reclamo. | Segue em anexo a resposta à sua reclamação.
+        Hemos recibido su reclamación. Adjuntamos un resumen de lo que nos ha indicado. | We have received your complaint. Please find attached a summary of what you reported. | Nous avons bien reçu votre réclamation. Veuillez trouver ci-joint un résumé de ce que vous nous avez signalé. | Wir haben Ihre Reklamation erhalten. Anbei erhalten Sie eine Zusammenfassung Ihrer Beanstandung. | Abbiamo ricevuto il suo reclamo. In allegato trova un riepilogo di quanto ci ha segnalato. | Recebemos a sua reclamação. Segue em anexo um resumo do que nos indicou.
+        Reclamación {0} del {1} | Complaint {0} of {1} | Réclamation {0} du {1} | Reklamation {0} vom {1} | Reclamo {0} del {1} | Reclamação {0} de {1}
         Devolución {0} | Goods return note {0} | Bon de retour {0} | Warenrücksendung {0} | Bolla di reso {0} | Nota de devolução {0}
         Pedido {0} | Order {0} | Commande {0} | Auftrag {0} | Ordine {0} | Encomenda {0}
         Presupuesto {0} | Quotation {0} | Devis {0} | Angebot {0} | Preventivo {0} | Orçamento {0}

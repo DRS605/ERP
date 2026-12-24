@@ -97,6 +97,11 @@ internal sealed record DocumentosDevueltos(IReadOnlyList<AlbaranVenta> Albaranes
         Albaranes.SelectMany(a => a.Lineas.Select(l => (Albaran: a, Linea: l))).FirstOrDefault(x => x.Linea.Id == lineaId) is { Linea: not null } suya ? suya : null;
 }
 
+/// <summary>Lo que se le entregó a un cliente y lo que se le facturó sin albarán, según lo que se haya buscado.</summary>
+/// <param name="EnFacturas">Las líneas que no salen de ningún albarán: mercancía, servicios y cargos.</param>
+/// <param name="HayMas">Hay más documentos de los que se han leído.</param>
+internal sealed record Entregado(DocumentosDevueltos Documentos, IReadOnlyList<(AlbaranVenta Albaran, LineaAlbaranVenta Linea)> EnAlbaranes, IReadOnlyList<LineaFacturada> EnFacturas, bool HayMas);
+
 /// <summary>De qué documentos sale una devolución.</summary>
 public sealed record OrigenesPedidos(IReadOnlyCollection<Guid> Albaranes, IReadOnlyCollection<Guid> Facturas);
 
@@ -156,6 +161,34 @@ public sealed class OrigenesDeDevolucion
             await _albaranes.BloquearAsync(empresaId, ct).ConfigureAwait(false);
             conAlbaranes = true;
         }
+    }
+
+    /// <summary>
+    /// Lo que se le entregó con un albarán, lo que lleva una factura o un ticket —también lo de los albaranes que factura— o lo último que se llevó un cliente.
+    /// </summary>
+    /// <param name="todo">También lo que ya ha devuelto entero y lo que se le facturó sin ser un artículo.</param>
+    internal async Task<Entregado> BuscarAsync(Guid empresaId, FiltroDevolvible filtro, bool todo, CancellationToken ct)
+    {
+        var deCliente = filtro.AlbaranId is null && filtro.FacturaId is null;
+        var cuales = filtro.AlbaranId is { } albaranId ? new OrigenesPedidos([albaranId], [])
+            : filtro.FacturaId is { } facturaId ? new OrigenesPedidos([], [facturaId])
+            : await _consulta.EntregasDeClienteAsync(empresaId, filtro.ClienteId!.Value, filtro.Desde, string.IsNullOrWhiteSpace(filtro.Texto) ? null : filtro.Texto.Trim(), todo, ct).ConfigureAwait(false);
+        var documentos = await LeerAsync(empresaId, cuales, ct).ConfigureAwait(false);
+
+        // De un albarán, solo lo suyo, aunque su factura lleve también otros.
+        var suyos = (filtro.FacturaId is null ? documentos.Albaranes.Where(a => cuales.Albaranes.Contains(a.Id)) : documentos.Albaranes)
+            .SelectMany(a => a.Lineas.Where(l => l.PrecioUnitario is null or >= 0m).Select(l => (Albaran: a, Linea: l))).ToList();
+        var facturas = cuales.Facturas.Count == 0 ? [] : (await _consulta.CadenaDeFacturasAsync(empresaId, cuales.Facturas, ct).ConfigureAwait(false)).ToHashSet();
+        if (filtro.FacturaId is not null)
+        {
+            // Lo que va en esa factura, no lo demás de sus albaranes.
+            var enElla = documentos.Facturas.Lineas.Where(l => facturas.Contains(l.DeOrigen.Id)).SelectMany(l => documentos.Albaranes.Select(a => FacturasDeHoy.LineaDe(a, l.Origen))).OfType<Guid>().ToHashSet();
+            suyos.RemoveAll(x => !enElla.Contains(x.Linea.Id));
+        }
+
+        return new Entregado(documentos, suyos,
+            documentos.Facturas.Lineas.Where(l => facturas.Contains(l.DeOrigen.Id) && l.Origen is { AlbaranId: null, EsImpuestoPlastico: false } && l.Linea is { Cantidad: > 0m, Linea.PrecioDocumento: >= 0m }).ToList(),
+            deCliente && cuales.Albaranes.Count + cuales.Facturas.Count >= FiltroDevolvible.Maximo);
     }
 
     internal async Task<DocumentosDevueltos> LeerAsync(Guid empresaId, OrigenesPedidos cuales, CancellationToken ct)

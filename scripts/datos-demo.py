@@ -1061,6 +1061,29 @@ def main():
     por_llegar = llamar("POST", "/devoluciones-venta", {"motivoId": causas["SOBRA"], "recibida": False, "transportistaId": tba, "bultos": 1, "referencia": "RMA-2291",
                                                        "lineas": [{"albaranId": parte["id"], "lineaAlbaranId": parte["lineas"][0]["id"], "cantidad": 7}]})
     paso(f"3 devoluciones: la {zumos_malos['numeroCompleto']} del bar, abonada con la {abonada['numero']}; la {del_mostrador['numeroCompleto']} de un ticket, por abonar, y la {por_llegar['numeroCompleto']}, que está por llegar")
+    # Lo que reclaman: el bar, un paquete de papel mojado, que se le repone, y un precio que no es el que recuerda, al que se le dice que no; el ayuntamiento, unos menús
+    # que no llegaron, reconocidos en parte y por abonar; y una editorial, un retraso que nadie ha contestado todavía y ya está fuera de plazo.
+    def reclamar(cliente, motivo, descripcion, lineas=(), hace=0, **mas):
+        return llamar("POST", "/reclamaciones-venta", {"clienteId": clientes[cliente], "motivoId": causas[motivo], "descripcion": descripcion, "fecha": (HOY - timedelta(days=hace)).isoformat(),
+                                                       "lineas": [{"albaranId": a["id"], "lineaAlbaranId": l["id"], "cantidad": n, **suyo} for a, l, n, suyo in lineas], **mas})
+
+    quien = llamar("GET", "/reclamaciones-venta/opciones")["responsables"][0]["id"]
+    de_papel = next(l for l in varios["lineas"] if l["productoId"] == papel)
+    mojado = reclamar(3, "ROTURA", "El paquete de papel llegó mojado y no se puede usar.", [(varios, de_papel, 1, {})], canal="Telefono", contacto="Marisa, desde la barra", responsableId=quien)
+    llamar("POST", f"/reclamaciones-venta/{mojado['id']}/resolver", {"acepta": True, "respuesta": "Sentimos lo ocurrido. Le mandamos otro paquete con el próximo reparto, sin coste.",
+                                                                    "lineas": [{"lineaId": mojado["lineas"][0]["id"], "compensacion": "Reposicion", "cantidad": 1}]})
+    otro_papel = llamar("POST", f"/reclamaciones-venta/{mojado['id']}/reponer", {})["hechas"][0]
+    caro = reclamar(3, "PRECIO", "Dice que el zumo le salía más barato el año pasado.", [(al_bar, al_bar["lineas"][0], 2, {})], canal="Comercial", contacto="Marisa")
+    llamar("POST", f"/reclamaciones-venta/{caro['id']}/resolver", {"acepta": False, "respuesta": "El precio es el de la tarifa vigente, que le enviamos en enero. No hay diferencia que abonar."})
+    menus = reclamar(4, "FALTA", "Del reparto faltaban doce menús. Tuvieron que comprarlos fuera.", [(semanas[1], semanas[1]["lineas"][0], 12, {})], min(9, HOY.day - 1), canal="Correo",
+                     contacto="Intervención", referencia="Reg. 2291/E", responsableId=quien, notasInternas="El conductor recuerda haber descargado todas las cajas. Hay foto del muelle.")
+    llamar("POST", f"/reclamaciones-venta/{menus['id']}/apuntes", {"texto": "Hablado con cocina: salieron ocho menús de menos."})
+    llamar("POST", f"/reclamaciones-venta/{menus['id']}/resolver", {"acepta": True, "respuesta": "Hemos comprobado que faltaron ocho menús. Se los abonamos.",
+                                                                   "lineas": [{"lineaId": menus["lineas"][0]["id"], "compensacion": "Abono", "importe": round(menus["lineas"][0]["importeReclamado"] * 8 / 12, 2)}]})
+    tarde = reclamar(2, "RETRASO", "El curso empezó sin los lotes de formación: llegaron dos días después de lo acordado.", [(parte, parte["lineas"][0], 10, {"importe": 0})], 5, canal="EnPersona", contacto="Compras",
+                     referencia="PC-2291", contestarAntesDe=(HOY - timedelta(days=2)).isoformat())
+    paso(f"4 reclamaciones: la {mojado['numeroCompleto']}, repuesta con el albarán {otro_papel['numero']}; la {caro['numeroCompleto']}, a la que se dice que no; la {menus['numeroCompleto']}, por abonar, y la "
+         f"{tarde['numeroCompleto']}, sin contestar y fuera de plazo")
     # Pedidos con su día de entrega, para «Entregar pedidos en bloque»: el del bar era para ayer; de tarrinas piden dos clientes más de lo que hay, así que
     # el segundo se queda con lo que sobre, y el del ayuntamiento es para la semana que viene.
     def para(cliente, dias, lineas, **mas):

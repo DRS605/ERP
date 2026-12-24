@@ -20,8 +20,10 @@ public enum DestinoDevolucion
 /// <param name="Destino">Lo que se propone hacer con la mercancía que se devuelve por él.</param>
 /// <param name="EsDeEnvases">Devuelven envases o embalajes, no mercancía: la rectificativa lo declara como tal (LIVA art. 80.Uno.1.º).</param>
 /// <param name="PideExplicacion">El documento tiene que decir qué ha pasado.</param>
+/// <param name="EsFalta">Reclaman algo que no les llegó: si se les quita de la factura, esa parte de la venta queda sin efecto, y no hay nada que devolver.</param>
+/// <param name="Compensacion">Cómo se propone compensar al que reclama por él. Null = nada en especial.</param>
 public sealed record DatosMotivoIncidencia(string Codigo, string Nombre, bool ParaDevoluciones = true, bool ParaReclamaciones = false, DestinoDevolucion Destino = DestinoDevolucion.Almacen,
-    bool EsDeEnvases = false, bool PideExplicacion = false);
+    bool EsDeEnvases = false, bool PideExplicacion = false, bool EsFalta = false, CompensacionReclamacion? Compensacion = null);
 
 /// <summary>Por qué devuelve un cliente lo que ha comprado, o por qué reclama. Los comparten todas las empresas del grupo.</summary>
 public sealed class MotivoIncidencia : RaizAgregadoGrupo<Guid>
@@ -59,6 +61,12 @@ public sealed class MotivoIncidencia : RaizAgregadoGrupo<Guid>
 
     public bool PideExplicacion { get; private set; }
 
+    /// <summary>Reclaman algo que no les llegó.</summary>
+    public bool EsFalta { get; private set; }
+
+    /// <summary>Cómo se propone compensar al que reclama por él.</summary>
+    public CompensacionReclamacion? Compensacion { get; private set; }
+
     /// <summary>Uno de baja no se ofrece en documentos nuevos.</summary>
     public bool Activo { get; private set; }
 
@@ -86,6 +94,8 @@ public sealed class MotivoIncidencia : RaizAgregadoGrupo<Guid>
         Destino = d.Destino;
         EsDeEnvases = d.ParaDevoluciones && d.EsDeEnvases;
         PideExplicacion = d.PideExplicacion;
+        EsFalta = d.ParaReclamaciones && d.EsFalta;
+        Compensacion = d.ParaReclamaciones ? d.Compensacion : null;
     }
 
     private static Error? Revisar(DatosMotivoIncidencia d)
@@ -96,6 +106,7 @@ public sealed class MotivoIncidencia : RaizAgregadoGrupo<Guid>
             : string.IsNullOrWhiteSpace(d.Nombre) || d.Nombre.Trim().Length > LongitudMaximaNombre
                 ? Error.Validacion("motivo_incidencia.nombre_no_valido", $"El nombre es obligatorio y no puede pasar de {LongitudMaximaNombre} caracteres.")
             : !Enum.IsDefined(d.Destino) ? Error.Validacion("motivo_incidencia.destino_no_valido", "Di qué se hace con lo que se devuelve.")
+            : d.Compensacion is { } compensacion && !Enum.IsDefined(compensacion) ? Error.Validacion("motivo_incidencia.compensacion_no_valida", "Di cómo se propone compensar a quien reclama por él.")
             : !(d.ParaDevoluciones || d.ParaReclamaciones) ? Error.Validacion("motivo_incidencia.sin_uso", "Marca si es para devoluciones, para reclamaciones o para las dos.")
             : null;
     }
@@ -103,17 +114,17 @@ public sealed class MotivoIncidencia : RaizAgregadoGrupo<Guid>
     /// <summary>Los que trae el programa.</summary>
     public static readonly IReadOnlyList<DatosMotivoIncidencia> Habituales =
     [
-        new("DEFECTO", "Defectuoso o en mal estado", ParaReclamaciones: true, Destino: DestinoDevolucion.Revision),
-        new("ROTURA", "Roto en el transporte", ParaReclamaciones: true, Destino: DestinoDevolucion.NoVuelve),
-        new("CADUCADO", "Caducado o con poca vida", ParaReclamaciones: true, Destino: DestinoDevolucion.NoVuelve),
-        new("ERROR", "No es lo que pidió", ParaReclamaciones: true),
+        new("DEFECTO", "Defectuoso o en mal estado", ParaReclamaciones: true, Destino: DestinoDevolucion.Revision, Compensacion: CompensacionReclamacion.Devolucion),
+        new("ROTURA", "Roto en el transporte", ParaReclamaciones: true, Destino: DestinoDevolucion.NoVuelve, Compensacion: CompensacionReclamacion.Reposicion),
+        new("CADUCADO", "Caducado o con poca vida", ParaReclamaciones: true, Destino: DestinoDevolucion.NoVuelve, Compensacion: CompensacionReclamacion.Reposicion),
+        new("ERROR", "No es lo que pidió", ParaReclamaciones: true, Compensacion: CompensacionReclamacion.Devolucion),
         new("SOBRA", "Se le mandó de más"),
         new("NOQUIERE", "Ya no lo quiere"),
         new("RECHAZADO", "No lo aceptó al entregarlo"),
         new("ENVASES", "Devuelve los envases", EsDeEnvases: true),
-        new("FALTA", "Le falta mercancía", ParaDevoluciones: false, ParaReclamaciones: true),
-        new("RETRASO", "Llegó tarde", ParaDevoluciones: false, ParaReclamaciones: true),
-        new("PRECIO", "No está de acuerdo con el precio", ParaDevoluciones: false, ParaReclamaciones: true),
+        new("FALTA", "Le falta mercancía", ParaDevoluciones: false, ParaReclamaciones: true, EsFalta: true, Compensacion: CompensacionReclamacion.Reposicion),
+        new("RETRASO", "Llegó tarde", ParaDevoluciones: false, ParaReclamaciones: true, Compensacion: CompensacionReclamacion.Nada),
+        new("PRECIO", "No está de acuerdo con el precio", ParaDevoluciones: false, ParaReclamaciones: true, Compensacion: CompensacionReclamacion.Abono),
         new("OTRO", "Otro motivo", ParaReclamaciones: true, Destino: DestinoDevolucion.Revision, PideExplicacion: true),
     ];
 }

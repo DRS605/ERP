@@ -38,6 +38,7 @@ public static class CatalogoAjustes
     public const string VentasPreciosIvaIncluido = "ventas.precios_iva_incluido";
     public const string VentasIvaDefecto = "ventas.iva_defecto";
     public const string VentasDiasValidezPresupuesto = "ventas.dias_validez_presupuesto";
+    public const string VentasDiasReclamacion = "ventas.dias_respuesta_reclamacion";
     public const string VentasImpuestoPlasticoAparte = "ventas.impuesto_plastico_aparte";
     public const string IvaGranEmpresa = "iva.gran_empresa";
     public const string ComprasPrecioProveedorAlRecibir = "compras.precio_proveedor_al_recibir";
@@ -58,6 +59,7 @@ public static class CatalogoAjustes
         new DefinicionAjuste(VentasPreciosIvaIncluido, "Ventas", TipoAjuste.Booleano, "false", "Los precios de las líneas de venta se tratan con IVA incluido."),
         new DefinicionAjuste(VentasIvaDefecto, "Ventas", TipoAjuste.Texto, "IVA21", "Código de IVA por defecto en las líneas de venta sin IVA ni artículo (p. ej. IVA21, IVA10, IVA4)."),
         new DefinicionAjuste(VentasDiasValidezPresupuesto, "Ventas", TipoAjuste.Entero, "30", "Días que vale un presupuesto nuevo si no se dice otra cosa."),
+        new DefinicionAjuste(VentasDiasReclamacion, "Ventas", TipoAjuste.Entero, "15", "Días para contestar a la reclamación de un cliente. Con 0 no se le pone plazo."),
         new DefinicionAjuste(VentasImpuestoPlasticoAparte, "Ventas", TipoAjuste.Booleano, "true", "El impuesto de los envases de plástico que fabrica la empresa se añade en una línea aparte de la factura. Si no, se entiende incluido en el precio y la factura solo dice cuánto es."),
         new DefinicionAjuste(IvaGranEmpresa, "Impuestos", TipoAjuste.Booleano, "false", "La empresa vendió más de 6.010.121,04 € el año anterior: para recuperar el IVA de una factura que no se cobra hay que esperar un año en vez de seis meses. Si lo que se facturó con el ERP ya pasa de esa cifra se tiene en cuenta aunque no se marque."),
         new DefinicionAjuste(ComprasPrecioProveedorAlRecibir, "Compras", TipoAjuste.Booleano, "true", "Al recibir mercancía, un precio distinto al del proveedor en el pedido pasa a ser su precio en la ficha del artículo (se puede cambiar en cada recepción)."),

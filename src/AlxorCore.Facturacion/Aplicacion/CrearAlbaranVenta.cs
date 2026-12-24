@@ -105,7 +105,16 @@ public sealed class CrearAlbaranVenta
         return await HacerAsync(empresaId, d, ct).ConfigureAwait(false);
     }
 
-    private async Task<Resultado<AlbaranVentaDto>> HacerAsync(Guid empresaId, CrearAlbaranVentaComando d, CancellationToken ct)
+    /// <summary>Hace uno que nace cerrado sin factura.</summary>
+    /// <param name="motivo">Por qué no se factura.</param>
+    /// <param name="anotar">Lo que hay que cambiar a la vez que se guarda.</param>
+    internal async Task<Resultado<AlbaranVentaDto>> SinCobrarAsync(Guid empresaId, CrearAlbaranVentaComando d, string motivo, Func<AlbaranVenta, Task<Resultado>> anotar, CancellationToken ct)
+    {
+        await _albaranes.BloquearAsync(empresaId, ct).ConfigureAwait(false);
+        return await HacerAsync(empresaId, d, ct, async a => a.CerrarSinFactura(motivo, _reloj.AhoraUtc) is { EsFallo: true } no ? no : await anotar(a).ConfigureAwait(false)).ConfigureAwait(false);
+    }
+
+    private async Task<Resultado<AlbaranVentaDto>> HacerAsync(Guid empresaId, CrearAlbaranVentaComando d, CancellationToken ct, Func<AlbaranVenta, Task<Resultado>>? antesDeGuardar = null)
     {
         var pedidas = d.Lineas ?? [];
         if (pedidas.Count == 0)
@@ -206,6 +215,11 @@ public sealed class CrearAlbaranVenta
         albaran.EstablecerObservaciones(c.Observaciones);
         albaran.EstablecerNotasInternas(d.NotasInternas);
         albaran.EstablecerBultos(d.Bultos, d.PesoKg);
+        if (antesDeGuardar is not null && await antesDeGuardar(albaran).ConfigureAwait(false) is { EsFallo: true } noSeGuarda)
+        {
+            return No(noSeGuarda.Error);
+        }
+
         _albaranes.Agregar(albaran);
 
         // Se encola siempre, en la misma transacción que el albarán: Contabilidad decide si lo contabiliza según el ajuste de la empresa.

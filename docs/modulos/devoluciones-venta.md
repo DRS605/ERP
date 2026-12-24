@@ -55,9 +55,14 @@ De una línea facturada en parte, primero se descuenta lo que no se había factu
 
 Mientras algo está por abonar no se anula su factura (`factura.con_devolucion`) ni se hace a mano una rectificativa que devuelva lo mismo (`rectificativa.devolucion_pendiente`): se abonaría dos veces.
 
+## Por una reclamación
+
+Si el cliente reclamó y se le reconoció que lo devuelve, la devolución se abre desde la **reclamación** con lo que falta ya escrito, y al hacerla queda compensada (ver `reclamaciones-venta.md`). Si reclamó
+que **no le llegó**, no entra nada en el almacén: solo se le quita de lo que paga.
+
 ## Los motivos
 
-**Ventas › Motivos de devolución** (`/motivos-incidencia`). Son del grupo y sirven para las devoluciones y las reclamaciones. Cada uno dice qué se hace con lo que vuelve, si son **envases** y si hay que
+**Ventas › Motivos de devolución y reclamación** (`/motivos-incidencia`). Son del grupo y sirven para las devoluciones y las reclamaciones. Cada uno dice qué se hace con lo que vuelve, si son **envases** y si hay que
 **explicar** qué ha pasado. La primera vez salen doce habituales. Los que están en algún documento no se borran: se dan de baja.
 
 ## Papel y correo

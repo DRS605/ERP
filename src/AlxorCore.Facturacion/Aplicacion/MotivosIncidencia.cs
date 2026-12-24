@@ -6,20 +6,21 @@ using AlxorCore.Nucleo.Resultados;
 namespace AlxorCore.Facturacion.Aplicacion;
 
 /// <summary>Un motivo de devolución o de reclamación.</summary>
-public sealed record MotivoIncidenciaDto(Guid Id, string Codigo, string Nombre, bool ParaDevoluciones, bool ParaReclamaciones, DestinoDevolucion Destino, bool EsDeEnvases, bool PideExplicacion, bool Activo)
+public sealed record MotivoIncidenciaDto(Guid Id, string Codigo, string Nombre, bool ParaDevoluciones, bool ParaReclamaciones, DestinoDevolucion Destino, bool EsDeEnvases, bool PideExplicacion, bool Activo,
+    bool EsFalta = false, CompensacionReclamacion? Compensacion = null)
 {
     public static MotivoIncidenciaDto Desde(MotivoIncidencia m)
     {
         ArgumentNullException.ThrowIfNull(m);
-        return new(m.Id, m.Codigo, m.Nombre, m.ParaDevoluciones, m.ParaReclamaciones, m.Destino, m.EsDeEnvases, m.PideExplicacion, m.Activo);
+        return new(m.Id, m.Codigo, m.Nombre, m.ParaDevoluciones, m.ParaReclamaciones, m.Destino, m.EsDeEnvases, m.PideExplicacion, m.Activo, m.EsFalta, m.Compensacion);
     }
 }
 
 /// <summary>Los datos con los que se da de alta o se cambia un motivo.</summary>
 public sealed record GuardarMotivoIncidencia(string? Codigo, string? Nombre, bool ParaDevoluciones = true, bool ParaReclamaciones = false, DestinoDevolucion Destino = DestinoDevolucion.Almacen,
-    bool EsDeEnvases = false, bool PideExplicacion = false, bool Activo = true)
+    bool EsDeEnvases = false, bool PideExplicacion = false, bool Activo = true, bool EsFalta = false, CompensacionReclamacion? Compensacion = null)
 {
-    internal DatosMotivoIncidencia Datos => new(Codigo ?? string.Empty, Nombre ?? string.Empty, ParaDevoluciones, ParaReclamaciones, Destino, EsDeEnvases, PideExplicacion);
+    internal DatosMotivoIncidencia Datos => new(Codigo ?? string.Empty, Nombre ?? string.Empty, ParaDevoluciones, ParaReclamaciones, Destino, EsDeEnvases, PideExplicacion, EsFalta, Compensacion);
 }
 
 public interface IRepositorioMotivosIncidencia
@@ -146,6 +147,14 @@ public sealed class GestionMotivosIncidencia
         : await _motivos.ObtenerAsync(elegido, ct).ConfigureAwait(false) is not { } motivo ? Resultado.Fallo<MotivoIncidencia>(NoEncontrado)
         : motivo is { Activo: true, ParaDevoluciones: true } || elegido == actual ? Resultado.Ok(motivo)
         : Resultado.Fallo<MotivoIncidencia>(Error.Validacion("motivo_incidencia.no_vale", motivo.Activo ? $"El motivo «{motivo.Nombre}» no es para devoluciones." : $"El motivo «{motivo.Nombre}» está de baja."));
+
+    /// <summary>Uno que se puede poner en una reclamación.</summary>
+    /// <param name="actual">El que ya lleva: vale aunque ahora esté de baja.</param>
+    internal async Task<Resultado<MotivoIncidencia>> ParaReclamarAsync(Guid? id, Guid? actual, CancellationToken ct) =>
+        id is not { } elegido || elegido == Guid.Empty ? Resultado.Fallo<MotivoIncidencia>(Error.Validacion("reclamacion.sin_motivo", "Di por qué reclama."))
+        : await _motivos.ObtenerAsync(elegido, ct).ConfigureAwait(false) is not { } motivo ? Resultado.Fallo<MotivoIncidencia>(NoEncontrado)
+        : motivo is { Activo: true, ParaReclamaciones: true } || elegido == actual ? Resultado.Ok(motivo)
+        : Resultado.Fallo<MotivoIncidencia>(Error.Validacion("motivo_incidencia.no_vale", motivo.Activo ? $"El motivo «{motivo.Nombre}» no es para reclamaciones." : $"El motivo «{motivo.Nombre}» está de baja."));
 
     private async Task<Error?> RepetidoAsync(MotivoIncidencia motivo, CancellationToken ct) =>
         (await _motivos.ListarAsync(ct).ConfigureAwait(false)).Any(m => m.Id != motivo.Id && string.Equals(m.Codigo, motivo.Codigo, StringComparison.OrdinalIgnoreCase))

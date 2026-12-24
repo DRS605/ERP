@@ -31,6 +31,7 @@ import { aQuienSeFactura, useCambioDePagador, usePagador } from "../lib/pagadorV
 import { useTiposIvaEmpresa } from "../lib/regimenIva";
 import { rutaCartaDeAlbaranes } from "../lib/cartasPorte";
 import { rutaDevolver } from "../lib/devolucionesVenta";
+import { rutaReclamar } from "../lib/reclamacionesVenta";
 import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import type { Cliente } from "../lib/tipos";
@@ -221,6 +222,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
             {edita && <button type="button" className="btn small terciario" onClick={() => setDialogo("cerrar")}>Cerrar sin factura</button>}
             {puede && a.estado === "SinFactura" && <button type="button" className="btn small terciario" onClick={() => void reabrir()}>Volver a abrir</button>}
             {puede && ir && a.estado !== "Anulado" && a.lineas.some((l) => l.productoId && l.cantidad > (l.cantidadDevuelta ?? 0)) && <button type="button" className="btn small terciario" onClick={() => ir(rutaDevolver("albaran", a.id))}>Devolver</button>}
+            {puede && ir && a.estado !== "Anulado" && <button type="button" className="btn small terciario" onClick={() => ir(rutaReclamar("albaran", a.id))}>Reclamación</button>}
             {a.estado !== "Anulado" && <button type="button" className="btn small terciario" onClick={() => setDialogo("enviar")}>Enviar</button>}
             <button type="button" className="btn small terciario" onClick={() => void imprimir(!conPrecios)}>{conPrecios ? "Imprimir sin precios" : "Imprimir con precios"}</button>
             {nombreDeIdioma(a.idioma) && <button type="button" className="btn small terciario" onClick={() => void imprimir(conPrecios, EN_ESPANOL.replace("?", "&"))}>Imprimir en español</button>}

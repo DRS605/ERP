@@ -32,6 +32,12 @@ public sealed record DevolucionVentaDto(Guid Id, string NumeroCompleto, DateOnly
 
     public IReadOnlyList<AbonoDeDevolucionDto> Abonos { get; init; } = [];
 
+    /// <summary>No devuelve nada: es algo que no le llegó.</summary>
+    public bool EsFalta { get; init; }
+
+    /// <summary>La reclamación que compensa.</summary>
+    public DocumentoVinculado? Reclamacion { get; init; }
+
     /// <summary>El idioma en el que recibe el cliente sus documentos. Null = en español. Solo al consultar una.</summary>
     public string? Idioma { get; init; }
 
@@ -43,7 +49,11 @@ public sealed record DevolucionVentaDto(Guid Id, string NumeroCompleto, DateOnly
             d.Divisa, d.Moneda.PorEuro, d.Base, d.BasePorAbonar,
             d.Lineas.Select(l => new LineaDevolucionVentaDto(l.Id, l.AlbaranId, l.LineaAlbaranId, l.AlbaranNumero, l.AlbaranFecha, l.FacturaId, l.LineaFacturaId, l.FacturaNumero, l.FacturaFecha,
                 l.ProductoId, l.Descripcion, l.Cantidad, l.Destino, l.Lote, l.PrecioUnitario, l.PorcentajeDescuento, l.CodigoIva, l.Base, l.CantidadDescontada, l.CantidadAbonada,
-                d.Recibida ? l.PorAbonar : 0m, l.Kit, l.ReferenciaCliente, l.MotivoId, l.MotivoNombre)).ToList());
+                d.Recibida ? l.PorAbonar : 0m, l.Kit, l.ReferenciaCliente, l.MotivoId, l.MotivoNombre)).ToList())
+        {
+            EsFalta = d.EsFalta,
+            Reclamacion = d.ReclamacionId is { } reclamacion ? new DocumentoVinculado(reclamacion, d.ReclamacionNumero ?? string.Empty, string.Empty) : null,
+        };
     }
 }
 
@@ -126,9 +136,10 @@ public sealed record LineaDevolverComando(decimal Cantidad, Guid? AlbaranId = nu
 /// <param name="Recibida">Ya ha llegado: entra ahora en el almacén. Si no, queda por recibir.</param>
 /// <param name="AlmacenId">Donde entra. Null = cada cosa, en el que salió.</param>
 /// <param name="Referencia">El número con el que la identifica el cliente.</param>
+/// <param name="ReclamacionId">La reclamación que compensa, al hacerla. Con ella vale también su motivo, aunque no sea de devoluciones.</param>
 public sealed record DevolucionVentaComando(IReadOnlyList<LineaDevolverComando>? Lineas = null, Guid? MotivoId = null, string? Explicacion = null, DateOnly? Fecha = null, bool Recibida = true,
     Guid? AlmacenId = null, Guid? TransportistaId = null, string? Matricula = null, int? Bultos = null, string? Referencia = null, string? Observaciones = null, string? NotasInternas = null,
-    string? Serie = null);
+    string? Serie = null, Guid? ReclamacionId = null);
 
 /// <summary>Cuánto se abona de una línea.</summary>
 public sealed record LineaAbonarComando(Guid LineaId, decimal Cantidad);
@@ -177,5 +188,6 @@ public interface IConsultaDevolucionesVenta
     Task<IReadOnlyList<Guid>> CadenaDeFacturasAsync(Guid empresaId, IReadOnlyCollection<Guid> facturaIds, CancellationToken ct = default);
 
     /// <summary>Los albaranes que recibió un cliente y las facturas y los tickets que se llevó sin albarán, los últimos primero.</summary>
-    Task<OrigenesPedidos> EntregasDeClienteAsync(Guid empresaId, Guid clienteId, DateOnly? desde, string? texto, CancellationToken ct = default);
+    /// <param name="todo">También los que ya ha devuelto enteros y los que no llevan ningún artículo.</param>
+    Task<OrigenesPedidos> EntregasDeClienteAsync(Guid empresaId, Guid clienteId, DateOnly? desde, string? texto, bool todo, CancellationToken ct = default);
 }

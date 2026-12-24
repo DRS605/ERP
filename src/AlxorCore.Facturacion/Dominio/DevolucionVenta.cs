@@ -239,6 +239,14 @@ public sealed class DevolucionVenta : RaizAgregadoEmpresa<Guid>
     /// <summary>Devuelve envases o embalajes, no mercancía.</summary>
     public bool EsDeEnvases { get; private set; }
 
+    /// <summary>No devuelve nada: es algo que se le facturó o se le apuntó en el albarán y no le llegó.</summary>
+    public bool EsFalta { get; private set; }
+
+    /// <summary>La reclamación que compensa. Null si no viene de ninguna.</summary>
+    public Guid? ReclamacionId { get; private set; }
+
+    public string? ReclamacionNumero { get; private set; }
+
     /// <summary>Qué ha pasado, si hace falta decir más que el motivo.</summary>
     public string? Explicacion { get; private set; }
 
@@ -354,8 +362,15 @@ public sealed class DevolucionVenta : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo(Error.Validacion("devolucion.sin_explicacion", $"Con el motivo «{motivo.Nombre}» hay que explicar qué ha pasado."));
         }
 
-        (MotivoId, MotivoNombre, EsDeEnvases, Explicacion) = (motivo.Id, motivo.Nombre, motivo.EsDeEnvases, texto);
+        (MotivoId, MotivoNombre, EsDeEnvases, EsFalta, Explicacion) = (motivo.Id, motivo.Nombre, motivo.EsDeEnvases, motivo.EsFalta, texto);
         return Resultado.Ok();
+    }
+
+    /// <summary>De qué reclamación viene.</summary>
+    public void EstablecerReclamacion(ReclamacionVenta reclamacion)
+    {
+        ArgumentNullException.ThrowIfNull(reclamacion);
+        (ReclamacionId, ReclamacionNumero) = (reclamacion.Id, reclamacion.NumeroCompleto);
     }
 
     /// <summary>El almacén en el que entra. Null = cada cosa, en el que salió. Una vez dentro ya no cambia.</summary>

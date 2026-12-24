@@ -90,6 +90,8 @@ import { TiposIva } from "./pages/TiposIva";
 import { DocumentosAlmacen } from "./pages/DocumentosAlmacen";
 import { MotivosAlmacen } from "./pages/MotivosAlmacen";
 import { MotivosIncidencia } from "./pages/MotivosIncidencia";
+import { ReclamacionesVenta } from "./pages/ReclamacionesVenta";
+import { ResumenReclamaciones } from "./pages/ResumenReclamaciones";
 import { DiferenciasCambio } from "./pages/DiferenciasCambio";
 import { MovimientosAlmacen } from "./pages/MovimientosAlmacen";
 
@@ -130,6 +132,8 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/pedidos-venta/:id?", element: <PedidosVenta /> },
   { path: "/albaranes/:id?", element: <AlbaranesVenta /> },
   { path: "/devoluciones/:id?", element: <DevolucionesVenta /> },
+  { path: "/reclamaciones/:id?", element: <ReclamacionesVenta /> },
+  { path: "/resumen-reclamaciones", element: <ResumenReclamaciones /> },
   { path: "/motivos-incidencia", element: <MotivosIncidencia /> },
   { path: "/entregas-bloque", element: <EntregasEnBloque /> },
   { path: "/facturacion-bloque", element: <FacturacionEnBloque /> },

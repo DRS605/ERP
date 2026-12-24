@@ -24,6 +24,8 @@ public static class ReferenciasRegistros
                 ("facturacion.albaran_venta.facturar_a_id", "albaranes de otros clientes que se le facturan"),
                 ("facturacion.devolucion_venta.cliente_id", "devoluciones de venta"),
                 ("facturacion.devolucion_venta.facturar_a_id", "devoluciones de otros clientes que se le abonan"),
+                ("facturacion.reclamacion_venta.cliente_id", "reclamaciones"),
+                ("facturacion.reclamacion_venta.facturar_a_id", "reclamaciones de otros clientes de lo que se le factura"),
                 ("facturacion.pedido_venta.cliente_id", "pedidos de venta"),
                 ("facturacion.pedido_venta.facturar_a_id", "pedidos de otros clientes que se le facturan"),
                 ("facturacion.presupuesto.cliente_id", "presupuestos"),
@@ -99,6 +101,7 @@ public static class ReferenciasRegistros
                 ("facturacion.linea_factura.producto_id", "facturas"),
                 ("facturacion.linea_albaran_venta.producto_id", "albaranes de venta"),
                 ("facturacion.linea_devolucion_venta.producto_id", "devoluciones de venta"),
+                ("facturacion.linea_reclamacion_venta.producto_id", "reclamaciones de clientes"),
                 ("facturacion.linea_pedido_venta.producto_id", "pedidos de venta"),
                 ("facturacion.linea_presupuesto.producto_id", "presupuestos"),
                 ("facturacion.linea_recurrente.producto_id", "facturas periódicas"),
@@ -178,6 +181,8 @@ public static class ReferenciasRegistros
             [
                 ("facturacion.devolucion_venta.motivo_id", "devoluciones de venta"),
                 ("facturacion.linea_devolucion_venta.motivo_id", "devoluciones de venta"),
+                ("facturacion.reclamacion_venta.motivo_id", "reclamaciones de clientes"),
+                ("facturacion.linea_reclamacion_venta.motivo_id", "reclamaciones de clientes"),
             ],
         };
 

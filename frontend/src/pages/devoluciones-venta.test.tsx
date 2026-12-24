@@ -271,7 +271,7 @@ describe("Los motivos", () => {
     escribir(within(dialogo).getByLabelText("Nombre"), "Devuelve los palés");
     fireEvent.click(within(dialogo).getByLabelText(/Lo que vuelve son envases/));
     fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar" }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/motivos-incidencia", { codigo: "PALET", nombre: "Devuelve los palés", paraDevoluciones: true, paraReclamaciones: false, destino: "Almacen", esDeEnvases: true, pideExplicacion: false, activo: true }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/motivos-incidencia", { codigo: "PALET", nombre: "Devuelve los palés", paraDevoluciones: true, paraReclamaciones: false, destino: "Almacen", esDeEnvases: true, pideExplicacion: false, esFalta: false, compensacion: null, activo: true }));
   });
 
   it("los que solo son de reclamaciones no preguntan adónde va, y se eliminan confirmando", async () => {

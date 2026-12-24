@@ -26,10 +26,11 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         {
             DocumentoVenta.Presupuesto => await DePresupuestoAsync(empresaId, id, ct).ConfigureAwait(false),
             DocumentoVenta.Pedido => await DePedidosAsync(empresaId, [id], null, ct).ConfigureAwait(false),
-            DocumentoVenta.Albaran => await DeAlbaranesAsync(empresaId, [id], [], ct).ConfigureAwait(false),
+            DocumentoVenta.Albaran => await DeReposicionAsync(empresaId, id, ct).ConfigureAwait(false) ?? await DeAlbaranesAsync(empresaId, [id], [], ct).ConfigureAwait(false),
             DocumentoVenta.Factura or DocumentoVenta.Rectificativa => await DeFacturaAsync(empresaId, id, ct).ConfigureAwait(false),
             DocumentoVenta.CartaPorte => await DeCartaAsync(empresaId, id, ct).ConfigureAwait(false),
             DocumentoVenta.Devolucion => await DeDevolucionAsync(empresaId, id, ct).ConfigureAwait(false),
+            DocumentoVenta.Reclamacion => await DeReclamacionAsync(empresaId, id, ct).ConfigureAwait(false),
             _ => null,
         };
         return historia is null ? [] : await ContarAsync(empresaId, historia, ct).ConfigureAwait(false);
@@ -38,7 +39,9 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
     /// <summary>Lo que se ha encontrado de una venta.</summary>
     /// <param name="Suya">De un albarán que lleva cosas de varios pedidos, qué líneas son de esta historia.</param>
     /// <param name="Carta">La carta de porte desde la que se mira: sale aunque no sea de ningún albarán.</param>
-    private sealed record Historia(List<Presupuesto> Presupuestos, List<PedidoVenta> Pedidos, List<AlbaranVenta> Albaranes, List<Factura> Facturas, Func<AlbaranVenta, LineaAlbaranVenta, bool> Suya, Guid? Carta = null);
+    /// <param name="Reclamacion">La reclamación desde la que se mira: sale aunque no sea de nada en concreto.</param>
+    private sealed record Historia(List<Presupuesto> Presupuestos, List<PedidoVenta> Pedidos, List<AlbaranVenta> Albaranes, List<Factura> Facturas, Func<AlbaranVenta, LineaAlbaranVenta, bool> Suya, Guid? Carta = null,
+        Guid? Reclamacion = null);
 
     private IQueryable<Presupuesto> Presupuestos(Guid empresaId) => _contexto.Presupuestos.AsNoTracking().Where(p => p.EmpresaId == empresaId);
 
@@ -47,6 +50,8 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
     private IQueryable<AlbaranVenta> Albaranes(Guid empresaId) => _contexto.AlbaranesVenta.AsNoTracking().AsSplitQuery().Where(a => a.EmpresaId == empresaId);
 
     private IQueryable<CartaPorte> Cartas(Guid empresaId) => _contexto.CartasPorte.AsNoTracking().AsSplitQuery().Where(c => c.EmpresaId == empresaId);
+
+    private IQueryable<ReclamacionVenta> Reclamaciones(Guid empresaId) => _contexto.ReclamacionesVenta.AsNoTracking().AsSplitQuery().Where(r => r.EmpresaId == empresaId);
 
     private IQueryable<Factura> Facturas(Guid empresaId) => _contexto.Facturas.AsNoTracking().AsSplitQuery().Where(f => f.EmpresaId == empresaId);
 
@@ -125,6 +130,24 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
                 .ConfigureAwait(false);
     }
 
+    /// <summary>La de lo que reclama el cliente.</summary>
+    private async Task<Historia?> DeReclamacionAsync(Guid empresaId, Guid id, CancellationToken ct)
+    {
+        if (await Reclamaciones(empresaId).SingleOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false) is not { } reclamacion)
+        {
+            return null;
+        }
+
+        var historia = await DeAlbaranesAsync(empresaId, reclamacion.Lineas.Select(l => l.AlbaranId).OfType<Guid>().Distinct().ToList(),
+            reclamacion.Lineas.Where(l => l.AlbaranId is null).Select(l => l.FacturaId).OfType<Guid>().Distinct().ToList(), ct).ConfigureAwait(false);
+        return (historia ?? new Historia([], [], [], [], (_, _) => false)) with { Reclamacion = id };
+    }
+
+    /// <summary>Un albarán con el que se repone algo no tiene historia propia: es la de lo que se reclamó. Null si no se hizo para eso.</summary>
+    private async Task<Historia?> DeReposicionAsync(Guid empresaId, Guid albaranId, CancellationToken ct) =>
+        await Reclamaciones(empresaId).Where(r => r.Compensaciones.Any(c => c.DocumentoId == albaranId && c.Documento == DocumentoCompensacion.Reposicion)).Select(r => (Guid?)r.Id).FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false) is { } reclamacion ? await DeReclamacionAsync(empresaId, reclamacion, ct).ConfigureAwait(false) : null;
+
     private async Task<Historia?> DeFacturaAsync(Guid empresaId, Guid id, CancellationToken ct)
     {
         // De una rectificativa interesa la historia de las facturas que rectifica.
@@ -175,7 +198,7 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         return a.Facturaciones.Where(f => lineas.Contains(f.LineaAlbaranId)).Select(f => f.FacturaId);
     }
 
-    /// <summary>Con las rectificativas, las devoluciones y las cartas de porte, y de dónde sale cada documento.</summary>
+    /// <summary>Con las rectificativas, las reclamaciones, las devoluciones y las cartas de porte, y de dónde sale cada documento.</summary>
     private async Task<IReadOnlyList<DocumentoDeTraza>> ContarAsync(Guid empresaId, Historia h, CancellationToken ct)
     {
         var facturas = h.Facturas.ToDictionary(f => f.Id);
@@ -186,12 +209,19 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
                 .Where(f => facturas.TryAdd(f.Id, f)).Select(f => f.Id).ToList();
         }
 
-        var entregas = h.Albaranes.Select(a => (Guid?)a.Id).ToList();
+        var suyasDeAlbaran = h.Albaranes.SelectMany(a => a.Lineas.Where(l => h.Suya(a, l))).Select(l => (Guid?)l.Id).ToList();
         var directas = facturas.Keys.Select(f => (Guid?)f).ToList();
+        var reclamaciones = await Reclamaciones(empresaId).Where(r => r.Id == h.Reclamacion
+                || r.Lineas.Any(l => (l.LineaAlbaranId != null && suyasDeAlbaran.Contains(l.LineaAlbaranId)) || (l.LineaFacturaId != null && directas.Contains(l.FacturaId))))
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        // Lo que se le ha repuesto va en albaranes que solo se conocen por la reclamación.
+        var repuestos = reclamaciones.SelectMany(r => r.Compensaciones).Where(c => c.Documento is DocumentoCompensacion.Reposicion).Select(c => c.DocumentoId).Except(h.Albaranes.Select(a => a.Id)).ToList();
+        var albaranes = repuestos.Count == 0 ? h.Albaranes : [.. h.Albaranes, .. await Albaranes(empresaId).Where(a => repuestos.Contains(a.Id)).ToListAsync(ct).ConfigureAwait(false)];
+        var entregas = albaranes.ConvertAll(a => (Guid?)a.Id);
         var cartas = await Cartas(empresaId).Where(c => c.Id == h.Carta || c.Envios.Any(e => (e.AlbaranId != null && entregas.Contains(e.AlbaranId)) || (e.FacturaId != null && directas.Contains(e.FacturaId))))
             .ToListAsync(ct).ConfigureAwait(false);
 
-        var suyasDeAlbaran = h.Albaranes.SelectMany(a => a.Lineas.Where(l => h.Suya(a, l))).Select(l => (Guid?)l.Id).ToList();
         var devoluciones = await _contexto.DevolucionesVenta.AsNoTracking().AsSplitQuery().Where(d => d.EmpresaId == empresaId
                 && d.Lineas.Any(l => (l.LineaAlbaranId != null && suyasDeAlbaran.Contains(l.LineaAlbaranId)) || (l.LineaFacturaId != null && directas.Contains(l.FacturaId))))
             .ToListAsync(ct).ConfigureAwait(false);
@@ -207,6 +237,20 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
             foreach (var abono in d.Abonos)
             {
                 Enlazar(d.Id, abono.FacturaId);
+            }
+        }
+
+        foreach (var r in reclamaciones)
+        {
+            foreach (var l in r.Lineas)
+            {
+                Enlazar(l.AlbaranId ?? l.FacturaId, r.Id);
+            }
+
+            // El abono en un albarán no se enlaza: es el mismo del que viene la reclamación.
+            foreach (var c in r.Compensaciones.Where(c => c.Documento is not DocumentoCompensacion.AbonoEnAlbaran))
+            {
+                Enlazar(r.Id, c.DocumentoId);
             }
         }
 
@@ -262,8 +306,9 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         var hoy = _reloj.Hoy;
         var documentos = h.Presupuestos.Select(p => new DocumentoDeTraza(DocumentoVenta.Presupuesto, p.Id, p.NumeroCompleto, p.Fecha, p.Situacion(hoy), p.BaseImponible, p.Cabecera?.Referencia, []) { Divisa = p.Divisa })
             .Concat(h.Pedidos.Select(p => new DocumentoDeTraza(DocumentoVenta.Pedido, p.Id, p.NumeroCompleto, p.Fecha, p.Situacion, p.Total, p.Referencia, []) { Divisa = p.Divisa }))
-            .Concat(h.Albaranes.Select(a => new DocumentoDeTraza(DocumentoVenta.Albaran, a.Id, a.NumeroCompleto, a.Fecha, a.Estado.ToString(), a.Base, a.Referencia, []) { Divisa = a.Divisa }))
+            .Concat(albaranes.Select(a => new DocumentoDeTraza(DocumentoVenta.Albaran, a.Id, a.NumeroCompleto, a.Fecha, a.Estado.ToString(), a.Base, a.Referencia, []) { Divisa = a.Divisa }))
             .Concat(cartas.Select(c => new DocumentoDeTraza(DocumentoVenta.CartaPorte, c.Id, c.NumeroCompleto, c.FechaExpedicion, c.Estado.ToString(), null, null, [])))
+            .Concat(reclamaciones.Select(r => new DocumentoDeTraza(DocumentoVenta.Reclamacion, r.Id, r.NumeroCompleto, r.Fecha, r.Estado.ToString(), null, r.Referencia, [])))
             .Concat(devoluciones.Select(d => new DocumentoDeTraza(DocumentoVenta.Devolucion, d.Id, d.NumeroCompleto, d.Fecha, d.Estado.ToString(), -d.Base, d.Referencia, []) { Divisa = d.Divisa }))
             .Concat(facturas.Values.Select(f => new DocumentoDeTraza(f.TipoFactura == TipoFactura.Rectificativa ? DocumentoVenta.Rectificativa : DocumentoVenta.Factura, f.Id, f.NumeroCompleto, f.FechaEmision,
                 f.Estado.ToString(), f.BaseDivisa ?? f.BaseImponible, f.Referencia, []) { Divisa = f.Divisa }))

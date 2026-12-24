@@ -6275,7 +6275,7 @@
        });
       siPreview();
     }
-    const DOCS_SERIE=[["Factura","Facturas"],["Ticket","Tickets / TPV"],["Rectificativa","Rectificativas"],["Presupuesto","Presupuestos"],["PedidoCompra","Pedidos de compra"],["AlbaranCompra","Albaranes de compra"],["DevolucionVenta","Devoluciones de clientes"]];
+    const DOCS_SERIE=[["Factura","Facturas"],["Ticket","Tickets / TPV"],["Rectificativa","Rectificativas"],["Presupuesto","Presupuestos"],["PedidoCompra","Pedidos de compra"],["AlbaranCompra","Albaranes de compra"],["DevolucionVenta","Devoluciones de clientes"],["ReclamacionVenta","Reclamaciones de clientes"]];
     async function panelAsignacionesHtml(){
       const [asig,clientes,proveedores]=await Promise.all([api("/series/asignaciones").catch(()=>[]),api("/clientes").catch(()=>[]),api("/proveedores").catch(()=>[])]);
       _cacheAsigTerceros={clientes,proveedores};

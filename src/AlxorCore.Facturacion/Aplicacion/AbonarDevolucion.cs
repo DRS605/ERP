@@ -63,8 +63,8 @@ internal sealed record PlanDeAbono(IReadOnlyList<IReadOnlyList<AbonoEnFactura>> 
     }
 }
 
-/// <summary>Lo que hay que anotar al guardar la rectificativa que abona una devolución. La mercancía ya entró con ella.</summary>
-internal sealed record AbonoDeDevolucion(Func<Factura, Resultado> Anotar);
+/// <summary>Lo que hay que anotar al guardar la rectificativa que abona una devolución o una reclamación. No mueve la mercancía.</summary>
+internal sealed record AbonoAnotado(Func<Factura, Resultado> Anotar);
 
 /// <summary>Una de las rectificativas que abonan una devolución.</summary>
 /// <param name="Faltan">Lo que queda por abonar con otras.</param>
@@ -212,7 +212,7 @@ public sealed class EmitirAbonoDevolucion
             return Resultado.Fallo<AbonoHecho>(comando.Error);
         }
 
-        var emitida = await _rectificativas.EjecutarAsync(empresaId, comando.Valor, new AbonoDeDevolucion(f => Anotar(f, devolucion, documentos, grupo)), ct).ConfigureAwait(false);
+        var emitida = await _rectificativas.EjecutarAsync(empresaId, comando.Valor, new AbonoAnotado(f => Anotar(f, devolucion, documentos, grupo)), ct).ConfigureAwait(false);
         if (emitida.EsFallo)
         {
             return Resultado.Fallo<AbonoHecho>(emitida.Error);
@@ -288,9 +288,10 @@ public sealed class EmitirAbonoDevolucion
                 CodigoIva: iva.Codigo, Servicio: true));
         }
 
-        var motivo = string.IsNullOrWhiteSpace(d.Motivo) ? $"Devolución {devolucion.NumeroCompleto} del {devolucion.Fecha:dd/MM/yyyy}: {devolucion.MotivoNombre}" : d.Motivo.Trim();
+        var motivo = !string.IsNullOrWhiteSpace(d.Motivo) ? d.Motivo.Trim()
+            : $"{(devolucion.EsFalta && devolucion.ReclamacionNumero is { } reclamacion ? $"Reclamación {reclamacion}" : $"Devolución {devolucion.NumeroCompleto}")} del {devolucion.Fecha:dd/MM/yyyy}: {devolucion.MotivoNombre}";
         return Resultado.Ok(new RectificarFacturasComando(grupo.Select(a => a.Factura.Factura.Id).ToList(), MetodoRectificacion.Diferencias, lineas,
-            devolucion.EsDeEnvases ? CausaRectificacion.DevolucionEnvases : CausaRectificacion.DevolucionMercancia, null, motivo, d.FechaEmision, d.Serie, VuelveMercancia: false));
+            devolucion.EsDeEnvases ? CausaRectificacion.DevolucionEnvases : devolucion.EsFalta ? CausaRectificacion.OperacionSinEfecto : CausaRectificacion.DevolucionMercancia, null, motivo, d.FechaEmision, d.Serie, VuelveMercancia: false));
     }
 
     private static decimal BaseDe((LineaVigente Linea, Guid LineaDevolucionId, decimal Cantidad) l) => (l.Linea with { Cantidad = l.Cantidad }).Base;

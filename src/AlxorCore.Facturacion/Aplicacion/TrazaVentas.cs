@@ -11,13 +11,14 @@ public enum DocumentoVenta
     Albaran = 2,
     CartaPorte = 3,
     Factura = 4,
-    Devolucion = 5,
-    Rectificativa = 6,
+    Reclamacion = 5,
+    Devolucion = 6,
+    Rectificativa = 7,
 }
 
 /// <summary>Un documento de la historia de una venta.</summary>
 /// <param name="Estado">El suyo; si va a medias, lo dice (<c>ServidoParcial</c>, <c>EntregadoParcial</c>…).</param>
-/// <param name="Base">Lo que suma en su moneda, sin IVA. Null en la carta de porte, que no lleva importes.</param>
+/// <param name="Base">Lo que suma en su moneda, sin IVA. Null en la carta de porte, que no lleva importes, y en la reclamación, que no cambia lo que se vendió.</param>
 /// <param name="Referencia">Con lo que lo identifica el cliente.</param>
 /// <param name="Origenes">De qué documentos de esta misma historia sale.</param>
 public sealed record DocumentoDeTraza(DocumentoVenta Tipo, Guid Id, string Numero, DateOnly Fecha, string Estado, decimal? Base, string? Referencia, IReadOnlyList<Guid> Origenes)

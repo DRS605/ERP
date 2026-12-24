@@ -105,6 +105,9 @@ public enum TipoDocumento
 
     /// <summary>Devolución de un cliente.</summary>
     DevolucionVenta = 11,
+
+    /// <summary>Reclamación de un cliente.</summary>
+    ReclamacionVenta = 12,
 }
 
 /// <summary>Ámbito al que se asigna una serie: la empresa (por defecto) o un tercero concreto.</summary>

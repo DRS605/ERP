@@ -72,6 +72,13 @@ public sealed class TraduccionDocumentos
         };
     }
 
+    public async Task<ReclamacionVentaDto> EnAsync(Guid empresaId, ReclamacionVentaDto documento, string? idioma, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(documento);
+        var g = await GlosarioAsync(empresaId, idioma, documento.Lineas.Select(l => (l.ProductoId, (KitDeLinea?)null)), documento.Lineas.Select(l => l.Descripcion), ct).ConfigureAwait(false);
+        return g.EstaVacio ? documento : documento with { Lineas = documento.Lineas.Select(l => l with { Descripcion = g.Descripcion(l.ProductoId, l.Descripcion) }).ToList() };
+    }
+
     /// <summary>La factura en un idioma: si es el suyo, con los nombres que llevaba al emitirse; si no, con los que hay ahora en el catálogo.</summary>
     public async Task<FacturaDto> EnAsync(Guid empresaId, FacturaDto documento, string? idioma, CancellationToken ct = default)
     {

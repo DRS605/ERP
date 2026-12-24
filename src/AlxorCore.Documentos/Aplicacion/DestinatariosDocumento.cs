@@ -15,6 +15,7 @@ public enum DocumentoCorreo
     PedidoVenta = 3,
     AlbaranVenta = 4,
     DevolucionVenta = 5,
+    Reclamacion = 6,
 }
 
 /// <summary>
@@ -24,16 +25,19 @@ public enum DocumentoCorreo
 /// </summary>
 public sealed class DestinatariosDocumento
 {
+    private static readonly char[] Separadores = [' ', ',', ';', '<', '>', '(', ')'];
+
     private readonly IConsultaFacturas _facturas;
     private readonly IConsultaPresupuestos _presupuestos;
     private readonly IConsultaPedidosVenta _pedidos;
     private readonly IConsultaAlbaranesVenta _albaranes;
     private readonly IConsultaDevolucionesVenta _devoluciones;
+    private readonly GestionReclamaciones _reclamaciones;
     private readonly IDestinatariosCorreo _destinatarios;
     private readonly IConsultaClientes _clientes;
 
     public DestinatariosDocumento(IConsultaFacturas facturas, IConsultaPresupuestos presupuestos, IConsultaPedidosVenta pedidos,
-        IConsultaAlbaranesVenta albaranes, IConsultaDevolucionesVenta devoluciones, IDestinatariosCorreo destinatarios, IConsultaClientes clientes)
+        IConsultaAlbaranesVenta albaranes, IConsultaDevolucionesVenta devoluciones, GestionReclamaciones reclamaciones, IDestinatariosCorreo destinatarios, IConsultaClientes clientes)
     {
         _clientes = clientes;
         _facturas = facturas;
@@ -41,6 +45,7 @@ public sealed class DestinatariosDocumento
         _pedidos = pedidos;
         _albaranes = albaranes;
         _devoluciones = devoluciones;
+        _reclamaciones = reclamaciones;
         _destinatarios = destinatarios;
     }
 
@@ -50,12 +55,18 @@ public sealed class DestinatariosDocumento
         DocumentoCorreo.Factura => UsoCorreo.Facturas,
         DocumentoCorreo.Presupuesto => UsoCorreo.Presupuestos,
         DocumentoCorreo.PedidoVenta => UsoCorreo.Pedidos,
+        DocumentoCorreo.Reclamacion => UsoCorreo.General,
         _ => UsoCorreo.Albaranes,
     };
 
     /// <summary>Emails candidatos para el documento, los recomendados primero.</summary>
     public async Task<Resultado<IReadOnlyList<DestinatarioCorreo>>> EjecutarAsync(Guid empresaId, DocumentoCorreo documento, Guid id, CancellationToken ct = default)
     {
+        if (documento == DocumentoCorreo.Reclamacion)
+        {
+            return await DeReclamacionAsync(empresaId, id, ct).ConfigureAwait(false);
+        }
+
         var cliente = await ClienteDeAsync(empresaId, documento, id, ct).ConfigureAwait(false);
         if (cliente.EsFallo)
         {
@@ -69,6 +80,21 @@ public sealed class DestinatariosDocumento
 
         var suyos = await _destinatarios.DeClienteAsync(clienteId, UsoDe(documento), ct).ConfigureAwait(false);
         return Resultado.Ok(await AdministradorAsync(documento, id, clienteId, ct).ConfigureAwait(false) is { } administrador && suyos.All(d => d.Email != administrador.Email) ? [.. suyos, administrador] : suyos);
+    }
+
+    /// <summary>Si quien reclama dejó su email, se le contesta a esa dirección; si no, al email general del cliente.</summary>
+    private async Task<Resultado<IReadOnlyList<DestinatarioCorreo>>> DeReclamacionAsync(Guid empresaId, Guid id, CancellationToken ct)
+    {
+        var reclamacion = await _reclamaciones.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
+        if (reclamacion.EsFallo)
+        {
+            return Resultado.Fallo<IReadOnlyList<DestinatarioCorreo>>(reclamacion.Error);
+        }
+
+        var suyos = reclamacion.Valor.ClienteId is { } cliente ? await _destinatarios.DeClienteAsync(cliente, UsoCorreo.General, ct).ConfigureAwait(false) : [];
+        var escrito = reclamacion.Valor.Contacto?.Split(Separadores, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(CorreoElectronico.EsValido);
+        return Resultado.Ok<IReadOnlyList<DestinatarioCorreo>>(escrito is null ? suyos
+            : [new DestinatarioCorreo(CorreoElectronico.Normalizar(escrito)!, null, "Quien reclama", true), .. suyos.Where(d => d.Email != CorreoElectronico.Normalizar(escrito)).Select(d => d with { Recomendado = false })]);
     }
 
     /// <summary>La rectificativa con la que se recupera el IVA por un concurso hay que mandársela también a su administrador (Reglamento del IVA art. 24.1). Null en lo demás.</summary>

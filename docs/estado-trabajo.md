@@ -1914,7 +1914,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   qué y adónde va (a la venta, a revisar o no vuelve). Se puede anunciar antes de que llegue. Lo que no estaba facturado se descuenta del albarán; lo demás se **abona** con su rectificativa, que se ve antes de
   emitirla, entera o por partes y con los gastos que se le descuenten. Los motivos son un maestro propio. Justificante y correo en el idioma del cliente, lista en PDF y en hoja de cálculo, y su sitio en la traza.
   Migración `DevolucionesDeVenta`. Ver `docs/modulos/devoluciones-venta.md`.
-- Siguiente: las reclamaciones (V3e) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
+- **V3e Las reclamaciones de los clientes** ✅ — lo que un cliente dice que no está bien se apunta con lo que reclama de cada albarán, factura o ticket, quién lo lleva y para cuándo hay que contestarle. Se le da la
+  razón, en todo o en parte, o no, y se le compensa con un **abono** (una rectificativa, o un descuento en el albarán si aún no se ha facturado), una **reposición** (un albarán que no se factura) o una
+  **devolución**. Lleva su seguimiento, fotos y documentos, aviso a quien la lleva, acuse de recibo y respuesta en el idioma del cliente, y un resumen por motivo, cliente, artículo, persona o mes. Migración
+  `ReclamacionesDeVenta`. Ver `docs/modulos/reclamaciones-venta.md`.
+- Siguiente: lo que falta de cargos, periódicas, tickets y series (V4), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

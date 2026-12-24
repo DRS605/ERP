@@ -38,6 +38,10 @@ public sealed class FacturacionDbContext : DbContextEmpresaBase, IUnidadDeTrabaj
 
     public DbSet<MotivoIncidencia> MotivosIncidencia => Set<MotivoIncidencia>();
 
+    public DbSet<ReclamacionVenta> ReclamacionesVenta => Set<ReclamacionVenta>();
+
+    public DbSet<AdjuntoReclamacion> AdjuntosReclamacion => Set<AdjuntoReclamacion>();
+
     public DbSet<CartaPorte> CartasPorte => Set<CartaPorte>();
 
     public DbSet<FicheroDeca> FicherosDeca => Set<FicheroDeca>();

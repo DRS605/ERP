@@ -65,6 +65,7 @@ sobreescribirlo, sin duplicar configuración.
 | `ventas.iva_defecto` | Texto | IVA21 | Ventas |
 | `ventas.impuesto_plastico_aparte` | Booleano | true | Ventas |
 | `ventas.dias_validez_presupuesto` | Entero | 30 | Ventas |
+| `ventas.dias_respuesta_reclamacion` | Entero | 15 | Ventas |
 | `iva.gran_empresa` | Booleano | false | Impuestos |
 | `correo.remitente_nombre` | Texto | — | Correo |
 | `correo.responder_a` | Texto | — | Correo |
