@@ -1110,28 +1110,56 @@ $cobro = (Call POST "/cobros" @{ facturaId = $enDolares.id; importe = 0; importe
 $siguiente = Call POST "/pedidos-venta" @{ clienteId = $miami; confirmar = $true; referencia = "PO-7802"; lineas = @(@{ productoId = $productos["LIBRO"]; cantidad = 6 }) }
 Paso "un cliente de Miami que paga en dolares y recibe todo en ingles: la factura $($enDolares.numeroCompleto), de $($enDolares.enDivisa.total) USD al cambio acordado y cobrada en parte (200 USD, con $($cobro.diferenciaCambio) EUR de diferencia de cambio), y el pedido $($siguiente.numeroCompleto) al de su dia"
 
-# 11) Dos facturas recurrentes (para la vista de facturacion periodica).
-#    La primera emision se fija al mes que viene para que aparezca como proxima.
+# 11) Facturas periodicas: las del mes que viene salen solas; el alquiler espera a que alguien la emita, y de las cuotas
+#     quedan dos sin facturar.
 Write-Host "Facturacion periodica"
-if ($mesActual -eq 12) { $proxAnio = $anio + 1; $proxMes = 1 } else { $proxAnio = $anio; $proxMes = $mesActual + 1 }
-$proxFecha = "{0:D4}-{1:D2}-01" -f $proxAnio, $proxMes
+function DiaDelMes($meses, $dia) { $n = $mesActual - 1 + $meses; return "{0:D4}-{1:D2}-{2:D2}" -f [int]($anio + [math]::Floor($n / 12)), [int]((($n % 12) + 12) % 12 + 1), [int]$dia }
+$marcaAnio = "{a" + [char]0xF1 + "o}"
 try {
     Call POST "/facturas-recurrentes" @{
         nombre = "Mantenimiento mensual - Talleres Ebro"
         clienteId = $clientes[2]
         periodicidad = "Mensual"
-        primeraEmision = $proxFecha
-        lineas = @(@{ descripcion = "Mantenimiento mensual"; cantidad = 1; precioUnitario = 150; codigoIva = "IVA21" })
+        primeraEmision = (DiaDelMes 1 1)
+        periodo = "Corriente"
+        revision = "Porcentaje"; revisionPorcentaje = 2.5; proximaRevision = "$($anio + 1)-07-01"
+        enviarPorCorreo = $true
+        lineas = @(@{ descripcion = "Mantenimiento de {mes} de $marcaAnio"; cantidad = 1; precioUnitario = 150; codigoIva = "IVA21" })
     } | Out-Null
     # El papel de cada mes va segun tarifa: cada factura lleva el precio que toque ese dia.
     Call POST "/facturas-recurrentes" @{
         nombre = "Papel de cada mes - Talleres Ebro"
         clienteId = $clientes[2]
         periodicidad = "Mensual"
-        primeraEmision = "{0:D4}-{1:D2}-05" -f $proxAnio, $proxMes
+        primeraEmision = (DiaDelMes 1 5)
         lineas = @(@{ productoId = $papel; cantidad = 10; segunTarifa = $true })
     } | Out-Null
-    Paso "2 suscripciones mensuales, una con precio fijo y otra segun tarifa (proxima emision el mes que viene)"
+    $nave = "Alquiler de la nave peque" + [char]0xF1 + "a"
+    Call POST "/facturas-recurrentes" @{
+        nombre = $nave
+        clienteId = $clientes[0]
+        periodicidad = "Trimestral"
+        primeraEmision = (DiaDelMes 0 1)
+        periodo = "DesdeLaFecha"
+        emisionAutomatica = $false
+        revision = "Avisar"; proximaRevision = "$($anio + 1)-01-01"
+        cabecera = @{ referencia = "Contrato de $marcaAnio"; observaciones = "Renta del {desde} al {hasta}." }
+        lineas = @(
+            @{ descripcion = "$nave, del {desde} al {hasta}"; cantidad = 3; precioUnitario = 420; codigoIva = "IVA21" },
+            @{ descripcion = "Agua y luz"; cantidad = 3; precioUnitario = 35; codigoIva = "IVA21" }
+        )
+    } | Out-Null
+    $cuota = Call POST "/facturas-recurrentes" @{
+        nombre = "Etiquetadora a plazos"
+        clienteId = $clientes[1]
+        periodicidad = "Mensual"
+        primeraEmision = (DiaDelMes -2 1)
+        maximoFacturas = 12
+        emisionAutomatica = $false
+        lineas = @(@{ descripcion = "Etiquetadora: cuota {n} de {total}"; cantidad = 1; precioUnitario = 90; codigoIva = "IVA21" })
+    }
+    Call POST "/facturas-recurrentes/$($cuota.id)/emitir" @{} | Out-Null
+    Paso "4 facturas periodicas: una con precio fijo, otra segun tarifa, un alquiler por emitir y unas cuotas con dos meses sin facturar"
 } catch {
     Paso "omitida ($($_.Exception.Message))"
 }

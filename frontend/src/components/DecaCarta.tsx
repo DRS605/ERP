@@ -3,7 +3,6 @@ import { api } from "../lib/cliente";
 import { ApiError } from "../lib/api";
 import { fecha, fechaHora } from "../lib/format";
 import { useIr } from "../lib/ruta";
-import { dentroDeMarco } from "../lib/marco";
 import { sesion } from "../lib/sesion";
 import { descargarCarta, type CartaPorte } from "../lib/cartasPorte";
 import { enlaceWhatsApp, EXENCIONES, guardarFichero, versionesDeca } from "../lib/deca";
@@ -27,8 +26,7 @@ type Tarea = "emitir" | "correo" | "pdf" | "qr" | null;
  * conductor (código QR, dirección, correo o WhatsApp). Cada modificación queda con su motivo, lo que decía y su fichero.
  */
 export function DecaCarta({ carta, sinGuardar, email, telefono, onCambio }: Props) {
-  const navegar = useIr();
-  const ir = dentroDeMarco() ? undefined : navegar;
+  const ir = useIr();
   const { deca } = carta;
   const anulada = carta.estado === "Anulada";
   const [haciendo, setHaciendo] = useState<Tarea>(null);

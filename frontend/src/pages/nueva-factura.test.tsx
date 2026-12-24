@@ -133,7 +133,7 @@ describe("Factura nueva", () => {
     escribir("Almacén", "a2");
     enPestana("Envío");
     escribir("Portes", "Debidos");
-    enPestana("Notas");
+    enPestana("Periodo y notas");
     expect(screen.getByLabelText("Observaciones que salen en la factura")).toHaveValue("Llamar antes");
     escribir("Observaciones que salen en la factura", "");
     escribir("Notas internas", "Cobrar en mano");

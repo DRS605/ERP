@@ -1792,10 +1792,10 @@
         :vacio("facturas","Aún no has emitido facturas","Crea tu primera factura y cóbrala en un minuto.",`<button class="btn small" onclick="modalFactura()">+ Nueva factura</button>`);
       const facturasW=panel("Últimas facturas",tabla);
       // Widget: próximas facturas automáticas.
-      const activas=recurrentes.filter(r=>r.activa).sort((a,b)=>a.proximaEmision<b.proximaEmision?-1:1).slice(0,4);
+      const activas=recurrentes.filter(r=>r.activa&&r.estado!=="Terminada").sort((a,b)=>a.proximaEmision<b.proximaEmision?-1:1).slice(0,4);
       let periodicasW="";
       if(activas.length){
-        const pf=activas.map(r=>`<tr><td><strong>${r.nombre}</strong></td><td>${r.clienteNombre}</td><td class="muted">${r.periodicidad}</td><td class="muted">${fdate(r.proximaEmision)}</td><td class="num"><strong>${eur(r.total)}</strong></td></tr>`).join("");
+        const pf=activas.map(r=>`<tr><td><strong>${r.nombre}</strong></td><td>${r.clienteNombre}</td><td class="muted">${CADA_PERIODICA[r.periodicidad]||r.periodicidad}</td><td class="muted">${fdate(r.proximaEmision)}</td><td class="num"><strong>${importePeriodica(r)}</strong></td></tr>`).join("");
         periodicasW=panel("Próximas facturas automáticas",`<table><thead><tr><th>Concepto</th><th>Cliente</th><th>Cada</th><th>Próxima</th><th class="num">Importe</th></tr></thead><tbody>${pf}</tbody></table>`,`<button class="btn small ghost" onclick="ir('recurrentes')">Gestionar</button>`);
       }
       // Composición configurable: se muestran solo los widgets elegidos (o los por defecto del rol).
@@ -1882,19 +1882,24 @@
         vacio:["facturas","Todavía no hay facturas","Emite la primera; el número y los impuestos los ponemos nosotros.",`<button class="btn small" onclick="modalFactura()">+ Nueva factura</button>`],
       });
     }
+    const CADA_PERIODICA={Semanal:"Cada semana",Mensual:"Cada mes",Bimestral:"Cada dos meses",Trimestral:"Cada trimestre",Cuatrimestral:"Cada cuatro meses",Semestral:"Cada semestre",Anual:"Cada año"};
+    const importePeriodica=r=>!r.divisa||r.divisa==="EUR"?eur(r.total):new Intl.NumberFormat("es-ES",{style:"currency",currency:r.divisa}).format(r.total);
+    // La ficha es la de la interfaz React; aquí queda la lista.
+    function modalRecurrente(id){ abrirFichaReact("factura-periodica", id||null); }
     async function vRecurrentes() {
       view('<div class="muted">Cargando…</div>');
       const rs=await api("/facturas-recurrentes");
-      const badge = a => a?'<span class="pill ok">Activa</span>':'<span class="pill wait">Pausada</span>';
-      const filas=rs.map(r=>`<tr><td><strong>${r.nombre}</strong></td><td>${r.clienteNombre}</td><td class="muted">${r.periodicidad}</td><td class="muted">${fdate(r.proximaEmision)}</td><td class="num"><strong>${eur(r.total)}</strong></td><td class="right">${badge(r.activa)}</td><td class="right"><button class="btn small secondary" onclick="toggleRecurrente('${r.id}',${!r.activa})">${r.activa?'Pausar':'Reanudar'}</button></td></tr>`).join("");
-      const acciones=`<div style="display:flex;gap:10px;align-items:center"><button class="btn small ghost" onclick="procesarRecurrentes()">↻ Emitir vencidas</button><button class="btn small" onclick="modalRecurrente()">+ Nueva periódica</button></div>`;
+      const estado={Activa:'<span class="pill ok">Activa</span>',Pausada:'<span class="pill wait">Pausada</span>',Terminada:'<span class="pill">Terminada</span>'};
+      const falta=r=>[r.ultimoFallo, r.tocaEmitir&&!r.ultimoFallo&&"Toca emitirla", r.tocaRevisar&&"Toca revisar sus precios", r.sinFacturar>0&&(r.sinFacturar===1?"Quedó 1 sin facturar":`Quedaron ${r.sinFacturar} sin facturar`)].filter(Boolean).map(x=>`<div class="muted">${cpEscapar(x)}</div>`).join("");
+      const filas=rs.map(r=>`<tr><td><strong>${cpEscapar(r.nombre)}</strong>${falta(r)}</td><td>${cpEscapar(r.clienteNombre)}</td><td class="muted">${CADA_PERIODICA[r.periodicidad]||r.periodicidad}</td><td class="muted">${r.estado==="Terminada"?"":fdate(r.proximaEmision)}</td><td class="num"><strong>${importePeriodica(r)}</strong></td><td class="right">${estado[r.estado]||""}</td><td class="right"><button class="btn small ghost" onclick="modalRecurrente('${r.id}')">Abrir</button>${r.estado==="Terminada"?"":` <button class="btn small secondary" onclick="toggleRecurrente('${r.id}',${!r.activa})">${r.activa?'Pausar':'Reanudar'}</button>`}</td></tr>`).join("");
+      const acciones=`<div style="display:flex;gap:10px;align-items:center"><button class="btn small ghost" onclick="procesarRecurrentes()">Emitir las que tocan</button><button class="btn small" onclick="modalRecurrente()">+ Nueva periódica</button></div>`;
       const cuerpo=rs.length?`<table><thead><tr><th>Concepto</th><th>Cliente</th><th>Cada</th><th>Próxima</th><th class="num">Importe</th><th class="right">Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
         :vacio("recurrentes","Sin facturación periódica todavía","Crea una suscripción o cuota y Core Evolution emitirá la factura solo cuando toque.",`<button class="btn small" onclick="modalRecurrente()">+ Nueva periódica</button>`);
       view(panel("Facturación periódica",cuerpo,acciones));
     }
     async function toggleRecurrente(id,activa){ try{ await api(`/facturas-recurrentes/${id}/estado`,{method:"POST",body:JSON.stringify({activa})}); vRecurrentes(); }catch(e){ alert(e.message);} }
     async function procesarRecurrentes(){ try{ const r=await api("/facturas-recurrentes/procesar",{method:"POST"});
-      alert(r.emitidas?`Se ${r.emitidas===1?"ha emitido 1 factura":"han emitido "+r.emitidas+" facturas"} automáticamente.`:"No había facturas periódicas vencidas."); vRecurrentes(); }catch(e){ alert(e.message);} }
+      alert([r.emitidas?`Se ${r.emitidas===1?"ha emitido 1 factura":"han emitido "+r.emitidas+" facturas"}.`:(r.omitidas||[]).length?"No se ha emitido ninguna.":"No tocaba emitir ninguna.",...(r.omitidas||[]),...(r.avisos||[])].join("\n")); vRecurrentes(); }catch(e){ alert(e.message);} }
     /* ---------- Presupuestos ---------- */
     const SITUACION_PRESUPUESTO={Borrador:["Borrador","part"],Enviado:["Enviado","part"],Caducado:["Caducado","wait"],Rechazado:["Rechazado","neg"],Sustituido:["Sustituido","wait"],
       PedidoParcial:["Pedido en parte","wait"],EnPedido:["En pedido","ok"],Facturado:["Facturado","ok"],EntregadoParcial:["Entregado en parte","wait"],Entregado:["Entregado","ok"]};
@@ -6961,7 +6966,7 @@
       catch(e){ toast("No se puede abrir la ficha: el navegador no deja guardar la sesión.","err"); return; }
       const fr=document.createElement("iframe");
       fr.className="ficha-react";
-      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="carta-porte"?"Carta de porte":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":entidad==="marca"?"Ficha de la marca":entidad==="fabricante"?"Ficha del fabricante":entidad==="mercancia"?"Ficha del código de mercancía":entidad==="peligrosa"?"Ficha de la mercancía peligrosa":entidad==="familia"?"Ficha de la familia":entidad==="tarifa"?"Ficha de la tarifa de venta":entidad==="caracteristica"?"Ficha de la característica":"Ficha del proveedor";
+      fr.title=entidad==="cliente"?"Ficha del cliente":entidad==="forma-pago"?"Ficha de la forma de pago":entidad==="comercial"?"Ficha del comercial":entidad==="zona-reparto"?"Ficha de la zona de reparto":entidad==="transportista"?"Ficha del transportista":entidad==="carta-porte"?"Carta de porte":entidad==="tipo-tercero"?"Ficha del tipo de cliente/proveedor":entidad==="entidad-bancaria"?"Ficha de la entidad bancaria":entidad==="agricultor"?"Ficha del agricultor":entidad==="articulo"?"Ficha del artículo":entidad==="unidad-medida"?"Ficha de la unidad de medida":entidad==="marca"?"Ficha de la marca":entidad==="fabricante"?"Ficha del fabricante":entidad==="mercancia"?"Ficha del código de mercancía":entidad==="peligrosa"?"Ficha de la mercancía peligrosa":entidad==="familia"?"Ficha de la familia":entidad==="tarifa"?"Ficha de la tarifa de venta":entidad==="factura-periodica"?"Factura periódica":entidad==="caracteristica"?"Ficha de la característica":"Ficha del proveedor";
       const consulta=[opc.acreedor?"acreedor=1":"", opc.pestana?"pestana="+encodeURIComponent(opc.pestana):"", opc.copia?"copia="+encodeURIComponent(opc.copia):"", opc.padre?"padre="+encodeURIComponent(opc.padre):"", opc.albaran?"albaran="+encodeURIComponent(opc.albaran):"",
         opc.desde&&opc.hasta?"desde="+encodeURIComponent(opc.desde)+"&hasta="+encodeURIComponent(opc.hasta):""].filter(Boolean).join("&");
       fr.src="/app/ficha/"+entidad+"/"+encodeURIComponent(id||"nuevo")+(consulta?"?"+consulta:"");
@@ -6985,7 +6990,7 @@
       window.removeEventListener("message", f.oir);
       f.fr.remove();
       try{ if(f.previa===null) localStorage.removeItem(SESION_REACT); else localStorage.setItem(SESION_REACT, f.previa); }catch(e){}
-      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="carta-porte"){ /* se abre desde el pedido: no hay lista que refrescar */ } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else if(f.entidad==="unidad-medida"){ if(vista==="cfg_unidades") vCfg("cfg_unidades"); } else if(f.entidad==="marca"){ if(vista==="cfg_marcas") vCfg("cfg_marcas"); } else if(f.entidad==="fabricante"){ if(vista==="cfg_fabricantes") vCfg("cfg_fabricantes"); } else if(f.entidad==="mercancia"){ if(vista==="cfg_mercancias") vCfg("cfg_mercancias"); } else if(f.entidad==="peligrosa"){ if(vista==="cfg_peligrosas") vCfg("cfg_peligrosas"); } else if(f.entidad==="familia"){ if(vista==="familias") vFamilias(); } else if(f.entidad==="tarifa"){ if(vista==="cfg_tarifas") vCfg("cfg_tarifas"); } else if(f.entidad==="cargo-defecto"){ if(vista==="cfg_cargos_defecto") vCfg("cfg_cargos_defecto"); } else if(f.entidad==="caracteristica"){ if(vista==="cfg_caracteristicas") vCfg("cfg_caracteristicas"); } else if(f.entidad==="articulo"){ if(vista==="productos" && _lsCfg.productos && document.getElementById("lsRes")) lsCargar("productos", _lsCfg.productos.pagina||1); } else refrescarTerceros(f.entidad); }
+      if(f.cambio){ if(f.entidad==="forma-pago"){ if(vista==="ajustes") vAjustes(); } else if(f.entidad==="comercial"){ if(vista==="cfg_comerciales") vCfg("cfg_comerciales"); else if(vista==="gestion") vGestion(); } else if(f.entidad==="zona-reparto"){ if(vista==="cfg_zonas_reparto") vCfg("cfg_zonas_reparto"); } else if(f.entidad==="transportista"){ if(vista==="cfg_transportistas") vCfg("cfg_transportistas"); } else if(f.entidad==="carta-porte"){ /* se abre desde el pedido: no hay lista que refrescar */ } else if(f.entidad==="tipo-tercero"){ if(vista==="cfg_tipos_tercero") vCfg("cfg_tipos_tercero"); } else if(f.entidad==="entidad-bancaria"){ if(vista==="cfg_entidades_bancarias") vCfg("cfg_entidades_bancarias"); } else if(f.entidad==="agricultor"){ if(vista==="cfg_agricultores") vCfg("cfg_agricultores"); } else if(f.entidad==="unidad-medida"){ if(vista==="cfg_unidades") vCfg("cfg_unidades"); } else if(f.entidad==="marca"){ if(vista==="cfg_marcas") vCfg("cfg_marcas"); } else if(f.entidad==="fabricante"){ if(vista==="cfg_fabricantes") vCfg("cfg_fabricantes"); } else if(f.entidad==="mercancia"){ if(vista==="cfg_mercancias") vCfg("cfg_mercancias"); } else if(f.entidad==="peligrosa"){ if(vista==="cfg_peligrosas") vCfg("cfg_peligrosas"); } else if(f.entidad==="familia"){ if(vista==="familias") vFamilias(); } else if(f.entidad==="factura-periodica"){ if(vista==="recurrentes") vRecurrentes(); } else if(f.entidad==="tarifa"){ if(vista==="cfg_tarifas") vCfg("cfg_tarifas"); } else if(f.entidad==="cargo-defecto"){ if(vista==="cfg_cargos_defecto") vCfg("cfg_cargos_defecto"); } else if(f.entidad==="caracteristica"){ if(vista==="cfg_caracteristicas") vCfg("cfg_caracteristicas"); } else if(f.entidad==="articulo"){ if(vista==="productos" && _lsCfg.productos && document.getElementById("lsRes")) lsCargar("productos", _lsCfg.productos.pagina||1); } else refrescarTerceros(f.entidad); }
     }
     // Vuelve a pedir la lista de clientes o proveedores (con sus filtros y en su página) si está a la vista.
     async function refrescarTerceros(entidad){
@@ -7446,18 +7451,6 @@
         <p style="margin:0 0 14px">Si tiene cobros, deshazlos antes desde la ficha de la factura. Para corregir importes usa mejor una <em>rectificativa</em>.</p>
         <label>Motivo de la anulación</label><input id="an_motivo"/>`,
         async()=>{ await api("/facturas/"+id+"/anular",{method:"POST",body:JSON.stringify({motivo:val("an_motivo")})}); toast("Factura anulada.","ok"); vFacturas(); }); }
-    async function modalRecurrente(){ const [cs]=await Promise.all([api("/clientes"),cargarImpuestos()]);
-      if(!cs.length){ alert("Primero crea un cliente para poder facturarle de forma periódica."); return; }
-      const opts=cs.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join("");
-      const per=`<select id="r_per"><option value="Semanal">Semanal</option><option value="Mensual" selected>Mensual</option><option value="Trimestral">Trimestral</option><option value="Semestral">Semestral</option><option value="Anual">Anual</option></select>`;
-      const hoy=hoyIso();
-      abrir("Nueva factura periódica",`<label>Nombre de la suscripción</label><input id="r_nom"/>
-        <div class="grid2"><div><label>Cliente</label><select id="r_cli">${opts}</select></div><div><label>Se factura</label>${per}</div></div>
-        <div class="grid2"><div><label>Primera emisión</label><input id="r_fecha" type="date" value="${hoy}"/></div><div><label>IRPF (%)</label><input id="r_irpf" type="number" value="0"/></div></div>
-        <label style="margin-top:16px">Concepto a facturar</label>
-        <div class="row"><div><input id="r_desc" placeholder="Descripción"/></div><div><label>Cant.</label><input id="r_cant" type="number" value="1"/></div><div><label>Precio €</label><input id="r_prec" type="number" value="0"/></div><div><label>IVA</label><select id="r_iva">${ivaOpts(ivaGeneral(),"venta")}</select></div></div>`,
-        async()=>{ await api("/facturas-recurrentes",{method:"POST",body:JSON.stringify({nombre:val("r_nom"),clienteId:val("r_cli"),periodicidad:val("r_per"),primeraEmision:val("r_fecha"),porcentajeIrpf:Number(val("r_irpf")),lineas:[{descripcion:val("r_desc"),cantidad:Number(val("r_cant")),precioUnitario:Number(val("r_prec")),codigoIva:val("r_iva")}]})}); vRecurrentes(); }); }
-
     // Atajos de teclado: ⌘K / Ctrl+K abre la búsqueda global; flechas y Enter dentro de ella.
     document.addEventListener("keydown",e=>{
       const abierto=document.getElementById("cmdkBg").classList.contains("show");

@@ -9,7 +9,6 @@ const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(),
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
 vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
 
-import { conArticuloLeido, lineaVentaVacia } from "../components/EditorLineasVenta";
 import { resumenLeido } from "../components/LectorCodigos";
 import type { ArticuloLeido } from "../lib/codigosBarras";
 import { Presupuestos } from "./Presupuestos";
@@ -57,16 +56,6 @@ function leer(codigo: string) {
 const valor = (etiqueta: string) => (screen.getByLabelText(etiqueta) as HTMLInputElement).value;
 
 describe("Artículo leído en una línea de venta", () => {
-  it("ocupa la línea vacía, suma en la suya y no se mezcla con otro precio", () => {
-    let l = conArticuloLeido([{ ...lineaVentaVacia }], CAJA);
-    expect(l).toEqual([{ productoId: "a1", descripcion: "Agua 1,5 l", nombreArticulo: "Agua 1,5 l", cantidad: 6, precioUnitario: 0.6, descuento: 0, codigoIva: "IVA10" }]);
-    l = conArticuloLeido(l, leido());
-    expect(l).toHaveLength(1);
-    expect(l[0].cantidad).toBe(7);
-    expect(conArticuloLeido([{ ...l[0], precioUnitario: 0.5 }], leido())).toHaveLength(1); // el de su tarifa
-    expect(conArticuloLeido([{ ...l[0], precioUnitario: 0.5, aMano: true }], leido())).toHaveLength(2);
-  });
-
   it("dice lo que se ha leído, con la unidad del código y el lote", () => {
     expect(resumenLeido(leido({ ...CAJA, lote: "L-22" }))).toBe("Agua 1,5 l · 1 caja (6 botellas) · lote L-22");
     expect(resumenLeido(leido())).toBe("Agua 1,5 l · 1 botella");

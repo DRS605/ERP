@@ -110,6 +110,8 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
     ["Entregado a", f.entregadoA && <>{recibe ? <Enlace a={`/clientes/${recibe}`}>{f.entregadoA}</Enlace> : f.entregadoA}</>],
     ["Emisión", fecha(f.fechaEmision)],
     ["Operación", f.fechaOperacion && f.fechaOperacion !== f.fechaEmision && fecha(f.fechaOperacion)],
+    ["Periodo", f.periodoDesde && f.periodoHasta && `${fecha(f.periodoDesde)} – ${fecha(f.periodoHasta)}`],
+    ["Sale de", f.facturaRecurrenteId && <Enlace a={`/facturas-recurrentes/${f.facturaRecurrenteId}`}>una factura periódica</Enlace>],
     ["IVA", f.fechaDevengo && trimestre(f.fechaDevengo) !== trimestre(f.fechaEmision) && `Va en el ${trimestre(f.fechaDevengo)}`],
     ["Devolución", f.devolucionVentaId && <Enlace a={`/devoluciones/${f.devolucionVentaId}`} className="mono entero">{f.devolucionVentaNumero}</Enlace>],
     ["Comercial", f.comercialNombre],

@@ -39,9 +39,9 @@ public static class EndpointsFacturacion
             .RequierePermiso(Permisos.FacturaLeer);
 
         facturas.MapGet("/lista", async (IContextoEmpresa c, IConsultaListaFacturas consulta, IReloj reloj, DateOnly? desde, DateOnly? hasta, Guid? clienteId, Guid? comercialId,
-                TipoFactura? tipo, SituacionFactura? situacion, bool? sinEnviar, string? texto, CancellationToken ct) =>
+                TipoFactura? tipo, SituacionFactura? situacion, bool? sinEnviar, string? texto, Guid? recurrenteId, CancellationToken ct) =>
                 c.EmpresaId is not { } e ? SinEmpresa()
-                    : Results.Ok(await consulta.ListarAsync(e, new FiltroListaFacturas(desde, hasta, clienteId, comercialId, tipo, situacion, sinEnviar ?? false, texto), reloj.Hoy, ct).ConfigureAwait(false)))
+                    : Results.Ok(await consulta.ListarAsync(e, new FiltroListaFacturas(desde, hasta, clienteId, comercialId, tipo, situacion, sinEnviar ?? false, texto, recurrenteId), reloj.Hoy, ct).ConfigureAwait(false)))
             .WithSummary("Busca facturas por fecha, cliente, comercial, tipo, si están cobradas, si se han enviado o texto, con lo que falta por cobrar de cada una.")
             .RequierePermiso(Permisos.FacturaLeer);
 
@@ -101,32 +101,6 @@ public static class EndpointsFacturacion
 
         facturas.MapPost("/{id:guid}/anular", AnularAsync)
             .WithSummary("Anula la factura (antifraude: no la borra; genera un registro de anulación).")
-            .RequierePermiso(Permisos.FacturaEmitir);
-
-        var recurrentes = rutas.MapGroup("/facturas-recurrentes").WithTags("Facturación periódica");
-
-        recurrentes.MapGet("", ListarRecurrentesAsync)
-            .WithSummary("Lista las facturas recurrentes (suscripciones) de la empresa activa.")
-            .RequierePermiso(Permisos.FacturaLeer);
-
-        recurrentes.MapGet("/{id:guid}", ObtenerRecurrenteAsync)
-            .WithSummary("Obtiene una factura recurrente con su plantilla de líneas.")
-            .RequierePermiso(Permisos.FacturaLeer);
-
-        recurrentes.MapPost("", CrearRecurrenteAsync)
-            .WithSummary("Crea una factura recurrente (facturación automática periódica).")
-            .RequierePermiso(Permisos.FacturaEmitir);
-
-        recurrentes.MapPut("/{id:guid}", ActualizarRecurrenteAsync)
-            .WithSummary("Actualiza una factura recurrente.")
-            .RequierePermiso(Permisos.FacturaEmitir);
-
-        recurrentes.MapPost("/{id:guid}/estado", CambiarEstadoRecurrenteAsync)
-            .WithSummary("Activa o pausa una factura recurrente.")
-            .RequierePermiso(Permisos.FacturaEmitir);
-
-        recurrentes.MapPost("/procesar", ProcesarRecurrentesAsync)
-            .WithSummary("Emite ahora todas las facturas recurrentes vencidas de la empresa activa.")
             .RequierePermiso(Permisos.FacturaEmitir);
 
         var presupuestos = rutas.MapGroup("/presupuestos").WithTags("Presupuestos");
@@ -313,46 +287,6 @@ public static class EndpointsFacturacion
         return resultado.EsCorrecto ? resultado.ACreado($"/facturas/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
     }
 
-    private static async Task<IResult> ListarRecurrentesAsync(IContextoEmpresa contexto, ListarFacturasRecurrentes caso, CancellationToken ct)
-    {
-        if (contexto.EmpresaId is null)
-        {
-            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        }
-
-        return Results.Ok(await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false));
-    }
-
-    private static async Task<IResult> ObtenerRecurrenteAsync(Guid id, ObtenerFacturaRecurrente caso, CancellationToken ct) =>
-        (await caso.EjecutarAsync(id, ct).ConfigureAwait(false)).AOk();
-
-    private static async Task<IResult> CrearRecurrenteAsync(DatosFacturaRecurrente datos, IContextoEmpresa contexto, CrearFacturaRecurrente caso, CancellationToken ct)
-    {
-        if (contexto.EmpresaId is null)
-        {
-            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        }
-
-        var resultado = await caso.EjecutarAsync(contexto.EmpresaId.Value, datos, ct).ConfigureAwait(false);
-        return resultado.EsCorrecto ? resultado.ACreado($"/facturas-recurrentes/{resultado.Valor.Id}") : ResultadosHttp.AProblema(resultado.Error);
-    }
-
-    private static async Task<IResult> ActualizarRecurrenteAsync(Guid id, DatosFacturaRecurrente datos, ActualizarFacturaRecurrente caso, CancellationToken ct) =>
-        (await caso.EjecutarAsync(id, datos, ct).ConfigureAwait(false)).AOk();
-
-    private static async Task<IResult> CambiarEstadoRecurrenteAsync(Guid id, CambioEstadoRecurrente cuerpo, CambiarEstadoFacturaRecurrente caso, CancellationToken ct) =>
-        (await caso.EjecutarAsync(id, cuerpo.Activa, ct).ConfigureAwait(false)).AOk();
-
-    private static async Task<IResult> ProcesarRecurrentesAsync(IContextoEmpresa contexto, EmitirFacturasRecurrentesVencidas caso, CancellationToken ct)
-    {
-        if (contexto.EmpresaId is null)
-        {
-            return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
-        }
-
-        return (await caso.EjecutarAsync(contexto.EmpresaId.Value, ct).ConfigureAwait(false)).AOk();
-    }
-
     private static async Task<IResult> EmitirAsync(EmitirFacturaComando comando, IContextoEmpresa contexto, System.Security.Claims.ClaimsPrincipal usuario,
         AlxorCore.Organizacion.Aplicacion.CasosDeUso.IConsultaVisibilidad visibilidad, NuevaFactura caso, CancellationToken ct)
     {
@@ -477,9 +411,6 @@ public static class EndpointsFacturacion
         return Results.Text(xml, "application/xml");
     }
 }
-
-/// <summary>Cuerpo para activar/pausar una factura recurrente.</summary>
-public sealed record CambioEstadoRecurrente(bool Activa);
 
 /// <summary>Opciones al aceptar un presupuesto (serie y vencimiento de la factura resultante).</summary>
 /// <param name="Motivo">Por qué no lo quiere.</param>

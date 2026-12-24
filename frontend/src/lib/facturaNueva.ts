@@ -40,10 +40,13 @@ export interface FormularioNueva extends CabeceraVenta {
   plazos: PlazoEscrito[] | null;
   /** Los documentos cuyos cargos de importe fijo se cobrarán en otra. */
   sinCargosFijosDe: string[];
+  /** El periodo al que corresponde lo que se factura, si se dice. */
+  periodoDesde: string;
+  periodoHasta: string;
   lineas: LineaEnAlbaran[];
 }
 export const formularioNuevaVacio = (): FormularioNueva => ({
-  fechaEmision: hoyIso(), fechaOperacion: hoyIso(), serie: "", actividadId: "", irpf: "0", prontoPago: "0", recargo: false, cuentaId: null, plazos: null, sinCargosFijosDe: [], almacenId: "", referencia: "", comercialId: "",
+  fechaEmision: hoyIso(), fechaOperacion: hoyIso(), serie: "", actividadId: "", irpf: "0", prontoPago: "0", recargo: false, cuentaId: null, plazos: null, sinCargosFijosDe: [], periodoDesde: "", periodoHasta: "", almacenId: "", referencia: "", comercialId: "",
   centroCosteId: "", formaPagoId: "", facturarAId: "", divisa: "EUR", cambio: "", direccionEnvio: "", incoterm: "", transportistaId: "", portes: "NoAplica", observaciones: "", notasInternas: "", lineas: [],
 });
 
@@ -136,6 +139,7 @@ export function cuerpoLineaFactura(l: LineaEnAlbaran, iva: (l: LineaEnAlbaran) =
   const deAlbaran = l.origen?.tipo === "Albarán" ? l.origen : undefined;
   return {
     productoId, descripcion, cantidad: cuanto, precioUnitario, porcentajeDescuento, codigoIva, albaranId: deAlbaran?.id ?? null, lineaAlbaranId: deAlbaran?.lineaId ?? null, pedidoId, lineaPedidoId, presupuestoId, lineaPresupuestoId,
+    ...(l.servicio && !productoId && { servicio: true }),
   };
 }
 /** Lo que decide sus importes y sus vencimientos. Lo que está vacío es que no lleva: lo propuesto ya se ve escrito. */
@@ -148,6 +152,7 @@ export const cuerpoPrevio = (clienteId: string, f: FormularioNueva, iva: (l: Lin
 /** Lo demás de la cabecera y cómo se cobra, si se ha elegido a mano. */
 export const cuerpoFinal = (f: FormularioNueva) => ({
   actividadNegocioId: f.actividadId || null, referencia: f.referencia.trim(), direccionEnvio: f.direccionEnvio.trim(), incoterm: f.incoterm, portes: f.portes, observaciones: f.observaciones.trim(), notasInternas: escrito(f.notasInternas),
+  periodoDesde: f.periodoDesde || null, periodoHasta: f.periodoHasta || null,
   vencimientos: f.plazos?.map((p) => ({ fecha: p.fecha, importe: Number(p.importe) || 0 })) ?? null,
   cuentaCobro: f.cuentaId ? { cuentaId: f.cuentaId === CUENTA_DE_LA_EMPRESA ? null : f.cuentaId } : null, sinCuentaCobro: f.cuentaId === "",
 });

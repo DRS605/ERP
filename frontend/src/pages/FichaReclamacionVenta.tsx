@@ -5,7 +5,7 @@ import { AbonarReclamacion, ReponerReclamacion } from "../components/CompensarRe
 import { CampoNotas, CamposReclamacion } from "../components/DatosReclamacion";
 import { DialogoMotivo } from "../components/DialogoMotivo";
 import { DatosDocumento } from "../components/DocumentoLeido";
-import { TotalDocumento } from "../components/EditorLineasVenta";
+import { TotalDocumento } from "../components/TotalDocumento";
 import { DocumentosEnlazados, Enlace } from "../components/Enlace";
 import { EnviarDocumento } from "../components/EnviarDocumento";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";

@@ -8,7 +8,7 @@ import { EnLaFactura, FilasAparte, ResumenCargos } from "../components/CargosDoc
 import { DescripcionLinea } from "../components/DescripcionLinea";
 import { DialogoMotivo } from "../components/DialogoMotivo";
 import { useDireccionesEnvio } from "../components/DireccionEnvio";
-import { TotalDocumento } from "../components/EditorLineasVenta";
+import { TotalDocumento } from "../components/TotalDocumento";
 import { DocumentosEnlazados, Enlace } from "../components/Enlace";
 import { EnviarDocumento } from "../components/EnviarDocumento";
 import { FacturarAlbaranes, facturasEmitidas } from "../components/FacturarAlbaranes";

@@ -28,6 +28,7 @@ internal static class TablasDeTextos
         NIF | Tax ID | N° fiscal | Steuer-Nr. | Cod. fiscale | NIF
         NIF-IVA | VAT no. | N° TVA | USt-IdNr. | P. IVA | N.º IVA
         Fecha de la operación | Date of supply | Date de l'opération | Leistungsdatum | Data dell'operazione | Data da operação
+        Periodo facturado | Billing period | Période facturée | Abrechnungszeitraum | Periodo fatturato | Período faturado
         Vencimiento | Due date | Échéance | Fällig am | Scadenza | Vencimento
         Vencimientos | Due dates | Échéances | Fälligkeiten | Scadenze | Vencimentos
         Forma de pago | Payment terms | Conditions de paiement | Zahlungsbedingungen | Condizioni di pagamento | Condições de pagamento

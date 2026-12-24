@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { ProveedorToast } from "../lib/toast";
 import type { PrecioResuelto } from "../lib/tarifas";
@@ -9,17 +9,17 @@ vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
 vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
 
 import { conPrecios } from "../lib/preciosVenta";
-import { cuerpoLinea, lineaGuardada, totalesLineas, type LineaVenta } from "../components/EditorLineasVenta";
+import { cuerpoLineaAlbaran, lineaLibre, type LineaEnAlbaran } from "../lib/lineasAlbaran";
+import { totalesLineas, type LineaConIva } from "../lib/totalesVenta";
 import { facturaDePrueba } from "../lib/facturas.fixture";
 import { Facturas } from "./Facturas";
-import { FacturasRecurrentes } from "./FacturasRecurrentes";
 
 const precio = (c: Partial<PrecioResuelto> = {}): PrecioResuelto => ({
   productoId: "p1", precio: 11.4, precioSinDescuento: 12, descuentoPorcentaje: 5, precioConIva: 13.794, origen: "Tarifa", tarifaId: "t1", tarifaNombre: "Mayorista", ambito: "Articulo",
   cantidadDesde: 0, hasta: null, permiteCambiar: true, faltaCambio: null, sobre: null, ...c,
 });
 const PRODUCTOS = [{ id: "p1", nombre: "Agua 1L", referencia: "A1", precioUnitario: 20, codigoIva: "IVA21" }];
-const linea = (c: Partial<LineaVenta> = {}): LineaVenta => ({ productoId: "p1", descripcion: "Agua 1L", cantidad: 1, precioUnitario: 20, descuento: 0, codigoIva: "IVA21", ...c });
+const linea = (c: Partial<LineaEnAlbaran> = {}): LineaEnAlbaran => ({ ...lineaLibre("IVA21"), aMano: false, productoId: "p1", descripcion: "Agua 1L", cantidad: 1, precioUnitario: 20, descuento: 0, codigoIva: "IVA21", ...c });
 
 interface Peticion { clienteId: string | null; fecha: string | null; lineas: { productoId: string; cantidad: number }[] }
 /** Mayorista (c1): 12 € −5 %, y 10 € desde 10 unidades. Minorista (c2): 18 €. Sin cliente, el de la ficha. */
@@ -46,18 +46,11 @@ beforeEach(() => {
   put.mockResolvedValue({ id: "x" });
 });
 
-const montar = (C: () => React.JSX.Element) => render(<ProveedorToast><C /></ProveedorToast>);
 const valor = (etiqueta: string) => Number((screen.getByLabelText(etiqueta) as HTMLInputElement).value);
 const poner = (etiqueta: string, v: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: v } });
 const guardado = (metodo: typeof post, ruta: string) => metodo.mock.calls.filter(([r]) => r === ruta).map(([, c]) => c as { lineas: Record<string, unknown>[] }).pop();
-async function nuevo(C: () => React.JSX.Element, boton: string, cliente = "c1") {
-  montar(C);
-  fireEvent.click(await screen.findByRole("button", { name: boton }));
-  await screen.findByRole("option", { name: /Agua 1L/ });
-  await screen.findByRole("option", { name: "Mayorista SL" });
-  poner("Cliente", cliente);
-  poner("Artículo de la línea 1", "p1");
-}
+
+const suelta = (c: Partial<LineaConIva> = {}): LineaConIva => ({ productoId: "p1", descripcion: "Agua 1L", cantidad: 1, precioUnitario: 100, descuento: 0, codigoIva: "IVA21", ...c });
 
 describe("El precio de una línea", () => {
   it("el que no se ha tocado sigue a su tarifa; el puesto a mano se queda y sabe cuál le toca", () => {
@@ -69,9 +62,9 @@ describe("El precio de una línea", () => {
 
   it("donde la tarifa no deja cambiarlo solo se queda el que ya tenía el documento", () => {
     const fija = precio({ permiteCambiar: false });
-    const pedir = (l: LineaVenta) => conPrecios([l], [{ productoId: "p1", cantidad: 1 }], [fija])[0];
+    const pedir = (l: LineaEnAlbaran) => conPrecios([l], [{ productoId: "p1", cantidad: 1 }], [fija])[0];
     expect(pedir(linea({ precioUnitario: 15, aMano: true }))).toMatchObject({ precioUnitario: 12, aMano: false });
-    const guardada = lineaGuardada({ productoId: "p1", descripcion: "Agua", cantidad: 1, precioUnitario: 9, porcentajeDescuento: 0, codigoIva: "IVA21" });
+    const guardada = linea({ precioUnitario: 9, aMano: true, acordado: { precio: 9, descuento: 0 } });
     expect(pedir(guardada)).toMatchObject({ precioUnitario: 9, aMano: true });
     expect(pedir({ ...guardada, precioUnitario: 8 })).toMatchObject({ precioUnitario: 12 });
   });
@@ -81,18 +74,18 @@ describe("El precio de una línea", () => {
   });
 
   it("al guardar, el suyo lo pone el servidor y el puesto a mano va tal cual", () => {
-    expect(cuerpoLinea(linea())).toMatchObject({ productoId: "p1", precioUnitario: null, porcentajeDescuento: null });
-    expect(cuerpoLinea(linea({ aMano: true, precioUnitario: 0 }))).toMatchObject({ precioUnitario: 0, porcentajeDescuento: 0 });
-    expect(cuerpoLinea(linea({ productoId: "", precioUnitario: 3 }))).toMatchObject({ productoId: null, precioUnitario: 3 });
+    expect(cuerpoLineaAlbaran(linea())).toMatchObject({ productoId: "p1", precioUnitario: null, porcentajeDescuento: null });
+    expect(cuerpoLineaAlbaran(linea({ aMano: true, precioUnitario: 0 }))).toMatchObject({ precioUnitario: 0, porcentajeDescuento: 0 });
+    expect(cuerpoLineaAlbaran(linea({ productoId: "", precioUnitario: 3 }))).toMatchObject({ productoId: null, precioUnitario: 3 });
   });
 
   it("el recargo de equivalencia solo grava los bienes con IVA", () => {
     const impuestos = [{ codigo: "IVA21", nombre: "IVA", porcentaje: 21, recargoEquivalencia: 5.2 }];
-    const lineas = [linea({ precioUnitario: 100 }), linea({ productoId: "s1", precioUnitario: 100 }), linea({ productoId: "", descripcion: "Libre", precioUnitario: 100 })];
+    const lineas = [suelta(), suelta({ productoId: "s1" }), suelta({ productoId: "", descripcion: "Libre" })];
     expect(totalesLineas(lineas, impuestos, null, [...PRODUCTOS, { ...PRODUCTOS[0], id: "s1", tipo: "Servicio" }]).rec).toBe(10.4);
     expect(totalesLineas(lineas, impuestos).rec).toBe(0);
     // Ni los que su ficha dice que no lo llevan.
-    expect(totalesLineas([linea({ precioUnitario: 100 })], impuestos, null, [{ ...PRODUCTOS[0], sinRecargo: true }]).rec).toBe(0);
+    expect(totalesLineas([suelta()], impuestos, null, [{ ...PRODUCTOS[0], sinRecargo: true }]).rec).toBe(0);
   });
 });
 
@@ -135,57 +128,5 @@ describe("Los precios del cliente en los documentos", () => {
     await waitFor(() => expect(screen.getByLabelText("Precio de Agua 1L")).toBeDisabled());
     expect(screen.getByLabelText("Descuento de Agua 1L")).toBeDisabled();
     expect(screen.getByLabelText("Cantidad de Agua 1L")).toBeEnabled();
-  });
-});
-
-describe("Facturación periódica", () => {
-  it("una línea va a precio fijo o según la tarifa de cada emisión", async () => {
-    await nuevo(FacturasRecurrentes, "Nueva factura periódica");
-    await screen.findByText("Tarifa Mayorista");
-    poner("Precio de la línea 1", "11");
-    fireEvent.click(screen.getByLabelText("Según tarifa en cada emisión"));
-    expect(valor("Precio de la línea 1")).toBe(12);
-    expect(screen.getByLabelText("Precio de la línea 1")).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Crear" }));
-    await waitFor(() => expect(guardado(post, "/facturas-recurrentes")).toMatchObject({ clienteId: "c1", porcentajeIrpf: null, lineas: [{ productoId: "p1", segunTarifa: true, precioUnitario: null }] }));
-  });
-
-  it("se abre la que ya existe, se cambia y dice cuáles van según tarifa", async () => {
-    datos["/facturas-recurrentes"] = [
-      { id: "r1", nombre: "Cuota", clienteNombre: "Mayorista SL", periodicidad: "Mensual", proximaEmision: "2099-01-01", activa: true, total: 10, segunTarifa: true },
-      { id: "r2", nombre: "Otra", clienteNombre: "Mayorista SL", periodicidad: "Anual", proximaEmision: "2099-01-01", activa: true, total: 10, segunTarifa: false },
-    ];
-    datos["/facturas-recurrentes/r1"] = {
-      id: "r1", nombre: "Cuota", clienteId: "c1", periodicidad: "Mensual", proximaEmision: "2099-01-01", fechaFin: null, porcentajeIrpf: 15, facturasGeneradas: 3, ultimaEmision: "2026-12-01",
-      lineas: [
-        { productoId: "p1", descripcion: "Agua 1L", cantidad: 1, precioUnitario: 9, porcentajeDescuento: 0, codigoIva: "IVA21", segunTarifa: true },
-        { productoId: "p1", descripcion: "Agua 1L", cantidad: 2, precioUnitario: 9, porcentajeDescuento: 0, codigoIva: "IVA21", segunTarifa: false },
-      ],
-    };
-    montar(FacturasRecurrentes);
-    const fila = (await screen.findByText("Cuota")).closest("tr")!;
-    expect(within(fila).getByText("Según tarifa")).toBeInTheDocument();
-    expect(within(screen.getByText("Otra").closest("tr")!).getByText("Fijos")).toBeInTheDocument();
-    fireEvent.click(fila);
-
-    expect(await screen.findByText("3 facturas emitidas; la última, el 01/12/2026.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Cliente")).toBeDisabled();
-    // La que va según tarifa enseña el precio de la próxima emisión; la fija, el suyo.
-    await waitFor(() => expect(valor("Precio de la línea 1")).toBe(12));
-    expect(valor("Precio de la línea 2")).toBe(9);
-    expect(guardado(post, "/precios-venta")).toMatchObject({ fecha: "2099-01-01" });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-    await waitFor(() => expect(guardado(put, "/facturas-recurrentes/r1")).toMatchObject({
-      porcentajeIrpf: 15, primeraEmision: "2099-01-01", lineas: [{ segunTarifa: true, precioUnitario: null }, { segunTarifa: false, precioUnitario: 9, porcentajeDescuento: 0 }],
-    }));
-  });
-
-  it("si no se puede pausar, lo dice y no lo da por hecho", async () => {
-    datos["/facturas-recurrentes"] = [{ id: "r1", nombre: "Cuota", clienteNombre: "Mayorista SL", periodicidad: "Mensual", proximaEmision: "2099-01-01", activa: true, total: 10 }];
-    post.mockRejectedValue(new Error("Sin permiso."));
-    montar(FacturasRecurrentes);
-    fireEvent.click(await screen.findByRole("button", { name: "Pausar" }));
-    expect(await screen.findByText("Sin permiso.")).toBeInTheDocument();
-    expect(screen.queryByText("Factura periódica pausada.")).toBeNull();
   });
 });

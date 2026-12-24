@@ -6,14 +6,13 @@ const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(),
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
 
 import { Avisos } from "./Avisos";
-import { FacturasRecurrentes } from "./FacturasRecurrentes";
 import { Consolidacion } from "./Consolidacion";
 
 function montar(C: () => React.JSX.Element) {
   return render(<ProveedorToast><C /></ProveedorToast>);
 }
 
-describe("Avisos, Facturación periódica y Consolidación", () => {
+describe("Avisos y Consolidación", () => {
   beforeEach(() => { get.mockReset(); post.mockReset(); });
 
   it("Avisos lista la bandeja y envía un aviso nuevo", async () => {
@@ -33,18 +32,6 @@ describe("Avisos, Facturación periódica y Consolidación", () => {
     fireEvent.change(screen.getByLabelText("Mensaje"), { target: { value: "Prueba" } });
     fireEvent.click(screen.getByText("Enviar"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/avisos", expect.objectContaining({ paraUsuarioId: "u2", asunto: "Hola" })));
-  });
-
-  it("Facturación periódica lista y pausa una recurrente", async () => {
-    get.mockImplementation((r: string) => {
-      if (r === "/facturas-recurrentes") return Promise.resolve([{ id: "fr1", nombre: "Cuota mensual", clienteNombre: "ACME", periodicidad: "Mensual", proximaEmision: "2027-01-01", activa: true, total: 121 }]);
-      return Promise.resolve([]);
-    });
-    post.mockResolvedValue({});
-    montar(FacturasRecurrentes);
-    expect(await screen.findByText("Cuota mensual")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Pausar"));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/facturas-recurrentes/fr1/estado", { activa: false }));
   });
 
   it("Consolidación muestra el cuadro del grupo por sociedad", async () => {

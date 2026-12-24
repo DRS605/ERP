@@ -65,9 +65,10 @@ public sealed record ListaFacturasDto(IReadOnlyList<FacturaEnLista> Facturas, bo
 /// <summary>Filtros de la lista de facturas. Lo que va a null no filtra.</summary>
 /// <param name="Situacion">«PorCobrar» trae también las vencidas.</param>
 /// <param name="SinEnviar">Solo las que valen y no se le han mandado al cliente.</param>
+/// <param name="RecurrenteId">Las que han salido de una factura periódica.</param>
 /// <param name="Texto">En su número, el cliente y su NIF, la referencia, sus pedidos, albaranes y presupuestos y lo que se vendió.</param>
 public sealed record FiltroListaFacturas(DateOnly? Desde = null, DateOnly? Hasta = null, Guid? ClienteId = null, Guid? ComercialId = null, Dominio.TipoFactura? Tipo = null, SituacionFactura? Situacion = null,
-    bool SinEnviar = false, string? Texto = null)
+    bool SinEnviar = false, string? Texto = null, Guid? RecurrenteId = null)
 {
     public const int Maximo = 1000;
 }

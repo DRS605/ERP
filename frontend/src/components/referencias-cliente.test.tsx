@@ -9,7 +9,7 @@ import { conPrecios } from "../lib/preciosVenta";
 import { hoyIso } from "../lib/hoy";
 import { porQueNoVale, type ReferenciaCliente } from "../lib/referenciasCliente";
 import type { PrecioResuelto } from "../lib/tarifas";
-import { conArticuloLeido, cuerpoLinea, lineaVentaVacia, type LineaVenta } from "./EditorLineasVenta";
+import { conLeida, cuerpoLineaAlbaran, lineaLibre, type LineaEnAlbaran } from "../lib/lineasAlbaran";
 import { DescripcionLinea } from "./DescripcionLinea";
 import { ReferenciasDelArticulo, ReferenciasDelCliente } from "./ReferenciasCliente";
 
@@ -141,8 +141,8 @@ describe("en las líneas de venta", () => {
     productoId: "p1", precio: 12, precioSinDescuento: 12, descuentoPorcentaje: 0, precioConIva: 14.52, origen: "Catalogo", tarifaId: null, tarifaNombre: null, ambito: null, cantidadDesde: 0, hasta: null, permiteCambiar: true,
     faltaCambio: null, sobre: null, delCliente: { codigo: "77-A", nombre },
   });
-  const linea = (c: Partial<LineaVenta> = {}): LineaVenta => ({ ...lineaVentaVacia, productoId: "p1", descripcion: "Aceite", nombreArticulo: "Aceite", ...c });
-  const pedir = (l: LineaVenta, nombre: string | null) => conPrecios([l], [{ productoId: "p1", cantidad: 1 }], [precio(nombre)])[0];
+  const linea = (c: Partial<LineaEnAlbaran> = {}): LineaEnAlbaran => ({ ...lineaLibre("IVA21"), aMano: false, productoId: "p1", descripcion: "Aceite", nombreArticulo: "Aceite", ...c });
+  const pedir = (l: LineaEnAlbaran, nombre: string | null) => conPrecios([l], [{ productoId: "p1", cantidad: 1 }], [precio(nombre)])[0];
 
   it("toma el nombre que le da el cliente, salvo que se haya escrito otro", () => {
     const suya = pedir(linea(), "Aceite oliva 1 l");
@@ -155,13 +155,13 @@ describe("en las líneas de venta", () => {
   });
 
   it("el nombre del artículo lo pone el servidor; el escrito va tal cual", () => {
-    expect(cuerpoLinea(linea()).descripcion).toBeNull();
-    expect(cuerpoLinea(linea({ descripcion: "Aceite de regalo" })).descripcion).toBe("Aceite de regalo");
+    expect(cuerpoLineaAlbaran(linea()).descripcion).toBeNull();
+    expect(cuerpoLineaAlbaran(linea({ descripcion: "Aceite de regalo" })).descripcion).toBe("Aceite de regalo");
   });
 
   it("al leer su código entra con su nombre", () => {
-    const leido = { producto: ACEITE, delCliente: { codigo: "77-A", nombre: "Aceite oliva 1 l" }, cantidad: 6 } as unknown as Parameters<typeof conArticuloLeido>[1];
-    expect(conArticuloLeido([lineaVentaVacia], leido)[0]).toMatchObject({ descripcion: "Aceite oliva 1 l", nombreArticulo: "Aceite", cantidad: 6 });
+    const leido = { producto: ACEITE, delCliente: { codigo: "77-A", nombre: "Aceite oliva 1 l" }, cantidad: 6 } as unknown as Parameters<typeof conLeida>[1];
+    expect(conLeida([], leido)[0]).toMatchObject({ descripcion: "Aceite oliva 1 l", nombreArticulo: "Aceite", cantidad: 6 });
   });
 
   it("en el documento hecho sale debajo de la descripción", () => {

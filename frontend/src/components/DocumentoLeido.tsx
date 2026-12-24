@@ -6,7 +6,7 @@ import { useDinero } from "../lib/moneda";
 import { EnEuros } from "./CampoDivisa";
 import { EnLaFactura, FilasAparte, ResumenCargos } from "./CargosDocumento";
 import { DescripcionLinea, type KitDeLinea } from "./DescripcionLinea";
-import { TotalDocumento } from "./EditorLineasVenta";
+import { TotalDocumento } from "./TotalDocumento";
 import { Enlace } from "./Enlace";
 
 /** Los datos de un documento que ya no se cambia, cada uno con su nombre. Lo que no tiene no sale. */

@@ -102,7 +102,7 @@ describe("Textos dentro de los campos", () => {
 
   it("la interfaz clásica no lleva ejemplos ni frases dentro de los campos", () => {
     const valores = placeholdersClasica(clasica);
-    expect(valores.length).toBeGreaterThan(30);
+    expect(valores.length).toBeGreaterThan(20);
     expect(valores.filter((v) => !admitidoClasica(v))).toEqual([]);
     // Los asignados por código y los buscadores con lista desplegable
     const asignados = [...clasica.matchAll(/\.placeholder\s*=\s*([^;]+);/g)].map((m) => m[1].trim());

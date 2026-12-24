@@ -171,6 +171,14 @@ public sealed record FacturaDto(
     /// <summary>Lo que anota la oficina: ni se imprime ni sale al cliente.</summary>
     public string? NotasInternas { get; init; }
 
+    /// <summary>El periodo que se factura. Null si no es de ninguno en particular.</summary>
+    public DateOnly? PeriodoDesde { get; init; }
+
+    public DateOnly? PeriodoHasta { get; init; }
+
+    /// <summary>La factura periódica de la que ha salido.</summary>
+    public Guid? FacturaRecurrenteId { get; init; }
+
     /// <summary>Cuándo se le mandó al cliente por última vez, y a qué correos.</summary>
     public DateTimeOffset? EnviadaEn { get; init; }
 
@@ -290,6 +298,9 @@ public sealed record FacturaDto(
         DevolucionVentaId = f.DevolucionVentaId,
         DevolucionVentaNumero = f.DevolucionVentaNumero,
         NotasInternas = f.NotasInternas,
+        PeriodoDesde = f.PeriodoDesde,
+        PeriodoHasta = f.PeriodoHasta,
+        FacturaRecurrenteId = f.FacturaRecurrenteId,
         EnviadaEn = f.EnviadaEn,
         EnviadaA = f.EnviadaA,
         CuentaCobro = CuentaCobroDto.De(f.CuentaCobro),

@@ -7,7 +7,8 @@ import { etiquetaCorta, impuestosDeVenta, ivaGeneral, type Impuesto } from "../l
 import { useDinero, useMonedaEnUso } from "../lib/moneda";
 import type { IvaRegimen } from "../lib/regimenIva";
 import { EnEuros } from "./CampoDivisa";
-import { codigoIvaEfectivo, TotalDocumento } from "./EditorLineasVenta";
+import { TotalDocumento } from "./TotalDocumento";
+import { codigoIvaEfectivo } from "../lib/totalesVenta";
 import { SelectorIva } from "./SelectorIva";
 
 interface Opcion<T> { valor: T; nombre: string }

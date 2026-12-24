@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { totalesLineas, lineasUtiles, codigoIvaEfectivo } from "../components/EditorLineasVenta";
+import { codigoIvaEfectivo, totalesLineas } from "../lib/totalesVenta";
 import { ivaDelRegimen } from "../lib/regimenIva";
 
 const IMPUESTOS = [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21 }];
 
-describe("EditorLineasVenta (cálculo)", () => {
+describe("Totales de un documento de venta", () => {
   it("calcula base, IVA y total con descuento", () => {
     const t = totalesLineas([{ productoId: "p1", descripcion: "x", cantidad: 2, precioUnitario: 10, descuento: 10, codigoIva: "IVA21" }], IMPUESTOS);
     // 2 x 10 = 20, −10% = 18 base; IVA 21% = 3,78; total 21,78.
@@ -40,8 +40,5 @@ describe("EditorLineasVenta (cálculo)", () => {
     expect(ivaDelRegimen("Exportacion", tipos.map((t) => (t.codigo === "EXPORT" ? { ...t, activo: false } : t)))?.codigo).toBe("EXP2");
     expect(ivaDelRegimen("InversionSujetoPasivo", tipos)).toBeNull();
     expect(ivaDelRegimen("General", tipos)).toBeNull();
-  });
-  it("ignora líneas vacías", () => {
-    expect(lineasUtiles([{ productoId: "", descripcion: "  ", cantidad: 1, precioUnitario: 0, descuento: 0, codigoIva: "IVA21" }])).toHaveLength(0);
   });
 });

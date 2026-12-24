@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { BuscadorCliente } from "../components/BuscadorCliente";
 import { CampoAlmacen, CampoCentro, CampoComercial, CamposEnvio, CamposNotas, useMaestrosVenta } from "../components/CabeceraVenta";
-import { CampoDivisa, EnEuros } from "../components/CampoDivisa";
+import { CampoDivisa } from "../components/CampoDivisa";
 import { CobroFacturaNueva } from "../components/CobroFacturaNueva";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { useDireccionesEnvio } from "../components/DireccionEnvio";
 import { EnCurso } from "../components/DocumentoLeido";
-import { TotalDocumento } from "../components/EditorLineasVenta";
 import { Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
 import { LineasVenta } from "../components/LineasVenta";
 import { RecuperarLineas } from "../components/RecuperarLineas";
-import { TotalesFactura } from "../components/TotalesFactura";
+import { TotalesPrevistos } from "../components/TotalesPrevistos";
 import { conPropuesta, laDelCliente, NINGUNO } from "../lib/cabeceraVenta";
 import { cargoEscrito, useCargosDocumento, type DatosCargo } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
@@ -165,6 +164,7 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
     const entera = { ...cuerpoPrevio(cliente.id, form, suIva, eligePago), ...cargos.cuerpo(), ...cuerpoFinal(form) };
     // Si acaba de cambiar algo, se calcula de nuevo: se emite por lo que hay escrito.
     const total = previa.alDia && prevista ? prevista.total : (await api.post<FacturaNuevaPrevista>("/facturas/prever", { ...entera, vencimientos: null })).total;
+    if (!form.periodoDesde !== !form.periodoHasta) throw new ErrorFicha("Pon desde qué día y hasta cuál se factura, o ninguno de los dos.", "notas");
     if (form.plazos?.some((p) => !p.fecha)) throw new ErrorFicha("Pon la fecha de cada vencimiento.", "cobro");
     if (form.plazos && faltaPorRepartir(form.plazos, total) !== 0) throw new ErrorFicha(`Los vencimientos tienen que sumar ${dinero(total)}.`, "cobro");
     try {
@@ -242,7 +242,17 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
           },
           { id: "cobro", titulo: "Vencimientos y cobro", contenido: <CobroFacturaNueva form={form} poner={poner} prevista={prevista} /> },
           { id: "envio", titulo: "Envío", contenido: <CamposEnvio {...cabecera} direcciones={direcciones ?? []} /> },
-          { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} poner={poner} salen="en la factura" /> },
+          { id: "notas", titulo: "Periodo y notas", contenido: (
+            <>
+              <h3 className="seccion-ficha">Periodo que se factura</h3>
+              <div className="rejilla">
+                <Campo etiqueta="Desde" id="fn_desde"><input id="fn_desde" type="date" value={form.periodoDesde} onChange={(e) => poner({ periodoDesde: e.target.value })} /></Campo>
+                <Campo etiqueta="Hasta" id="fn_hasta"><input id="fn_hasta" type="date" min={form.periodoDesde} value={form.periodoHasta} onChange={(e) => poner({ periodoHasta: e.target.value })} /></Campo>
+              </div>
+              <h3 className="seccion-ficha">Notas</h3>
+              <CamposNotas form={form} poner={poner} salen="en la factura" />
+            </>
+          ) },
         ]} />
       {recuperando && (
         <RecuperarLineas para="factura" recibe={recibe} documentos={documentos} puestas={form.lineas} divisa={form.divisa} onCerrar={() => setRecuperando(false)} onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperando(false); }} />
@@ -280,16 +290,7 @@ function ComoQueda({ previa: { prevista: p, error, alDia }, form, poner, recargo
       {p?.impedimento && <p className="aviso error" role="alert">{p.impedimento}</p>}
       {p?.necesitaAprobacion && <p className="aviso" role="note">Por su importe tiene que aprobarla otra persona: hasta entonces no se emite.</p>}
       {p?.avisos.map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
-      {p ? (
-        <>
-        <TotalesFactura base={p.base} impuestos={p.impuestos} cuota={p.iva} recargo={p.recargo} porcentajeIrpf={p.porcentajeIrpf} retencion={p.retencion} total={p.total} calculando={!alDia}>
-          {p.anadidas.length > 0 && <TotalDocumento etiqueta="Suma de las líneas" valor={dinero(p.netoLineas)} />}
-          {p.anadidas.map((a, i) => <TotalDocumento key={i} etiqueta={a.descripcion} valor={dinero(a.base)} />)}
-        </TotalesFactura>
-          <EnEuros total={p.total} enEuros={p.enEuros?.total} />
-        </>
-      ) : !error && <p className="nota-totales" role="status">Los importes se calculan al poner cantidad y precio.</p>}
-      {p?.mencionFiscal && <p className="mencion-documento">{p.mencionFiscal}</p>}
+      <TotalesPrevistos previa={p} alDia={alDia} error={error} />
     </>
   );
 }

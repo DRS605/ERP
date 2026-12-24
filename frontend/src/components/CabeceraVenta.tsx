@@ -19,6 +19,8 @@ export interface PropsCabecera {
   poner: (cambio: Partial<CabeceraVenta>) => void;
   maestros: MaestrosVenta;
 }
+/** Un campo suelto: vale para cualquier formulario que lo tenga. */
+type De<K extends keyof CabeceraVenta> = Omit<PropsCabecera, "form"> & { form: Pick<CabeceraVenta, K> };
 
 /** Los maestros que se eligen en la cabecera de un documento de venta. */
 export function useMaestrosVenta(activo: boolean) {
@@ -40,7 +42,7 @@ export function useMaestrosVenta(activo: boolean) {
 }
 
 /** De dónde sale. Con un solo almacén no hay nada que elegir. */
-export function CampoAlmacen({ form, poner, maestros: { almacenes }, suAlmacen = "", obligado, fijo }: PropsCabecera & {
+export function CampoAlmacen({ form, poner, maestros: { almacenes }, suAlmacen = "", obligado, fijo }: De<"almacenId"> & {
   /** El almacén con el que se guardó: se ofrece aunque ya no sirva ventas. */
   suAlmacen?: string;
   /** Se cambia por otro, pero ya no se deja sin decir. */
@@ -67,7 +69,7 @@ export function CampoFormaPago({ form, poner, maestros: { formasPago }, delClien
   return <Campo etiqueta="Forma de pago" id="dv_pago"><SelectorMaestro id="dv_pago" valor={form.formaPagoId} opciones={formasPago} onCambio={(formaPagoId) => poner({ formaPagoId })} vacioTexto={laDelCliente(delCliente, !!form.facturarAId)} /></Campo>;
 }
 
-export function CampoCentro({ form, poner, maestros: { centros } }: PropsCabecera) {
+export function CampoCentro({ form, poner, maestros: { centros } }: De<"centroCosteId">) {
   return centros.length === 0 && !form.centroCosteId ? null : (
     <Campo etiqueta="Centro de coste" id="dv_centro"><SelectorCentroCoste id="dv_centro" centros={centros} valor={form.centroCosteId} onCambio={(centroCosteId) => poner({ centroCosteId })} vacio="El de cada artículo" /></Campo>
   );

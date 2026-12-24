@@ -9,7 +9,7 @@ vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
 vi.mock("../lib/sesion", () => ({ sesion: { tienePermiso: () => true, token: "t", usuario: null, empresa: null } }));
 
 import { PlasticoArticulo } from "../components/PlasticoArticulo";
-import { totalesLineas, type LineaVenta } from "../components/EditorLineasVenta";
+import { totalesLineas, type LineaConIva } from "../lib/totalesVenta";
 import { cuerpoArticulo, formularioDe, pestanaArticulo, type FormularioArticulo } from "../lib/articulos";
 import { ARTICULO } from "../lib/articulos.fixture";
 import { cuotaPlastico, kgRepercutidos, regimenesDe } from "../lib/plastico";
@@ -23,7 +23,7 @@ const precio = (kgPlastico: number | null): PrecioResuelto => ({
   productoId: "p1", precio: 0.3, precioSinDescuento: 0.3, descuentoPorcentaje: 0, precioConIva: 0.363, origen: "Catalogo", tarifaId: null, tarifaNombre: null, ambito: null,
   cantidadDesde: 0, hasta: null, permiteCambiar: true, faltaCambio: null, sobre: null, kgPlastico,
 });
-const linea = (c: Partial<LineaVenta> = {}): LineaVenta => ({ productoId: "p1", descripcion: "Bandeja", cantidad: 1000, precioUnitario: 0.3, descuento: 0, codigoIva: "IVA21", tarifa: precio(0.02), ...c });
+const linea = (c: Partial<LineaConIva> = {}): LineaConIva => ({ productoId: "p1", descripcion: "Bandeja", cantidad: 1000, precioUnitario: 0.3, descuento: 0, codigoIva: "IVA21", tarifa: precio(0.02), ...c });
 const IMPUESTOS = [{ codigo: "IVA21", nombre: "IVA general", porcentaje: 21, recargoEquivalencia: 5.2 }, { codigo: "IVA10", nombre: "IVA reducido", porcentaje: 10, recargoEquivalencia: 1.4 }];
 const FACTURA = {
   id: "f1", numeroCompleto: "FA2026/000001", clienteId: "c1", clienteNombre: "ACME SL", clienteNif: "B1", fechaEmision: "2026-12-01", estado: "Emitida", total: 373.89, baseImponible: 309, cuotaIva: 64.89,

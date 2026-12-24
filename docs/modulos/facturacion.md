@@ -373,33 +373,11 @@ ticket imprime su nombre y su NIF, y el recargo de equivalencia si lo lleva.
 |---|---|---|---|
 | `POST` | `/tickets` | permiso `factura.emitir` | Emite un ticket (factura simplificada). **201** |
 
-## Facturación automática periódica
+## Facturas periódicas
 
-Una **factura recurrente** (`factura_recurrente`) es la plantilla de una suscripción/contrato:
-cliente, líneas, **periodicidad** (semanal, mensual, trimestral, semestral o anual), fecha de la
-próxima emisión, fecha de fin opcional e IRPF. No es una factura fiscal: cuando llega su fecha, el
-sistema **emite automáticamente** una factura ordinaria real (con su número correlativo y todos los
-invariantes F1–F5) reutilizando el caso de uso de emisión.
+Lo que se factura cada cierto tiempo (mantenimientos, alquileres, ventas a plazos) sale solo cuando toca, como una factura normal. Ver `facturas-periodicas.md`.
 
-- **Proceso en segundo plano** (`ServicioFacturacionRecurrente`): recorre a diario **todas las
-  empresas** con recurrencias vencidas; para cada una abre su ámbito con la empresa fijada
-  (`IContextoEmpresaMutable`, aislamiento multiempresa) y emite. Tolerante a fallos: un error en una
-  empresa no detiene al resto. Se configura en la sección `FacturacionRecurrente`
-  (`Activo`, `RetardoInicial`, `Intervalo`).
-- **Sin backfill sorpresa**: cada pasada emite **una sola** factura por recurrencia y avanza la
-  próxima fecha a la siguiente ocurrencia posterior a hoy (no genera de golpe los periodos pasados).
-- **Precio de cada línea**: fijo, o **según tarifa** (`segunTarifa`, solo con artículo): el que le toque al cliente el día de cada
-  emisión. La lista y la ficha enseñan el de la última vez que se calculó. Sin artículo se rechaza con
-  `recurrente.tarifa_sin_articulo`.
-
-| Método | Ruta | Auth | Descripción |
-|---|---|---|---|
-| `GET` | `/facturas-recurrentes` | permiso `factura.leer` | Lista las recurrencias de la empresa. |
-| `GET` | `/facturas-recurrentes/{id}` | permiso `factura.leer` | Recurrencia con su plantilla. |
-| `POST` | `/facturas-recurrentes` | permiso `factura.emitir` | Crea una recurrencia. **201** |
-| `PUT` | `/facturas-recurrentes/{id}` | permiso `factura.emitir` | Actualiza una recurrencia. |
-| `POST` | `/facturas-recurrentes/{id}/estado` | permiso `factura.emitir` | Activa o pausa. |
-| `POST` | `/facturas-recurrentes/procesar` | permiso `factura.emitir` | Emite ahora las vencidas. |
+Una factura puede decir el **periodo que factura** (`periodoDesde`, `periodoHasta`; los dos o ninguno: `factura.periodo_a_medias`, `factura.periodo_al_reves`). Se imprime y va en la factura electrónica.
 
 ## Presupuestos (oferta → factura)
 
@@ -535,13 +513,9 @@ numeración 100 % sin huecos ante fallos (misma transacción factura + serie) es
 ## Tests
 
 - **Unitarios**: cálculo de base/IVA/IRPF, redondeo, descuentos, varias líneas, y las
-  validaciones (sin líneas, fechas, cantidad, IRPF), congelado de cliente. En recurrentes:
-  validaciones, avance de la próxima fecha por periodicidad, autodesactivación al superar el fin y
-  paso "vencida".
+  validaciones (sin líneas, fechas, cantidad, IRPF), congelado de cliente.
 - **Integración**: emisión de extremo a extremo, numeración correlativa, IRPF del cliente,
-  listar/obtener, cliente inexistente (404) y aislamiento por empresa. En recurrentes: crear/listar,
-  `procesar` emite una factura y avanza la fecha, recurrencia pausada no emite, y aislamiento por
-  empresa.
+  listar/obtener, cliente inexistente (404) y aislamiento por empresa.
 
 ## Vencimiento desde las condiciones del cliente
 

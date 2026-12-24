@@ -1188,28 +1188,52 @@ def main():
     siguiente = llamar("POST", "/pedidos-venta", {"clienteId": miami, "confirmar": True, "referencia": "PO-7802", "lineas": [{"productoId": productos["LIBRO"], "cantidad": 6}]})
     paso(f"un cliente de Miami que paga en dólares y recibe todo en inglés: la factura {en_dolares['numeroCompleto']}, de {en_dolares['enDivisa']['total']:.2f} USD al cambio acordado y cobrada en parte (200 USD, con {cobro['diferenciaCambio']:.2f} € de diferencia de cambio), y el pedido {siguiente['numeroCompleto']} al de su día")
 
-    # 11) Dos facturas recurrentes (para la vista de facturación periódica).
-    #    La primera emisión se fija al mes que viene para que aparezca como próxima
-    #    (y no la emita al vuelo el proceso automático en segundo plano).
+    # 11) Facturas periódicas: las del mes que viene salen solas; el alquiler espera a que alguien la emita, y de las cuotas
+    #     quedan dos sin facturar.
     print("Facturación periódica")
-    prox_anio, prox_mes = (anio + 1, 1) if mes_actual == 12 else (anio, mes_actual + 1)
+    dia_del_mes = lambda meses, dia: f"{anio + (mes_actual - 1 + meses) // 12}-{(mes_actual - 1 + meses) % 12 + 1:02d}-{dia:02d}"
     try:
         llamar("POST", "/facturas-recurrentes", {
             "nombre": "Mantenimiento mensual · Talleres Ebro",
             "clienteId": clientes[2],
             "periodicidad": "Mensual",
-            "primeraEmision": f"{prox_anio}-{prox_mes:02d}-01",
-            "lineas": [{"descripcion": "Mantenimiento mensual", "cantidad": 1, "precioUnitario": 150, "codigoIva": "IVA21"}],
+            "primeraEmision": dia_del_mes(1, 1),
+            "periodo": "Corriente",
+            "revision": "Porcentaje", "revisionPorcentaje": 2.5, "proximaRevision": f"{anio + 1}-07-01",
+            "enviarPorCorreo": True,
+            "lineas": [{"descripcion": "Mantenimiento de {mes} de {año}", "cantidad": 1, "precioUnitario": 150, "codigoIva": "IVA21"}],
         })
         # El papel de cada mes va según tarifa: cada factura lleva el precio que toque ese día.
         llamar("POST", "/facturas-recurrentes", {
             "nombre": "Papel de cada mes · Talleres Ebro",
             "clienteId": clientes[2],
             "periodicidad": "Mensual",
-            "primeraEmision": f"{prox_anio}-{prox_mes:02d}-05",
+            "primeraEmision": dia_del_mes(1, 5),
             "lineas": [{"productoId": papel, "cantidad": 10, "segunTarifa": True}],
         })
-        paso("2 suscripciones mensuales, una con precio fijo y otra según tarifa (próxima emisión el mes que viene)")
+        llamar("POST", "/facturas-recurrentes", {
+            "nombre": "Alquiler de la nave pequeña",
+            "clienteId": clientes[0],
+            "periodicidad": "Trimestral",
+            "primeraEmision": dia_del_mes(0, 1),
+            "periodo": "DesdeLaFecha",
+            "emisionAutomatica": False,
+            "revision": "Avisar", "proximaRevision": f"{anio + 1}-01-01",
+            "cabecera": {"referencia": "Contrato de {año}", "observaciones": "Renta del {desde} al {hasta}."},
+            "lineas": [{"descripcion": "Alquiler de la nave pequeña, del {desde} al {hasta}", "cantidad": 3, "precioUnitario": 420, "codigoIva": "IVA21"},
+                       {"descripcion": "Agua y luz", "cantidad": 3, "precioUnitario": 35, "codigoIva": "IVA21"}],
+        })
+        cuota = llamar("POST", "/facturas-recurrentes", {
+            "nombre": "Etiquetadora a plazos",
+            "clienteId": clientes[1],
+            "periodicidad": "Mensual",
+            "primeraEmision": dia_del_mes(-2, 1),
+            "maximoFacturas": 12,
+            "emisionAutomatica": False,
+            "lineas": [{"descripcion": "Etiquetadora: cuota {n} de {total}", "cantidad": 1, "precioUnitario": 90, "codigoIva": "IVA21"}],
+        })
+        llamar("POST", f"/facturas-recurrentes/{cuota['id']}/emitir", {})
+        paso("4 facturas periódicas: una con precio fijo, otra según tarifa, un alquiler por emitir y unas cuotas con dos meses sin facturar")
     except RuntimeError as e:
         paso(f"omitida ({e})")
 

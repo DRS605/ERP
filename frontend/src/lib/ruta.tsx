@@ -5,6 +5,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { UNSAFE_LocationContext, UNSAFE_NavigationContext, useInRouterContext, useLocation, useNavigate, useParams } from "react-router-dom";
 import type { FichaComoPagina } from "../components/Ficha";
+import { dentroDeMarco } from "./marco";
 
 /** Parámetros de la consulta de la dirección actual; vacíos fuera de un router. */
 export function useConsulta(): URLSearchParams {
@@ -12,10 +13,10 @@ export function useConsulta(): URLSearchParams {
   return new URLSearchParams(contexto?.location?.search ?? "");
 }
 
-/** Lleva a otra pantalla («/productos/{id}»); undefined fuera de un router (pruebas), donde no hay a dónde ir. */
+/** Lleva a otra pantalla («/productos/{id}»). Undefined donde no hay a dónde ir: fuera de un router (pruebas) y en una ficha abierta dentro de la interfaz clásica, que metería la aplicación entera en su marco. */
 export function useIr(): ((ruta: string) => void) | undefined {
   const contexto = useContext(UNSAFE_NavigationContext) as { basename: string; navigator: { push: (ruta: string) => void } } | null;
-  if (!contexto) return undefined;
+  if (!contexto || dentroDeMarco()) return undefined;
   const base = contexto.basename.replace(/\/$/, "");
   return (ruta) => contexto.navigator.push(base + ruta);
 }

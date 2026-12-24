@@ -176,6 +176,11 @@ public sealed record EmitirFacturaComando(
     /// <summary>Lo que anota la oficina: no se imprime.</summary>
     public string? NotasInternas { get; init; }
 
+    /// <summary>El periodo que se factura, con sus dos días incluidos: el mes de una cuota, el trimestre de un alquiler… Null = ninguno en particular.</summary>
+    public DateOnly? PeriodoDesde { get; init; }
+
+    public DateOnly? PeriodoHasta { get; init; }
+
     /// <summary>Los pedidos, presupuestos y albaranes de los que sale algo cuyos cargos de importe fijo se cobrarán en otra factura.</summary>
     public IReadOnlyList<Guid>? SinCargosFijosDe { get; init; }
 
@@ -353,6 +358,10 @@ public sealed class EmitirFactura
     internal Task<Resultado<FacturaDto>> DeAlbaranesAsync(Guid empresaId, EmitirFacturaComando comando, OrigenFactura origen, CancellationToken ct = default)
         => EmitirAsync(empresaId, comando, Guid.Empty, origen, ct);
 
+    /// <summary>Emite la que toca de una factura periódica: lo que se anota en ella se guarda a la vez.</summary>
+    internal Task<Resultado<FacturaDto>> DePeriodicaAsync(Guid empresaId, EmitirFacturaComando comando, Func<Factura, Resultado> alGuardar, CancellationToken ct = default)
+        => EmitirAsync(empresaId, comando, Guid.Empty, new OrigenFactura(0m, alGuardar), ct);
+
     /// <summary>Emite la factura que ha escrito alguien con líneas de otros documentos.</summary>
     /// <param name="solicitanteUsuarioId">Vacío si ya se ha aprobado.</param>
     internal Task<Resultado<FacturaDto>> DeDocumentosAsync(Guid empresaId, EmitirFacturaComando comando, Guid solicitanteUsuarioId, OrigenFactura origen, CancellationToken ct = default)
@@ -516,6 +525,11 @@ public sealed class EmitirFactura
         if (comando.Lineas.Count == 0)
         {
             return Resultado.Fallo<FacturaPreparada>(Error.Validacion("factura.sin_lineas", "La factura debe tener al menos una línea."));
+        }
+
+        if (Factura.ComprobarPeriodo(comando.PeriodoDesde, comando.PeriodoHasta) is { } periodoNoValido)
+        {
+            return Resultado.Fallo<FacturaPreparada>(periodoNoValido);
         }
 
         var cliente = await _clientes.ObtenerAsync(comando.ClienteId, ct).ConfigureAwait(false);
@@ -848,6 +862,7 @@ public sealed class EmitirFactura
         factura.Valor.EstablecerFormaPago(FormaDe(p, cobro)?.Id, cobro.FormaPagoNombre);
         factura.Valor.EstablecerCuentaCobro(await CuentaCobroAsync(empresaId, p, cobro, ct).ConfigureAwait(false));
         factura.Valor.EstablecerNotasInternas(comando.NotasInternas);
+        factura.Valor.EstablecerPeriodo(comando.PeriodoDesde, comando.PeriodoHasta);
         cobro.GenerarVencimientos(factura.Valor);
         if (_traduccion is not null)
         {

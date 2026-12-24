@@ -84,6 +84,34 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     /// <summary>Fecha de vencimiento del cobro (plazo de pago). Por defecto, la de emisión (contado).</summary>
     public DateOnly FechaVencimiento { get; private set; }
 
+    /// <summary>El periodo que factura, los dos días incluidos: el mes de una cuota, el trimestre de un alquiler… Null si no es de ninguno en particular.</summary>
+    public DateOnly? PeriodoDesde { get; private set; }
+
+    public DateOnly? PeriodoHasta { get; private set; }
+
+    /// <summary>La factura periódica de la que sale. Null si no sale de ninguna.</summary>
+    public Guid? FacturaRecurrenteId { get; private set; }
+
+    /// <summary>Dice qué periodo factura. Se dicen los dos días o ninguno.</summary>
+    public Resultado EstablecerPeriodo(DateOnly? desde, DateOnly? hasta)
+    {
+        if (ComprobarPeriodo(desde, hasta) is { } error)
+        {
+            return Resultado.Fallo(error);
+        }
+
+        (PeriodoDesde, PeriodoHasta) = (desde, hasta);
+        return Resultado.Ok();
+    }
+
+    /// <summary>Por qué no puede ser un periodo. Null si puede.</summary>
+    public static Error? ComprobarPeriodo(DateOnly? desde, DateOnly? hasta) =>
+        desde is null != hasta is null ? Error.Validacion("factura.periodo_a_medias", "Di de qué día a qué día se factura, o ninguno de los dos.")
+        : hasta < desde ? Error.Validacion("factura.periodo_al_reves", "El periodo que se factura no puede terminar antes de empezar.") : null;
+
+    /// <summary>Anota la factura periódica de la que sale.</summary>
+    public void VieneDePeriodica(Guid recurrenteId) => FacturaRecurrenteId = recurrenteId;
+
     // --- Cliente (snapshot congelado); nulo en tickets sin cliente identificado ---
     public Guid? ClienteId { get; private set; }
     public string ClienteNombre { get; private set; }
@@ -903,6 +931,8 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
             TipoRectificativa = datos.Tipo ?? ReglasRectificacion.TipoDe(datos.Causa, deTicket),
             MetodoRectificacion = Dominio.MetodoRectificacion.Sustitucion,
             Rectificadas = [FacturaRectificada.De(original)],
+            PeriodoDesde = original.PeriodoDesde,
+            PeriodoHasta = original.PeriodoHasta,
         };
         factura.PonerLineas(lineas);
 
@@ -1198,6 +1228,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
         };
         factura.PonerLineas(cambian);
         factura.Rectificadas = RepartoRectificacion.Repartir(factura, vigentes);
+        (factura.PeriodoDesde, factura.PeriodoHasta) = vigentes is [var unica] ? (unica.Factura.PeriodoDesde, unica.Factura.PeriodoHasta) : (null, null);
         if (RepartoRectificacion.QuitaDeMas(factura, vigentes) is { } deMas)
         {
             return Resultado.Fallo<Factura>(deMas);

@@ -206,6 +206,14 @@ public static class GeneradorXmlFacturae
             El(w, "OperationDate", factura.FechaOperacion.ToString("yyyy-MM-dd", Inv));
         }
 
+        if (factura is { PeriodoDesde: { } desde, PeriodoHasta: { } hasta })
+        {
+            Ini(w, "InvoicingPeriod");
+            El(w, "StartDate", desde.ToString("yyyy-MM-dd", Inv));
+            El(w, "EndDate", hasta.ToString("yyyy-MM-dd", Inv));
+            w.WriteEndElement();
+        }
+
         El(w, "InvoiceCurrencyCode", factura.Divisa);
         if (factura.EnDivisa is not null)
         {

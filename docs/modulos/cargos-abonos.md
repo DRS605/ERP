@@ -37,7 +37,7 @@ uno a otro. Viven en **Facturación** (`Dominio/CargosVenta.cs`: `DatosCargo`, `
 - En cada documento se ven al elegir el cliente y se pueden cambiar o quitar. Al cambiar de cliente salen los del anterior.
 - Cambiar uno solo vale para los documentos nuevos.
 - El **portal** enseña al cliente su precio con los que entran en él, salvo los de importe fijo, que dependen de cuánto pida.
-- Un **ticket** no lleva cargos ni abonos. Las facturas periódicas llevan los que se aplican siempre.
+- Un **ticket** no lleva cargos ni abonos. Las facturas **periódicas** llevan los suyos, que se proponen al elegir el cliente como en una factura.
 
 ## De un documento a otro
 

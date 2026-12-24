@@ -221,6 +221,11 @@ export interface Factura extends ConMoneda {
   mencionFiscal?: string | null;
   /** En el que se emitió. Null = en español. */
   idioma?: string | null;
+  /** El periodo que se factura, si se ha dicho. */
+  periodoDesde?: string | null;
+  periodoHasta?: string | null;
+  /** La factura periódica de la que ha salido. */
+  facturaRecurrenteId?: string | null;
   mencionPlastico?: string | null;
   motivoRectificacion?: string | null;
   rectificacion?: Rectificacion | null;

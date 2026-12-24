@@ -70,16 +70,13 @@ public static class RegistroServicios
         servicios.AddScoped<IConsultaListaFacturas, ConsultaListaFacturas>();
 
         // Facturación automática periódica.
-        servicios.AddScoped<RepositorioFacturasRecurrentes>();
-        servicios.AddScoped<IRepositorioFacturasRecurrentes>(sp => sp.GetRequiredService<RepositorioFacturasRecurrentes>());
-        servicios.AddScoped<IConsultaFacturasRecurrentes>(sp => sp.GetRequiredService<RepositorioFacturasRecurrentes>());
-        servicios.AddScoped<CrearFacturaRecurrente>();
-        servicios.AddScoped<ActualizarFacturaRecurrente>();
-        servicios.AddScoped<CambiarEstadoFacturaRecurrente>();
-        servicios.AddScoped<ListarFacturasRecurrentes>();
-        servicios.AddScoped<ObtenerFacturaRecurrente>();
+        servicios.AddScoped<IRepositorioFacturasRecurrentes, RepositorioFacturasRecurrentes>();
+        servicios.AddScoped<CalculoPeriodicas>();
+        servicios.AddScoped<EdicionPeriodicas>();
+        servicios.AddScoped<GestionPeriodicas>();
         servicios.AddScoped<EmitirFacturaRecurrente>();
         servicios.AddScoped<EmitirFacturasRecurrentesVencidas>();
+        servicios.AddScoped<SeguimientoPeriodicas>();
 
         servicios.AddScoped<RepositorioPresupuestos>();
         servicios.AddScoped<IRepositorioPresupuestos>(sp => sp.GetRequiredService<RepositorioPresupuestos>());

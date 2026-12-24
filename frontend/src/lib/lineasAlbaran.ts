@@ -1,6 +1,6 @@
 // Las líneas de un albarán de venta mientras se escriben: de un artículo, de un pedido, de un presupuesto o de las que ya tenía; con su lote, su precio y lo que hay en el almacén.
 import type { KitDeLinea } from "../components/DescripcionLinea";
-import { codigoIvaEfectivo } from "../components/EditorLineasVenta";
+import { codigoIvaEfectivo } from "./totalesVenta";
 import type { LineaAlbaran } from "./albaranesVenta";
 import type { Articulo } from "./articulos";
 import { sumanAlPrecio, type CargoVenta, type LineaPorCalcular } from "./cargosVenta";
@@ -60,6 +60,10 @@ export interface LineaEnAlbaran extends PrecioDeLinea {
   minima?: number;
   /** Lo que ya no se va a entregar: ni se espera ni se cobra. */
   anulada?: number;
+  /** De una factura periódica: en cada una lleva el precio que tenga el cliente ese día. Si no, siempre este. */
+  segunTarifa?: boolean;
+  /** Algo que no está en el catálogo y es un servicio: no lleva recargo de equivalencia. */
+  servicio?: boolean;
   /** Los cargos y abonos que la empresa aplica siempre ya se le pusieron en el documento del que vino. Sin decirlo, a las que se recuperan. */
   conLosDeSiempre?: boolean;
 }

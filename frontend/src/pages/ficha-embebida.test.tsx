@@ -145,6 +145,14 @@ describe("Ficha embebida en la interfaz clásica", () => {
     expect(get).toHaveBeenCalledWith("/cartas-porte/propuesta?albaranId=a1");
   });
 
+  it("la factura periódica se lee ella sola", async () => {
+    get.mockImplementation((r: string) => (r === "/facturas-recurrentes/r1" ? Promise.reject(new Error("La factura periódica no existe.")) : respuesta(r)));
+    abrir("/ficha/factura-periodica/r1");
+    expect(await screen.findByText("La factura periódica no existe.")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Cerrar" })[0]);
+    expect(marco.avisar).toHaveBeenCalledWith("cerrada", { mensaje: undefined, id: undefined });
+  });
+
   it("una entidad que no es cliente ni proveedor no existe", async () => {
     abrir("/ficha/tractor/a1");
     expect(await screen.findByRole("alert")).toHaveTextContent("Esta ficha no existe.");

@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { conElActual, etiquetaCorta, etiquetaImpuesto, impuestoDeCompra, impuestosDeCompra, impuestosDeVenta, nombreImpuesto, type Impuesto } from "./impuestos";
-import { conIvaGeneral, lineaNueva } from "../components/EditorLineasVenta";
 
 const LISTA: Impuesto[] = [
   { codigo: "IGIC7", nombre: "IGIC general (7%)", porcentaje: 7, clase: "Igic" },
@@ -36,12 +35,5 @@ describe("Tipos de IVA e IGIC", () => {
     expect(impuestoDeCompra("IGIC7", LISTA)?.codigo).toBe("IGIC7");
     expect(impuestoDeCompra("CAJA21", LISTA)?.codigo).toBe("IVA21");
     expect(impuestoDeCompra("EXPORT", LISTA)).toBeNull();
-  });
-
-  it("una línea en blanco sigue al general de la empresa; una escrita no cambia", () => {
-    const escrita = { ...lineaNueva("IVA21"), descripcion: "Portes" };
-    const lineas = [lineaNueva("IVA21"), escrita];
-    expect(conIvaGeneral(lineas, "IGIC7").map((l) => l.codigoIva)).toEqual(["IGIC7", "IVA21"]);
-    expect(conIvaGeneral(lineas, "IVA21")).toBe(lineas);
   });
 });

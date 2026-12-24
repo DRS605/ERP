@@ -85,6 +85,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                 PlantillaImpreso.EscribirDatos(col, color,
                 [
                     (t["Fecha de la operación"], ContenidoLegalFactura.FechaOperacionDistinta(factura) ? t.Dia(factura.FechaOperacion) : null),
+                    (t["Periodo facturado"], factura is { PeriodoDesde: { } desde, PeriodoHasta: { } hasta } ? TextoPeriodico.EnPalabras(new Periodo(desde, hasta), factura.Idioma) : null),
                     (t["Vencimiento"], factura.Total < 0m || factura.Vencimientos is { Count: > 1 } ? null : t.Dia(factura.FechaVencimiento)),
                     (t["Forma de pago"], factura.Total < 0m ? null : factura.FormaPagoNombre),
                     (t["Pronto pago"], factura.DescuentoProntoPago > 0m ? t.Porcentaje(factura.DescuentoProntoPago) : null),

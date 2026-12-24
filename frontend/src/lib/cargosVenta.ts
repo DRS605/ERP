@@ -134,6 +134,8 @@ export interface ControlCargos {
   cambiar: (cambio: (antes: CargoEscrito[]) => CargoEscrito[]) => void;
   /** Los que se le añadirán solos al facturarlo. */
   enLaFactura: DatosCargo[];
+  /** Los que la empresa aplica siempre al cliente. Null mientras no se sabe. */
+  deSiempre: DatosCargo[] | null;
   /** Cómo queda con ellos. Null: no lleva ninguno, o aún no se sabe. */
   previstos: CargosPrevistos | null;
   linea: (i: number) => LineaCalculada | undefined;
@@ -225,7 +227,7 @@ export function useCargosDocumento({ clienteId, facturarAId, lineas, fecha = "",
   const enLaFactura = useMemo(() => (esFactura ? [] : vanAparte(otroPaga ? delOtro : deSiempre)), [deSiempre, delOtro, otroPaga, esFactura]);
   const { previstos } = calculo;
   return {
-    lista: puestos.lista, cambiar, enLaFactura, previstos: pedido ? previstos : null, error: pedido ? calculo.error : "", alDia: calculo.pedido === pedido, empezar,
+    lista: puestos.lista, cambiar, enLaFactura, deSiempre, previstos: pedido ? previstos : null, error: pedido ? calculo.error : "", alDia: calculo.pedido === pedido, empezar,
     linea: (i) => previstos?.lineas[calculo.lineas.indexOf(i)], cargo: (suya) => previstos?.cargos[calculo.cargos.indexOf(suya)],
     cuerpo: () => cuerpoDe(puestos, clienteId),
   };

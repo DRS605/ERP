@@ -1,154 +1,161 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Confirmacion } from "../components/BajaTercero";
+import { DataTable, useTabla, type Columna } from "../components/DataTable";
+import { FichaEnPagina } from "../components/Ficha";
+import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
+import { RevisarPeriodicas } from "../components/RevisarPeriodicas";
 import { api } from "../lib/cliente";
-import { useToast } from "../lib/toast";
+import { cuantasVan, ESTADOS_PERIODICA, nombrePeriodicidad, tieneAlgoPorHacer, type PeriodicaEnLista } from "../lib/facturasPeriodicas";
 import { eur, fecha } from "../lib/format";
-import { DataTable, type Columna } from "../components/DataTable";
-import { Modal } from "../components/Modal";
-import { EditorLineasVenta, conIvaGeneral, cuerpoLinea, lineaGuardada, lineaNueva, lineasUtiles, type LineaVenta, type ProductoOpcion } from "../components/EditorLineasVenta";
-import { useImpuestos } from "../lib/impuestos";
-import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
-import type { RegimenIvaCliente } from "../lib/tipos";
-import { hoyIso } from "../lib/hoy";
+import { dineroEn } from "../lib/moneda";
+import { RutaFicha, useFichaDeLista } from "../lib/ruta";
+import { sesion } from "../lib/sesion";
+import { useToast } from "../lib/toast";
+import { FichaFacturaPeriodica } from "./FichaFacturaPeriodica";
 
-interface Resumen { id: string; nombre: string; clienteNombre: string; periodicidad: string; proximaEmision: string; activa: boolean; total: number; segunTarifa?: boolean; }
-interface Detalle {
-  id: string; nombre: string; clienteId: string; periodicidad: string; proximaEmision: string; fechaFin: string | null; porcentajeIrpf: number;
-  facturasGeneradas: number; ultimaEmision: string | null;
-  lineas: { productoId: string | null; descripcion: string; cantidad: number; precioUnitario: number; porcentajeDescuento: number; codigoIva: string; segunTarifa: boolean }[];
-}
-interface Cliente { id: string; nombre: string; esPotencial?: boolean; regimenIva?: RegimenIvaCliente; }
+interface Emitidas { emitidas: number; omitidas?: string[]; avisos?: string[] }
+const comoSale = (r: PeriodicaEnLista) => `${r.emisionAutomatica ? "Sola" : "A mano"}${r.enviarPorCorreo ? " y por correo" : ""}`;
 
-const cabeceraVacia = () => ({ nombre: "", clienteId: "", periodicidad: "Mensual", primeraEmision: hoyIso(), fechaFin: "", porcentajeIrpf: "" });
-const PERIODICIDADES = ["Semanal", "Mensual", "Trimestral", "Semestral", "Anual"];
-
+/** Lo que se factura cada cierto tiempo: qué toca, qué no ha podido salir y cuánto supone al mes. Cada una se abre a página completa (/facturas-recurrentes/{id}). */
 export function FacturasRecurrentes() {
   const toast = useToast();
-  const [lista, setLista] = useState<Resumen[] | null>(null);
-  const [clientes, setClientes] = useState<Cliente[]>([]);
-  const [productos, setProductos] = useState<ProductoOpcion[]>([]);
+  const puede = sesion.tienePermiso("factura.emitir");
+  const [lista, setLista] = useState<PeriodicaEnLista[] | null>(null);
   const [error, setError] = useState("");
-  /** La que se está escribiendo: una nueva o la que se cambia. */
-  const [editando, setEditando] = useState<"nueva" | Detalle | null>(null);
-  const [cab, setCab] = useState(cabeceraVacia);
-  const { impuestos, general } = useImpuestos(editando !== null);
-  const [lineas, setLineas] = useState<LineaVenta[]>([lineaNueva(general)]);
-  useEffect(() => setLineas((ls) => conIvaGeneral(ls, general)), [general]);
-  // Se muestra el IVA del régimen del cliente, pero la plantilla guarda el IVA de cada línea: el
-  // régimen se aplica al emitir cada factura (si el cliente cambia de régimen, manda el vigente).
-  const tiposIva = useTiposIvaEmpresa(editando !== null);
-  const ivaRegimen = useMemo(() => ivaDelRegimen(clientes.find((c) => c.id === cab.clienteId)?.regimenIva, tiposIva), [clientes, cab.clienteId, tiposIva]);
+  const [terminadas, setTerminadas] = useState(false);
+  const [porHacer, setPorHacer] = useState(false);
+  const [elegidas, setElegidas] = useState<Set<string>>(new Set());
+  const [emitiendo, setEmitiendo] = useState<PeriodicaEnLista[] | null>(null);
+  const [revisando, setRevisando] = useState<PeriodicaEnLista[] | null>(null);
+  /** Lo que hay que saber de las que se han emitido o no han podido salir. */
+  const [quePaso, setQuePaso] = useState<string[]>([]);
 
   const cargar = useCallback(() => {
-    api.get<Resumen[]>("/facturas-recurrentes").then(setLista).catch((e: Error) => setError(e.message));
+    api.get<PeriodicaEnLista[]>("/facturas-recurrentes").then((l) => { setLista(Array.isArray(l) ? l : []); setError(""); }).catch((e: Error) => setError(e.message));
   }, []);
-  useEffect(() => {
-    cargar();
-    api.get<Cliente[]>("/clientes").then(setClientes).catch(() => setClientes([]));
-    api.get<ProductoOpcion[]>("/productos").then(setProductos).catch(() => setProductos([]));
-  }, [cargar]);
+  useEffect(cargar, [cargar]);
 
-  function nueva() {
-    setCab(cabeceraVacia());
-    setLineas([lineaNueva(general)]);
-    setEditando("nueva");
-  }
-  async function abrir(r: Resumen) {
-    try {
-      const d = await api.get<Detalle>(`/facturas-recurrentes/${r.id}`);
-      setCab({ nombre: d.nombre, clienteId: d.clienteId, periodicidad: d.periodicidad, primeraEmision: d.proximaEmision, fechaFin: d.fechaFin ?? "", porcentajeIrpf: d.porcentajeIrpf ? String(d.porcentajeIrpf) : "" });
-      setLineas(d.lineas.map(lineaGuardada));
-      setEditando(d);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "No se pudo abrir.", "err");
+  const todas = useMemo(() => lista ?? [], [lista]);
+  const visibles = useMemo(() => todas.filter((r) => (terminadas || r.estado !== "Terminada" || tieneAlgoPorHacer(r)) && (!porHacer || tieneAlgoPorHacer(r))), [todas, terminadas, porHacer]);
+  const { ficha, abrir, cerrar, ruta, navegacion } = useFichaDeLista<{ id: string }>(lista && todas, { cargar: (id) => Promise.resolve({ id }), alFallar: (m) => toast(m, "err") });
+  const tocan = todas.filter((r) => r.tocaEmitir);
+  const conAlgo = todas.filter(tieneAlgoPorHacer).length;
+  const acabadas = todas.filter((r) => r.estado === "Terminada").length;
+  const marcadas = todas.filter((r) => elegidas.has(r.id));
+  const marcar = (claves: string[], si: boolean) => setElegidas((antes) => marcarFilas(antes, claves, si));
+
+  /** Una a una: si alguna no se puede, las demás sí, y se dice cuál. */
+  async function cambiarEstado(cuales: PeriodicaEnLista[], activa: boolean) {
+    const fallos: string[] = [];
+    for (const r of cuales) {
+      try {
+        await api.post(`/facturas-recurrentes/${r.id}/estado`, { activa });
+      } catch (e) {
+        fallos.push(`«${r.nombre}»: ${e instanceof Error ? e.message : "no se pudo cambiar."}`);
+      }
     }
-  }
-  async function guardar() {
-    const utiles = lineasUtiles(lineas);
-    if (!cab.clienteId) throw new Error("Selecciona un cliente.");
-    if (utiles.length === 0) throw new Error("Añade al menos una línea.");
-    const cuerpo = {
-      nombre: cab.nombre.trim(), clienteId: cab.clienteId, periodicidad: cab.periodicidad, primeraEmision: cab.primeraEmision,
-      // Sin escribir, una nueva lleva el IRPF de la ficha del cliente.
-      fechaFin: cab.fechaFin || null, porcentajeIrpf: cab.porcentajeIrpf.trim() ? Number(cab.porcentajeIrpf) || 0 : editando === "nueva" ? null : 0,
-      lineas: utiles.map((l) => ({ ...cuerpoLinea(l), segunTarifa: !!l.segunTarifa })),
-    };
-    if (editando && editando !== "nueva") await api.put(`/facturas-recurrentes/${editando.id}`, cuerpo);
-    else await api.post("/facturas-recurrentes", cuerpo);
-    toast(editando === "nueva" ? "Factura periódica creada." : "Factura periódica guardada.", "ok");
-    setEditando(null);
+    const hechas = cuales.length - fallos.length;
+    if (hechas > 0) toast(activa ? (hechas === 1 ? "Vuelve a facturarse." : `Vuelven a facturarse ${hechas}.`) : hechas === 1 ? "Queda pausada." : `Quedan pausadas ${hechas}.`, "ok");
+    setQuePaso(fallos);
+    setElegidas(new Set());
     cargar();
   }
-  async function cambiarEstado(r: Resumen) {
-    try {
-      await api.post(`/facturas-recurrentes/${r.id}/estado`, { activa: !r.activa });
-      toast(r.activa ? "Factura periódica pausada." : "Factura periódica activada.", "ok");
-      cargar();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "No se pudo cambiar.", "err");
-    }
-  }
-  async function procesar() {
-    const r = await api.post<{ emitidas: number }>("/facturas-recurrentes/procesar").catch((e: Error) => { toast(e.message, "err"); return null; });
-    if (r === null) return;
-    toast(r.emitidas === 0 ? "No había ninguna pendiente de emitir." : r.emitidas === 1 ? "Emitida 1 factura." : `Emitidas ${r.emitidas} facturas.`, "ok");
+  async function emitir() {
+    const r = await api.post<Emitidas>("/facturas-recurrentes/procesar", { ids: emitiendo!.map((x) => x.id) });
+    setEmitiendo(null);
+    setElegidas(new Set());
+    setQuePaso([...(r.omitidas ?? []), ...(r.avisos ?? [])]);
+    toast(r.emitidas === 0 ? "No se ha emitido ninguna." : r.emitidas === 1 ? "Emitida 1 factura." : `Emitidas ${r.emitidas} facturas.`, r.emitidas === 0 ? "err" : "ok");
     cargar();
   }
 
-  const cols: Columna<Resumen>[] = [
-    { clave: "nombre", titulo: "Nombre", render: (r) => <strong>{r.nombre}</strong> },
-    { clave: "cli", titulo: "Cliente", render: (r) => r.clienteNombre },
-    { clave: "per", titulo: "Periodicidad", filtro: "opciones", render: (r) => r.periodicidad },
-    { clave: "prox", titulo: "Próxima emisión", render: (r) => fecha(r.proximaEmision) },
-    { clave: "precios", titulo: "Precios", filtro: "opciones", render: (r) => (r.segunTarifa ? "Según tarifa" : "Fijos") },
-    { clave: "total", titulo: "Total", suma: (t) => eur(t), numerica: true, render: (r) => eur(r.total) },
-    { clave: "estado", titulo: "Estado", filtro: "opciones", render: (r) => (r.activa ? <span className="pill ok">Activa</span> : <span className="pill">Pausada</span>) },
-    { clave: "acc", titulo: "", render: (r) => <button className="btn small ghost" onClick={(e) => { e.stopPropagation(); cambiarEstado(r); }}>{r.activa ? "Pausar" : "Activar"}</button> },
-  ];
+  const columnas = useMemo<Columna<PeriodicaEnLista>[]>(() => [
+    ...(puede ? [{
+      clave: "marca", titulo: "", cabecera: (v: PeriodicaEnLista[]) => <MarcaFilas claves={v.map((r) => r.id)} elegidos={elegidas} onMarcar={marcar} etiqueta="Elegir todas" />,
+      render: (r: PeriodicaEnLista) => <span onClick={(e) => e.stopPropagation()}><MarcaFilas claves={[r.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir ${r.nombre}`} /></span>,
+    }] : []),
+    {
+      clave: "nombre", titulo: "Nombre", minimo: 160, valor: (r) => r.nombre,
+      render: (r) => (
+        <>
+          <strong>{r.nombre}</strong>
+          {r.ultimoFallo && <span className="dato-menor mal">{r.ultimoFallo}</span>}
+          {r.tocaRevisar && <span className="dato-menor mal">Toca revisar sus precios</span>}
+          {r.sinFacturar > 0 && <span className="dato-menor mal">{r.sinFacturar === 1 ? "Quedó 1 sin facturar" : `Quedaron ${r.sinFacturar} sin facturar`}</span>}
+        </>
+      ),
+    },
+    { clave: "cliente", titulo: "Cliente", minimo: 130, valor: (r) => r.clienteNombre, render: (r) => r.clienteNombre },
+    { clave: "cada", titulo: "Cada cuánto", filtro: "opciones", valor: (r) => nombrePeriodicidad(r.periodicidad), render: (r) => nombrePeriodicidad(r.periodicidad) },
+    { clave: "proxima", titulo: "Próxima", valor: (r) => (r.estado === "Terminada" ? "" : r.proximaEmision), render: (r) => (r.estado === "Terminada" ? "" : (
+      <>{fecha(r.proximaEmision)}{r.tocaEmitir && <span className="dato-menor mal">Toca emitirla</span>}{r.ultimaCuota > 0 && <span className="dato-menor entero">Van {cuantasVan(r)}</span>}</>
+    )) },
+    { clave: "van", titulo: "Van", soloExportar: true, numerica: true, valor: (r) => r.ultimaCuota, render: () => null },
+    { clave: "ultima", titulo: "Última factura", soloExportar: true, valor: (r) => r.ultimaEmision ?? "", render: () => null },
+    { clave: "fin", titulo: "Termina el", soloExportar: true, valor: (r) => r.fechaFin ?? "", render: () => null },
+    { clave: "precios", titulo: "Precios", filtro: "opciones", valor: (r) => (r.segunTarifa ? "Los del día" : "Fijos"), render: (r) => <>{r.segunTarifa ? "Los del día" : "Fijos"}{r.proximaRevision && <span className="dato-menor">Revisión: <span className="entero">{fecha(r.proximaRevision)}</span></span>}</> },
+    { clave: "sale", titulo: "Cómo sale", filtro: "opciones", valor: comoSale, render: comoSale },
+    { clave: "responsable", titulo: "Se avisa a", soloExportar: true, valor: (r) => r.responsableNombre ?? "", render: () => null },
+    { clave: "total", titulo: "Importe", numerica: true, valor: (r) => r.total, render: (r) => dineroEn(r.divisa).dinero(r.total) },
+    // Solo suma lo que se está facturando.
+    { clave: "alMes", titulo: "Al mes, sin IVA", numerica: true, valor: (r) => (r.activa ? r.alMes ?? 0 : 0), suma: (t) => eur(t), render: (r) => (r.activa && r.alMes !== null && r.alMes !== undefined ? eur(r.alMes) : "") },
+    { clave: "estado", titulo: "Estado", filtro: "opciones", valor: (r) => ESTADOS_PERIODICA[r.estado].nombre, render: (r) => <span className={`pill ${ESTADOS_PERIODICA[r.estado].clase}`}>{ESTADOS_PERIODICA[r.estado].nombre}</span> },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [puede, elegidas]);
+  const tabla = useTabla(columnas, visibles);
 
   return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, gap: 8, flexWrap: "wrap" }}>
-        <h1 style={{ margin: 0 }}>Facturación periódica</h1>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button className="btn secondary" onClick={procesar}>Emitir vencidas</button>
-          <button className="btn" onClick={nueva}>Nueva factura periódica</button>
-        </div>
-      </div>
-      {error && <p style={{ color: "var(--neg)" }}>{error}</p>}
-      {lista === null && !error && <p className="muted">Cargando…</p>}
-      {lista && (
-        <div className="tarjeta-lista">
-          <DataTable nombres={["factura periódica", "facturas periódicas"]} columnas={cols} filas={lista} claveFila={(r) => r.id} onFila={abrir} vacio="No hay facturas periódicas." />
-        </div>
-      )}
-
-      {editando && (
-        <Modal ancho={780} titulo={editando === "nueva" ? "Nueva factura periódica" : editando.nombre} onGuardar={guardar} onCerrar={() => setEditando(null)} textoGuardar={editando === "nueva" ? "Crear" : "Guardar"}>
-          {editando !== "nueva" && editando.ultimaEmision && (
-            <p style={{ marginTop: 0 }}>{editando.facturasGeneradas === 1 ? "1 factura emitida" : `${editando.facturasGeneradas} facturas emitidas`}; la última, el {fecha(editando.ultimaEmision)}.</p>
-          )}
-          <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 12 }}>
-            <div><label htmlFor="fr_nombre">Nombre</label><input id="fr_nombre" value={cab.nombre} onChange={(e) => setCab({ ...cab, nombre: e.target.value })} /></div>
-            <div>
-              <label htmlFor="fr_per">Periodicidad</label>
-              <select id="fr_per" value={cab.periodicidad} onChange={(e) => setCab({ ...cab, periodicidad: e.target.value })}>
-                {PERIODICIDADES.map((p) => (<option key={p}>{p}</option>))}
-              </select>
+    <>
+      <RutaFicha base="/facturas-recurrentes" {...ruta} />
+      {ficha ? (
+        <FichaEnPagina {...(ficha.registro ? navegacion(tabla.visibles) : {})}>
+          <FichaFacturaPeriodica key={ficha.apertura} id={ficha.registro?.id ?? null} consulta={ficha.consulta} onCerrar={cerrar} onCambio={cargar}
+            onCreada={(r) => { toast("Factura periódica creada.", "ok"); cargar(); abrir({ id: r.id }); }} />
+        </FichaEnPagina>
+      ) : (
+        <div>
+          <div className="cabecera-lista">
+            <h1>Facturación periódica</h1>
+            <div className="acciones-lista">
+              {(conAlgo > 0 || porHacer) && <button type="button" className={porHacer ? "btn small ghost" : "btn small secondary"} aria-pressed={porHacer} onClick={() => setPorHacer((v) => !v)}>{porHacer ? "Mostrando las que tienen algo por hacer" : "Con algo por hacer"} <span className="cuenta">{conAlgo}</span></button>}
+              {(acabadas > 0 || terminadas) && <button type="button" className={terminadas ? "btn small ghost" : "btn small secondary"} aria-pressed={terminadas} onClick={() => setTerminadas((v) => !v)}>{terminadas ? "Mostrando terminadas" : "Incluir terminadas"} <span className="cuenta">{acabadas}</span></button>}
+              {puede && tocan.length > 0 && <button type="button" className="btn small secondary" onClick={() => setEmitiendo(tocan)}>Emitir las que tocan <span className="cuenta">{tocan.length}</span></button>}
+              {puede && <button type="button" className="btn small" onClick={() => abrir(null)}>+ Nueva factura periódica</button>}
             </div>
           </div>
-          <label htmlFor="fr_cli">Cliente</label>
-          <select id="fr_cli" value={cab.clienteId} disabled={editando !== "nueva"} onChange={(e) => setCab({ ...cab, clienteId: e.target.value })}>
-            <option value="">— Selecciona —</option>
-            {clientes.map((c) => (<option key={c.id} value={c.id} disabled={!!c.esPotencial}>{c.esPotencial ? `${c.nombre} (potencial: solo presupuestos)` : c.nombre}</option>))}
-          </select>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
-            <div><label htmlFor="fr_prim">{editando === "nueva" ? "Primera emisión" : "Próxima emisión"}</label><input id="fr_prim" type="date" value={cab.primeraEmision} onChange={(e) => setCab({ ...cab, primeraEmision: e.target.value })} /></div>
-            <div><label htmlFor="fr_fin">Fin</label><input id="fr_fin" type="date" value={cab.fechaFin} onChange={(e) => setCab({ ...cab, fechaFin: e.target.value })} /></div>
-            <div><label htmlFor="fr_irpf">% IRPF</label><input id="fr_irpf" type="number" step="0.01" value={cab.porcentajeIrpf} onChange={(e) => setCab({ ...cab, porcentajeIrpf: e.target.value })} /></div>
-          </div>
-          <EditorLineasVenta value={lineas} onChange={setLineas} productos={productos} impuestos={impuestos} clienteId={cab.clienteId} fecha={cab.primeraEmision > hoyIso() ? cab.primeraEmision : hoyIso()} ivaRegimen={ivaRegimen} periodica />
-        </Modal>
+          {error && <p className="aviso error" role="alert">{error}</p>}
+          {quePaso.length > 0 && (
+            <div className="aviso" role="status">
+              <ul className="lista-avisos">{quePaso.map((q) => <li key={q}>{q}</li>)}</ul>
+              <button type="button" className="btn small ghost" onClick={() => setQuePaso([])}>Entendido</button>
+            </div>
+          )}
+          {lista === null && !error && <p className="muted">Cargando…</p>}
+          {marcadas.length > 0 && (
+            <div className="barra-elegidos" role="toolbar" aria-label="Con las elegidas">
+              <strong>{marcadas.length === 1 ? "1 elegida" : `${marcadas.length} elegidas`}</strong>
+              {marcadas.some((r) => r.estado !== "Terminada") && <button type="button" className="btn small secondary" onClick={() => setRevisando(marcadas.filter((r) => r.estado !== "Terminada"))}>Revisar los precios</button>}
+              {marcadas.some((r) => r.tocaEmitir) && <button type="button" className="btn small secondary" onClick={() => setEmitiendo(marcadas.filter((r) => r.tocaEmitir))}>Emitir las que tocan</button>}
+              {marcadas.some((r) => r.estado === "Activa") && <button type="button" className="btn small secondary" onClick={() => void cambiarEstado(marcadas.filter((r) => r.estado === "Activa"), false)}>Pausar</button>}
+              {marcadas.some((r) => r.estado === "Pausada") && <button type="button" className="btn small secondary" onClick={() => void cambiarEstado(marcadas.filter((r) => r.estado === "Pausada"), true)}>Reanudar</button>}
+              <button type="button" className="btn small ghost" onClick={() => setElegidas(new Set())}>Quitar la selección</button>
+            </div>
+          )}
+          {lista && (
+            <div className="tarjeta-lista">
+              <DataTable tabla={tabla} nombres={["factura periódica", "facturas periódicas"]} exportarComo="facturas-periodicas" claveFila={(r) => r.id} onFila={(r) => abrir(r)}
+                vacio={todas.length > 0 ? "Ninguna coincide." : "Aún no hay ninguna. Sirven para lo que se factura igual cada cierto tiempo: alquileres, cuotas, mantenimientos."} />
+            </div>
+          )}
+        </div>
       )}
-    </div>
+      {emitiendo && (
+        <Confirmacion titulo={emitiendo.length === 1 ? `Emitir «${emitiendo[0].nombre}»` : `Emitir ${emitiendo.length} facturas`} textoAceptar="Emitir" onAceptar={emitir} onCancelar={() => setEmitiendo(null)}>
+          {emitiendo.length === 1 ? `Sale una factura a ${emitiendo[0].clienteNombre}` : `Sale una factura de cada una: ${emitiendo.slice(0, 5).map((r) => `«${r.nombre}»`).join(", ")}${emitiendo.length > 5 ? ` y ${emitiendo.length - 5} más` : ""}`}, con fecha de hoy.
+          {" "}Una vez {emitiendo.length === 1 ? "emitida" : "emitidas"} solo se {emitiendo.length === 1 ? "puede" : "pueden"} anular o rectificar.
+        </Confirmacion>
+      )}
+      {revisando && <RevisarPeriodicas periodicas={revisando} onCerrar={() => setRevisando(null)} onHecho={(mensaje) => { setRevisando(null); setElegidas(new Set()); toast(mensaje, "ok"); cargar(); }} />}
+    </>
   );
 }

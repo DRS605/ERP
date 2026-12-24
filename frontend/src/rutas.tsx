@@ -188,7 +188,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/auditoria", element: <Auditoria /> },
   { path: "/implantacion", element: <Implantacion /> },
   { path: "/avisos", element: <Avisos /> },
-  { path: "/facturas-recurrentes", element: <FacturasRecurrentes /> },
+  { path: "/facturas-recurrentes/:id?", element: <FacturasRecurrentes /> },
   { path: "/consolidacion", element: <Consolidacion /> },
   { path: "/agro", element: <Agro /> },
   { path: "/informes", element: <Informes /> },

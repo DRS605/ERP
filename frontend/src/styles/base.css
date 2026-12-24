@@ -3526,36 +3526,7 @@ input.casilla-fila {
   white-space: nowrap;
 }
 
-/* Líneas de un documento de venta: artículo, cantidad, precio, descuento, IVA y, debajo, de dónde sale el precio. */
-.linea-venta {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 76px 104px 68px 88px 28px;
-  gap: 4px 6px;
-  align-items: start;
-  margin-bottom: 8px;
-}
-.linea-venta.titulos {
-  margin: 12px 0 4px;
-  padding: 0 2px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.linea-venta .articulo {
-  display: grid;
-  gap: 4px;
-}
-.linea-venta .articulo select {
-  font-size: 13px;
-}
-.linea-venta input[type="number"] {
-  text-align: right;
-  padding-inline: 8px;
-  /* Sin las flechas: su hueco cortaba los precios y descuentos con decimales. */
-  appearance: textfield;
-}
-.linea-venta input[type="number"]::-webkit-inner-spin-button {
-  display: none;
-}
+/* De dónde sale el precio de una línea de venta, debajo de ella. */
 .nota-precio {
   grid-column: 1 / -1;
   display: flex;
@@ -3574,18 +3545,6 @@ input.casilla-fila {
 .nota-precio input {
   width: auto;
 }
-@media (max-width: 720px) {
-  .linea-venta {
-    grid-template-columns: 1fr 1.3fr 1fr 1.2fr 28px;
-  }
-  .linea-venta .articulo {
-    grid-column: 1 / -1;
-  }
-  .linea-venta.titulos > :first-child {
-    display: none;
-  }
-}
-
 /* ------------------------------------------------------------------ Existencias y ubicaciones del artículo (A7b1) */
 .cabecera-existencias {
   display: flex;
@@ -4647,6 +4606,37 @@ section > .seccion-ficha:first-child:has(+ .tarjeta-lista) {
 }
 .tabla-abonos {
   max-width: 520px;
+}
+
+/* ----------------------------------------------------------- Facturas periódicas (V4a) */
+.marcas-periodo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.precio-periodico {
+  width: auto;
+  min-height: 26px;
+  padding: 2px 6px;
+  font-size: 12.5px;
+}
+.avisos-ficha:not(:empty) {
+  margin-bottom: 16px;
+}
+.tabla-calendario {
+  max-width: 780px;
+}
+.lista-avisos {
+  margin: 0;
+  padding-left: 18px;
+}
+.ancho-6.casilla-campo {
+  display: grid;
+  gap: 6px;
 }
 
 /* ----------------------------------------------------------- Reclamaciones de clientes (V3e) */

@@ -1,7 +1,8 @@
-import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import type { LineaAlbaran } from "../lib/albaranesVenta";
 import type { Articulo } from "../lib/articulos";
 import { vanAparte, type CargoVenta, type ControlCargos } from "../lib/cargosVenta";
+import { llevaMarcas } from "../lib/facturasPeriodicas";
 import { cantidad } from "../lib/format";
 import { etiquetaCorta, impuestosDeVenta, ivaGeneral, nombreImpuesto, type Impuesto } from "../lib/impuestos";
 import {
@@ -17,7 +18,8 @@ import { cantidadCon, unidadPara } from "../lib/unidades";
 import { BuscadorArticulo } from "./BuscadorArticulo";
 import { CargosDocumento, EnLaFactura, NotaCargos, ResumenCargos, TotalesEscritos } from "./CargosDocumento";
 import { redondear } from "../lib/redondeo";
-import { codigoIvaEfectivo, NotaPrecio, totalesLineas, type ProductoOpcion } from "./EditorLineasVenta";
+import { NotaPrecio } from "./NotaPrecio";
+import { codigoIvaEfectivo, totalesLineas, type ProductoOpcion } from "../lib/totalesVenta";
 import { Enlace } from "./Enlace";
 import { Campo } from "./Ficha";
 import { LectorCodigos } from "./LectorCodigos";
@@ -29,6 +31,7 @@ const TEXTOS = {
   pedido: { vacio: "Todavía no se ha pedido nada.", tabla: "Lo que se pide" },
   presupuesto: { vacio: "Todavía no se ofrece nada.", tabla: "Lo que se ofrece" },
   factura: { vacio: "Todavía no se factura nada.", tabla: "Lo que se factura" },
+  periodica: { vacio: "Todavía no se factura nada.", tabla: "Lo que se factura cada vez" },
 };
 /** Qué le falta a la línea del documento del que se recupera. */
 const LE_FALTAN = { "Albarán": "por facturar", Pedido: "por entregar", Presupuesto: "por entregar" };
@@ -62,25 +65,29 @@ interface Props {
   /** Abre lo que se puede traer de pedidos y presupuestos. */
   onRecuperar?: () => void;
   textoRecuperar?: string;
+  /** De una factura periódica: lo que se puede poner en las descripciones y cómo sale el texto de cada línea en la próxima. */
+  periodica?: { marcas: { marca: string; nombre: string }[]; textos: (string | undefined)[] };
   /** Sus totales, si no son los de las líneas con sus cargos. */
   pie?: ReactNode;
 }
 
 /** Las líneas de un documento de venta que se está haciendo o cambiando: qué artículos, cuántos, a qué precio y si los hay en el almacén. */
-export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId, facturarAId, fecha, almacenId, impuestos, ivaRegimen, conRecargo, guardadas, mismoAlmacen = true, pedidas, soloPrecios, cargos, cargosCerrados, onRecuperar, textoRecuperar = "Recuperar de pedidos y presupuestos", pie }: Props) {
+export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId, facturarAId, fecha, almacenId, impuestos, ivaRegimen, conRecargo, guardadas, mismoAlmacen = true, pedidas, soloPrecios, cargos, cargosCerrados, onRecuperar, textoRecuperar = "Recuperar de pedidos y presupuestos", periodica, pie }: Props) {
   const moneda = useMonedaEnUso();
   const { dinero, unitario } = useDinero();
   usePreciosVenta(lineas, onCambio, clienteId, fecha, facturarAId, moneda);
-  const [esPedido, esAlbaran, esFactura] = [documento === "pedido", documento === "albaran", documento === "factura"];
+  const [esPedido, esAlbaran, esFactura, esPeriodica] = [documento === "pedido", documento === "albaran", documento === "factura", documento === "periodica"];
   // Lo que se factura de un albarán ya salió del almacén.
   const porSalir = useMemo(() => lineas.filter((l) => l.origen?.tipo !== "Albarán"), [lineas]);
   const textos = TEXTOS[documento];
   const [busquedas, setBusquedas] = useState(0);
   const [ultima, setUltima] = useState("");
+  /** La descripción en la que se ha escrito por última vez: ahí van las marcas. */
+  const descrita = useRef<{ clave: string; campo: HTMLInputElement } | null>(null);
   const ids = lineas.map((l) => l.productoId);
   const articulos = usePorId<Articulo>(ids, (id) => `/productos/${id}`);
   const conStock = (id: string) => articulos.get(id)?.controlarStock === true && !articulos.get(id)?.esCompuesto;
-  const hay = usePorId<DisponibilidadArticulo>(soloPrecios || documento === "presupuesto" ? [] : porSalir.map((l) => l.productoId).filter(conStock), (id) => `/inventario/disponibilidad/${id}`);
+  const hay = usePorId<DisponibilidadArticulo>(soloPrecios || documento === "presupuesto" || esPeriodica ? [] : porSalir.map((l) => l.productoId).filter(conStock), (id) => `/inventario/disponibilidad/${id}`);
   const salido = useMemo(() => (mismoAlmacen ? yaSalido(guardadas ?? []) : []), [guardadas, mismoAlmacen]);
   const deVenta = useMemo(() => impuestosDeVenta(impuestos), [impuestos]);
   const totales = totalesLineas(lineas.map((l) => ({ ...l, cantidad: seCobran(l), precioUnitario: precioConLosSuyos(l) ?? 0 })), impuestos, ivaRegimen, conRecargo ? ([...articulos.values()].filter(Boolean) as ProductoOpcion[]) : undefined, true);
@@ -93,6 +100,13 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
     // Lo siguiente es escribir cuánto, y con Intro se vuelve a buscar.
     setUltima(nueva.clave);
     setBusquedas((n) => n + 1);
+  }
+  function ponerMarca(marca: string) {
+    const suya = lineas.find((l) => l.clave === descrita.current?.clave);
+    const l = suya ?? lineas[lineas.length - 1];
+    const donde = suya ? descrita.current!.campo.selectionStart ?? l.descripcion.length : l.descripcion.length;
+    const antes = l.descripcion.slice(0, donde);
+    cambiar(l.clave, { descripcion: `${antes}${antes && !/[\s(«]$/.test(antes) ? " " : ""}${marca}${l.descripcion.slice(donde)}`.slice(0, 300) });
   }
   const conLotes = (l: LineaEnAlbaran) => esAlbaran && !l.esKit && !!l.productoId && (!!l.lote || (conStock(l.productoId) && articulos.get(l.productoId)?.seguimiento !== "Ninguno"));
   const hayLotes = lineas.some(conLotes);
@@ -131,7 +145,7 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
               const entregada = l.origen?.tipo === "Albarán";
               const precioCerrado = cerrada || !!l.movida || entregada;
               const anulada = l.anulada ?? 0;
-              const fijo = l.tarifa?.permiteCambiar === false;
+              const fijo = l.tarifa?.permiteCambiar === false || !!l.segunTarifa;
               const iva = ivaDeLinea(l, impuestos, ivaRegimen);
               const calculada = cargos.linea(i);
               const base = l.precioUnitario === null ? null : calculada?.base ?? baseDeLinea(l);
@@ -170,6 +184,17 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
                 ),
                 menosDeLoServido && <span key="servido" className="mal">Ya han salido {cantidadCon(l.minima!, articulo?.unidad)}: no se pueden pedir menos.</span>,
                 anulada > 0 && <span key="anulada">Ya no se {anulada === 1 ? "entrega" : "entregan"} {cantidadCon(anulada, articulo?.unidad)}{pedida?.motivoAnulada && `: ${pedida.motivoAnulada}`}</span>,
+                periodica && llevaMarcas(l.descripcion) && periodica.textos[i] && <span key="texto">En la próxima: «{periodica.textos[i]}»</span>,
+                esPeriodica && l.productoId && (
+                  <select key="precio" className="precio-periodico" aria-label={`Qué precio lleva ${nombre} en cada factura`} value={l.segunTarifa ? "tarifa" : "fijo"}
+                    onChange={(e) => { const t = l.tarifa; cambiar(l.clave, e.target.value === "tarifa" ? { ...(t && conElSuyo(l, t)), aMano: false, segunTarifa: true } : { segunTarifa: false }); }}>
+                    <option value="fijo">Siempre este precio</option>
+                    <option value="tarifa">El que tenga el cliente ese día</option>
+                  </select>
+                ),
+                (esFactura || esPeriodica) && conRecargo && !l.productoId && (
+                  <label key="servicio" className="casilla"><input type="checkbox" checked={!!l.servicio} onChange={(e) => cambiar(l.clave, { servicio: e.target.checked })} />Es un servicio: no lleva recargo de equivalencia</label>
+                ),
                 cerrada && <span key="factura">Facturado {l.facturada === l.cantidad ? "" : cantidad(l.facturada)}</span>,
               ].filter(Boolean);
               return (
@@ -178,7 +203,8 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
                     <td data-titulo="Artículo">
                       <div className="articulo-linea">
                         {cerrada ? <span>{l.descripcion}</span>
-                          : <input aria-label={`Descripción de la línea ${n}`} maxLength={300} autoFocus={!l.productoId && l.clave === ultima} value={l.descripcion} onChange={(e) => cambiar(l.clave, { descripcion: e.target.value })} />}
+                          : <input aria-label={`Descripción de la línea ${n}`} maxLength={300} autoFocus={!l.productoId && l.clave === ultima} value={l.descripcion} onChange={(e) => cambiar(l.clave, { descripcion: e.target.value })}
+                              onFocus={(e) => { descrita.current = { clave: l.clave, campo: e.target }; }} />}
                         {articulo && <span className="dato-menor"><Enlace a={`/productos/${l.productoId}`} className="mono">{articulo.referencia}</Enlace>{l.referenciaCliente && !l.tarifa?.delCliente && ` · Su ref. ${l.referenciaCliente}`}</span>}
                         {l.kit?.componentes.map((c) => <span key={c.productoId} className="dato-menor">{cantidadCon(Math.round(c.cantidad * (Number(l.cantidad) || 0) * 1000) / 1000, c.unidad)} · {c.descripcion}</span>)}
                         {!l.lote && !!guardada?.lotes.length && <span className="dato-menor">Salió del lote <span className="mono">{guardada.lotes.map((x) => (guardada.lotes.length > 1 ? `${x.lote} (${cantidad(x.cantidad)})` : x.lote)).join(", ")}</span></span>}
@@ -220,7 +246,7 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
                       </>
                     ) : (
                       <>
-                        <td data-titulo="Precio" className="num"><input type="number" step="any" min={0} className="num" aria-label={`Precio de ${nombre}`} disabled={fijo} title={fijo ? "Su tarifa no deja cambiar el precio en los documentos" : undefined} value={l.precioUnitario ?? ""} onChange={(e) => escribirPrecio(e.target.value)} /></td>
+                        <td data-titulo="Precio" className="num"><input type="number" step="any" min={0} className="num" aria-label={`Precio de ${nombre}`} disabled={fijo} title={l.segunTarifa ? "Cada factura lleva el precio del día en que se emita" : fijo ? "Su tarifa no deja cambiar el precio en los documentos" : undefined} value={l.precioUnitario ?? ""} onChange={(e) => escribirPrecio(e.target.value)} /></td>
                         <td data-titulo="Dto. %" className="num"><input type="number" step="any" min={0} max={100} className="num corto" aria-label={`Descuento de ${nombre}`} disabled={fijo} value={l.descuento || ""} onChange={(e) => cambiar(l.clave, { descuento: Number(e.target.value), aMano: true })} /></td>
                       </>
                     )}
@@ -252,6 +278,12 @@ export function LineasVenta({ documento = "albaran", lineas, onCambio, clienteId
       )}
       {lineas.length > 0 && (
         <>
+          {!!periodica?.marcas.length && (
+            <p className="marcas-periodo">
+              <span>Lo que cambia en cada factura se añade a la descripción:</span>
+              {periodica.marcas.map((m) => <button key={m.marca} type="button" className="enlace" title={m.marca} onClick={() => ponerMarca(m.marca)}>{m.nombre}</button>)}
+            </p>
+          )}
           {!cargosCerrados && <CargosDocumento control={cargos} impuestos={impuestos} ivaRegimen={ivaRegimen} />}
           {pie ?? <TotalesEscritos totales={totales} previstos={cargos.previstos} alDia={cargos.alDia}
             impuesto={nombreImpuesto([...lineas.map((l) => ivaDeLinea(l, impuestos, ivaRegimen)), ...vanAparte(cargos.lista).map((c) => codigoIvaEfectivo(c.codigoIva, impuestos, ivaRegimen))])} />}

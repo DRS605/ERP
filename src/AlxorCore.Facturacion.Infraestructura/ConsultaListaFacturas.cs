@@ -24,6 +24,7 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
             && (filtro.Hasta == null || f.FechaEmision <= filtro.Hasta)
             && (filtro.ClienteId == null || f.ClienteId == filtro.ClienteId)
             && (filtro.ComercialId == null || f.ComercialId == filtro.ComercialId)
+            && (filtro.RecurrenteId == null || f.FacturaRecurrenteId == filtro.RecurrenteId)
             && (filtro.Tipo == null || f.TipoFactura == filtro.Tipo));
         if (filtro.SinEnviar)
         {

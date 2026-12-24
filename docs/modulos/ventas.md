@@ -275,7 +275,7 @@ A quien no paga en euros se le hacen el presupuesto, el pedido, el albarán y la
 - **Listas, riesgo, ficha de situación y analítica** suman en euros; el importe en la otra moneda sale debajo del de cada documento. La traza enseña cada uno en la suya.
 - **Portal**: ve el catálogo, pide y mira sus documentos en su moneda. Mientras no haya un cambio para ella, en euros.
 - **Impresos**: con el código de la moneda. La factura lleva además su contravalor en euros (ver `facturacion.md`).
-- Van siempre en euros los tickets, las facturas periódicas, las de proyecto y las remesas de recibos. No se admiten monedas sin céntimos (yen, won, corona islandesa).
+- Van siempre en euros los tickets, las facturas de proyecto y las remesas de recibos. No se admiten monedas sin céntimos (yen, won, corona islandesa).
 - Migraciones `MonedaDelCliente` (Terceros) y `MonedaDeLosDocumentosDeVenta` (Facturación). Lo que ya había queda en euros.
 
 El **idioma** en el que recibe todo esto también se pone en su ficha: ver `idiomas-documentos.md`.
@@ -333,7 +333,7 @@ facturas que saldrían y después emite las que se dejen marcadas.
   misma: 300 clientes con 1.200 albaranes tardan unos 2 segundos. Los artículos de un documento se leen en una consulta y los tipos de
   IVA de la empresa una vez por petición, también al emitir una factura suelta.
 
-La **facturación periódica** también emite ahora cada factura por separado: la que falla no deja nada a medias en las demás.
+La **facturación periódica** (`facturas-periodicas.md`) también emite cada factura por separado: la que falla no deja nada a medias en las demás.
 
 ### Impreso, correo y portal
 

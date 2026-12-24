@@ -1918,7 +1918,12 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   razón, en todo o en parte, o no, y se le compensa con un **abono** (una rectificativa, o un descuento en el albarán si aún no se ha facturado), una **reposición** (un albarán que no se factura) o una
   **devolución**. Lleva su seguimiento, fotos y documentos, aviso a quien la lleva, acuse de recibo y respuesta en el idioma del cliente, y un resumen por motivo, cliente, artículo, persona o mes. Migración
   `ReclamacionesDeVenta`. Ver `docs/modulos/reclamaciones-venta.md`.
-- Siguiente: lo que falta de cargos, periódicas, tickets y series (V4), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
+- **V4a Las facturas periódicas, enteras** ✅ — antes eran un nombre, un cliente y unas líneas. Ahora llevan toda la cabecera de una factura, el **periodo** que facturan (impreso y en la factura electrónica), textos
+  que cambian solos («Mantenimiento de {mes}», «Cuota {n} de {total}»), número de cuotas, precios fijos con **revisión anual** o los del día, envío por correo y quién responde de ellas. Se ve cómo saldrá la próxima y el
+  calendario antes de guardar, y después las facturas que han salido y el historial. Se saltan, se adelantan, se pausan y se revisan varias a la vez. **Arreglado**: los periodos que no podían facturarse se perdían sin decir
+  nada, y la factura y el avance de la fecha se guardaban por separado. Ahora van juntos y lo que no sale queda como «sin facturar», con su motivo y un aviso. Las fichas abiertas en la interfaz clásica ya no tienen enlaces
+  que metían la aplicación entera en su recuadro. Migración `FacturasPeriodicasCompletas`. Ver `docs/modulos/facturas-periodicas.md`.
+- Siguiente: lo que falta de cargos, tickets y series (V4), los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

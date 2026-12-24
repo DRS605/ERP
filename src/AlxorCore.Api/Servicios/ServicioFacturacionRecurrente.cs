@@ -15,15 +15,14 @@ public sealed class OpcionesFacturacionRecurrente
     /// <summary>Espera inicial antes de la primera pasada tras arrancar.</summary>
     public TimeSpan RetardoInicial { get; set; } = TimeSpan.FromSeconds(15);
 
-    /// <summary>Cada cuánto se revisan las recurrencias vencidas.</summary>
-    public TimeSpan Intervalo { get; set; } = TimeSpan.FromHours(24);
+    /// <summary>Cada cuánto se mira si toca alguna: cada hora, para que salgan al empezar el día y se reintenten pronto las que no han podido salir.</summary>
+    public TimeSpan Intervalo { get; set; } = TimeSpan.FromHours(1);
 }
 
 /// <summary>
-/// Proceso en segundo plano que emite automáticamente las facturas recurrentes vencidas de
-/// <b>todas las empresas</b>. En cada pasada busca las empresas con recurrencias vencidas y, para
-/// cada una, abre su propio ámbito con la empresa fijada (aislamiento multiempresa) y ejecuta el
-/// caso de uso de emisión. Es tolerante a fallos: un error en una empresa no detiene al resto.
+/// Proceso en segundo plano que emite las facturas periódicas que tocan de <b>todas las empresas</b> y avisa de las que
+/// esperan a alguien. En cada pasada busca las empresas con algo que hacer y, para cada una, abre su propio ámbito con la
+/// empresa fijada (aislamiento multiempresa). Es tolerante a fallos: un error en una empresa no detiene al resto.
 /// </summary>
 public sealed class ServicioFacturacionRecurrente : BackgroundService
 {
@@ -80,7 +79,7 @@ public sealed class ServicioFacturacionRecurrente : BackgroundService
         using (var ambito = _ambitos.CreateScope())
         {
             var repositorio = ambito.ServiceProvider.GetRequiredService<IRepositorioFacturasRecurrentes>();
-            empresas = await repositorio.EmpresasConVencidasAsync(hoy, ct).ConfigureAwait(false);
+            empresas = await repositorio.EmpresasConTareaAsync(hoy, ct).ConfigureAwait(false);
         }
 
         if (empresas.Count == 0)
@@ -97,11 +96,7 @@ public sealed class ServicioFacturacionRecurrente : BackgroundService
                 await ambito.ServiceProvider.FijarEmpresaAsync(empresaId, ct).ConfigureAwait(false);
 
                 var caso = ambito.ServiceProvider.GetRequiredService<EmitirFacturasRecurrentesVencidas>();
-                var resultado = await caso.EjecutarAsync(empresaId, ct).ConfigureAwait(false);
-                if (resultado.EsCorrecto)
-                {
-                    totalEmitidas += resultado.Valor.Emitidas;
-                }
+                totalEmitidas += (await caso.SolasAsync(empresaId, ct).ConfigureAwait(false)).Emitidas;
             }
 #pragma warning disable CA1031 // Un fallo en una empresa no debe tumbar el proceso ni afectar a las demás.
             catch (Exception ex)

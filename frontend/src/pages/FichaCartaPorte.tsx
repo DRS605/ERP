@@ -17,7 +17,6 @@ import {
   type CartaPorte, type DocumentosCarta, type EntregaSinCarta, type FormularioCarta, type FormularioEnvio, type ModalidadTransporte, type PropuestaCarta,
 } from "../lib/cartasPorte";
 import { useIr } from "../lib/ruta";
-import { dentroDeMarco } from "../lib/marco";
 import { nombreTipoVehiculo, normalizarMatricula, type Transportista, type VehiculoTransportista } from "../lib/transportistas";
 import type { Cliente, CondicionPortes } from "../lib/tipos";
 
@@ -97,8 +96,7 @@ export function FichaCartaPorte({ cartaId, documentos, onCerrar, onGuardado, onC
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
   const [eligiendo, setEligiendo] = useState(false);
   const [errorEnvios, setErrorEnvios] = useState("");
-  const navegar = useIr();
-  const ir = dentroDeMarco() ? undefined : navegar;
+  const ir = useIr();
   const [errorCarga, setErrorCarga] = useState("");
   const [form, setForm] = useState<FormularioCarta>(() => formularioVacio());
   const [clientes, setClientes] = useState<Cliente[]>([]);

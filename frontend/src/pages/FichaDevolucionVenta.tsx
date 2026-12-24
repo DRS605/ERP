@@ -5,7 +5,7 @@ import { CamposDevolucion, CamposTextos, CamposTransporte } from "../components/
 import { DescripcionLinea } from "../components/DescripcionLinea";
 import { DialogoMotivo } from "../components/DialogoMotivo";
 import { DatosDocumento } from "../components/DocumentoLeido";
-import { TotalDocumento } from "../components/EditorLineasVenta";
+import { TotalDocumento } from "../components/TotalDocumento";
 import { DocumentosEnlazados, Enlace } from "../components/Enlace";
 import { EnviarDocumento } from "../components/EnviarDocumento";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";

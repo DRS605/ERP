@@ -1,7 +1,7 @@
 // Ficha de cliente, de proveedor, de comercial, de forma de pago, de zona de reparto, de transportista, de tipo de cliente/proveedor,
 // de carta de porte, de agricultor, de artículo, de familia de artículos, de unidad de medida o de tarifa de venta sola, sin la lista ni el menú: /ficha/cliente/{id|nuevo}, /ficha/proveedor/{id|nuevo}[?acreedor=1],
 // /ficha/comercial/{id|nuevo}, /ficha/forma-pago/{id|nuevo}, /ficha/zona-reparto/{id|nuevo}, /ficha/transportista/{id|nuevo},
-// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo}, /ficha/unidad-medida/{id|nuevo}, /ficha/mercancia/{id|nuevo}, /ficha/tarifa/{id|nuevo}, /ficha/cargo-defecto/{id|nuevo}, /ficha/familia/{id|nuevo}[?padre={id}], /ficha/carta-porte/{id|nuevo}[?albaran={id}&factura={id}, las veces que haga falta] y /ficha/articulo/{id|nuevo}[?copia={id}],
+// /ficha/tipo-tercero/{id|nuevo}, /ficha/agricultor/{id|nuevo}, /ficha/unidad-medida/{id|nuevo}, /ficha/mercancia/{id|nuevo}, /ficha/tarifa/{id|nuevo}, /ficha/cargo-defecto/{id|nuevo}, /ficha/factura-periodica/{id|nuevo}, /ficha/familia/{id|nuevo}[?padre={id}], /ficha/carta-porte/{id|nuevo}[?albaran={id}&factura={id}, las veces que haga falta] y /ficha/articulo/{id|nuevo}[?copia={id}],
 // con ?pestana=… para abrirla en una pestaña. La abre la interfaz clásica en un marco a pantalla completa
 // (sus fichas antiguas se han retirado) y se le avisa al cerrar o guardar. Abierta directamente en el
 // navegador, al terminar vuelve a la lista.
@@ -49,6 +49,7 @@ import type { Caracteristica } from "../lib/caracteristicas";
 import { FichaCargoDefecto } from "./FichaCargoDefecto";
 import type { CargoDefecto } from "../lib/cargosDefecto";
 import { FichaTarifa } from "./FichaTarifa";
+import { FichaFacturaPeriodica } from "./FichaFacturaPeriodica";
 import type { Tarifa } from "../lib/tarifas";
 
 const RUTAS: Record<string, string> = {
@@ -56,8 +57,10 @@ const RUTAS: Record<string, string> = {
   transportista: "/transportistas", "carta-porte": "/cartas-porte", "tipo-tercero": "/tipos-tercero", agricultor: "/agricultores",
   "entidad-bancaria": "/entidades-bancarias", articulo: "/productos",
   "unidad-medida": "/unidades-medida", marca: "/marcas", fabricante: "/fabricantes", mercancia: "/codigos-mercancia", peligrosa: "/mercancias-peligrosas", familia: "/familias", caracteristica: "/caracteristicas", tarifa: "/tarifas",
-  "cargo-defecto": "/cargos-abonos",
+  "cargo-defecto": "/cargos-abonos", "factura-periodica": "/facturas-recurrentes",
 };
+/** La que lee por sí misma lo que necesita. */
+const PERIODICA = "factura-periodica";
 /** Las que no se leen de la misma dirección que su lista. */
 const LECTURAS: Record<string, string> = { "cargo-defecto": "/parametros/cargos-defecto" };
 
@@ -95,7 +98,7 @@ export function FichaEmbebida() {
   }, [enMarco, autenticado]);
 
   useEffect(() => {
-    if (!ruta || alta || !autenticado) return;
+    if (!ruta || alta || !autenticado || entidad === PERIODICA) return;
     let vigente = true;
     api
       .get<Cliente | Proveedor | FormaPago | Comercial | Zona | Transportista | TipoTercero | Agricultor | EntidadBancaria | Articulo | UnidadMedida | Marca | Fabricante | Familia | Caracteristica | Tarifa | CargoDefecto>(`${LECTURAS[entidad] ?? ruta}/${id}`)
@@ -151,6 +154,9 @@ export function FichaEmbebida() {
     );
   }
 
+  if (entidad === PERIODICA) {
+    return <FichaFacturaPeriodica id={alta ? null : id} consulta={consulta} onCerrar={() => terminar("cerrada")} onCambio={() => enMarco && avisarMarco("cambio")} onCreada={(r) => terminar("guardada", "Factura periódica creada.", r.id)} />;
+  }
   if (tercero === undefined || copia === undefined) return <div className="ficha-fondo" aria-busy="true" />;
 
   const comun = {

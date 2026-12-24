@@ -45,6 +45,8 @@ internal sealed record DocumentoConCabecera(string Codigo, string Nombre, string
 
     public static readonly DocumentoConCabecera Devolucion = new("devolucion", "devolución", "una devolución");
 
+    public static readonly DocumentoConCabecera Periodica = new("recurrente", "factura periódica", "una factura periódica");
+
     /// <summary>«el albarán», «la factura».</summary>
     public string ElNombre => $"{(Uno.StartsWith("una ", StringComparison.Ordinal) ? "la" : "el")} {Nombre}";
 }

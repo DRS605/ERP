@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { ImpuestoFactura } from "../lib/facturas";
 import { cantidad } from "../lib/format";
 import { useDinero } from "../lib/moneda";
-import { TotalDocumento } from "./EditorLineasVenta";
+import { TotalDocumento } from "./TotalDocumento";
 
 interface Props {
   base: number;
