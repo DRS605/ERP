@@ -345,7 +345,7 @@ internal sealed class GeneradorPdfCartaPorteQuestPdf : IGeneradorPdfCartaPorte, 
     private static void Destinatario(ColumnDescriptor c, EnvioCartaDto envio)
     {
         c.Item().Text(envio.DestinatarioNombre).SemiBold();
-        PlantillaImpreso.Dato(c, "NIF", envio.DestinatarioNif);
+        PlantillaImpreso.Dato(c, PlantillaImpreso.RotuloNif(envio.DestinatarioNif), envio.DestinatarioNif);
         PlantillaImpreso.Renglon(c, envio.DestinatarioDomicilio);
     }
 

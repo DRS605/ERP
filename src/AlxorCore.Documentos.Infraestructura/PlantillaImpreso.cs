@@ -210,6 +210,13 @@ internal static class PlantillaImpreso
         return partes.Count == 0 ? null : string.Join(" · ", partes);
     }
 
+    /// <summary>«NIF», o «NIF-IVA» si el número lleva delante el país con el que se identifica en la Unión.</summary>
+    public static string RotuloNif(string? nif) =>
+        nif?.Trim() is { Length: > 2 } n && char.IsLetter(n[0]) && char.IsLetter(n[1]) && PaisesUe.Contiene(n[..2]) ? "NIF-IVA" : "NIF";
+
+    /// <summary>El número con su rótulo: «NIF B44531218» o «NIF-IVA DE123456789».</summary>
+    public static string ConNif(string nif) => $"{RotuloNif(nif)} {nif}";
+
     /// <summary>Quién expide el documento: logo, nombre, NIF, dirección y contacto.</summary>
     public static void EscribirEmisor(ColumnDescriptor col, EmpresaDto e, Color color)
     {
@@ -223,7 +230,7 @@ internal static class PlantillaImpreso
             col.Item().PaddingBottom(2).Text(e.RazonSocial).Bold().FontSize(14).FontColor(color);
         }
 
-        col.Item().Text($"NIF {e.Nif}").FontSize(9);
+        col.Item().Text(ConNif(e.Nif)).FontSize(9);
         if (!string.IsNullOrWhiteSpace(e.Calle))
         {
             col.Item().Text(e.Calle).FontSize(9);
@@ -283,7 +290,7 @@ internal static class PlantillaImpreso
         });
 
     private static void EscribirDestinatario(IContainer hueco, string rotulo, DestinatarioImpreso quien) =>
-        EscribirParte(hueco, rotulo, quien.Nombre, [string.IsNullOrWhiteSpace(quien.Nif) ? null : $"NIF {quien.Nif}", .. quien.Domicilio]);
+        EscribirParte(hueco, rotulo, quien.Nombre, [string.IsNullOrWhiteSpace(quien.Nif) ? null : ConNif(quien.Nif), .. quien.Domicilio]);
 
     /// <summary>Un recuadro con su rótulo, para los documentos de muchas casillas (carta de porte, recibo, mandato).</summary>
     public static void Caja(IContainer hueco, string rotulo, Action<ColumnDescriptor> contenido) =>

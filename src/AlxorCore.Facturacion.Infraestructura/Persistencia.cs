@@ -443,6 +443,7 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             f.Estado.ToString(), f.TipoFactura.ToString(), f.ClienteId, f.ActividadNegocioId, f.ComercialId, f.ImporteComision, f.ComisionCongelada,
             igic.Sum(l => l.Base), igic.Sum(l => l.CuotaIva), igic.Count > 0 && igic.Count == f.Lineas.Count)
         {
+            ClientePais = f.Pais,
             FechaOperacion = f.FechaOperacion,
             FechaDevengo = f.FechaDevengo,
             Referencia = f.Referencia,

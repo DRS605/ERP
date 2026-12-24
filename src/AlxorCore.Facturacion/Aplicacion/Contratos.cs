@@ -257,6 +257,9 @@ public sealed record FacturaResumen(
     Guid? ClienteId, Guid? ActividadNegocioId = null, Guid? ComercialId = null, decimal ImporteComision = 0m, bool ComisionPorLinea = false,
     decimal BaseIgic = 0m, decimal CuotaIgic = 0m, bool SoloIgic = false)
 {
+    /// <summary>El país del domicilio del cliente (código ISO): con el NIF, dice cómo se le identifica ante Hacienda.</summary>
+    public string? ClientePais { get; init; }
+
     /// <summary>Cuándo se entregó. En los libros consta si no es la de la factura.</summary>
     public DateOnly FechaOperacion { get; init; } = FechaEmision;
 

@@ -51,7 +51,7 @@ exige reemitir la factura.
 
 Una factura **simplificada** (ticket) sin destinatario identificado **no** puede convertirse a
 Facturae: el endpoint responde `400` (`facturae.sin_destinatario`). Tampoco una que se hizo sin el NIF
-del cliente (`facturae.sin_nif`).
+del cliente (`facturae.sin_nif`). A un cliente de fuera se le identifica con su NIF-IVA o con el número de su país (V2d4).
 
 **Lo que exige el esquema oficial** (V1b5). El fichero declara `utf-8`, que es como va (antes decía `utf-16` y un lector estricto lo
 rechazaba), y solo la raíz `fe:Facturae` lleva el espacio de nombres. La residencia distingue España (`R`), la Unión (`U`) y el resto

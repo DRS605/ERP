@@ -142,8 +142,9 @@ public sealed class EmitirRectificativa
         var conPlastico = await _plastico.EnFacturaAsync(empresaId, resolucion.Valor, ficha, original.FechaEmision, aparte, plasticoOriginal, ct).ConfigureAwait(false);
         var lineasNuevas = conPlastico.Lineas;
         var mencionFiscal = await ResolucionLineasFactura.MencionFiscalAsync(empresaId, lineasNuevas, _resolverIva, ct).ConfigureAwait(false);
+        // Si la original se hizo sin el NIF del cliente, la rectificativa lleva el que tenga ahora: es una de las cosas que se corrigen así.
         var cliente = new ClienteFacturado(
-            original.ClienteId, original.ClienteNombre, original.ClienteNif,
+            original.ClienteId, original.ClienteNombre, original.ClienteNif ?? ficha?.NifEnDocumentos(),
             original.ClienteCalle, original.ClienteCodigoPostal, original.ClientePoblacion, original.ClienteProvincia, original.Pais, original.ActividadNegocioId);
 
         var hoy = _reloj.Hoy;

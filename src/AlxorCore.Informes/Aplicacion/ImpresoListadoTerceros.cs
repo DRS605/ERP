@@ -329,7 +329,7 @@ public static class ImpresoListadoTerceros
             new("IBAN de cobro", d.Iban ?? "—"),
             new("Mandato SEPA", c.MandatoReferencia is { } m ? (c.MandatoFecha is { } f ? $"{m} · firmado el {Fecha(f)}" : m) : "—"),
         ]);
-        if (!string.IsNullOrWhiteSpace(c.NifIva))
+        if (!string.IsNullOrWhiteSpace(c.NifIva) && c.NifIva != c.NifEnDocumentos())
         {
             datos.Add(new FichaPdfDato("NIF-IVA", c.NifIva));
         }
@@ -386,7 +386,7 @@ public static class ImpresoListadoTerceros
             new("Modelo 347", p.ExcluirModelo347 ? "Excluido" : "Incluido"),
             new("IBAN de pago", d.Iban ?? "—"),
         ]);
-        if (!string.IsNullOrWhiteSpace(p.NifIva))
+        if (!string.IsNullOrWhiteSpace(p.NifIva) && !string.IsNullOrWhiteSpace(p.NifFiscal))
         {
             datos.Add(new FichaPdfDato("NIF-IVA", p.NifIva));
         }

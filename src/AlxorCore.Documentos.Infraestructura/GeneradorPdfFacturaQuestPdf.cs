@@ -62,6 +62,9 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
         var hayDescuentos = ContenidoLegalFactura.HayDescuentos(factura);
         var impuesto = ContenidoLegalFactura.NombreImpuesto(factura);
 
+        var quienVende = ContenidoLegalFactura.EsDeLaUnionSinIva(factura) && IdentificacionDocumento.De(emisor.Nif) is { Tipo: TipoIdentificacion.Nif } nif
+            ? emisor with { Nif = "ES" + nif.Numero } : emisor;
+
         return Document.Create(contenedor => contenedor.Page(pagina =>
         {
             PlantillaImpreso.Hoja(pagina);
@@ -69,7 +72,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
             {
                 Anulado = ContenidoLegalFactura.EsAnulada(factura) ? "Anulada" : null,
             };
-            pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, color, titulo, QrDeCotejo(enEuros, emisor)));
+            pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, quienVende, color, titulo, QrDeCotejo(enEuros, emisor)));
 
             pagina.Content().PaddingTop(16).Column(col =>
             {
@@ -277,7 +280,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                     col.Item().AlignCenter().Text($"Ticket {factura.NumeroCompleto} · {factura.FechaEmision:dd/MM/yyyy}").FontSize(8);
                     if (factura.ClienteId is not null)
                     {
-                        Centrado(col.Item(), string.IsNullOrWhiteSpace(factura.ClienteNif) ? factura.ClienteNombre : $"{factura.ClienteNombre} · NIF {factura.ClienteNif}", 7);
+                        Centrado(col.Item(), string.IsNullOrWhiteSpace(factura.ClienteNif) ? factura.ClienteNombre : $"{factura.ClienteNombre} · {PlantillaImpreso.ConNif(factura.ClienteNif)}", 7);
                     }
 
                     col.Item().PaddingVertical(3).LineHorizontal(0.5f).LineColor(Colors.Black);

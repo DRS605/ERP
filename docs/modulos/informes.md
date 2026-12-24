@@ -203,7 +203,8 @@ Cada registro identifica la **factura del proveedor**, no el gasto:
 
 - `IDEmisorFactura` y `Contraparte`: el NIF guardado en el gasto (`ProveedorNif`). Un NIF español
   (también con el prefijo `ES`) va en `NIF`; si empieza por el código de otro país va en `IDOtro`
-  (`CodigoPais`, `IDType` 02 = NIF-IVA, `ID`).
+  (`CodigoPais`, `IDType` 02 = NIF-IVA de la Unión o 04 = documento de su país, `ID`). En las expedidas, igual
+  con el cliente (V2d4): cuenta también el país de su domicilio.
 - `NumSerieFacturaEmisor`: el nº con que la expidió el proveedor (`NumeroFacturaProveedor`) y
   `FechaExpedicionFacturaEmisor`, la fecha del gasto.
 - Los gastos con el mismo NIF, nº y fecha son **una factura** (`FacturasRecibidas.Agrupar`): un

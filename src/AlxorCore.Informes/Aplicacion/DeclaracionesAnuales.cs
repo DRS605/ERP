@@ -176,9 +176,9 @@ public sealed class GenerarDeclaracionAnual
         // toman de la ficha, buscada por id y, si no, por NIF.
         var clientesPorId = clientes.ToDictionary(c => c.Id);
         var clientesPorNif = clientes
-            .Where(c => c.NifFiscal is { Length: > 0 })
-            .GroupBy(c => IdentificadorAeat.Nif(c.NifFiscal))
-            .ToDictionary(g => g.Key, g => g.First());
+            .SelectMany(c => IdentificadorAeat.Numeros(c).Select(nif => (Nif: nif, Cliente: c)))
+            .GroupBy(x => x.Nif)
+            .ToDictionary(g => g.Key, g => g.First().Cliente);
 
         ClienteDto? FichaCliente(FacturaResumen f) =>
             f.ClienteId is { } id && clientesPorId.TryGetValue(id, out var porId) ? porId

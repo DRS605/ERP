@@ -171,7 +171,7 @@ public sealed class GenerarSii
             w.WriteElementString("NombreRazon", NsLr, f.ClienteNombre);
             if (!string.IsNullOrWhiteSpace(f.ClienteNif))
             {
-                w.WriteElementString("NIF", NsLr, f.ClienteNif);
+                EscribirIdentificacion(w, f.ClienteNif, f.ClientePais);
             }
 
             w.WriteEndElement();
@@ -273,21 +273,21 @@ public sealed class GenerarSii
     }
 
     /// <summary>
-    /// Identifica a un proveedor: NIF español (también con prefijo ES) o, si el identificador empieza por
-    /// el código de otro país, IDOtro con ese país y tipo 02 (NIF-IVA).
+    /// Identifica a la otra parte: NIF español (también con prefijo ES) o, si es de otro país, IDOtro con ese país y el tipo:
+    /// 02, NIF-IVA de la Unión, o 04, documento de su país.
     /// </summary>
-    private static void EscribirIdentificacion(XmlWriter w, string nif)
+    private static void EscribirIdentificacion(XmlWriter w, string nif, string? domicilio = null)
     {
-        var id = IdentificacionSii.De(nif);
-        if (id.CodigoPais is null)
+        var id = IdentificacionDocumento.De(nif, domicilio) ?? new IdentificacionDocumento(nif, null, TipoIdentificacion.Nif);
+        if (id.Pais is null)
         {
             w.WriteElementString("NIF", NsLr, id.Numero);
             return;
         }
 
         w.WriteStartElement("IDOtro", NsLr);
-        w.WriteElementString("CodigoPais", NsLr, id.CodigoPais);
-        w.WriteElementString("IDType", NsLr, "02");
+        w.WriteElementString("CodigoPais", NsLr, id.Pais);
+        w.WriteElementString("IDType", NsLr, id.ClaveAeat);
         w.WriteElementString("ID", NsLr, id.Numero);
         w.WriteEndElement();
     }
@@ -415,25 +415,4 @@ public static class FacturasRecibidas
     }
 
     private static string Recortar(string texto, int maximo) => texto.Length > maximo ? texto[..maximo] : texto;
-}
-
-/// <summary>Identificador fiscal de un tercero en el SII: NIF español o NIF-IVA de otro país.</summary>
-public sealed record IdentificacionSii(string? CodigoPais, string Numero)
-{
-    /// <summary>
-    /// Un NIF español nunca empieza por dos letras; un NIF-IVA sí (el código del país). «ES» + NIF se
-    /// trata como NIF español sin el prefijo.
-    /// </summary>
-    public static IdentificacionSii De(string nif)
-    {
-        ArgumentNullException.ThrowIfNull(nif);
-        var limpio = nif.Trim().ToUpperInvariant();
-        if (limpio.Length > 2 && char.IsAsciiLetter(limpio[0]) && char.IsAsciiLetter(limpio[1]))
-        {
-            var pais = limpio[..2];
-            return pais == "ES" ? new IdentificacionSii(null, limpio[2..]) : new IdentificacionSii(pais, limpio);
-        }
-
-        return new IdentificacionSii(null, limpio);
-    }
 }

@@ -273,6 +273,7 @@ internal sealed class RepositorioClientes : IRepositorioClientes, IConsultaClien
                 (c.NombreComercial != null && EF.Functions.ILike(c.NombreComercial, patron)) ||
                 (c.Codigo != null && EF.Functions.ILike(c.Codigo, patron)) ||
                 (c.NifFiscal != null && EF.Functions.ILike(c.NifFiscal, patron)) ||
+                (c.NifIva != null && EF.Functions.ILike(c.NifIva, patron)) ||
                 (c.Email != null && EF.Functions.ILike(c.Email, patron)));
         }
 
@@ -467,6 +468,7 @@ internal sealed class RepositorioProveedores : IRepositorioProveedores, IConsult
                 (p.NombreComercial != null && EF.Functions.ILike(p.NombreComercial, patron)) ||
                 (p.Codigo != null && EF.Functions.ILike(p.Codigo, patron)) ||
                 (p.NifFiscal != null && EF.Functions.ILike(p.NifFiscal, patron)) ||
+                (p.NifIva != null && EF.Functions.ILike(p.NifIva, patron)) ||
                 (p.Email != null && EF.Functions.ILike(p.Email, patron)));
         }
 

@@ -21,7 +21,7 @@ public sealed record DestinatarioImpreso(string Nombre, string? Nif, IReadOnlyLi
     public static DestinatarioImpreso De(string nombre, ClienteDto? ficha)
     {
         return ficha is null ? new(nombre, null, [])
-            : new(nombre, ficha.NifIva ?? ficha.NifFiscal, DomicilioEnLineas.De(ficha.Calle, ficha.CodigoPostal, ficha.Poblacion, ficha.Provincia, ficha.Pais));
+            : new(nombre, ficha.NifEnDocumentos(), DomicilioEnLineas.De(ficha.Calle, ficha.CodigoPostal, ficha.Poblacion, ficha.Provincia, ficha.Pais));
     }
 
     /// <summary>El cliente al que se factura un documento de venta. Null si es el mismo que lo recibe.</summary>

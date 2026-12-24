@@ -75,6 +75,9 @@ public sealed record ClienteDto(
     /// <summary>Cómo se llama el cliente al que se factura lo suyo. Null = a él mismo.</summary>
     public string? FacturarANombre { get; init; }
 
+    /// <summary>El número con el que se le identifica en sus documentos: su NIF o, si está en otro Estado de la Unión, su NIF-IVA.</summary>
+    public string? NifEnDocumentos() => IdentificacionDocumento.Elegir(NifFiscal, NifIva, Pais, RegimenIva == RegimenIvaCliente.Intracomunitario);
+
     /// <summary>¿Tiene los tres centros DIR3 necesarios para enviar la Facturae por FACe?</summary>
     public bool CentrosDir3Completos =>
         EsAdministracionPublica

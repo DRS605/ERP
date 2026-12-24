@@ -130,7 +130,7 @@ public sealed class EmitirTicket
             }
 
             cliente = new ClienteFacturado(
-                datos.Id, datos.Nombre, datos.NifFiscal, datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais, datos.ActividadNegocioId);
+                datos.Id, datos.Nombre, datos.NifEnDocumentos(), datos.Calle, datos.CodigoPostal, datos.Poblacion, datos.Provincia, datos.Pais, datos.ActividadNegocioId);
             ficha = datos;
             tipoTercero = datos.Tipo;
             formaPagoDefectoId = datos.FormaPagoDefectoId;

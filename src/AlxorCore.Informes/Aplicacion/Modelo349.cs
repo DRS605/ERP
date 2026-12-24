@@ -92,16 +92,16 @@ public sealed class GenerarModelo349
         var proveedores = await _proveedores.ListarAsync(empresaId, true, ct: ct).ConfigureAwait(false);
 
         // Entregas: facturas emitidas a clientes que son operadores intracomunitarios. La ficha se
-        // busca por id y, si no, por el NIF fiscal congelado en la factura.
+        // busca por id y, si no, por el NIF congelado en la factura.
         var clientesIntra = clientes
             .Select(c => (Ficha: c, NifIva: IdentificadorAeat.OperadorIntracomunitario(c.NifIva, c.Pais)))
             .Where(x => x.NifIva is not null)
             .ToList();
         var intraPorId = clientesIntra.ToDictionary(x => x.Ficha.Id);
         var intraPorNif = clientesIntra
-            .Where(x => x.Ficha.NifFiscal is { Length: > 0 })
-            .GroupBy(x => IdentificadorAeat.Nif(x.Ficha.NifFiscal))
-            .ToDictionary(g => g.Key, g => g.First());
+            .SelectMany(x => IdentificadorAeat.Numeros(x.Ficha).Select(nif => (Nif: nif, Cliente: x)))
+            .GroupBy(x => x.Nif)
+            .ToDictionary(g => g.Key, g => g.First().Cliente);
 
         (ClienteDto Ficha, string? NifIva)? ClienteIntra(FacturaResumen f) =>
             f.ClienteId is { } id && intraPorId.TryGetValue(id, out var porId) ? porId

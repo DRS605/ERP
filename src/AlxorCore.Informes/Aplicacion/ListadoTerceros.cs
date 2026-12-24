@@ -338,7 +338,7 @@ public sealed partial class ConsultarListadoTerceros
             var contacto = c.SujetoId is { } s && contactos.TryGetValue(s, out var cc) ? cc : null;
             var bloqueo = c.SujetoId is { } s2 && bloqueoDe.TryGetValue(s2, out var b) ? b : null;
             lineas.Add(new LineaListadoTercerosDto(
-                c.Id, c.SujetoId, Vacio(c.Codigo), c.Nombre, Vacio(c.NombreComercial), Vacio(c.NifFiscal),
+                c.Id, c.SujetoId, Vacio(c.Codigo), c.Nombre, Vacio(c.NombreComercial), c.NifEnDocumentos(),
                 Vacio(c.Calle), Vacio(c.CodigoPostal), Vacio(c.Poblacion), Vacio(c.Provincia), Vacio(c.Pais),
                 Vacio(contacto?.Telefono), Vacio(contacto?.Movil), EmailPrincipal(c.Email, contacto), Vacio(contacto?.Web), ContactoPrincipal(contacto),
                 c.ComercialId, c.ComercialId is { } comercialId && comerciales.TryGetValue(comercialId, out var nc) ? nc : null,
@@ -354,7 +354,7 @@ public sealed partial class ConsultarListadoTerceros
             var contacto = p.SujetoId is { } s && contactos.TryGetValue(s, out var cc) ? cc : null;
             var bloqueo = p.SujetoId is { } s2 && bloqueoDe.TryGetValue(s2, out var b) ? b : null;
             lineas.Add(new LineaListadoTercerosDto(
-                p.Id, p.SujetoId, Vacio(p.Codigo), p.Nombre, Vacio(p.NombreComercial), Vacio(p.NifFiscal),
+                p.Id, p.SujetoId, Vacio(p.Codigo), p.Nombre, Vacio(p.NombreComercial), Vacio(p.NifFiscal) ?? Vacio(p.NifIva),
                 Vacio(p.Calle), Vacio(p.CodigoPostal), Vacio(p.Poblacion), Vacio(p.Provincia), Vacio(p.Pais),
                 Vacio(contacto?.Telefono), Vacio(contacto?.Movil), EmailPrincipal(p.Email, contacto), Vacio(contacto?.Web), ContactoPrincipal(contacto),
                 null, null, null, null, Vacio(p.Tipo), NombreFormaPago(condiciones, formasPago, p.Id, p.FormaPagoDefectoId),

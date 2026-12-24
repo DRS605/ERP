@@ -1884,7 +1884,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
 - **V2d2c Cobrar en la moneda del cliente** ✅ — en el cobro se escribe lo que ha pagado en su moneda y los euros que han entrado en el banco; la factura se salda por lo pagado y lo que entra de más o de
   menos es la **diferencia de cambio**. Lo pendiente se ve en su moneda en la factura, la lista, la cartera y el portal. **Tesorería › Diferencias de cambio** da las de un periodo con su cuenta (768/668).
   El cierre de caja y la proyección cuentan los euros que han entrado. Migración `CobrosEnDivisa`. Ver «Cobros en otra moneda» en `docs/modulos/tesoreria.md`.
-- Siguiente: la identificación fiscal del cliente de fuera en la factura (V2d4), el idioma del cliente (V2d3) y el diseñador de impresos.
+- **V2d4 El cliente de fuera, con su identificación fiscal en la factura** ✅ — hasta ahora la factura a un cliente europeo con solo NIF-IVA salía sin ningún número. Ahora la factura, el ticket, la
+  rectificativa, el albarán, la carta de porte y los listados llevan el que toca (en una entrega intracomunitaria, siempre el NIF-IVA, también el de la empresa), y VERI*FACTU, el SII y Facturae lo declaran
+  como lo que es: NIF, NIF-IVA (02) o documento de su país (04), con el país en código ISO. Si falta, se avisa al emitir. Se busca a un cliente o proveedor también por su NIF-IVA, y cuenta como NIF donde es
+  obligatorio. Ver F4b en `docs/modulos/facturacion.md`.
+- Siguiente: el idioma del cliente (V2d3) y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

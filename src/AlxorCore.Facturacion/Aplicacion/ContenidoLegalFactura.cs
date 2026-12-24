@@ -54,6 +54,16 @@ public static class ContenidoLegalFactura
         return DomicilioEnLineas.De(factura.ClienteCalle, factura.ClienteCodigoPostal, factura.ClientePoblacion, factura.ClienteProvincia, factura.ClientePais);
     }
 
+    /// <summary>
+    /// ¿Es para una empresa de otro Estado de la Unión y sin IVA (entrega intracomunitaria o inversión del sujeto pasivo)? Entonces
+    /// quien vende también va con su NIF-IVA, que es con lo que el comprador la comprueba y la declara (Directiva 2006/112, art. 226).
+    /// </summary>
+    public static bool EsDeLaUnionSinIva(FacturaDto factura)
+    {
+        ArgumentNullException.ThrowIfNull(factura);
+        return factura.CuotaIva == 0m && IdentificacionDocumento.De(factura.ClienteNif, factura.ClientePais) is { Tipo: TipoIdentificacion.NifIva };
+    }
+
     /// <summary>True si la fecha de la operación es distinta de la de expedición (entonces debe constar).</summary>
     public static bool FechaOperacionDistinta(FacturaDto factura)
     {

@@ -53,9 +53,9 @@ public static class GeneradorXmlVerifactu
             w.WriteStartElement("Destinatarios");
             w.WriteStartElement("IDDestinatario");
             w.WriteElementString("NombreRazon", factura.ClienteNombre);
-            if (!string.IsNullOrWhiteSpace(factura.ClienteNif))
+            if (IdentificacionDocumento.De(factura.ClienteNif, factura.ClientePais) is { } id)
             {
-                w.WriteElementString("NIF", factura.ClienteNif);
+                EscribirIdentificacion(w, id);
             }
 
             w.WriteEndElement();
@@ -121,6 +121,22 @@ public static class GeneradorXmlVerifactu
         w.WriteEndDocument();
         w.Flush();
         return texto.ToString();
+    }
+
+    /// <summary>NIF español o, si es de otro país, IDOtro: el país que lo ha dado y el tipo (02, NIF-IVA; 04, documento de su país).</summary>
+    private static void EscribirIdentificacion(XmlWriter w, IdentificacionDocumento id)
+    {
+        if (id.Pais is null)
+        {
+            w.WriteElementString("NIF", id.Numero);
+            return;
+        }
+
+        w.WriteStartElement("IDOtro");
+        w.WriteElementString("CodigoPais", id.Pais);
+        w.WriteElementString("IDType", id.ClaveAeat);
+        w.WriteElementString("ID", id.Numero);
+        w.WriteEndElement();
     }
 
     private static TipoFactura TipoFacturaDe(string tipo) => tipo switch

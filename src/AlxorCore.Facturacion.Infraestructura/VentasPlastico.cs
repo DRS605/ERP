@@ -40,7 +40,7 @@ internal sealed class VentasPlastico : IVentasPlastico
         {
             var ficha = fichas.GetValueOrDefault(albaran.ClienteId);
             resultado.AddRange(albaran.Lineas.SelectMany(l => l.Plastico.Select(p => De(DocumentoPlastico.AlbaranVenta, albaran.Id, $"Albarán {albaran.NumeroCompleto}", albaran.Fecha,
-                p, l.Cantidad, albaran.ClienteNombre, ficha?.NifIva ?? ficha?.NifFiscal, ficha?.Pais))));
+                p, l.Cantidad, albaran.ClienteNombre, ficha?.NifEnDocumentos(), ficha?.Pais))));
         }
 
         // Lo que sale con una factura puede ir a otro cliente que el que la paga: cuenta a dónde va.
@@ -57,7 +57,7 @@ internal sealed class VentasPlastico : IVentasPlastico
 
         resultado.AddRange(directas.SelectMany(d => d.Linea.Plastico.Select(p => d.Linea.EntregadoAId is { } id
                 ? De(DocumentoPlastico.Factura, d.Factura.Id, d.Factura.NumeroCompleto, d.Factura.FechaOperacion, p, d.Linea.CantidadQueMueveStock, d.Linea.EntregadoANombre,
-                    reciben[id]?.NifIva ?? reciben[id]?.NifFiscal, reciben[id]?.Pais ?? d.Factura.Pais)
+                    reciben[id]?.NifEnDocumentos(), reciben[id]?.Pais ?? d.Factura.Pais)
                 : DeFactura(d.Factura, p, d.Linea.CantidadQueMueveStock)))
             .Where(o => !soloFuera || o.FueraDeEspana));
 
@@ -71,7 +71,7 @@ internal sealed class VentasPlastico : IVentasPlastico
         return resultado.OrderBy(o => o.Fecha).ThenBy(o => o.Documento, StringComparer.Ordinal).ToList();
     }
 
-    /// <summary>La factura guarda el NIF español; a un cliente de fuera sin él se le identifica con el NIF-IVA de su ficha.</summary>
+    /// <summary>A la factura que se hizo sin el NIF del cliente se le pone el que tenga ahora en su ficha.</summary>
     private async Task ConNifIvaAsync(List<OperacionPlastico> operaciones, Dictionary<Guid, Guid> clientePorFactura, CancellationToken ct)
     {
         var fichas = new Dictionary<Guid, string?>();
@@ -82,7 +82,7 @@ internal sealed class VentasPlastico : IVentasPlastico
                 if (!fichas.TryGetValue(cliente, out var nif))
                 {
                     var ficha = await _clientes.ObtenerAsync(cliente, ct).ConfigureAwait(false);
-                    fichas[cliente] = nif = ficha?.NifIva ?? ficha?.NifFiscal;
+                    fichas[cliente] = nif = ficha?.NifEnDocumentos();
                 }
 
                 operaciones[i] = operaciones[i] with { Nif = nif };

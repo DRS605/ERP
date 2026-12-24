@@ -165,9 +165,9 @@ public class SiiRecibidasTests
     [InlineData("pt123456789", "PT", "PT123456789")]
     public void La_identificacion_distingue_nif_espanol_y_nif_iva_extranjero(string nif, string? pais, string numero)
     {
-        var id = IdentificacionSii.De(nif.Replace(" ", string.Empty, StringComparison.Ordinal));
+        var id = IdentificacionDocumento.De(nif)!;
 
-        id.CodigoPais.Should().Be(pais);
+        id.Pais.Should().Be(pais);
         id.Numero.Should().Be(numero);
     }
 

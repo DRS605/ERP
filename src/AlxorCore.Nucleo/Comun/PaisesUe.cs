@@ -19,6 +19,13 @@ public static class PaisesUe
         return p == "GR" ? "EL" : p;
     }
 
+    /// <summary>Código ISO del país: el del IVA salvo Grecia, que para todo lo demás es <c>GR</c>. Vacío si no hay.</summary>
+    public static string Iso(string? pais)
+    {
+        var p = Normalizar(pais);
+        return p == "EL" ? "GR" : p;
+    }
+
     /// <summary>¿Es un Estado miembro (España incluida)? Acepta GR como EL.</summary>
     public static bool Contiene(string? pais) => Codigos.Contains(Normalizar(pais));
 
@@ -31,6 +38,23 @@ public static class PaisesUe
         var prefijo = Normalizar(nif.Length > 2 ? nif[..2] : null);
         var suyo = Codigos.Contains(prefijo) ? prefijo : Normalizar(pais);
         return suyo != "ES" && Codigos.Contains(suyo);
+    }
+
+    /// <summary>
+    /// NIF-IVA de un operador de otro Estado miembro, como lo escribe el VIES: el código del país y el número, sin separadores. El país
+    /// sale de su prefijo o, si se escribió sin él, del de la ficha. Null si no hay o si no es de otro Estado (España o fuera de la UE).
+    /// </summary>
+    public static string? NifIvaDeOtroEstado(string? nifIva, string? pais)
+    {
+        var limpio = Nif.Compactar(nifIva);
+        if (limpio.Length < 3)
+        {
+            return null;
+        }
+
+        var conPrefijo = char.IsAsciiLetter(limpio[0]) && char.IsAsciiLetter(limpio[1]);
+        var suyo = Normalizar(conPrefijo ? limpio[..2] : pais);
+        return suyo != "ES" && Contiene(suyo) ? suyo + (conPrefijo ? limpio[2..] : limpio) : null;
     }
 
     /// <summary>

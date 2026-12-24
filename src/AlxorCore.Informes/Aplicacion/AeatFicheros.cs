@@ -287,34 +287,12 @@ public static class IdentificadorAeat
     /// separadores. El país sale del prefijo del NIF-IVA o, si se escribió sin él, del país de la ficha.
     /// Devuelve null si no hay NIF-IVA o si el operador no es de otro Estado miembro (España o fuera de la UE).
     /// </summary>
-    public static string? OperadorIntracomunitario(string? nifIva, string? paisFicha)
-    {
-        var limpio = Compactar(nifIva);
-        if (limpio.Length < 3)
-        {
-            return null;
-        }
+    public static string? OperadorIntracomunitario(string? nifIva, string? paisFicha) =>
+        Nucleo.Comun.PaisesUe.NifIvaDeOtroEstado(nifIva, paisFicha);
 
-        string pais;
-        string numero;
-        if (char.IsAsciiLetter(limpio[0]) && char.IsAsciiLetter(limpio[1]))
-        {
-            pais = limpio[..2];
-            numero = limpio[2..];
-        }
-        else
-        {
-            pais = RegistroAeat.NormalizarTexto(paisFicha);
-            numero = limpio;
-        }
-
-        if (pais == "GR")
-        {
-            pais = "EL"; // el VIES identifica a Grecia con «EL»
-        }
-
-        return pais != "ES" && Nucleo.Comun.PaisesUe.Contiene(pais) && numero.Length > 0 ? pais + numero : null;
-    }
+    /// <summary>Los números con los que puede estar un cliente en una factura: el NIF y el NIF-IVA de su ficha.</summary>
+    internal static IEnumerable<string> Numeros(Terceros.Aplicacion.ClienteDto cliente) =>
+        new[] { cliente.NifFiscal, cliente.NifIva, cliente.NifEnDocumentos() }.Select(Nif).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal);
 
     /// <summary>Teléfono de 9 cifras para el campo numérico de contacto (sin prefijo 34); null si no lo es.</summary>
     public static string? Telefono(string? telefono)

@@ -117,7 +117,7 @@ public sealed class ConsultarSituacionTerceros
         var comercial = cliente.ComercialId is { } comercialId ? await _comerciales.ObtenerPorIdAsync(comercialId, ct).ConfigureAwait(false) : null;
         var zona = cliente.ZonaRepartoId is { } zonaId ? await _zonas.ObtenerPorIdAsync(zonaId, ct).ConfigureAwait(false) : null;
         var cabecera = await CabeceraAsync(
-            cliente.Id, cliente.Codigo, cliente.Nombre, cliente.NombreComercial, cliente.NifFiscal, cliente.Email,
+            cliente.Id, cliente.Codigo, cliente.Nombre, cliente.NombreComercial, cliente.NifEnDocumentos(), cliente.Email,
             Domicilio(cliente.Calle, cliente.CodigoPostal, cliente.Poblacion, cliente.Provincia, cliente.Pais),
             cliente.SujetoId, condiciones?.FormaPagoId ?? cliente.FormaPagoDefectoId,
             comercial?.Nombre, zona?.Nombre, cliente.Tipo, cliente.Activo, cliente.LimiteRiesgo, ct).ConfigureAwait(false);

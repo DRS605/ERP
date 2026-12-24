@@ -279,7 +279,7 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
     // Campos de serie que la empresa exige (Personalización): la API los rechaza igual, pero aquí se va a su pestaña.
     const falta = faltaObligatorio(
       obligatorios,
-      { nif: form.nifFiscal, email: form.email, tipo: form.tipo, forma_pago: form.formaPagoDefectoId, iban: ibanPredeterminado(bancos.filas, "cobros") ?? editando?.iban },
+      { nif: form.nifFiscal.trim() || form.nifIva, email: form.email, tipo: form.tipo, forma_pago: form.formaPagoDefectoId, iban: ibanPredeterminado(bancos.filas, "cobros") ?? editando?.iban },
       { nif: "datos", email: "contacto", tipo: "datos", forma_pago: "comercial", iban: "bancos" },
     );
     if (falta) throw new ErrorFicha(falta.mensaje, falta.pestana);

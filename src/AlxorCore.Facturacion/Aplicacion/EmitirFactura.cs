@@ -95,8 +95,10 @@ internal sealed record OrigenFactura(decimal YaContado, Func<Factura, Resultado>
 /// <param name="Serie">Null = la de facturas de la empresa.</param>
 /// <param name="AvisoIva">Si su IVA es de un trimestre que ya se ha tenido que declarar.</param>
 /// <param name="TotalDivisa">Lo que pagaría el cliente en su moneda, si no es el euro.</param>
+/// <param name="AvisoNif">Si al cliente le falta el NIF.</param>
 public sealed record FacturaPrevista(string? Serie, decimal Base, decimal Iva, decimal Recargo, decimal Retencion, decimal Total, string? FormaPago,
-    IReadOnlyList<VencimientoFacturaDto> Vencimientos, string? AvisoRiesgo, string? AvisoIva = null, string Divisa = DivisasConocidas.Euro, decimal? TotalDivisa = null);
+    IReadOnlyList<VencimientoFacturaDto> Vencimientos, string? AvisoRiesgo, string? AvisoIva = null, string Divisa = DivisasConocidas.Euro, decimal? TotalDivisa = null,
+    string? AvisoNif = null);
 
 /// <summary>Una línea que la factura lleva además de las escritas: un cargo o abono, el descuento por pronto pago o el impuesto de los envases de plástico.</summary>
 public sealed record LineaAnadida(string Descripcion, decimal Cantidad, decimal PrecioUnitario, decimal Base, string CodigoIva, decimal PorcentajeIva);
@@ -380,7 +382,7 @@ public sealed class EmitirFactura
         var cobro = riesgo.Valor.Cobro;
         return cobro.GenerarVencimientos(f) is { EsFallo: true } noVencen ? Resultado.Fallo<FacturaPrevista>(noVencen.Error)
             : Resultado.Ok(new FacturaPrevista(p.Serie, f.BaseImponible, f.CuotaIva, f.RecargoTotal, f.RetencionIrpf, f.Total, cobro.FormaPagoNombre, Vencimientos(f), riesgo.Valor.Aviso, AvisoIva(f),
-                f.Divisa, f.TotalDivisa));
+                f.Divisa, f.TotalDivisa, AvisoSinNif(f)));
     }
 
     /// <summary>Calcula la factura que alguien está escribiendo, con las mismas comprobaciones que al emitirla, sin numerarla ni guardar nada.</summary>
@@ -408,7 +410,7 @@ public sealed class EmitirFactura
             return Resultado.Fallo<FacturaNuevaPrevista>(noVencen.Error);
         }
 
-        var avisos = new[] { riesgo.EsCorrecto ? riesgo.Valor.Aviso : null, AvisoIva(f) }.OfType<string>().ToList();
+        var avisos = new[] { riesgo.EsCorrecto ? riesgo.Valor.Aviso : null, AvisoIva(f), AvisoSinNif(f) }.OfType<string>().ToList();
         var (escritas, vista) = (p.Comando.Lineas.Count, FacturaDto.Desde(f).EnSuMoneda());
         return Resultado.Ok(new FacturaNuevaPrevista(p.Serie, f.FechaEmision, f.FechaOperacion, vista.Lineas.Take(escritas).Sum(l => l.Base), vista.BaseImponible, vista.CuotaIva, vista.RecargoTotal, f.PorcentajeIrpf,
             vista.RetencionIrpf, vista.Total, vista.Impuestos, vista.Lineas.Skip(escritas).Select(l => new LineaAnadida(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.Base, l.CodigoIva, l.PorcentajeIva)).ToList(), cobro.FormaPagoNombre,
@@ -436,6 +438,10 @@ public sealed class EmitirFactura
         var igic = f.Lineas.Where(l => Impuesto.EsIgic(l.CodigoIva)).Sum(l => l.CuotaIva);
         return DevengoIva.AvisoFueraDePlazo(f.FechaDevengo, f.CuotaIva - igic, igic, _reloj.Hoy);
     }
+
+    /// <summary>Una factura completa lleva el NIF de quien la recibe (Reglamento de facturación, art. 6.1.d).</summary>
+    private static string? AvisoSinNif(Factura f) =>
+        string.IsNullOrWhiteSpace(f.ClienteNif) ? $"«{f.ClienteNombre}» no tiene NIF en su ficha, y una factura tiene que llevarlo." : null;
 
     /// <summary>Cuándo y cómo se cobra.</summary>
     /// <param name="Elegidos">Los vencimientos que se han puesto a mano. Null = los que salen de los plazos.</param>
@@ -689,7 +695,7 @@ public sealed class EmitirFactura
         // La actividad de negocio se hereda del cliente, salvo que se indique una en el comando
         // (el acceso del usuario a esa actividad lo valida la capa de API antes de llegar aquí).
         var clienteFacturado = new ClienteFacturado(
-            cliente.Id, cliente.Nombre, cliente.NifFiscal,
+            cliente.Id, cliente.Nombre, cliente.NifEnDocumentos(),
             cliente.Calle, cliente.CodigoPostal, cliente.Poblacion, cliente.Provincia, cliente.Pais,
             comando.ActividadNegocioId ?? cliente.ActividadNegocioId);
 
@@ -873,9 +879,9 @@ public sealed class EmitirFactura
             await _pagos.RegistrarCobroTotalAsync(empresaId, f.Id, f.Total, f.FechaEmision, MetodoPagoAutomatico(p.FormaPago), ct).ConfigureAwait(false);
         }
 
-        if (AvisoIva(f) is { } avisoIva)
+        foreach (var aviso in new[] { AvisoIva(f), AvisoSinNif(f) }.OfType<string>())
         {
-            _avisos.Avisar(avisoIva);
+            _avisos.Avisar(aviso);
         }
 
         return Resultado.Ok(FacturaDto.Desde(f) with { AvisoRiesgo = avisoRiesgo });

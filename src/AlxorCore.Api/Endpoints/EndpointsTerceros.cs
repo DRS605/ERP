@@ -636,9 +636,12 @@ public static class EndpointsTerceros
     private static Task<Resultado> ValidarEstandarAsync(IContextoEmpresa ctx, ValidarCamposEstandar validar, string entidad, Dictionary<string, string?> campos, CancellationToken ct) =>
         ctx.EmpresaId is Guid emp ? validar.EjecutarAsync(emp, entidad, campos, ct) : Task.FromResult(Resultado.Ok());
 
+    // Uno de otro Estado de la Unión se identifica con su NIF-IVA: con él, el campo obligatorio está.
+    private static string? NifDe(string? nif, string? nifIva) => string.IsNullOrWhiteSpace(nif) ? nifIva : nif;
+
     private static Dictionary<string, string?> CamposEstandarCliente(DatosCliente d) => new()
     {
-        ["nif"] = d.NifFiscal,
+        ["nif"] = NifDe(d.NifFiscal, d.NifIva),
         ["email"] = d.Email,
         ["tipo"] = d.Tipo,
         ["forma_pago"] = d.FormaPagoDefectoId?.ToString(),
@@ -647,7 +650,7 @@ public static class EndpointsTerceros
 
     private static Dictionary<string, string?> CamposEstandarProveedor(DatosProveedor d) => new()
     {
-        ["nif"] = d.NifFiscal,
+        ["nif"] = NifDe(d.NifFiscal, d.NifIva),
         ["email"] = d.Email,
         ["tipo"] = d.Tipo,
         ["forma_pago"] = d.FormaPagoDefectoId?.ToString(),

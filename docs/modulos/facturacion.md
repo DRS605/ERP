@@ -110,6 +110,12 @@ Migración `PlasticoEnVentas`. Pruebas: `PlasticoDocumentoTests` e `ImpuestoPlas
 - **F3 — Cuadre de importes**: cálculo por línea con redondeo consistente.
 - **F4 — Datos congelados**: la factura guarda copia del cliente (nombre, NIF, dirección) y de las
   líneas (descripción, precio, IVA).
+- **F4b — La identificación fiscal del cliente** (V2d4): su NIF; si está en otro Estado de la Unión, su **NIF-IVA**, que es obligatorio en una entrega
+  intracomunitaria (Reglamento de facturación, art. 6.1.d); y si es de fuera de la Unión, el que le da su país. Lo elige `ClienteDto.NifEnDocumentos()` y lo
+  llevan también el presupuesto, el pedido, el albarán y la carta de porte. En el impreso sale con su rótulo, «NIF» o «NIF-IVA»; si la factura a otro Estado va
+  sin IVA, el emisor también sale con su NIF-IVA (`ES…`). En VeriFactu y en el SII va como `IDOtro` con su país y su tipo (`IdentificacionDocumento`: 02,
+  NIF-IVA; 04, documento de su país). Si el cliente no tiene ninguno, se avisa al calcular la factura, en la propuesta de facturación en bloque y al
+  emitirla. Una rectificativa de una factura que salió sin él lleva el que tenga ahora la ficha.
 - **F5 — Fechas coherentes**: `fecha_operación ≤ fecha_emisión`; el ejercicio se deriva de la emisión. La fecha en que se **devenga el IVA**
   (`fecha_devengo`) decide en qué declaración va: ver [Informes](informes.md#a-qué-periodo-va-cada-venta-v1b2). Si la operación fue otro día, su
   fecha va en el impreso, en el registro de VeriFactu (`FechaOperacion`) y en la Facturae (`OperationDate`).

@@ -169,6 +169,11 @@ public sealed class PrepararFacturacion
                 avisos.Add(iva);
             }
 
+            if (prevista is { EsCorrecto: true, Valor.AvisoNif: { } nif })
+            {
+                avisos.Add(nif);
+            }
+
             if (PeriodosFactura.UltimoDia(g.Periodo.Hasta) is var limite && fecha > limite)
             {
                 avisos.Add($"Estas entregas había que facturarlas como muy tarde el {limite:dd/MM/yyyy}.");

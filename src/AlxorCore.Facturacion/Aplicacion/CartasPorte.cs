@@ -495,7 +495,7 @@ public sealed class ResolutorCartaPorte
 
                 envio = envio with
                 {
-                    DestinatarioClienteId = clienteId, DestinatarioNombre = ficha.Cliente.Nombre, DestinatarioNif = ficha.Cliente.NifFiscal,
+                    DestinatarioClienteId = clienteId, DestinatarioNombre = ficha.Cliente.Nombre, DestinatarioNif = ficha.Cliente.NifEnDocumentos(),
                     DestinatarioDomicilio = Domicilio(ficha.Cliente.Calle, ficha.Cliente.CodigoPostal, ficha.Cliente.Poblacion, ficha.Cliente.Provincia, ficha.Cliente.Pais),
                     Portes = e.Portes ?? (actual is null && c.Portes is null ? CondicionesVentaCliente.Portes(ficha.Cliente) : null),
                 };
