@@ -7,9 +7,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AlxorCore.Informes\AlxorCore.Informes.csproj" />
+    <ProjectReference Include="..\AlxorCore.Persistencia\AlxorCore.Persistencia.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="8.0.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.2" />
   </ItemGroup>
 

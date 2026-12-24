@@ -66,6 +66,7 @@ export const AREAS: Area[] = [
         titulo: "Análisis",
         entradas: [
           e("/documentos-pendientes", "Documentos pendientes"),
+          e("/analisis-ventas", "Análisis de ventas"),
           e("/listado-terceros?clase=Clientes", "Listado de clientes"),
           e("/riesgo-clientes", "Riesgo de clientes"),
           e("/resumen-reclamaciones", "Resumen de reclamaciones"),
@@ -208,7 +209,9 @@ export const PANTALLAS: (EntradaMenu & { area: string })[] = (() => {
 /** Áreas que contienen la pantalla de una ruta. */
 export function areasDeRuta(ruta: string): Area[] {
   const base = baseDeRuta(ruta);
-  return AREAS.filter((a) => a.grupos.some((g) => g.entradas.some((x) => baseDeRuta(x.a) === base)));
+  const con = (es: (a: string) => boolean) => AREAS.filter((a) => a.grupos.some((g) => g.entradas.some((x) => es(x.a))));
+  // Primero la que la tiene tal cual: «/informes» está en Informes, y «/informes?categoria=fiscal», en Impuestos.
+  return [...new Set([...con((a) => a === ruta), ...con((a) => baseDeRuta(a) === base)])];
 }
 
 /** Nombre de la pantalla de una ruta, para la pestaña de trabajo. */

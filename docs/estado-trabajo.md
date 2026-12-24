@@ -1960,7 +1960,10 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   Ver `docs/modulos/conceptos-adicionales.md`.
 - **V5a · Documentos de venta pendientes** ✅ — presupuestos sin respuesta o caducados, líneas de pedido por servir con las existencias que las cubren y albaranes por facturar con su plazo legal; filtros,
   agrupación con subtotales, PDF, hoja de cálculo y acciones con varios (entregar, facturar, enviar, imprimir, modificar la validez, rechazar y cerrar). Varios presupuestos o pedidos en un PDF. Ver `modulos/ventas.md`.
-- Siguiente: los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
+- **V5b · Análisis de ventas** ✅ — informe que se compone con los datos de facturación, albaranes, pedidos, presupuestos y devoluciones: dimensiones, medidas, columnas, filtros, comparación con el año o el periodo
+  anterior, participación, ABC y gráfico; 35 informes predefinidos, informes guardados, paso del total a sus documentos, PDF, Excel y CSV. **Arreglado** en los informes anteriores: el embudo daba 0 € en los albaranes y no
+  convertía la divisa; los conceptos de línea salían como artículos, y una factura sustituida se restaba a otro cliente. Ver `modulos/informes.md`.
+- Siguiente: el envío a VERI*FACTU (V5c) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

@@ -542,19 +542,26 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
                 && f.CausaRectificacion != CausaRectificacion.Concurso && f.CausaRectificacion != CausaRectificacion.Impago)
             .ToListAsync(ct).ConfigureAwait(false);
 
-        // Una rectificativa que ocupa el lugar de otra cuenta por la diferencia (EfectoDeFacturas): sus líneas menos las de aquella, que puede ser de otra fecha.
+        // Una rectificativa que ocupa el lugar de otra cuenta por la diferencia (EfectoDeFacturas): sus líneas menos las de aquella, que puede ser de otra fecha y
+        // de otro cliente, si lo equivocado era a quién se facturó.
         var ids = facturas.Select(f => f.SustituyeA).OfType<Guid>().ToList();
         var sustituidas = ids.Count == 0 ? [] : await _contexto.Facturas.Where(f => f.EmpresaId == empresaId && ids.Contains(f.Id)).ToDictionaryAsync(f => f.Id, ct).ConfigureAwait(false);
         // Los tickets que se han cambiado por una factura son de quien la tiene.
         var canjes = await CanjesDeTickets.PorTicketAsync(_contexto, empresaId, ct).ConfigureAwait(false);
         return facturas
-            .SelectMany(f => Lineas(f, f, 1).Concat(f.SustituyeA is { } id && sustituidas.TryGetValue(id, out var antes) ? Lineas(antes, f, -1) : []))
+            .SelectMany(f => Lineas(f, 1).Concat(f.SustituyeA is { } id && sustituidas.TryGetValue(id, out var antes) ? Lineas(antes, -1) : []))
             .ToList();
 
-        IEnumerable<LineaMargenDto> Lineas(Factura f, Factura venta, int signo)
+        IEnumerable<LineaMargenDto> Lineas(Factura f, int signo)
         {
-            var (clienteId, cliente) = canjes.GetValueOrDefault(venta.Id) is { } canje ? (canje.ClienteId, canje.ClienteNombre) : (venta.ClienteId, venta.ClienteNombre);
-            return f.Lineas.Select(l => new LineaMargenDto(l.ProductoId, l.Descripcion, signo * l.Cantidad, signo * l.Base, signo * l.CosteTotal, clienteId, cliente, venta.ComercialId, venta.ComercialNombre ?? ""));
+            var (clienteId, cliente) = canjes.GetValueOrDefault(f.Id) is { } canje ? (canje.ClienteId, canje.ClienteNombre) : (f.ClienteId, f.ClienteNombre);
+            return f.Lineas.Select(l =>
+            {
+                // Un concepto adicional no son unidades, y si es de una línea va con su artículo.
+                var articulo = l.CargoDeLineaId is { } suya ? f.Lineas.FirstOrDefault(m => m.Id == suya) ?? l : l;
+                var unidades = l.CalculoCargo is null && !l.EsImpuestoPlastico ? signo * l.Cantidad : 0m;
+                return new LineaMargenDto(articulo.ProductoId, articulo.Descripcion, unidades, signo * l.Base, signo * l.CosteTotal, clienteId, cliente, f.ComercialId, f.ComercialNombre ?? "");
+            });
         }
     }
 

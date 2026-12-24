@@ -423,11 +423,57 @@ marcan y se [cambian en bloque](catalogo.md#cambiar-los-precios-de-muchas-fichas
 Para que una empresa del grupo venda a otro precio no hace falta otra ficha: su [tarifa](tarifas.md) con ámbito de empresa, elegida en
 «Precio de venta».
 
+## Análisis de datos (V5b)
+
+**Ventas › Análisis › Análisis de ventas** (`/analisis-ventas`) es un informe que se compone: se eligen los datos, las
+dimensiones de las filas (hasta 4, una dentro de otra), las medidas (hasta 12), una dimensión en columnas, el periodo, con
+qué se compara, los filtros, el orden y el límite. La misma pantalla sirve para otras áreas: cada módulo aporta sus datos y
+aparecen solos.
+
+- **Datos de ventas** (`DatosDeVentas`): facturación (facturas, rectificativas y tickets), albaranes, pedidos, presupuestos
+  y devoluciones, línea a línea. Las dimensiones salen de los maestros (cliente, tipo, comercial, zona, provincia, país,
+  mercado, artículo, familia, marca, almacén, centro de coste…), de las fechas (año, trimestre, mes, semana, día) y del
+  documento (serie, procedencia, pedido, albarán, causa…). Las medidas, de importes, resultado, unidades y recuentos.
+- **35 informes predefinidos** (`InformesPredefinidos`): ventas por cliente, artículo, familia, comercial, zona o mercado;
+  evolución mensual; cruces por mes; variación sobre el año anterior; ABC; márgenes; descuentos; conceptos adicionales;
+  entregas; cartera y nivel de servicio; conversión de presupuestos; devoluciones. Cada usuario guarda los suyos con las
+  vistas de informe de siempre y, con `empresa.ajustes`, los comparte.
+- **De un total a sus documentos**: el menú de cada fila filtra por ella, la abre por otra dimensión o enseña sus
+  registros, con enlace al documento. Los registros respetan los filtros y las condiciones del informe.
+- **Salidas**: PDF (hasta 16 columnas de cifras), Excel con números y fechas de verdad, y CSV. El PDF lleva los grupos con
+  su subtotal; la hoja de cálculo, una fila por combinación con cada código en su columna.
+
+Criterios:
+
+- **Qué es una venta**: el mismo criterio de los demás informes (`FacturaResumen.CuentaEnTotales`). Un ticket canjeado se
+  cuenta una vez y es de quien tiene la factura; una rectificativa por concurso o impago no baja las ventas; al sustituir
+  una factura, la original se resta a su propio cliente. Los suplidos no son ventas.
+- **Importes en euros**, al cambio del documento. Los conceptos adicionales van con su artículo y no suman unidades.
+- **Comparación** con el mismo periodo del año anterior o con el periodo anterior. Un periodo que empieza el día 1 se compara
+  con los meses naturales anteriores y, si el último está en curso, hasta el mismo día: del 1 de octubre al 24 de diciembre,
+  con del 1 de julio al 24 de septiembre. La variación de un importe negativo se calcula sobre su valor absoluto.
+- **Nivel de servicio**, servido en plazo y plazo medio se ponderan por el importe de cada línea, porque kilos, horas y
+  unidades no se pueden sumar. Lo que no tiene precio se pondera por su cantidad.
+- **ABC**: A hasta el 80 % acumulado, B hasta el 95 % y C el resto.
+
+Piezas: `MotorAnalisis` valida la consulta y arma el resultado, `ConstructorSql` escribe una sola sentencia con
+`GROUPING SETS` (nunca con texto del usuario: solo claves del catálogo y parámetros), `EjecutorAnalisis` la ejecuta con el rol
+restringido y el aislamiento por empresa de la base de datos, en una transacción de solo lectura, e `ImpresoAnalisis` prepara
+las salidas.
+
+Los seis informes de ventas del catálogo anterior (ventas por cliente y por artículo, rentabilidad por cliente y por comercial, ABC y
+comparativa interanual) abren ahora esta pantalla; sus rutas de la API se mantienen.
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | `GET` | `/informes/dashboard` | permiso `informe.leer` | Panel principal. |
+| `GET` | `/informes/analisis/catalogo?area=ventas` | `informe.leer` | Datos con sus fechas, dimensiones y medidas, e informes predefinidos. |
+| `POST` | `/informes/analisis/consulta` | `informe.leer` | El resultado de un informe: total, grupos y subtotales, comparación, columnas, participación y ABC. |
+| `POST` | `/informes/analisis/registros` | `informe.leer` | Los documentos que hay detrás: los 500 más recientes y sus totales. |
+| `GET` | `/informes/analisis/{datos}/valores?dimension=&texto=&fecha=&desde=&hasta=` | `informe.leer` | Valores de una dimensión para filtrar (hasta 200). |
+| `POST` | `/informes/analisis/pdf` · `/excel` · `/csv` · `/registros/excel` | `informe.leer` (PDF) · `datos.exportar` | El informe o sus registros en un fichero. |
 | `GET` | `/informes/documentos-pendientes/{presupuestos\|pedidos\|albaranes}` · `/pdf` · `/csv` | `informe.leer` · `datos.exportar` (CSV) | Documentos de venta pendientes. Filtros: `desde`, `hasta`, `cliente`, `comercial`, `zona`, `almacen`, `texto`, `situacion`, `agrupar`; `resumen=true` en el PDF. Ver [ventas](ventas.md). |
 | `GET` | `/informes/libro-iva` | permiso `informe.leer` | Libro de IVA del periodo. |
 | `GET` | `/informes/libro-iva/csv` | permiso `datos.exportar` | Exportación CSV. |
@@ -512,6 +558,10 @@ Para que una empresa del grupo venda a otro precio no hace falta otra ficha: su 
   `LineaPrecioVentaTests` (a cuál sustituye y variación a igual cantidad); integración `CambiosPrecioEndpointsTests` (tarifas, clientes y
   fichas juntos, filtros, agrupaciones, calculados y quitados, PDF, CSV y otra empresa) e `InformePdfEndpointsTests` (filas enteras en cada
   página); React `cambios-precio.test.tsx`.
+- **Análisis de datos (V5b)**: unitarios `AnalisisTests` (validación, periodos que se comparan, subtotales, columnas, límites, participación, ABC,
+  impreso, hoja de cálculo y CSV); integración `AnalisisVentasEndpointsTests` (iguales a los informes de siempre, tickets canjeados, divisa,
+  conceptos, medidas de cada clase de documento, todas las dimensiones y medidas en filas, columnas y filtros, registros, permisos y otra
+  empresa); React `analisis.test.ts` y `analisis-ventas.test.tsx`.
 - **Actividad de terceros** (`ActividadTercerosTests`, `ActividadTercerosEndpointsTests`): ejercicio frente
   al anterior hasta el mismo día y completo, ejercicio pasado, 29 de febrero, pendiente de cualquier
   ejercicio, orden de las últimas facturas, anuladas sin pendiente, compras desde gastos y ejercicio fuera

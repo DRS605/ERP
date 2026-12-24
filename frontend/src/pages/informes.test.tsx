@@ -7,8 +7,9 @@ import { eur, cantidad } from "../lib/format";
 const { get, post, put, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("../lib/cliente", () => ({ api: { get, post, put, del } }));
 
+import { areasDeRuta } from "../lib/navegacion";
 import { Informes } from "./Informes";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 
 function montar() {
   return render(<ProveedorToast><Informes /></ProveedorToast>);
@@ -33,23 +34,33 @@ describe("ReportGrid helpers", () => {
 describe("Informes: hub de reporting", () => {
   beforeEach(() => { get.mockReset(); post.mockReset(); del.mockReset(); });
 
-  it("genera el informe de ventas por cliente y muestra totales", async () => {
+  it("genera el informe de compras por proveedor y muestra totales", async () => {
     get.mockImplementation((r: string) => {
-      if (r === "/clientes") return Promise.resolve([{ id: "c1", nombre: "ACME" }]);
-      if (r === "/proveedores") return Promise.resolve([]);
+      if (r === "/clientes" || r === "/proveedores") return Promise.resolve([]);
       if (r.startsWith("/informes/vistas")) return Promise.resolve([]);
-      if (r.startsWith("/informes/ventas-cliente")) return Promise.resolve({ desde: "2026-01-01", hasta: "2026-12-31", total: 1210, clientes: [
-        { clienteId: "c1", cliente: "ACME", numFacturas: 3, base: 826.45, cuota: 173.55, total: 1000 },
-        { clienteId: "c2", cliente: "OTRO SL", numFacturas: 1, base: 173.55, cuota: 36.45, total: 210 },
+      if (r.startsWith("/informes/compras-proveedor")) return Promise.resolve({ desde: "2026-01-01", hasta: "2026-12-31", proveedores: [
+        { proveedor: "ACME", numGastos: 3, base: 826.45, total: 1000 },
+        { proveedor: "OTRO SL", numGastos: 1, base: 173.55, total: 210 },
       ] });
       return Promise.resolve([]);
     });
     montar();
+    fireEvent.click(screen.getByRole("button", { name: "Compras por proveedor" }));
     fireEvent.click(screen.getByText("Generar"));
     expect(await screen.findByText("ACME")).toBeInTheDocument();
     expect(screen.getByText("OTRO SL")).toBeInTheDocument();
     // fila de totales: suma de la columna "total" = 1210
     expect(screen.getByText(/1\.210,00/)).toBeInTheDocument();
+  });
+
+  it("los informes de ventas llevan a la pantalla de análisis", async () => {
+    get.mockResolvedValue([]);
+    const Donde = () => { const l = useLocation(); return <output>{l.pathname + l.search}</output>; };
+    render(<ProveedorToast><MemoryRouter initialEntries={["/informes"]}><Informes /><Donde /></MemoryRouter></ProveedorToast>);
+    fireEvent.click(screen.getByRole("button", { name: "Ventas por cliente" }));
+    expect(await screen.findByText("/analisis-ventas?informe=ventas-cliente")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Informe"), { target: { value: "/analisis-ventas?informe=abc-articulos" } });
+    expect(await screen.findByText("/analisis-ventas?informe=abc-articulos")).toBeInTheDocument();
   });
 
   it("cambia de informe en la barra lateral y guarda una vista", async () => {
@@ -291,12 +302,12 @@ describe("Informes desde el menú (UI-1b)", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Libro registro de IVA" })).toBeInTheDocument();
   });
 
-  it("?informe= abre ese informe; sin consulta, el de ventas por cliente", () => {
+  it("?informe= abre ese informe; sin consulta, el primero del catálogo", () => {
     const { unmount } = render(<MemoryRouter initialEntries={["/informes?informe=modelo-303"]}><ProveedorToast><Informes /></ProveedorToast></MemoryRouter>);
     expect(screen.getByRole("heading", { level: 1, name: "Modelo 303 · IVA trimestral" })).toBeInTheDocument();
     unmount();
     montar();
-    expect(screen.getByRole("heading", { level: 1, name: "Ventas por cliente" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Comisiones de comerciales" })).toBeInTheDocument();
   });
 });
 
@@ -325,5 +336,14 @@ describe("Informes del IGIC (Canarias)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Libro registro de IGIC" }));
     fireEvent.click(screen.getByText("Generar"));
     await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/informes\/libro-iva\?impuesto=IGIC&tipo=Repercutido/)));
+  });
+});
+
+describe("Área del menú de una pantalla", () => {
+  it("la que tiene su ruta tal cual va primero", () => {
+    expect(areasDeRuta("/informes")[0].clave).toBe("informes");
+    expect(areasDeRuta("/informes?categoria=fiscal")[0].clave).toBe("impuestos");
+    expect(areasDeRuta("/analisis-ventas?informe=ventas-cliente")[0].clave).toBe("ventas");
+    expect(areasDeRuta("/no-existe")).toEqual([]);
   });
 });

@@ -12,6 +12,9 @@ public static class PaisesUe
         "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK", "XI",
     };
 
+    /// <summary>Todos, España incluida, con los dos códigos de Grecia: para buscarlos en una base de datos.</summary>
+    public static IEnumerable<string> Todos => Codigos.Append("GR");
+
     /// <summary>Código de país en mayúsculas y en la forma del IVA (GR → EL). Vacío si no hay.</summary>
     public static string Normalizar(string? pais)
     {

@@ -1,4 +1,8 @@
 using AlxorCore.Informes.Aplicacion;
+using AlxorCore.Informes.Aplicacion.Analisis;
+using AlxorCore.Persistencia;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AlxorCore.Informes.Infraestructura;
@@ -6,9 +10,20 @@ namespace AlxorCore.Informes.Infraestructura;
 /// <summary>Composición del módulo Informes (solo casos de uso de lectura).</summary>
 public static class RegistroServicios
 {
-    public static IServiceCollection AgregarModuloInformes(this IServiceCollection servicios)
+    public const string CadenaConexion = "AlxorCore";
+
+    public static IServiceCollection AgregarModuloInformes(this IServiceCollection servicios, IConfiguration configuracion)
     {
         ArgumentNullException.ThrowIfNull(servicios);
+        ArgumentNullException.ThrowIfNull(configuracion);
+
+        var conexion = configuracion.GetConnectionString(CadenaConexion)
+            ?? throw new InvalidOperationException($"Falta la cadena de conexión «{CadenaConexion}».");
+
+        servicios.AddScoped<InterceptorEmpresa>();
+        servicios.AddDbContext<InformesDbContext>((sp, opciones) => opciones.UseNpgsql(conexion).AddInterceptors(sp.GetRequiredService<InterceptorEmpresa>()));
+        servicios.AddScoped<IEjecutorAnalisis, EjecutorAnalisis>();
+        servicios.AddScoped<MotorAnalisis>();
 
         servicios.AddScoped<ObtenerDashboard>();
         servicios.AddScoped<GenerarLibroIva>();

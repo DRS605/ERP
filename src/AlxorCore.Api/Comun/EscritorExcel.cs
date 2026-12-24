@@ -9,10 +9,33 @@ namespace AlxorCore.Api.Comun;
 /// <param name="Ancho">En caracteres.</param>
 /// <param name="EsTexto">Lo que se escriba en ella es texto: un código no pierde sus ceros de delante.</param>
 /// <param name="Opciones">Lo que ofrece la lista de cada celda; no impide escribir otra cosa.</param>
-public sealed record ColumnaExcel(string Titulo, double Ancho = 14, bool EsTexto = true, IReadOnlyList<string>? Opciones = null);
+/// <param name="Formato">Cómo se ven sus números.</param>
+public sealed record ColumnaExcel(string Titulo, double Ancho = 14, bool EsTexto = true, IReadOnlyList<string>? Opciones = null, FormatoExcel Formato = FormatoExcel.General);
+
+/// <summary>Cómo se ve un número en su celda. El valor es siempre el completo.</summary>
+public enum FormatoExcel
+{
+    General,
+
+    /// <summary>Sin decimales, con el separador de miles.</summary>
+    Entero,
+
+    /// <summary>Con el separador de miles y los decimales que tenga, hasta tres.</summary>
+    Cantidad,
+
+    /// <summary>Con dos decimales.</summary>
+    Importe,
+
+    /// <summary>Con dos decimales, o hasta cuatro si los tiene.</summary>
+    Precio,
+
+    /// <summary>12,5 → «12,50 %».</summary>
+    Porcentaje,
+}
 
 /// <summary>Una hoja de Excel. Cada celda es un texto, un número, una fecha o un sí o no; null, vacía.</summary>
-public sealed record HojaExcel(string Nombre, IReadOnlyList<ColumnaExcel> Columnas, IReadOnlyList<IReadOnlyList<object?>> Filas);
+/// <param name="Total">La última fila, en negrita y fuera del filtro. Null = no lleva.</param>
+public sealed record HojaExcel(string Nombre, IReadOnlyList<ColumnaExcel> Columnas, IReadOnlyList<IReadOnlyList<object?>> Filas, IReadOnlyList<object?>? Total = null);
 
 /// <summary>
 /// Escribe libros de Excel (.xlsx) sin dependencias: los títulos fijos arriba y con filtro, los números como números y los códigos como texto.
@@ -35,6 +58,10 @@ public static class EscritorExcel
     private const int Texto = 1;
     private const int Titulo = 2;
     private const int Fecha = 3;
+
+    // Desde aquí, el de cada formato de número, y después los mismos en negrita para la fila del total.
+    private const int PrimerFormato = 4;
+    private const int PrimerTotal = 9;
 
     public static byte[] Crear(params HojaExcel[] hojas)
     {
@@ -124,7 +151,12 @@ public static class EscritorExcel
         Fila(x, 1, columnas.Select(c => (object?)c.Titulo).ToList(), Titulo);
         for (var i = 0; i < hoja.Filas.Count; i++)
         {
-            Fila(x, i + 2, hoja.Filas[i], null);
+            Fila(x, i + 2, hoja.Filas[i], null, columnas);
+        }
+
+        if (hoja.Total is { } total)
+        {
+            Fila(x, hoja.Filas.Count + 2, total, null, columnas, esTotal: true);
         }
 
         x.WriteEndElement();
@@ -155,7 +187,7 @@ public static class EscritorExcel
         x.WriteEndElement();
     }
 
-    private static void Fila(XmlWriter x, int numero, IReadOnlyList<object?> celdas, int? estilo)
+    private static void Fila(XmlWriter x, int numero, IReadOnlyList<object?> celdas, int? estilo, IReadOnlyList<ColumnaExcel>? columnas = null, bool esTotal = false)
     {
         x.WriteStartElement("row", Principal);
         x.WriteAttributeString("r", Numero(numero));
@@ -171,10 +203,10 @@ public static class EscritorExcel
             x.WriteAttributeString("r", Letra(i) + Numero(numero));
             var (suyo, texto) = valor switch
             {
-                decimal n => (General, n.ToString("0.############", CultureInfo.InvariantCulture)),
-                int n => (General, Numero(n)),
+                decimal n => (DeNumero(n, i < columnas?.Count ? columnas[i].Formato : FormatoExcel.General, esTotal), n.ToString("0.############", CultureInfo.InvariantCulture)),
+                int n => (DeNumero(n, i < columnas?.Count ? columnas[i].Formato : FormatoExcel.General, esTotal), Numero(n)),
                 DateOnly d => (Fecha, Numero(d.DayNumber - new DateOnly(1899, 12, 30).DayNumber)),
-                _ => (Texto, null),
+                _ => (esTotal ? PrimerTotal : Texto, null),
             };
             x.WriteAttributeString("s", Numero(estilo ?? suyo));
             if (texto is not null)
@@ -198,15 +230,25 @@ public static class EscritorExcel
         x.WriteEndElement();
     }
 
+    private static int DeNumero(decimal n, FormatoExcel formato, bool esTotal)
+    {
+        // Con los decimales opcionales, Excel deja la coma detrás de un número entero.
+        var suyo = formato == FormatoExcel.Cantidad && n == decimal.Truncate(n) ? FormatoExcel.Entero : formato;
+        return esTotal ? PrimerTotal + (int)suyo : suyo == FormatoExcel.General ? General : PrimerFormato + (int)suyo - 1;
+    }
+
     private static void Estilos(XmlWriter x)
     {
         x.WriteStartElement("styleSheet", Principal);
         x.WriteRaw("""
-            <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>
+            <numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0.0##"/><numFmt numFmtId="165" formatCode="#,##0.00##"/><numFmt numFmtId="166" formatCode="#,##0.00&quot; %&quot;"/></numFmts>
+            <fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
             <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF16324F"/></patternFill></fill></fills>
-            <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+            <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="thin"/><bottom/><diagonal/></border></borders>
             <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-            <cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>
+            <cellXfs count="15"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+                <xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+                <xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/><xf numFmtId="3" fontId="2" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/><xf numFmtId="164" fontId="2" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/><xf numFmtId="4" fontId="2" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/><xf numFmtId="165" fontId="2" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/><xf numFmtId="166" fontId="2" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/></cellXfs>
             <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
             """);
         x.WriteEndElement();

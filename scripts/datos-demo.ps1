@@ -530,6 +530,37 @@ $plan = @(
     @(8, 4, 4, "Formacion equipo", 2, 300, "IVA21", 0, 30, "CURSO"),
     @(9, 1, 1, "Rediseno web", 1, 1200, "IVA21", 15, 30, "DIS-MARCA")
 )
+# Las del anio anterior, ya cobradas: con ellas los analisis tienen con que comparar.
+$planAnterior = @(
+    @(1, 14, 0, "Consultoria enero", 14, 55, "IVA21", 0, 30, "CONS-H"),
+    @(2, 6, 2, "Mantenimiento Q1", 3, 140, "IVA21", 0, 30, "MANT-MES"),
+    @(3, 11, 4, "Curso de formacion", 2, 280, "IVA21", 0, 30, "CURSO"),
+    @(3, 25, 0, "Consultoria marzo", 16, 55, "IVA21", 0, 30, "CONS-H"),
+    @(4, 9, 1, "Diseno de catalogo", 1, 1350, "IVA21", 15, 30, "DIS-MARCA"),
+    @(5, 20, 4, "Servicios mayo", 12, 55, "IVA21", 0, 60, "CONS-H"),
+    @(6, 4, 2, "Mantenimiento Q2", 3, 140, "IVA21", 0, 30, "MANT-MES"),
+    @(6, 28, 3, "Menus evento", 55, 12, "IVA10", 0, 0, "MENU"),
+    @(7, 10, 0, "Consultoria julio", 24, 55, "IVA21", 0, 30, "CONS-H"),
+    @(9, 3, 1, "Diseno folleto", 1, 420, "IVA21", 15, 30, "DIS-MARCA"),
+    @(10, 15, 3, "Curso de formacion", 1, 280, "IVA21", 0, 0, "CURSO"),
+    @(11, 5, 0, "Consultoria noviembre", 10, 55, "IVA21", 0, 30, "CONS-H"),
+    @(12, 2, 4, "Servicios diciembre", 18, 55, "IVA21", 0, 15, "CONS-H")
+)
+foreach ($f in $planAnterior) {
+    $precio = if ($f[2] -eq 2) { $null } else { $f[5] }
+    $r = Call POST "/facturas" @{
+        clienteId = $clientes[$f[2]]
+        diasVencimiento = $f[8]
+        fechaEmision = "{0:D4}-{1:D2}-{2:D2}" -f ($anio - 1), $f[0], $f[1]
+        porcentajeIrpf = $f[7]
+        lineas = @(@{ productoId = $productos[$f[9]]; descripcion = $f[3]; cantidad = $f[4]; precioUnitario = $precio; codigoIva = $f[6] })
+    }
+    if ($f[2] -ne 3) {  # Bar La Plaza paga en efectivo: se cobro al emitirla
+        $cuando = ([datetime]::new($anio - 1, $f[0], $f[1])).AddDays($f[8]).ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
+        Call POST "/cobros" @{ facturaId = $r.id; importe = $r.total; metodo = "Transferencia"; fecha = $cuando } | Out-Null
+    }
+}
+Paso "$($planAnterior.Count) facturas del anio anterior, cobradas"
 $facturas = @()
 $fechasCobro = @()  # el dia que vence cada una (o hoy, si aun no ha llegado): se cobran ese dia
 foreach ($f in $plan) {

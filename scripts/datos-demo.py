@@ -602,6 +602,31 @@ def main():
         (8, 4, 4, "Formación equipo", 2, 300, "IVA21", 0, 30, "CURSO"),
         (9, 1, 1, "Rediseño web", 1, 1200, "IVA21", 15, 30, "DIS-MARCA"),
     ]
+    # Las del año anterior, ya cobradas: con ellas los análisis tienen con qué comparar.
+    plan_anterior = [
+        (1, 14, 0, "Consultoría enero", 14, 55, "IVA21", 0, 30, "CONS-H"),
+        (2, 6, 2, "Mantenimiento Q1", 3, 140, "IVA21", 0, 30, "MANT-MES"),
+        (3, 11, 4, "Curso de formación", 2, 280, "IVA21", 0, 30, "CURSO"),
+        (3, 25, 0, "Consultoría marzo", 16, 55, "IVA21", 0, 30, "CONS-H"),
+        (4, 9, 1, "Diseño de catálogo", 1, 1350, "IVA21", 15, 30, "DIS-MARCA"),
+        (5, 20, 4, "Servicios mayo", 12, 55, "IVA21", 0, 60, "CONS-H"),
+        (6, 4, 2, "Mantenimiento Q2", 3, 140, "IVA21", 0, 30, "MANT-MES"),
+        (6, 28, 3, "Menús evento", 55, 12, "IVA10", 0, 0, "MENU"),
+        (7, 10, 0, "Consultoría julio", 24, 55, "IVA21", 0, 30, "CONS-H"),
+        (9, 3, 1, "Diseño folleto", 1, 420, "IVA21", 15, 30, "DIS-MARCA"),
+        (10, 15, 3, "Curso de formación", 1, 280, "IVA21", 0, 0, "CURSO"),
+        (11, 5, 0, "Consultoría noviembre", 10, 55, "IVA21", 0, 30, "CONS-H"),
+        (12, 2, 4, "Servicios diciembre", 18, 55, "IVA21", 0, 15, "CONS-H"),
+    ]
+    for mes, dia, ci, desc, cant, precio, iva, irpf, venc, ref in plan_anterior:
+        f = llamar("POST", "/facturas", {
+            "clienteId": clientes[ci], "diasVencimiento": venc, "fechaEmision": f"{anio - 1}-{mes:02d}-{dia:02d}", "porcentajeIrpf": irpf,
+            "lineas": [{"productoId": productos[ref], "descripcion": desc, "cantidad": cant,
+                        "precioUnitario": None if ci == 2 else precio, "costeUnitario": round(precio * 0.58, 2), "codigoIva": iva}],
+        })
+        if ci != 3:  # Bar La Plaza paga en efectivo: se cobró al emitirla
+            llamar("POST", "/cobros", {"facturaId": f["id"], "importe": f["total"], "metodo": "Transferencia", "fecha": (date(anio - 1, mes, dia) + timedelta(days=venc)).isoformat()})
+    paso(f"{len(plan_anterior)} facturas del año anterior, cobradas")
     facturas = []
     fechas_cobro = []  # el día que vence cada una (o hoy, si aún no ha llegado): se cobran ese día
     for mes, dia, ci, desc, cant, precio, iva, irpf, venc, ref in plan:

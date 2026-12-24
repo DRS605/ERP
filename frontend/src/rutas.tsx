@@ -65,6 +65,7 @@ import { Personal } from "./pages/Personal";
 import { Aprobaciones } from "./pages/Aprobaciones";
 import { Inmovilizado } from "./pages/Inmovilizado";
 import { Analisis } from "./pages/Analisis";
+import { AnalisisVentas } from "./pages/AnalisisVentas";
 import { ObjetivosVenta } from "./pages/ObjetivosVenta";
 import { Empresa } from "./pages/Empresa";
 import { Parametros } from "./pages/Parametros";
@@ -175,6 +176,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/margenes", element: <Margenes /> },
   { path: "/cargos-acreedor", element: <CargosAcreedor /> },
   { path: "/documentos-pendientes", element: <DocumentosPendientes /> },
+  { path: "/analisis-ventas", element: <AnalisisVentas /> },
   { path: "/impuesto-plastico", element: <ImpuestoPlastico /> },
   { path: "/iva-impagados", element: <IvaImpagados /> },
   { path: "/solicitudes-compra", element: <SolicitudesCompra /> },

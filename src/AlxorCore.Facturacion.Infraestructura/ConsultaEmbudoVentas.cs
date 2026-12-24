@@ -1,5 +1,6 @@
 using AlxorCore.Facturacion.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
+using AlxorCore.Nucleo.Comun;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlxorCore.Facturacion.Infraestructura;
@@ -19,7 +20,7 @@ internal sealed class ConsultaEmbudoVentas : IConsultaEmbudoVentas
     {
         var presupuestos = await _contexto.Presupuestos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && p.Fecha >= desde && p.Fecha <= hasta && p.Estado != EstadoPresupuesto.Sustituido)
-            .Select(p => p.BaseImponible)
+            .Select(p => new { p.BaseImponible, p.Cambio })
             .ToListAsync(ct).ConfigureAwait(false);
 
         var pedidos = await _contexto.PedidosVenta.AsNoTracking()
@@ -27,11 +28,12 @@ internal sealed class ConsultaEmbudoVentas : IConsultaEmbudoVentas
             .ToListAsync(ct).ConfigureAwait(false);
 
         var albaranes = await _contexto.AlbaranesVenta.AsNoTracking()
-            .CountAsync(a => a.EmpresaId == empresaId && a.Fecha >= desde && a.Fecha <= hasta && a.Estado != EstadoAlbaranVenta.Anulado, ct).ConfigureAwait(false);
+            .Where(a => a.EmpresaId == empresaId && a.Fecha >= desde && a.Fecha <= hasta && a.Estado != EstadoAlbaranVenta.Anulado)
+            .ToListAsync(ct).ConfigureAwait(false);
 
         return new EmbudoPreviasDto(
-            presupuestos.Count, Math.Round(presupuestos.Sum(), 2, MidpointRounding.AwayFromZero),
-            pedidos.Count, Math.Round(pedidos.Sum(p => p.Total), 2, MidpointRounding.AwayFromZero),
-            albaranes);
+            presupuestos.Count, presupuestos.Sum(p => Redondeo.Dos(p.BaseImponible * p.Cambio)),
+            pedidos.Count, pedidos.Sum(p => p.Moneda.AEuros(p.Total)),
+            albaranes.Count, albaranes.Sum(a => a.Moneda.AEuros(a.Base)));
     }
 }

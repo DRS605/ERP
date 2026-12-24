@@ -357,6 +357,12 @@ de cabecera son también filtros. La dirección conserva lo que se está viendo,
 La cartera es `CarteraDePedidos` (Facturación) y el informe, `ConsultarDocumentosPendientes` (Informes). Lee hasta 5.000
 documentos de cada clase; si hay más, lo avisa.
 
+### Análisis de ventas (V5b)
+
+**Ventas › Análisis › Análisis de ventas** compone informes de facturación, albaranes, pedidos, presupuestos y devoluciones con
+las dimensiones y medidas que se elijan, comparados con el año o el periodo anterior, y con 35 informes ya preparados. Ver
+[informes](informes.md#análisis-de-datos-v5b).
+
 ### Impreso, correo y portal
 
 - El albarán se imprime **sin precios**, salvo que la ficha del cliente diga «Albaranes con precios»

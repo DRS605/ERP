@@ -3,14 +3,14 @@ import { api } from "../lib/cliente";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
 import { eur, fecha } from "../lib/format";
-import { useConsulta } from "../lib/ruta";
+import { useConsulta, useIr } from "../lib/ruta";
 import { Modal } from "../components/Modal";
 import { esIgic, useImpuestos } from "../lib/impuestos";
 import { hoyIso, anioActual } from "../lib/hoy";
 import { ReportGrid, exportarCsv, columnasPdf, filasTexto, type ColumnaInforme } from "../components/ReportGrid";
 
 type Row = Record<string, unknown>;
-type Filtro = "rango" | "dia" | "anio" | "ninguno" | "abc" | "extracto" | "trimestre" | "anio-solo" | "libroiva" | "sii";
+type Filtro = "rango" | "dia" | "ninguno" | "extracto" | "trimestre" | "anio-solo" | "libroiva" | "sii";
 interface Resp extends Record<string, unknown> { desde?: string; hasta?: string; }
 
 /** <c>aeat</c>: código del modelo de una declaración informativa; su fichero pide antes los datos de presentación. */
@@ -29,7 +29,6 @@ interface DefInforme {
   igic?: boolean;
 }
 
-const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const col = (clave: string, titulo: string, tipo?: ColumnaInforme["tipo"]): ColumnaInforme => ({ clave, titulo, tipo });
 /** Lo que se factura en un periodo va por la fecha en que se entregó, que consta si no es la de la factura. */
 const libroExpedidas = (cuota: string): ColumnaInforme[] => [col("fecha", "Fecha", "fecha"), col("fechaOperacion", "Operación", "fecha"), col("documento", "Documento"),
@@ -85,29 +84,23 @@ const liquidacionIgic = (d: Resp): Row[] => {
     { concepto: "Resultado", importe: m.resultado }] : [];
 };
 
+/** Los de ventas se ven en su pantalla, donde se cambian el periodo, las filas y las medidas. */
+const ANALISIS: { ruta: string; etiqueta: string }[] = [
+  { ruta: "/analisis-ventas", etiqueta: "Análisis de ventas" },
+  { ruta: "/analisis-ventas?informe=ventas-cliente", etiqueta: "Ventas por cliente" },
+  { ruta: "/analisis-ventas?informe=ventas-articulo", etiqueta: "Ventas por artículo" },
+  { ruta: "/analisis-ventas?informe=ventas-comercial", etiqueta: "Ventas por comercial" },
+  { ruta: "/analisis-ventas?informe=margen-articulo", etiqueta: "Rentabilidad por artículo" },
+  { ruta: "/analisis-ventas?informe=evolucion-mensual", etiqueta: "Evolución mensual de ventas" },
+  { ruta: "/analisis-ventas?informe=abc-clientes", etiqueta: "Análisis ABC de clientes" },
+  { ruta: "/analisis-ventas?informe=abc-articulos", etiqueta: "Análisis ABC de artículos" },
+];
+
 const CATALOGO: DefInforme[] = [
-  { clave: "ventas-cliente", etiqueta: "Ventas por cliente", categoria: "Comercial", ruta: "/informes/ventas-cliente", filtro: "rango",
-    columnas: [col("cliente", "Cliente"), col("numFacturas", "Facturas", "numero"), col("base", "Base", "moneda"), col("cuota", "IVA", "moneda"), col("total", "Total", "moneda")],
-    extraer: (d) => lista(d, "clientes") },
-  { clave: "ventas-articulo", etiqueta: "Ventas por artículo", categoria: "Comercial", ruta: "/informes/ventas-articulo", filtro: "rango",
-    columnas: [col("descripcion", "Artículo"), col("unidades", "Unidades", "numero"), col("ingresos", "Ingresos", "moneda"), col("coste", "Coste", "moneda"), col("margen", "Margen", "moneda")],
-    extraer: (d) => lista(d, "articulos") },
-  { clave: "margen-cliente", etiqueta: "Margen por cliente", categoria: "Comercial", ruta: "/informes/margen-cliente", filtro: "rango",
-    columnas: [col("cliente", "Cliente"), col("ingresos", "Ingresos", "moneda"), col("coste", "Coste", "moneda"), col("margen", "Margen", "moneda"), col("margenPorcentaje", "Margen %", "porcentaje")],
-    extraer: (d) => lista(d, "clientes") },
-  { clave: "margen-comercial", etiqueta: "Margen por comercial", categoria: "Comercial", ruta: "/informes/margen-comercial", filtro: "rango",
-    columnas: [col("comercial", "Comercial"), col("ingresos", "Ingresos", "moneda"), col("coste", "Coste", "moneda"), col("margen", "Margen", "moneda"), col("margenPorcentaje", "Margen %", "porcentaje")],
-    extraer: (d) => lista(d, "comerciales") },
   { clave: "comisiones", etiqueta: "Comisiones de comerciales", categoria: "Comercial", ruta: "/informes/comisiones", filtro: "rango",
     columnas: [col("codigo", "Código"), col("comercial", "Comercial"), col("tipo", "Clase"), col("responsable", "Depende de"), col("comisionPorcentaje", "% general", "porcentaje"),
       col("numFacturas", "Facturas", "numero"), col("baseFacturada", "Base facturada", "moneda"), col("porcentajeMedio", "% medio", "porcentaje"), col("comision", "Comisión", "moneda")],
     extraer: (d) => lista(d, "comerciales") },
-  { clave: "abc", etiqueta: "Análisis ABC (Pareto)", categoria: "Comercial", ruta: "/informes/abc", filtro: "abc",
-    columnas: [col("nombre", "Elemento"), col("clase", "Clase"), col("importe", "Importe", "moneda"), col("porcentajeIndividual", "% indiv.", "porcentaje"), col("porcentajeAcumulado", "% acum.", "porcentaje")],
-    extraer: (d) => lista(d, "items"), totales: false },
-  { clave: "comparativa-interanual", etiqueta: "Comparativa interanual", categoria: "Comercial", ruta: "/informes/comparativa-interanual", filtro: "anio",
-    columnas: [col("mesNombre", "Mes"), col("ventasActual", "Año actual", "moneda"), col("ventasAnterior", "Año anterior", "moneda"), col("variacion", "Variación", "moneda"), col("variacionPorcentaje", "% var.", "porcentaje")],
-    extraer: (d) => lista(d, "meses").map((m) => ({ ...m, mesNombre: MESES[Number(m.mes) - 1] ?? m.mes })) },
   { clave: "compras-proveedor", etiqueta: "Compras por proveedor", categoria: "Compras", ruta: "/informes/compras-proveedor", filtro: "rango",
     columnas: [col("proveedor", "Proveedor"), col("numGastos", "Gastos", "numero"), col("base", "Base", "moneda"), col("total", "Total", "moneda")],
     extraer: (d) => lista(d, "proveedores") },
@@ -207,8 +200,8 @@ const CATALOGO: DefInforme[] = [
 
 const inicioAnio = () => `${anioActual()}-01-01`;
 
-interface Filtros { desde: string; hasta: string; dia: string; anio: string; dimension: string; tipoTercero: string; terceroId: string; trimestre: string; tipoLibro: string; tipoSii: string; periodo: string; }
-const filtrosIniciales = (): Filtros => ({ desde: inicioAnio(), hasta: hoyIso(), dia: hoyIso(), anio: String(anioActual()), dimension: "clientes", tipoTercero: "Cliente", terceroId: "", trimestre: "1", tipoLibro: "Repercutido", tipoSii: "Emitidas", periodo: "1" });
+interface Filtros { desde: string; hasta: string; dia: string; anio: string; tipoTercero: string; terceroId: string; trimestre: string; tipoLibro: string; tipoSii: string; periodo: string; }
+const filtrosIniciales = (): Filtros => ({ desde: inicioAnio(), hasta: hoyIso(), dia: hoyIso(), anio: String(anioActual()), tipoTercero: "Cliente", terceroId: "", trimestre: "1", tipoLibro: "Repercutido", tipoSii: "Emitidas", periodo: "1" });
 
 interface Tercero { id: string; nombre: string; }
 interface Vista { id: string; pantalla: string; nombre: string; configuracionJson: string; compartida: boolean; predeterminada: boolean; mia: boolean; }
@@ -252,10 +245,11 @@ function informeDeConsulta(informe: string, categoria: string): string | undefin
 
 export function Informes() {
   const toast = useToast();
+  const ir = useIr();
   const consulta = useConsulta();
   const informePedido = consulta.get("informe") ?? "";
   const categoriaPedida = consulta.get("categoria") ?? "";
-  const [claveSel, setClaveSel] = useState(() => informeDeConsulta(informePedido, categoriaPedida) ?? "ventas-cliente");
+  const [claveSel, setClaveSel] = useState(() => informeDeConsulta(informePedido, categoriaPedida) ?? CATALOGO[0].clave);
   // La pantalla sigue viva en su pestaña: un enlace nuevo del menú cambia de informe.
   useEffect(() => {
     const clave = informeDeConsulta(informePedido, categoriaPedida);
@@ -281,6 +275,7 @@ export function Informes() {
   const visibles = useMemo(() => CATALOGO.filter((d) => !d.igic || conIgic || d.clave === claveSel), [conIgic, claveSel]);
   const categorias = [...new Set(visibles.map((d) => d.categoria))];
 
+  const analisisDe = (categoria: string) => (ir && categoria === "Comercial" ? ANALISIS : []);
   const def = useMemo(() => CATALOGO.find((d) => d.clave === claveSel)!, [claveSel]);
 
   useEffect(() => {
@@ -295,13 +290,12 @@ export function Informes() {
 
   function construirQuery(f: Filtros = filtros): string {
     const q = new URLSearchParams(def.parametros);
-    if (def.filtro === "rango" || def.filtro === "abc" || def.filtro === "extracto") { q.set("desde", f.desde); q.set("hasta", f.hasta); }
+    if (def.filtro === "rango" || def.filtro === "extracto") { q.set("desde", f.desde); q.set("hasta", f.hasta); }
     if (def.filtro === "libroiva") { q.set("tipo", f.tipoLibro); q.set("desde", f.desde); q.set("hasta", f.hasta); }
     if (def.filtro === "dia") q.set("dia", f.dia);
-    if (def.filtro === "anio" || def.filtro === "anio-solo") q.set("anio", String(Number(f.anio) || anioActual()));
+    if (def.filtro === "anio-solo") q.set("anio", String(Number(f.anio) || anioActual()));
     if (def.filtro === "trimestre") { q.set("anio", String(Number(f.anio) || anioActual())); q.set("trimestre", f.trimestre); }
     if (def.filtro === "sii") { q.set("tipo", f.tipoSii); q.set("ejercicio", String(Number(f.anio) || anioActual())); q.set("periodo", f.periodo); }
-    if (def.filtro === "abc") q.set("dimension", f.dimension);
     if (def.filtro === "extracto") { q.set("tipo", f.tipoTercero); q.set("terceroId", f.terceroId); }
     const s = q.toString();
     return s ? `?${s}` : "";
@@ -345,7 +339,6 @@ export function Informes() {
     if (!dto) return "";
     if (dto.desde && dto.hasta) return `Del ${fecha(dto.desde)} al ${fecha(dto.hasta)}`;
     if (def.filtro === "dia") return `Día ${fecha(filtros.dia)}`;
-    if (def.filtro === "anio") return `Ejercicio ${filtros.anio}`;
     return "";
   }, [dto, def, filtros]);
 
@@ -388,8 +381,8 @@ export function Informes() {
     <div className="pagina-informes">
       <div className="elige-informe">
         <label htmlFor="inf_cual">Informe</label>
-        <select id="inf_cual" value={claveSel} onChange={(e) => setClaveSel(e.target.value)}>
-          {categorias.map((cat) => <optgroup key={cat} label={cat}>{visibles.filter((d) => d.categoria === cat).map((d) => <option key={d.clave} value={d.clave}>{d.etiqueta}</option>)}</optgroup>)}
+        <select id="inf_cual" value={claveSel} onChange={(e) => (e.target.value.startsWith("/") ? ir?.(e.target.value) : setClaveSel(e.target.value))}>
+          {categorias.map((cat) => <optgroup key={cat} label={cat}>{analisisDe(cat).map((a) => <option key={a.ruta} value={a.ruta}>{a.etiqueta}</option>)}{visibles.filter((d) => d.categoria === cat).map((d) => <option key={d.clave} value={d.clave}>{d.etiqueta}</option>)}</optgroup>)}
         </select>
       </div>
       <aside className="catalogo-informes">
@@ -397,6 +390,7 @@ export function Informes() {
         {categorias.map((cat) => (
           <div key={cat} style={{ marginBottom: 10 }}>
             <div className="muted" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".04em", padding: "4px 8px" }}>{cat}</div>
+            {analisisDe(cat).map((a) => <button key={a.ruta} className="enlace-informe" onClick={() => ir?.(a.ruta)}>{a.etiqueta}</button>)}
             {visibles.filter((d) => d.categoria === cat).map((d) => (
               <button key={d.clave} onClick={() => setClaveSel(d.clave)}
                 style={{ display: "block", width: "100%", textAlign: "left", font: "inherit", fontSize: 13, padding: "7px 8px", borderRadius: 4, border: "none", cursor: "pointer", background: d.clave === claveSel ? "var(--accent-soft)" : "transparent", boxShadow: d.clave === claveSel ? "inset 3px 0 0 var(--accent)" : "none", color: "inherit", fontWeight: d.clave === claveSel ? 600 : 400 }}>
@@ -411,19 +405,18 @@ export function Informes() {
         <h1 style={{ marginTop: 0 }}>{def.etiqueta}</h1>
 
         <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap", marginBottom: 12 }}>
-          {(def.filtro === "rango" || def.filtro === "abc" || def.filtro === "extracto" || def.filtro === "libroiva") && <>
+          {(def.filtro === "rango" || def.filtro === "extracto" || def.filtro === "libroiva") && <>
             <div><label htmlFor="inf_d">Desde</label><input id="inf_d" type="date" value={filtros.desde} onChange={(e) => setFiltros({ ...filtros, desde: e.target.value })} /></div>
             <div><label htmlFor="inf_h">Hasta</label><input id="inf_h" type="date" value={filtros.hasta} onChange={(e) => setFiltros({ ...filtros, hasta: e.target.value })} /></div>
           </>}
           {def.filtro === "libroiva" && <div><label htmlFor="inf_li">Libro</label><select id="inf_li" value={filtros.tipoLibro} onChange={(e) => setFiltros({ ...filtros, tipoLibro: e.target.value })}><option value="Repercutido">Repercutido (emitidas)</option><option value="Soportado">Soportado (recibidas)</option></select></div>}
           {def.filtro === "dia" && <div><label htmlFor="inf_dia">Día</label><input id="inf_dia" type="date" value={filtros.dia} onChange={(e) => setFiltros({ ...filtros, dia: e.target.value })} /></div>}
-          {(def.filtro === "anio" || def.filtro === "anio-solo" || def.filtro === "trimestre" || def.filtro === "sii") && <div><label htmlFor="inf_a">Ejercicio</label><input id="inf_a" type="number" style={{ width: 110 }} value={filtros.anio} onChange={(e) => setFiltros({ ...filtros, anio: e.target.value })} /></div>}
+          {(def.filtro === "anio-solo" || def.filtro === "trimestre" || def.filtro === "sii") && <div><label htmlFor="inf_a">Ejercicio</label><input id="inf_a" type="number" style={{ width: 110 }} value={filtros.anio} onChange={(e) => setFiltros({ ...filtros, anio: e.target.value })} /></div>}
           {def.filtro === "trimestre" && <div><label htmlFor="inf_tr">Trimestre</label><select id="inf_tr" value={filtros.trimestre} onChange={(e) => setFiltros({ ...filtros, trimestre: e.target.value })}>{[1, 2, 3, 4].map((t) => (<option key={t} value={String(t)}>{t}T</option>))}</select></div>}
           {def.filtro === "sii" && <>
             <div><label htmlFor="inf_si">Libro SII</label><select id="inf_si" value={filtros.tipoSii} onChange={(e) => setFiltros({ ...filtros, tipoSii: e.target.value })}><option value="Emitidas">Emitidas</option><option value="Recibidas">Recibidas</option></select></div>
             <div><label htmlFor="inf_pe">Periodo (mes)</label><select id="inf_pe" value={filtros.periodo} onChange={(e) => setFiltros({ ...filtros, periodo: e.target.value })}>{Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (<option key={m} value={String(m)}>{String(m).padStart(2, "0")}</option>))}</select></div>
           </>}
-          {def.filtro === "abc" && <div><label htmlFor="inf_dim">Dimensión</label><select id="inf_dim" value={filtros.dimension} onChange={(e) => setFiltros({ ...filtros, dimension: e.target.value })}><option value="clientes">Clientes</option><option value="articulos">Artículos</option></select></div>}
           {def.filtro === "extracto" && <>
             <div><label htmlFor="inf_tt">Tipo</label><select id="inf_tt" value={filtros.tipoTercero} onChange={(e) => setFiltros({ ...filtros, tipoTercero: e.target.value, terceroId: "" })}><option value="Cliente">Cliente</option><option value="Proveedor">Proveedor</option></select></div>
             <div><label htmlFor="inf_ter">Tercero</label><select id="inf_ter" value={filtros.terceroId} onChange={(e) => setFiltros({ ...filtros, terceroId: e.target.value })}><option value="">— Selecciona —</option>{tercerosDisp.map((t) => (<option key={t.id} value={t.id}>{t.nombre}</option>))}</select></div>

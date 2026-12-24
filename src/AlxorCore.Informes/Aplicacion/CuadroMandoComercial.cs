@@ -57,7 +57,7 @@ public sealed class GenerarCuadroMandoComercial
         {
             new("Presupuestos", previas.Presupuestos, previas.ImportePresupuestos, null),
             new("Pedidos", previas.Pedidos, previas.ImportePedidos, Conversion(previas.Pedidos, previas.Presupuestos)),
-            new("Albaranes", previas.Albaranes, 0m, Conversion(previas.Albaranes, previas.Pedidos)),
+            new("Albaranes", previas.Albaranes, previas.ImporteAlbaranes, Conversion(previas.Albaranes, previas.Pedidos)),
             new("Facturas", numFacturas, Redondeo.Dos(facturado), Conversion(numFacturas, previas.Pedidos)),
         };
 

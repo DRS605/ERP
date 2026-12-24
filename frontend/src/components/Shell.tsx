@@ -60,7 +60,7 @@ function Marco({ rutas }: { rutas: RouteObject[] }) {
   const { usuario, empresa, salir } = useAuth();
   const { pathname, search } = useLocation();
   const navegar = useNavigate();
-  const [clave, setClave] = useState(() => areasDeRuta(pathname)[0]?.clave ?? "inicio");
+  const [clave, setClave] = useState(() => areasDeRuta(pathname + search)[0]?.clave ?? "inicio");
   const [submenuMovil, setSubmenuMovil] = useState(false);
   const [buscando, setBuscando] = useState(false);
   const [cuenta, setCuenta] = useState(false);
