@@ -92,12 +92,38 @@ internal sealed class VentasPlastico : IVentasPlastico
 
     public async Task<IReadOnlyList<RectificacionPlastico>> RectificacionesAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
         (await RectificativasAsync(empresaId, desde, hasta, ct).ConfigureAwait(false))
-            .SelectMany(x => Diferencias(x.Rectificativa, x.Original).Where(d => d.Cantidad < 0m && d.Plastico.SeRepercute && x.Rectificativa.VuelveMercancia != false)
+            // De las que abonan una devolución cuenta la devolución, que es con la que volvió.
+            .Where(x => x.Rectificativa.VuelveMercancia != false && x.Rectificativa.DevolucionVentaId is null)
+            .SelectMany(x => Diferencias(x.Rectificativa, x.Original).Where(d => d.Cantidad < 0m && d.Plastico.SeRepercute)
                 .GroupBy(d => d.Plastico.ProductoId)
                 .Select(g => new RectificacionPlastico(x.Rectificativa.Id, x.Rectificativa.NumeroCompleto, x.Rectificativa.FechaEmision, x.Original.NumeroCompleto,
                     g.Key, g.First().Plastico.Articulo, g.First().Plastico.Clave, g.Sum(d => -d.Cantidad * d.Plastico.Kg), g.Sum(d => -d.Cantidad * d.Plastico.KgNoReciclado),
                     x.Rectificativa.ClienteNombre, x.Rectificativa.ClienteNif)))
+            .Concat(await DevueltoAsync(empresaId, desde, hasta, ct).ConfigureAwait(false))
             .OrderBy(r => r.Fecha).ThenBy(r => r.Documento, StringComparer.Ordinal).ToList();
+
+    /// <summary>El plástico de lo que han devuelto los clientes y ha entrado en el almacén.</summary>
+    private async Task<List<RectificacionPlastico>> DevueltoAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct)
+    {
+        var devoluciones = await _contexto.DevolucionesVenta.AsNoTracking().Where(d => d.EmpresaId == empresaId && d.Estado != EstadoDevolucionVenta.PorRecibir && d.Estado != EstadoDevolucionVenta.Anulada
+            && d.FechaRecepcion >= desde && d.FechaRecepcion <= hasta).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+        var resultado = new List<RectificacionPlastico>();
+        foreach (var d in devoluciones)
+        {
+            var suyas = d.Lineas.Where(l => l.Destino is not DestinoDevolucion.NoVuelve).SelectMany(l => l.Plastico.Where(p => p.SeRepercute).Select(p => (Linea: l, Plastico: p))).GroupBy(x => x.Plastico.ProductoId).ToList();
+            if (suyas.Count == 0)
+            {
+                continue;
+            }
+
+            var cliente = (d.FacturarAId ?? d.ClienteId) is { } id ? await _clientes.ObtenerAsync(id, ct).ConfigureAwait(false) : null;
+            resultado.AddRange(suyas.Select(g => new RectificacionPlastico(d.Id, d.NumeroCompleto, d.FechaRecepcion!.Value,
+                string.Join(", ", g.Select(x => x.Linea.AlbaranNumero ?? x.Linea.FacturaNumero).OfType<string>().Distinct()), g.Key, g.First().Plastico.Articulo, g.First().Plastico.Clave,
+                g.Sum(x => x.Linea.Cantidad * x.Plastico.Kg), g.Sum(x => x.Linea.Cantidad * x.Plastico.KgNoReciclado), d.FacturarANombre ?? d.ClienteNombre, cliente?.NifEnDocumentos())));
+        }
+
+        return resultado;
+    }
 
     private async Task<List<(Factura Rectificativa, Factura Original)>> RectificativasAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct)
     {

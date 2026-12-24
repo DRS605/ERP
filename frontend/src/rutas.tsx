@@ -27,6 +27,7 @@ import { FormasPago } from "./pages/FormasPago";
 import { CentrosCoste } from "./pages/CentrosCoste";
 import { Caracteristicas } from "./pages/Caracteristicas";
 import { Series } from "./pages/Series";
+import { DevolucionesVenta } from "./pages/DevolucionesVenta";
 import { Divisas } from "./pages/Divisas";
 import { Usuarios } from "./pages/Usuarios";
 import { Roles } from "./pages/Roles";
@@ -88,6 +89,7 @@ import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 import { DocumentosAlmacen } from "./pages/DocumentosAlmacen";
 import { MotivosAlmacen } from "./pages/MotivosAlmacen";
+import { MotivosIncidencia } from "./pages/MotivosIncidencia";
 import { DiferenciasCambio } from "./pages/DiferenciasCambio";
 import { MovimientosAlmacen } from "./pages/MovimientosAlmacen";
 
@@ -127,6 +129,8 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/presupuestos/:id?", element: <Presupuestos /> },
   { path: "/pedidos-venta/:id?", element: <PedidosVenta /> },
   { path: "/albaranes/:id?", element: <AlbaranesVenta /> },
+  { path: "/devoluciones/:id?", element: <DevolucionesVenta /> },
+  { path: "/motivos-incidencia", element: <MotivosIncidencia /> },
   { path: "/entregas-bloque", element: <EntregasEnBloque /> },
   { path: "/facturacion-bloque", element: <FacturacionEnBloque /> },
   { path: "/gastos", element: <Gastos /> },

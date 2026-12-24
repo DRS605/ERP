@@ -42,6 +42,11 @@ internal sealed record DocumentoConCabecera(string Codigo, string Nombre, string
     public static readonly DocumentoConCabecera Presupuesto = new("presupuesto", "presupuesto", "un presupuesto");
 
     public static readonly DocumentoConCabecera Factura = new("factura", "factura", "una factura");
+
+    public static readonly DocumentoConCabecera Devolucion = new("devolucion", "devolución", "una devolución");
+
+    /// <summary>«el albarán», «la factura».</summary>
+    public string ElNombre => $"{(Uno.StartsWith("una ", StringComparison.Ordinal) ? "la" : "el")} {Nombre}";
 }
 
 /// <summary>La cabecera de un presupuesto, de un pedido o de un albarán: lo habitual en el cliente y si vale lo que se elige.</summary>
@@ -134,7 +139,7 @@ public sealed class CabecerasDeVenta
         {
             null => Resultado.Fallo<(Guid?, string?)>(Error.Validacion($"{documento.Codigo}.comercial", "No existe ese comercial.")),
             { Activo: false } deBaja => Resultado.Fallo<(Guid?, string?)>(Error.Validacion($"{documento.Codigo}.comercial_de_baja",
-                $"El comercial «{deBaja.Nombre}» está de baja: elige otro o deja el {documento.Nombre} sin comercial.")),
+                $"El comercial «{deBaja.Nombre}» está de baja: elige otro o deja {documento.ElNombre} sin comercial.")),
             var otro => Resultado.Ok<(Guid?, string?)>((otro.Id, otro.Nombre)),
         };
     }
@@ -151,7 +156,7 @@ public sealed class CabecerasDeVenta
         {
             null => Resultado.Fallo<(Guid?, string?)>(Error.Validacion($"{documento.Codigo}.transportista", "No existe ese transportista.")),
             { Activo: false } deBaja => Resultado.Fallo<(Guid?, string?)>(Error.Validacion($"{documento.Codigo}.transportista_de_baja",
-                $"El transportista «{deBaja.Nombre}» está de baja: elige otro o deja el {documento.Nombre} sin transportista.")),
+                $"El transportista «{deBaja.Nombre}» está de baja: elige otro o deja {documento.ElNombre} sin transportista.")),
             var otro => Resultado.Ok<(Guid?, string?)>((otro.Id, otro.Nombre)),
         };
     }

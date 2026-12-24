@@ -66,7 +66,7 @@ function Paso({ paso, este }: { paso: PasoDeTraza; este: string }) {
           );
         })}
       </ul>
-      {n > hasta && <button type="button" className="btn small terciario" onClick={() => setTodos(true)}>Ver {varios === "Cartas de porte" || varios === "Facturas" || varios === "Rectificativas" ? "las" : "los"} {n}</button>}
+      {n > hasta && <button type="button" className="btn small terciario" onClick={() => setTodos(true)}>Ver {["CartaPorte", "Factura", "Devolucion", "Rectificativa"].includes(paso.tipo) ? "las" : "los"} {n}</button>}
     </li>
   );
 }

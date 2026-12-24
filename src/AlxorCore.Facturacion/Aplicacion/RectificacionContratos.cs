@@ -27,6 +27,7 @@ public sealed record EmitirRectificativaComando(
 /// <param name="Descripcion">La de una línea nueva o, si la factura se hace entera otra vez, la buena de una que ya estaba.</param>
 /// <param name="PrecioUnitario">En la moneda de la factura. Null = el que tenía.</param>
 /// <param name="PrecioEnUnidadPrecio">El precio de la unidad en la que se pactó (€/kg), en lugar del de cada unidad.</param>
+/// <param name="Servicio">Una línea nueva sin artículo que es un servicio: no lleva recargo de equivalencia.</param>
 public sealed record LineaRectificarComando(
     decimal Cantidad,
     Guid? LineaId = null,
@@ -36,7 +37,8 @@ public sealed record LineaRectificarComando(
     decimal? PrecioUnitario = null,
     decimal? PrecioEnUnidadPrecio = null,
     decimal? PorcentajeDescuento = null,
-    string? CodigoIva = null);
+    string? CodigoIva = null,
+    bool Servicio = false);
 
 /// <summary>Datos para corregir una o varias facturas del mismo cliente.</summary>
 /// <param name="Metodo">La factura entera como debe quedar (de una sola) o solo lo que cambia.</param>

@@ -204,6 +204,11 @@ public sealed record FacturaDto(
     /// <summary>Si es una rectificativa que quita mercancía, si volvió al almacén.</summary>
     public bool? VuelveMercancia { get; init; }
 
+    /// <summary>La devolución que abona.</summary>
+    public Guid? DevolucionVentaId { get; init; }
+
+    public string? DevolucionVentaNumero { get; init; }
+
     /// <summary>El idioma en el que la recibe el cliente. Null = en español.</summary>
     public string? Idioma { get; init; }
 
@@ -282,6 +287,8 @@ public sealed record FacturaDto(
         CodigoTipo = f.CodigoTipo,
         Rectificacion = RectificacionDto.De(f),
         VuelveMercancia = f.VuelveMercancia,
+        DevolucionVentaId = f.DevolucionVentaId,
+        DevolucionVentaNumero = f.DevolucionVentaNumero,
         NotasInternas = f.NotasInternas,
         EnviadaEn = f.EnviadaEn,
         EnviadaA = f.EnviadaA,

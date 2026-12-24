@@ -47,6 +47,7 @@ public static class RegistroServicios
         servicios.AddScoped<UbicacionHabitual>();
         servicios.AddScoped<EntradasStock>();
         servicios.AddScoped<SalidasStock>();
+        servicios.AddScoped<DevolucionesDeClientes>();
         servicios.AddScoped<AlxorCore.Catalogo.Aplicacion.ILibroExistencias, LibroExistencias>();
         servicios.AddScoped<AlxorCore.Catalogo.Aplicacion.IStockVentas, StockVentasInventario>();
 

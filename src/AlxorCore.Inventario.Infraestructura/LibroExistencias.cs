@@ -183,11 +183,13 @@ internal sealed class StockVentasInventario : IStockVentas
     private readonly IUnidadDeTrabajoInventario _unidad;
     private readonly IRepositorioMovimientos _movimientos;
     private readonly IReservasStock _reservas;
+    private readonly DevolucionesDeClientes _devoluciones;
     private readonly IReloj _reloj;
 
     public StockVentasInventario(IRepositorioProductos productos, SalidasStock salidas, StockPorLotes stock, AlmacenPorDefecto porDefecto, IRepositorioMovimientos movimientos,
-        IReservasStock reservas, IUnidadDeTrabajoInventario unidad, IReloj reloj)
+        IReservasStock reservas, DevolucionesDeClientes devoluciones, IUnidadDeTrabajoInventario unidad, IReloj reloj)
     {
+        _devoluciones = devoluciones;
         _stock = stock;
         _porDefecto = porDefecto;
         _reservas = reservas;
@@ -330,6 +332,57 @@ internal sealed class StockVentasInventario : IStockVentas
         }
 
         return null;
+    }
+
+    public async Task<Error?> NoSePuedeRecogerAsync(Guid empresaId, IReadOnlyList<VueltaDeVenta> vuelven, Guid? almacenId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(vuelven);
+        if (almacenId is { } almacen && await _devoluciones.NoEntraEnAsync(almacen, ct).ConfigureAwait(false) is { } noEntra)
+        {
+            return noEntra;
+        }
+
+        foreach (var v in vuelven.Where(v => v.Lote is not null))
+        {
+            var salieron = (await LotesVendidosAsync(empresaId, v.Entrega, [v.ProductoId], ct).ConfigureAwait(false)).Select(l => l.Lote).ToList();
+            if (salieron.Count > 0 && !salieron.Contains(v.Lote!, StringComparer.Ordinal))
+            {
+                var articulo = await _productos.ObtenerPorIdAsync(v.ProductoId, ct).ConfigureAwait(false);
+                return Error.Validacion("devolucion.lote", $"El lote «{v.Lote}» de «{articulo?.Nombre}» no salió con {v.Entrega.Referencia}: salió {(salieron.Count == 1 ? "el" : "de los lotes")} {string.Join(", ", salieron)}.");
+            }
+        }
+
+        return null;
+    }
+
+    public async Task RecogerDevolucionAsync(Guid empresaId, IReadOnlyList<VueltaDeVenta> vuelven, Guid? almacenId, string motivo, DateOnly fecha, DocumentoOrigen documento, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(vuelven);
+        var movido = false;
+
+        // Lo que dice su lote, antes: lo demás se queda con los otros.
+        foreach (var v in vuelven.Where(v => v.Cantidad > 0m).OrderBy(v => v.Lote is null ? 1 : 0))
+        {
+            if (await _productos.ObtenerPorIdAsync(v.ProductoId, ct).ConfigureAwait(false) is { } producto)
+            {
+                await _devoluciones.RecogerAsync(empresaId, new RecogidaDeCliente(v.ProductoId, v.Cantidad, v.Lote, v.ARevisar, almacenId, motivo, _reloj.NoFutura(fecha), documento),
+                    Como(v.Entrega), v.Entrega.ConFactura, soloLoQueSalio: !producto.ControlarStock, ct).ConfigureAwait(false);
+                movido = true;
+            }
+        }
+
+        if (movido)
+        {
+            await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    public async Task DeshacerDevolucionAsync(Guid empresaId, DocumentoOrigen documento, string motivo, CancellationToken ct = default)
+    {
+        if (await _devoluciones.DeshacerAsync(empresaId, documento, motivo, ct).ConfigureAwait(false))
+        {
+            await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        }
     }
 
     public async Task<IReadOnlyList<LoteVendido>> LotesVendidosAsync(Guid empresaId, EntregaAnterior entrega, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default)

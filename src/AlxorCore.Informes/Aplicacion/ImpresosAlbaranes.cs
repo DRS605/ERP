@@ -18,6 +18,7 @@ public static class ImpresosAlbaranes
         nameof(EstadoAlbaranVenta.Facturado) => "Facturado",
         nameof(EstadoAlbaranVenta.SinFactura) => "Cerrado sin factura",
         nameof(EstadoAlbaranVenta.Anulado) => "Anulado",
+        nameof(EstadoAlbaranVenta.Devuelto) => "Devuelto",
         _ => estado,
     };
 

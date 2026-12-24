@@ -30,6 +30,7 @@ import { ContextoMoneda, dineroEn, enLaDeSusDocumentos, monedaDe, textoMoneda, u
 import { aQuienSeFactura, useCambioDePagador, usePagador } from "../lib/pagadorVenta";
 import { useTiposIvaEmpresa } from "../lib/regimenIva";
 import { rutaCartaDeAlbaranes } from "../lib/cartasPorte";
+import { rutaDevolver } from "../lib/devolucionesVenta";
 import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import type { Cliente } from "../lib/tipos";
@@ -144,6 +145,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
     [a.pedidos.length === 1 ? "Pedido" : "Pedidos", a.pedidos.length > 0 && <DocumentosEnlazados documentos={a.pedidos} base="/pedidos-venta" />],
     [a.presupuestos?.length === 1 ? "Presupuesto" : "Presupuestos", !!a.presupuestos?.length && <DocumentosEnlazados documentos={a.presupuestos} base="/presupuestos" />],
     [a.facturas.length === 1 ? "Factura" : "Facturas", a.facturas.length > 0 && <DocumentosEnlazados documentos={a.facturas} base="/facturas" />],
+    [a.devoluciones?.length === 1 ? "Devolución" : "Devoluciones", !!a.devoluciones?.length && <DocumentosEnlazados documentos={a.devoluciones} base="/devoluciones" />],
     ["Se le manda en", nombreDeIdioma(a.idioma).toLowerCase()],
     ["Sin facturar", a.basePendiente !== 0 && a.basePendiente !== a.base && dinero(a.basePendiente)],
   ];
@@ -153,12 +155,13 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
     return d ? etiquetaCorta({ codigo, porcentaje: d.porcentaje }) : codigo;
   };
   const facturado = a.lineas.some((l) => l.cantidadFacturada > 0) && a.estado !== "Facturado";
+  const devuelto = a.lineas.some((l) => l.cantidadDevuelta);
   const lotesDe = (l: LineaAlbaran) => l.lotes.map((x) => (l.kit || l.lotes.length > 1 ? `${x.lote} (${cantidad(x.cantidad)})` : x.lote)).join(", ");
   const leidas = (
     <div className="tabla-desplazable">
       <table className="tabla-ficha tabla-lineas" aria-label="Lo que se entregó">
         <thead>
-          <tr><th>Artículo</th><th className="num">Cantidad</th>{facturado && <th className="num">Facturado</th>}<th className="num">Precio</th><th className="num">Dto. %</th><th>{nombreImpuesto(a.lineas.map((l) => l.codigoIva))}</th><th className="num">Base</th></tr>
+          <tr><th>Artículo</th><th className="num">Cantidad</th>{facturado && <th className="num">Facturado</th>}{devuelto && <th className="num">Devuelto</th>}<th className="num">Precio</th><th className="num">Dto. %</th><th>{nombreImpuesto(a.lineas.map((l) => l.codigoIva))}</th><th className="num">Base</th></tr>
         </thead>
         <tbody>
           {a.lineas.map((l) => (
@@ -171,6 +174,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
               </td>
               <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
               {facturado && <td data-titulo="Facturado" className="num">{l.cantidadFacturada ? cantidad(l.cantidadFacturada) : ""}</td>}
+              {devuelto && <td data-titulo="Devuelto" className="num">{l.cantidadDevuelta ? cantidad(l.cantidadDevuelta) : ""}</td>}
               <td data-titulo="Precio" className="num">{l.precioUnitario === null ? <span className="mal">Sin precio</span> : unitario(l.precioUnitario, 6)}</td>
               <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>
               <td data-titulo="Impuesto">{tipoDe(l.codigoIva)}</td>
@@ -213,9 +217,10 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
         subtitulo={<><span>{a.clienteNombre}</span><span>· {fecha(a.fecha)}</span><span className={`pill ${estado.clase}`}>{estado.nombre}</span></>}
         acciones={
           <>
-            {puede && a.estado !== "Anulado" && a.lineas.every((l) => l.cantidadFacturada === 0) && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular</button>}
+            {puede && a.estado !== "Anulado" && a.lineas.every((l) => l.cantidadFacturada === 0 && !l.cantidadDevuelta) && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular</button>}
             {edita && <button type="button" className="btn small terciario" onClick={() => setDialogo("cerrar")}>Cerrar sin factura</button>}
             {puede && a.estado === "SinFactura" && <button type="button" className="btn small terciario" onClick={() => void reabrir()}>Volver a abrir</button>}
+            {puede && ir && a.estado !== "Anulado" && a.lineas.some((l) => l.productoId && l.cantidad > (l.cantidadDevuelta ?? 0)) && <button type="button" className="btn small terciario" onClick={() => ir(rutaDevolver("albaran", a.id))}>Devolver</button>}
             {a.estado !== "Anulado" && <button type="button" className="btn small terciario" onClick={() => setDialogo("enviar")}>Enviar</button>}
             <button type="button" className="btn small terciario" onClick={() => void imprimir(!conPrecios)}>{conPrecios ? "Imprimir sin precios" : "Imprimir con precios"}</button>
             {nombreDeIdioma(a.idioma) && <button type="button" className="btn small terciario" onClick={() => void imprimir(conPrecios, EN_ESPANOL.replace("?", "&"))}>Imprimir en español</button>}
@@ -229,6 +234,8 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
               <>
                 {a.estado === "Anulado" && <p className="aviso error" role="note">Anulado el {fechaHora(a.cerradoEn)}: {a.motivoCierre}. La mercancía volvió al almacén.</p>}
                 {a.estado === "SinFactura" && <p className="aviso" role="note">Cerrado sin factura el {fechaHora(a.cerradoEn)}: {a.motivoCierre}.</p>}
+                {a.estado === "Devuelto" && <p className="aviso" role="note">El cliente lo ha devuelto entero: no queda nada por facturar.</p>}
+                {edita && devuelto && <p className="aviso" role="note">Ha devuelto {a.lineas.filter((l) => l.cantidadDevuelta).map((l) => `${cantidad(l.cantidadDevuelta!)} de «${l.descripcion}»`).join(", ")}. Lo que aún no se le había facturado ya no se le factura.</p>}
                 {sinPrecio > 0 && abierto(a.estado) && <p className="aviso" role="note">{sinPrecio === 1 ? "Hay una línea sin precio" : `Hay ${sinPrecio} líneas sin precio`}: hasta ponerlo no se puede facturar.</p>}
                 {/* Con algo ya facturado, no cambia a quién se factura. */}
                 {edita && <ClienteDocumento cliente={{ id: a.clienteId, nombre: a.clienteNombre, codigo: cliente?.codigo }} pagador={pagador} onPagador={cerrados ? undefined : cambiarPagador} />}

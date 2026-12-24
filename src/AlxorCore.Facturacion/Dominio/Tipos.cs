@@ -113,7 +113,8 @@ public sealed record ReceptorDeLinea(Guid Id, string Nombre)
 
 /// <summary>El albarán con el que se entregó lo que factura una línea.</summary>
 /// <param name="Tasa">Los euros por unidad con los que se contó al entregarlo, si no estaba en euros: la factura puede llevar otro cambio.</param>
-public sealed record AlbaranDeLinea(Guid Id, string Numero, DateOnly Fecha, decimal? Tasa = null);
+/// <param name="LineaId">Cuál de sus líneas.</param>
+public sealed record AlbaranDeLinea(Guid Id, string Numero, DateOnly Fecha, decimal? Tasa = null, Guid? LineaId = null);
 
 /// <summary>El pedido con el que se pidió lo que factura una línea.</summary>
 public sealed record PedidoDeLinea(Guid Id, string Numero);

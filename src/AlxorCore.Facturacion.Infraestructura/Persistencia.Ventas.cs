@@ -181,6 +181,9 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
             linea.Property(l => l.CodigoIva).HasColumnName("codigo_iva").HasMaxLength(AlxorCore.Nucleo.Comun.Impuesto.LongitudMaximaCodigo).IsRequired();
             linea.Property(l => l.CosteUnitario).HasColumnName("coste_unitario").HasColumnType("numeric(14,4)");
             linea.Property(l => l.CantidadFacturada).HasColumnName("cantidad_facturada").HasColumnType("numeric(14,3)").IsRequired();
+            linea.Property(l => l.CantidadDevuelta).HasColumnName("cantidad_devuelta").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
+            linea.Property(l => l.CantidadAbonada).HasColumnName("cantidad_abonada").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
+            linea.Ignore(l => l.CantidadDescontada);
             linea.Property(l => l.Kit).HasColumnName("kit").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<KitDeLinea>());
             linea.Property(l => l.ReferenciaCliente).HasColumnName("referencia_cliente").HasMaxLength(InstantaneaDeLinea.LongitudMaximaReferenciaCliente);
             linea.MedidasYCargos();
@@ -203,6 +206,23 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
             f.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
             f.HasIndex(x => x.FacturaId).HasDatabaseName("ix_facturacion_albaran_venta_factura");
         });
+
+        // Lo que el cliente ha devuelto de cada línea con cada devolución (para deshacerlo si se anula).
+        builder.OwnsMany(a => a.Devoluciones, d =>
+        {
+            d.ToTable("devolucion_albaran_venta");
+            d.WithOwner().HasForeignKey("albaran_venta_id");
+            d.HasKey(x => x.Id);
+            d.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            d.Property(x => x.Orden).HasColumnName("orden").IsRequired();
+            d.Property(x => x.DevolucionId).HasColumnName("devolucion_id").IsRequired();
+            d.Property(x => x.LineaDevolucionId).HasColumnName("linea_devolucion_id").IsRequired();
+            d.Property(x => x.LineaAlbaranId).HasColumnName("linea_albaran_id").IsRequired();
+            d.Property(x => x.Cantidad).HasColumnName("cantidad").HasColumnType("numeric(14,3)").IsRequired();
+            d.Property(x => x.Abonada).HasColumnName("abonada").HasColumnType("numeric(14,3)").IsRequired();
+            d.HasIndex(x => x.DevolucionId).HasDatabaseName("ix_devolucion_albaran_venta_devolucion");
+        });
+        builder.Ignore(a => a.DevolucionIds);
         builder.OwnsMany(a => a.Cargos, cargo => cargo.Cargos("linea_cargo_albaran_venta", "albaran_venta_id"));
         builder.Property(a => a.FacturaCargosId).HasColumnName("factura_cargos_id");
         builder.Ignore(a => a.CargosAparte);
@@ -428,7 +448,7 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
             AlxorCore.Nucleo.Comun.DivisasConocidas.EsEuro(a.Divisa) ? null : a.BasePendiente)).ToList(), hayMas);
     }
 
-    /// <summary>Con sus pedidos y sus facturas.</summary>
+    /// <summary>Con sus pedidos, sus facturas y sus devoluciones.</summary>
     private async Task<List<AlbaranVentaDto>> ConVinculosAsync(IReadOnlyList<AlbaranVenta> albaranes, CancellationToken ct)
     {
         var deLosPedidos = albaranes.SelectMany(a => a.PedidoIds).Distinct().ToList();
@@ -443,8 +463,13 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
         var facturas = deLasFacturas.Count == 0 ? [] : (await _contexto.Facturas.AsNoTracking().Where(f => deLasFacturas.Contains(f.Id))
                 .Select(f => new { f.Id, f.NumeroCompleto, f.Estado }).ToListAsync(ct).ConfigureAwait(false))
             .ToDictionary(f => f.Id, f => new DocumentoVinculado(f.Id, f.NumeroCompleto, f.Estado.ToString()));
+        var deLasDevoluciones = albaranes.SelectMany(a => a.DevolucionIds).Distinct().ToList();
+        var devoluciones = deLasDevoluciones.Count == 0 ? [] : (await _contexto.DevolucionesVenta.AsNoTracking().Where(d => deLasDevoluciones.Contains(d.Id))
+                .Select(d => new { d.Id, d.Serie, d.Fecha, d.Numero, d.Estado, d.Referencia }).ToListAsync(ct).ConfigureAwait(false))
+            .ToDictionary(d => d.Id, d => new DocumentoVinculado(d.Id, DevolucionVenta.NumeroDe(d.Serie, d.Fecha, d.Numero), d.Estado.ToString(), d.Referencia));
         return albaranes.Select(a => AlbaranVentaDto.Desde(a) with
         {
+            Devoluciones = a.DevolucionIds.Select(id => devoluciones.GetValueOrDefault(id)).OfType<DocumentoVinculado>().ToList(),
             Pedidos = a.PedidoIds.Select(id => pedidos.GetValueOrDefault(id)).OfType<DocumentoVinculado>().ToList(),
             Presupuestos = a.PresupuestoIds.Select(id => presupuestos.GetValueOrDefault(id)).OfType<DocumentoVinculado>().ToList(),
             Facturas = a.FacturaIds.Select(id => facturas.GetValueOrDefault(id)).OfType<DocumentoVinculado>().ToList(),

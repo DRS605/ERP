@@ -51,7 +51,7 @@ public static class ClasesDeMovimiento
             TipoMovimientoInventario.Consumo => ClaseMovimiento.Consumo,
             TipoMovimientoInventario.Ajuste => ClaseMovimiento.Regularizacion,
             _ when origen == OrigenesMovimiento.AlbaranCompra || (origen is null && Pone("Recepción")) => ClaseMovimiento.Compra,
-            _ when origen is OrigenesMovimiento.Factura or OrigenesMovimiento.Ticket or OrigenesMovimiento.AlbaranVenta => ClaseMovimiento.Venta,
+            _ when origen is OrigenesMovimiento.Factura or OrigenesMovimiento.Ticket or OrigenesMovimiento.AlbaranVenta or OrigenesMovimiento.DevolucionVenta => ClaseMovimiento.Venta,
             TipoMovimientoInventario.Entrada => fabricando ? ClaseMovimiento.Fabricado : ClaseMovimiento.OtraEntrada,
             _ => fabricando ? ClaseMovimiento.Componente : ClaseMovimiento.Baja,
         };

@@ -1049,6 +1049,18 @@ def main():
         {"pedidoId": packs["id"], "lineaPedidoId": packs["lineas"][0]["id"], "cantidad": 1, "lote": "PK-002"},
         {"presupuestoId": oferta["id"], "lineaPresupuestoId": del_presupuesto, "cantidad": 2}, {"productoId": papel, "cantidad": 1}]})
     paso(f"albarán {varios['numeroCompleto']} al bar con lo de dos pedidos, su presupuesto y algo suelto; le quedan 4 zumos de uno y 6 del otro")
+    # Lo que devuelven los clientes: el bar, unos zumos ya facturados, que se apartan y se le abonan; un ticket del mostrador, que falta por abonar; y una editorial, que
+    # aún no ha llegado y de la que una parte no estaba facturada.
+    causas = {m["codigo"]: m["id"] for m in llamar("GET", "/motivos-incidencia")}
+    llamar("POST", "/albaranes-venta/facturar", {"albaranIds": [al_bar["id"]]})
+    zumos_malos = llamar("POST", "/devoluciones-venta", {"motivoId": causas["DEFECTO"], "explicacion": "Tres botellas hinchadas", "referencia": "Marisa, por teléfono",
+                                                        "lineas": [{"albaranId": al_bar["id"], "lineaAlbaranId": al_bar["lineas"][0]["id"], "cantidad": 3}]})
+    abonada = llamar("POST", f"/devoluciones-venta/{zumos_malos['id']}/abonar", {"motivo": "Botellas defectuosas"})["abonos"][0]
+    ticket = llamar("POST", "/tickets", {"lineas": [{"productoId": productos["LIBRO"], "descripcion": "Libro", "cantidad": 2, "precioUnitario": 18.5, "codigoIva": "IVA4"}]})
+    del_mostrador = llamar("POST", "/devoluciones-venta", {"motivoId": causas["NOQUIERE"], "lineas": [{"facturaId": ticket["id"], "lineaFacturaId": ticket["lineas"][0]["id"], "cantidad": 1}]})
+    por_llegar = llamar("POST", "/devoluciones-venta", {"motivoId": causas["SOBRA"], "recibida": False, "transportistaId": tba, "bultos": 1, "referencia": "RMA-2291",
+                                                       "lineas": [{"albaranId": parte["id"], "lineaAlbaranId": parte["lineas"][0]["id"], "cantidad": 7}]})
+    paso(f"3 devoluciones: la {zumos_malos['numeroCompleto']} del bar, abonada con la {abonada['numero']}; la {del_mostrador['numeroCompleto']} de un ticket, por abonar, y la {por_llegar['numeroCompleto']}, que está por llegar")
     # Pedidos con su día de entrega, para «Entregar pedidos en bloque»: el del bar era para ayer; de tarrinas piden dos clientes más de lo que hay, así que
     # el segundo se queda con lo que sobre, y el del ayuntamiento es para la semana que viene.
     def para(cliente, dias, lineas, **mas):

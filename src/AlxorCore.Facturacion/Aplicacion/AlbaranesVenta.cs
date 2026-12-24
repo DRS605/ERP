@@ -46,6 +46,9 @@ public sealed record LineaAlbaranVentaDto(Guid? LineaPedidoId, Guid? ProductoId,
 
     public decimal CantidadFacturada { get; init; }
 
+    /// <summary>Lo que ha devuelto el cliente.</summary>
+    public decimal CantidadDevuelta { get; init; }
+
     public decimal PendienteFacturar { get; init; }
 
     /// <summary>De qué lotes salió. Solo en la ficha y en el impreso.</summary>
@@ -108,6 +111,9 @@ public sealed record AlbaranVentaDto(Guid Id, Guid? PedidoId, Guid ClienteId, st
 
     public IReadOnlyList<DocumentoVinculado> Facturas { get; init; } = [];
 
+    /// <summary>Las devoluciones de lo que se entregó con él, sin las anuladas.</summary>
+    public IReadOnlyList<DocumentoVinculado> Devoluciones { get; init; } = [];
+
     /// <summary>El cliente ha pasado su límite de riesgo. Solo al hacerlo o al cambiarlo.</summary>
     public string? AvisoRiesgo { get; init; }
 
@@ -155,6 +161,7 @@ public sealed record AlbaranVentaDto(Guid Id, Guid? PedidoId, Guid ClienteId, st
             Base = l.Base,
             CosteUnitario = l.CosteConCargos(a.Moneda),
             CantidadFacturada = l.CantidadFacturada,
+            CantidadDevuelta = l.CantidadDevuelta,
             PendienteFacturar = a.AdmiteFactura ? l.PendienteFacturar : 0m,
         }).ToList(), a.MencionPlastico)
     {
@@ -558,13 +565,16 @@ public sealed class GestionAlbaranesVenta
     private readonly PlasticoEnVentas _plastico;
     private readonly IStockVentas _stock;
     private readonly ObtenerAlbaranVenta _obtener;
+    private readonly DevolucionesDeAlbaran _devoluciones;
     private readonly IReloj _reloj;
 
     public GestionAlbaranesVenta(IRepositorioAlbaranesVenta albaranes, IRepositorioPedidosVenta pedidos, IRepositorioPresupuestos presupuestos, PresupuestosEnPedidos enPresupuestos,
         PreparacionAlbaranes preparacion, PagadoresDeVenta pagadores, CabecerasDeVenta cabeceras,
         IUnidadDeTrabajoFacturacion unidad, DespacharSalida despachar, ContabilidadAlbaranes contabilidad, IConsultaClientes clientes, ImputacionCentros centros, IConsultaCartasPorte cartas,
-        IConsultaAlmacenes almacenes, PlasticoEnVentas plastico, IStockVentas stock, ObtenerAlbaranVenta obtener, IReloj reloj)
+        IConsultaAlmacenes almacenes, PlasticoEnVentas plastico, IStockVentas stock, ObtenerAlbaranVenta obtener,
+        DevolucionesDeAlbaran devoluciones, IReloj reloj)
     {
+        _devoluciones = devoluciones;
         _albaranes = albaranes;
         _pedidos = pedidos;
         _unidad = unidad;
@@ -690,6 +700,7 @@ public sealed class GestionAlbaranesVenta
             return No(otraFecha.Error);
         }
 
+        var descontado = DevolucionesDeAlbaran.Descontado(albaran);
         var otraMoneda = albaran.Moneda != preparadas.Valor.Moneda;
         if (albaran.EstablecerMoneda(preparadas.Valor.Moneda) is { EsFallo: true } enOtra)
         {
@@ -702,6 +713,7 @@ public sealed class GestionAlbaranesVenta
             return No(cambian.Error);
         }
 
+        await _devoluciones.PonerAlDiaAsync(albaran, descontado, ct).ConfigureAwait(false);
         if (albaran.EstablecerCargos(preparadas.Valor.Cargos) is { EsFallo: true } noCambian)
         {
             return No(noCambian.Error);

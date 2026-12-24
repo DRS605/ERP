@@ -214,6 +214,7 @@ Inventario es el **único** libro de stock de la empresa. Todo lo que mueve merc
 | Albarán que se cambia o se anula | `Venta` / `DevolucionVenta` | Solo la diferencia, a su hueco y su lote. |
 | Factura o ticket | `Venta` | Solo la parte **no entregada** con albarán (`CantidadEntregada` de la línea), FEFO, puede dejar negativo. |
 | Anulación de factura / rectificativa a la baja (si la mercancía vuelve) | `DevolucionVenta` | Vuelve a la ubicación y el lote de donde salió: por la referencia de la factura o, si la mercancía salió con albaranes, por la de ellos. |
+| Devolución de un cliente (`devoluciones-venta.md`) | `DevolucionVenta` | A la venta, en su lote y su ubicación; a revisar, en la ubicación de devoluciones. Anularla la saca otra vez de donde se dejó. |
 | Recepción de compra | `Entrada` | Almacén de la recepción o del pedido; si no hay, el almacén por defecto (solo artículos con control de stock). |
 | Movimientos de almacén (`/inventario/...`) | los suyos | Sin negativos: fallan si no hay existencias. |
 

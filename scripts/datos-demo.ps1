@@ -964,6 +964,18 @@ $varios = Call POST "/albaranes-venta" @{ clienteId = $clientes[3]; referencia =
     @{ pedidoId = $packsPedidos.id; lineaPedidoId = $packsPedidos.lineas[0].id; cantidad = 1; lote = "PK-002" },
     @{ presupuestoId = $oferta.id; lineaPresupuestoId = $delPresupuesto; cantidad = 2 }, @{ productoId = $papel; cantidad = 1 }) }
 Paso "albaran $($varios.numeroCompleto) al bar con lo de dos pedidos, su presupuesto y algo suelto; le quedan 4 zumos de uno y 6 del otro"
+# Lo que devuelven los clientes: el bar, unos zumos ya facturados, que se apartan y se le abonan; un ticket del mostrador, que falta por abonar; y una editorial, que
+# aun no ha llegado y de la que una parte no estaba facturada.
+$causas = @{}; foreach ($m in (Call GET "/motivos-incidencia")) { $causas[$m.codigo] = $m.id }
+$null = Call POST "/albaranes-venta/facturar" @{ albaranIds = @($alBar.id) }
+$zumosMalos = Call POST "/devoluciones-venta" @{ motivoId = $causas["DEFECTO"]; explicacion = "Tres botellas hinchadas"; referencia = "Marisa, por telefono"
+    lineas = @(@{ albaranId = $alBar.id; lineaAlbaranId = $alBar.lineas[0].id; cantidad = 3 }) }
+$abonadaCon = @((Call POST "/devoluciones-venta/$($zumosMalos.id)/abonar" @{ motivo = "Botellas defectuosas" }).abonos)[0]
+$ticketLibros = Call POST "/tickets" @{ lineas = @(@{ productoId = $productos["LIBRO"]; descripcion = "Libro"; cantidad = 2; precioUnitario = 18.5; codigoIva = "IVA4" }) }
+$delMostrador = Call POST "/devoluciones-venta" @{ motivoId = $causas["NOQUIERE"]; lineas = @(@{ facturaId = $ticketLibros.id; lineaFacturaId = $ticketLibros.lineas[0].id; cantidad = 1 }) }
+$porLlegar = Call POST "/devoluciones-venta" @{ motivoId = $causas["SOBRA"]; recibida = $false; transportistaId = $tba; bultos = 1; referencia = "RMA-2291"
+    lineas = @(@{ albaranId = $parte.id; lineaAlbaranId = $parte.lineas[0].id; cantidad = 7 }) }
+Paso "3 devoluciones: la $($zumosMalos.numeroCompleto) del bar, abonada con la $($abonadaCon.numero); la $($delMostrador.numeroCompleto) de un ticket, por abonar, y la $($porLlegar.numeroCompleto), que esta por llegar"
 # Pedidos con su dia de entrega, para "Entregar pedidos en bloque": el del bar era para ayer; de tarrinas piden dos clientes mas de lo que hay, asi que
 # el segundo se queda con lo que sobre, y el del ayuntamiento es para la semana que viene.
 function Para([int]$cliente, [int]$dias, $lineasPedido, $mas = @{}) {

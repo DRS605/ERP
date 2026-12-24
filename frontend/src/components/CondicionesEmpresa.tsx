@@ -62,6 +62,7 @@ export const DOCUMENTOS_SERIE: Record<RolCondiciones, { tipo: string; nombre: st
     { tipo: "Factura", nombre: "Facturas" },
     { tipo: "Rectificativa", nombre: "Facturas rectificativas" },
     { tipo: "Ticket", nombre: "Tickets" },
+    { tipo: "DevolucionVenta", nombre: "Devoluciones" },
   ],
   proveedor: [
     { tipo: "PedidoCompra", nombre: "Pedidos de compra" },

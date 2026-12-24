@@ -49,13 +49,19 @@ internal static class MapeoCargos
         where TDocumento : class
         where TLinea : class
     {
+        linea.Medidas();
+        linea.Property<IReadOnlyList<CargoDeLinea>>("Cargos").HasColumnName("cargos").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(ConversionJson.Lista<CargoDeLinea>(), ConversionJson.ComparadorLista<CargoDeLinea>());
+    }
+
+    /// <summary>Lo que pesa y abulta cada unidad de una línea.</summary>
+    public static void Medidas<TDocumento, TLinea>(this OwnedNavigationBuilder<TDocumento, TLinea> linea)
+        where TDocumento : class
+        where TLinea : class =>
         linea.OwnsOne<MedidasDeLinea>("Medidas", m =>
         {
             m.Property(x => x.KilosPorUnidad).HasColumnName("kilos_por_unidad").HasColumnType("numeric(18,6)");
             m.Property(x => x.UnidadesPorBulto).HasColumnName("unidades_por_bulto").HasColumnType("numeric(18,6)");
             m.Property(x => x.UnidadesPorPale).HasColumnName("unidades_por_pale").HasColumnType("numeric(18,6)");
         });
-        linea.Property<IReadOnlyList<CargoDeLinea>>("Cargos").HasColumnName("cargos").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
-            .HasConversion(ConversionJson.Lista<CargoDeLinea>(), ConversionJson.ComparadorLista<CargoDeLinea>());
-    }
 }

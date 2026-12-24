@@ -201,3 +201,28 @@ describe("La lista de facturas", () => {
     expect(faltaPorRepartir([...form.plazos, { clave: "x", fecha: "2027-01-01", importe: "0.1" }], 121)).toBe(-0.1);
   });
 });
+
+describe("Lo que se devuelve de una factura", () => {
+  const conArticulo = (mas: Partial<Factura> = {}) => facturaDePrueba({ lineas: [{ ...FACTURA.lineas[0], productoId: "p1" }], ...mas });
+
+  it("se apunta desde ella, si lleva artículos y sigue valiendo", async () => {
+    servir(conArticulo());
+    const router = montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Devolver" }));
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/devoluciones/nuevo?factura=f1"));
+  });
+
+  it.each([["la anulada", { estado: "Anulada" }], ["la rectificativa", { tipo: "Rectificativa" }], ["la que solo lleva conceptos", { lineas: [{ ...FACTURA.lineas[0], productoId: null }] }]] as [string, Partial<Factura>][])("%s no", async (_, mas) => {
+    servir(conArticulo(mas));
+    montar();
+    await screen.findByText("Lo que se factura");
+    expect(screen.queryByRole("button", { name: "Devolver" })).toBeNull();
+  });
+
+  it("la que abona una devolución lleva a ella", async () => {
+    servir(conArticulo({ tipo: "Rectificativa", devolucionVentaId: "d1", devolucionVentaNumero: "DV2026/00001" }));
+    const router = montar();
+    fireEvent.click(await screen.findByRole("button", { name: "DV2026/00001" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/devoluciones/d1"));
+  });
+});

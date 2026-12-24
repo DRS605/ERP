@@ -14,6 +14,7 @@ public enum DocumentoCorreo
     Presupuesto = 2,
     PedidoVenta = 3,
     AlbaranVenta = 4,
+    DevolucionVenta = 5,
 }
 
 /// <summary>
@@ -27,17 +28,19 @@ public sealed class DestinatariosDocumento
     private readonly IConsultaPresupuestos _presupuestos;
     private readonly IConsultaPedidosVenta _pedidos;
     private readonly IConsultaAlbaranesVenta _albaranes;
+    private readonly IConsultaDevolucionesVenta _devoluciones;
     private readonly IDestinatariosCorreo _destinatarios;
     private readonly IConsultaClientes _clientes;
 
     public DestinatariosDocumento(IConsultaFacturas facturas, IConsultaPresupuestos presupuestos, IConsultaPedidosVenta pedidos,
-        IConsultaAlbaranesVenta albaranes, IDestinatariosCorreo destinatarios, IConsultaClientes clientes)
+        IConsultaAlbaranesVenta albaranes, IConsultaDevolucionesVenta devoluciones, IDestinatariosCorreo destinatarios, IConsultaClientes clientes)
     {
         _clientes = clientes;
         _facturas = facturas;
         _presupuestos = presupuestos;
         _pedidos = pedidos;
         _albaranes = albaranes;
+        _devoluciones = devoluciones;
         _destinatarios = destinatarios;
     }
 
@@ -125,6 +128,11 @@ public sealed class DestinatariosDocumento
                 return pedido is null
                     ? Resultado.Fallo<Guid?>(Error.NoEncontrado("pedido_venta.no_encontrado", "El pedido no existe."))
                     : Resultado.Ok<Guid?>(pedido.ClienteId);
+            case DocumentoCorreo.DevolucionVenta:
+                var devolucion = await _devoluciones.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
+                return devolucion is null
+                    ? Resultado.Fallo<Guid?>(Error.NoEncontrado("devolucion.no_encontrada", "La devolución no existe."))
+                    : Resultado.Ok(devolucion.ClienteId);
             default:
                 var albaran = await _albaranes.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false);
                 return albaran is null

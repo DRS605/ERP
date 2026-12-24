@@ -89,6 +89,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                     (t["Forma de pago"], factura.Total < 0m ? null : factura.FormaPagoNombre),
                     (t["Pronto pago"], factura.DescuentoProntoPago > 0m ? t.Porcentaje(factura.DescuentoProntoPago) : null),
                     (t["Su referencia"], factura.Referencia),
+                    (t["Devolución"], factura.DevolucionVentaNumero),
                     (t["Comercial"], factura.ComercialNombre),
                     (t["Almacén"], factura.AlmacenNombre),
                     (t["Transportista"], factura.TransportistaNombre),

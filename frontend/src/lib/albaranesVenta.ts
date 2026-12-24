@@ -9,13 +9,14 @@ import { cuerpoMoneda, monedaEscrita, type ConMoneda } from "./moneda";
 import { aQuienSeFactura } from "./pagadorVenta";
 import type { CondicionPortes } from "./tipos";
 
-export type EstadoAlbaranVenta = "PendienteValorar" | "PendienteFacturar" | "FacturadoParcial" | "Facturado" | "SinFactura" | "Anulado";
+export type EstadoAlbaranVenta = "PendienteValorar" | "PendienteFacturar" | "FacturadoParcial" | "Facturado" | "Devuelto" | "SinFactura" | "Anulado";
 
 export const ESTADOS_ALBARAN: Record<EstadoAlbaranVenta, { nombre: string; clase: string }> = {
   PendienteValorar: { nombre: "Sin precio", clase: "warn" },
   PendienteFacturar: { nombre: "Sin facturar", clase: "warn" },
   FacturadoParcial: { nombre: "Facturado en parte", clase: "warn" },
   Facturado: { nombre: "Facturado", clase: "ok" },
+  Devuelto: { nombre: "Devuelto", clase: "" },
   SinFactura: { nombre: "Cerrado sin factura", clase: "" },
   Anulado: { nombre: "Anulado", clase: "err" },
 };
@@ -45,6 +46,8 @@ export interface LineaAlbaran {
   base: number;
   cantidadFacturada: number;
   pendienteFacturar: number;
+  /** Lo que ha vuelto, se hubiera facturado o no. */
+  cantidadDevuelta?: number;
   /** El que se eligió. Null: salió del que tocaba. */
   lote?: string | null;
   /** De cuáles salió. */
@@ -102,6 +105,8 @@ export interface AlbaranVenta extends ConMoneda {
   /** Los que se entregan con él sin haber pasado por un pedido. */
   presupuestos?: DocumentoVinculado[];
   facturas: DocumentoVinculado[];
+  /** Lo que ha vuelto de él. */
+  devoluciones?: DocumentoVinculado[];
   /** Sus cartas de porte, sin las anuladas. */
   cartas: { id: string; numeroCompleto: string; fechaExpedicion: string; envios: number }[];
   cargos?: CargoVenta[];

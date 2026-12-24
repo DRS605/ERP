@@ -43,6 +43,8 @@ public sealed class EmitirRectificativa
     private readonly IReasignacionCobros _cobros;
     private readonly ICompensacionAbonos _compensacion;
     private readonly IRepositorioAlbaranesVenta _albaranes;
+    private readonly IRepositorioDevolucionesVenta _devoluciones;
+    private readonly IConsultaDevolucionesVenta _enDevoluciones;
     private readonly IControlBloqueoDocumentos _control;
     private readonly IAvisosPeticion _avisos;
     private readonly IReloj _reloj;
@@ -69,6 +71,8 @@ public sealed class EmitirRectificativa
         IReasignacionCobros cobros,
         ICompensacionAbonos compensacion,
         IRepositorioAlbaranesVenta albaranes,
+        IRepositorioDevolucionesVenta devoluciones,
+        IConsultaDevolucionesVenta enDevoluciones,
         IControlBloqueoDocumentos control,
         IAvisosPeticion avisos,
         IReloj reloj,
@@ -98,6 +102,8 @@ public sealed class EmitirRectificativa
         _cobros = cobros;
         _compensacion = compensacion;
         _albaranes = albaranes;
+        _devoluciones = devoluciones;
+        _enDevoluciones = enDevoluciones;
         _control = control;
         _avisos = avisos;
         _reloj = reloj;
@@ -115,6 +121,10 @@ public sealed class EmitirRectificativa
     /// <summary>Emite la que corrige una o varias facturas: las líneas que no se dicen se quedan como estaban.</summary>
     public async Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, RectificarFacturasComando comando, CancellationToken ct = default) =>
         await EmitirAsync(empresaId, await PrepararAsync(empresaId, comando, reservar: true, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+
+    /// <summary>Emite la que abona una devolución. La mercancía ya entró con ella: aquí no se mueve nada.</summary>
+    internal async Task<Resultado<FacturaDto>> EjecutarAsync(Guid empresaId, RectificarFacturasComando comando, AbonoDeDevolucion devolucion, CancellationToken ct) =>
+        await EmitirAsync(empresaId, await PrepararAsync(empresaId, comando, reservar: true, ct).ConfigureAwait(false), ct, devolucion).ConfigureAwait(false);
 
     /// <summary>Cómo están hoy unas facturas, para decir cómo han de quedar.</summary>
     public async Task<Resultado<RectificacionPropuesta>> ProponerAsync(Guid empresaId, IReadOnlyList<Guid> facturaIds, CancellationToken ct = default)
@@ -280,7 +290,7 @@ public sealed class EmitirRectificativa
     }
 
     private static LineaComando Nueva(LineaRectificarComando l, Factura factura) =>
-        new(l.Cantidad, l.Descripcion, l.PrecioUnitario, l.CodigoIva ?? (l.ProductoId is null ? factura.Lineas[0].CodigoIva : null), l.PorcentajeDescuento, l.ProductoId);
+        new(l.Cantidad, l.Descripcion, l.PrecioUnitario, l.CodigoIva ?? (l.ProductoId is null ? factura.Lineas[0].CodigoIva : null), l.PorcentajeDescuento, l.ProductoId, Servicio: l.Servicio && l.ProductoId is null);
 
     /// <summary>El precio que ha de quedar, y en la unidad en la que se pactó si es que se pactó en otra.</summary>
     private static (decimal Precio, decimal? EnUnidad) Precio(LineaFactura l, LineaRectificarComando? cambio) =>
@@ -534,7 +544,20 @@ public sealed class EmitirRectificativa
     /// <summary>La rectificativa con el número 0, para comprobar que se puede emitir antes de gastar un número y dejar un hueco en la serie.</summary>
     private static Resultado<Factura> Provisional(Preparada p) => p.Emitir(new NumeroFactura(p.Serie, p.Fecha.Year, 0));
 
-    private async Task<Resultado<FacturaDto>> EmitirAsync(Guid empresaId, Resultado<Preparada> preparada, CancellationToken ct)
+    /// <summary>
+    /// Una devolución por abonar con lo que se quita. Si se quita aquí diciendo que vuelve, la mercancía entraría dos veces y se abonaría dos veces. Null si no la hay.
+    /// </summary>
+    private async Task<Error?> DevolucionPorAbonarAsync(Guid empresaId, Preparada p, Factura r, CancellationToken ct)
+    {
+        var quita = p.Corrige.SelectMany(f => r.Lineas.Concat(p.Sustituye ? f.Factura.Lineas : [])).Select(l => l.ProductoId).OfType<Guid>().Distinct().ToList();
+        var facturas = await _enDevoluciones.CadenaDeFacturasAsync(empresaId, p.Corrige.Select(f => f.Factura.Id).ToList(), ct).ConfigureAwait(false);
+        var albaranes = await _enDevoluciones.AlbaranesDeFacturasAsync(empresaId, facturas, ct).ConfigureAwait(false);
+        return quita.Count > 0 && await _devoluciones.PorAbonarAsync(empresaId, facturas, albaranes, quita, ct).ConfigureAwait(false) is { } numero
+            ? Error.Conflicto("rectificativa.devolucion_pendiente", $"La devolución {numero} está por abonar, y su mercancía ya entró en el almacén: abónala desde ella, o di que lo que quitas aquí no vuelve.")
+            : null;
+    }
+
+    private async Task<Resultado<FacturaDto>> EmitirAsync(Guid empresaId, Resultado<Preparada> preparada, CancellationToken ct, AbonoDeDevolucion? devolucion = null)
     {
         if (preparada.EsFallo)
         {
@@ -542,9 +565,16 @@ public sealed class EmitirRectificativa
         }
 
         var p = preparada.Valor;
-        if (Provisional(p) is { EsFallo: true } noSePuede)
+        var provisional = Provisional(p);
+        if (provisional.EsFallo)
         {
-            return Resultado.Fallo<FacturaDto>(noSePuede.Error);
+            return Resultado.Fallo<FacturaDto>(provisional.Error);
+        }
+
+        var quitaMercancia = devolucion is null && await QuitaMercanciaAsync(p, provisional.Valor, ct).ConfigureAwait(false);
+        if (quitaMercancia && p.VuelveMercancia && await DevolucionPorAbonarAsync(empresaId, p, provisional.Valor, ct).ConfigureAwait(false) is { } porAbonar)
+        {
+            return Resultado.Fallo<FacturaDto>(porAbonar);
         }
 
         var numero = await _numeracion.SiguienteAsync(empresaId, TipoDocumento.Factura, p.Fecha.Year, p.Serie, ct).ConfigureAwait(false);
@@ -570,7 +600,7 @@ public sealed class EmitirRectificativa
         r.EstablecerFormaPago(ultima.FormaPagoId, ultima.FormaPagoNombre);
         // Si lo que hace es quitar, el cliente no tiene que ingresar nada.
         r.EstablecerCuentaCobro(ultima.CuentaCobro is { } cuenta && (p.Sustituye || r.TotalDocumento > 0m) ? cuenta with { } : null);
-        if (await QuitaMercanciaAsync(p, r, ct).ConfigureAwait(false))
+        if (quitaMercancia)
         {
             r.AnotarSiVuelveMercancia(p.VuelveMercancia);
         }
@@ -589,6 +619,11 @@ public sealed class EmitirRectificativa
             await _traduccion.FijarAsync(r, p.Ficha is null ? ultima.Idioma : p.Ficha.Idioma, ct).ConfigureAwait(false);
         }
 
+        if (devolucion?.Anotar(r) is { EsFallo: true } noAbona)
+        {
+            return Resultado.Fallo<FacturaDto>(noAbona.Error);
+        }
+
         await RegistroVerifactu.AplicarAsync(empresaId, r, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(r);
 
@@ -604,7 +639,7 @@ public sealed class EmitirRectificativa
         await _despacharSalida.EjecutarAsync(ct: ct).ConfigureAwait(false);
 
         // Existencias: se mueve solo la diferencia de cantidades por artículo (mejor esfuerzo, como al emitir).
-        foreach (var vigente in p.Corrige)
+        foreach (var vigente in devolucion is null ? p.Corrige : [])
         {
             await AjustarStockAsync(empresaId, r, p, vigente.Factura, ct).ConfigureAwait(false);
         }

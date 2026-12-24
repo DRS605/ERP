@@ -11,7 +11,8 @@ public enum DocumentoVenta
     Albaran = 2,
     CartaPorte = 3,
     Factura = 4,
-    Rectificativa = 5,
+    Devolucion = 5,
+    Rectificativa = 6,
 }
 
 /// <summary>Un documento de la historia de una venta.</summary>

@@ -22,6 +22,8 @@ public static class ReferenciasRegistros
                 ("facturacion.linea_factura.entregado_a_id", "facturas de lo que se le ha entregado"),
                 ("facturacion.albaran_venta.cliente_id", "albaranes de venta"),
                 ("facturacion.albaran_venta.facturar_a_id", "albaranes de otros clientes que se le facturan"),
+                ("facturacion.devolucion_venta.cliente_id", "devoluciones de venta"),
+                ("facturacion.devolucion_venta.facturar_a_id", "devoluciones de otros clientes que se le abonan"),
                 ("facturacion.pedido_venta.cliente_id", "pedidos de venta"),
                 ("facturacion.pedido_venta.facturar_a_id", "pedidos de otros clientes que se le facturan"),
                 ("facturacion.presupuesto.cliente_id", "presupuestos"),
@@ -78,6 +80,7 @@ public static class ReferenciasRegistros
                 ("terceros.zona_reparto.transportista_id", "rutas de reparto que cubre"),
                 ("facturacion.factura.transportista_id", "facturas"),
                 ("facturacion.albaran_venta.transportista_id", "albaranes de venta"),
+                ("facturacion.devolucion_venta.transportista_id", "devoluciones de venta"),
                 ("facturacion.pedido_venta.transportista_id", "pedidos de venta"),
                 ("facturacion.presupuesto.transportista_id", "presupuestos"),
                 ("compras.pedido_compra.transportista_id", "pedidos de compra"),
@@ -95,6 +98,7 @@ public static class ReferenciasRegistros
             [
                 ("facturacion.linea_factura.producto_id", "facturas"),
                 ("facturacion.linea_albaran_venta.producto_id", "albaranes de venta"),
+                ("facturacion.linea_devolucion_venta.producto_id", "devoluciones de venta"),
                 ("facturacion.linea_pedido_venta.producto_id", "pedidos de venta"),
                 ("facturacion.linea_presupuesto.producto_id", "presupuestos"),
                 ("facturacion.linea_recurrente.producto_id", "facturas periódicas"),
@@ -148,6 +152,7 @@ public static class ReferenciasRegistros
                 ("facturacion.pedido_venta.almacen_id", "pedidos de venta"),
                 ("facturacion.presupuesto.almacen_id", "presupuestos"),
                 ("facturacion.albaran_venta.almacen_id", "albaranes de venta"),
+                ("facturacion.devolucion_venta.almacen_id", "devoluciones de venta"),
                 ("facturacion.factura.almacen_id", "facturas"),
                 ("inventario.nivel_stock.almacen_id", "niveles de stock de artículos"),
                 ("inventario.nivel_stock.almacen_origen_id", "artículos que se reponen desde él"),
@@ -168,6 +173,11 @@ public static class ReferenciasRegistros
             [TiposRegistro.MotivoAlmacen] =
             [
                 ("inventario.documento_almacen.motivo_id", "documentos de almacén"),
+            ],
+            [TiposRegistro.MotivoIncidencia] =
+            [
+                ("facturacion.devolucion_venta.motivo_id", "devoluciones de venta"),
+                ("facturacion.linea_devolucion_venta.motivo_id", "devoluciones de venta"),
             ],
         };
 

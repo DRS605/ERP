@@ -1,8 +1,9 @@
-// La historia de una venta: el presupuesto, el pedido, los albaranes, las cartas de porte, las facturas y las rectificativas, con lo que salió de qué.
+// La historia de una venta: el presupuesto, el pedido, los albaranes, las cartas de porte, las facturas, las devoluciones y las rectificativas, con lo que salió de qué.
 import { ESTADOS_ALBARAN, type EstadoAlbaranVenta } from "./albaranesVenta";
+import { ESTADOS_DEVOLUCION, type EstadoDevolucion } from "./devolucionesVenta";
 import { situacionPresupuesto } from "./presupuestos";
 
-export type TipoDocumentoVenta = "Presupuesto" | "Pedido" | "Albaran" | "CartaPorte" | "Factura" | "Rectificativa";
+export type TipoDocumentoVenta = "Presupuesto" | "Pedido" | "Albaran" | "CartaPorte" | "Factura" | "Devolucion" | "Rectificativa";
 
 /** Un documento de GET /ventas/traza. */
 export interface DocumentoDeTraza {
@@ -26,6 +27,7 @@ export const DOCUMENTOS_VENTA: Record<TipoDocumentoVenta, { uno: string; varios:
   Albaran: { uno: "Albarán", varios: "Albaranes", ruta: "/albaranes" },
   CartaPorte: { uno: "Carta de porte", varios: "Cartas de porte", ruta: "/cartas-porte" },
   Factura: { uno: "Factura", varios: "Facturas", ruta: "/facturas" },
+  Devolucion: { uno: "Devolución", varios: "Devoluciones", ruta: "/devoluciones" },
   Rectificativa: { uno: "Rectificativa", varios: "Rectificativas", ruta: "/facturas" },
 };
 const EN_ORDEN = Object.keys(DOCUMENTOS_VENTA) as TipoDocumentoVenta[];
@@ -34,6 +36,7 @@ const A_MEDIAS: Record<string, string> = { ServidoParcial: "Servido en parte", F
 
 export const estadoDeTraza = (d: Pick<DocumentoDeTraza, "tipo" | "estado">): { nombre: string; clase: string } => {
   if (d.tipo === "Albaran" && d.estado in ESTADOS_ALBARAN) return ESTADOS_ALBARAN[d.estado as EstadoAlbaranVenta];
+  if (d.tipo === "Devolucion" && d.estado in ESTADOS_DEVOLUCION) return ESTADOS_DEVOLUCION[d.estado as EstadoDevolucion];
   if (d.tipo === "Presupuesto") return situacionPresupuesto({ situacion: d.estado });
   const nombre = A_MEDIAS[d.estado] ?? d.estado;
   const fallido = ["Anulada", "Anulado", "Cancelado"].includes(d.estado);

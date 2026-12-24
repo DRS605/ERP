@@ -19,6 +19,7 @@ import { PORTES } from "../lib/comercioExterior";
 import {
   cuerpoFactura, domicilioDestinatario, enSuMoneda, faltaPorRepartir, formularioDeFactura, mismoOrigen, motivoRectificacion, nombreTipoFactura, situacionFactura, type CobroFactura, type Factura, type FormularioFactura, type LineaFactura,
 } from "../lib/facturas";
+import { rutaDevolver } from "../lib/devolucionesVenta";
 import type { FormaPago } from "../lib/formasPago";
 import { cantidad, fecha, fechaHora, trimestre } from "../lib/format";
 import { EN_ESPANOL, nombreDeIdioma } from "../lib/idiomas";
@@ -109,6 +110,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
     ["Emisión", fecha(f.fechaEmision)],
     ["Operación", f.fechaOperacion && f.fechaOperacion !== f.fechaEmision && fecha(f.fechaOperacion)],
     ["IVA", f.fechaDevengo && trimestre(f.fechaDevengo) !== trimestre(f.fechaEmision) && `Va en el ${trimestre(f.fechaDevengo)}`],
+    ["Devolución", f.devolucionVentaId && <Enlace a={`/devoluciones/${f.devolucionVentaId}`} className="mono entero">{f.devolucionVentaNumero}</Enlace>],
     ["Comercial", f.comercialNombre],
     ["Forma de pago", f.formaPagoNombre],
     ["Divisa", textoMoneda(f)],
@@ -128,6 +130,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio }: { factura: Factura; cob
             {/* La rectificativa se corrige con otra rectificativa, no se anula. Y una factura corregida en parte, tampoco: se le quita lo que queda. */}
             {edita && f.tipo !== "Rectificativa" && correcciones.length === 0 && <button type="button" className="btn small terciario peligro" onClick={() => setDialogo("anular")}>Anular…</button>}
             {edita && ir && f.rectificacion?.metodo !== "Diferencias" && !ivaRecuperado && <button type="button" className="btn small terciario" onClick={() => ir(rutaRectificar([f.id]))}>Rectificar</button>}
+            {edita && ir && f.tipo !== "Rectificativa" && f.lineas.some((l) => l.productoId) && <button type="button" className="btn small terciario" onClick={() => ir(rutaDevolver("factura", f.id))}>Devolver</button>}
             {puede && ir && f.tipo === "Ordinaria" && f.clienteId && <button type="button" className="btn small terciario" onClick={() => ir(`/facturas/nuevo?copia=${f.id}`)}>Copiar</button>}
             {ir && conCarta && <button type="button" className="btn small terciario" onClick={() => ir(`/cartas-porte/nuevo?${consultaDocumentos({ albaranes: [], facturas: [f.id] })}`)}>Carta de porte</button>}
             {f.tipo !== "Simplificada" && f.clienteNif && <button type="button" className="btn small terciario" onClick={() => bajar("facturae.xml")}>Factura electrónica</button>}

@@ -102,6 +102,9 @@ public enum TipoDocumento
     /// con serie propia, cuando hay acuerdo de autofacturación con él.
     /// </summary>
     Autofactura = 10,
+
+    /// <summary>Devolución de un cliente.</summary>
+    DevolucionVenta = 11,
 }
 
 /// <summary>Ámbito al que se asigna una serie: la empresa (por defecto) o un tercero concreto.</summary>

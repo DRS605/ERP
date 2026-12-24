@@ -519,6 +519,13 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 
     public void AnotarSiVuelveMercancia(bool vuelve) => VuelveMercancia = vuelve;
 
+    /// <summary>La devolución que abona, y su número. La mercancía entró con ella. Null si no abona ninguna.</summary>
+    public Guid? DevolucionVentaId { get; private set; }
+
+    public string? DevolucionVentaNumero { get; private set; }
+
+    internal void AnotarDevolucion(DevolucionVenta devolucion) => (DevolucionVentaId, DevolucionVentaNumero) = (devolucion.Id, devolucion.NumeroCompleto);
+
     /// <summary>La factura cuyo lugar ocupa: en las ventas y en los impuestos cuenta solo por la diferencia con ella.</summary>
     public Guid? SustituyeA => MetodoRectificacion == Dominio.MetodoRectificacion.Sustitucion ? RectificaFacturaId : null;
 

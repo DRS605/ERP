@@ -1910,7 +1910,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   certificado de un ente público), por concurso del cliente (R2) o por incobrable (R3). Se eligen y sale la rectificativa: el cliente sigue debiendo la base y solo deja de deber el impuesto, en su factura, en el
   asiento y en el 303. Después recuerda lo que queda (mandársela, comunicárselo a Hacienda con el modelo 952) y, si hay un acuerdo o el concurso se concluye, lo vuelve a repercutir. La ficha del cliente lleva
   su concurso y si es un particular o está vinculado. Migraciones `DatosDeImpagoDelCliente` e `IvaDeImpagados`. Ver `docs/modulos/iva-impagados.md`.
-- Siguiente: las devoluciones (V3d) y las reclamaciones (V3e), y el diseñador de impresos.
+- **V3d Las devoluciones de los clientes** ✅ — lo que un cliente trae de vuelta tiene su documento: se busca por él o por el albarán, la factura o el ticket, y se dice cuánto vuelve de cada cosa, de qué lote, por
+  qué y adónde va (a la venta, a revisar o no vuelve). Se puede anunciar antes de que llegue. Lo que no estaba facturado se descuenta del albarán; lo demás se **abona** con su rectificativa, que se ve antes de
+  emitirla, entera o por partes y con los gastos que se le descuenten. Los motivos son un maestro propio. Justificante y correo en el idioma del cliente, lista en PDF y en hoja de cálculo, y su sitio en la traza.
+  Migración `DevolucionesDeVenta`. Ver `docs/modulos/devoluciones-venta.md`.
+- Siguiente: las reclamaciones (V3e) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

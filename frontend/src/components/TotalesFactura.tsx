@@ -30,7 +30,7 @@ export function TotalesFactura({ base, impuestos: tipos = [], cuota, nombre = "I
       <TotalDocumento etiqueta="Base imponible" valor={dinero(base)} />
       {tipos.length > 0 ? tipos.map((i) => <TotalDocumento key={`${i.porcentajeIva}${i.esIgic}`} etiqueta={deUno(i)} valor={dinero(i.cuotaIva)} />) : <TotalDocumento etiqueta={nombre} valor={dinero(cuota)} />}
       {!!recargo && <TotalDocumento etiqueta="Recargo de equivalencia" valor={dinero(recargo)} />}
-      {!!retencion && <TotalDocumento etiqueta={`Retención IRPF ${cantidad(porcentajeIrpf)} %`} valor={`−${dinero(retencion)}`} />}
+      {!!retencion && <TotalDocumento etiqueta={`Retención IRPF${porcentajeIrpf ? ` ${cantidad(porcentajeIrpf)} %` : ""}`} valor={dinero(-retencion)} />}
       <TotalDocumento etiqueta="Total" valor={dinero(total)} fuerte />
     </div>
   );

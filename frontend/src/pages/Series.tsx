@@ -5,7 +5,7 @@ import { anioActual } from "../lib/hoy";
 import { DataTable, type Columna } from "../components/DataTable";
 import { Modal } from "../components/Modal";
 
-type TipoDocumento = "Factura" | "Ticket" | "Rectificativa" | "Presupuesto" | "PedidoCompra" | "AlbaranCompra" | "PedidoVenta" | "AlbaranVenta"
+type TipoDocumento = "Factura" | "Ticket" | "Rectificativa" | "Presupuesto" | "PedidoCompra" | "AlbaranCompra" | "PedidoVenta" | "AlbaranVenta" | "DevolucionVenta"
   | "ReciboCompensacion" | "Autofactura";
 const TIPOS: { valor: TipoDocumento; etiqueta: string }[] = [
   { valor: "Factura", etiqueta: "Factura" },
@@ -14,6 +14,7 @@ const TIPOS: { valor: TipoDocumento; etiqueta: string }[] = [
   { valor: "Presupuesto", etiqueta: "Presupuesto" },
   { valor: "PedidoVenta", etiqueta: "Pedido de venta" },
   { valor: "AlbaranVenta", etiqueta: "Albarán de venta" },
+  { valor: "DevolucionVenta", etiqueta: "Devolución de venta" },
   { valor: "PedidoCompra", etiqueta: "Pedido de compra" },
   { valor: "AlbaranCompra", etiqueta: "Albarán de compra" },
   { valor: "ReciboCompensacion", etiqueta: "Recibo de compensación (REAGP)" },

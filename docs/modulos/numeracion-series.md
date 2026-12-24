@@ -12,7 +12,7 @@ documento, la serie se resuelve automáticamente.
   (`Empresa`, `Cliente`, `Proveedor`). Para el ámbito Empresa el tercero es `Guid.Empty`; para
   cliente/proveedor guarda su id. Índice único por (empresa, tipo, ámbito, tercero).
 - `TipoDocumento` se amplía: `Factura, Ticket, Rectificativa, Presupuesto, PedidoCompra, AlbaranCompra`, y después
-  `PedidoVenta`, `AlbaranVenta` y (T7d3a) `ReciboCompensacion` y `Autofactura`.
+  `PedidoVenta`, `AlbaranVenta` (T7d3a) `ReciboCompensacion` y `Autofactura`, y (V3d) `DevolucionVenta`.
 
 ## Resolución al emitir (`IResolverSerie`)
 

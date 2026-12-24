@@ -155,7 +155,7 @@ internal sealed class DocumentosEnFactura
         new(e.Cantidad, descripcion ?? e.Linea.Descripcion, e.Linea.PrecioUnitario, e.Linea.CodigoIva, e.Linea.PorcentajeDescuento, e.Linea.ProductoId, e.Linea.CosteUnitario, CantidadEntregada: e.Cantidad)
         {
             Instantanea = e.Linea.Instantanea(),
-            Origen = new OrigenDeLinea(new AlbaranDeLinea(e.Albaran.Id, e.Albaran.NumeroCompleto, e.Albaran.Fecha, e.Albaran.Moneda.EsEuro ? null : e.Albaran.Cambio), pedido is null ? null : new PedidoDeLinea(pedido.Id, pedido.NumeroCompleto),
+            Origen = new OrigenDeLinea(new AlbaranDeLinea(e.Albaran.Id, e.Albaran.NumeroCompleto, e.Albaran.Fecha, e.Albaran.Moneda.EsEuro ? null : e.Albaran.Cambio, e.Linea.Id), pedido is null ? null : new PedidoDeLinea(pedido.Id, pedido.NumeroCompleto),
                 FacturarAlbaranesVenta.SuReferencia(e.Albaran, pedido), Entregado: ReceptorDeLinea.De(e.Albaran)),
         };
 }

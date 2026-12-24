@@ -49,6 +49,7 @@ public sealed class LineaFactura : EntidadBase<Guid>
         AlbaranId = datos.Origen?.Albaran?.Id;
         AlbaranNumero = datos.Origen?.Albaran?.Numero;
         AlbaranFecha = datos.Origen?.Albaran?.Fecha;
+        LineaAlbaranId = datos.Origen?.Albaran?.LineaId;
         PedidoId = datos.Origen?.Pedido?.Id;
         PedidoNumero = datos.Origen?.Pedido?.Numero;
         PresupuestoId = datos.Origen?.Presupuesto?.Id;
@@ -143,6 +144,9 @@ public sealed class LineaFactura : EntidadBase<Guid>
     public string? AlbaranNumero { get; private set; }
 
     public DateOnly? AlbaranFecha { get; private set; }
+
+    /// <summary>Cuál de las líneas del albarán es. Null si no viene de uno o si es anterior a que se guardara.</summary>
+    public Guid? LineaAlbaranId { get; private set; }
 
     /// <summary>El pedido con el que se pidió y su número. Null si no salió de ninguno.</summary>
     public Guid? PedidoId { get; private set; }

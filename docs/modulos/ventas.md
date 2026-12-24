@@ -156,6 +156,7 @@ pedido.
 | `PendienteFacturar` («Sin facturar») | Con todos sus precios y nada facturado. |
 | `FacturadoParcial` («Facturado en parte») | Se ha facturado una parte. |
 | `Facturado` | Todo facturado. |
+| `Devuelto` | Ha vuelto entero sin facturarse: no queda nada que facturar (ver `devoluciones-venta.md`). |
 | `SinFactura` («Cerrado sin factura») | Lo que quedaba no se va a cobrar (muestra, reposición, regalo), con su motivo. Se puede volver a abrir. |
 | `Anulado` | La mercancía volvió al almacén. Conserva su número. |
 
@@ -216,8 +217,8 @@ cancelado (`PUT /pedidos-venta/{id}/referencia`). De ahí pasa solo:
 La factura guarda **en cada línea** su albarán, su pedido y la referencia del cliente, con el número que tenían al emitirla: cambiarlos después no toca la factura.
 
 **Documentos relacionados.** El presupuesto, el pedido, el albarán, la carta de porte y la factura enseñan la cadena entera, de punta a punta, con enlace a cada
-documento: presupuestos → pedidos → albaranes → cartas de porte → facturas → rectificativas. Los anulados también salen, marcados, porque existieron. Si hay duda de cuál
-sale cada uno, lo dice, y el que va a medias también («Servido en parte»). API: `GET /ventas/traza?tipo=Pedido&id=…` (`Presupuesto`, `Pedido`, `Albaran`, `CartaPorte`, `Factura`, `Rectificativa`), con el
+documento: presupuestos → pedidos → albaranes → cartas de porte → facturas → devoluciones → rectificativas. Los anulados también salen, marcados, porque existieron. Si hay duda de cuál
+sale cada uno, lo dice, y el que va a medias también («Servido en parte»). API: `GET /ventas/traza?tipo=Pedido&id=…` (`Presupuesto`, `Pedido`, `Albaran`, `CartaPorte`, `Factura`, `Devolucion`, `Rectificativa`), con el
 permiso de leer ventas.
 
 - Migraciones `AlbaranesPorPedido` (Terceros) y `TrazaPedidoEnFactura` (Facturación). Las facturas de antes no se tocan: están emitidas. Su traza sale igual por sus

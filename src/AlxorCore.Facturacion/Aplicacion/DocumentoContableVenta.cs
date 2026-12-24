@@ -64,7 +64,8 @@ internal static class DocumentoContableVenta
 
     /// <summary>
     /// El albarán, valorado línea a línea con sus precios; null si no tiene importe. Cada línea se redondea como lo hará la factura, para que esta regularice el
-    /// mismo importe. En euros, al cambio del albarán. De uno cerrado sin facturar solo cuenta lo que se facturó, y de uno anulado, nada.
+    /// mismo importe. En euros, al cambio del albarán. De uno cerrado sin facturar solo cuenta lo que se facturó; de uno anulado, nada, y de los
+    /// demás, tampoco lo que el cliente devolvió antes de facturárselo.
     /// </summary>
     /// <param name="impuestoIncluido">El precio lleva dentro el impuesto de los envases de plástico: esa parte no es ingreso.</param>
     public static DocumentoContabilizable? DeAlbaran(AlbaranVenta albaran, bool impuestoIncluido, string? tipoCliente)
@@ -75,7 +76,7 @@ internal static class DocumentoContableVenta
         }
 
         var lineas = albaran.Lineas
-            .Select(l => (Linea: l, Cantidad: albaran.Estado is EstadoAlbaranVenta.SinFactura ? l.CantidadFacturada : l.Cantidad))
+            .Select(l => (Linea: l, Cantidad: albaran.Estado is EstadoAlbaranVenta.SinFactura ? l.CantidadFacturada : l.Cantidad - l.CantidadDescontada))
             .Select(x => (x.Linea, Importe: albaran.Moneda.AEuros(x.Linea.BaseDe(x.Cantidad)), Impuesto: impuestoIncluido ? PlasticoDocumento.CuotaRepercutida(x.Linea.Plastico, x.Cantidad) : 0m))
             .Where(x => x.Importe > 0m).ToList();
         var total = lineas.Sum(l => l.Importe);

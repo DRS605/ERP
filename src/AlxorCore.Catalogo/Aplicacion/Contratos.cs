@@ -425,6 +425,12 @@ public sealed record LoteVendido(Guid ProductoId, string Lote, decimal Cantidad)
 /// <param name="ConFactura">Salió con una factura o un ticket, sin albarán.</param>
 public sealed record EntregaAnterior(string Referencia, DateOnly Hecha, Guid? DocumentoId = null, bool ConFactura = false);
 
+/// <summary>Lo que devuelve un cliente de un artículo que se le entregó.</summary>
+/// <param name="Lote">El que devuelve. Null = el que salió.</param>
+/// <param name="ARevisar">Va a la ubicación de devoluciones, de la que no se sirve nada, en vez de volver a su sitio.</param>
+/// <param name="Entrega">Con lo que salió.</param>
+public sealed record VueltaDeVenta(Guid ProductoId, decimal Cantidad, string? Lote, bool ARevisar, EntregaAnterior Entrega);
+
 /// <summary>Cómo ha de quedar lo que salió con un albarán que se corrige.</summary>
 /// <param name="Entrega">Con lo que salió.</param>
 /// <param name="Queda">Lo que al final se ha entregado, con el lote de lo que se eligió. Vacío = no se entregó nada.</param>
@@ -481,6 +487,20 @@ public interface IStockVentas
     /// <param name="documento">Por el que vuelve: la rectificativa o la factura anulada.</param>
     Task ReponerVentaAsync(Guid empresaId, IReadOnlyList<LineaVenta> lineas, string motivo, Guid? almacenId = null, string? referencia = null, DateOnly? fecha = null,
         IReadOnlyList<EntregaAnterior>? entregas = null, DocumentoOrigen? documento = null, CancellationToken ct = default);
+
+    /// <summary>Comprueba que se puede recoger lo que devuelve un cliente: que cada lote salió con esa entrega y que en el almacén elegido puede entrar algo.</summary>
+    /// <returns>Por qué no se puede; null si se puede.</returns>
+    Task<Error?> NoSePuedeRecogerAsync(Guid empresaId, IReadOnlyList<VueltaDeVenta> vuelven, Guid? almacenId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Mete en el almacén lo que devuelve un cliente: en la ubicación y con el lote con los que salió, o en la ubicación de devoluciones si hay que revisarlo.
+    /// </summary>
+    /// <param name="almacenId">Donde entra todo. Null = cada cosa, en el almacén del que salió.</param>
+    /// <param name="documento">La devolución.</param>
+    Task RecogerDevolucionAsync(Guid empresaId, IReadOnlyList<VueltaDeVenta> vuelven, Guid? almacenId, string motivo, DateOnly fecha, DocumentoOrigen documento, CancellationToken ct = default);
+
+    /// <summary>Vuelve a sacar lo que entró con una devolución que se anula. Si ya no está donde se dejó, sale de lo que haya.</summary>
+    Task DeshacerDevolucionAsync(Guid empresaId, DocumentoOrigen documento, string motivo, CancellationToken ct = default);
 
     /// <summary>De qué lotes salió lo entregado con un albarán, sin lo que se devolvió al corregirlo, o con una factura.</summary>
     Task<IReadOnlyList<LoteVendido>> LotesVendidosAsync(Guid empresaId, EntregaAnterior entrega, IReadOnlyCollection<Guid> productoIds, CancellationToken ct = default);

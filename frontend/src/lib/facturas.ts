@@ -162,6 +162,9 @@ export interface ImportesFactura { base: number; iva: number; recargo: number; r
 /** Sus importes son en euros, en los que se declara; los de su moneda, si es otra, van aparte. */
 export interface Factura extends ConMoneda {
   id: string;
+  /** La devolución que abona, si es su rectificativa. */
+  devolucionVentaId?: string | null;
+  devolucionVentaNumero?: string | null;
   numeroCompleto: string;
   tipo: TipoFactura;
   estado: string;

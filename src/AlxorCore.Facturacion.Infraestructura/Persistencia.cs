@@ -34,6 +34,10 @@ public sealed class FacturacionDbContext : DbContextEmpresaBase, IUnidadDeTrabaj
 
     public DbSet<AlbaranVenta> AlbaranesVenta => Set<AlbaranVenta>();
 
+    public DbSet<DevolucionVenta> DevolucionesVenta => Set<DevolucionVenta>();
+
+    public DbSet<MotivoIncidencia> MotivosIncidencia => Set<MotivoIncidencia>();
+
     public DbSet<CartaPorte> CartasPorte => Set<CartaPorte>();
 
     public DbSet<FicheroDeca> FicherosDeca => Set<FicheroDeca>();
@@ -160,6 +164,9 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<FacturaRectificada>(), AlxorCore.Persistencia.ConversionJson.ComparadorLista<FacturaRectificada>());
         builder.HasIndex(f => f.Rectificadas).HasMethod("gin").HasOperators("jsonb_path_ops").HasDatabaseName("ix_factura_rectificadas").HasFilter("metodo_rectificacion IS NOT NULL");
         builder.Property(f => f.VuelveMercancia).HasColumnName("vuelve_mercancia");
+        builder.Property(f => f.DevolucionVentaId).HasColumnName("devolucion_venta_id");
+        builder.Property(f => f.DevolucionVentaNumero).HasColumnName("devolucion_venta_numero").HasMaxLength(30);
+        builder.HasIndex(f => f.DevolucionVentaId).HasDatabaseName("ix_factura_devolucion_venta").HasFilter("devolucion_venta_id IS NOT NULL");
         builder.Property(f => f.VuelveARepercutirId).HasColumnName("vuelve_a_repercutir_id");
         builder.Property(f => f.Impago).HasColumnName("impago").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<SeguimientoImpago>());
         builder.Property(f => f.ComunicacionAeat).HasColumnName("comunicacion_aeat").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<ComunicacionAeat>());
@@ -228,6 +235,7 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Property(l => l.ReferenciaCliente).HasColumnName("referencia_cliente").HasMaxLength(InstantaneaDeLinea.LongitudMaximaReferenciaCliente);
             linea.MedidasYCargos();
             linea.Property(l => l.AlbaranId).HasColumnName("albaran_id");
+            linea.Property(l => l.LineaAlbaranId).HasColumnName("linea_albaran_id");
             linea.Property(l => l.AlbaranNumero).HasColumnName("albaran_numero").HasMaxLength(CartaPorte.LongitudMaximaAlbaran);
             linea.Property(l => l.AlbaranFecha).HasColumnName("albaran_fecha");
             linea.Property(l => l.PedidoId).HasColumnName("pedido_id");

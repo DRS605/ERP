@@ -11,6 +11,9 @@ internal static class TablasDeTextos
         Pedido | Order | Commande | Auftrag | Ordine | Encomenda
         Pedidos | Orders | Commandes | Aufträge | Ordini | Encomendas
         Albarán | Delivery note | Bon de livraison | Lieferschein | Bolla di consegna | Nota de entrega
+        Albaranes | Delivery notes | Bons de livraison | Lieferscheine | Bolle di consegna | Notas de entrega
+        Facturas | Invoices | Factures | Rechnungen | Fatture | Faturas
+        Devolución | Goods return note | Bon de retour | Warenrücksendung | Bolla di reso | Nota de devolução
         Anulada | Cancelled | Annulée | Storniert | Annullata | Anulada
         Anulado | Cancelled | Annulé | Storniert | Annullato | Anulado
         Cancelado | Cancelled | Annulée | Storniert | Annullato | Cancelada
@@ -88,6 +91,10 @@ internal static class TablasDeTextos
         Ingresar en | Pay to | Virement à | Zahlung an | Versare su | Pagar para
         Observaciones | Notes | Observations | Bemerkungen | Note | Observações
         Por fijar | To be set | À fixer | Noch offen | Da definire | A definir
+        Motivo | Reason | Motif | Grund | Motivo | Motivo
+        Pendiente de recibir | Not yet received | Pas encore reçu | Noch nicht eingegangen | Non ancora ricevuto | Por receber
+        Recibida el | Received on | Reçu le | Eingegangen am | Ricevuto il | Recebida em
+        Abonada en | Credited on | Crédité sur | Gutgeschrieben mit | Accreditato con | Creditada em
         Motivo: {0} | Reason: {0} | Motif : {0} | Grund: {0} | Motivo: {0} | Motivo: {0}
         Motivo de la anulación: {0} | Reason for cancellation: {0} | Motif de l'annulation : {0} | Grund der Stornierung: {0} | Motivo dell'annullamento: {0} | Motivo da anulação: {0}
         Rectifica a una factura anterior | Corrects a previous invoice | Rectifie une facture antérieure | Berichtigt eine frühere Rechnung | Rettifica una fattura precedente | Retifica uma fatura anterior
@@ -115,9 +122,12 @@ internal static class TablasDeTextos
         Factura {0} de {1}: {2} | Invoice {0} of {1}: {2} | Facture {0} du {1} : {2} | Rechnung {0} vom {1}: {2} | Fattura {0} del {1}: {2} | Fatura {0} de {1}: {2}
         Albarán {0} | Delivery note {0} | Bon de livraison {0} | Lieferschein {0} | Bolla di consegna {0} | Nota de entrega {0}
         Albarán {0} del {1} | Delivery note {0} of {1} | Bon de livraison {0} du {1} | Lieferschein {0} vom {1} | Bolla di consegna {0} del {1} | Nota de entrega {0} de {1}
+        Devolución {0} | Goods return note {0} | Bon de retour {0} | Warenrücksendung {0} | Bolla di reso {0} | Nota de devolução {0}
         Pedido {0} | Order {0} | Commande {0} | Auftrag {0} | Ordine {0} | Encomenda {0}
         Presupuesto {0} | Quotation {0} | Devis {0} | Angebot {0} | Preventivo {0} | Orçamento {0}
         Factura {0} | Invoice {0} | Facture {0} | Rechnung {0} | Fattura {0} | Fatura {0}
+        Factura {0} del {1} | Invoice {0} of {1} | Facture {0} du {1} | Rechnung {0} vom {1} | Fattura {0} del {1} | Fatura {0} de {1}
+        Lote {0} | Batch {0} | Lot {0} | Charge {0} | Lotto {0} | Lote {0}
         Lote {0}: {1} | Batch {0}: {1} | Lot {0} : {1} | Charge {0}: {1} | Lotto {0}: {1} | Lote {0}: {1}
         De {0} que se pidieron, ya no se entregan {1}. | Of {0} ordered, {1} will no longer be delivered. | Sur {0} commandés, {1} ne seront plus livrés. | Von {0} bestellten werden {1} nicht mehr geliefert. | Di {0} ordinati, {1} non saranno più consegnati. | De {0} encomendados, {1} já não serão entregues.
         Este presupuesto ya no vale: hay una versión más nueva. | This quotation is no longer valid: there is a newer version. | Ce devis n'est plus valable : il existe une version plus récente. | Dieses Angebot ist nicht mehr gültig: Es gibt eine neuere Version. | Questo preventivo non è più valido: esiste una versione più recente. | Este orçamento já não é válido: existe uma versão mais recente.
@@ -125,12 +135,14 @@ internal static class TablasDeTextos
         No tiene carácter de factura. | This is not an invoice. | Ce document ne constitue pas une facture. | Dies ist keine Rechnung. | Non ha valore di fattura. | Não tem valor de fatura.
         Confirmación de pedido. No tiene carácter de factura. | Order confirmation. This is not an invoice. | Confirmation de commande. Ce document ne constitue pas une facture. | Auftragsbestätigung. Dies ist keine Rechnung. | Conferma d'ordine. Non ha valore di fattura. | Confirmação de encomenda. Não tem valor de fatura.
         Albarán de entrega de mercancía. No tiene carácter de factura. | Goods delivery note. This is not an invoice. | Bon de livraison de marchandises. Ce document ne constitue pas une facture. | Lieferschein. Dies ist keine Rechnung. | Bolla di consegna merci. Non ha valore di fattura. | Nota de entrega de mercadoria. Não tem valor de fatura.
+        Justificante de devolución de mercancía. No tiene carácter de factura: si procede abonarla, se hace con una factura rectificativa. | Proof of goods returned. This is not an invoice: if a credit is due, it will be issued as a corrective invoice. | Justificatif de retour de marchandise. Ce document ne constitue pas une facture : si un avoir est dû, il fait l'objet d'une facture rectificative. | Nachweis der Warenrücksendung. Dies ist keine Rechnung: Eine etwaige Gutschrift erfolgt durch eine Rechnungskorrektur. | Giustificativo di reso merce. Non ha valore di fattura: l'eventuale accredito avviene con una fattura rettificativa. | Comprovativo de devolução de mercadoria. Não tem valor de fatura: se houver lugar a crédito, é feito com uma fatura retificativa.
         Conforme del cliente (nombre, fecha y firma) | Customer acceptance (name, date and signature) | Bon pour accord (nom, date et signature) | Auftrag erteilt (Name, Datum und Unterschrift) | Per accettazione (nome, data e firma) | Aceite pelo cliente (nome, data e assinatura)
         Recibí conforme (nombre, DNI y firma) | Received in good order (name, ID and signature) | Reçu conforme (nom, pièce d'identité et signature) | Ware ordnungsgemäß erhalten (Name, Ausweis und Unterschrift) | Ricevuto conforme (nome, documento e firma) | Recebido em conformidade (nome, documento e assinatura)
         Página {0} de {1} | Page {0} of {1} | Page {0} sur {1} | Seite {0} von {1} | Pagina {0} di {1} | Página {0} de {1}
         Adjuntamos su factura. Gracias por su confianza. | Please find your invoice attached. Thank you for your business. | Veuillez trouver ci-joint votre facture. Merci de votre confiance. | Anbei erhalten Sie Ihre Rechnung. Vielen Dank für Ihr Vertrauen. | In allegato la vostra fattura. Grazie per la fiducia. | Segue em anexo a vossa fatura. Obrigado pela confiança.
         Adjuntamos nuestro presupuesto {0}, válido hasta el {1}. Quedamos a su disposición para cualquier duda. | Please find attached our quotation {0}, valid until {1}. Please contact us with any questions. | Veuillez trouver ci-joint notre devis {0}, valable jusqu'au {1}. Nous restons à votre disposition pour toute question. | Anbei erhalten Sie unser Angebot {0}, gültig bis {1}. Für Rückfragen stehen wir Ihnen gerne zur Verfügung. | In allegato il nostro preventivo {0}, valido fino al {1}. Restiamo a disposizione per qualsiasi chiarimento. | Segue em anexo o nosso orçamento {0}, válido até {1}. Ficamos ao dispor para qualquer esclarecimento.
         Adjuntamos su pedido. Quedamos a su disposición. | Please find your order attached. Please contact us with any questions. | Veuillez trouver ci-joint votre commande. Nous restons à votre disposition. | Anbei erhalten Sie Ihren Auftrag. Für Rückfragen stehen wir Ihnen gerne zur Verfügung. | In allegato il vostro ordine. Restiamo a disposizione. | Segue em anexo a vossa encomenda. Ficamos ao dispor.
+        Adjuntamos el justificante de su devolución. | Please find attached the proof of your return. | Veuillez trouver ci-joint le justificatif de votre retour. | Anbei erhalten Sie den Nachweis Ihrer Warenrücksendung. | In allegato trova il giustificativo del suo reso. | Segue em anexo o comprovativo da sua devolução.
         Adjuntamos el albarán de entrega de su pedido. | Please find attached the delivery note for your order. | Veuillez trouver ci-joint le bon de livraison de votre commande. | Anbei erhalten Sie den Lieferschein zu Ihrer Bestellung. | In allegato la bolla di consegna del vostro ordine. | Segue em anexo a nota de entrega da vossa encomenda.
         """;
 

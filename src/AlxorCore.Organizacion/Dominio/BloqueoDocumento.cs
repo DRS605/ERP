@@ -17,6 +17,7 @@ public sealed class BloqueoDocumento : RaizAgregadoEmpresa<Guid>
         TipoDocumento.Factura,
         TipoDocumento.Rectificativa,
         TipoDocumento.AlbaranVenta,
+        TipoDocumento.DevolucionVenta,
         TipoDocumento.AlbaranCompra,
     };
 

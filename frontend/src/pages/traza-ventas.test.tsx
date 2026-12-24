@@ -55,6 +55,18 @@ describe("Documentos relacionados", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/cartas-porte/c1"));
   });
 
+  it("lo devuelto va entre la factura y la rectificativa que lo abona", async () => {
+    respuestas["/ventas/traza"] = [doc("Factura", "f1", "Emitida"), doc("Devolucion", "d1", "PorAbonar", ["f1"]), doc("Rectificativa", "r1", "Emitida", ["d1", "f1"]), ...Array.from({ length: 12 }, (_, i) => doc("Devolucion", `d${i + 2}`, "SinAbono", ["f1"]))];
+    expect(pasosDeTraza(respuestas["/ventas/traza"] as DocumentoDeTraza[]).map((p) => p.tipo)).toEqual(["Factura", "Devolucion", "Rectificativa"]);
+    const router = montar(<TrazaDocumento tipo="Factura" id="f1" />);
+    const seccion = await screen.findByRole("region", { name: "Documentos relacionados" });
+    expect(await within(seccion).findByText("Por abonar")).toBeInTheDocument();
+    expect(within(seccion).getAllByText("Cerrada sin abono").length).toBeGreaterThan(0);
+    expect(within(seccion).getByRole("button", { name: /^Ver las 13/ })).toBeInTheDocument();
+    fireEvent.click(within(seccion).getByRole("button", { name: "D1" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/devoluciones/d1"));
+  });
+
   it("con muchos enseña los primeros y siempre el que se mira", async () => {
     respuestas["/ventas/traza"] = [doc("Pedido", "p1", "Servido"), ...Array.from({ length: 12 }, (_, i) => doc("Albaran", `a${i + 1}`, "Facturado", ["p1"]))];
     montar(<TrazaDocumento tipo="Albaran" id="a8" />);

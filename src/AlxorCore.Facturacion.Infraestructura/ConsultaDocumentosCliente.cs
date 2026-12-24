@@ -67,7 +67,12 @@ internal sealed class ConsultaDocumentosCliente : IConsultaDocumentosCliente
         foreach (var a in albaranes)
         {
             var total = valorados ? (await _totales.CalcularAsync(empresaId, AlbaranVentaDto.Desde(a), ct).ConfigureAwait(false)).Total : 0m;
-            documentos.Add(new DocumentoClienteDto(a.Id, "Albarán", a.NumeroCompleto, a.Fecha, total, a.Estado == EstadoAlbaranVenta.Facturado ? "Facturado" : "Entregado", a.Divisa));
+            documentos.Add(new DocumentoClienteDto(a.Id, "Albarán", a.NumeroCompleto, a.Fecha, total, a.Estado switch
+            {
+                EstadoAlbaranVenta.Facturado => "Facturado",
+                EstadoAlbaranVenta.Devuelto => "Devuelto",
+                _ => "Entregado",
+            }, a.Divisa));
         }
 
         return documentos;

@@ -124,6 +124,24 @@ describe("Albaranes de venta", () => {
     await waitFor(() => expect(screen.queryByRole("toolbar")).toBeNull());
   });
 
+  it("lo que ha vuelto sale en su línea, con su devolución, y lo demás se puede devolver", async () => {
+    responder({ "/albaranes-venta/v1": { ...ALBARAN, estado: "FacturadoParcial", devoluciones: [{ id: "d1", numero: "DV2026/00001", estado: "PorAbonar" }], lineas: [{ ...ALBARAN.lineas[0], cantidadDevuelta: 3 }, ALBARAN.lineas[1]] } });
+    const router = montar("/albaranes/v1");
+    expect(await screen.findByRole("button", { name: "DV2026/00001" })).toBeInTheDocument();
+    expect(screen.getByText(/Ha devuelto 3 de «Zumo»/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Anular" })).toBeNull();
+    fireEvent.click(boton("Devolver"));
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/devoluciones/nuevo?albaran=v1"));
+  });
+
+  it("el que ha vuelto entero lo dice, y ya no hay nada que devolver", async () => {
+    responder({ "/albaranes-venta/v1": { ...ALBARAN, estado: "Devuelto", lineas: ALBARAN.lineas.map((l) => ({ ...l, productoId: "x", cantidadDevuelta: l.cantidad })) } });
+    montar("/albaranes/v1");
+    expect(await screen.findByText(/lo ha devuelto entero/)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Devuelto" })).toBeInTheDocument();
+    for (const n of ["Devolver", "Facturar", "Anular"]) expect(screen.queryByRole("button", { name: n })).toBeNull();
+  });
+
   it("los elegidos van en una misma carta de porte, cada uno en su envío", async () => {
     const router = montar("/albaranes");
     await screen.findByText("ALB2026/000001");

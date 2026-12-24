@@ -25,6 +25,9 @@ public enum EstadoAlbaranVenta
 
     /// <summary>Anulado: la mercancía volvió al almacén. Conserva su número.</summary>
     Anulado = 6,
+
+    /// <summary>El cliente lo devolvió todo antes de facturárselo: no queda nada que facturar.</summary>
+    Devuelto = 7,
 }
 
 /// <summary>Los datos de una línea nueva de albarán.</summary>
@@ -110,8 +113,23 @@ public sealed class LineaAlbaranVenta
 
     public decimal CantidadFacturada { get; private set; }
 
-    /// <summary>Lo entregado que aún no se ha facturado.</summary>
-    public decimal PendienteFacturar => Math.Max(0m, Cantidad - CantidadFacturada);
+    /// <summary>Lo que ha devuelto el cliente de lo entregado.</summary>
+    public decimal CantidadDevuelta { get; private set; }
+
+    /// <summary>Lo devuelto que ya se le ha abonado con una rectificativa.</summary>
+    public decimal CantidadAbonada { get; private set; }
+
+    /// <summary>Lo devuelto que no se le ha abonado: se descuenta de lo que quede por facturar.</summary>
+    private decimal DevueltaSinAbonar => CantidadDevuelta - CantidadAbonada;
+
+    /// <summary>Lo devuelto que no hace falta abonar, porque aún no se había facturado.</summary>
+    public decimal CantidadDescontada => Math.Clamp(DevueltaSinAbonar, 0m, Math.Max(0m, Cantidad - CantidadFacturada));
+
+    /// <summary>Lo entregado que aún no se ha facturado y el cliente no ha devuelto.</summary>
+    public decimal PendienteFacturar => Math.Max(0m, Cantidad - CantidadFacturada - DevueltaSinAbonar);
+
+    /// <summary>Lo menos en que se puede dejar: lo que ya va en una factura y lo que el cliente ha devuelto.</summary>
+    internal decimal CantidadMinima => Math.Min(Cantidad, CantidadFacturada + DevueltaSinAbonar);
 
     /// <summary>Lo que vale la línea sin IVA, con su descuento. Cero si le falta el precio.</summary>
     public decimal Base => BaseDe(Cantidad);
@@ -181,6 +199,10 @@ public sealed class LineaAlbaranVenta
 
     internal void Facturar(decimal cantidad) => CantidadFacturada = Math.Max(0m, Math.Round(CantidadFacturada + cantidad, 3, MidpointRounding.AwayFromZero));
 
+    internal void Devolver(decimal cantidad) => CantidadDevuelta = Math.Max(0m, Math.Round(CantidadDevuelta + cantidad, 3, MidpointRounding.AwayFromZero));
+
+    internal void Abonar(decimal cantidad) => CantidadAbonada = Math.Max(0m, Math.Round(CantidadAbonada + cantidad, 3, MidpointRounding.AwayFromZero));
+
     /// <summary>Lo que ha salido del almacén: el artículo o, si es un kit, sus componentes.</summary>
     public IEnumerable<(Guid ProductoId, decimal Cantidad)> Mercancia => MercanciaDeLinea.De(ProductoId, Kit, Cantidad);
 }
@@ -213,6 +235,39 @@ public sealed class FacturacionAlbaranVenta
     public decimal Cantidad { get; private set; }
 }
 
+/// <summary>Lo que el cliente ha devuelto de una línea del albarán con una devolución.</summary>
+public sealed class DevolucionAlbaranVenta
+{
+    private DevolucionAlbaranVenta()
+    {
+    }
+
+    internal DevolucionAlbaranVenta(int orden, Guid devolucionId, Guid lineaDevolucionId, Guid lineaAlbaranId, decimal cantidad) =>
+        (Id, Orden, DevolucionId, LineaDevolucionId, LineaAlbaranId, Cantidad) = (Guid.NewGuid(), orden, devolucionId, lineaDevolucionId, lineaAlbaranId, cantidad);
+
+    public Guid Id { get; private set; }
+
+    /// <summary>En qué orden llegaron, desde 1.</summary>
+    public int Orden { get; private set; }
+
+    public Guid DevolucionId { get; private set; }
+
+    public Guid LineaDevolucionId { get; private set; }
+
+    public Guid LineaAlbaranId { get; private set; }
+
+    public decimal Cantidad { get; private set; }
+
+    /// <summary>Lo que ya se le ha abonado al cliente.</summary>
+    public decimal Abonada { get; private set; }
+
+    internal void Abonar(decimal cantidad) => Abonada += cantidad;
+}
+
+/// <summary>Cómo queda en el albarán una línea de una devolución.</summary>
+/// <param name="Descontada">Lo que se quita de lo que quedaba por facturar. Lo demás hay que abonarlo.</param>
+public sealed record LineaDevueltaDeAlbaran(Guid LineaDevolucionId, decimal Descontada, decimal? PrecioUnitario, decimal PorcentajeDescuento, string CodigoIva);
+
 /// <summary>
 /// Albarán de venta: lo que se ha entregado a un cliente, a qué precio y qué falta por facturar. Es la salida real del almacén
 /// —la factura que se haga de él ya no lo descuenta— y de él, solo o con otros del mismo cliente, sale la factura.
@@ -222,6 +277,7 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
     private readonly List<LineaAlbaranVenta> _lineas = new();
     private readonly List<LineaCargoVenta> _cargos = new();
     private readonly List<FacturacionAlbaranVenta> _facturaciones = new();
+    private readonly List<DevolucionAlbaranVenta> _devoluciones = new();
 
     private AlbaranVenta(Guid id)
         : base(id, Guid.Empty)
@@ -274,7 +330,10 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
 
     public string? Serie { get; private set; }
 
-    public string NumeroCompleto => Serie is { Length: > 0 } ? $"{Serie}{Fecha.Year}/{Numero:D5}" : Numero.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public string NumeroCompleto => NumeroDe(Serie, Fecha, Numero);
+
+    public static string NumeroDe(string? serie, DateOnly fecha, int numero) =>
+        serie is { Length: > 0 } ? $"{serie}{fecha.Year}/{numero:D5}" : numero.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Referencia libre del albarán: el número de pedido que da el cliente, por ejemplo.</summary>
     public string? Referencia { get; private set; }
@@ -520,6 +579,12 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
     /// <summary>Las facturas en las que va, sin repetir y en orden.</summary>
     public IReadOnlyList<Guid> FacturaIds => _facturaciones.OrderBy(f => f.Orden).Select(f => f.FacturaId).Distinct().ToList();
 
+    /// <summary>Lo que el cliente ha devuelto de cada línea, en el orden en que ha llegado.</summary>
+    public IReadOnlyList<DevolucionAlbaranVenta> Devoluciones => _devoluciones.OrderBy(d => d.Orden).ToList();
+
+    /// <summary>Las devoluciones que lleva, sin repetir y en orden.</summary>
+    public IReadOnlyList<Guid> DevolucionIds => Devoluciones.Select(d => d.DevolucionId).Distinct().ToList();
+
     /// <summary>Los pedidos de los que sale, en el orden de sus líneas.</summary>
     public IReadOnlyList<Guid> PedidoIds => Lineas.Select(l => l.PedidoId).OfType<Guid>().Distinct().ToList();
 
@@ -659,9 +724,9 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
                 return Resultado.Fallo<bool>(noVale);
             }
 
-            if (l.LineaId is { } id && suyas[id] is { CantidadFacturada: > 0m } facturada && NoVaConLoFacturado(facturada, l.Datos) is { } facturado)
+            if (l.LineaId is { } id && (NoVaConLoFacturado(suyas[id], l.Datos) ?? NoVaConLoDevuelto(suyas[id], l.Datos)) is { } noVa)
             {
-                return Resultado.Fallo<bool>(facturado);
+                return Resultado.Fallo<bool>(noVa);
             }
         }
 
@@ -669,6 +734,11 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
         if (fuera.Find(l => l.CantidadFacturada > 0m) is { } conFactura)
         {
             return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.linea_facturada", $"«{conFactura.Descripcion}» ya va en una factura: no se puede quitar."));
+        }
+
+        if (fuera.Find(l => l.CantidadDevuelta > 0m) is { } devuelta)
+        {
+            return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.linea_devuelta", $"De «{devuelta.Descripcion}» el cliente ha devuelto {devuelta.CantidadDevuelta.EnEspanol()}: no se puede quitar."));
         }
 
         var cambia = fuera.Count > 0 || lineas.Any(l => l.LineaId is not { } id || EsOtra(suyas[id], l.Datos));
@@ -690,15 +760,22 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
         return Resultado.Ok(cambia);
     }
 
-    private static Error? NoVaConLoFacturado(LineaAlbaranVenta linea, NuevaLineaAlbaran datos) =>
-        datos.Cantidad < linea.CantidadFacturada
+    private static Error? NoVaConLoDevuelto(LineaAlbaranVenta linea, NuevaLineaAlbaran datos) => linea.CantidadDevuelta <= 0m ? null
+        : datos.Cantidad < linea.CantidadMinima
+            ? Error.Conflicto("albaranventa.linea_devuelta", $"De «{linea.Descripcion}» el cliente ha devuelto {linea.CantidadDevuelta.EnEspanol()}: no se puede dejar en menos de {linea.CantidadMinima.EnEspanol()}.")
+        : MismoLote(linea, datos) ? null
+        : Error.Conflicto("albaranventa.linea_devuelta", $"De «{linea.Descripcion}» el cliente ha devuelto {linea.CantidadDevuelta.EnEspanol()}: su lote no se puede cambiar.");
+
+    private static Error? NoVaConLoFacturado(LineaAlbaranVenta linea, NuevaLineaAlbaran datos) => linea.CantidadFacturada <= 0m ? null
+        : datos.Cantidad < linea.CantidadFacturada
             ? Error.Conflicto("albaranventa.linea_facturada", $"De «{linea.Descripcion}» ya se han facturado {linea.CantidadFacturada.EnEspanol()}: no se puede dejar en menos.")
         : MismoPrecio(linea, datos.PrecioUnitario, datos.PorcentajeDescuento, datos.CodigoIva) ? null
         : Error.Conflicto("albaranventa.linea_facturada", $"«{linea.Descripcion}» ya se ha facturado en parte: su precio no se puede cambiar.");
 
     private static bool EsOtra(LineaAlbaranVenta linea, NuevaLineaAlbaran datos) =>
-        linea.Cantidad != datos.Cantidad || !MismoPrecio(linea, datos.PrecioUnitario, datos.PorcentajeDescuento, datos.CodigoIva)
-        || !string.Equals(linea.Lote ?? "", datos.Lote?.Trim() ?? "", StringComparison.OrdinalIgnoreCase);
+        linea.Cantidad != datos.Cantidad || !MismoPrecio(linea, datos.PrecioUnitario, datos.PorcentajeDescuento, datos.CodigoIva) || !MismoLote(linea, datos);
+
+    private static bool MismoLote(LineaAlbaranVenta linea, NuevaLineaAlbaran datos) => string.Equals(linea.Lote ?? "", datos.Lote?.Trim() ?? "", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>¿Es el precio que ya tiene la línea? Sin código de IVA, se entiende el suyo.</summary>
     private static bool MismoPrecio(LineaAlbaranVenta linea, decimal? precio, decimal descuento, string? codigoIva) =>
@@ -731,6 +808,11 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
             return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.facturado", "El albarán ya va en una factura, que dice qué día se entregó: su fecha no se puede cambiar."));
         }
 
+        if (_devoluciones.Count > 0)
+        {
+            return Resultado.Fallo<bool>(Error.Conflicto("albaranventa.con_devolucion", "El cliente ha devuelto algo del albarán: su fecha no se puede cambiar."));
+        }
+
         Fecha = fecha;
         return Resultado.Ok(true);
     }
@@ -746,16 +828,18 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
         EstadoAlbaranVenta.Facturado => Resultado.Fallo(Error.Conflicto("albaranventa.facturado", "El albarán ya está facturado: para cambiarlo hay que anular antes su factura.")),
         EstadoAlbaranVenta.Anulado => Resultado.Fallo(Error.Conflicto("albaranventa.anulado", "El albarán está anulado.")),
         EstadoAlbaranVenta.SinFactura => Resultado.Fallo(Error.Conflicto("albaranventa.cerrado", "El albarán está cerrado sin factura: ábrelo antes de cambiarlo.")),
+        EstadoAlbaranVenta.Devuelto => Resultado.Fallo(Error.Conflicto("albaranventa.devuelto", "El cliente lo ha devuelto todo: para cambiar el albarán hay que anular antes la devolución.")),
         _ => Resultado.Ok(),
     };
 
     /// <summary>Comprueba que se puede facturar: que le queda algo y que ya tiene todos sus precios.</summary>
     public Resultado PuedeFacturarse() => Estado switch
     {
-        EstadoAlbaranVenta.PendienteFacturar or EstadoAlbaranVenta.FacturadoParcial when _lineas.All(l => l.PrecioUnitario is not null) => Resultado.Ok(),
+        EstadoAlbaranVenta.PendienteFacturar or EstadoAlbaranVenta.FacturadoParcial when !FaltanPrecios => Resultado.Ok(),
         EstadoAlbaranVenta.Facturado => Resultado.Fallo(Error.Conflicto("albaranventa.facturado", $"El albarán {NumeroCompleto} ya está facturado.")),
         EstadoAlbaranVenta.Anulado => Resultado.Fallo(Error.Conflicto("albaranventa.anulado", $"El albarán {NumeroCompleto} está anulado.")),
         EstadoAlbaranVenta.SinFactura => Resultado.Fallo(Error.Conflicto("albaranventa.cerrado", $"El albarán {NumeroCompleto} está cerrado sin factura: ábrelo si hay que facturarlo.")),
+        EstadoAlbaranVenta.Devuelto => Resultado.Fallo(Error.Conflicto("albaranventa.devuelto", $"El cliente ha devuelto todo lo del albarán {NumeroCompleto}: no queda nada que facturar.")),
         _ => Resultado.Fallo(Error.Conflicto("albaranventa.sin_valorar", $"El albarán {NumeroCompleto} tiene líneas sin precio: ponlo antes de facturarlo.")),
     };
 
@@ -819,6 +903,80 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
         return suyas.Count > 0;
     }
 
+    /// <summary>Anota lo que ha devuelto el cliente de sus líneas. Cuánto puede devolver lo dice también lo que se haya rectificado de sus facturas.</summary>
+    public Resultado Devolver(Guid devolucionId, IReadOnlyList<(Guid LineaDevolucionId, Guid LineaId, decimal Cantidad)> lineas)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        if (Estado is EstadoAlbaranVenta.Anulado)
+        {
+            return Resultado.Fallo(Error.Conflicto("devolucion.albaran_anulado", $"El albarán {NumeroCompleto} está anulado."));
+        }
+
+        foreach (var suyas in lineas.GroupBy(l => l.LineaId))
+        {
+            if (_lineas.Find(l => l.Id == suyas.Key) is not { } linea)
+            {
+                return Resultado.Fallo(Error.Validacion("devolucion.linea_desconocida", $"Una de las líneas no es del albarán {NumeroCompleto}."));
+            }
+
+            if (suyas.Any(l => l.Cantidad <= 0m) || suyas.Sum(l => l.Cantidad) > linea.Cantidad - linea.CantidadDevuelta)
+            {
+                return Resultado.Fallo(Error.Conflicto("devolucion.excede", $"De «{linea.Descripcion}» se entregaron {linea.Cantidad.EnEspanol()} con el albarán {NumeroCompleto}"
+                    + (linea.CantidadDevuelta > 0m ? $" y ya se han devuelto {linea.CantidadDevuelta.EnEspanol()}" : "") + ": no puede devolver más."));
+            }
+        }
+
+        foreach (var (lineaDevolucionId, lineaId, cantidad) in lineas)
+        {
+            _lineas.Single(l => l.Id == lineaId).Devolver(cantidad);
+            _devoluciones.Add(new DevolucionAlbaranVenta(_devoluciones.Select(d => d.Orden).DefaultIfEmpty().Max() + 1, devolucionId, lineaDevolucionId, lineaId, cantidad));
+        }
+
+        RecalcularEstado();
+        return Resultado.Ok();
+    }
+
+    /// <summary>Quita lo que se devolvió con una devolución que se anula.</summary>
+    public void QuitarDevolucion(Guid devolucionId)
+    {
+        foreach (var d in _devoluciones.Where(d => d.DevolucionId == devolucionId).ToList())
+        {
+            _lineas.Find(l => l.Id == d.LineaAlbaranId)?.Devolver(-d.Cantidad);
+            _devoluciones.Remove(d);
+        }
+
+        RecalcularEstado();
+    }
+
+    /// <summary>Anota lo que se le ha abonado al cliente de una devolución.</summary>
+    public void AbonarDevolucion(IReadOnlyCollection<(Guid LineaDevolucionId, decimal Cantidad)> lineas)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        foreach (var (lineaDevolucionId, cantidad) in lineas)
+        {
+            if (_devoluciones.Find(d => d.LineaDevolucionId == lineaDevolucionId) is { } suya)
+            {
+                suya.Abonar(cantidad);
+                _lineas.Find(l => l.Id == suya.LineaAlbaranId)?.Abonar(cantidad);
+            }
+        }
+
+        RecalcularEstado();
+    }
+
+    /// <summary>Cómo queda lo devuelto: lo que llegó antes se descuenta antes de lo que quedaba por facturar.</summary>
+    public IReadOnlyList<LineaDevueltaDeAlbaran> LoDevuelto()
+    {
+        var quedan = _lineas.ToDictionary(l => l.Id, l => l.CantidadDescontada);
+        return Devoluciones.Where(d => quedan.ContainsKey(d.LineaAlbaranId)).Select(d =>
+        {
+            var linea = _lineas.Single(l => l.Id == d.LineaAlbaranId);
+            var descontada = Math.Min(quedan[linea.Id], d.Cantidad - d.Abonada);
+            quedan[linea.Id] -= descontada;
+            return new LineaDevueltaDeAlbaran(d.LineaDevolucionId, descontada, linea.PrecioUnitario, linea.PorcentajeDescuento, linea.CodigoIva);
+        }).ToList();
+    }
+
     /// <summary>Da por cerrado lo que queda sin facturar: no se va a cobrar.</summary>
     public Resultado CerrarSinFactura(string? motivo, DateTimeOffset ahora)
     {
@@ -866,6 +1024,11 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
             return Resultado.Fallo(Error.Conflicto("albaranventa.facturado", "El albarán tiene líneas facturadas: anula antes su factura."));
         }
 
+        if (_devoluciones.Count > 0)
+        {
+            return Resultado.Fallo(Error.Conflicto("albaranventa.con_devolucion", "El cliente ha devuelto algo del albarán: anula antes la devolución."));
+        }
+
         if (string.IsNullOrWhiteSpace(motivo))
         {
             return Resultado.Fallo(Error.Validacion("albaranventa.sin_motivo", "Indica por qué se anula."));
@@ -886,6 +1049,9 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
         return anterior;
     }
 
+    /// <summary>Queda por facturar algo que aún no tiene precio.</summary>
+    private bool FaltanPrecios => _lineas.Any(l => l is { PrecioUnitario: null, PendienteFacturar: > 0m });
+
     private void RecalcularEstado()
     {
         if (Estado is EstadoAlbaranVenta.Anulado or EstadoAlbaranVenta.SinFactura)
@@ -893,8 +1059,8 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
             return;
         }
 
-        Estado = _lineas.All(l => l.PendienteFacturar <= 0m) ? EstadoAlbaranVenta.Facturado
-            : _lineas.Any(l => l.PrecioUnitario is null) ? EstadoAlbaranVenta.PendienteValorar
+        Estado = _lineas.All(l => l.PendienteFacturar <= 0m) ? (ConAlgoFacturado ? EstadoAlbaranVenta.Facturado : EstadoAlbaranVenta.Devuelto)
+            : FaltanPrecios ? EstadoAlbaranVenta.PendienteValorar
             : _lineas.Any(l => l.CantidadFacturada > 0m) ? EstadoAlbaranVenta.FacturadoParcial
             : EstadoAlbaranVenta.PendienteFacturar;
     }

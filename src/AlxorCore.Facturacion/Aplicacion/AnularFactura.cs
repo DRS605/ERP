@@ -19,7 +19,7 @@ public sealed record AnularFacturaComando(string Motivo);
 /// no se cobra ni se remesa). Además libera su <b>origen</b>: los albaranes y el pedido de venta vuelven a tener
 /// pendiente de facturar lo que ella facturó (y de servir lo que salió con ella, que se vuelve a reservar), el
 /// presupuesto aceptado vuelve a borrador y el proyecto queda sin facturar. No se anula una factura con
-/// cobros (hay que deshacerlos antes), ni la que va en una carta de porte, ni una rectificativa (se corrige con otra
+/// cobros (hay que deshacerlos antes), ni la que va en una carta de porte, ni aquella de la que el cliente ya ha devuelto algo, ni una rectificativa (se corrige con otra
 /// rectificativa).
 /// </summary>
 public sealed class AnularFactura
@@ -32,6 +32,8 @@ public sealed class AnularFactura
     private readonly IStockVentas _stock;
     private readonly IRepositorioPedidosVenta _pedidos;
     private readonly IRepositorioAlbaranesVenta _albaranes;
+    private readonly IRepositorioDevolucionesVenta _devoluciones;
+    private readonly DevolucionesDeAlbaran _devolucionesDeAlbaran;
     private readonly ContabilidadAlbaranes _contabilidadAlbaranes;
     private readonly DespacharSalida _despachar;
     private readonly IRepositorioPresupuestos _presupuestos;
@@ -50,6 +52,8 @@ public sealed class AnularFactura
         IStockVentas stock,
         IRepositorioPedidosVenta pedidos,
         IRepositorioAlbaranesVenta albaranes,
+        IRepositorioDevolucionesVenta devoluciones,
+        DevolucionesDeAlbaran devolucionesDeAlbaran,
         ContabilidadAlbaranes contabilidadAlbaranes,
         DespacharSalida despachar,
         IRepositorioPresupuestos presupuestos,
@@ -67,6 +71,8 @@ public sealed class AnularFactura
         _stock = stock;
         _pedidos = pedidos;
         _albaranes = albaranes;
+        _devoluciones = devoluciones;
+        _devolucionesDeAlbaran = devolucionesDeAlbaran;
         _contabilidadAlbaranes = contabilidadAlbaranes;
         _despachar = despachar;
         _presupuestos = presupuestos;
@@ -108,6 +114,12 @@ public sealed class AnularFactura
             {
                 return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.corregida",
                     $"La factura ya está corregida por la {correccion.NumeroCompleto}: para dejarla sin efecto, rectifícala también y quita lo que queda."));
+            }
+
+            if (await _devoluciones.RecibidasDeFacturasAsync(empresaId, [facturaId], ct).ConfigureAwait(false) is [var devolucion, ..])
+            {
+                return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.con_devolucion",
+                    $"El cliente ya ha devuelto algo de la factura con la devolución {devolucion.NumeroCompleto}: abónala desde ella o, si al final no lo devolvió, anúlala."));
             }
 
             var cobrado = await _cobros.TotalCobradoFacturaAsync(empresaId, facturaId, ct).ConfigureAwait(false);
@@ -153,8 +165,10 @@ public sealed class AnularFactura
                 PedidosDeAlbaran.Reabrir(albaran, pedidos);
             }
 
+            // Lo que devolvió el cliente y estaba por abonar ya no hay que abonarlo: se descuenta de lo que vuelve a quedar por facturar.
+            var descontado = DevolucionesDeAlbaran.Descontado(albaran);
             albaran.LiberarFactura(factura.Id);
-            if (estabaCerrado)
+            if (await _devolucionesDeAlbaran.PonerAlDiaAsync(albaran, descontado, ct).ConfigureAwait(false) || estabaCerrado)
             {
                 recontabilizados.Add(await _contabilidadAlbaranes.RenovarAsync(albaran, ct).ConfigureAwait(false));
             }

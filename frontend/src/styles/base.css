@@ -4572,3 +4572,79 @@ section > .seccion-ficha:first-child:has(+ .tarjeta-lista) {
     max-width: 190px;
   }
 }
+
+/* ----------------------------------------------------------- Devoluciones de clientes (V3d) */
+.lineas-devolucion .grupo-documento th {
+  padding-top: 16px;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: normal;
+}
+.lineas-devolucion .grupo-documento .dato {
+  margin-left: 14px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.lineas-devolucion .otra-parte {
+  color: var(--muted);
+}
+.modal .elegir-destino.grupo-casillas,
+.modal .rejilla .grupo-casillas {
+  margin: 8px 0 14px;
+}
+@media (max-width: 720px) {
+  .lineas-devolucion td[data-titulo]:empty {
+    display: none;
+  }
+}
+/* De qué lote, adónde va y por qué: bajo su línea, del ancho de lo que se lee. */
+.como-vuelve {
+  max-width: 820px;
+  margin: 0 0 6px;
+}
+.como-vuelve .su-lote {
+  align-self: end;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.como-vuelve .acciones-parte {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.documento-encontrado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+.clase-encontrado {
+  min-width: 52px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.fecha-encontrado {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.donde-esta {
+  margin: 14px 0 22px;
+}
+.seccion-ficha + .filtros-lista {
+  margin-top: 8px;
+}
+.abono-previsto + .abono-previsto {
+  margin-top: 22px;
+}
+.tabla-abonos {
+  max-width: 520px;
+}
