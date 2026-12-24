@@ -19,10 +19,11 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <param name="Juntar">Un albarán con todos los pedidos de cada cliente que van al mismo sitio y con las mismas condiciones. Si no, uno por pedido. Solo cuenta para los
 /// clientes a los que les da igual: a los que lo han pedido de una manera se les hace así.</param>
 /// <param name="PedidosFuera">Los que se dejan para otra vez. Lo que tienen reservado sigue siendo suyo.</param>
+/// <param name="Pedidos">Solo estos, elegidos a mano, sea cual sea su fecha de entrega.</param>
 /// <param name="Cantidades">Lo que se quiere entregar de algunas líneas. De las demás, todo lo pendiente. Lo que no se lleva uno queda para los siguientes.</param>
 public sealed record PrepararEntregasComando(DateOnly? Fecha = null, DateOnly? Hasta = null, Guid? ClienteId = null, string? TipoCliente = null, Guid? ZonaId = null, Guid? ComercialId = null,
     Guid? AlmacenId = null, Guid? TransportistaId = null, QueSeEntrega Entregar = QueSeEntrega.LoQueHay, bool Juntar = false, IReadOnlyList<Guid>? PedidosFuera = null,
-    IReadOnlyList<EntregaLineaComando>? Cantidades = null);
+    IReadOnlyList<EntregaLineaComando>? Cantidades = null, IReadOnlyList<Guid>? Pedidos = null);
 
 /// <summary>Un pedido que va en un albarán.</summary>
 /// <param name="Entera">Con este albarán queda entregado del todo.</param>
@@ -121,12 +122,11 @@ public sealed class PrepararEntregas
         var clientes = (await _clientes.ListarAsync(grupoId, incluirInactivos: true, ct: ct).ConfigureAwait(false)).ToDictionary(c => c.Id);
         var pendientes = (await _pedidos.ListarAbiertosAsync(empresaId, comando.ClienteId, PapelCliente.Recibe, ct).ConfigureAwait(false))
             .Where(p => p.Lineas.Any(l => l.PendienteServir > 0m) && Entra(comando, p, clientes.GetValueOrDefault(p.ClienteId))).ToList();
-        var tocan = pendientes.Where(p => p.ParaCuando <= hasta).OrderBy(p => p.Urgente ? 0 : 1).ThenBy(p => p.ParaCuando).ThenBy(p => p.Fecha).ThenBy(p => p.Ejercicio).ThenBy(p => p.Numero).ToList();
+        var tocan = PorOrdenDeEntrega(pendientes.Where(p => comando.Pedidos is not null || p.ParaCuando <= hasta));
         var fuera = new List<PedidoFuera>();
         var elegidos = await ApartarAsync(tocan, comando, clientes, fecha, fuera, ct).ConfigureAwait(false);
 
-        var articulos = elegidos.SelectMany(p => p.Lineas.Where(l => l.PendienteServir > 0m)).SelectMany(l => l.Mercancia(l.PendienteServir).Select(m => m.ProductoId).Append(l.ProductoId ?? Guid.Empty))
-            .Where(id => id != Guid.Empty).Distinct().ToList();
+        var articulos = ArticulosPendientes(elegidos);
         var fichas = await _productos.ObtenerVariosAsync(articulos, ct).ConfigureAwait(false);
         var stock = await _stock.ObtenerAsync(empresaId, articulos, DecidirPedidoVenta.OrigenReserva, ct).ConfigureAwait(false);
         var reparto = new RepartoDeStock(stock, id => fichas.TryGetValue(id, out var a) && (a.Tipo == TipoProducto.Servicio || a.Clase == ClaseArticulo.Servicio));
@@ -159,8 +159,18 @@ public sealed class PrepararEntregas
             pendientes.Count - tocan.Count, Math.Max(0, grupos.Count - Maximo)));
     }
 
+    /// <summary>El orden en que se reparte la mercancía: los urgentes y, después, por fecha de entrega.</summary>
+    internal static List<PedidoVenta> PorOrdenDeEntrega(IEnumerable<PedidoVenta> pedidos) =>
+        pedidos.OrderBy(p => p.Urgente ? 0 : 1).ThenBy(p => p.ParaCuando).ThenBy(p => p.Fecha).ThenBy(p => p.Ejercicio).ThenBy(p => p.Numero).ToList();
+
+    /// <summary>Los artículos pendientes de servir de esos pedidos, y los componentes de sus kits.</summary>
+    internal static List<Guid> ArticulosPendientes(IEnumerable<PedidoVenta> pedidos) =>
+        pedidos.SelectMany(p => p.Lineas.Where(l => l.PendienteServir > 0m)).SelectMany(l => l.Mercancia(l.PendienteServir).Select(m => m.ProductoId).Append(l.ProductoId ?? Guid.Empty))
+            .Where(id => id != Guid.Empty).Distinct().ToList();
+
     private static bool Entra(PrepararEntregasComando c, PedidoVenta p, ClienteDto? cliente) =>
-        (c.AlmacenId is null || p.AlmacenId is null || p.AlmacenId == c.AlmacenId)
+        (c.Pedidos is null || c.Pedidos.Contains(p.Id))
+        && (c.AlmacenId is null || p.AlmacenId is null || p.AlmacenId == c.AlmacenId)
         && (c.ComercialId is null || p.ComercialId == c.ComercialId)
         && (c.TransportistaId is null || p.TransportistaId == c.TransportistaId)
         && (c.ZonaId is null || cliente?.ZonaRepartoId == c.ZonaId)

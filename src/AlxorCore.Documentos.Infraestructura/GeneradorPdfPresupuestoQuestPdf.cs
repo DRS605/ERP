@@ -13,13 +13,19 @@ namespace AlxorCore.Documentos.Infraestructura;
 /// </summary>
 internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
 {
-    public byte[] Generar(PresupuestoDto presupuesto, DestinatarioImpreso cliente, DestinatarioImpreso? facturarA, EmpresaDto emisor, TextosImpreso t)
+    public byte[] Generar(IReadOnlyList<PresupuestoImpreso> presupuestos, EmpresaDto emisor)
     {
-        ArgumentNullException.ThrowIfNull(presupuesto);
-        ArgumentNullException.ThrowIfNull(cliente);
+        ArgumentNullException.ThrowIfNull(presupuestos);
         ArgumentNullException.ThrowIfNull(emisor);
-        ArgumentNullException.ThrowIfNull(t);
+        return presupuestos.Count == 1
+            ? Documento(presupuestos[0], emisor).GeneratePdf()
+            : Document.Merge(presupuestos.Select(p => Documento(p, emisor))).UseOriginalPageNumbers().GeneratePdf();
+    }
 
+    private static Document Documento(PresupuestoImpreso impreso, EmpresaDto emisor)
+    {
+        var (presupuesto, cliente, facturarA, _) = impreso;
+        var t = TextosImpreso.De(impreso.Idioma);
         var color = PlantillaImpreso.ColorMarca(emisor);
         var aparte = PlantillaImpreso.Aparte(presupuesto.Cargos);
         var cabecera = presupuesto.Cabecera;
@@ -100,6 +106,6 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
             });
 
             pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor, textos: t));
-        })).GeneratePdf();
+        }));
     }
 }

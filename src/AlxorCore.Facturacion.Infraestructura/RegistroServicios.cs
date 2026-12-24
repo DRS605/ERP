@@ -113,6 +113,7 @@ public static class RegistroServicios
         servicios.AddScoped<CrearPedidoVenta>();
         servicios.AddScoped<DecidirPedidoVenta>();
         servicios.AddScoped<ListarPedidosVenta>();
+        servicios.AddScoped<CarteraDePedidos>();
         servicios.AddScoped<ObtenerPedidoVenta>();
         servicios.AddScoped<CabecerasDeVenta>();
         servicios.AddScoped<TraduccionDocumentos>();

@@ -13,13 +13,19 @@ namespace AlxorCore.Documentos.Infraestructura;
 /// </summary>
 internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
 {
-    public byte[] Generar(PedidoVentaDto pedido, DestinatarioImpreso cliente, DestinatarioImpreso? facturarA, EmpresaDto emisor, TextosImpreso t)
+    public byte[] Generar(IReadOnlyList<PedidoImpreso> pedidos, EmpresaDto emisor)
     {
-        ArgumentNullException.ThrowIfNull(pedido);
-        ArgumentNullException.ThrowIfNull(cliente);
+        ArgumentNullException.ThrowIfNull(pedidos);
         ArgumentNullException.ThrowIfNull(emisor);
-        ArgumentNullException.ThrowIfNull(t);
+        return pedidos.Count == 1
+            ? Documento(pedidos[0], emisor).GeneratePdf()
+            : Document.Merge(pedidos.Select(p => Documento(p, emisor))).UseOriginalPageNumbers().GeneratePdf();
+    }
 
+    private static Document Documento(PedidoImpreso impreso, EmpresaDto emisor)
+    {
+        var (pedido, cliente, facturarA, _) = impreso;
+        var t = TextosImpreso.De(impreso.Idioma);
         var color = PlantillaImpreso.ColorMarca(emisor);
         var hayDescuentos = pedido.Lineas.Any(l => l.PorcentajeDescuento != 0m);
         var totales = pedido.Totales;
@@ -92,7 +98,7 @@ internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
             });
 
             pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor, textos: t));
-        })).GeneratePdf();
+        }));
     }
 
     /// <summary>La descripción y, si no se va a entregar entera, cuánto se pidió.</summary>

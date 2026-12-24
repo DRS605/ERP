@@ -440,9 +440,9 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
         }
 
         var albaranes = await consulta.OrderByDescending(a => a.Fecha).ThenByDescending(a => a.Numero).ThenBy(a => a.Id)
-            .Take(FiltroAlbaranesVenta.Maximo + 1).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
-        var hayMas = albaranes.Count > FiltroAlbaranesVenta.Maximo;
-        var dtos = await ConVinculosAsync(hayMas ? albaranes[..FiltroAlbaranesVenta.Maximo] : albaranes, ct).ConfigureAwait(false);
+            .Take(filtro.Limite + 1).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+        var hayMas = albaranes.Count > filtro.Limite;
+        var dtos = await ConVinculosAsync(hayMas ? albaranes[..filtro.Limite] : albaranes, ct).ConfigureAwait(false);
         return new ListaAlbaranesVenta(dtos.Select(a => new AlbaranVentaResumen(a.Id, a.NumeroCompleto, a.Fecha, a.ClienteId, a.ClienteNombre, a.Referencia, a.Estado,
             a.ComercialNombre, a.AlmacenNombre, a.TransportistaNombre, a.DireccionEnvio, a.Lineas.Count, a.Lineas.Count(l => l.PrecioUnitario is null), a.BaseEuros, a.BasePendienteEuros,
             a.Pedidos, a.Facturas, a.FormaPagoNombre, a.FacturarAId, a.FacturarANombre, a.Divisa, AlxorCore.Nucleo.Comun.DivisasConocidas.EsEuro(a.Divisa) ? null : a.Base,

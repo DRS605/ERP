@@ -1958,6 +1958,8 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
 - **Conceptos adicionales por línea** ✅ — además de los de todo el documento, cada línea del presupuesto, el pedido, el albarán, la factura y la factura periódica puede llevar los suyos: se calculan sobre ella, van debajo en la pantalla, en
   la factura y en los impresos, con su IVA, su cuenta y su comisión, y pasan con ella de un documento a otro. **Arreglado**: el descuento de una sola línea rebajaba en el asiento la cuenta de los demás artículos. Migración `ConceptosPorLinea`.
   Ver `docs/modulos/conceptos-adicionales.md`.
+- **V5a · Documentos de venta pendientes** ✅ — presupuestos sin respuesta o caducados, líneas de pedido por servir con las existencias que las cubren y albaranes por facturar con su plazo legal; filtros,
+  agrupación con subtotales, PDF, hoja de cálculo y acciones con varios (entregar, facturar, enviar, imprimir, modificar la validez, rechazar y cerrar). Varios presupuestos o pedidos en un PDF. Ver `modulos/ventas.md`.
 - Siguiente: los informes de ventas (V5) y el diseñador de impresos. Queda como mejora descontar lo devuelto en la siguiente factura en lugar de con una rectificativa (RD 1619/2012, art. 15.2).
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

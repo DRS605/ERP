@@ -33,11 +33,13 @@ public interface IGeneradorPdfFactura
 /// <summary>Puerto de generación del PDF de un presupuesto.</summary>
 public interface IGeneradorPdfPresupuesto
 {
-    /// <summary>Genera el PDF del presupuesto con los datos del emisor (la empresa).</summary>
-    /// <param name="facturarA">El cliente al que se facturaría, si no es el que lo recibe.</param>
-    /// <param name="t">En el idioma en el que se imprime.</param>
-    byte[] Generar(PresupuestoDto presupuesto, DestinatarioImpreso cliente, DestinatarioImpreso? facturarA, EmpresaDto emisor, TextosImpreso t);
+    /// <summary>Un solo PDF con esos presupuestos, uno detrás de otro, con los datos del emisor (la empresa). Cada uno numera sus propias páginas.</summary>
+    byte[] Generar(IReadOnlyList<PresupuestoImpreso> presupuestos, EmpresaDto emisor);
 }
+
+/// <param name="FacturarA">El cliente al que se facturaría, si no es el que lo recibe.</param>
+/// <param name="Idioma">En el que se imprime. Null = en español.</param>
+public sealed record PresupuestoImpreso(PresupuestoDto Presupuesto, DestinatarioImpreso Cliente, DestinatarioImpreso? FacturarA = null, string? Idioma = null);
 
 /// <summary>Puerto de generación del impreso de un mandato SEPA (la orden de domiciliación que firma el deudor).</summary>
 public interface IGeneradorPdfMandato
@@ -300,32 +302,54 @@ public sealed class GenerarPdfPresupuesto
     public Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid presupuestoId, CancellationToken ct = default) => EjecutarAsync(empresaId, presupuestoId, null, ct);
 
     /// <param name="idioma">En cuál. Null = en el del cliente; «es» = en español.</param>
-    public async Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid presupuestoId, string? idioma, CancellationToken ct = default)
+    public Task<Resultado<DocumentoPdf>> EjecutarAsync(Guid empresaId, Guid presupuestoId, string? idioma, CancellationToken ct = default) => VariosAsync(empresaId, [presupuestoId], idioma, ct);
+
+    /// <summary>Un solo PDF con varios presupuestos, en el orden en que se piden.</summary>
+    /// <param name="idioma">En cuál. Null = cada uno en el de su cliente; «es» = en español.</param>
+    public async Task<Resultado<DocumentoPdf>> VariosAsync(Guid empresaId, IReadOnlyList<Guid>? presupuestoIds, string? idioma = null, CancellationToken ct = default)
     {
-        var consulta = await _presupuestos.EjecutarAsync(empresaId, presupuestoId, ct).ConfigureAwait(false);
-        if (consulta.EsFallo)
+        var ids = (presupuestoIds ?? []).Distinct().ToList();
+        if (ids.Count is 0 or > GenerarPdfAlbaranVenta.MaximoVarios)
         {
-            return Resultado.Fallo<DocumentoPdf>(consulta.Error);
+            return Resultado.Fallo<DocumentoPdf>(Error.Validacion("presupuesto.cuantos_imprimir", $"Selecciona entre 1 y {GenerarPdfAlbaranVenta.MaximoVarios} presupuestos para imprimirlos juntos."));
         }
 
-        var elegido = Idiomas.Elegir(idioma, consulta.Valor.Idioma);
-        if (elegido.EsFallo)
-        {
-            return Resultado.Fallo<DocumentoPdf>(elegido.Error);
-        }
-
-        var t = TextosImpreso.De(elegido.Valor);
-        var presupuesto = await _traduccion.EnAsync(empresaId, consulta.Valor, elegido.Valor, ct).ConfigureAwait(false);
         var empresa = await _empresas.ObtenerAsync(empresaId, ct).ConfigureAwait(false);
         if (empresa is null)
         {
             return Resultado.Fallo<DocumentoPdf>(Error.NoEncontrado("empresa.no_encontrada", "La empresa no existe."));
         }
 
-        var cliente = await _clientes.ObtenerAsync(presupuesto.ClienteId, ct).ConfigureAwait(false);
-        var facturarA = await DestinatarioImpreso.DelPagadorAsync(presupuesto.FacturarAId, presupuesto.FacturarANombre, _clientes, elegido.Valor, ct).ConfigureAwait(false);
-        var bytes = _generador.Generar(presupuesto, DestinatarioImpreso.De(presupuesto.ClienteNombre, cliente, elegido.Valor), facturarA, empresa, t);
-        return Resultado.Ok(new DocumentoPdf($"{presupuesto.NumeroCompleto.Replace('/', '-')}.pdf", bytes, t.Con("Presupuesto {0}", presupuesto.NumeroCompleto)) { Idioma = elegido.Valor });
+        var presupuestos = new List<PresupuestoImpreso>(ids.Count);
+        foreach (var id in ids)
+        {
+            var consulta = await _presupuestos.EjecutarAsync(empresaId, id, ct).ConfigureAwait(false);
+            if (consulta.EsFallo)
+            {
+                return Resultado.Fallo<DocumentoPdf>(consulta.Error);
+            }
+
+            var leido = consulta.Valor;
+            var elegido = Idiomas.Elegir(idioma, leido.Idioma);
+            if (elegido.EsFallo)
+            {
+                return Resultado.Fallo<DocumentoPdf>(elegido.Error);
+            }
+
+            var p = await _traduccion.EnAsync(empresaId, leido, elegido.Valor, ct).ConfigureAwait(false);
+            var cliente = await _clientes.ObtenerAsync(p.ClienteId, ct).ConfigureAwait(false);
+            presupuestos.Add(new PresupuestoImpreso(p, DestinatarioImpreso.De(p.ClienteNombre, cliente, elegido.Valor),
+                await DestinatarioImpreso.DelPagadorAsync(p.FacturarAId, p.FacturarANombre, _clientes, elegido.Valor, ct).ConfigureAwait(false), elegido.Valor));
+        }
+
+        var pdf = _generador.Generar(presupuestos, empresa);
+        if (presupuestos is not [var uno])
+        {
+            return Resultado.Ok(new DocumentoPdf($"presupuestos-{presupuestos.Count}.pdf", pdf));
+        }
+
+        var t = TextosImpreso.De(uno.Idioma);
+        return Resultado.Ok(new DocumentoPdf($"{uno.Presupuesto.NumeroCompleto.Replace('/', '-')}.pdf", pdf, t.Con("Presupuesto {0}", uno.Presupuesto.NumeroCompleto)) { Idioma = uno.Idioma });
     }
 }
 

@@ -226,6 +226,9 @@ public sealed record FiltroAlbaranesVenta(DateOnly? Desde = null, DateOnly? Hast
     Guid? PedidoId = null, Guid? AlmacenId = null, Guid? ComercialId = null, Guid? TransportistaId = null, string? Texto = null)
 {
     public const int Maximo = 1000;
+
+    /// <summary>Cuántos se devuelven como mucho.</summary>
+    public int Limite { get; init; } = Maximo;
 }
 
 // ----------------------------------------------------------------------------- Puertos

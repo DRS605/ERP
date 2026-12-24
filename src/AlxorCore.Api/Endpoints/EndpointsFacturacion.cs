@@ -133,6 +133,11 @@ public static class EndpointsFacturacion
             .WithSummary("Borra un presupuesto en borrador del que no ha salido nada. Si era una versión nueva, la anterior vuelve a valer.")
             .RequierePermiso(Permisos.FacturaEmitir);
 
+        presupuestos.MapPut("/{id:guid}/validez", (Guid id, ValidezPresupuestoCuerpo d, IContextoEmpresa c, DecidirPresupuesto caso, ObtenerPresupuesto obtener, CancellationToken ct) =>
+                CambiarPresupuestoAsync(c, obtener, id, e => caso.PonerValidezAsync(e, id, d.Validez, ct), ct))
+            .WithSummary("Cambia la fecha de validez de un presupuesto pendiente, sin tocar nada más.")
+            .RequierePermiso(Permisos.FacturaEmitir);
+
         presupuestos.MapPut("/{id:guid}/seguimiento", (Guid id, SeguirPresupuestoCuerpo d, IContextoEmpresa c, DecidirPresupuesto caso, ObtenerPresupuesto obtener, CancellationToken ct) =>
                 CambiarPresupuestoAsync(c, obtener, id, e => caso.SeguirAsync(e, id, d.Validez, d.NotasInternas, ct), ct))
             .WithSummary("Cambia hasta cuándo vale un presupuesto y sus notas internas, aunque el cliente ya lo tenga.")
@@ -403,6 +408,9 @@ public sealed record RechazarPresupuestoCuerpo(string? Motivo = null);
 /// <param name="Validez">Null = hasta el día que valía.</param>
 /// <param name="NotasInternas">Como han de quedar.</param>
 public sealed record SeguirPresupuestoCuerpo(DateOnly? Validez = null, string? NotasInternas = null);
+
+/// <summary>Hasta cuándo vale un presupuesto.</summary>
+public sealed record ValidezPresupuestoCuerpo(DateOnly Validez);
 
 /// <summary>Lo que el cliente ya no quiere de un presupuesto.</summary>
 /// <param name="Lineas">Null = todo lo que falta.</param>

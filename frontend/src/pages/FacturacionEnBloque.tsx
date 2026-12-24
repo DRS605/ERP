@@ -18,6 +18,8 @@ import {
 import { eur, fecha } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
 import { leerLista, leerMaestrosFiltro, SIN_MAESTROS_FILTRO, type MaestrosFiltro, type Opcion } from "../lib/maestrosFiltro";
+import { idsDe } from "../lib/documentosPendientes";
+import { useConsulta } from "../lib/ruta";
 import { useSeriesElegibles } from "../lib/series";
 import { sesion } from "../lib/sesion";
 import { useTandas, type Proceso } from "../lib/tandas";
@@ -32,7 +34,10 @@ const facturas = (n: number) => (n === 1 ? "1 factura" : `${n} facturas`);
  * se emiten las marcadas, cada una por su cuenta.
  */
 export function FacturacionEnBloque() {
+  const inicial = useConsulta();
   const [filtros, setFiltros] = useState<FiltrosFacturacion>(filtrosFacturacion);
+  /** Los elegidos en otra pantalla. */
+  const [solo, setSolo] = useState<string[]>(() => idsDe(inicial.get("albaranes")));
   const [cliente, setCliente] = useState("");
   const [mas, setMas] = useState(false);
   const [fuera, setFuera] = useState<string[]>([]);
@@ -55,7 +60,7 @@ export function FacturacionEnBloque() {
   }, []);
 
   const viendoResultado = emision.proceso !== null;
-  const cuerpo = useMemo(() => cuerpoPropuesta(filtros, fuera), [filtros, fuera]);
+  const cuerpo = useMemo(() => cuerpoPropuesta(filtros, fuera, solo), [filtros, fuera, solo]);
   useEffect(() => {
     if (viendoResultado) return;
     let vigente = true;
@@ -106,6 +111,7 @@ export function FacturacionEnBloque() {
         </div>
       </div>
 
+      {solo.length > 0 && <p className="aviso" role="note">{solo.length === 1 ? "1 albarán seleccionado." : `${solo.length} albaranes seleccionados.`} <button type="button" className="enlace" onClick={() => setSolo([])}>Todos los pendientes</button></p>}
       <section className="tarjeta-lista tarjeta-seccion filtros-riesgo" aria-label="Albaranes a facturar">
         <div className="rejilla-filtros">
           <div className="campo"><label htmlFor="fb_fecha">Fecha de las facturas</label><input id="fb_fecha" type="date" max={hoyIso()} value={filtros.fechaEmision} onChange={(e) => poner({ fechaEmision: e.target.value })} /></div>

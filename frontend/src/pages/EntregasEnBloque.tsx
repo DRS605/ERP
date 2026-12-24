@@ -16,7 +16,8 @@ import {
 import { cantidad, eur, fecha } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
 import { leerLista, leerMaestrosFiltro, SIN_MAESTROS_FILTRO, type MaestrosFiltro, type Opcion } from "../lib/maestrosFiltro";
-import { useIr } from "../lib/ruta";
+import { idsDe } from "../lib/documentosPendientes";
+import { useConsulta, useIr } from "../lib/ruta";
 import { useTandas, type Proceso } from "../lib/tandas";
 
 const albaranes = (n: number) => (n === 1 ? "1 albarán" : `${n} albaranes`);
@@ -27,7 +28,10 @@ const kilos = (entregas: EntregaPropuesta[]) => entregas.reduce((t, e) => t + (e
  * pedido; se hacen los marcados, cada uno por su cuenta.
  */
 export function EntregasEnBloque() {
+  const inicial = useConsulta();
   const [filtros, setFiltros] = useState<FiltrosEntregas>(filtrosEntregas);
+  /** Los elegidos en otra pantalla. */
+  const [solo, setSolo] = useState<string[]>(() => idsDe(inicial.get("pedidos")));
   const [cliente, setCliente] = useState("");
   const [mas, setMas] = useState(false);
   const [fuera, setFuera] = useState<string[]>([]);
@@ -47,7 +51,7 @@ export function EntregasEnBloque() {
   }, []);
 
   const viendoResultado = reparto.proceso !== null;
-  const cuerpo = useMemo(() => cuerpoEntregas(filtros, fuera, cantidades), [filtros, fuera, cantidades]);
+  const cuerpo = useMemo(() => cuerpoEntregas(filtros, fuera, cantidades, solo), [filtros, fuera, cantidades, solo]);
   useEffect(() => {
     if (viendoResultado) return;
     let vigente = true;
@@ -103,10 +107,11 @@ export function EntregasEnBloque() {
         </div>
       </div>
 
+      {solo.length > 0 && <p className="aviso" role="note">{solo.length === 1 ? "1 pedido seleccionado." : `${solo.length} pedidos seleccionados.`} <button type="button" className="enlace" onClick={() => setSolo([])}>Todos los pendientes</button></p>}
       <section className="tarjeta-lista tarjeta-seccion filtros-riesgo" aria-label="Líneas a entregar">
         <div className="rejilla-filtros">
           <div className="campo"><label htmlFor="eb_fecha">Fecha de los albaranes</label><input id="eb_fecha" type="date" value={filtros.fecha} onChange={(e) => poner({ fecha: e.target.value })} /></div>
-          <div className="campo"><label htmlFor="eb_hasta">Pedidos para entregar hasta</label><input id="eb_hasta" type="date" value={filtros.hasta || filtros.fecha} onChange={(e) => poner({ hasta: e.target.value === filtros.fecha ? "" : e.target.value })} /></div>
+          <div className="campo"><label htmlFor="eb_hasta">Pedidos para entregar hasta</label><input id="eb_hasta" type="date" disabled={solo.length > 0} value={filtros.hasta || filtros.fecha} onChange={(e) => poner({ hasta: e.target.value === filtros.fecha ? "" : e.target.value })} /></div>
           <div className="campo">
             <label htmlFor="eb_cliente">Cliente</label>
             {filtros.clienteId

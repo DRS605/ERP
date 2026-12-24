@@ -334,6 +334,29 @@ facturas que saldrían y después emite las que se dejen marcadas.
 
 La **facturación periódica** (`facturas-periodicas.md`) también emite cada factura por separado: la que falla no deja nada a medias en las demás.
 
+### Documentos pendientes (V5a)
+
+**Ventas › Análisis › Documentos pendientes** (`/documentos-pendientes?ver=presupuestos|pedidos|albaranes`) reúne lo que
+espera algo. Las tres clases comparten filtros (cliente, comercial, zona de reparto, fechas y texto; en pedidos y
+albaranes, también el almacén), agrupación con subtotales, impreso en detalle o en resumen y hoja de cálculo. Las cifras
+de cabecera son también filtros. La dirección conserva lo que se está viendo, para guardarla o volver a ella.
+
+- **Presupuestos**: sin enviar, enviados, próximos a caducar (7 días), caducados y aceptados en parte, con los días desde
+  el envío y hasta el fin de la validez. De uno aceptado en parte cuenta lo que falta por pedir. Con varios a la vez:
+  enviar por correo, imprimir, modificar la validez, rechazar y cerrar lo pendiente.
+- **Pedidos**: una fila por línea pendiente de servir, con lo servido, los días de retraso, los kilos netos y las
+  existencias que la cubren. Las existencias se reparten entre todos los pedidos en el mismo orden que al entregar en
+  bloque (urgentes y, después, fecha de entrega) y antes de filtrar, así que no cambian con los filtros. Agrupado por
+  artículo suma lo pendiente, lo disponible y lo que está por recibir de proveedores. Sin fecha de entrega, el filtro por
+  fechas usa la del pedido.
+- **Albaranes**: los no facturados, o facturados en parte, con los días desde la entrega y el **plazo de factura**: el
+  día 15 del mes siguiente o, si se factura a un particular, el último del mes (arts. 11.1 y 13.2 del RD 1619/2012).
+- Los pedidos y albaranes seleccionados, hasta 200, pasan a **Entregar pedidos en bloque** (`?pedidos=`) y a **Facturar en
+  bloque** (`?albaranes=`), que preparan solo esos.
+
+La cartera es `CarteraDePedidos` (Facturación) y el informe, `ConsultarDocumentosPendientes` (Informes). Lee hasta 5.000
+documentos de cada clase; si hay más, lo avisa.
+
 ### Impreso, correo y portal
 
 - El albarán se imprime **sin precios**, salvo que la ficha del cliente diga «Albaranes con precios»
@@ -406,6 +429,8 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
 | `PUT` | `/presupuestos/{id}` | `factura.emitir` | Lo cambia entero, mientras es un borrador. Sin `cabecera`, sigue la que tiene. |
 | `DELETE` | `/presupuestos/{id}` | `factura.emitir` | Borra un borrador; si era otra versión, la anterior vuelve a valer. |
 | `PUT` | `/presupuestos/{id}/seguimiento` | `factura.emitir` | Hasta cuándo vale (mientras no conteste) y las notas internas. |
+| `PUT` | `/presupuestos/{id}/validez` | `factura.emitir` | Solo hasta cuándo vale: las notas internas no cambian. |
+| `POST` | `/presupuestos/impresion` · `/pedidos-venta/impresion` | `factura.leer` | Un solo PDF con varios (`ids`, hasta 300). |
 | `POST` | `/presupuestos/{id}/enviado` · `/borrador` · `/reabrir` | `factura.emitir` | Ya lo tiene el cliente; vuelve a ser un borrador; un rechazado vuelve a estar pendiente, y lo dado por cerrado, por pedir. |
 | `POST` | `/presupuestos/{id}/cerrar` | `factura.emitir` | Lo que falta de esas `lineas`, o de todas, ya no se espera, con su `motivo`. |
 | `POST` | `/presupuestos/{id}/version` | `factura.emitir` | Otra versión, en borrador. **201** |
@@ -488,6 +513,8 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
   - `EntregasEnBloqueEndpointsTests`: reparto por día de entrega y por lo que hay, tres maneras de entregar, cantidades a mano, juntar pedidos,
     reservas de otros, clientes bloqueados, lo que cambia entre la propuesta y el albarán, impresión conjunta y permisos. Cada cliente con los albaranes que
     pide en su ficha.
+  - `DocumentosPendientesEndpointsTests`: existencias repartidas antes de filtrar, plazo de factura, validez cambiada sin perder las notas, varios
+    presupuestos en un PDF, entrega en bloque de los elegidos, impresos, hoja de cálculo, agrupaciones no válidas y aislamiento entre empresas.
   - `TrazaVentasEndpointsTests`: la cadena entera desde cualquiera de sus documentos, con una factura anulada, una rectificativa y una carta de porte; un albarán de
     dos pedidos facturado por pedido (PDF, factura electrónica y búsqueda); factura directa de un pedido o de un presupuesto; el número del cliente y hasta cuándo se cambia.
 - **Unitarios** (`PresupuestoTests`, `PresupuestoPorPartesTests`, `FacturacionPedidoVentaTests`, `AlbaranVentaTests`, `PeriodosFacturaTests`, `RepartoDeStockTests`): las mismas reglas sobre el dominio.

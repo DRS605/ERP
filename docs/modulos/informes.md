@@ -428,6 +428,7 @@ Para que una empresa del grupo venda a otro precio no hace falta otra ficha: su 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | `GET` | `/informes/dashboard` | permiso `informe.leer` | Panel principal. |
+| `GET` | `/informes/documentos-pendientes/{presupuestos\|pedidos\|albaranes}` · `/pdf` · `/csv` | `informe.leer` · `datos.exportar` (CSV) | Documentos de venta pendientes. Filtros: `desde`, `hasta`, `cliente`, `comercial`, `zona`, `almacen`, `texto`, `situacion`, `agrupar`; `resumen=true` en el PDF. Ver [ventas](ventas.md). |
 | `GET` | `/informes/libro-iva` | permiso `informe.leer` | Libro de IVA del periodo. |
 | `GET` | `/informes/libro-iva/csv` | permiso `datos.exportar` | Exportación CSV. |
 | `GET` | `/informes/igic/csv` | permiso `datos.exportar` | Liquidación del IGIC de un trimestre (420) o del año (425). |

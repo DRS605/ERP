@@ -135,9 +135,12 @@ export function ConceptosDeLinea({ linea, columnas, ...p }: ParaEscribir & { lin
 
 /** Un concepto adicional de una línea que ya no se cambia. */
 export interface ConceptoPuesto { concepto: string; impuesto: string; importe: number; detalle?: string }
-/** Los que van aparte, de los de un documento guardado que son de esa línea. */
-export const puestosEnLinea = (cargos: CargoVenta[] | null | undefined, lineaId: string | undefined): ConceptoPuesto[] => vanAparte(cargos).filter((c) => !!c.lineaId && c.lineaId === lineaId).map((c) => ({
-  concepto: enTotales(c), impuesto: c.porcentajeIva === null || c.porcentajeIva === undefined ? c.codigoIva : etiquetaCorta({ codigo: c.codigoIva, porcentaje: c.porcentajeIva }), importe: c.importe, detalle: enFrase(partesDetalle(c)),
+/**
+ * Los que van aparte, de los de un documento guardado que son de esa línea.
+ * @param tipoDe Cómo se escribe un impuesto del que no se guardó el porcentaje.
+ */
+export const puestosEnLinea = (cargos: CargoVenta[] | null | undefined, lineaId: string | undefined, tipoDe: (codigo: string) => string = (codigo) => codigo): ConceptoPuesto[] => vanAparte(cargos).filter((c) => !!c.lineaId && c.lineaId === lineaId).map((c) => ({
+  concepto: enTotales(c), impuesto: c.porcentajeIva === null || c.porcentajeIva === undefined ? tipoDe(c.codigoIva) : etiquetaCorta({ codigo: c.codigoIva, porcentaje: c.porcentajeIva }), importe: c.importe, detalle: enFrase(partesDetalle(c)),
 }));
 /**
  * Debajo de su línea, con su impuesto y lo que suma cada uno.

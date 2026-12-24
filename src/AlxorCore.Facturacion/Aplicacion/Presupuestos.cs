@@ -186,6 +186,9 @@ public sealed record PresupuestoResumen(
     /// <summary>Lo que suma, sin impuestos y en euros.</summary>
     public decimal Base { get; init; }
 
+    /// <summary>Lo que aún no se ha pedido ni entregado, sin impuestos y en euros: entero mientras no se ha aceptado.</summary>
+    public decimal BasePendiente { get; init; }
+
     public string Divisa { get; init; } = DivisasConocidas.Euro;
 
     /// <summary>Lo que suma en su moneda, sin impuestos, si no es el euro.</summary>
@@ -217,6 +220,7 @@ public sealed record PresupuestoResumen(
             FacturarANombre = p.FacturarANombre,
             Lineas = p.Lineas.Count,
             Base = p.Moneda.AEuros(p.BaseImponible),
+            BasePendiente = p.Moneda.AEuros(p.BasePendiente),
             Divisa = p.Divisa,
             BaseDivisa = p.Moneda.EsEuro ? null : p.BaseImponible,
             TotalDivisa = p.Moneda.EsEuro ? null : p.Total,
@@ -258,6 +262,9 @@ public sealed record FiltroPresupuestos(DateOnly? Desde = null, DateOnly? Hasta 
     Guid? ComercialId = null, string? Texto = null)
 {
     public const int Maximo = 1000;
+
+    /// <summary>Cuántos se devuelven como mucho.</summary>
+    public int Limite { get; init; } = Maximo;
 }
 
 /// <summary>Repositorio de presupuestos (escritura).</summary>
@@ -411,6 +418,10 @@ public sealed class DecidirPresupuesto
     /// <summary>Le da más días o apunta lo que se habla con el cliente, aunque ya lo tenga.</summary>
     public Task<Resultado> SeguirAsync(Guid empresaId, Guid id, DateOnly? validez, string? notasInternas, CancellationToken ct = default) =>
         CambiarAsync(empresaId, id, p => p.Seguir(validez ?? p.Validez, notasInternas), ct);
+
+    /// <summary>Cambia solo hasta cuándo vale.</summary>
+    public Task<Resultado> PonerValidezAsync(Guid empresaId, Guid id, DateOnly validez, CancellationToken ct = default) =>
+        CambiarAsync(empresaId, id, p => p.Seguir(validez, p.Cabecera?.NotasInternas), ct);
 
     /// <summary>Borra un borrador que el cliente no ha visto. Si era una versión nueva, la anterior vuelve a estar como estaba.</summary>
     public async Task<Resultado> EliminarAsync(Guid empresaId, Guid id, CancellationToken ct = default)

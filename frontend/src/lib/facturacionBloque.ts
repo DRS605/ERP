@@ -89,9 +89,13 @@ export interface FiltrosFacturacion {
 export const filtrosFacturacion = (): FiltrosFacturacion => ({
   fechaEmision: hoyIso(), desde: "", hasta: "", clienteId: "", tipoCliente: "", zonaId: "", comercialId: "", almacenId: "", periodicidad: "", agrupacion: "", serie: "", formaPagoId: "",
 });
-/** Lo que se envía para preparar las facturas: lo que no se elige va a null. */
-export const cuerpoPropuesta = (f: FiltrosFacturacion, albaranesFuera: string[]) => ({
+/**
+ * Lo que se envía para preparar las facturas: lo que no se elige va a null.
+ * @param albaranIds Solo estos, elegidos en otra pantalla. Vacío = todos los pendientes.
+ */
+export const cuerpoPropuesta = (f: FiltrosFacturacion, albaranesFuera: string[], albaranIds: string[] = []) => ({
   ...Object.fromEntries(Object.entries(f).map(([clave, valor]) => [clave, valor || null])), albaranesFuera: albaranesFuera.length > 0 ? albaranesFuera : null,
+  ...(albaranIds.length > 0 ? { albaranIds } : {}),
 });
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];

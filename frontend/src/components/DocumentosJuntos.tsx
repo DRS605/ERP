@@ -10,6 +10,14 @@ interface NoEnviado extends DocumentoElegido { motivo: string }
 
 /** De cada clase de documento, su ruta en la API y en la pantalla, y cómo se nombra. */
 const CLASES = {
+  presupuesto: {
+    api: "/presupuestos", ficha: "/presupuestos", archivo: (n: string) => n, varios: "presupuestos", el: "el presupuesto", uno: "1 presupuesto enviado", muchos: "presupuestos enviados", juntos: "Imprimir en un PDF",
+    fallo: "1 no enviado:", cada: "Cada presupuesto se envía a los emails para presupuestos de su cliente.", emails: "emails para presupuestos",
+  },
+  pedido: {
+    api: "/pedidos-venta", ficha: "/pedidos-venta", archivo: (n: string) => `pedido-${n}`, varios: "pedidos", el: "el pedido", uno: "1 pedido enviado", muchos: "pedidos enviados", juntos: "Imprimir en un PDF",
+    fallo: "1 no enviado:", cada: "Cada pedido se envía a los emails para pedidos de su cliente.", emails: "emails para pedidos",
+  },
   factura: {
     api: "/facturas", ficha: "/facturas", archivo: (n: string) => n, varios: "facturas", el: "la factura", uno: "1 factura enviada", muchos: "facturas enviadas", juntos: "Imprimir en un PDF",
     fallo: "1 no enviada:", cada: "Cada factura se envía a los emails para facturas de su cliente.", emails: "emails para facturas",
@@ -23,7 +31,8 @@ const CLASES = {
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : "No se ha podido generar.");
 
 /** Lo que se hace con varios documentos a la vez: imprimirlos en un solo PDF o mandar cada uno a su cliente. */
-export function DocumentosJuntos({ clase, documentos }: { clase: keyof typeof CLASES; documentos: DocumentoElegido[] }) {
+/** @param onEnviados Después de enviarlos todos. */
+export function DocumentosJuntos({ clase, documentos, onEnviados }: { clase: keyof typeof CLASES; documentos: DocumentoElegido[]; onEnviados?: () => void }) {
   const c = CLASES[clase];
   const toast = useToast();
   const [imprimiendo, setImprimiendo] = useState(false);
@@ -61,6 +70,7 @@ export function DocumentosJuntos({ clase, documentos }: { clase: keyof typeof CL
     const bien = hechos - malos.length;
     const faltan = van.length - hechos;
     if (bien > 0) toast(`${bien === 1 ? c.uno : `${bien} ${c.muchos}`}${faltan > 0 ? `; ${faltan} sin enviar` : ""}.`, "ok");
+    if (malos.length === 0 && faltan === 0) onEnviados?.();
   }
 
   return (

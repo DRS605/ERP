@@ -193,6 +193,14 @@ describe("Facturar en bloque", () => {
     expect(emisiones()).toHaveLength(2);
   });
 
+  it("con los albaranes elegidos en otra pantalla se preparan solo esos", async () => {
+    montar("/facturacion-bloque?albaranes=a1");
+    expect(await screen.findByText("1 albarán seleccionado.", { exact: false })).toBeInTheDocument();
+    await waitFor(() => expect(propuestasPedidas()[0]?.[1]).toMatchObject({ albaranIds: ["a1"] }));
+    fireEvent.click(boton("Todos los pendientes"));
+    await waitFor(() => expect(propuestasPedidas().slice(-1)[0][1]).not.toHaveProperty("albaranIds"));
+  });
+
   it("la lista de facturas también imprime y envía las elegidas", async () => {
     archivo.mockResolvedValue(new Blob());
     montar("/facturas");

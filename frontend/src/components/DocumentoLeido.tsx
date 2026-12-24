@@ -64,7 +64,7 @@ export function LineasLeidas<L extends LineaLeida>({ titulo, lineas, cargos, tot
                 <td data-titulo="Impuesto">{tipoDe(l.codigoIva)}</td>
                 <td data-titulo="Base" className="num">{dinero(l.base)}</td>
               </tr>
-              <FilasConceptos conceptos={puestosEnLinea(cargos, l.id)} columnas={6 + avance.length} />
+              <FilasConceptos conceptos={puestosEnLinea(cargos, l.id, tipoDe)} columnas={6 + avance.length} />
             </Fragment>
           ))}
         </tbody>

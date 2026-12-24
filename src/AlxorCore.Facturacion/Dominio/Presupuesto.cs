@@ -379,6 +379,10 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     /// <summary>Queda algo que no está ni entregado ni en un pedido, y que el cliente no ha dicho que ya no quiere.</summary>
     public bool ConPendiente => _lineas.Any(l => l.Pendiente > 0m);
 
+    /// <summary>Lo que falta por pedir o entregar, sin impuestos: todo mientras el cliente no contesta.</summary>
+    public decimal BasePendiente => Abierto ? BaseImponible
+        : Recuperable ? Redondeo.Dos(_lineas.Sum(l => Redondeo.Dos(l.Pendiente * l.PrecioUnitario * (1m - (l.PorcentajeDescuento / 100m))))) : 0m;
+
     /// <summary>Lo que quede de él se puede pasar a un pedido o a un albarán: está abierto, o aceptado sin facturarlo entero.</summary>
     public bool Recuperable => Abierto || (Estado == EstadoPresupuesto.Aceptado && FacturaId is null);
 

@@ -206,6 +206,22 @@ describe("Entregar pedidos en bloque", () => {
   });
 });
 
+describe("Con los pedidos elegidos en otra pantalla", () => {
+  it("se preparan solo esos, sea cual sea su fecha, hasta que se piden todos", async () => {
+    [get, post].forEach((f) => f.mockReset());
+    get.mockImplementation((r: string) => Promise.resolve(MAESTROS[r.split("?")[0]] ?? []));
+    post.mockResolvedValue(PROPUESTA);
+    montar("/entregas-bloque?pedidos=p1,p2");
+    expect(await screen.findByText("2 pedidos seleccionados.", { exact: false })).toBeInTheDocument();
+    await repartido({ pedidos: ["p1", "p2"] });
+    expect(pedidas()).toHaveLength(1);
+    expect(screen.getByLabelText("Pedidos para entregar hasta")).toBeDisabled();
+    fireEvent.click(boton("Todos los pendientes"));
+    await waitFor(() => expect(pedidas().slice(-1)[0]).not.toHaveProperty("pedidos"));
+    expect(screen.queryByText(/pedidos seleccionados\./)).toBeNull();
+  });
+});
+
 describe("Lo que se pide y lo que se dice", () => {
   it("solo se envían las cantidades y los pedidos que se han tocado", () => {
     const f = { ...filtrosEntregas(), fecha: "2026-12-23" };

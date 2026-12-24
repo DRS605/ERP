@@ -80,12 +80,38 @@ public static class EndpointsDocumentos
             .WithTags("Documentos").WithSummary("Descarga el PDF de un presupuesto, en el idioma del cliente o en otro (idioma=es para una copia en español).")
             .RequierePermiso(Permisos.FacturaLeer);
 
+        rutas.MapPost("/presupuestos/impresion", async (ImprimirFacturasPeticion peticion, IContextoEmpresa contexto, GenerarPdfPresupuesto caso, CancellationToken ct) =>
+            {
+                if (contexto.EmpresaId is not { } empresaId)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                var pdf = await caso.VariosAsync(empresaId, peticion.Ids, ct: ct).ConfigureAwait(false);
+                return pdf.EsCorrecto ? Results.File(pdf.Valor.Contenido, "application/pdf", pdf.Valor.NombreArchivo) : ResultadosHttp.AProblema(pdf.Error);
+            })
+            .WithTags("Documentos").WithSummary("Un solo PDF con varios presupuestos, en el orden en que se piden.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
         rutas.MapPost("/presupuestos/{id:guid}/enviar", EnviarPresupuestoAsync)
             .WithTags("Documentos").WithSummary("Envía el presupuesto por correo con el PDF adjunto.")
             .RequierePermiso(Permisos.FacturaLeer);
 
         rutas.MapGet("/pedidos-venta/{id:guid}/pdf", PdfPedidoVentaAsync)
             .WithTags("Documentos").WithSummary("Descarga el PDF de un pedido de venta, en el idioma del cliente o en otro (idioma=es para una copia en español).")
+            .RequierePermiso(Permisos.FacturaLeer);
+
+        rutas.MapPost("/pedidos-venta/impresion", async (ImprimirFacturasPeticion peticion, IContextoEmpresa contexto, GenerarPdfPedidoVenta caso, CancellationToken ct) =>
+            {
+                if (contexto.EmpresaId is not { } empresaId)
+                {
+                    return ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."));
+                }
+
+                var pdf = await caso.VariosAsync(empresaId, peticion.Ids, ct: ct).ConfigureAwait(false);
+                return pdf.EsCorrecto ? Results.File(pdf.Valor.Contenido, "application/pdf", pdf.Valor.NombreArchivo) : ResultadosHttp.AProblema(pdf.Error);
+            })
+            .WithTags("Documentos").WithSummary("Un solo PDF con varios pedidos de venta, en el orden en que se piden.")
             .RequierePermiso(Permisos.FacturaLeer);
 
         rutas.MapPost("/pedidos-venta/{id:guid}/enviar", EnviarPedidoVentaAsync)

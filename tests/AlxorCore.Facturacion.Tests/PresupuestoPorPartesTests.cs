@@ -52,6 +52,17 @@ public sealed class PresupuestoPorPartesTests
     private static PresupuestosEnPedidos Caso(AvisosDichos? avisos = null) => new(null!, Reloj, avisos ?? new AvisosDichos());
 
     [Fact]
+    public void Mientras_esta_abierto_lo_pendiente_es_toda_su_base_y_pedido_en_parte_lo_que_falta()
+    {
+        var p = Oferta();
+        p.BasePendiente.Should().Be(p.BaseImponible);
+        p.RegistrarPedido([(p.Lineas[0].Id, 6m)]).EsCorrecto.Should().BeTrue();
+        p.BasePendiente.Should().Be(23m, "4 naranjas a 2 € y 5 limones a 3 €");
+        p.DarPorCerrado([p.Lineas[1].Id], null).EsCorrecto.Should().BeTrue();
+        p.BasePendiente.Should().Be(8m);
+    }
+
+    [Fact]
     public void Se_pide_en_varias_veces_y_lo_que_falta_se_puede_cerrar_y_volver_a_abrir()
     {
         var p = Oferta();

@@ -75,10 +75,14 @@ export const filtrosEntregas = (): FiltrosEntregas => ({
 /** Lo que se quiere entregar de algunas líneas, por su identificador, y de qué pedido son. */
 export type Cantidades = Record<string, { pedidoId: string; cantidad: number }>;
 
-/** Lo que se envía para preparar los albaranes: lo que no se elige va a null. */
-export const cuerpoEntregas = (f: FiltrosEntregas, pedidosFuera: string[], cantidades: Cantidades) => ({
+/**
+ * Lo que se envía para preparar los albaranes: lo que no se elige va a null.
+ * @param pedidos Solo estos, elegidos en otra pantalla. Vacío = todos los pendientes.
+ */
+export const cuerpoEntregas = (f: FiltrosEntregas, pedidosFuera: string[], cantidades: Cantidades, pedidos: string[] = []) => ({
   ...Object.fromEntries(Object.entries(f).map(([clave, valor]) => [clave, valor === "" ? null : valor])),
   pedidosFuera: pedidosFuera.length > 0 ? pedidosFuera : null,
+  ...(pedidos.length > 0 ? { pedidos } : {}),
   cantidades: Object.keys(cantidades).length > 0 ? Object.entries(cantidades).map(([lineaPedidoId, c]) => ({ lineaPedidoId, cantidad: c.cantidad })) : null,
 });
 

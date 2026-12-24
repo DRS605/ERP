@@ -90,6 +90,7 @@ import { CambiosPrecio } from "./pages/CambiosPrecio";
 import { CodigosBarras } from "./pages/CodigosBarras";
 import { Margenes } from "./pages/Margenes";
 import { CargosAcreedor } from "./pages/CargosAcreedor";
+import { DocumentosPendientes } from "./pages/DocumentosPendientes";
 import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 import { DocumentosAlmacen } from "./pages/DocumentosAlmacen";
@@ -173,6 +174,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/codigos-barras", element: <CodigosBarras /> },
   { path: "/margenes", element: <Margenes /> },
   { path: "/cargos-acreedor", element: <CargosAcreedor /> },
+  { path: "/documentos-pendientes", element: <DocumentosPendientes /> },
   { path: "/impuesto-plastico", element: <ImpuestoPlastico /> },
   { path: "/iva-impagados", element: <IvaImpagados /> },
   { path: "/solicitudes-compra", element: <SolicitudesCompra /> },

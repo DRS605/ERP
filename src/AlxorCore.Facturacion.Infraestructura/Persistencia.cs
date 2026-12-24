@@ -836,11 +836,11 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
                 || p.Lineas.Any(l => EF.Functions.ILike(l.Descripcion, patron, "\\")));
         }
 
-        var hallados = await consulta.OrderByDescending(p => p.Fecha).ThenByDescending(p => p.NumeroCompleto).Take(FiltroPresupuestos.Maximo + 1).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
-        var lista = hallados.Take(FiltroPresupuestos.Maximo).ToList();
+        var hallados = await consulta.OrderByDescending(p => p.Fecha).ThenByDescending(p => p.NumeroCompleto).Take(filtro.Limite + 1).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
+        var lista = hallados.Take(filtro.Limite).ToList();
         var acabaron = await AcabaronEnAsync(lista, ct).ConfigureAwait(false);
         return new ListaPresupuestos(lista.ConvertAll(p => PresupuestoResumen.De(p, hoy) with { AcaboEn = acabaron.GetValueOrDefault(p.Id) }),
-            hallados.Count > FiltroPresupuestos.Maximo);
+            hallados.Count > filtro.Limite);
     }
 
     private static IQueryable<Presupuesto> Abiertos(IQueryable<Presupuesto> consulta) => consulta.Where(p => p.Estado == EstadoPresupuesto.Borrador || p.Estado == EstadoPresupuesto.Enviado);
