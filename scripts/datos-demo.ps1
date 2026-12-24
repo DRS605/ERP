@@ -1040,8 +1040,9 @@ $embarque = Call POST "/pedidos-venta/desde-presupuesto" @{ presupuestoId = $aco
 $embarque = Call GET "/pedidos-venta/$($embarque.id)"
 $salida = Call POST "/pedidos-venta/$($embarque.id)/entregar" @{ lineas = @($embarque.lineas | ForEach-Object { @{ lineaPedidoId = $_.id; cantidad = $_.cantidad } }) }
 $enDolares = Call POST "/albaranes-venta/facturar" @{ albaranIds = @($salida.id) }
+$cobro = (Call POST "/cobros" @{ facturaId = $enDolares.id; importe = 0; importeDivisa = 200; metodo = "Transferencia" }).movimientos[0]
 $siguiente = Call POST "/pedidos-venta" @{ clienteId = $miami; confirmar = $true; referencia = "PO-7802"; lineas = @(@{ productoId = $productos["LIBRO"]; cantidad = 6 }) }
-Paso "un cliente de Miami que paga en dolares: la factura $($enDolares.numeroCompleto), de $($enDolares.enDivisa.total) USD al cambio acordado, y el pedido $($siguiente.numeroCompleto) al de su dia"
+Paso "un cliente de Miami que paga en dolares: la factura $($enDolares.numeroCompleto), de $($enDolares.enDivisa.total) USD al cambio acordado y cobrada en parte (200 USD, con $($cobro.diferenciaCambio) EUR de diferencia de cambio), y el pedido $($siguiente.numeroCompleto) al de su dia"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

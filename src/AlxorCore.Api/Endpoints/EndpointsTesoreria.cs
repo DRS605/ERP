@@ -171,6 +171,13 @@ public static class EndpointsTesoreria
             .WithTags("Tesorería").WithSummary("Genera un fichero de confirming (Cuaderno 68) para pagar los gastos indicados.")
             .RequierePermiso(Permisos.PagoRegistrar);
 
+        rutas.MapGet("/tesoreria/diferencias-cambio", async (DateOnly? desde, DateOnly? hasta, IContextoEmpresa contexto, ListarDiferenciasCambio caso, CancellationToken ct) =>
+                contexto.EmpresaId is { } empresaId
+                    ? Results.Ok(await caso.EjecutarAsync(empresaId, desde, hasta, ct).ConfigureAwait(false))
+                    : ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero.")))
+            .WithTags("Tesorería").WithSummary("Diferencias de cambio de los cobros de facturas en otra moneda.")
+            .RequierePermiso(Permisos.FacturaLeer);
+
         rutas.MapGet("/tesoreria/previsiones", ListarPrevisionesAsync)
             .WithTags("Tesorería").WithSummary("Lista los ingresos y gastos previstos (previsión de tesorería).")
             .RequierePermiso(Permisos.FacturaLeer);

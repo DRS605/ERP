@@ -65,6 +65,9 @@ a la fecha de valoración y devuelve, por posición, la diferencia y su cuenta (
 de ingresos, gastos y neto. Es la base de la **revalorización de saldos en divisa** al cierre del
 ejercicio.
 
+La diferencia **al cobrar** una factura en otra moneda la calcula Tesorería con lo que ha entrado en el banco (ver «Cobros
+en otra moneda» en `tesoreria.md`).
+
 ## API
 
 | Método | Ruta | Auth | Descripción |
@@ -86,8 +89,8 @@ Esquema **`divisas`**, tabla `tipo_cambio` (RLS por empresa; índice único `emp
 ## Alcance y siguiente paso
 
 El presupuesto, el pedido, el albarán y la factura de venta ya van en la moneda del cliente (V2d2b), con
-su importe en ella y su contravalor en euros al cambio del documento. Lo que se declara y se contabiliza
-va en euros. Falta registrar los **gastos y las compras** en otra moneda y la **revalorización de
+su importe en ella y su contravalor en euros al cambio del documento, y se cobran en ella con su diferencia de
+cambio (V2d2c). Lo que se declara y se contabiliza va en euros. Falta registrar los **gastos y las compras** en otra moneda y la **revalorización de
 saldos** al cierre del ejercicio.
 
 ## Tests

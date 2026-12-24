@@ -52,7 +52,7 @@ El portal no es solo consulta: el cliente puede **hacer pedidos** (self-service 
   Cada artículo con control de stock trae su **disponibilidad** (existencias del catálogo), que el
   portal muestra como «En stock» / «Sin stock»; los servicios no llevan indicador.
 - **En su moneda**: si se le factura en dólares, los precios, el pedido y sus documentos van en dólares al cambio
-  del día. Mientras no haya un cambio para ella, en euros. Lo pendiente de pago y los totales de la cuenta van en euros.
+  del día. Mientras no haya un cambio para ella, en euros. Lo pendiente de cada factura también va en la suya; los totales de la cuenta, en euros.
 - **Pedido**: `/portal/pedidos` crea un **Pedido de venta en borrador** a nombre del cliente del token.
   El **precio lo fija el servidor** desde la tarifa del cliente y la cantidad pedida —nunca se confía el precio que mande el
   navegador—, y el pedido entra en el circuito normal de ventas del ERP para que la empresa lo **revise

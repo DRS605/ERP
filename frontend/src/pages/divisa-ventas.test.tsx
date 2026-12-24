@@ -42,7 +42,7 @@ const BASE = (): Record<string, unknown> => ({
   "/tipos-iva": [{ codigo: "IVA21", nombre: "IVA 21%", porcentaje: 21, activo: true }, { codigo: "IVA4", nombre: "IVA 4%", porcentaje: 4, activo: true }],
   "/productos/buscar": { elementos: [NARANJA] }, "/productos/nar": NARANJA, "/inventario/disponibilidad/nar": { fisicoTotal: 80, reservadoTotal: 0, disponibleTotal: 80, porAlmacen: [] },
   "/facturas/lista": { hayMas: false, facturas: [facturaEnLista({ divisa: "USD", totalDivisa: 133.1 })] }, "/facturas/f1": FACTURA, "/formas-pago": [{ id: "fp1", nombre: "Transferencia", activo: true }],
-  "/facturas/f1/cobro": { total: 121, cobrado: 0, pendiente: 121, situacion: "PorCobrar", cobros: [], vencimientos: [{ numero: 1, fecha: "2099-12-31", importe: 121, pendiente: 121, vencido: false, remesaId: null, remesaNumero: null, remesaCobrada: false }] },
+  "/facturas/f1/cobro": { total: 121, cobrado: 0, pendiente: 121, pendienteDivisa: 133.1, situacion: "PorCobrar", cobros: [], vencimientos: [{ numero: 1, fecha: "2099-12-31", importe: 121, pendiente: 121, pendienteDivisa: 133.1, vencido: false, remesaId: null, remesaNumero: null, remesaCobrada: false }] },
 });
 /** Los precios que da el servidor: 3,85 USD la naranja, o 3,5 €. */
 const precios = (c: { divisa?: string; lineas: { productoId: string }[] }) => c.lineas.map(({ productoId }) => {
@@ -159,12 +159,12 @@ describe("Una factura en otra moneda", () => {
     expect(texto).toContain("Son 121,00 €, a 1 € = 1,1000 USD.");
   });
 
-  it("sus vencimientos van en su moneda y lo que falta por cobrar en euros", async () => {
+  it("sus vencimientos y lo que falta por cobrar van en su moneda", async () => {
     montar("/facturas/f1");
     fireEvent.click(await screen.findByRole("tab", { name: "Vencimientos y cobros" }));
     expect(await screen.findByLabelText("Importe del vencimiento 1")).toHaveValue(133.1);
     expect(screen.getByRole("columnheader", { name: "Importe, USD" })).toBeInTheDocument();
-    expect(liso(document.body.textContent)).toContain("Pendiente: 121,00 €");
+    expect(liso(document.body.textContent)).toContain("Pendiente: 133,10 USD");
     escribir("Importe del vencimiento 1", "100");
     expect(liso(screen.getByRole("alert").textContent)).toBe("Faltan 33,10 USD por repartir.");
     pulsar("+ Añadir un vencimiento");

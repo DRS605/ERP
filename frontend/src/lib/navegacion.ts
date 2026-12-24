@@ -110,7 +110,7 @@ export const AREAS: Area[] = [
     grupos: [
       { titulo: "Cartera", entradas: [e("/cobros", "Cobros"), e("/pagos", "Pagos"), e("/remesas", "Remesas")] },
       { titulo: "Bancos", entradas: [e("/cuentas-bancarias", "Cuentas bancarias"), e("/conciliacion", "Conciliación"), e("/financiacion", "Financiación")] },
-      { titulo: "Análisis", entradas: [e("/prevision-tesoreria", "Previsión de tesorería"), e("/riesgo-clientes", "Riesgo de clientes")] },
+      { titulo: "Análisis", entradas: [e("/prevision-tesoreria", "Previsión de tesorería"), e("/riesgo-clientes", "Riesgo de clientes"), e("/diferencias-cambio", "Diferencias de cambio")] },
     ],
   },
   {

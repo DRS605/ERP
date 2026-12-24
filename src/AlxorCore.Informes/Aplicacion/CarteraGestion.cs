@@ -216,9 +216,12 @@ public sealed class GenerarAgingCartera
 }
 
 /// <summary>Una línea de la cartera de cobro: un vencimiento pendiente de una factura.</summary>
+/// <param name="Divisa">La moneda de la factura. Los importes son en euros.</param>
+/// <param name="PendienteDivisa">Lo que falta de ese plazo en su moneda. Null si es el euro.</param>
 public sealed record LineaCarteraVencimientoDto(
     Guid FacturaId, string NumeroCompleto, Guid? ClienteId, string ClienteNombre,
-    int Numero, int TotalPlazos, DateOnly Fecha, decimal Importe, decimal Pendiente, int DiasVencido, string Tramo);
+    int Numero, int TotalPlazos, DateOnly Fecha, decimal Importe, decimal Pendiente, int DiasVencido, string Tramo,
+    string Divisa = DivisasConocidas.Euro, decimal? PendienteDivisa = null);
 
 /// <summary>Cartera de cobro detallada por vencimientos pendientes.</summary>
 public sealed record CarteraVencimientosDto(DateOnly ALaFecha, decimal TotalPendiente, IReadOnlyList<LineaCarteraVencimientoDto> Vencimientos);
@@ -253,11 +256,16 @@ public sealed class GenerarCarteraVencimientos
         var liquidado = await _tesoreria.LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria.Factura, ids, ct).ConfigureAwait(false);
         var vencimientos = await _facturas.VencimientosPorFacturaAsync(empresaId, ids, ct).ConfigureAwait(false);
 
+        var enDivisa = await _tesoreria.LiquidadoDivisaPorDocumentosAsync(TipoDocumentoTesoreria.Factura, facturas.Where(f => f.TotalDivisa is not null).Select(f => f.Id).ToList(), ct).ConfigureAwait(false);
+
         var lineas = new List<LineaCarteraVencimientoDto>();
         foreach (var f in facturas)
         {
             var cobrado = liquidado.TryGetValue(f.Id, out var l) ? l : 0m;
             var pendientes = CarteraMultiplazo.PendientePorVencimiento(f.Id, f.Total, f.FechaVencimiento, cobrado, vencimientos);
+            var enSuMoneda = f.TotalDivisa is { } total
+                ? CarteraMultiplazo.PendientePorVencimiento(f.Id, total, f.FechaVencimiento, enDivisa.GetValueOrDefault(f.Id), vencimientos, enDivisa: true).ToDictionary(v => v.Numero, v => v.Pendiente)
+                : null;
             var totalPlazos = pendientes.Count;
             foreach (var p in pendientes)
             {
@@ -268,7 +276,8 @@ public sealed class GenerarCarteraVencimientos
 
                 var dias = hoy.DayNumber - p.Fecha.DayNumber;
                 lineas.Add(new LineaCarteraVencimientoDto(
-                    f.Id, f.NumeroCompleto, f.ClienteId, f.ClienteNombre, p.Numero, totalPlazos, p.Fecha, p.Importe, p.Pendiente, Math.Max(0, dias), Clasificar(dias)));
+                    f.Id, f.NumeroCompleto, f.ClienteId, f.ClienteNombre, p.Numero, totalPlazos, p.Fecha, p.Importe, p.Pendiente, Math.Max(0, dias), Clasificar(dias),
+                    f.Divisa, enSuMoneda?.GetValueOrDefault(p.Numero)));
             }
         }
 

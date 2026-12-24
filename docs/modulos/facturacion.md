@@ -46,6 +46,7 @@ Así todo lo que ya leía una factura —303, 390, 347, 349, SII, VeriFactu, asi
 - **Rectificativa y anulación**: en la moneda de la que corrigen y a su cambio.
 - **Lo que se debe en euros** (el impuesto de los envases de plástico) se cobra por lo que valga exactamente, sin pasar dos veces por el cambio.
 - Si el albarán se había **contabilizado al entregar** (4309) a otro cambio, el asiento de la factura salda lo reconocido y la diferencia queda en la cuenta de ventas: se ha vendido por lo que dice la factura.
+- **Al cobrarla** se escribe lo que ha pagado el cliente en su moneda y los euros que han entrado; la diferencia de cambio se guarda aparte («Cobros en otra moneda», en `tesoreria.md`).
 - Una factura en otra moneda no va en una remesa de recibos: se domicilian en euros.
 
 De dónde sale la moneda y el cambio, y qué pasa en los documentos anteriores: «En la moneda del cliente», en `ventas.md`.

@@ -29,12 +29,12 @@ public sealed class GenerarCierreCaja
 
         var porMetodo = cobros
             .GroupBy(c => string.IsNullOrWhiteSpace(c.Metodo) ? "Sin especificar" : c.Metodo!)
-            .Select(g => new CierreCajaMetodoDto(g.Key, Redondeo.Dos(g.Sum(x => x.Importe)), g.Count()))
+            .Select(g => new CierreCajaMetodoDto(g.Key, Redondeo.Dos(g.Sum(x => x.ImporteBanco)), g.Count()))
             .OrderByDescending(m => m.Importe)
             .ToList();
 
-        var totalCobrado = Redondeo.Dos(cobros.Sum(c => c.Importe));
-        var totalPagado = Redondeo.Dos(pagos.Sum(p => p.Importe));
+        var totalCobrado = Redondeo.Dos(cobros.Sum(c => c.ImporteBanco));
+        var totalPagado = Redondeo.Dos(pagos.Sum(p => p.ImporteBanco));
         return new CierreCajaDto(dia, totalCobrado, totalPagado, Redondeo.Dos(totalCobrado - totalPagado), porMetodo);
     }
 }

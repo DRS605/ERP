@@ -19,6 +19,9 @@ del **saldo** de cada documento.
 - **P5 — Un vencimiento, una remesa viva**: un plazo de cobro solo puede ir en una remesa a la vez
   (comprobado al generarla y, además, con un índice único parcial en la base de datos). Vuelve a quedar
   libre si se anula la remesa o se devuelve su adeudo.
+- **P6 — Una factura en otra moneda se debe en la suya** (V2d2c): lo que manda es lo que paga el cliente en su moneda;
+  los euros que entran en el banco pueden ser más o menos de los que valía, y eso es la diferencia de cambio (ver
+  «Cobros en otra moneda»).
 - **Banco y BIC de las cuentas propias** (T7e1): al crear una cuenta bancaria de la empresa o cambiarle el
   IBAN, el banco y el BIC que no se escriban se toman del maestro de entidades bancarias del grupo (ver
   «Entidades bancarias» en `terceros.md`); una entidad de baja no se propone. La remesa y los pagos usan el BIC
@@ -28,11 +31,12 @@ del **saldo** de cada documento.
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `POST` | `/cobros` | permiso `cobro.registrar` | Registra un cobro de una factura. |
+| `POST` | `/cobros` | permiso `cobro.registrar` | Registra un cobro de una factura. Si va en otra moneda, `importeDivisa` es lo que ha pagado e `importe`, los euros que han entrado (0 = al cambio del día). |
 | `POST` | `/pagos` | permiso `pago.registrar` | Registra un pago de un gasto. |
 | `DELETE` | `/tesoreria/movimientos/{id}` | permiso `cobro.registrar` | Deshace un cobro o un pago. **204** |
 | `GET` | `/facturas/{id}/saldo` | permiso `factura.leer` | Total, liquidado, pendiente y estado. |
 | `GET` | `/facturas/{id}/cobro` | permiso `factura.leer` | Lo que falta de cada vencimiento, en qué remesa va y los cobros. |
+| `GET` | `/tesoreria/diferencias-cambio?desde=&hasta=` | permiso `factura.leer` | Los cobros con diferencia de cambio de un periodo, con su cuenta, lo ganado y lo perdido (V2d2c). |
 | `GET` | `/gastos/{id}/saldo` | permiso `gasto.leer` | Total, liquidado, pendiente y estado. |
 | `GET` | `/tesoreria/pagos/pendientes?cuenta=&hasta=` | permiso `pago.registrar` | Gastos que se pueden pagar desde un banco de cargo: primer plazo, cuenta del proveedor y motivo de lo que no (T6c2b; ver `ficheros-bancarios.md`). |
 | `POST` | `/tesoreria/transferencias` · `/tesoreria/confirming` | permiso `pago.registrar` | Ficheros de pago desde el banco de cargo elegido (`cuentaBancariaId`), a la cuenta de las condiciones del proveedor. |
@@ -49,6 +53,36 @@ del **saldo** de cada documento.
 | `GET` | `/tesoreria/previsiones` | permiso `factura.leer` | Lista los ingresos/gastos previstos. |
 | `POST` | `/tesoreria/previsiones` | permiso `cobro.registrar` | Añade un ingreso o gasto previsto. **201** |
 | `DELETE` | `/tesoreria/previsiones/{id}` | permiso `cobro.registrar` | Elimina una previsión. **204** |
+
+## Cobros en otra moneda (V2d2c)
+
+Una factura de 36,30 USD a 1 € = 1,20 USD son 30,25 € en los libros. Si el cliente paga los 36,30 USD y el banco abona
+31 €, la factura queda **cobrada del todo** y los 0,75 € de más son una **diferencia de cambio**. Al registrar el
+cobro se escriben las dos cosas: lo que ha pagado, en su moneda, y los euros que han entrado, que se proponen al cambio
+del día.
+
+Cada `Movimiento` guarda:
+
+| Campo | Qué es |
+|---|---|
+| `Importe` | Los euros de la factura que salda. Es lo que siguen sumando el saldo, la cartera, el riesgo y los informes |
+| `Divisa`, `ImporteDivisa` | Lo que ha pagado el cliente |
+| `DiferenciaCambio` | Lo que ha entrado de más (ganancia, **768**) o de menos (pérdida, **668**) |
+| `ImporteBanco` | `Importe + DiferenciaCambio`: lo que ha entrado. Es lo que cuentan el cierre de caja y el saldo inicial de la proyección |
+
+- **Qué euros salda** (`DeudaEnDivisa`): se reparte por vencimientos, del más antiguo al último. El que se paga entero
+  salda justo sus euros; uno a medias, los que le tocan, y le queda al menos un céntimo. Así, cuando se ha pagado todo
+  en su moneda, en euros también queda a cero.
+- **Sin decir los euros** (`importe: 0`) van al cambio del día del cobro; si no lo hay, 400 `divisa.sin_tasa`. **Sin
+  decir lo pagado**, los euros se pasan al cambio de la factura y no hay diferencia.
+- No se cobra más de lo que se debe en su moneda (409 `movimiento.sobrepago`). Una factura en euros no admite
+  `importeDivisa` (400 `movimiento.no_divisa`). Dos cobros a la vez de la misma factura esperan turno.
+- **Se ve lo que falta en su moneda** en la ficha de la factura, la lista, la cartera de cobros y el portal del cliente.
+- **Tesorería › Diferencias de cambio** (`/diferencias-cambio`) da las de un periodo, lo ganado, lo perdido y la cuenta
+  de cada una. Hoy un cobro no genera asiento, tampoco en euros, así que la diferencia tampoco se contabiliza sola: el
+  informe da el dato para hacerlo.
+- Las comisiones que descuenta el banco en una transferencia de fuera no se separan: cuentan como diferencia de cambio.
+- Los pagos a proveedores van todavía en euros.
 
 ## Previsión de tesorería
 
@@ -190,7 +224,8 @@ de los mandatos (`IConsultaUsoMandatos`).
 
 Esquema **`tesoreria`**:
 
-- `movimiento` (RLS por empresa): un movimiento referencia el documento por tipo (Factura/Gasto) e id.
+- `movimiento` (RLS por empresa): un movimiento referencia el documento por tipo (Factura/Gasto) e id. La migración
+  `CobrosEnDivisa` le añade `divisa`, `importe_divisa` y `diferencia_cambio`; lo que ya había queda en euros y sin diferencia.
 - `remesa_adeudos` (RLS por empresa; único por `empresa_id, numero`) y su hija
   `linea_remesa_adeudos` (índice único parcial `ux_linea_remesa_vencimiento_vivo` sobre
   `tipo_documento, documento_id, numero_vencimiento` donde `estado = 'Incluida'`). Migración
@@ -200,6 +235,7 @@ Esquema **`tesoreria`**:
 
 ## Tests
 
-- **Unitarios**: validación de importe y derivación del estado de saldo.
+- **Unitarios**: validación de importe y derivación del estado de saldo; qué euros salda lo que se paga en otra moneda.
 - **Integración**: cobro parcial → total (Parcial → Liquidado), rechazo de sobrepago (409),
-  consulta de saldo y pago de un gasto.
+  consulta de saldo y pago de un gasto. En dólares: cobro parcial y final con ganancia y pérdida, por vencimientos, al
+  cambio del día, en lista, cartera, portal, cierre de caja e informe; al rectificar y al deshacer; y varios a la vez.

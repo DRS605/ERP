@@ -14,11 +14,16 @@ public static class CarteraMultiplazo
 {
     public static IReadOnlyList<VencimientoPendiente> PendientePorVencimiento(
         Guid facturaId, decimal total, DateOnly fechaVencimientoFactura, decimal cobrado,
-        IReadOnlyDictionary<Guid, IReadOnlyList<VencimientoFacturaDto>> vencimientos)
+        IReadOnlyDictionary<Guid, IReadOnlyList<VencimientoFacturaDto>> vencimientos, bool enDivisa = false)
     {
         var lista = vencimientos.TryGetValue(facturaId, out var vs) && vs.Count > 0
             ? vs
             : new[] { new VencimientoFacturaDto(1, fechaVencimientoFactura, total) };
+
+        if (enDivisa)
+        {
+            lista = lista.Select(v => v with { Importe = v.ImporteDivisa ?? total }).ToList();
+        }
 
         var resultado = new List<VencimientoPendiente>(lista.Count);
         var restante = cobrado;

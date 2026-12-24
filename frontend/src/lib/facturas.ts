@@ -28,6 +28,8 @@ export interface FacturaEnLista {
   totalDivisa?: number | null;
   cobrado: number;
   pendiente: number;
+  /** Lo que falta en su moneda, si no son euros. */
+  pendienteDivisa?: number | null;
   /** Cuándo vence lo primero que le falta por cobrar. */
   proximoVencimiento: string | null;
   formaPagoNombre: string | null;
@@ -221,8 +223,12 @@ export interface CobroFactura {
   cobrado: number;
   pendiente: number;
   situacion: SituacionFactura;
-  vencimientos: { numero: number; fecha: string; importe: number; pendiente: number; vencido: boolean; remesaId: string | null; remesaNumero: number | null; remesaCobrada: boolean }[];
-  cobros: { id: string; fecha: string; importe: number; metodo: string | null; remesaNumero: number | null }[];
+  vencimientos: { numero: number; fecha: string; importe: number; pendiente: number; pendienteDivisa?: number | null; vencido: boolean; remesaId: string | null; remesaNumero: number | null; remesaCobrada: boolean }[];
+  cobros: { id: string; fecha: string; importe: number; metodo: string | null; remesaNumero: number | null; importeDivisa?: number | null; diferenciaCambio?: number }[];
+  /** Lo que falta en la moneda de la factura, si no es el euro. */
+  pendienteDivisa?: number | null;
+  /** Lo ganado o perdido con el cambio en sus cobros. */
+  diferenciaCambio?: number;
 }
 
 /** Domicilio del destinatario en líneas (calle; CP población (provincia); país si no es España). */

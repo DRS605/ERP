@@ -1881,7 +1881,10 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   que pasa de uno a otro hasta la factura. Los precios y los cargos se convierten solos, y una tarifa en esa moneda da los suyos exactos. El impreso lleva el contravalor en euros, y lo que se declara
   y se contabiliza va en euros. Las listas suman en euros y enseñan también el importe en la otra. El portal, en la moneda del cliente. Migraciones `MonedaDelCliente` y
   `MonedaDeLosDocumentosDeVenta`. Ver «En la moneda del cliente» en `docs/modulos/ventas.md`.
-- Siguiente: cobros en divisa con sus diferencias de cambio (V2d2c), idioma del cliente (V2d3) y el diseñador de impresos.
+- **V2d2c Cobrar en la moneda del cliente** ✅ — en el cobro se escribe lo que ha pagado en su moneda y los euros que han entrado en el banco; la factura se salda por lo pagado y lo que entra de más o de
+  menos es la **diferencia de cambio**. Lo pendiente se ve en su moneda en la factura, la lista, la cartera y el portal. **Tesorería › Diferencias de cambio** da las de un periodo con su cuenta (768/668).
+  El cierre de caja y la proyección cuentan los euros que han entrado. Migración `CobrosEnDivisa`. Ver «Cobros en otra moneda» en `docs/modulos/tesoreria.md`.
+- Siguiente: la identificación fiscal del cliente de fuera en la factura (V2d4), el idioma del cliente (V2d3) y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

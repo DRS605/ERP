@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { eur, fecha } from "../lib/format";
+import { EnSuMoneda } from "../components/CampoDivisa";
 import { DataTable, type Columna } from "../components/DataTable";
 import { RegistrarCobro } from "../components/RegistrarCobro";
 
@@ -15,6 +16,9 @@ interface Vencimiento {
   pendiente: number;
   diasVencido: number;
   tramo: string;
+  divisa?: string;
+  /** Lo que falta en la moneda de la factura, si no es el euro. */
+  pendienteDivisa?: number | null;
 }
 interface Cartera {
   alaFecha: string;
@@ -44,7 +48,7 @@ export function Cobros() {
     { clave: "plazo", titulo: "Plazo", render: (v) => (v.totalPlazos > 1 ? `${v.numero}/${v.totalPlazos}` : "—") },
     { clave: "venc", titulo: "Vencimiento", render: (v) => fecha(v.fecha) },
     { clave: "tramo", titulo: "Situación", filtro: "opciones", valor: (v) => (v.diasVencido > 0 ? "Vencido" : "Al día"), render: (v) => tramoPill(v) },
-    { clave: "pend", titulo: "Pendiente", suma: (t) => eur(t), numerica: true, render: (v) => <strong>{eur(v.pendiente)}</strong> },
+    { clave: "pend", titulo: "Pendiente", suma: (t) => eur(t), numerica: true, valor: (v) => v.pendiente, render: (v) => <><strong>{eur(v.pendiente)}</strong><EnSuMoneda divisa={v.divisa} importe={v.pendienteDivisa} /></> },
   ];
 
   return (
@@ -62,7 +66,7 @@ export function Cobros() {
       )}
 
       {sel && (
-        <RegistrarCobro factura={{ id: sel.facturaId, numeroCompleto: sel.numeroCompleto, clienteNombre: sel.clienteNombre }} pendiente={sel.pendiente} onCerrar={() => setSel(null)}
+        <RegistrarCobro factura={{ id: sel.facturaId, numeroCompleto: sel.numeroCompleto, clienteNombre: sel.clienteNombre, divisa: sel.divisa }} plazos={[sel]} onCerrar={() => setSel(null)}
           onHecho={() => { setSel(null); cargar(); }} />
       )}
     </div>

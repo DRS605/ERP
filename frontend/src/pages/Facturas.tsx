@@ -103,7 +103,7 @@ export function Facturas() {
       clave: "total", titulo: "Total", numerica: true, valor: (f) => (f.situacion === "Anulada" || f.situacion === "Rectificada" ? 0 : f.total), suma: (t) => eur(t),
       render: (f) => (f.situacion === "Anulada" || f.situacion === "Rectificada" ? <s className="muted">{eur(f.total)}</s> : <><strong>{eur(f.total)}</strong><EnSuMoneda divisa={f.divisa} importe={f.totalDivisa} /></>),
     },
-    { clave: "pendiente", titulo: "Pendiente", numerica: true, valor: (f) => f.pendiente, suma: (t) => eur(t), render: (f) => (f.pendiente ? eur(f.pendiente) : "") },
+    { clave: "pendiente", titulo: "Pendiente", numerica: true, valor: (f) => f.pendiente, suma: (t) => eur(t), render: (f) => (f.pendiente ? <>{eur(f.pendiente)}<EnSuMoneda divisa={f.divisa} importe={f.pendienteDivisa} /></> : "") },
   ], [conPedido, conPresupuesto, conAlbaran, elegidas, marcar]);
   const tabla = useTabla(columnas, facturas);
 

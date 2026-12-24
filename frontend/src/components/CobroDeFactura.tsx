@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/cliente";
+import { conSuSigno } from "../lib/cobros";
 import {
   CUENTA_DE_LA_EMPRESA, faltaPorRepartir, plazoEscrito, textoCuenta, type CobroFactura, type CuentaCobro, type Factura, type FormularioFactura, type PlazoEscrito,
 } from "../lib/facturas";
 import { eur, fecha } from "../lib/format";
 import type { FormaPago } from "../lib/formasPago";
-import { importeEn, useDinero, useMonedaEnUso } from "../lib/moneda";
+import { esEuro, importeEn, useDinero, useMonedaEnUso } from "../lib/moneda";
 import type { Opcion } from "../lib/tipos";
 import { useToast } from "../lib/toast";
 import { Confirmacion } from "./BajaTercero";
@@ -52,11 +53,12 @@ interface Props {
   onCambio: () => void;
 }
 
-/** Cuándo y cómo se cobra una factura, y lo que ya se ha cobrado. Los vencimientos van en la moneda de la factura y los cobros, en euros. Lo que va en una remesa no se toca: es el recibo que tiene el banco. */
+/** Cuándo y cómo se cobra una factura, y lo que ya se ha cobrado. Va en la moneda de la factura, y de cada cobro se dice además lo que entró en el banco. Lo que va en una remesa no se toca: es el recibo que tiene el banco. */
 export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edita, puedeCobrar, onCambio }: Props) {
   const toast = useToast();
   const cuentas = useCuentasPropias(edita);
   const { divisa } = useMonedaEnUso();
+  const euro = esEuro(divisa);
   const { dinero } = useDinero();
   const [deshacer, setDeshacer] = useState<CobroFactura["cobros"][number] | null>(null);
 
@@ -121,7 +123,7 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
                 <tr key={p.clave}>
                   <td data-titulo="Fecha">{fijo ? fecha(p.fecha) : <input type="date" aria-label={`Fecha del vencimiento ${i + 1}`} value={p.fecha} min={f.fechaEmision} onChange={(e) => ponerPlazo(p.clave, { fecha: e.target.value })} />}</td>
                   <td data-titulo="Importe" className="num">{fijo ? dinero(Number(p.importe)) : <input className="num" type="number" step="0.01" aria-label={`Importe del vencimiento ${i + 1}`} value={p.importe} onChange={(e) => ponerPlazo(p.clave, { importe: e.target.value })} />}</td>
-                  <td data-titulo="Pendiente" className="num">{igual ? eur(v.pendiente) : ""}</td>
+                  <td data-titulo="Pendiente" className="num">{igual ? dinero(v.pendienteDivisa ?? v.pendiente) : ""}</td>
                   <td data-titulo="Situación">{igual && cobro?.situacion !== "Anulada" && cobro?.situacion !== "Rectificada" ? situacion(v) : ""}</td>
                   {edita && <td className="acciones-fila">{!fijo && form.plazos.length > 1 && <button type="button" className="btn small terciario peligro" aria-label={`Quitar el vencimiento ${i + 1}`} onClick={() => poner({ plazos: form.plazos.filter((x) => x.clave !== p.clave) })}>Quitar</button>}</td>}
                 </tr>
@@ -134,18 +136,24 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
 
       <div className="cabecera-cobros">
         <h3 className="seccion-ficha">Cobros</h3>
-        {cobro && cobro.pendiente > 0 && <span>Pendiente: <strong>{eur(cobro.pendiente)}</strong></span>}
+        {cobro && cobro.pendiente > 0 && <span>Pendiente: <strong>{dinero(cobro.pendienteDivisa ?? cobro.pendiente)}</strong></span>}
       </div>
       {!cobro ? null : cobro.cobros.length === 0 ? <p>Sin cobros registrados.</p> : (
         <div className="tabla-desplazable">
           <table className="tabla-ficha" aria-label="Cobros de la factura">
-            <thead><tr><th>Fecha</th><th>Método</th><th className="num">Importe</th>{puedeCobrar && <th />}</tr></thead>
+            <thead><tr><th>Fecha</th><th>Método</th><th className="num">{importeEn(divisa)}</th>{!euro && <><th className="num">En el banco</th><th className="num">Diferencia de cambio</th></>}{puedeCobrar && <th />}</tr></thead>
             <tbody>
               {cobro.cobros.map((c) => (
                 <tr key={c.id}>
                   <td data-titulo="Fecha">{fecha(c.fecha)}</td>
                   <td data-titulo="Método">{c.remesaNumero !== null ? `Remesa ${c.remesaNumero}` : c.metodo ?? ""}</td>
-                  <td data-titulo="Importe" className="num">{eur(c.importe)}</td>
+                  <td data-titulo="Importe" className="num">{dinero(c.importeDivisa ?? c.importe)}</td>
+                  {!euro && (
+                    <>
+                      <td data-titulo="En el banco" className="num">{eur(c.importe + (c.diferenciaCambio ?? 0))}</td>
+                      <td data-titulo="Diferencia de cambio" className="num">{c.diferenciaCambio ? conSuSigno(c.diferenciaCambio) : ""}</td>
+                    </>
+                  )}
                   {puedeCobrar && <td className="acciones-fila">{c.remesaNumero === null && <button type="button" className="btn small terciario peligro" onClick={() => setDeshacer(c)}>Deshacer</button>}</td>}
                 </tr>
               ))}
@@ -156,7 +164,7 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
       {deshacer && (
         <Confirmacion titulo="Deshacer el cobro" textoAceptar="Deshacer" peligro onCancelar={() => setDeshacer(null)}
           onAceptar={async () => { await api.del(`/tesoreria/movimientos/${deshacer.id}`); setDeshacer(null); toast("Cobro deshecho.", "ok"); onCambio(); }}>
-          Los {eur(deshacer.importe)} del {fecha(deshacer.fecha)} vuelven a estar por cobrar.
+          Los {dinero(deshacer.importeDivisa ?? deshacer.importe)} del {fecha(deshacer.fecha)} vuelven a estar por cobrar.
         </Confirmacion>
       )}
     </>

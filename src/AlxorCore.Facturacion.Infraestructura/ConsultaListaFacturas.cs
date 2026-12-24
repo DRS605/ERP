@@ -14,7 +14,7 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
 
     public ConsultaListaFacturas(FacturacionDbContext contexto) => _contexto = contexto;
 
-    private sealed record CobroApuntado(Guid FacturaId, decimal Importe);
+    private sealed record CobroApuntado(Guid FacturaId, decimal Importe, decimal? EnDivisa);
 
     public async Task<ListaFacturasDto> ListarAsync(Guid empresaId, FiltroListaFacturas filtro, DateOnly hoy, CancellationToken ct = default)
     {
@@ -47,12 +47,13 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
         }
 
         var cobros = _contexto.Database.SqlQuery<CobroApuntado>($"""
-            SELECT documento_id AS "FacturaId", importe AS "Importe" FROM tesoreria.movimiento WHERE empresa_id = {empresaId} AND tipo_documento = 'Factura'
+            SELECT documento_id AS "FacturaId", importe AS "Importe", importe_divisa AS "EnDivisa" FROM tesoreria.movimiento WHERE empresa_id = {empresaId} AND tipo_documento = 'Factura'
             """);
         var filas = facturas.Select(f => new
         {
             Factura = f,
             Cobrado = cobros.Where(c => c.FacturaId == f.Id).Sum(c => (decimal?)c.Importe) ?? 0m,
+            CobradoDivisa = cobros.Where(c => c.FacturaId == f.Id).Sum(c => c.EnDivisa) ?? 0m,
             // Un ticket, o una factura de antes de que tuvieran vencimientos, vence de una vez.
             Vencido = f.Vencimientos.Any() ? f.Vencimientos.Where(v => v.Fecha < hoy).Sum(v => (decimal?)v.Importe) ?? 0m : f.FechaVencimiento < hoy ? f.Total : 0m,
         });
@@ -73,7 +74,7 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
             {
                 x.Factura.Id, x.Factura.NumeroCompleto, x.Factura.TipoFactura, x.Factura.Estado, x.Factura.FechaEmision, x.Factura.FechaOperacion, x.Factura.FechaVencimiento,
                 x.Factura.ClienteId, x.Factura.ClienteNombre, x.Factura.ClienteNif, x.Factura.BaseImponible, x.Factura.Total, x.Factura.FormaPagoNombre, x.Factura.ComercialNombre,
-                x.Factura.Referencia, x.Factura.EnviadaEn, x.Factura.Divisa, x.Factura.TotalDivisa, x.Cobrado,
+                x.Factura.Referencia, x.Factura.EnviadaEn, x.Factura.Divisa, x.Factura.TotalDivisa, x.Cobrado, x.CobradoDivisa,
                 Vencimientos = x.Factura.Vencimientos.Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe, v.ImporteDivisa)).ToList(),
                 Origenes = x.Factura.Lineas.Where(l => l.PedidoNumero != null || l.AlbaranNumero != null || l.PresupuestoNumero != null).OrderBy(l => l.Orden)
                     .Select(l => new { l.PedidoNumero, l.AlbaranNumero, l.PresupuestoNumero, l.EntregadoANombre }).ToList(),
@@ -96,6 +97,7 @@ internal sealed class ConsultaListaFacturas : IConsultaListaFacturas
                 Presupuestos = f.Origenes.Select(o => o.PresupuestoNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
                 Divisa = f.Divisa,
                 TotalDivisa = f.TotalDivisa,
+                PendienteDivisa = f.TotalDivisa is not { } total ? null : pendiente == 0m ? 0m : Math.Max(0m, total - f.CobradoDivisa),
                 EntregadoA = f.Origenes.Select(o => o.EntregadoANombre).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
             };
         }).ToList(), elegidas.Count > FiltroListaFacturas.Maximo);

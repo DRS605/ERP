@@ -35,6 +35,9 @@ public sealed record FacturaEnLista(Guid Id, string NumeroCompleto, string Tipo,
 
     /// <summary>El total en su moneda. Null si es el euro.</summary>
     public decimal? TotalDivisa { get; init; }
+
+    /// <summary>Lo que falta por cobrar en su moneda. Null si es el euro.</summary>
+    public decimal? PendienteDivisa { get; init; }
 }
 
 /// <param name="HayMas">Hay más de las que se enseñan: conviene acotar la búsqueda.</param>

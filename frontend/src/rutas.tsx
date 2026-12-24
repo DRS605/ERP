@@ -87,6 +87,7 @@ import { CartasPorte } from "./pages/CartasPorte";
 import { TiposIva } from "./pages/TiposIva";
 import { DocumentosAlmacen } from "./pages/DocumentosAlmacen";
 import { MotivosAlmacen } from "./pages/MotivosAlmacen";
+import { DiferenciasCambio } from "./pages/DiferenciasCambio";
 import { MovimientosAlmacen } from "./pages/MovimientosAlmacen";
 
 export const RUTAS_PANTALLAS: RouteObject[] = [
@@ -131,6 +132,7 @@ export const RUTAS_PANTALLAS: RouteObject[] = [
   { path: "/recepcion", element: <Recepcion /> },
   { path: "/cuentas-bancarias", element: <CuentasBancarias /> },
   { path: "/cobros", element: <Cobros /> },
+  { path: "/diferencias-cambio", element: <DiferenciasCambio /> },
   { path: "/pagos", element: <Pagos /> },
   { path: "/remesas", element: <Remesas /> },
   { path: "/conciliacion", element: <Conciliacion /> },

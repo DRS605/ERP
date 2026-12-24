@@ -1032,6 +1032,13 @@ html.embebida body {
   padding: 8px;
   box-sizing: border-box;
 }
+.nota-cobro {
+  align-self: end;
+  padding-top: 8px;
+}
+.nota-cobro p {
+  margin: 0 0 4px;
+}
 .campo-con-boton {
   display: flex;
   gap: 8px;

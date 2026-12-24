@@ -66,7 +66,23 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
 
     public SentidoMovimiento Sentido { get; private set; }
 
+    /// <summary>Lo que salda del documento, en euros.</summary>
     public decimal Importe { get; private set; }
+
+    /// <summary>La moneda en la que se ha pagado. Null si es el euro.</summary>
+    public string? Divisa { get; private set; }
+
+    /// <summary>Lo que se ha pagado en esa moneda.</summary>
+    public decimal? ImporteDivisa { get; private set; }
+
+    /// <summary>
+    /// Los euros que han entrado en el banco de más (positiva) o de menos (negativa) que los que salda, por haber cambiado el valor de la moneda
+    /// desde la factura. Cero si se paga en euros.
+    /// </summary>
+    public decimal DiferenciaCambio { get; private set; }
+
+    /// <summary>Los euros que han entrado o salido de verdad.</summary>
+    public decimal ImporteBanco => Importe + DiferenciaCambio;
 
     public DateOnly Fecha { get; private set; }
 
@@ -74,19 +90,26 @@ public sealed class Movimiento : RaizAgregadoEmpresa<Guid>
 
     public DateTimeOffset CreadoEn { get; private set; }
 
+    /// <param name="importe">Lo que salda del documento, en euros.</param>
+    /// <param name="enDivisa">Lo que se ha pagado en otra moneda y su diferencia de cambio.</param>
     public static Resultado<Movimiento> Crear(
-        Guid empresaId, TipoDocumentoTesoreria tipoDocumento, Guid documentoId, SentidoMovimiento sentido, decimal importe, DateOnly fecha, string? metodo, IReloj reloj)
+        Guid empresaId, TipoDocumentoTesoreria tipoDocumento, Guid documentoId, SentidoMovimiento sentido, decimal importe, DateOnly fecha, string? metodo, IReloj reloj, CobroEnDivisa? enDivisa = null)
     {
         ArgumentNullException.ThrowIfNull(reloj);
 
-        if (importe <= 0)
+        if (importe <= 0 || enDivisa is { Importe: <= 0m } || importe + (enDivisa?.Diferencia ?? 0m) < 0m)
         {
             return Resultado.Fallo<Movimiento>(Error.Validacion("movimiento.importe_invalido", "El importe debe ser mayor que cero."));
         }
 
         var movimiento = new Movimiento(
             Guid.NewGuid(), empresaId, tipoDocumento, documentoId, sentido, Redondeo.Dos(importe), fecha,
-            string.IsNullOrWhiteSpace(metodo) ? null : metodo.Trim(), reloj.AhoraUtc);
+            string.IsNullOrWhiteSpace(metodo) ? null : metodo.Trim(), reloj.AhoraUtc)
+        {
+            Divisa = enDivisa?.Divisa,
+            ImporteDivisa = enDivisa is null ? null : Redondeo.Dos(enDivisa.Importe),
+            DiferenciaCambio = Redondeo.Dos(enDivisa?.Diferencia ?? 0m),
+        };
         movimiento.RegistrarEvento(new MovimientoRegistrado(movimiento.Id, empresaId, movimiento.Importe, reloj.AhoraUtc));
         return Resultado.Ok(movimiento);
     }

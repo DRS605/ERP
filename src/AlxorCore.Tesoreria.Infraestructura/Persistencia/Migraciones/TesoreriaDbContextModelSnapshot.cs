@@ -169,6 +169,17 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
 
+                    b.Property<decimal>("DiferenciaCambio")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(14,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("diferencia_cambio");
+
+                    b.Property<string>("Divisa")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("divisa");
+
                     b.Property<Guid>("DocumentoId")
                         .HasColumnType("uuid")
                         .HasColumnName("documento_id");
@@ -184,6 +195,10 @@ namespace AlxorCore.Tesoreria.Infraestructura.Persistencia.Migraciones
                     b.Property<decimal>("Importe")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("importe");
+
+                    b.Property<decimal?>("ImporteDivisa")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("importe_divisa");
 
                     b.Property<string>("Metodo")
                         .HasMaxLength(40)

@@ -200,8 +200,8 @@ public sealed class ProyectarTesoreria
             else
             {
                 saldo0 = Redondeo.Dos(
-                    await _tesoreria.TotalLiquidadoAsync(TipoDocumentoTesoreria.Factura, ct).ConfigureAwait(false)
-                    - await _tesoreria.TotalLiquidadoAsync(TipoDocumentoTesoreria.Gasto, ct).ConfigureAwait(false));
+                    await _tesoreria.TotalEnBancoAsync(TipoDocumentoTesoreria.Factura, ct).ConfigureAwait(false)
+                    - await _tesoreria.TotalEnBancoAsync(TipoDocumentoTesoreria.Gasto, ct).ConfigureAwait(false));
             }
         }
 

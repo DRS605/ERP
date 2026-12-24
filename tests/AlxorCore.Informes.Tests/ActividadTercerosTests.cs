@@ -54,12 +54,16 @@ public class ActividadTercerosTests
     private sealed class FakeTesoreria(TipoDocumentoTesoreria tipoEsperado, IReadOnlyDictionary<Guid, decimal> liquidado) : IConsultaTesoreria
     {
         public Task<decimal> TotalLiquidadoAsync(TipoDocumentoTesoreria tipo, CancellationToken ct = default) => Task.FromResult(0m);
+        public Task<decimal> TotalEnBancoAsync(TipoDocumentoTesoreria tipo, CancellationToken ct = default) => Task.FromResult(0m);
         public Task<IReadOnlyList<MovimientoDto>> ListarPorPeriodoAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<MovimientoDto>>([]);
         public Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default) =>
             Task.FromResult(tipo == tipoEsperado ? liquidado : new Dictionary<Guid, decimal>());
         public Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, DateOnly hasta, CancellationToken ct = default) =>
             LiquidadoPorDocumentosAsync(tipo, documentoIds, ct);
+
+        public Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoDivisaPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, decimal>>(new Dictionary<Guid, decimal>());
     }
 
     private static ConsultarActividadTerceros Caso(

@@ -1119,8 +1119,9 @@ def main():
     embarque = llamar("GET", f"/pedidos-venta/{embarque['id']}")
     salida = llamar("POST", f"/pedidos-venta/{embarque['id']}/entregar", {"lineas": [{"lineaPedidoId": l["id"], "cantidad": l["cantidad"]} for l in embarque["lineas"]]})
     en_dolares = llamar("POST", "/albaranes-venta/facturar", {"albaranIds": [salida["id"]]})
+    cobro = llamar("POST", "/cobros", {"facturaId": en_dolares["id"], "importe": 0, "importeDivisa": 200, "metodo": "Transferencia"})["movimientos"][0]
     siguiente = llamar("POST", "/pedidos-venta", {"clienteId": miami, "confirmar": True, "referencia": "PO-7802", "lineas": [{"productoId": productos["LIBRO"], "cantidad": 6}]})
-    paso(f"un cliente de Miami que paga en dólares: la factura {en_dolares['numeroCompleto']}, de {en_dolares['enDivisa']['total']:.2f} USD al cambio acordado, y el pedido {siguiente['numeroCompleto']} al de su día")
+    paso(f"un cliente de Miami que paga en dólares: la factura {en_dolares['numeroCompleto']}, de {en_dolares['enDivisa']['total']:.2f} USD al cambio acordado y cobrada en parte (200 USD, con {cobro['diferenciaCambio']:.2f} € de diferencia de cambio), y el pedido {siguiente['numeroCompleto']} al de su día")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

@@ -54,10 +54,14 @@ internal sealed class ConfiguracionMovimiento : IEntityTypeConfiguration<Movimie
         builder.Property(m => m.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(m => m.Fecha).HasColumnName("fecha").IsRequired();
         builder.Property(m => m.Metodo).HasColumnName("metodo").HasMaxLength(40);
+        builder.Property(m => m.Divisa).HasColumnName("divisa").HasMaxLength(3);
+        builder.Property(m => m.ImporteDivisa).HasColumnName("importe_divisa").HasColumnType("numeric(18,2)");
+        builder.Property(m => m.DiferenciaCambio).HasColumnName("diferencia_cambio").HasColumnType("numeric(14,2)").HasDefaultValue(0m).IsRequired();
         builder.Property(m => m.CreadoEn).HasColumnName("creado_en").IsRequired();
 
         builder.HasIndex(m => new { m.EmpresaId, m.TipoDocumento, m.DocumentoId }).HasDatabaseName("ix_movimiento_documento");
         builder.Ignore(m => m.EventosDominio);
+        builder.Ignore(m => m.ImporteBanco);
     }
 }
 
@@ -406,6 +410,17 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos, IConsult
         return suma ?? 0m;
     }
 
+    public async Task<decimal> SumaDivisaAsync(TipoDocumentoTesoreria tipo, Guid documentoId, CancellationToken ct = default) =>
+        await _contexto.Movimientos
+            .Where(m => m.TipoDocumento == tipo && m.DocumentoId == documentoId)
+            .SumAsync(m => m.ImporteDivisa, ct).ConfigureAwait(false) ?? 0m;
+
+    public async Task<IReadOnlyList<Movimiento>> ConDiferenciaCambioAsync(Guid empresaId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default) =>
+        await _contexto.Movimientos.AsNoTracking()
+            .Where(m => m.EmpresaId == empresaId && m.DiferenciaCambio != 0m && (desde == null || m.Fecha >= desde) && (hasta == null || m.Fecha <= hasta))
+            .OrderByDescending(m => m.Fecha).ThenByDescending(m => m.CreadoEn)
+            .ToListAsync(ct).ConfigureAwait(false);
+
     public async Task<IReadOnlyList<Movimiento>> ListarAsync(TipoDocumentoTesoreria tipo, Guid documentoId, CancellationToken ct = default) =>
         await _contexto.Movimientos
             .Where(m => m.TipoDocumento == tipo && m.DocumentoId == documentoId)
@@ -419,6 +434,9 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos, IConsult
             .SumAsync(m => (decimal?)m.Importe, ct).ConfigureAwait(false);
         return suma ?? 0m;
     }
+
+    public async Task<decimal> TotalEnBancoAsync(TipoDocumentoTesoreria tipo, CancellationToken ct = default) =>
+        await _contexto.Movimientos.Where(m => m.TipoDocumento == tipo).SumAsync(m => (decimal?)(m.Importe + m.DiferenciaCambio), ct).ConfigureAwait(false) ?? 0m;
 
     public async Task<IReadOnlyList<MovimientoDto>> ListarPorPeriodoAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default)
     {
@@ -434,6 +452,16 @@ internal sealed class RepositorioMovimientos : IRepositorioMovimientos, IConsult
 
     public Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, DateOnly hasta, CancellationToken ct = default) =>
         LiquidadoAsync(tipo, documentoIds, hasta, ct);
+
+    public async Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoDivisaPorDocumentosAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(documentoIds);
+        return documentoIds.Count == 0 ? [] : await _contexto.Movimientos
+            .Where(m => m.TipoDocumento == tipo && m.ImporteDivisa != null && documentoIds.Contains(m.DocumentoId))
+            .GroupBy(m => m.DocumentoId)
+            .Select(g => new { g.Key, Suma = g.Sum(m => m.ImporteDivisa!.Value) })
+            .ToDictionaryAsync(f => f.Key, f => f.Suma, ct).ConfigureAwait(false);
+    }
 
     private async Task<IReadOnlyDictionary<Guid, decimal>> LiquidadoAsync(TipoDocumentoTesoreria tipo, IReadOnlyCollection<Guid> documentoIds, DateOnly? hasta, CancellationToken ct)
     {

@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
-import { eur } from "../lib/format";
+import { conSuSigno, eurosQueSalda, type PlazoPendiente } from "../lib/cobros";
+import { eur, fecha as dia } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
+import { dineroEn, esEuro, leerCambio, textoCambio, type CambioDelDia } from "../lib/moneda";
+import { redondear } from "../lib/redondeo";
 import { useToast } from "../lib/toast";
 import { Campo } from "./Ficha";
 import { Modal } from "./Modal";
@@ -15,37 +18,73 @@ export const METODOS_COBRO = [
 export const metodoDeMedio = (medio?: string) => (medio === "Cheque" ? "Pagare" : METODOS_COBRO.some((m) => m.valor === medio) ? medio! : "Transferencia");
 
 interface Props {
-  factura: { id: string; numeroCompleto: string; clienteNombre: string };
-  pendiente: number;
-  /** Lo que se propone cobrar, si no es todo: el vencimiento que toca. */
-  propuesto?: number;
+  factura: { id: string; numeroCompleto: string; clienteNombre: string; divisa?: string };
+  /** Lo que falta por cobrar, por orden de vencimiento. */
+  plazos: PlazoPendiente[];
+  /** Se propone cobrar solo el vencimiento que toca. Si no, todo. */
+  soloElPrimero?: boolean;
   metodo?: string;
   onHecho: () => void;
   onCerrar: () => void;
 }
 
-/** Apunta un cobro de una factura, entero o en parte. */
-export function RegistrarCobro({ factura, pendiente, propuesto = pendiente, metodo: suyo = "Transferencia", onHecho, onCerrar }: Props) {
+/** Apunta un cobro de una factura, entero o en parte. Si no va en euros, lo que paga el cliente en su moneda y lo que entra en el banco. */
+export function RegistrarCobro({ factura, plazos, soloElPrimero, metodo: suyo = "Transferencia", onHecho, onCerrar }: Props) {
   const toast = useToast();
-  const [importe, setImporte] = useState(String(propuesto));
+  const euro = esEuro(factura.divisa);
+  const divisa = factura.divisa ?? "";
+  const { dinero } = dineroEn(factura.divisa);
+  const porPagar = plazos.filter((p) => p.pendiente > 0);
+  const suma = (l: PlazoPendiente[]) => redondear(l.reduce((t, p) => t + (euro ? p.pendiente : p.pendienteDivisa ?? 0), 0));
+  const [importe, setImporte] = useState(String(suma(soloElPrimero ? porPagar.slice(0, 1) : porPagar)));
   const [fecha, setFecha] = useState(hoyIso());
   const [metodo, setMetodo] = useState(suyo);
+  // Los euros que entran se proponen al cambio de ese día, hasta que se escriban.
+  const [enBanco, setEnBanco] = useState<string | null>(null);
+  const [cambio, setCambio] = useState<CambioDelDia | null | undefined>();
+  useEffect(() => {
+    if (euro) return;
+    let vigente = true;
+    setCambio(undefined);
+    void leerCambio(divisa, fecha).then((c) => vigente && setCambio(c));
+    return () => { vigente = false; };
+  }, [euro, divisa, fecha]);
+  const euros = enBanco ?? (cambio && Number(importe) > 0 ? String(redondear(Number(importe) / cambio.porEuro)) : "");
+  const salda = euro ? 0 : eurosQueSalda(porPagar, Number(importe) || 0);
+  const diferencia = redondear(Number(euros) - salda);
 
   async function cobrar() {
-    await api.post("/cobros", { facturaId: factura.id, importe: Number(importe) || 0, fecha: fecha || null, metodo });
+    if (!euro && !(Number(euros) > 0)) throw new Error("Escribe los euros que han entrado en el banco.");
+    await api.post("/cobros", { facturaId: factura.id, importe: Number(euro ? importe : euros) || 0, ...(!euro && { importeDivisa: Number(importe) || 0 }), fecha: fecha || null, metodo });
     toast("Cobro registrado.", "ok");
     onHecho();
   }
 
   return (
     <Modal titulo={`Cobrar ${factura.numeroCompleto}`} onGuardar={cobrar} onCerrar={onCerrar} textoGuardar="Registrar cobro">
-      <p>{factura.clienteNombre} tiene por pagar <strong>{eur(pendiente)}</strong>.</p>
+      <p>{factura.clienteNombre} tiene por pagar <strong>{dinero(suma(porPagar))}</strong>.</p>
       <div className="rejilla">
-        <Campo etiqueta="Importe (€)" id="co_importe" ancho={2}><input id="co_importe" type="number" step="0.01" min="0" value={importe} onChange={(e) => setImporte(e.target.value)} /></Campo>
+        <Campo etiqueta={euro ? "Importe (€)" : `Ha pagado (${divisa})`} id="co_importe" ancho={2}>
+          <input id="co_importe" type="number" step="0.01" min="0" value={importe} onChange={(e) => setImporte(e.target.value)} />
+        </Campo>
         <Campo etiqueta="Fecha" id="co_fecha" ancho={2}><input id="co_fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} /></Campo>
         <Campo etiqueta="Método" id="co_metodo" ancho={2}>
           <select id="co_metodo" value={metodo} onChange={(e) => setMetodo(e.target.value)}>{METODOS_COBRO.map((m) => <option key={m.valor} value={m.valor}>{m.nombre}</option>)}</select>
         </Campo>
+        {!euro && (
+          <>
+            <Campo etiqueta="Entra en el banco (€)" id="co_banco" ancho={2}>
+              <input id="co_banco" type="number" step="0.01" min="0" value={euros} onChange={(e) => setEnBanco(e.target.value)} />
+            </Campo>
+            <div className="campo ancho-4 nota-cobro">
+              {enBanco === null && cambio && <p>A {textoCambio(cambio.porEuro, divisa)}{cambio.fecha === fecha ? "" : `, del ${dia(cambio.fecha)}`}. Si el banco ha abonado otra cantidad, cámbiala.</p>}
+              {enBanco === null && cambio === null && <p>No hay un cambio de {divisa} para ese día: escribe los euros que han entrado.</p>}
+              {Number(euros) > 0 && salda > 0 && (
+                <p>Salda {eur(salda)} de la factura.{diferencia !== 0 && <> Diferencia de cambio: <strong className={diferencia < 0 ? "mal" : undefined}>{conSuSigno(diferencia)}</strong>.</>}</p>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </Modal>
   );

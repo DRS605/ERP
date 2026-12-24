@@ -69,7 +69,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
   const edita = puede && vale;
   const [form, setForm] = useState<FormularioFactura>(() => formularioDeFactura(f));
   const [dialogo, setDialogo] = useState<"anular" | "rectificar" | "enviar" | null>(null);
-  const [cobrando, setCobrando] = useState<number | null>(null);
+  const [cobrando, setCobrando] = useState(false);
   const [formasPago, setFormasPago] = useState<FormaPago[]>([]);
   useEffect(() => setForm(formularioDeFactura(f)), [f]);
   useEffect(() => {
@@ -85,9 +85,9 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
     await onCambio();
     toast("Factura guardada.", "ok");
   }
-  async function cobrar(importe: number) {
+  async function cobrar() {
     if (cambiada) await guardar();
-    setCobrando(importe);
+    setCobrando(true);
   }
 
   const nombre = `${f.tipo === "Rectificativa" ? "Factura rectificativa" : nombreTipoFactura(f.tipo)} ${f.numeroCompleto}`;
@@ -117,7 +117,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
   return (
     <ContextoMoneda.Provider value={moneda}>
       <Ficha titulo={nombre} sigueAbierta soloLectura={!puede} onCerrar={onCerrar} onGuardar={guardar}
-        principal={puedeCobrar && pendiente > 0 ? { texto: "Registrar cobro", onHacer: () => cobrar(cobro!.vencimientos.find((v) => v.pendiente > 0)?.pendiente ?? pendiente) } : undefined}
+        principal={puedeCobrar && pendiente > 0 ? { texto: "Registrar cobro", onHacer: cobrar } : undefined}
         subtitulo={<><span>{f.clienteNombre}</span><span>· {fecha(f.fechaEmision)}</span><span>· {dinero(f.total)}</span><span className={`pill ${situacion.clase}`}>{situacion.nombre}</span></>}
         acciones={
           <>
@@ -198,9 +198,9 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
       )}
       {dialogo === "rectificar" && <RectificarFactura factura={f} onCerrar={() => setDialogo(null)} onHecha={(r) => { setDialogo(null); void onCambio(); if (r?.id) onAbrir(r.id); }} />}
       {dialogo === "enviar" && <EnviarDocumento que={`la factura ${f.numeroCompleto}`} ruta={`/facturas/${f.id}`} onCerrar={() => setDialogo(null)} onEnviado={() => void onCambio()} />}
-      {cobrando !== null && (
-        <RegistrarCobro factura={f} pendiente={pendiente} propuesto={cobrando} metodo={metodoDeMedio(formasPago.find((x) => x.id === f.formaPagoId)?.medio)} onCerrar={() => setCobrando(null)}
-          onHecho={() => { setCobrando(null); void onCambio(); }} />
+      {cobrando && cobro && (
+        <RegistrarCobro factura={f} plazos={cobro.vencimientos} soloElPrimero metodo={metodoDeMedio(formasPago.find((x) => x.id === f.formaPagoId)?.medio)} onCerrar={() => setCobrando(false)}
+          onHecho={() => { setCobrando(false); void onCambio(); }} />
       )}
     </ContextoMoneda.Provider>
   );

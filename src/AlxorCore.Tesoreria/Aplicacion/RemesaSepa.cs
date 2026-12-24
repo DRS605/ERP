@@ -73,6 +73,10 @@ public sealed record PendienteVencimiento(int Numero, DateOnly Fecha, decimal Im
 /// </summary>
 public static class RepartoVencimientos
 {
+    /// <summary>Lo mismo en la moneda de una factura que no va en euros, que no se puede remesar.</summary>
+    public static IReadOnlyList<PendienteVencimiento> EnDivisa(IReadOnlyList<VencimientoFacturaDto> vencimientos, decimal liquidado) =>
+        Calcular(vencimientos.Select(v => v with { Importe = v.ImporteDivisa ?? v.Importe }).ToList(), liquidado);
+
     public static IReadOnlyList<PendienteVencimiento> Calcular(
         IReadOnlyList<VencimientoFacturaDto> vencimientos, decimal liquidado, IReadOnlyDictionary<int, decimal>? cobradoPorRemesa = null)
     {
