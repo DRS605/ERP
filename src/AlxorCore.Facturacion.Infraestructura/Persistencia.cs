@@ -139,6 +139,8 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.RecargoEquivalencia).HasColumnName("recargo_equivalencia").IsRequired();
         builder.Property(f => f.RecargoTotal).HasColumnName("recargo_total").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(f => f.Total).HasColumnName("total").HasColumnType("numeric(14,2)").IsRequired();
+        builder.Property(f => f.Idioma).HasColumnName("idioma").HasMaxLength(2);
+        builder.Property(f => f.Glosario).HasColumnName("glosario").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<GlosarioDocumento>());
         builder.Property(f => f.BaseDivisa).HasColumnName("base_divisa").HasColumnType("numeric(14,2)");
         builder.Property(f => f.CuotaIvaDivisa).HasColumnName("cuota_iva_divisa").HasColumnType("numeric(14,2)");
         builder.Property(f => f.RecargoDivisa).HasColumnName("recargo_divisa").HasColumnType("numeric(14,2)");
@@ -855,6 +857,8 @@ internal sealed class ConfiguracionCargoAbonoDefecto : IEntityTypeConfiguration<
         builder.Property(c => c.Id).HasColumnName("id");
         builder.Property(c => c.EmpresaId).HasColumnName("empresa_id").IsRequired();
         builder.Cargo();
+        builder.Property(c => c.ConceptoEnIdiomas).HasColumnName("concepto_idiomas").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'{}'::jsonb")
+            .HasConversion(AlxorCore.Persistencia.ConversionJson.Textos(), AlxorCore.Persistencia.ConversionJson.ComparadorTextos());
         builder.Property(c => c.Activo).HasColumnName("activo").IsRequired();
         builder.Property(c => c.Orden).HasColumnName("orden").IsRequired();
         builder.Property(c => c.Ambito).HasColumnName("ambito").HasMaxLength(20).HasConversion<string>().IsRequired();

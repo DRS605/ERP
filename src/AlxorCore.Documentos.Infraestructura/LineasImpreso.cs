@@ -1,3 +1,4 @@
+using AlxorCore.Documentos.Aplicacion;
 using QuestPDF.Fluent;
 using QuestPDF.Infrastructure;
 
@@ -16,7 +17,7 @@ internal static class LineasImpreso
     // Una línea de varios renglones no se parte al pie de la página, salvo que ocupe más que esto.
     private const float AltoLinea = 90;
 
-    public static void Escribir(IContainer hueco, IReadOnlyList<ColumnaImpresa> columnas, IEnumerable<LineaImpresa> lineas)
+    public static void Escribir(IContainer hueco, TextosImpreso t, IReadOnlyList<ColumnaImpresa> columnas, IEnumerable<LineaImpresa> lineas)
     {
         void Columnas(TableDescriptor tabla) => tabla.ColumnsDefinition(def =>
         {
@@ -41,7 +42,7 @@ internal static class LineasImpreso
             Columnas(tabla);
             tabla.Header(cabecera =>
             {
-                PlantillaImpreso.CeldaTitulo(cabecera.Cell()).Text("Descripción");
+                PlantillaImpreso.CeldaTitulo(cabecera.Cell()).Text(t["Descripción"]);
                 foreach (var c in columnas)
                 {
                     PlantillaImpreso.CeldaTitulo(cabecera.Cell()).AlignRight().Text(c.Titulo);

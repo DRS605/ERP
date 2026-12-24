@@ -103,7 +103,7 @@ if ($existentes -and $existentes.Count -gt 0) {
 Write-Host "Formas de pago"
 $formas = @{}
 $formas.efectivo = (Call POST "/formas-pago" @{ nombre = "Contado en efectivo"; medio = "Efectivo"; generaVencimiento = $false; diasVencimiento = 0; registrarPagoAutomatico = $true }).id
-$formas.transferencia30 = (Call POST "/formas-pago" @{ nombre = "Transferencia a 30 dias"; medio = "Transferencia"; generaVencimiento = $true; diasVencimiento = 30; registrarPagoAutomatico = $false }).id
+$formas.transferencia30 = (Call POST "/formas-pago" @{ nombre = "Transferencia a 30 dias"; medio = "Transferencia"; generaVencimiento = $true; diasVencimiento = 30; registrarPagoAutomatico = $false; nombreEnIdiomas = @{ en = "Bank transfer, 30 days"; fr = "Virement 30 jours" } }).id
 $formas.recibo30 = (Call POST "/formas-pago" @{ nombre = "Recibo domiciliado a 30 dias"; medio = "Domiciliacion"; generaVencimiento = $true; diasVencimiento = 30; registrarPagoAutomatico = $false }).id
 $formas.recibo306090 = (Call POST "/formas-pago" @{ nombre = "Recibo 30/60/90"; medio = "Domiciliacion"; uso = "Cobros"; generaVencimiento = $true; diasVencimiento = 30; numeroPlazos = 3; diasEntrePlazos = 30; registrarPagoAutomatico = $false }).id
 $formas.anticipo = (Call POST "/formas-pago" @{ nombre = "30 % al pedido y 70 % a 60 dias"; medio = "Transferencia"; uso = "Cobros"; generaVencimiento = $true; diasVencimiento = 0; tramos = @(@{ dias = 0; porcentaje = 30 }, @{ dias = 60; porcentaje = 70 }); registrarPagoAutomatico = $false }).id
@@ -384,7 +384,7 @@ foreach ($a in $articulos) {
 }
 # Fichas con mas datos: descripciones, alias de busqueda, logistica y stock (PUT solo cambia lo que se manda).
 $null = Call PUT "/productos/$($productos['CONS-H'])" @{ descripcionCorta = "Hora consultoria"; alias = "asesoria"; unidad = "h"; seCompra = $false; descripcion = "Hora de consultoria de un tecnico senior, presencial o en remoto. Desplazamiento aparte."; observaciones = "Facturar por medias horas." }
-$null = Call PUT "/productos/$($productos['LIBRO'])" @{ descripcionCorta = "Libro tecnico"; alias = "manual"; codigoBarras = "9788412345674"; marca = "Ediciones Levante"; pesoNeto = 0.62; pesoBruto = 0.7; alto = 24; ancho = 17; fondo = 2.5; paisOrigen = "ES"; codigoIntrastat = "49019900"; controlarStock = $true }
+$null = Call PUT "/productos/$($productos['LIBRO'])" @{ descripcionCorta = "Libro tecnico"; alias = "manual"; codigoBarras = "9788412345674"; marca = "Ediciones Levante"; pesoNeto = 0.62; pesoBruto = 0.7; alto = 24; ancho = 17; fondo = 2.5; paisOrigen = "ES"; codigoIntrastat = "49019900"; controlarStock = $true; nombreEnIdiomas = @{ en = "Technical book"; fr = "Livre technique" } }
 $null = Call POST "/productos/$($productos['LIBRO'])/stock" @{ tipo = "Entrada"; cantidad = 120; motivo = "Primera edicion" }
 $null = Call PUT "/productos/$($productos['LIBRO'])/niveles-stock" @{ minimo = 20; maximo = 150; plazoEntregaDias = 10; stockSeguridad = 5 }
 # Uno con sus envases: se vende por paquetes, se compra por cajas de 5 y llega en pales de 40 cajas. El paquete lleva su
@@ -1030,10 +1030,10 @@ $espera = Repartir "Calaceite" @(@{ productoId = $papel; cantidad = 2 })
 $null = Repartir "Beceite" @(@{ productoId = $productos["LIBRO"]; cantidad = 1 }) $false
 Paso "2 librerias que reciben y su central, que paga: lo de las dos en la factura $($deLaCentral.numeroCompleto), y el albaran $($espera.numeroCompleto) para la siguiente"
 
-# Fuera de la zona euro: una distribuidora de libros de Miami paga en dolares, con su tarifa. En el presupuesto se acordo el cambio, que sigue hasta la factura;
+# Fuera de la zona euro: una distribuidora de libros de Miami paga en dolares, con su tarifa, y recibe sus documentos en ingles. En el presupuesto se acordo el cambio, que sigue hasta la factura;
 # un pedido posterior va al de su dia.
 $miami = (Call POST "/clientes" @{ nombre = "Camino Books Inc"; nifIva = "US591234567"; calle = "1200 Brickell Avenue"; codigoPostal = "33131"; poblacion = "Miami"; pais = "US"
-    email = "orders@caminobooks.example"; regimenIva = "Exportacion"; divisa = "USD"; incoterm = "FCA"; tarifaId = $exportacion; formaPagoDefectoId = $formas.transferencia30 }).id
+    email = "orders@caminobooks.example"; regimenIva = "Exportacion"; divisa = "USD"; idioma = "en"; incoterm = "FCA"; tarifaId = $exportacion; formaPagoDefectoId = $formas.transferencia30 }).id
 $acordado = Call POST "/presupuestos" @{ clienteId = $miami; diasValidez = 30; cambio = 1.08; lineas = @(@{ productoId = $productos["LIBRO"]; cantidad = 12 }, @{ productoId = $papel; cantidad = 2 }) }
 $null = Call POST "/presupuestos/$($acordado.id)/enviado"
 $embarque = Call POST "/pedidos-venta/desde-presupuesto" @{ presupuestoId = $acordado.id; referencia = "PO-7741"; confirmar = $true }
@@ -1042,7 +1042,7 @@ $salida = Call POST "/pedidos-venta/$($embarque.id)/entregar" @{ lineas = @($emb
 $enDolares = Call POST "/albaranes-venta/facturar" @{ albaranIds = @($salida.id) }
 $cobro = (Call POST "/cobros" @{ facturaId = $enDolares.id; importe = 0; importeDivisa = 200; metodo = "Transferencia" }).movimientos[0]
 $siguiente = Call POST "/pedidos-venta" @{ clienteId = $miami; confirmar = $true; referencia = "PO-7802"; lineas = @(@{ productoId = $productos["LIBRO"]; cantidad = 6 }) }
-Paso "un cliente de Miami que paga en dolares: la factura $($enDolares.numeroCompleto), de $($enDolares.enDivisa.total) USD al cambio acordado y cobrada en parte (200 USD, con $($cobro.diferenciaCambio) EUR de diferencia de cambio), y el pedido $($siguiente.numeroCompleto) al de su dia"
+Paso "un cliente de Miami que paga en dolares y recibe todo en ingles: la factura $($enDolares.numeroCompleto), de $($enDolares.enDivisa.total) USD al cambio acordado y cobrada en parte (200 USD, con $($cobro.diferenciaCambio) EUR de diferencia de cambio), y el pedido $($siguiente.numeroCompleto) al de su dia"
 
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.

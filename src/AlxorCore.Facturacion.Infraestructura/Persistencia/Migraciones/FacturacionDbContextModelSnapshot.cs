@@ -282,6 +282,13 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(200)")
                         .HasColumnName("concepto");
 
+                    b.Property<string>("ConceptoEnIdiomas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("concepto_idiomas")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
@@ -732,6 +739,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(80)")
                         .HasColumnName("forma_pago_nombre");
 
+                    b.Property<string>("Glosario")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("glosario");
+
                     b.Property<string>("Huella")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
@@ -768,6 +779,11 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("id_registro");
+
+                    b.Property<string>("Idioma")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("idioma");
 
                     b.Property<string>("Incoterm")
                         .HasMaxLength(3)

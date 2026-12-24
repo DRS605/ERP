@@ -15,7 +15,7 @@ public interface IEntidadesBancarias
 }
 
 /// <summary>Una cuenta bancaria de la empresa activa (Tesorería), para saber en qué entidad está y cuál se le dice a quien tiene que ingresar.</summary>
-public sealed record CuentaPropiaResumen(Guid Id, string Alias, string Iban, string? Banco, bool Activa, bool Predeterminada);
+public sealed record CuentaPropiaResumen(Guid Id, string Alias, string Iban, string? Banco, bool Activa, bool Predeterminada, string? Bic = null);
 
 /// <summary>Puerto de las cuentas bancarias de la empresa activa (lo implementa Tesorería).</summary>
 public interface IConsultaCuentasPropias

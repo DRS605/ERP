@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Dominio;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
@@ -49,6 +50,21 @@ public sealed class CargoAbonoDefecto : RaizAgregadoEmpresa<Guid>
 
     /// <summary>Lo que dice su línea en la factura, si va aparte.</summary>
     public string Concepto { get; private set; }
+
+    /// <summary>Cómo se llama en los otros idiomas de los documentos, por código de idioma.</summary>
+    public IReadOnlyDictionary<string, string> ConceptoEnIdiomas { get; private set; } = Traducciones.Ninguna;
+
+    public Resultado EstablecerConceptoEnIdiomas(IReadOnlyDictionary<string, string?>? conceptos)
+    {
+        var leidos = Traducciones.Leer(conceptos, DatosCargo.LongitudConcepto);
+        if (leidos.EsFallo)
+        {
+            return Resultado.Fallo(leidos.Error);
+        }
+
+        ConceptoEnIdiomas = leidos.Valor;
+        return Resultado.Ok();
+    }
 
     /// <summary>El importe, el tanto por ciento o lo que se cobra por cada kilo, unidad, bulto o palé. Nunca negativo: el signo lo da <see cref="EsAbono"/>.</summary>
     public decimal Valor { get; private set; }

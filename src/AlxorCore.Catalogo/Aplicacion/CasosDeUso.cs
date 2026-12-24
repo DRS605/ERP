@@ -82,6 +82,9 @@ public sealed record DatosProducto(
     decimal? ComisionVenta = null,
     IReadOnlyList<Guid>? OtrasActividades = null)
 {
+    /// <summary>Su nombre en los otros idiomas de los documentos, por código de idioma. Null = en ninguno.</summary>
+    public IReadOnlyDictionary<string, string?>? NombreEnIdiomas { get; init; }
+
     /// <summary>Cómo se llevan sus lotes, con el valor de siempre en lo que falte.</summary>
     internal ReglasLote ReglasLote => new(VidaUtilDias, DiasMinimosVida, SalidaLotes ?? OrdenSalidaLote.Caducidad);
 
@@ -103,7 +106,10 @@ public sealed record DatosProducto(
             p.CodigoIvaCompra, p.SinRecargo, VidaUtilDias: p.VidaUtilDias, DiasMinimosVida: p.DiasMinimosVida, SalidaLotes: p.SalidaLotes,
             MarcaId: p.MarcaId, FabricanteId: p.FabricanteId, FactorSuplementario: p.FactorSuplementario, Volumen: p.Volumen, UnidadBulto: p.UnidadBulto,
             MercanciaPeligrosaId: p.MercanciaPeligrosaId, AdrNombreTecnico: p.AdrNombreTecnico, AdrRegimen: p.AdrRegimen, AdrCantidad: p.AdrCantidad, AdrContaminante: p.AdrContaminante,
-            Plastico: p.Plastico, ComisionVenta: p.ComisionVenta, OtrasActividades: p.OtrasActividades);
+            Plastico: p.Plastico, ComisionVenta: p.ComisionVenta, OtrasActividades: p.OtrasActividades)
+        {
+            NombreEnIdiomas = p.NombreEnIdiomas.ToDictionary(n => n.Key, n => (string?)n.Value),
+        };
     }
 }
 

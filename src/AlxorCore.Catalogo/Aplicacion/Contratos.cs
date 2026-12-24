@@ -86,6 +86,9 @@ public sealed record ProductoDto(
     decimal? ComisionVenta = null,
     IReadOnlyList<Guid>? OtrasActividades = null)
 {
+    /// <summary>Su nombre en los otros idiomas de los documentos, por código de idioma.</summary>
+    public IReadOnlyDictionary<string, string> NombreEnIdiomas { get; init; } = Traducciones.Ninguna;
+
     /// <summary>¿Lo ve quien solo tiene esas actividades? El que no es de ninguna lo ven todos. Null = las tiene todas.</summary>
     public bool EsDeAlguna(IReadOnlyCollection<Guid>? actividades) =>
         actividades is null || ActividadNegocioId is not { } suya || actividades.Contains(suya) || (OtrasActividades ?? []).Any(actividades.Contains);
@@ -120,7 +123,10 @@ public sealed record ProductoDto(
             p.VidaUtilDias, p.DiasMinimosVida, p.SalidaLotes, p.MarcaId, p.FabricanteId, p.FactorSuplementario,
             p.Volumen, p.UnidadBulto, p.MercanciaPeligrosaId, p.AdrNombreTecnico, p.AdrRegimen, p.AdrCantidad, p.AdrContaminante,
             p.EsCompuesto ? p.Composicion : null, p.PrecioSegunComponentes, p.CosteSegunComponentes, Plastico: p.Plastico,
-            ComisionVenta: p.ComisionVenta, OtrasActividades: p.OtrasActividades);
+            ComisionVenta: p.ComisionVenta, OtrasActividades: p.OtrasActividades)
+        {
+            NombreEnIdiomas = p.NombreEnIdiomas,
+        };
     }
 }
 

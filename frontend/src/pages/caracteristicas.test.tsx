@@ -193,7 +193,7 @@ describe("Características de un artículo", () => {
     await abrir(null);
     expect(await screen.findByText(/Ni su familia lleva características/)).toBeInTheDocument();
     pestana("Datos");
-    escribir(/^Nombre/, "Mandarina");
+    escribir(/^Nombre(?! en)/, "Mandarina");
     escribir("Familia", "f2");
     pestana("Características");
     expect(screen.getByLabelText(/^Calibre/)).toHaveValue("");

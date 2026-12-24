@@ -26,5 +26,16 @@ public static class ConversionJson
             v => v.Aggregate(0, (h, x) => HashCode.Combine(h, x)),
             v => v.ToList());
 
+    /// <summary>Textos por su clave: el nombre de un maestro en cada idioma.</summary>
+    public static ValueConverter<IReadOnlyDictionary<string, string>, string> Textos() =>
+        new(v => JsonSerializer.Serialize(v, Opciones), v => LeerTextos(v));
+
+    public static ValueComparer<IReadOnlyDictionary<string, string>> ComparadorTextos() =>
+        new((a, b) => ReferenceEquals(a, b) || (a != null && b != null && a.Count == b.Count && !a.Except(b).Any()),
+            v => v.Aggregate(0, (h, x) => h ^ HashCode.Combine(x.Key, x.Value)),
+            v => new Dictionary<string, string>(v));
+
+    private static Dictionary<string, string> LeerTextos(string json) => JsonSerializer.Deserialize<Dictionary<string, string>>(json, Opciones) ?? [];
+
     private static List<T> Leer<T>(string json) => JsonSerializer.Deserialize<List<T>>(json, Opciones) ?? [];
 }

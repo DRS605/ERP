@@ -22,6 +22,7 @@ import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { EXENCIONES_CLIENTE, type RegimenPlastico } from "../lib/plastico";
 import { AGRUPACIONES_ALBARAN, AGRUPACIONES_FACTURA, PERIODICIDADES_FACTURA, type AgrupacionAlbaran, type AgrupacionFactura, type PeriodicidadFactura } from "../lib/facturacionBloque";
 import { EURO, leerDivisas, type DivisaConCambio } from "../lib/divisas";
+import { ESPANOL, IDIOMAS } from "../lib/idiomas";
 import type { ClientePagador } from "../lib/pagadorVenta";
 import { REGIMENES_IVA } from "../lib/regimenIva";
 import { fecha } from "../lib/format";
@@ -49,6 +50,7 @@ interface Formulario {
   formaPagoDefectoId: string;
   /** En la que se le factura. */
   divisa: string;
+  idioma: string;
   porcentajeIrpfDefecto: string;
   recargoEquivalencia: boolean;
   esAdministracionPublica: boolean;
@@ -77,7 +79,7 @@ interface Formulario {
 const vacio: Formulario = {
   codigo: "", nombre: "", nombreComercial: "", nifFiscal: "", nifIva: "", tipo: "", actividadNegocioId: "",
   calle: "", codigoPostal: "", poblacion: "", provincia: "", pais: "ES", email: "",
-  comercialId: "", tarifaId: "", zonaRepartoId: "", transportistaHabitualId: "", formaPagoDefectoId: "", divisa: EURO,
+  comercialId: "", tarifaId: "", zonaRepartoId: "", transportistaHabitualId: "", formaPagoDefectoId: "", divisa: EURO, idioma: ESPANOL,
   porcentajeIrpfDefecto: "0", recargoEquivalencia: false, esAdministracionPublica: false,
   dir3OficinaContable: "", dir3OrganoGestor: "", dir3UnidadTramitadora: "",
   esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", albaranValorado: false, agrupacionFactura: "TodoJunto", agrupacionAlbaran: "Indiferente", periodicidadFactura: "Mensual", observaciones: "", observacionesDocumentos: "",
@@ -105,6 +107,7 @@ function desde(c: Cliente): Formulario {
     transportistaHabitualId: c.transportistaHabitualId ?? "",
     formaPagoDefectoId: c.formaPagoDefectoId ?? "",
     divisa: c.divisa ?? EURO,
+    idioma: c.idioma ?? ESPANOL,
     porcentajeIrpfDefecto: String(c.porcentajeIrpfDefecto ?? 0),
     recargoEquivalencia: !!c.recargoEquivalencia,
     esAdministracionPublica: !!c.esAdministracionPublica,
@@ -160,6 +163,7 @@ function cuerpo(f: Formulario) {
     transportistaHabitualId: ref(f.transportistaHabitualId),
     formaPagoDefectoId: ref(f.formaPagoDefectoId),
     divisa: f.divisa === EURO ? null : f.divisa,
+    idioma: f.idioma === ESPANOL ? null : f.idioma,
     porcentajeIrpfDefecto: numero(f.porcentajeIrpfDefecto) || 0,
     recargoEquivalencia: f.recargoEquivalencia,
     esAdministracionPublica: f.esAdministracionPublica,
@@ -491,6 +495,11 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
           </Campo>
           <Campo etiqueta="Divisa" id="c_divisa" ancho={3}>
             <SelectorDivisa id="c_divisa" valor={form.divisa} divisas={maestros.divisas} onCambio={(v) => set("divisa", v)} />
+          </Campo>
+          <Campo etiqueta="Idioma de sus documentos" id="c_idioma" ancho={3}>
+            <select id="c_idioma" value={form.idioma} onChange={(e) => set("idioma", e.target.value)}>
+              {IDIOMAS.map((i) => <option key={i.codigo} value={i.codigo}>{i.nombre}</option>)}
+            </select>
           </Campo>
           <Campo etiqueta="Dto. pronto pago (%)" id="c_pp">
             <input id="c_pp" inputMode="decimal" className="num" value={form.descuentoProntoPago} onChange={(e) => set("descuentoProntoPago", e.target.value)} />

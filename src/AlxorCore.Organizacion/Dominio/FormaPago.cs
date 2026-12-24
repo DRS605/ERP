@@ -50,6 +50,21 @@ public sealed class FormaPago : RaizAgregadoEmpresa<Guid>
 
     public string Nombre { get; private set; }
 
+    /// <summary>Su nombre en los otros idiomas de los documentos, por código de idioma.</summary>
+    public IReadOnlyDictionary<string, string> NombreEnIdiomas { get; private set; } = Traducciones.Ninguna;
+
+    public Resultado EstablecerNombreEnIdiomas(IReadOnlyDictionary<string, string?>? nombres)
+    {
+        var leidos = Traducciones.Leer(nombres, LongitudMaximaNombre);
+        if (leidos.EsFallo)
+        {
+            return Resultado.Fallo(leidos.Error);
+        }
+
+        NombreEnIdiomas = leidos.Valor;
+        return Resultado.Ok();
+    }
+
     /// <summary>Medio con el que se cobra o paga: decide remesas, ficheros de pago y el método del cobro/pago registrado.</summary>
     public MedioPago Medio { get; private set; }
 

@@ -1,0 +1,126 @@
+namespace AlxorCore.Documentos.Aplicacion;
+
+/// <summary>Los textos de los documentos de venta en cada idioma: español, inglés, francés, alemán, italiano y portugués.</summary>
+internal static class TablasDeTextos
+{
+    public const string Impresos = """
+        Factura | Invoice | Facture | Rechnung | Fattura | Fatura
+        Factura rectificativa | Corrective invoice | Facture rectificative | Rechnungskorrektur | Fattura rettificativa | Fatura retificativa
+        Factura simplificada | Simplified invoice | Facture simplifiée | Kleinbetragsrechnung | Fattura semplificata | Fatura simplificada
+        Presupuesto | Quotation | Devis | Angebot | Preventivo | Orçamento
+        Pedido | Order | Commande | Auftrag | Ordine | Encomenda
+        Pedidos | Orders | Commandes | Aufträge | Ordini | Encomendas
+        Albarán | Delivery note | Bon de livraison | Lieferschein | Bolla di consegna | Nota de entrega
+        Anulada | Cancelled | Annulée | Storniert | Annullata | Anulada
+        Anulado | Cancelled | Annulé | Storniert | Annullato | Anulado
+        Cancelado | Cancelled | Annulée | Storniert | Annullato | Cancelada
+        Sustituido | Superseded | Remplacé | Ersetzt | Sostituito | Substituído
+        Borrador, sin confirmar | Draft, not confirmed | Brouillon, non confirmé | Entwurf, nicht bestätigt | Bozza, non confermato | Rascunho, por confirmar
+        Válido hasta el {0} | Valid until {0} | Valable jusqu'au {0} | Gültig bis {0} | Valido fino al {0} | Válido até {0}
+        Cliente | Customer | Client | Kunde | Cliente | Cliente
+        Se factura a | Invoice to | Facturé à | Rechnung an | Fatturare a | Faturar a
+        Se envía a | Ship to | Livré à | Lieferung an | Spedire a | Enviar para
+        Entregado a | Delivered to | Livré à | Geliefert an | Consegnato a | Entregue a
+        Entregado a {0} | Delivered to {0} | Livré à {0} | Geliefert an {0} | Consegnato a {0} | Entregue a {0}
+        NIF | Tax ID | N° fiscal | Steuer-Nr. | Cod. fiscale | NIF
+        NIF-IVA | VAT no. | N° TVA | USt-IdNr. | P. IVA | N.º IVA
+        Fecha de la operación | Date of supply | Date de l'opération | Leistungsdatum | Data dell'operazione | Data da operação
+        Vencimiento | Due date | Échéance | Fällig am | Scadenza | Vencimento
+        Vencimientos | Due dates | Échéances | Fälligkeiten | Scadenze | Vencimentos
+        Forma de pago | Payment terms | Conditions de paiement | Zahlungsbedingungen | Condizioni di pagamento | Condições de pagamento
+        Pronto pago | Early payment discount | Escompte pour paiement anticipé | Skonto | Sconto per pagamento anticipato | Desconto de pronto pagamento
+        Su referencia | Your reference | Votre référence | Ihre Referenz | Vostro riferimento | Vossa referência
+        Su ref.: {0} | Your ref.: {0} | Votre réf. : {0} | Ihre Ref.: {0} | Vs. rif.: {0} | V. ref.: {0}
+        Comercial | Sales contact | Contact commercial | Ansprechpartner | Referente commerciale | Comercial
+        Almacén | Warehouse | Entrepôt | Lager | Magazzino | Armazém
+        Almacén de salida | Dispatch warehouse | Entrepôt de départ | Versandlager | Magazzino di partenza | Armazém de saída
+        Transportista | Carrier | Transporteur | Spediteur | Vettore | Transportadora
+        Portes | Freight | Port | Fracht | Porto | Portes
+        Pagados | Prepaid | Payé | Frei | Franco | Pagos
+        Debidos | Collect | Dû | Unfrei | Assegnato | Devidos
+        Incoterm | Incoterm | Incoterm | Incoterm | Incoterm | Incoterm
+        Moneda | Currency | Devise | Währung | Valuta | Moeda
+        A la atención de | Attention | À l'attention de | Zu Händen von | Alla cortese attenzione di | Ao cuidado de
+        Plazo de entrega | Delivery time | Délai de livraison | Lieferzeit | Tempi di consegna | Prazo de entrega
+        Entrega | Delivery | Livraison | Lieferung | Consegna | Entrega
+        Pedido por | Ordered by | Commandé par | Bestellt von | Ordinato da | Pedido por
+        Matrícula | Vehicle registration | Immatriculation | Kennzeichen | Targa | Matrícula
+        Conductor | Driver | Conducteur | Fahrer | Conducente | Condutor
+        Salida | Departure | Départ | Abfahrt | Partenza | Saída
+        Llegada | Arrival | Arrivée | Ankunft | Arrivo | Chegada
+        Bultos | Packages | Colis | Packstücke | Colli | Volumes
+        Peso | Weight | Poids | Gewicht | Peso | Peso
+        Descripción | Description | Désignation | Beschreibung | Descrizione | Descrição
+        Cantidad | Quantity | Quantité | Menge | Quantità | Quantidade
+        Precio | Price | Prix | Preis | Prezzo | Preço
+        Dto. | Disc. | Remise | Rabatt | Sconto | Desc.
+        IVA | VAT | TVA | USt. | IVA | IVA
+        Impuestos | Taxes | Taxes | Steuern | Imposte | Impostos
+        Base | Net amount | Montant HT | Netto | Imponibile | Valor líquido
+        Tipo | Rate | Taux | Satz | Aliquota | Taxa
+        Cuota | Tax | Taxe | Steuer | Imposta | Imposto
+        Cuota {0} | {0} amount | Montant {0} | {0}-Betrag | Importo {0} | Valor do {0}
+        % RE | % ES | % SE | % AZ | % SE | % RE
+        Cuota RE | ES amount | Montant SE | AZ-Betrag | Importo SE | Valor do RE
+        Base imponible | Taxable amount | Total HT | Nettobetrag | Imponibile | Base tributável
+        Recargo de equivalencia | Equivalence surcharge | Supplément d'équivalence | Ausgleichszuschlag | Sovrapprezzo di equivalenza | Recargo de equivalência
+        Retención IRPF | Withholding tax (IRPF) | Retenue à la source (IRPF) | Quellensteuer (IRPF) | Ritenuta d'acconto (IRPF) | Retenção na fonte (IRPF)
+        Retención IRPF ({0}) | Withholding tax (IRPF, {0}) | Retenue à la source (IRPF, {0}) | Quellensteuer (IRPF, {0}) | Ritenuta d'acconto (IRPF, {0}) | Retenção na fonte (IRPF, {0})
+        Total | Total | Total TTC | Gesamtbetrag | Totale | Total
+        Total sin IVA | Total excl. VAT | Total HT | Gesamt ohne USt. | Totale IVA esclusa | Total sem IVA
+        Suma de las líneas | Sum of lines | Total des lignes | Summe der Positionen | Totale delle righe | Soma das linhas
+        Contravalor en euros | Equivalent in euros | Contre-valeur en euros | Gegenwert in Euro | Controvalore in euro | Contravalor em euros
+        Total en euros | Total in euros | Total en euros | Gesamtbetrag in Euro | Totale in euro | Total em euros
+        Cambio | Exchange rate | Taux de change | Wechselkurs | Tasso di cambio | Taxa de câmbio
+        Cambio acordado | Agreed exchange rate | Taux de change convenu | Vereinbarter Wechselkurs | Tasso di cambio concordato | Taxa de câmbio acordada
+        {0} a {1} | {0} at {1} | {0} à {1} | {0} zu {1} | {0} a {1} | {0} a {1}
+        {0} kg a {1} | {0} kg at {1} | {0} kg à {1} | {0} kg zu {1} | {0} kg a {1} | {0} kg a {1}
+        {0} bulto a {1} | {0} package at {1} | {0} colis à {1} | {0} Packstück zu {1} | {0} collo a {1} | {0} volume a {1}
+        {0} bultos a {1} | {0} packages at {1} | {0} colis à {1} | {0} Packstücke zu {1} | {0} colli a {1} | {0} volumes a {1}
+        {0} palé a {1} | {0} pallet at {1} | {0} palette à {1} | {0} Palette zu {1} | {0} pallet a {1} | {0} palete a {1}
+        {0} palés a {1} | {0} pallets at {1} | {0} palettes à {1} | {0} Paletten zu {1} | {0} pallet a {1} | {0} paletes a {1}
+        Impuesto especial sobre los envases de plástico no reutilizables (kg de plástico no reciclado) | Spanish excise duty on non-reusable plastic packaging (kg of non-recycled plastic) | Taxe espagnole sur les emballages plastiques non réutilisables (kg de plastique non recyclé) | Spanische Sondersteuer auf nicht wiederverwendbare Kunststoffverpackungen (kg nicht recycelter Kunststoff) | Imposta speciale spagnola sugli imballaggi di plastica non riutilizzabili (kg di plastica non riciclata) | Imposto especial espanhol sobre as embalagens de plástico não reutilizáveis (kg de plástico não reciclado)
+        Descuento por pronto pago ({0}) | Early payment discount ({0}) | Escompte pour paiement anticipé ({0}) | Skonto ({0}) | Sconto per pagamento anticipato ({0}) | Desconto de pronto pagamento ({0})
+        (por kilo) | (per kilo) | (au kilo) | (pro Kilo) | (al chilo) | (por quilo)
+        (por unidad) | (per unit) | (à l'unité) | (pro Stück) | (per unità) | (por unidade)
+        (por bulto) | (per package) | (par colis) | (pro Packstück) | (per collo) | (por volume)
+        (por palé) | (per pallet) | (par palette) | (pro Palette) | (per pallet) | (por palete)
+        Ingresar en | Pay to | Virement à | Zahlung an | Versare su | Pagar para
+        Observaciones | Notes | Observations | Bemerkungen | Note | Observações
+        Por fijar | To be set | À fixer | Noch offen | Da definire | A definir
+        Motivo: {0} | Reason: {0} | Motif : {0} | Grund: {0} | Motivo: {0} | Motivo: {0}
+        Motivo de la anulación: {0} | Reason for cancellation: {0} | Motif de l'annulation : {0} | Grund der Stornierung: {0} | Motivo dell'annullamento: {0} | Motivo da anulação: {0}
+        Rectifica a una factura anterior | Corrects a previous invoice | Rectifie une facture antérieure | Berichtigt eine frühere Rechnung | Rettifica una fattura precedente | Retifica uma fatura anterior
+        Rectifica a la factura {0} | Corrects invoice {0} | Rectifie la facture {0} | Berichtigt die Rechnung {0} | Rettifica la fattura {0} | Retifica a fatura {0}
+        Rectifica a la factura {0} de {1} | Corrects invoice {0} of {1} | Rectifie la facture {0} du {1} | Berichtigt die Rechnung {0} vom {1} | Rettifica la fattura {0} del {1} | Retifica a fatura {0} de {1}
+        Rectificación por sustitución: estos importes sustituyen a los de la factura rectificada. | Correction by replacement: these amounts replace those of the corrected invoice. | Rectification par substitution : ces montants remplacent ceux de la facture rectifiée. | Berichtigung durch Ersetzung: Diese Beträge ersetzen die der berichtigten Rechnung. | Rettifica per sostituzione: questi importi sostituiscono quelli della fattura rettificata. | Retificação por substituição: estes valores substituem os da fatura retificada.
+        Albarán {0} | Delivery note {0} | Bon de livraison {0} | Lieferschein {0} | Bolla di consegna {0} | Nota de entrega {0}
+        Albarán {0} del {1} | Delivery note {0} of {1} | Bon de livraison {0} du {1} | Lieferschein {0} vom {1} | Bolla di consegna {0} del {1} | Nota de entrega {0} de {1}
+        Pedido {0} | Order {0} | Commande {0} | Auftrag {0} | Ordine {0} | Encomenda {0}
+        Presupuesto {0} | Quotation {0} | Devis {0} | Angebot {0} | Preventivo {0} | Orçamento {0}
+        Factura {0} | Invoice {0} | Facture {0} | Rechnung {0} | Fattura {0} | Fatura {0}
+        Lote {0}: {1} | Batch {0}: {1} | Lot {0} : {1} | Charge {0}: {1} | Lotto {0}: {1} | Lote {0}: {1}
+        De {0} que se pidieron, ya no se entregan {1}. | Of {0} ordered, {1} will no longer be delivered. | Sur {0} commandés, {1} ne seront plus livrés. | Von {0} bestellten werden {1} nicht mehr geliefert. | Di {0} ordinati, {1} non saranno più consegnati. | De {0} encomendados, {1} já não serão entregues.
+        Este presupuesto ya no vale: hay una versión más nueva. | This quotation is no longer valid: there is a newer version. | Ce devis n'est plus valable : il existe une version plus récente. | Dieses Angebot ist nicht mehr gültig: Es gibt eine neuere Version. | Questo preventivo non è più valido: esiste una versione più recente. | Este orçamento já não é válido: existe uma versão mais recente.
+        Este documento es un presupuesto (oferta) y no tiene carácter de factura. Los importes son válidos hasta la fecha indicada. | This document is a quotation (offer) and is not an invoice. The amounts are valid until the date shown. | Ce document est un devis (offre) et ne constitue pas une facture. Les montants sont valables jusqu'à la date indiquée. | Dieses Dokument ist ein Angebot und keine Rechnung. Die Beträge gelten bis zum angegebenen Datum. | Il presente documento è un preventivo (offerta) e non ha valore di fattura. Gli importi sono validi fino alla data indicata. | Este documento é um orçamento (proposta) e não tem valor de fatura. Os valores são válidos até à data indicada.
+        No tiene carácter de factura. | This is not an invoice. | Ce document ne constitue pas une facture. | Dies ist keine Rechnung. | Non ha valore di fattura. | Não tem valor de fatura.
+        Confirmación de pedido. No tiene carácter de factura. | Order confirmation. This is not an invoice. | Confirmation de commande. Ce document ne constitue pas une facture. | Auftragsbestätigung. Dies ist keine Rechnung. | Conferma d'ordine. Non ha valore di fattura. | Confirmação de encomenda. Não tem valor de fatura.
+        Albarán de entrega de mercancía. No tiene carácter de factura. | Goods delivery note. This is not an invoice. | Bon de livraison de marchandises. Ce document ne constitue pas une facture. | Lieferschein. Dies ist keine Rechnung. | Bolla di consegna merci. Non ha valore di fattura. | Nota de entrega de mercadoria. Não tem valor de fatura.
+        Conforme del cliente (nombre, fecha y firma) | Customer acceptance (name, date and signature) | Bon pour accord (nom, date et signature) | Auftrag erteilt (Name, Datum und Unterschrift) | Per accettazione (nome, data e firma) | Aceite pelo cliente (nome, data e assinatura)
+        Recibí conforme (nombre, DNI y firma) | Received in good order (name, ID and signature) | Reçu conforme (nom, pièce d'identité et signature) | Ware ordnungsgemäß erhalten (Name, Ausweis und Unterschrift) | Ricevuto conforme (nome, documento e firma) | Recebido em conformidade (nome, documento e assinatura)
+        Página {0} de {1} | Page {0} of {1} | Page {0} sur {1} | Seite {0} von {1} | Pagina {0} di {1} | Página {0} de {1}
+        Adjuntamos su factura. Gracias por su confianza. | Please find your invoice attached. Thank you for your business. | Veuillez trouver ci-joint votre facture. Merci de votre confiance. | Anbei erhalten Sie Ihre Rechnung. Vielen Dank für Ihr Vertrauen. | In allegato la vostra fattura. Grazie per la fiducia. | Segue em anexo a vossa fatura. Obrigado pela confiança.
+        Adjuntamos nuestro presupuesto {0}, válido hasta el {1}. Quedamos a su disposición para cualquier duda. | Please find attached our quotation {0}, valid until {1}. Please contact us with any questions. | Veuillez trouver ci-joint notre devis {0}, valable jusqu'au {1}. Nous restons à votre disposition pour toute question. | Anbei erhalten Sie unser Angebot {0}, gültig bis {1}. Für Rückfragen stehen wir Ihnen gerne zur Verfügung. | In allegato il nostro preventivo {0}, valido fino al {1}. Restiamo a disposizione per qualsiasi chiarimento. | Segue em anexo o nosso orçamento {0}, válido até {1}. Ficamos ao dispor para qualquer esclarecimento.
+        Adjuntamos su pedido. Quedamos a su disposición. | Please find your order attached. Please contact us with any questions. | Veuillez trouver ci-joint votre commande. Nous restons à votre disposition. | Anbei erhalten Sie Ihren Auftrag. Für Rückfragen stehen wir Ihnen gerne zur Verfügung. | In allegato il vostro ordine. Restiamo a disposizione. | Segue em anexo a vossa encomenda. Ficamos ao dispor.
+        Adjuntamos el albarán de entrega de su pedido. | Please find attached the delivery note for your order. | Veuillez trouver ci-joint le bon de livraison de votre commande. | Anbei erhalten Sie den Lieferschein zu Ihrer Bestellung. | In allegato la bolla di consegna del vostro ordine. | Segue em anexo a nota de entrega da vossa encomenda.
+        """;
+
+    /// <summary>Las menciones de los tipos de IVA que trae el programa. Si la empresa escribe otra, sale solo la suya.</summary>
+    public const string Menciones = """
+        Operación exenta de IVA (art. 20 Ley 37/1992). | VAT-exempt transaction (art. 20 of the Spanish VAT Act, 37/1992). | Opération exonérée de TVA (art. 20 de la loi espagnole 37/1992). | Steuerfreier Umsatz (Art. 20 des spanischen Gesetzes 37/1992). | Operazione esente da IVA (art. 20 della legge spagnola 37/1992). | Operação isenta de IVA (art. 20.º da lei espanhola 37/1992).
+        Operación no sujeta a IVA (art. 7 Ley 37/1992). | Transaction outside the scope of VAT (art. 7 of the Spanish VAT Act, 37/1992). | Opération non soumise à la TVA (art. 7 de la loi espagnole 37/1992). | Nicht steuerbarer Umsatz (Art. 7 des spanischen Gesetzes 37/1992). | Operazione non soggetta a IVA (art. 7 della legge spagnola 37/1992). | Operação não sujeita a IVA (art. 7.º da lei espanhola 37/1992).
+        Inversión del sujeto pasivo (art. 84.Uno.2º Ley 37/1992). | Reverse charge (art. 84.One.2 of the Spanish VAT Act, 37/1992). | Autoliquidation (art. 84.Uno.2º de la loi espagnole 37/1992). | Steuerschuldnerschaft des Leistungsempfängers (Art. 84.Uno.2º des spanischen Gesetzes 37/1992). | Inversione contabile (art. 84.Uno.2º della legge spagnola 37/1992). | IVA - autoliquidação (art. 84.Uno.2.º da lei espanhola 37/1992).
+        Entrega intracomunitaria exenta (art. 25 Ley 37/1992). | Exempt intra-Community supply (art. 25 of the Spanish VAT Act, 37/1992). | Livraison intracommunautaire exonérée (art. 25 de la loi espagnole 37/1992). | Steuerfreie innergemeinschaftliche Lieferung (Art. 25 des spanischen Gesetzes 37/1992). | Cessione intracomunitaria non imponibile (art. 25 della legge spagnola 37/1992). | Transmissão intracomunitária isenta (art. 25.º da lei espanhola 37/1992).
+        Operación exenta. Exportación de bienes (art. 21 Ley 37/1992). | Exempt transaction. Export of goods (art. 21 of the Spanish VAT Act, 37/1992). | Opération exonérée. Exportation de biens (art. 21 de la loi espagnole 37/1992). | Steuerfreie Ausfuhrlieferung (Art. 21 des spanischen Gesetzes 37/1992). | Operazione non imponibile. Esportazione di beni (art. 21 della legge spagnola 37/1992). | Operação isenta. Exportação de bens (art. 21.º da lei espanhola 37/1992).
+        """;
+}

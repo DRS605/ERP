@@ -99,6 +99,8 @@ export interface Cliente {
   facturarANombre?: string | null;
   /** En la que se le hacen los documentos. Null: en euros. */
   divisa?: string | null;
+  /** En el que se le hacen los documentos y los correos. Null: en español. */
+  idioma?: string | null;
 }
 
 /** Régimen de IVA del cliente (mismos valores que RegimenIvaCliente del servidor). */

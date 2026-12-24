@@ -1888,7 +1888,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
   rectificativa, el albarán, la carta de porte y los listados llevan el que toca (en una entrega intracomunitaria, siempre el NIF-IVA, también el de la empresa), y VERI*FACTU, el SII y Facturae lo declaran
   como lo que es: NIF, NIF-IVA (02) o documento de su país (04), con el país en código ISO. Si falta, se avisa al emitir. Se busca a un cliente o proveedor también por su NIF-IVA, y cuenta como NIF donde es
   obligatorio. Ver F4b en `docs/modulos/facturacion.md`.
-- Siguiente: el idioma del cliente (V2d3) y el diseñador de impresos.
+- **V2d3 Los documentos, en el idioma del cliente** ✅ — en su ficha se dice si los recibe en inglés, francés, alemán, italiano o portugués, y así salen el presupuesto, el pedido, el albarán, la factura
+  y sus correos: los textos, los números, las fechas y el país. Los artículos, las formas de pago y los cargos llevan su nombre en cada idioma (también al importar), y la factura se queda con los que
+  tenía. Siempre se puede sacar en español. A quien paga desde fuera se le dan el banco y el BIC. De paso, la factura, el presupuesto y el ticket enseñan las cantidades con sus tres decimales, que
+  salían redondeadas a dos. Migraciones `IdiomaDelCliente`, `NombreDelArticuloEnIdiomas`, `FormaPagoEnIdiomas` e `IdiomaDeLosDocumentos`. Ver `docs/modulos/idiomas-documentos.md`.
+- Siguiente: rectificativas y devoluciones (V3), y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

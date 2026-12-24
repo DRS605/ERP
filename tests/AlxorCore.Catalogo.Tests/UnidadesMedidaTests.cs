@@ -202,7 +202,7 @@ public class UnidadesMedidaTests
             Alias = "water", Observaciones = "Nota", SeVende = false, SeCompra = false,
             CodigoIvaCompra = "IVA4", SinRecargo = true, VidaUtilDias = 90, DiasMinimosVida = 30, SalidaLotes = OrdenSalidaLote.Antiguedad, MarcaId = Guid.NewGuid(), FabricanteId = Guid.NewGuid(), FactorSuplementario = 0.75m,
             Volumen = 1.9m, UnidadBulto = "caja", MercanciaPeligrosaId = Guid.NewGuid(), AdrNombreTecnico = "etanol", AdrRegimen = RegimenAdr.CantidadLimitada, AdrCantidad = 1.5m, AdrContaminante = true,
-            ComisionVenta = 2.5m, Plastico = new DatosPlastico(Nucleo.Comun.ClavePlastico.Envase, 0.03m),
+            ComisionVenta = 2.5m, Plastico = new DatosPlastico(Nucleo.Comun.ClavePlastico.Envase, 0.03m), NombreEnIdiomas = new Dictionary<string, string> { ["en"] = "Water" },
         };
 
         var datos = DatosProducto.Desde(dto);
@@ -213,7 +213,7 @@ public class UnidadesMedidaTests
             origen.Should().NotBeNull($"«{campo.Name}» tiene que llamarse igual en ProductoDto");
             var valor = campo.GetValue(datos);
             valor.Should().NotBeNull($"«{campo.Name}» no se copia");
-            if (campo.Name is not (nameof(DatosProducto.Unidades) or nameof(DatosProducto.CodigosBarras)))
+            if (campo.Name is not (nameof(DatosProducto.Unidades) or nameof(DatosProducto.CodigosBarras) or nameof(DatosProducto.NombreEnIdiomas)))
             {
                 valor.Should().Be(origen!.GetValue(dto), $"«{campo.Name}» tiene que salir de la ficha");
             }
@@ -221,6 +221,7 @@ public class UnidadesMedidaTests
 
         datos.Unidades.Should().BeEquivalentTo([new DatosUnidadArticulo("caja", 6m), new DatosUnidadArticulo("pack", 3m)]);
         datos.CodigosBarras.Should().ContainSingle(c => c.Codigo == "8412345678905" && c.Principal);
+        datos.NombreEnIdiomas.Should().BeEquivalentTo(new Dictionary<string, string> { ["en"] = "Water" });
     }
 
     [Theory]

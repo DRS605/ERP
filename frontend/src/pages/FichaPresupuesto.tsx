@@ -18,6 +18,7 @@ import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { PORTES } from "../lib/comercioExterior";
 import { cantidad, fecha, fechaHora } from "../lib/format";
+import { EN_ESPANOL, nombreDeIdioma } from "../lib/idiomas";
 import { descargarListado } from "../lib/listadoTerceros";
 import { ContextoMoneda, dineroEn, monedaDe, textoMoneda } from "../lib/moneda";
 import { textoCarga } from "../lib/pedidosVenta";
@@ -100,7 +101,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
     onAbrir(nueva.id);
   }
   const avisando = (accion: () => Promise<unknown>) => () => void accion().catch((e: Error) => toast(e.message, "err"));
-  const imprimir = () => descargarListado(`/presupuestos/${p.id}/pdf`, `Presupuesto-${p.numeroCompleto.replace(/[/\s]/g, "-")}.pdf`);
+  const imprimir = (consulta = "") => descargarListado(`/presupuestos/${p.id}/pdf${consulta}`, `Presupuesto-${p.numeroCompleto.replace(/[/\s]/g, "-")}.pdf`);
 
   const c = p.cabecera;
   const situacion = situacionPresupuesto(p);
@@ -118,7 +119,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
       ["Almacén", c?.almacenId && <Enlace a={`/almacenes/${c.almacenId}`}>{c.almacenNombre ?? "Almacén"}</Enlace>], ["Comercial", c?.comercialNombre], ["Forma de pago", c?.formaPagoNombre ?? p.formaPagoCliente], ["Divisa", textoMoneda(p)],
       ["Centro de coste", centro && textoCentro(centro)],
     ] as [string, ReactNode][]),
-    ["Lleva", !cambiado && textoCarga(p.carga, cantidad)],
+    ["Se le manda en", nombreDeIdioma(p.idioma).toLowerCase()], ["Lleva", !cambiado && textoCarga(p.carga, cantidad)],
   ];
 
   const editables = edita ? pestanasEditables(edicion, { suAlmacen: c?.almacenId ?? "" }) : null;
@@ -193,7 +194,8 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
             {puede && (p.estado === "Enviado" || p.estado === "Rechazado") && <button type="button" className="btn small terciario" onClick={avisando(otraVersion)}>Versión nueva</button>}
             {puede && ir && <button type="button" className="btn small terciario" onClick={() => ir(`/presupuestos/nuevo?copia=${p.id}`)}>Copiar</button>}
             {(!edita && p.estado !== "Sustituido") && <button type="button" className="btn small terciario" onClick={avisando(alDia("enviar"))}>Enviar</button>}
-            <button type="button" className="btn small secondary" onClick={avisando(imprimir)}>Imprimir</button>
+            {nombreDeIdioma(p.idioma) && <button type="button" className="btn small terciario" onClick={avisando(() => imprimir(EN_ESPANOL))}>Imprimir en español</button>}
+            <button type="button" className="btn small secondary" onClick={avisando(() => imprimir())}>Imprimir</button>
             {edita && <button type="button" className="btn small secondary" onClick={avisando(alDia("aceptar"))}>Aceptar</button>}
             {puede && falta && ir && <button type="button" className="btn small secondary" onClick={otraForma.onHacer}>{otraForma.texto}</button>}
           </>
@@ -225,7 +227,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
         </Confirmacion>
       )}
       {dialogo === "enviar" && (
-        <EnviarDocumento que={`el presupuesto ${p.numeroCompleto}`} ruta={`/presupuestos/${p.id}`} onCerrar={() => setDialogo(null)} onEnviado={() => onCambio()}
+        <EnviarDocumento que={`el presupuesto ${p.numeroCompleto}`} ruta={`/presupuestos/${p.id}`} idioma={p.idioma} onCerrar={() => setDialogo(null)} onEnviado={() => onCambio()}
           otra={esBorrador ? { texto: "Ya lo tiene: marcarlo como enviado", titulo: "No se manda ningún correo", onHacer: hacer("enviado", "Marcado como enviado.") } : undefined} />
       )}
       {riesgo.dialogo}

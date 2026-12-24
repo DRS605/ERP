@@ -422,6 +422,22 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
         return Resultado.Ok();
     }
 
+    /// <summary>El idioma de los documentos que recibe (ISO 639-1). Null = en español.</summary>
+    public string? Idioma { get; private set; }
+
+    /// <param name="idioma">Vacío o «es» = en español.</param>
+    public Resultado EstablecerIdioma(string? idioma)
+    {
+        var leido = Idiomas.Leer(idioma);
+        if (leido.EsFallo)
+        {
+            return Resultado.Fallo(leido.Error);
+        }
+
+        Idioma = leido.Valor;
+        return Resultado.Ok();
+    }
+
     /// <summary>Cómo quiere los albaranes de sus pedidos.</summary>
     public AgrupacionAlbaran AgrupacionAlbaran { get; private set; }
 

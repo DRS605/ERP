@@ -51,6 +51,7 @@ public sealed class EmitirRectificativa
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? _familias;
 
     private readonly ImputacionCentros? _centros;
+    private readonly TraduccionDocumentos? _traduccion;
 
     public EmitirRectificativa(
         IConsultaProductos productos,
@@ -71,8 +72,10 @@ public sealed class EmitirRectificativa
         IReloj reloj,
         IRepositorioComerciales? comerciales = null,
         AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? familias = null,
-        ImputacionCentros? centros = null)
+        ImputacionCentros? centros = null,
+        TraduccionDocumentos? traduccion = null)
     {
+        _traduccion = traduccion;
         _centros = centros;
         _comerciales = comerciales;
         _familias = familias;
@@ -189,6 +192,11 @@ public sealed class EmitirRectificativa
             : null;
         await ComisionesFactura.FijarComoAsync(r, original, comercial, _productos, _familias, ct).ConfigureAwait(false);
         r.GenerarVencimientosComo(original.Vencimientos, original.Total);
+        if (_traduccion is not null)
+        {
+            await _traduccion.FijarAsync(r, ficha is null ? original.Idioma : ficha.Idioma, ct).ConfigureAwait(false);
+        }
+
         await RegistroVerifactu.AplicarAsync(empresaId, r, _empresas, _facturas, _reloj, ct).ConfigureAwait(false);
         _facturas.Agregar(r);
 

@@ -11,10 +11,12 @@ namespace AlxorCore.Organizacion.Aplicacion;
 /// <summary>
 /// Datos de una forma de pago (crear/actualizar). <paramref name="Codigo"/> vacío = el siguiente libre;
 /// <paramref name="Tramos"/> con días y porcentaje sustituye a los plazos iguales; <paramref name="Activo"/>
-/// null = no cambia (false la desactiva, true la vuelve a dejar disponible).
+/// null = no cambia (false la desactiva, true la vuelve a dejar disponible), y también <paramref name="NombreEnIdiomas"/>
+/// (su nombre en los otros idiomas de los documentos, por código de idioma).
 /// </summary>
 public sealed record DatosFormaPago(string Nombre, bool GeneraVencimiento, int DiasVencimiento, bool RegistrarPagoAutomatico, int NumeroPlazos = 1, int DiasEntrePlazos = 0, int? DiaPagoFijo = null,
-    string? Codigo = null, MedioPago Medio = MedioPago.NoIndicado, UsoFormaPago Uso = UsoFormaPago.Ambos, bool FinDeMes = false, IReadOnlyList<TramoVencimiento>? Tramos = null, bool? Activo = null);
+    string? Codigo = null, MedioPago Medio = MedioPago.NoIndicado, UsoFormaPago Uso = UsoFormaPago.Ambos, bool FinDeMes = false, IReadOnlyList<TramoVencimiento>? Tramos = null, bool? Activo = null,
+    IReadOnlyDictionary<string, string?>? NombreEnIdiomas = null);
 
 /// <summary>Un vencimiento de la simulación de una forma de pago: su número, fecha, importe y parte del total.</summary>
 public sealed record VencimientoSimuladoDto(int Numero, DateOnly Fecha, decimal Importe, decimal Porcentaje);
@@ -122,6 +124,11 @@ public sealed class GuardarFormaPago
             }
 
             forma = creada.Valor;
+        }
+
+        if (datos.NombreEnIdiomas is { } nombres && forma.EstablecerNombreEnIdiomas(nombres) is { EsFallo: true } traducido)
+        {
+            return Resultado.Fallo<FormaPagoDto>(traducido.Error);
         }
 
         // Código: el indicado (único en la empresa, también entre las desactivadas) o, sin él, el que ya tenía o el siguiente libre.

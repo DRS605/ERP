@@ -228,6 +228,7 @@ public sealed class EmitirFactura
     public const string TipoDocumentoAprobacion = "Factura";
 
     private readonly AlxorCore.Nucleo.Aplicacion.ImputacionCentros? _centros;
+    private readonly TraduccionDocumentos? _traduccion;
 
     public EmitirFactura(
         IConsultaClientes clientes,
@@ -262,8 +263,10 @@ public sealed class EmitirFactura
         IAvisosPeticion avisos,
         IReloj reloj,
         AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? familias = null,
-        AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null)
+        AlxorCore.Nucleo.Aplicacion.ImputacionCentros? centros = null,
+        TraduccionDocumentos? traduccion = null)
     {
+        _traduccion = traduccion;
         _centros = centros;
         _familias = familias;
         _ivaPorClase = ivaPorClase;
@@ -628,7 +631,7 @@ public sealed class EmitirFactura
         var prontoPago = Math.Clamp(comando.DescuentoProntoPago ?? cliente.DescuentoProntoPago, 0m, 100m);
         if (prontoPago > 0m && lineas.Count > 0)
         {
-            aparte.AddRange(CalculoCargos.Aparte([new DatosCargo($"Descuento por pronto pago ({prontoPago:0.##}%)", prontoPago, lineas[0].CodigoIva, CalculoCargo.Porcentaje, EsAbono: true)], paraCargos));
+            aparte.AddRange(CalculoCargos.Aparte([new DatosCargo($"Descuento por pronto pago ({prontoPago.EnEspanol()}%)", prontoPago, lineas[0].CodigoIva, CalculoCargo.Porcentaje, EsAbono: true)], paraCargos));
         }
 
         // Cada uno es una línea más, con su propio IVA.
@@ -839,6 +842,11 @@ public sealed class EmitirFactura
         factura.Valor.EstablecerCuentaCobro(await CuentaCobroAsync(empresaId, p, cobro, ct).ConfigureAwait(false));
         factura.Valor.EstablecerNotasInternas(comando.NotasInternas);
         cobro.GenerarVencimientos(factura.Valor);
+        if (_traduccion is not null)
+        {
+            await _traduccion.FijarAsync(factura.Valor, cliente.Idioma, ct).ConfigureAwait(false);
+        }
+
         if (origen?.AlGuardar(factura.Valor) is { EsFallo: true } noAnotada)
         {
             return Resultado.Fallo<FacturaDto>(noAnotada.Error);

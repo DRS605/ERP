@@ -394,6 +394,19 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
     public bool ImpuestoPlasticoAparte => _lineas.Exists(l => l.EsImpuestoPlastico);
 
     // --- Importes ---
+    /// <summary>El idioma en el que la recibe el cliente (ISO 639-1). Null = en español.</summary>
+    public string? Idioma { get; private set; }
+
+    /// <summary>Los nombres que lleva en ese idioma, como estaban al emitirla. Null = en español.</summary>
+    public GlosarioDocumento? Glosario { get; private set; }
+
+    public void EstablecerIdioma(string idioma, GlosarioDocumento glosario)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(idioma);
+        ArgumentNullException.ThrowIfNull(glosario);
+        (Idioma, Glosario) = (idioma, glosario);
+    }
+
     /// <summary>La moneda en la que se le factura al cliente (código ISO 4217). Los importes de aquí debajo son en euros, en los que se declara y se contabiliza.</summary>
     public string Divisa { get; private set; } = DivisasConocidas.Euro;
 

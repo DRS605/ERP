@@ -84,6 +84,8 @@ export interface AlbaranVenta extends ConMoneda {
   formaPagoNombre?: string | null;
   /** Cómo paga el cliente si el albarán no lo dice. */
   formaPagoCliente?: string | null;
+  /** En el que lo recibe el cliente. Null = en español. */
+  idioma?: string | null;
   observaciones: string | null;
   notasInternas: string | null;
   bultos: number | null;

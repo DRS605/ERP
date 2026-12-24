@@ -110,7 +110,8 @@ internal static class IdentificacionArticulo
             return r;
         }
 
-        return producto.EstablecerIdentificacion(datos.DescripcionCorta, datos.Descripcion, datos.Alias, datos.Observaciones,
+        r = producto.EstablecerNombreEnIdiomas(datos.NombreEnIdiomas);
+        return r.EsFallo ? r : producto.EstablecerIdentificacion(datos.DescripcionCorta, datos.Descripcion, datos.Alias, datos.Observaciones,
             datos.SeVende ?? producto.SeVende, datos.SeCompra ?? producto.SeCompra, reloj);
     }
 }

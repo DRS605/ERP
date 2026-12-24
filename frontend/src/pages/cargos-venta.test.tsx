@@ -274,7 +274,7 @@ describe("La pantalla «Cargos y abonos»", () => {
     abrir("/cargos-abonos/nuevo");
     await screen.findByRole("heading", { name: "Nuevo cargo o abono" });
     await waitFor(() => expect((screen.getByLabelText("Orden en que se aplica") as HTMLInputElement).value).toBe("40"));
-    poner(/^Concepto/, "Seguro");
+    poner(/^Concepto(?! en)/, "Seguro");
     poner(/^Valor/, "2");
     expect(screen.getByLabelText("Impuesto")).toBeInTheDocument();
     poner("A dónde va", "EnElPrecio");
@@ -291,7 +291,7 @@ describe("La pantalla «Cargos y abonos»", () => {
     poner(/^Tipo de cliente/, "Hostelería");
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(mandado(post, "/parametros/cargos-defecto")).toEqual({
-      concepto: "Seguro", valor: 2, calculo: "Porcentaje", esAbono: false, destino: "EnElPrecio", reparto: "PorImporte", base: "Acumulado", codigoIva: "IVA21", orden: 40, ambito: "TipoCliente", tipoClienteDestino: "Hostelería", clienteDestinoId: null,
+      concepto: "Seguro", valor: 2, calculo: "Porcentaje", esAbono: false, destino: "EnElPrecio", reparto: "PorImporte", base: "Acumulado", codigoIva: "IVA21", orden: 40, ambito: "TipoCliente", tipoClienteDestino: "Hostelería", clienteDestinoId: null, conceptoEnIdiomas: {},
     }));
   });
 

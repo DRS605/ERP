@@ -4,7 +4,8 @@ namespace AlxorCore.Nucleo.Comun;
 public static class DomicilioEnLineas
 {
     /// <summary>La calle; «CP población (provincia)»; y el país cuando no es España. Vacía si no hay nada.</summary>
-    public static IReadOnlyList<string> De(string? calle, string? codigoPostal, string? poblacion, string? provincia, string? pais)
+    /// <param name="idioma">En el que se escribe el país. Null = en español.</param>
+    public static IReadOnlyList<string> De(string? calle, string? codigoPostal, string? poblacion, string? provincia, string? pais, string? idioma = null)
     {
         var lineas = new List<string>();
         if (!string.IsNullOrWhiteSpace(calle))
@@ -25,10 +26,20 @@ public static class DomicilioEnLineas
 
         if (!string.IsNullOrWhiteSpace(pais) && !EsEspana(pais))
         {
-            lineas.Add(pais.Trim().ToUpperInvariant());
+            lineas.Add(NombresDePais.En(idioma, pais));
         }
 
         return lineas;
+    }
+
+    /// <summary>
+    /// Un domicilio ya escrito, con su país en ese idioma. Es su último renglón: por su código se sabe seguro que lo es, y por su nombre, si va detrás de la
+    /// calle y de la población (Granada también es un país).
+    /// </summary>
+    public static IReadOnlyList<string> En(string? idioma, IReadOnlyList<string> lineas)
+    {
+        ArgumentNullException.ThrowIfNull(lineas);
+        return lineas.Count == 0 || (lineas.Count < 3 && lineas[^1].Trim().Length != 2) ? lineas : [.. lineas.Take(lineas.Count - 1), NombresDePais.En(idioma, lineas[^1])];
     }
 
     /// <summary>¿Es España? Admite el código o el nombre.</summary>

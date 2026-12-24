@@ -23,7 +23,7 @@ empresa, así que puede ser de otra o haberse desactivado después.
 
 ## Productos
 
-`Producto` { **Referencia** (el código: obligatorio y único en el grupo), Nombre, **Clase**, Tipo (Bien/Servicio),
+`Producto` { **Referencia** (el código: obligatorio y único en el grupo), Nombre, **NombreEnIdiomas** (el que lleva en los documentos en otro idioma: `idiomas-documentos.md`), **Clase**, Tipo (Bien/Servicio),
 DescripcionCorta (40), Descripcion (comercial), Alias, Observaciones (internas), **SeVende**, **SeCompra**,
 TieneImagen, **PrecioUnitario** (venta), **PrecioCompra** (coste, para el margen; 0 si no aplica); los dos con **4 decimales**, **CodigoIva** (venta), **CodigoIvaCompra**, **SinRecargo**, Unidad, **ProveedorHabitualId** (proveedor habitual del artículo; referencia opcional a
 Terceros), **FamiliaId** (familia/categoría opcional del artículo, ver más abajo; usada por las reglas

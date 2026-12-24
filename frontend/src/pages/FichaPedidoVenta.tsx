@@ -19,6 +19,7 @@ import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { PORTES } from "../lib/comercioExterior";
 import { cantidad, fecha } from "../lib/format";
+import { EN_ESPANOL, nombreDeIdioma } from "../lib/idiomas";
 import { useImpuestos } from "../lib/impuestos";
 import { conRecuperadas, ivaDeLinea, lineasPorCalcular, type DocumentoRecuperable, type LineaEnAlbaran } from "../lib/lineasAlbaran";
 import { descargarListado } from "../lib/listadoTerceros";
@@ -132,7 +133,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
   const guardadas = useMemo(() => formularioDePedido(p).lineas, [p]);
   const avisando = (hacer: () => Promise<unknown>) => () => void hacer().catch((e: Error) => toast(e.message, "err"));
   const reabrir = () => riesgo.ejecutar((cabeceras) => api.post<PedidoVenta>(`/pedidos-venta/${p.id}/reabrir`, {}, cabeceras), (r) => { onCambio(r); toast("Vuelve a estar por entregar.", "ok"); });
-  const imprimir = () => descargarListado(`/pedidos-venta/${p.id}/pdf`, `Pedido-${p.numeroCompleto.replace(/\//g, "-")}.pdf`);
+  const imprimir = (consulta = "") => descargarListado(`/pedidos-venta/${p.id}/pdf${consulta}`, `Pedido-${p.numeroCompleto.replace(/\//g, "-")}.pdf`);
 
   const falta = porServir(p);
   const entregado = conEntregas(p);
@@ -148,7 +149,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
       ["Almacén", p.almacenId && <Enlace a={`/almacenes/${p.almacenId}`}>{p.almacenNombre ?? "Almacén"}</Enlace>], ["Comercial", p.comercialNombre], ["Forma de pago", p.formaPagoNombre ?? p.formaPagoCliente], ["Divisa", textoMoneda(p)],
       ["Centro de coste", centro && textoCentro(centro)],
     ] as [string, ReactNode][]),
-    ["Lleva", carga],
+    ["Se le manda en", nombreDeIdioma(p.idioma).toLowerCase()], ["Lleva", carga],
   ];
 
   const leidas = (
@@ -171,7 +172,8 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
             {puede && p.estado !== "Cancelado" && p.lineas.some((l) => !!l.cantidadAnulada) && <button type="button" className="btn small terciario" onClick={avisando(reabrir)}>Volver a abrir</button>}
             {puede && ir && <button type="button" className="btn small terciario" onClick={() => ir(`/pedidos-venta/nuevo?copia=${p.id}`)}>Repetir</button>}
             {p.estado !== "Cancelado" && <button type="button" className="btn small terciario" onClick={() => setDialogo("enviar")}>Enviar</button>}
-            <button type="button" className="btn small secondary" onClick={avisando(imprimir)}>Imprimir</button>
+            {nombreDeIdioma(p.idioma) && <button type="button" className="btn small terciario" onClick={avisando(() => imprimir(EN_ESPANOL))}>Imprimir en español</button>}
+            <button type="button" className="btn small secondary" onClick={avisando(() => imprimir())}>Imprimir</button>
             {edita && p.hayQueFacturar && principal?.texto !== "Facturar" && <button type="button" className="btn small secondary" onClick={avisando(facturar)}>{entregado ? "Facturar lo entregado" : "Facturar"}</button>}
           </>
         }
@@ -228,7 +230,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
           onRecuperar={(nuevas) => { enLaDeSusDocumentos(documentos, nuevas, { form, poner, cambiarDivisa }); setLineas((antes) => conRecuperadas(antes, nuevas)); setDialogo(null); }} />
       )}
       {dialogo === "servido" && <DarPorServido pedido={p} onCerrar={() => setDialogo(null)} onHecho={(r) => { onCambio(r); setDialogo(null); toast("Lo que faltaba ya no se espera.", "ok"); }} />}
-      {dialogo === "enviar" && <EnviarDocumento que={`el pedido ${p.numeroCompleto}`} ruta={`/pedidos-venta/${p.id}`} onCerrar={() => setDialogo(null)} />}
+      {dialogo === "enviar" && <EnviarDocumento que={`el pedido ${p.numeroCompleto}`} ruta={`/pedidos-venta/${p.id}`} idioma={p.idioma} onCerrar={() => setDialogo(null)} />}
       {riesgo.dialogo}
     </ContextoMoneda.Provider>
   );

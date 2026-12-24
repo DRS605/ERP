@@ -92,6 +92,8 @@ export interface Presupuesto extends ConMoneda {
   versiones?: VersionPresupuesto[];
   cabecera?: CabeceraPresupuesto | null;
   formaPagoCliente?: string | null;
+  /** En el que lo recibe el cliente. Null = en español. */
+  idioma?: string | null;
   enviadoEn?: string | null;
   enviadoA?: string | null;
   rechazadoEn?: string | null;

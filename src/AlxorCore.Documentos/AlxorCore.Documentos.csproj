@@ -5,6 +5,10 @@
     <AssemblyName>AlxorCore.Documentos</AssemblyName>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="AlxorCore.Facturacion.Tests" />
+  </ItemGroup>
+
   <!-- Documentos compone facturas (Facturación) y datos de la empresa emisora (Organización). -->
   <ItemGroup>
     <ProjectReference Include="..\AlxorCore.Nucleo\AlxorCore.Nucleo.csproj" />

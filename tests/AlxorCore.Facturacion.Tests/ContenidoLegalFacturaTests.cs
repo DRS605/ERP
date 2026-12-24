@@ -54,7 +54,7 @@ public class ContenidoLegalFacturaTests
     {
         var f = Factura(calle: "12 Rue de Rivoli", cp: "75001", poblacion: "Paris", provincia: "", pais: "fr");
 
-        ContenidoLegalFactura.DomicilioDestinatario(f).Should().Equal("12 Rue de Rivoli", "75001 Paris", "FR");
+        ContenidoLegalFactura.DomicilioDestinatario(f).Should().Equal("12 Rue de Rivoli", "75001 Paris", "Francia");
     }
 
     [Fact]

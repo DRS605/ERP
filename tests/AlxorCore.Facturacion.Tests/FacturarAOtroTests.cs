@@ -122,7 +122,7 @@ public class FacturarAOtroTests
     public void El_domicilio_se_escribe_como_en_un_sobre()
     {
         DomicilioEnLineas.De(" Calle Mayor 1 ", "46024", "Valencia", "valencia", "España").Should().Equal("Calle Mayor 1", "46024 Valencia");
-        DomicilioEnLineas.De("Rua Nova 3", "1100", "Lisboa", null, "pt").Should().Equal("Rua Nova 3", "1100 Lisboa", "PT");
+        DomicilioEnLineas.De("Rua Nova 3", "1100", "Lisboa", null, "pt").Should().Equal("Rua Nova 3", "1100 Lisboa", "Portugal");
         DomicilioEnLineas.De(null, "46600", "Alzira", "Valencia", "ES").Should().Equal("46600 Alzira (Valencia)");
         DomicilioEnLineas.De(" ", null, null, "Badajoz", null).Should().Equal("Badajoz");
         DomicilioEnLineas.De(null, null, null, null, null).Should().BeEmpty();

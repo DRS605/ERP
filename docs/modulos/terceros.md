@@ -968,6 +968,7 @@ indican otra cosa.
 | Portes | `Portes` | `NoAplica` (no se indican) · `Pagados` (los paga la empresa) · `Debidos` (los paga el cliente) |
 | Incoterm | `Incoterm` | Incoterm 2020: EXW, FCA, CPT, CIP, DAP, DPU, DDP, FAS, FOB, CFR, CIF; se guarda en mayúsculas; vacío = ninguno (`cliente.incoterm_invalido`) |
 | Moneda | `Divisa` | en la que se le hacen los presupuestos, pedidos, albaranes y facturas; vacía = euros (`cliente.divisa`). Ver «En la moneda del cliente» en `ventas.md` |
+| Idioma de sus documentos | `Idioma` | en el que recibe los presupuestos, pedidos, albaranes, facturas y sus correos: inglés, francés, alemán, italiano o portugués; vacío = español (`idioma.desconocido`). Ver `idiomas-documentos.md` |
 | Cada cuánto se le factura | `PeriodicidadFactura` | `Mensual` · `Quincenal` · `Semanal` · `Diaria`; lo usa **Facturar en bloque** (ver `ventas.md`) |
 | Qué albaranes van en la misma factura | `AgrupacionFactura` | `TodoJunto` · `PorDireccion` · `PorPedido` · `PorReferencia` · `PorAlbaran` |
 | Sus pedidos, en albaranes | `AgrupacionAlbaran` | `Indiferente` (le da igual) · `UnoPorPedido` · `Juntos` (`cliente.agrupacion_albaran`); lo usan **Entregar en bloque** y el albarán a mano |

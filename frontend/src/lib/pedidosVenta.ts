@@ -94,6 +94,8 @@ export interface PedidoVenta extends ConMoneda {
   formaPagoId?: string | null;
   formaPagoNombre?: string | null;
   formaPagoCliente?: string | null;
+  /** En el que lo recibe el cliente. Null = en español. */
+  idioma?: string | null;
   solicitadoPor?: string | null;
   via?: ViaPedido | null;
   urgente?: boolean;

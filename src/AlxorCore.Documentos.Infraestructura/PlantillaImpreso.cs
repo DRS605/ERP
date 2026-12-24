@@ -95,8 +95,9 @@ internal static class PlantillaImpreso
     /// La cabecera: la empresa a la izquierda, el documento a la derecha y, si lo lleva, el código QR en el centro, antes que nada
     /// del contenido. De la segunda página en adelante, un renglón con la empresa y el documento.
     /// </summary>
-    public static void EscribirCabecera(IContainer cabecera, EmpresaDto e, Color color, TituloImpreso titulo, QrImpreso? qr = null) =>
-        EscribirCabecera(cabecera, col => EscribirEmisor(col, e, color), e.RazonSocial, color, titulo, qr);
+    /// <param name="textos">En el idioma del documento. Null = en español.</param>
+    public static void EscribirCabecera(IContainer cabecera, EmpresaDto e, Color color, TituloImpreso titulo, QrImpreso? qr = null, TextosImpreso? textos = null) =>
+        EscribirCabecera(cabecera, col => EscribirEmisor(col, e, color, textos), e.RazonSocial, color, titulo, qr);
 
     /// <summary>La misma cabecera cuando quien expide no es la empresa.</summary>
     public static void EscribirCabecera(IContainer cabecera, Action<ColumnDescriptor> quien, string nombre, Color color, TituloImpreso titulo, QrImpreso? qr = null) =>
@@ -215,10 +216,10 @@ internal static class PlantillaImpreso
         nif?.Trim() is { Length: > 2 } n && char.IsLetter(n[0]) && char.IsLetter(n[1]) && PaisesUe.Contiene(n[..2]) ? "NIF-IVA" : "NIF";
 
     /// <summary>El número con su rótulo: «NIF B44531218» o «NIF-IVA DE123456789».</summary>
-    public static string ConNif(string nif) => $"{RotuloNif(nif)} {nif}";
+    public static string ConNif(string nif, TextosImpreso? textos = null) => $"{(textos ?? TextosImpreso.Espanol)[RotuloNif(nif)]} {nif}";
 
-    /// <summary>Quién expide el documento: logo, nombre, NIF, dirección y contacto.</summary>
-    public static void EscribirEmisor(ColumnDescriptor col, EmpresaDto e, Color color)
+    /// <summary>Quién expide el documento: logo, nombre, NIF, dirección y contacto. En un documento en otro idioma, también que está en España.</summary>
+    public static void EscribirEmisor(ColumnDescriptor col, EmpresaDto e, Color color, TextosImpreso? textos = null)
     {
         if (e.LogoPng is { Length: > 0 })
         {
@@ -230,7 +231,7 @@ internal static class PlantillaImpreso
             col.Item().PaddingBottom(2).Text(e.RazonSocial).Bold().FontSize(14).FontColor(color);
         }
 
-        col.Item().Text(ConNif(e.Nif)).FontSize(9);
+        col.Item().Text(ConNif(e.Nif, textos)).FontSize(9);
         if (!string.IsNullOrWhiteSpace(e.Calle))
         {
             col.Item().Text(e.Calle).FontSize(9);
@@ -239,6 +240,10 @@ internal static class PlantillaImpreso
         if (Localidad(e) is { } localidad)
         {
             col.Item().Text(localidad).FontSize(9);
+            if (textos is { EsEspanol: false })
+            {
+                col.Item().Text(NombresDePais.En(textos.Codigo, "ES")).FontSize(9);
+            }
         }
 
         if (LineaContacto(e) is { } contacto)
@@ -269,19 +274,19 @@ internal static class PlantillaImpreso
     /// <summary>El cliente y, si no es él, a quién se le factura, quién lo recibe y adónde se envía.</summary>
     /// <param name="facturarA">En un pedido, un albarán o un presupuesto, el cliente al que se factura.</param>
     /// <param name="recibe">En una factura, el nombre del cliente al que se ha entregado.</param>
-    public static void EscribirCliente(ColumnDescriptor col, DestinatarioImpreso cliente, string? envio, DestinatarioImpreso? facturarA = null, string? recibe = null) =>
+    public static void EscribirCliente(ColumnDescriptor col, TextosImpreso t, DestinatarioImpreso cliente, string? envio, DestinatarioImpreso? facturarA = null, string? recibe = null) =>
         col.Item().Row(fila =>
         {
             fila.Spacing(20);
-            fila.RelativeItem().Element(c => EscribirDestinatario(c, "Cliente", cliente));
+            fila.RelativeItem().Element(c => EscribirDestinatario(c, t, t["Cliente"], cliente));
             if (facturarA is not null)
             {
-                fila.RelativeItem().Element(c => EscribirDestinatario(c, "Se factura a", facturarA));
+                fila.RelativeItem().Element(c => EscribirDestinatario(c, t, t["Se factura a"], facturarA));
             }
 
             if (!string.IsNullOrWhiteSpace(envio) || recibe is not null)
             {
-                fila.RelativeItem().Element(c => EscribirParte(c, recibe is null ? "Se envía a" : "Entregado a", recibe, envio?.Split('\n') ?? []));
+                fila.RelativeItem().Element(c => EscribirParte(c, t[recibe is null ? "Se envía a" : "Entregado a"], recibe, t.Domicilio(envio)));
             }
             else if (facturarA is null)
             {
@@ -289,8 +294,8 @@ internal static class PlantillaImpreso
             }
         });
 
-    private static void EscribirDestinatario(IContainer hueco, string rotulo, DestinatarioImpreso quien) =>
-        EscribirParte(hueco, rotulo, quien.Nombre, [string.IsNullOrWhiteSpace(quien.Nif) ? null : ConNif(quien.Nif), .. quien.Domicilio]);
+    private static void EscribirDestinatario(IContainer hueco, TextosImpreso t, string rotulo, DestinatarioImpreso quien) =>
+        EscribirParte(hueco, rotulo, quien.Nombre, [string.IsNullOrWhiteSpace(quien.Nif) ? null : ConNif(quien.Nif, t), .. quien.Domicilio]);
 
     /// <summary>Un recuadro con su rótulo, para los documentos de muchas casillas (carta de porte, recibo, mandato).</summary>
     public static void Caja(IContainer hueco, string rotulo, Action<ColumnDescriptor> contenido) =>
@@ -366,10 +371,10 @@ internal static class PlantillaImpreso
         celda.BorderBottom(0.5f).BorderColor(RayaFina).PaddingVertical(3.5f).PaddingHorizontal(horizontal);
 
     /// <summary>El cuadro de impuestos: la base y la cuota de cada tipo, y su recargo si lo hay.</summary>
-    public static void EscribirImpuestos(IContainer hueco, IReadOnlyList<LineaCuadroImpuestos> cuadro)
+    public static void EscribirImpuestos(IContainer hueco, TextosImpreso t, IReadOnlyList<LineaCuadroImpuestos> cuadro)
     {
         var mezcla = cuadro.Any(c => c.EsIgic) && cuadro.Any(c => !c.EsIgic);
-        var impuesto = cuadro.All(c => c.EsIgic) && cuadro.Count > 0 ? "IGIC" : "IVA";
+        var impuesto = t[cuadro.All(c => c.EsIgic) && cuadro.Count > 0 ? "IGIC" : "IVA"];
         var hayRecargo = cuadro.Any(c => c.CuotaRecargo != 0m);
         hueco.DefaultTextStyle(x => x.FontSize(9)).Table(tabla =>
         {
@@ -387,26 +392,26 @@ internal static class PlantillaImpreso
             tabla.Header(cabecera =>
             {
                 void Titulo(string texto) => CeldaTitulo(cabecera.Cell()).AlignRight().Text(texto);
-                Titulo("Base");
-                Titulo(mezcla ? "Tipo" : $"% {impuesto}");
-                Titulo(mezcla ? "Cuota" : $"Cuota {impuesto}");
+                Titulo(t["Base"]);
+                Titulo(mezcla ? t["Tipo"] : $"% {impuesto}");
+                Titulo(mezcla ? t["Cuota"] : t.Con("Cuota {0}", impuesto));
                 if (hayRecargo)
                 {
-                    Titulo("% RE");
-                    Titulo("Cuota RE");
+                    Titulo(t["% RE"]);
+                    Titulo(t["Cuota RE"]);
                 }
             });
             foreach (var tipo in cuadro)
             {
                 void Cifra(string texto) => Celda(tabla.Cell()).AlignRight().Text(texto);
-                var porcentaje = ContenidoLegalFactura.Porcentaje(tipo.PorcentajeIva);
-                Cifra(Redondeo.Formatear(tipo.Base));
-                Cifra(mezcla ? $"{(tipo.EsIgic ? "IGIC" : "IVA")} {porcentaje}" : porcentaje);
-                Cifra(Redondeo.Formatear(tipo.CuotaIva));
+                var porcentaje = t.Porcentaje(tipo.PorcentajeIva);
+                Cifra(t.Numero(tipo.Base));
+                Cifra(mezcla ? $"{t[tipo.EsIgic ? "IGIC" : "IVA"]} {porcentaje}" : porcentaje);
+                Cifra(t.Numero(tipo.CuotaIva));
                 if (hayRecargo)
                 {
-                    Cifra(tipo.CuotaRecargo != 0m ? ContenidoLegalFactura.Porcentaje(tipo.PorcentajeRecargo) : string.Empty);
-                    Cifra(tipo.CuotaRecargo != 0m ? Redondeo.Formatear(tipo.CuotaRecargo) : string.Empty);
+                    Cifra(tipo.CuotaRecargo != 0m ? t.Porcentaje(tipo.PorcentajeRecargo) : string.Empty);
+                    Cifra(tipo.CuotaRecargo != 0m ? t.Numero(tipo.CuotaRecargo) : string.Empty);
                 }
             }
         });
@@ -414,15 +419,16 @@ internal static class PlantillaImpreso
 
     /// <summary>Lo que suma y el total, cada importe a la derecha de su rótulo.</summary>
     /// <param name="moneda">El código de la moneda en la que están los importes. Null = en euros.</param>
-    public static void EscribirTotales(IContainer hueco, Color color, IEnumerable<(string Etiqueta, decimal Importe)> sumas, string etiquetaTotal, decimal total, string? moneda = null) =>
+    public static void EscribirTotales(IContainer hueco, Color color, IEnumerable<(string Etiqueta, decimal Importe)> sumas, string etiquetaTotal, decimal total, string? moneda = null, TextosImpreso? textos = null) =>
         hueco.Column(col =>
         {
+            var t = textos ?? TextosImpreso.Espanol;
             foreach (var (etiqueta, importe) in sumas)
             {
                 col.Item().PaddingHorizontal(5).PaddingVertical(1.5f).Row(fila =>
                 {
                     fila.RelativeItem().Text(etiqueta);
-                    fila.AutoItem().PaddingLeft(8).Text(Importe(importe, moneda));
+                    fila.AutoItem().PaddingLeft(8).Text(t.Importe(importe, moneda));
                 });
             }
 
@@ -430,15 +436,15 @@ internal static class PlantillaImpreso
             col.Item().PaddingHorizontal(5).PaddingTop(4).Row(fila =>
             {
                 fila.RelativeItem().AlignBottom().Text(etiquetaTotal).Bold().FontSize(13).FontColor(color);
-                fila.AutoItem().PaddingLeft(8).AlignBottom().Text(Importe(total, moneda)).Bold().FontSize(13).FontColor(color);
+                fila.AutoItem().PaddingLeft(8).AlignBottom().Text(t.Importe(total, moneda)).Bold().FontSize(13).FontColor(color);
             });
         });
 
     /// <summary>El final de un documento con importes: el cuadro de impuestos a la izquierda y las sumas a la derecha. Entero en la misma página.</summary>
     /// <param name="cuadro">Null = sin cuadro.</param>
     /// <param name="moneda">El código de la moneda en la que están los importes. Null = en euros.</param>
-    public static void EscribirCierre(ColumnDescriptor col, Color color, IReadOnlyList<LineaCuadroImpuestos>? cuadro, IEnumerable<(string Etiqueta, decimal Importe)> sumas, string etiquetaTotal, decimal total,
-        string? moneda = null) =>
+    public static void EscribirCierre(ColumnDescriptor col, TextosImpreso t, Color color, IReadOnlyList<LineaCuadroImpuestos>? cuadro, IEnumerable<(string Etiqueta, decimal Importe)> sumas, string etiquetaTotal,
+        decimal total, string? moneda = null) =>
         col.Item().ShowEntire().Row(fila =>
         {
             var conCuadro = cuadro is { Count: > 0 };
@@ -446,11 +452,11 @@ internal static class PlantillaImpreso
             {
                 if (conCuadro)
                 {
-                    EscribirImpuestos(c, cuadro!);
+                    EscribirImpuestos(c, t, cuadro!);
                 }
             });
             fila.ConstantItem(26);
-            fila.RelativeItem().Element(c => EscribirTotales(c, color, sumas, etiquetaTotal, total, moneda));
+            fila.RelativeItem().Element(c => EscribirTotales(c, color, sumas, etiquetaTotal, total, moneda, t));
         });
 
     /// <summary>
@@ -458,91 +464,81 @@ internal static class PlantillaImpreso
     /// euros (art. 12.1 del RD 1619/2012).
     /// </summary>
     /// <param name="enEuros">La factura con sus importes en euros.</param>
-    public static void EscribirContravalor(ColumnDescriptor col, FacturaDto enEuros, string impuesto) =>
+    public static void EscribirContravalor(ColumnDescriptor col, TextosImpreso t, FacturaDto enEuros, string impuesto) =>
         col.Item().ShowEntire().Column(caja =>
         {
             caja.Item().LineHorizontal(0.75f).LineColor(Raya);
-            caja.Item().PaddingTop(5).PaddingBottom(3).Text(t =>
+            caja.Item().PaddingTop(5).PaddingBottom(3).Text(titulo =>
             {
-                t.Span("Contravalor en euros").SemiBold().FontSize(9);
-                t.Span($"  ·  {Cambio(enEuros)}").FontSize(8.5f).FontColor(Gris);
+                titulo.Span(t["Contravalor en euros"]).SemiBold().FontSize(9);
+                titulo.Span($"  ·  {t[enEuros.CambioPactado ? "Cambio acordado" : "Cambio"]}: 1 € = {t.Precio(enEuros.Cambio)} {enEuros.Divisa}").FontSize(8.5f).FontColor(Gris);
             });
             caja.Item().Row(fila =>
             {
-                fila.RelativeItem(enEuros.RecargoTotal != 0m ? 1.45f : 1.1f).Element(c => EscribirImpuestos(c, enEuros.Impuestos));
+                fila.RelativeItem(enEuros.RecargoTotal != 0m ? 1.45f : 1.1f).Element(c => EscribirImpuestos(c, t, enEuros.Impuestos));
                 fila.ConstantItem(26);
                 fila.RelativeItem().DefaultTextStyle(x => x.FontSize(9)).Column(sumas =>
                 {
                     void Suma(string etiqueta, decimal importe, bool destacada = false) => sumas.Item().PaddingHorizontal(5).PaddingVertical(1.5f).Row(r =>
                     {
                         var rotulo = r.RelativeItem().Text(etiqueta);
-                        var cifra = r.AutoItem().PaddingLeft(8).Text(Importe(importe));
+                        var cifra = r.AutoItem().PaddingLeft(8).Text(t.Importe(importe));
                         if (destacada)
                         {
                             rotulo.SemiBold();
                             cifra.SemiBold();
                         }
                     });
-                    Suma("Base imponible", enEuros.BaseImponible);
+                    Suma(t["Base imponible"], enEuros.BaseImponible);
                     Suma(impuesto, enEuros.CuotaIva);
                     if (enEuros.RecargoTotal != 0m)
                     {
-                        Suma("Recargo de equivalencia", enEuros.RecargoTotal);
+                        Suma(t["Recargo de equivalencia"], enEuros.RecargoTotal);
                     }
 
                     if (enEuros.RetencionIrpf != 0m)
                     {
-                        Suma("Retención IRPF", -enEuros.RetencionIrpf);
+                        Suma(t["Retención IRPF"], -enEuros.RetencionIrpf);
                     }
 
-                    Suma("Total en euros", enEuros.Total, destacada: true);
+                    Suma(t["Total en euros"], enEuros.Total, destacada: true);
                 });
             });
         });
-
-    /// <summary>«1 € = 1,0825 USD», y si se acordó con el cliente.</summary>
-    private static string Cambio(FacturaDto f) => $"Cambio{(f.CambioPactado ? " acordado" : string.Empty)}: 1 € = {Redondeo.FormatearPrecio(f.Cambio)} {f.Divisa}";
-
-    /// <summary>«1.234,50 €», o «1.234,50 USD» si está en otra moneda.</summary>
-    /// <param name="moneda">Su código. Null = en euros.</param>
-    public static string Importe(decimal importe, string? moneda = null) => $"{Redondeo.Formatear(importe)} {(moneda is null || DivisasConocidas.EsEuro(moneda) ? "€" : moneda)}";
-
-    /// <summary>«Dólar estadounidense (USD)». Null = en euros, que no hace falta decirlo.</summary>
-    public static string? Moneda(string divisa) => DivisasConocidas.EsEuro(divisa) ? null : DivisasConocidas.Buscar(divisa) is { } d ? $"{d.Nombre} ({d.Codigo})" : divisa;
 
     /// <summary>Los cargos y abonos que ve el cliente: los que van aparte. Los que están en el precio o son solo coste no se imprimen.</summary>
     public static IReadOnlyList<CargoVentaDto> Aparte(IEnumerable<CargoVentaDto> cargos) => cargos.Where(c => c.Destino == DestinoCargo.Aparte && c.Importe != 0m).ToList();
 
     /// <summary>Lo que suman las líneas y cada cargo o abono que va aparte: sin ellos, el total no sale de las líneas. Vacío si no hay ninguno.</summary>
-    public static IReadOnlyList<(string Etiqueta, decimal Importe)> SumaConCargos(decimal lineas, IEnumerable<CargoVentaDto> cargos) => Aparte(cargos) is not { Count: > 0 } aparte ? []
-        : [("Suma de las líneas", lineas), .. aparte.Select(c => (Cargo(c), c.Importe))];
+    public static IReadOnlyList<(string Etiqueta, decimal Importe)> SumaConCargos(TextosImpreso t, decimal lineas, IEnumerable<CargoVentaDto> cargos) => Aparte(cargos) is not { Count: > 0 } aparte ? []
+        : [(t["Suma de las líneas"], lineas), .. aparte.Select(c => (Cargo(t, c), c.Importe))];
 
     /// <summary>«Seguro (2%)», «Envases (12 bultos a 0,50)».</summary>
-    private static string Cargo(CargoVentaDto c)
+    private static string Cargo(TextosImpreso t, CargoVentaDto c)
     {
         var como = c.Calculo switch
         {
-            CalculoCargo.Porcentaje => ContenidoLegalFactura.Porcentaje(c.Valor),
-            CalculoCargo.PorKilo => $"{c.Cantidad.EnEspanol()} kg a {Redondeo.FormatearPrecio(c.Valor)}",
-            CalculoCargo.PorUnidad => $"{c.Cantidad.EnEspanol()} a {Redondeo.FormatearPrecio(c.Valor)}",
-            CalculoCargo.PorBulto => $"{c.Cantidad.EnEspanol()} {(c.Cantidad == 1m ? "bulto" : "bultos")} a {Redondeo.FormatearPrecio(c.Valor)}",
-            CalculoCargo.PorPale => $"{c.Cantidad.EnEspanol()} {(c.Cantidad == 1m ? "palé" : "palés")} a {Redondeo.FormatearPrecio(c.Valor)}",
+            CalculoCargo.PorKilo => "{0} kg a {1}",
+            CalculoCargo.PorUnidad => "{0} a {1}",
+            CalculoCargo.PorBulto => c.Cantidad == 1m ? "{0} bulto a {1}" : "{0} bultos a {1}",
+            CalculoCargo.PorPale => c.Cantidad == 1m ? "{0} palé a {1}" : "{0} palés a {1}",
             _ => null,
         };
-        return como is null ? c.Concepto : $"{c.Concepto} ({como})";
+        return como is not null ? $"{c.Concepto} ({t.Con(como, t.Cantidad(c.Cantidad), t.Precio(c.Valor))})"
+            : c.Calculo == CalculoCargo.Porcentaje ? $"{c.Concepto} ({t.Porcentaje(c.Valor)})" : c.Concepto;
     }
 
     /// <summary>«10%», o nada si no lleva descuento.</summary>
-    public static string Descuento(decimal porcentaje) => porcentaje == 0m ? string.Empty : ContenidoLegalFactura.Porcentaje(porcentaje);
+    public static string Descuento(TextosImpreso t, decimal porcentaje) => porcentaje == 0m ? string.Empty : t.Porcentaje(porcentaje);
 
     /// <summary>«03/12/2026». Null = no hay fecha.</summary>
     public static string? Dia(DateOnly? fecha) => fecha?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
 
     /// <summary>«Pagados», «Debidos». Null = no se ha dicho.</summary>
-    public static string? EscribirPortes(PortesFactura portes) => portes switch
+    public static string? EscribirPortes(TextosImpreso t, PortesFactura portes) => portes switch
     {
-        PortesFactura.Pagados => "Pagados",
-        PortesFactura.Debidos => "Debidos",
+        PortesFactura.Pagados => t["Pagados"],
+        PortesFactura.Debidos => t["Debidos"],
         _ => null,
     };
 
@@ -592,23 +588,24 @@ internal static class PlantillaImpreso
         });
 
     /// <summary>Lo que lleva un kit, si se desglosa: «2 kg · Naranja navel», una línea por componente. Vacío si no.</summary>
-    public static IEnumerable<string> Desglose(KitDeLinea? kit, decimal unidades) =>
-        kit is { Desglosar: true } ? kit.Componentes.Select(c => $"{CantidadEscrita.Con(c.Para(unidades), c.Unidad)} · {c.Descripcion}") : [];
+    public static IEnumerable<string> Desglose(TextosImpreso t, KitDeLinea? kit, decimal unidades) =>
+        kit is not { Desglosar: true } ? []
+            : kit.Componentes.Select(c => $"{(t.EsEspanol ? CantidadEscrita.Con(c.Para(unidades), c.Unidad) : $"{t.Cantidad(c.Para(unidades))} {c.Unidad}".TrimEnd())} · {c.Descripcion}");
 
     /// <summary>El código que le da el cliente al artículo, como se imprime. Null = no le da ninguno.</summary>
-    public static string? SuReferencia(string? referencia) => string.IsNullOrWhiteSpace(referencia) ? null : $"Su ref.: {referencia}";
+    public static string? SuReferencia(TextosImpreso t, string? referencia) => string.IsNullOrWhiteSpace(referencia) ? null : t.Con("Su ref.: {0}", referencia);
 
     /// <summary>La descripción de la línea de un documento y, debajo, el código que le da el cliente y lo que lleva el kit.</summary>
-    public static void EscribirDescripcion(IContainer celda, string descripcion, string? referenciaCliente, KitDeLinea? kit, decimal unidades) =>
+    public static void EscribirDescripcion(IContainer celda, TextosImpreso t, string descripcion, string? referenciaCliente, KitDeLinea? kit, decimal unidades) =>
         celda.Column(col =>
         {
-            col.Item().Text(descripcion);
-            if (SuReferencia(referenciaCliente) is { } suya)
+            col.Item().Text(t.DeLinea(descripcion));
+            if (SuReferencia(t, referenciaCliente) is { } suya)
             {
                 col.Item().Text(suya).FontSize(8).FontColor(Gris);
             }
 
-            foreach (var componente in Desglose(kit, unidades))
+            foreach (var componente in Desglose(t, kit, unidades))
             {
                 col.Item().PaddingLeft(8).Text(componente).FontSize(8).FontColor(Gris);
             }
@@ -616,7 +613,7 @@ internal static class PlantillaImpreso
 
     /// <summary>De dónde sale lo de una línea: «Albarán ALB2026/00012 del 03/12/2026 · Pedido PV2026/00031 · Su ref.: 4500123». Null = de ningún documento.</summary>
     /// <param name="conReceptor">Con el cliente que lo recibió, cuando la factura lleva lo de varios.</param>
-    public static string? Origen(LineaFacturaDto l, bool conReceptor)
+    public static string? Origen(TextosImpreso t, LineaFacturaDto l, bool conReceptor)
     {
         if (l is { AlbaranNumero: null, PedidoNumero: null, PresupuestoNumero: null })
         {
@@ -625,28 +622,33 @@ internal static class PlantillaImpreso
 
         var partes = new[]
         {
-            l.AlbaranNumero is null ? null : $"Albarán {l.AlbaranNumero}{(l.AlbaranFecha is { } dia ? $" del {dia:dd/MM/yyyy}" : "")}",
-            l.PedidoNumero is null ? null : $"Pedido {l.PedidoNumero}",
-            l.PresupuestoNumero is null ? null : $"Presupuesto {l.PresupuestoNumero}",
-            SuReferencia(l.SuReferencia),
-            conReceptor && l.EntregadoANombre is { } recibe ? $"Entregado a {recibe}" : null,
+            l.AlbaranNumero is null ? null : l.AlbaranFecha is { } dia ? t.Con("Albarán {0} del {1}", l.AlbaranNumero, t.Dia(dia)) : t.Con("Albarán {0}", l.AlbaranNumero),
+            l.PedidoNumero is null ? null : t.Con("Pedido {0}", l.PedidoNumero),
+            l.PresupuestoNumero is null ? null : t.Con("Presupuesto {0}", l.PresupuestoNumero),
+            SuReferencia(t, l.SuReferencia),
+            conReceptor && l.EntregadoANombre is { } recibe ? t.Con("Entregado a {0}", recibe) : null,
         };
         return string.Join(" · ", partes.OfType<string>());
     }
 
+    private static readonly string[] Paginas = ["{0}", "{1}"];
+
     /// <summary>El pie de todas las páginas: el texto de la empresa, o el de Core Evolution, y el número de página.</summary>
     /// <param name="numerar">False cuando las páginas son ejemplares del mismo documento.</param>
-    public static void EscribirPie(IContainer pie, EmpresaDto e, bool numerar = true) =>
+    /// <param name="textos">En el idioma del documento. Null = en español.</param>
+    public static void EscribirPie(IContainer pie, EmpresaDto e, bool numerar = true, TextosImpreso? textos = null) =>
         pie.PaddingTop(8).DefaultTextStyle(x => x.FontSize(8).FontColor(Gris)).Row(fila =>
         {
             fila.RelativeItem().Text(string.IsNullOrWhiteSpace(e.TextoPie) ? $"Core Evolution · {e.RazonSocial}" : e.TextoPie);
             if (numerar)
             {
+                // «Página {0} de {1}»: lo de delante, lo de en medio y lo de detrás.
+                var partes = (textos ?? TextosImpreso.Espanol)["Página {0} de {1}"].Split(Paginas, StringSplitOptions.None);
                 fila.ConstantItem(80).AlignRight().Text(t =>
                 {
-                    t.Span("Página ");
+                    t.Span(partes[0]);
                     t.CurrentPageNumber();
-                    t.Span(" de ");
+                    t.Span(partes[1]);
                     t.TotalPages();
                 });
             }

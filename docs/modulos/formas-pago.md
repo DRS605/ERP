@@ -102,7 +102,8 @@ Además, `/facturas`, `/tickets` y `/gastos` aceptan `formaPagoId` (y `GET /fact
 
 - **React → Formas de pago**: lista con código, nombre, medio, uso, vencimientos y «al emitir»; filtro
   «Todas / De cobro / De pago», búsqueda e «Incluir inactivas». La **ficha** tiene dos pestañas:
-  - **Datos**: código (propone el siguiente), nombre, uso, medio (con lo que hace en remesas y ficheros) y
+  - **Datos**: código (propone el siguiente), nombre (y el que lleva en los documentos en otro idioma, ver
+    `idiomas-documentos.md`), uso, medio (con lo que hace en remesas y ficheros) y
     «Dar por cobrado o pagado al emitir el documento».
   - **Vencimientos**: «Al contado / Plazos iguales / Porcentaje por plazo» (tabla de plazos con días y %,
     añadir y quitar, suma), fin de mes y día de pago fijo; a la derecha, la **prueba de vencimientos** con

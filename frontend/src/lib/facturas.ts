@@ -2,6 +2,7 @@ import type { KitDeLinea } from "../components/DescripcionLinea";
 import type { ImporteCentro } from "./centrosCoste";
 import { formatearIban } from "./iban";
 import { dineroEn, type ConMoneda } from "./moneda";
+import { nombreDePais } from "./paises";
 import type { PlasticoDeLinea } from "./plastico";
 import type { CondicionPortes } from "./tipos";
 
@@ -199,6 +200,8 @@ export interface Factura extends ConMoneda {
   huellaAnulacion?: string | null;
   fechaHoraAnulacion?: string | null;
   mencionFiscal?: string | null;
+  /** En el que se emitió. Null = en español. */
+  idioma?: string | null;
   mencionPlastico?: string | null;
   motivoRectificacion?: string | null;
   motivoAnulacion?: string | null;
@@ -242,7 +245,7 @@ export function domicilioDestinatario(f: Pick<Factura, "clienteCalle" | "cliente
   }
   if (localidad) lineas.push(localidad);
   const pais = f.clientePais?.trim();
-  if (pais && !["ES", "ESP", "ESPAÑA", "ESPANA"].includes(pais.toUpperCase())) lineas.push(pais.toUpperCase());
+  if (pais && !["ES", "ESP", "ESPAÑA", "ESPANA"].includes(pais.toUpperCase())) lineas.push(nombreDePais(pais));
   return lineas;
 }
 

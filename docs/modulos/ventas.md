@@ -254,7 +254,7 @@ Lo que se recupera de otro documento trae el suyo.
 
 ### En la moneda del cliente (V2d2b)
 
-A quien no paga en euros se le hacen el presupuesto, el pedido, el albarán y la factura en su moneda. En la ficha del cliente, pestaña **Comercial**, **«Moneda»** dice en cuál
+A quien no paga en euros se le hacen el presupuesto, el pedido, el albarán y la factura en su moneda. En la ficha del cliente, pestaña **Comercial**, **«Divisa»** dice en cuál
 (`Cliente.Divisa`; vacía = euros); la propone el del que paga y se puede cambiar en cada documento (`Divisa`, `Cambio`). El cliente ve su moneda en todo; la empresa lleva sus cuentas en euros.
 
 **A qué cambio va** (`MonedasDeVenta`, `MonedaDocumento`): las unidades que se dan por un euro.
@@ -276,6 +276,8 @@ A quien no paga en euros se le hacen el presupuesto, el pedido, el albarán y la
 - **Impresos**: con el código de la moneda. La factura lleva además su contravalor en euros (ver `facturacion.md`).
 - Van siempre en euros los tickets, las facturas periódicas, las de proyecto y las remesas de recibos. No se admiten monedas sin céntimos (yen, won, corona islandesa).
 - Migraciones `MonedaDelCliente` (Terceros) y `MonedaDeLosDocumentosDeVenta` (Facturación). Lo que ya había queda en euros.
+
+El **idioma** en el que recibe todo esto también se pone en su ficha: ver `idiomas-documentos.md`.
 
 ### Entregar pedidos en bloque (V1b3)
 

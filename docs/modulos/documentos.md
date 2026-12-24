@@ -6,7 +6,8 @@ factura (Facturación) y los datos del emisor (Organización).
 ## PDF
 
 `GET /facturas/{id}/pdf` devuelve el PDF de la factura. Se genera con **QuestPDF** (licencia
-Community). El importe se formatea en español (coma decimal) sin depender de la cultura instalada.
+Community). Los importes y las fechas se escriben como en el idioma del documento, sin depender de la cultura
+instalada. Los documentos de venta salen en el **idioma del cliente**: ver `idiomas-documentos.md`.
 
 La factura A4 lleva el contenido obligatorio del RD 1619/2012, que calcula
 `Facturacion/Aplicacion/ContenidoLegalFactura.cs`:
@@ -15,7 +16,7 @@ La factura A4 lleva el contenido obligatorio del RD 1619/2012, que calcula
 - el **QR tributario** arriba y en el centro, antes que el contenido, de 32 mm sin contar su margen blanco (la Orden HAC/1177/2024 pide
   entre 30 y 40), y solo en la primera página;
 - número, fecha de expedición y, si difiere, **fecha de la operación**;
-- emisor y destinatario con NIF y **domicilio** (calle; CP, población y provincia; país si no es España);
+- emisor y destinatario con NIF y **domicilio** (calle; CP, población y provincia; país, con su nombre, si no es España);
 - en la rectificativa, la **factura que rectifica** (número y fecha), el **motivo** y la modalidad;
 - líneas con cantidad, precio, **descuento** (si alguna lo lleva), % de IVA y base;
 - **cuadro de impuestos**: base, % y cuota de cada tipo de IVA y, si hay, de recargo de equivalencia;

@@ -74,6 +74,9 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
 
     public string? FormaPagoNombre { get; init; }
 
+    /// <summary>El idioma en el que lo recibe el cliente. Null = en español. Solo al consultar uno.</summary>
+    public string? Idioma { get; init; }
+
     /// <summary>Cómo paga el cliente si el pedido no lo dice. Solo al consultar uno.</summary>
     public string? FormaPagoCliente { get; init; }
 
@@ -722,6 +725,7 @@ public sealed class ObtenerPedidoVenta
         await _repo.ObtenerDtoAsync(id, ct).ConfigureAwait(false) is not { } p ? null : p with
         {
             Totales = await _totales.CalcularAsync(empresaId, p, ct).ConfigureAwait(false),
+            Idioma = await _cabeceras.IdiomaAsync(p.ClienteId, ct).ConfigureAwait(false),
             FormaPagoCliente = await _cabeceras.NombreHabitualAsync(empresaId, p.PagadorId, ct).ConfigureAwait(false),
             Lineas = await ConReservasAsync(empresaId, p, ct).ConfigureAwait(false),
             MencionPlastico = await _plastico.EnOfertaAsync(empresaId, p.PagadorId, p.ClienteId, p.Fecha, p.Lineas.Select(l => (l.ProductoId, l.Cantidad - l.CantidadAnulada, l.Kit)), ct).ConfigureAwait(false),

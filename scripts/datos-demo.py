@@ -118,7 +118,8 @@ def main():
     formas = {}
     for clave, datos in [
         ("efectivo", {"nombre": "Contado en efectivo", "medio": "Efectivo", "generaVencimiento": False, "diasVencimiento": 0, "registrarPagoAutomatico": True}),
-        ("transferencia30", {"nombre": "Transferencia a 30 días", "medio": "Transferencia", "generaVencimiento": True, "diasVencimiento": 30, "registrarPagoAutomatico": False}),
+        ("transferencia30", {"nombre": "Transferencia a 30 días", "medio": "Transferencia", "generaVencimiento": True, "diasVencimiento": 30, "registrarPagoAutomatico": False,
+                             "nombreEnIdiomas": {"en": "Bank transfer, 30 days", "fr": "Virement à 30 jours"}}),
         ("recibo30", {"nombre": "Recibo domiciliado a 30 días", "medio": "Domiciliacion", "generaVencimiento": True, "diasVencimiento": 30, "registrarPagoAutomatico": False}),
         ("recibo306090", {"nombre": "Recibo 30/60/90", "medio": "Domiciliacion", "uso": "Cobros", "generaVencimiento": True, "diasVencimiento": 30,
                           "numeroPlazos": 3, "diasEntrePlazos": 30, "registrarPagoAutomatico": False}),
@@ -438,7 +439,7 @@ def main():
     llamar("PUT", f"/productos/{productos['LIBRO']}", {
         "descripcionCorta": "Libro técnico", "alias": "manual", "codigoBarras": "9788412345674", "marca": "Ediciones Levante",
         "pesoNeto": 0.62, "pesoBruto": 0.7, "alto": 24, "ancho": 17, "fondo": 2.5, "paisOrigen": "ES", "codigoIntrastat": "49019900",
-        "controlarStock": True})
+        "controlarStock": True, "nombreEnIdiomas": {"en": "Technical book", "fr": "Livre technique"}})
     llamar("POST", f"/productos/{productos['LIBRO']}/stock", {"tipo": "Entrada", "cantidad": 120, "motivo": "Primera edición"})
     llamar("PUT", f"/productos/{productos['LIBRO']}/niveles-stock", {"minimo": 20, "maximo": 150, "plazoEntregaDias": 10, "stockSeguridad": 5})
     # Lo que había al empezar el año: con su fecha, el kardex, la rotación y lo que valían las existencias a un día tienen sentido.
@@ -451,7 +452,7 @@ def main():
     papel = llamar("POST", "/productos", {
         "nombre": "Papel A4 80 g", "referencia": "PAPEL-A4", "clase": "Mercaderia", "precioUnitario": 5.2, "precioCompra": 3.1, "codigoIva": "IVA21",
         "descripcionCorta": "Papel A4 500 h", "alias": "folios, resma", "unidad": "paquete", "unidadCompra": "caja", "pesoNeto": 2.5, "pesoBruto": 2.53,
-        "marca": "Folia", "codigoIntrastat": "48025620", "paisOrigen": "PT",
+        "marca": "Folia", "codigoIntrastat": "48025620", "paisOrigen": "PT", "nombreEnIdiomas": {"en": "A4 paper 80 gsm"},
         "unidades": [{"unidad": "caja", "cantidad": 5, "tara": 0.35}, {"unidad": "palé", "cantidad": 40, "enUnidad": "caja", "tara": 22}],
         "codigosBarras": [{"codigo": "8412345671012", "principal": True}, {"codigo": "18412345671019", "unidad": "caja"}],
         "controlarStock": True})["id"]
@@ -1109,10 +1110,10 @@ def main():
     repartir("Beceite", [(productos["LIBRO"], 1)], entrega=False)
     paso(f"2 librerías que reciben y su central, que paga: lo de las dos en la factura {de_la_central['numeroCompleto']}, y el albarán {espera['numeroCompleto']} para la siguiente")
 
-    # Fuera de la zona euro: una distribuidora de libros de Miami paga en dólares, con su tarifa. En el presupuesto se acordó el cambio, que sigue hasta la factura;
+    # Fuera de la zona euro: una distribuidora de libros de Miami paga en dólares, con su tarifa, y recibe sus documentos en inglés. En el presupuesto se acordó el cambio, que sigue hasta la factura;
     # un pedido posterior va al de su día.
     miami = llamar("POST", "/clientes", {"nombre": "Camino Books Inc", "nifIva": "US591234567", "calle": "1200 Brickell Avenue", "codigoPostal": "33131", "poblacion": "Miami", "pais": "US",
-                                         "email": "orders@caminobooks.example", "regimenIva": "Exportacion", "divisa": "USD", "incoterm": "FCA", "tarifaId": exportacion, "formaPagoDefectoId": formas["transferencia30"]})["id"]
+                                         "email": "orders@caminobooks.example", "regimenIva": "Exportacion", "divisa": "USD", "idioma": "en", "incoterm": "FCA", "tarifaId": exportacion, "formaPagoDefectoId": formas["transferencia30"]})["id"]
     acordado = llamar("POST", "/presupuestos", {"clienteId": miami, "diasValidez": 30, "cambio": 1.08, "lineas": [{"productoId": productos["LIBRO"], "cantidad": 12}, {"productoId": papel, "cantidad": 2}]})
     llamar("POST", f"/presupuestos/{acordado['id']}/enviado")
     embarque = llamar("POST", "/pedidos-venta/desde-presupuesto", {"presupuestoId": acordado["id"], "referencia": "PO-7741", "confirmar": True})
@@ -1121,7 +1122,7 @@ def main():
     en_dolares = llamar("POST", "/albaranes-venta/facturar", {"albaranIds": [salida["id"]]})
     cobro = llamar("POST", "/cobros", {"facturaId": en_dolares["id"], "importe": 0, "importeDivisa": 200, "metodo": "Transferencia"})["movimientos"][0]
     siguiente = llamar("POST", "/pedidos-venta", {"clienteId": miami, "confirmar": True, "referencia": "PO-7802", "lineas": [{"productoId": productos["LIBRO"], "cantidad": 6}]})
-    paso(f"un cliente de Miami que paga en dólares: la factura {en_dolares['numeroCompleto']}, de {en_dolares['enDivisa']['total']:.2f} USD al cambio acordado y cobrada en parte (200 USD, con {cobro['diferenciaCambio']:.2f} € de diferencia de cambio), y el pedido {siguiente['numeroCompleto']} al de su día")
+    paso(f"un cliente de Miami que paga en dólares y recibe todo en inglés: la factura {en_dolares['numeroCompleto']}, de {en_dolares['enDivisa']['total']:.2f} USD al cambio acordado y cobrada en parte (200 USD, con {cobro['diferenciaCambio']:.2f} € de diferencia de cambio), y el pedido {siguiente['numeroCompleto']} al de su día")
 
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
@@ -145,6 +146,13 @@ public sealed record FacturaDto(
     /// <summary>Lo que suma cada tipo de impuesto, en euros.</summary>
     public IReadOnlyList<LineaCuadroImpuestos> Impuestos => ContenidoLegalFactura.CuadroImpuestos(this);
 
+    /// <summary>El idioma en el que la recibe el cliente. Null = en español.</summary>
+    public string? Idioma { get; init; }
+
+    /// <summary>Los nombres que lleva en ese idioma, como estaban al emitirla.</summary>
+    [JsonIgnore]
+    public GlosarioDocumento? Glosario { get; init; }
+
     /// <summary>La moneda en la que se le factura al cliente.</summary>
     public string Divisa { get; init; } = DivisasConocidas.Euro;
 
@@ -215,6 +223,8 @@ public sealed record FacturaDto(
         CreadaEn = f.CreadoEn,
         EstadoEnvioAeat = f.EstadoEnvioAeat,
         ActividadNegocioId = f.ActividadNegocioId,
+        Idioma = f.Idioma,
+        Glosario = f.Glosario,
         Divisa = f.Divisa,
         Cambio = f.Moneda.PorEuro,
         CambioPactado = f.CambioPactado,
@@ -343,6 +353,9 @@ public interface IConsultaFacturas
 public sealed record CuentaCobroDto(Guid? CuentaId, string Iban, string? Banco)
 {
     public string IbanFormateado => AlxorCore.Nucleo.Comun.CuentaIban.Formatear(Iban);
+
+    /// <summary>El BIC (SWIFT), que hace falta para pagar desde fuera. Solo viene al imprimir la factura de quien no es de aquí o no paga en euros.</summary>
+    public string? Bic { get; init; }
 
     public static CuentaCobroDto? De(CuentaDeCobro? c) => c is null ? null : new CuentaCobroDto(c.CuentaId, c.Iban, c.Banco);
 }

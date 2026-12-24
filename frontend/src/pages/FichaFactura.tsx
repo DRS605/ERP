@@ -22,6 +22,7 @@ import {
 } from "../lib/facturas";
 import type { FormaPago } from "../lib/formasPago";
 import { cantidad, fecha, fechaHora, trimestre } from "../lib/format";
+import { EN_ESPANOL, nombreDeIdioma } from "../lib/idiomas";
 import { etiquetaCorta, nombreImpuesto } from "../lib/impuestos";
 import { descargarListado } from "../lib/listadoTerceros";
 import { ContextoMoneda, dineroEn, monedaDe, textoMoneda, useDinero } from "../lib/moneda";
@@ -91,8 +92,8 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
   }
 
   const nombre = `${f.tipo === "Rectificativa" ? "Factura rectificativa" : nombreTipoFactura(f.tipo)} ${f.numeroCompleto}`;
-  const bajar = (que: "pdf" | "facturae.xml") =>
-    void descargarListado(`/facturas/${f.id}/${que}`, `${que === "pdf" ? "Factura" : "Facturae"}-${f.numeroCompleto.replace(/\//g, "-")}.${que === "pdf" ? "pdf" : "xml"}`).catch((e: Error) => toast(e.message, "err"));
+  const bajar = (que: "pdf" | "facturae.xml", consulta = "") =>
+    void descargarListado(`/facturas/${f.id}/${que}${consulta}`, `${que === "pdf" ? "Factura" : "Facturae"}-${f.numeroCompleto.replace(/\//g, "-")}.${que === "pdf" ? "pdf" : "xml"}`).catch((e: Error) => toast(e.message, "err"));
   const situacion = cobro ? situacionFactura(cobro) : { nombre: f.estado, clase: vale ? "ok" : f.estado === "Anulada" ? "err" : "" };
   // Lo que se factura sin albarán se entrega con la factura.
   const conCarta = f.tipo === "Ordinaria" && f.estado !== "Anulada" && f.lineas.some((l) => l.productoId && !l.albaranId);
@@ -109,6 +110,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
     ["Comercial", f.comercialNombre],
     ["Forma de pago", f.formaPagoNombre],
     ["Divisa", textoMoneda(f)],
+    ["Emitida en", nombreDeIdioma(f.idioma).toLowerCase()],
     ["Pronto pago", !!f.descuentoProntoPago && `${cantidad(f.descuentoProntoPago)} %`],
     ["Enviada", f.tipo !== "Simplificada" && (f.enviadaEn ? <>{fechaHora(f.enviadaEn)}<span className="dato-menor">{f.enviadaA}</span></> : vale && "Sin enviar")],
     ["Su referencia", !edita && f.referencia],
@@ -128,6 +130,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
             {ir && conCarta && <button type="button" className="btn small terciario" onClick={() => ir(`/cartas-porte/nuevo?${consultaDocumentos({ albaranes: [], facturas: [f.id] })}`)}>Carta de porte</button>}
             {f.tipo !== "Simplificada" && f.clienteNif && <button type="button" className="btn small terciario" onClick={() => bajar("facturae.xml")}>Factura electrónica</button>}
             {puede && f.estado !== "Anulada" && <button type="button" className="btn small terciario" onClick={() => setDialogo("enviar")}>Enviar</button>}
+            {nombreDeIdioma(f.idioma) && <button type="button" className="btn small terciario" onClick={() => bajar("pdf", EN_ESPANOL)}>Imprimir en español</button>}
             <button type="button" className="btn small secondary" onClick={() => bajar("pdf")}>Imprimir</button>
           </>
         }
@@ -197,7 +200,7 @@ function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Fac
         </DialogoMotivo>
       )}
       {dialogo === "rectificar" && <RectificarFactura factura={f} onCerrar={() => setDialogo(null)} onHecha={(r) => { setDialogo(null); void onCambio(); if (r?.id) onAbrir(r.id); }} />}
-      {dialogo === "enviar" && <EnviarDocumento que={`la factura ${f.numeroCompleto}`} ruta={`/facturas/${f.id}`} onCerrar={() => setDialogo(null)} onEnviado={() => void onCambio()} />}
+      {dialogo === "enviar" && <EnviarDocumento que={`la factura ${f.numeroCompleto}`} ruta={`/facturas/${f.id}`} idioma={f.idioma} onCerrar={() => setDialogo(null)} onEnviado={() => void onCambio()} />}
       {cobrando && cobro && (
         <RegistrarCobro factura={f} plazos={cobro.vencimientos} soloElPrimero metodo={metodoDeMedio(formasPago.find((x) => x.id === f.formaPagoId)?.medio)} onCerrar={() => setCobrando(false)}
           onHecho={() => { setCobrando(false); void onCambio(); }} />

@@ -404,6 +404,11 @@ namespace AlxorCore.Terceros.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("grupo_id");
 
+                    b.Property<string>("Idioma")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("idioma");
+
                     b.Property<string>("Incoterm")
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)")

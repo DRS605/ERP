@@ -1,5 +1,6 @@
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 
@@ -10,17 +11,22 @@ public sealed record CargoAbonoDefectoDto(
     Guid Id, string Concepto, decimal Valor, string CodigoIva, bool Porcentaje, bool EsAbono, bool Activo, int Orden,
     string Ambito, string? TipoClienteDestino, Guid? ClienteDestinoId, CalculoCargo Calculo, DestinoCargo Destino, RepartoCargo Reparto, BaseCargo Base)
 {
+    /// <summary>Cómo se llama en los otros idiomas de los documentos, por código de idioma.</summary>
+    public IReadOnlyDictionary<string, string> ConceptoEnIdiomas { get; init; } = Traducciones.Ninguna;
+
     public static CargoAbonoDefectoDto Desde(CargoAbonoDefecto c) =>
         new(c.Id, c.Concepto, c.Valor, c.CodigoIva, c.Calculo == CalculoCargo.Porcentaje, c.EsAbono, c.Activo, c.Orden,
-            c.Ambito.ToString(), c.TipoClienteDestino, c.ClienteDestinoId, c.Calculo, c.Destino, c.Reparto, c.Base);
+            c.Ambito.ToString(), c.TipoClienteDestino, c.ClienteDestinoId, c.Calculo, c.Destino, c.Reparto, c.Base) { ConceptoEnIdiomas = c.ConceptoEnIdiomas };
 }
 
 /// <summary>Datos para crear o actualizar un cargo/abono por defecto.</summary>
 /// <param name="Porcentaje">Si no se dice <paramref name="Calculo"/>: con él es un tanto por ciento y, sin él, un importe.</param>
+/// <param name="ConceptoEnIdiomas">Cómo se llama en los otros idiomas de los documentos, por código de idioma. Null = no cambia.</param>
 public sealed record CargoAbonoDefectoComando(
     string? Concepto, decimal Valor, string? CodigoIva, bool Porcentaje = false, bool EsAbono = false, int Orden = 0,
     AmbitoCargoAbono Ambito = AmbitoCargoAbono.Global, string? TipoClienteDestino = null, Guid? ClienteDestinoId = null, CalculoCargo? Calculo = null,
-    DestinoCargo Destino = DestinoCargo.Aparte, RepartoCargo Reparto = RepartoCargo.PorImporte, BaseCargo Base = BaseCargo.Neto)
+    DestinoCargo Destino = DestinoCargo.Aparte, RepartoCargo Reparto = RepartoCargo.PorImporte, BaseCargo Base = BaseCargo.Neto,
+    IReadOnlyDictionary<string, string?>? ConceptoEnIdiomas = null)
 {
     internal Resultado<DatosCargo> Datos() => Destino == DestinoCargo.Aparte && string.IsNullOrWhiteSpace(CodigoIva)
         ? Resultado.Fallo<DatosCargo>(Error.Validacion("cargo.iva_obligatorio", "Indica el IVA del cargo o abono: va en una línea aparte."))
@@ -114,6 +120,11 @@ public sealed class GestionCargosDefecto
             return Resultado.Fallo<CargoAbonoDefectoDto>(creado.Error);
         }
 
+        if (comando.ConceptoEnIdiomas is { } conceptos && creado.Valor.EstablecerConceptoEnIdiomas(conceptos) is { EsFallo: true } traducido)
+        {
+            return Resultado.Fallo<CargoAbonoDefectoDto>(traducido.Error);
+        }
+
         _repositorio.Agregar(creado.Valor);
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(CargoAbonoDefectoDto.Desde(creado.Valor));
@@ -145,6 +156,11 @@ public sealed class GestionCargosDefecto
         if (r.EsFallo)
         {
             return Resultado.Fallo<CargoAbonoDefectoDto>(r.Error);
+        }
+
+        if (comando.ConceptoEnIdiomas is { } conceptos && cargo.EstablecerConceptoEnIdiomas(conceptos) is { EsFallo: true } traducido)
+        {
+            return Resultado.Fallo<CargoAbonoDefectoDto>(traducido.Error);
         }
 
         await _unidad.GuardarCambiosAsync(ct).ConfigureAwait(false);

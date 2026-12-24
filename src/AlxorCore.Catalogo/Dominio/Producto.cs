@@ -280,6 +280,21 @@ public sealed partial class Producto : RaizAgregadoGrupo<Guid>
         return Resultado.Ok();
     }
 
+    /// <summary>Su nombre en los otros idiomas de los documentos, por código de idioma.</summary>
+    public IReadOnlyDictionary<string, string> NombreEnIdiomas { get; private set; } = Traducciones.Ninguna;
+
+    public Resultado EstablecerNombreEnIdiomas(IReadOnlyDictionary<string, string?>? nombres)
+    {
+        var leidos = Traducciones.Leer(nombres, LongitudMaximaNombre);
+        if (leidos.EsFallo)
+        {
+            return Resultado.Fallo(leidos.Error);
+        }
+
+        NombreEnIdiomas = leidos.Valor;
+        return Resultado.Ok();
+    }
+
     /// <summary>
     /// Fija las descripciones, el alias, las observaciones y en qué documentos se ofrece. Valida las longitudes antes
     /// de cambiar nada.

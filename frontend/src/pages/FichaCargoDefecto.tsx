@@ -4,6 +4,7 @@ import { BuscadorCliente } from "../components/BuscadorCliente";
 import { Elegir } from "../components/CargosDocumento";
 import { Enlace } from "../components/Enlace";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro } from "../components/Ficha";
+import { NombresEnIdiomas } from "../components/NombresEnIdiomas";
 import { SelectorIva } from "../components/SelectorIva";
 import { AMBITOS_CARGO, cuandoSeAplica, cuerpoCargoDefecto, formularioCargo, type AmbitoCargo, type CargoDefecto } from "../lib/cargosDefecto";
 import { BASES_CARGO, CALCULOS_CARGO, cuantoEs, DESTINOS_CARGO, REPARTOS_CARGO } from "../lib/cargosVenta";
@@ -81,6 +82,7 @@ export function FichaCargoDefecto({ cargo, onCerrar, onGuardado, onCambio, pesta
           {form.destino === "Aparte" && <Campo etiqueta="Impuesto" id="cd_iva" ancho={3}><SelectorIva id="cd_iva" valor={codigoIva} opciones={deVenta} onCambio={(v) => set("codigoIva", v)} /></Campo>}
           {form.calculo === "Importe" && form.destino !== "Aparte" && <Campo etiqueta="Entre las líneas" id="cd_reparto" ancho={3}><Elegir id="cd_reparto" valor={form.reparto} opciones={REPARTOS_CARGO} onCambio={(v) => set("reparto", v)} /></Campo>}
           {form.calculo === "Porcentaje" && <Campo etiqueta="Sobre qué se calcula" id="cd_base" ancho={3}><Elegir id="cd_base" valor={form.base} opciones={BASES_CARGO} onCambio={(v) => set("base", v)} /></Campo>}
+          {form.destino === "Aparte" && <NombresEnIdiomas id="cd_concepto" que="Concepto" valor={form.conceptoEnIdiomas} maxLength={200} onCambio={(v) => set("conceptoEnIdiomas", v)} />}
           <p className="nota-campo nota-fila" role="note">{cuandoSeAplica(form)}</p>
         </div>
       ),

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/cliente";
+import { nombreDePais } from "../lib/paises";
 import { provinciaAlCambiarCp } from "../lib/provincias";
 import type { Opcion } from "../lib/tipos";
 import { Campo, SelectorMaestro } from "./Ficha";
@@ -581,7 +582,7 @@ export function PestanaDirecciones({ contacto, prefijo, idFicha, sinDirecciones,
   };
   const resumen = (d: FilaDireccion) => {
     const lugar = [d.codigoPostal, d.poblacion].filter(Boolean).join(" ") + (d.provincia && d.provincia !== d.poblacion ? ` (${d.provincia})` : "");
-    return [d.calle, lugar.trim(), d.pais !== "ES" ? d.pais : ""].filter(Boolean).join(", ") || "—";
+    return [d.calle, lugar.trim(), d.pais !== "ES" ? nombreDePais(d.pais) : ""].filter(Boolean).join(", ") || "—";
   };
 
   return (

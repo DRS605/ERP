@@ -298,6 +298,7 @@ public static partial class CamposArticulo
         Texto("descripcion", "Descripción comercial", Datos, p => p.Descripcion, (d, v) => d with { Descripcion = v }, "descripcion comercial", "descripcion larga", "descripcion ampliada", "descripcion detallada",
             "descripcion") with { Clase = ClaseCampo.TextoLargo },
         Texto("alias", "Alias", Datos, p => p.Alias, (d, v) => d with { Alias = v }, "alias", "otros nombres", "palabras clave"),
+        .. Idiomas.Traducibles.Select(NombreEn),
         new("clase", "Clase", Datos, ClaseCampo.Opcion, ["clase", "clase de articulo", "tipo de articulo", "tipo articulo", "tipo"], (f, _) => TextoDe(Clases, f.Articulo.Clase), PonerClase) { Opciones = Lista(Clases) },
         new("familia", "Familia", Datos, ClaseCampo.Familia, ["familia", "codigo familia", "codigo de familia", "categoria", "subfamilia", "grupo", "seccion"],
             (f, m) => m.Familias.Con(f.Articulo.FamiliaId)?.RutaCompleta ?? f.Articulo.Familia, PonerFamilia) { Ayuda = "Su código, su nombre o su ruta («Bebidas > Zumos»)." },
@@ -510,6 +511,15 @@ public static partial class CamposArticulo
 
     private static CampoArticulo Texto(string clave, string nombre, string grupo, Func<ProductoDto, string?> leer, Func<DatosProducto, string?, DatosProducto> poner, params string[] titulos) =>
         new(clave, nombre, grupo, ClaseCampo.Texto, titulos, (f, _) => leer(f.Articulo), (e, v) => Con(e, poner(e.Datos, v)));
+
+    /// <summary>El nombre con el que sale en los documentos en ese idioma.</summary>
+    private static CampoArticulo NombreEn(Idioma idioma)
+    {
+        var en = TextoPlano.SinAcentos(idioma.Nombre).ToLowerInvariant();
+        return Texto($"nombre{idioma.Codigo.ToUpperInvariant()}", $"Nombre en {idioma.Nombre.ToLowerInvariant()}", Datos, p => p.NombreEnIdiomas.GetValueOrDefault(idioma.Codigo),
+            (d, v) => d with { NombreEnIdiomas = new Dictionary<string, string?>(d.NombreEnIdiomas ?? new Dictionary<string, string?>()) { [idioma.Codigo] = v } },
+            $"nombre en {en}", $"nombre {en}", $"descripcion en {en}", en, $"nombre {idioma.Codigo}") with { EnBloque = false };
+    }
 
     private static CampoArticulo Numero(string clave, string nombre, string grupo, Func<ProductoDto, decimal?> leer, Func<DatosProducto, decimal?, DatosProducto> poner, params string[] titulos) =>
         new(clave, nombre, grupo, ClaseCampo.Numero, titulos, (f, _) => leer(f.Articulo), (e, v) => LeerNumero(e, v, n => e.Datos = poner(e.Datos, n)));

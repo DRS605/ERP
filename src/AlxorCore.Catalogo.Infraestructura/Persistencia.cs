@@ -99,6 +99,8 @@ internal sealed class ConfiguracionProducto : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.SeCompra).HasColumnName("se_compra").IsRequired().HasDefaultValue(true);
         builder.Property(p => p.TieneImagen).HasColumnName("tiene_imagen").IsRequired().HasDefaultValue(false);
         builder.Property(p => p.Nombre).HasColumnName("nombre").HasMaxLength(Producto.LongitudMaximaNombre).IsRequired();
+        builder.Property(p => p.NombreEnIdiomas).HasColumnName("nombre_idiomas").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'{}'::jsonb")
+            .HasConversion(ConversionJson.Textos(), ConversionJson.ComparadorTextos());
         builder.Property(p => p.Familia).HasColumnName("familia").HasMaxLength(Producto.LongitudMaximaFamilia);
         builder.Property(p => p.FamiliaId).HasColumnName("familia_id");
         builder.Property(p => p.Tipo).HasColumnName("tipo").HasMaxLength(20).HasConversion<string>().IsRequired();

@@ -15,9 +15,12 @@ public sealed record FormaPagoDto(Guid Id, string Nombre, bool GeneraVencimiento
     /// <summary>Etiqueta del medio («Recibo domiciliado», «Transferencia»…).</summary>
     public string MedioEtiqueta => MediosPago.Etiqueta(Medio);
 
+    /// <summary>Su nombre en los otros idiomas de los documentos, por código de idioma.</summary>
+    public IReadOnlyDictionary<string, string> NombreEnIdiomas { get; init; } = Traducciones.Ninguna;
+
     public static FormaPagoDto Desde(AlxorCore.Organizacion.Dominio.FormaPago f) =>
         new(f.Id, f.Nombre, f.GeneraVencimiento, f.DiasVencimiento, f.RegistrarPagoAutomatico, f.Activo, f.NumeroPlazos, f.DiasEntrePlazos, f.DiaPagoFijo, f.ResumenPlazos,
-            f.Codigo, f.Medio, f.Uso, f.FinDeMes, f.Tramos);
+            f.Codigo, f.Medio, f.Uso, f.FinDeMes, f.Tramos) { NombreEnIdiomas = f.NombreEnIdiomas };
 }
 
 public sealed record EmpresaDto(

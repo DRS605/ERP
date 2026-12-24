@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
+import { nombreDeIdioma } from "../lib/idiomas";
 import { useToast } from "../lib/toast";
 import { Campo } from "./Ficha";
 import { Modal } from "./Modal";
@@ -11,6 +12,8 @@ interface Props {
   que: string;
   /** La dirección del documento en la API: «/albaranes-venta/{id}». */
   ruta: string;
+  /** En el que lo recibe el cliente. Null = en español. */
+  idioma?: string | null;
   onCerrar: () => void;
   onEnviado?: () => void;
   /** Lo que se puede hacer en lugar de mandarlo. */
@@ -18,7 +21,7 @@ interface Props {
 }
 
 /** Manda un documento de venta al cliente con su PDF: a los emails de su ficha que se elijan y a otros que se escriban. */
-export function EnviarDocumento({ que, ruta, onCerrar, onEnviado, otra }: Props) {
+export function EnviarDocumento({ que, ruta, idioma, onCerrar, onEnviado, otra }: Props) {
   const toast = useToast();
   const [conocidos, setConocidos] = useState<Destinatario[] | null>(null);
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
@@ -54,6 +57,7 @@ export function EnviarDocumento({ que, ruta, onCerrar, onEnviado, otra }: Props)
           <Campo etiqueta={conocidos.length > 0 ? "Y a otros" : "Para"} id="ed_otros" ancho={6}><input id="ed_otros" value={otros} onChange={(e) => setOtros(e.target.value)} autoFocus={conocidos.length === 0} /></Campo>
         </div>
       )}
+      {nombreDeIdioma(idioma) && <p className="nota-campo" role="note">El documento y el correo van en {nombreDeIdioma(idioma).toLowerCase()}, el idioma del cliente.</p>}
       {otra && <p className="en-su-lugar"><button type="button" className="enlace" title={otra.titulo} onClick={() => void otra.onHacer().catch((e: Error) => toast(e.message, "err"))}>{otra.texto}</button></p>}
     </Modal>
   );

@@ -77,6 +77,9 @@ public sealed record PresupuestoDto(
     /// <summary>A quien se facturaría: al otro cliente o, si no lo hay, al que lo recibe.</summary>
     public Guid PagadorId => FacturarAId ?? ClienteId;
 
+    /// <summary>El idioma en el que lo recibe el cliente. Null = en español. Solo al consultar uno.</summary>
+    public string? Idioma { get; init; }
+
     /// <summary>Cómo paga el cliente al que se facturaría si el presupuesto no lo dice. Solo al consultar uno.</summary>
     public string? FormaPagoCliente { get; init; }
 
@@ -344,6 +347,7 @@ public sealed class ObtenerPresupuesto
         {
             Cabecera = cabecera,
             MencionPlastico = await _plastico.EnOfertaAsync(empresaId, p.PagadorId, p.ClienteId, p.Fecha, p.Lineas.Select(l => (l.ProductoId, l.Cantidad, l.Kit)), ct).ConfigureAwait(false),
+            Idioma = await _cabeceras.IdiomaAsync(p.ClienteId, ct).ConfigureAwait(false),
             FormaPagoCliente = cabecera.FormaPagoId is null ? await _cabeceras.NombreHabitualAsync(empresaId, p.PagadorId, ct).ConfigureAwait(false) : null,
             Versiones = await _consulta.VersionesAsync(id, ct).ConfigureAwait(false),
         });

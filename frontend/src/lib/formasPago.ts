@@ -1,4 +1,5 @@
 // Formas de pago: tipos de la API y textos comunes a la lista, la ficha y los desplegables que las usan.
+import type { EnIdiomas } from "./idiomas";
 
 /** Medio con el que se cobra o se paga (enum MedioPago de la API). */
 export type MedioPago =
@@ -39,6 +40,8 @@ export interface FormaPago {
   registrarPagoAutomatico: boolean;
   activo: boolean;
   resumenPlazos: string;
+  /** Cómo se llama en los documentos en otro idioma, por su código. */
+  nombreEnIdiomas?: EnIdiomas | null;
 }
 
 export interface VencimientoSimulado {

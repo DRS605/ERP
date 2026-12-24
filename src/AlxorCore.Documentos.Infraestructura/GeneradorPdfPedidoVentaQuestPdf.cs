@@ -13,91 +13,92 @@ namespace AlxorCore.Documentos.Infraestructura;
 /// </summary>
 internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
 {
-    public byte[] Generar(PedidoVentaDto pedido, DestinatarioImpreso cliente, DestinatarioImpreso? facturarA, EmpresaDto emisor)
+    public byte[] Generar(PedidoVentaDto pedido, DestinatarioImpreso cliente, DestinatarioImpreso? facturarA, EmpresaDto emisor, TextosImpreso t)
     {
         ArgumentNullException.ThrowIfNull(pedido);
         ArgumentNullException.ThrowIfNull(cliente);
         ArgumentNullException.ThrowIfNull(emisor);
+        ArgumentNullException.ThrowIfNull(t);
 
         var color = PlantillaImpreso.ColorMarca(emisor);
         var hayDescuentos = pedido.Lineas.Any(l => l.PorcentajeDescuento != 0m);
         var totales = pedido.Totales;
         var porcentajes = totales?.Desglose.GroupBy(d => d.CodigoIva, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Porcentaje, StringComparer.OrdinalIgnoreCase) ?? [];
-        var impuesto = pedido.Lineas.Any(l => Impuesto.EsIgic(l.CodigoIva)) ? "IGIC" : "IVA";
+        var impuesto = t[pedido.Lineas.Any(l => Impuesto.EsIgic(l.CodigoIva)) ? "IGIC" : "IVA"];
         return Document.Create(contenedor => contenedor.Page(pagina =>
         {
             PlantillaImpreso.Hoja(pagina);
-            pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, color, new TituloImpreso("Pedido", pedido.NumeroCompleto, $"{pedido.Fecha:dd/MM/yyyy}")
+            pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, color, new TituloImpreso(t["Pedido"], pedido.NumeroCompleto, t.Dia(pedido.Fecha))
             {
-                Anulado = pedido.Estado == nameof(EstadoPedidoVenta.Cancelado) ? "Cancelado" : null,
-                Notas = pedido.Estado == nameof(EstadoPedidoVenta.Borrador) ? ["Borrador, sin confirmar"] : [],
-            }));
+                Anulado = pedido.Estado == nameof(EstadoPedidoVenta.Cancelado) ? t["Cancelado"] : null,
+                Notas = pedido.Estado == nameof(EstadoPedidoVenta.Borrador) ? [t["Borrador, sin confirmar"]] : [],
+            }, textos: t));
 
             pagina.Content().PaddingTop(16).Column(col =>
             {
                 col.Spacing(14);
-                PlantillaImpreso.EscribirCliente(col, cliente, pedido.DireccionEnvio, facturarA);
+                PlantillaImpreso.EscribirCliente(col, t, cliente, pedido.DireccionEnvio, facturarA);
                 PlantillaImpreso.EscribirDatos(col, color,
                 [
-                    ("Entrega", PlantillaImpreso.Dia(pedido.FechaEntrega)),
-                    ("Su referencia", pedido.Referencia),
-                    ("Pedido por", pedido.SolicitadoPor),
-                    ("Forma de pago", pedido.FormaPagoNombre ?? pedido.FormaPagoCliente),
-                    ("Comercial", pedido.ComercialNombre),
-                    ("Almacén", pedido.AlmacenNombre),
-                    ("Transportista", pedido.TransportistaNombre),
-                    ("Incoterm", pedido.Incoterm),
-                    ("Portes", PlantillaImpreso.EscribirPortes(pedido.Portes)),
-                    ("Moneda", PlantillaImpreso.Moneda(pedido.Divisa)),
+                    (t["Entrega"], t.Dia(pedido.FechaEntrega)),
+                    (t["Su referencia"], pedido.Referencia),
+                    (t["Pedido por"], pedido.SolicitadoPor),
+                    (t["Forma de pago"], pedido.FormaPagoNombre ?? pedido.FormaPagoCliente),
+                    (t["Comercial"], pedido.ComercialNombre),
+                    (t["Almacén"], pedido.AlmacenNombre),
+                    (t["Transportista"], pedido.TransportistaNombre),
+                    (t["Incoterm"], pedido.Incoterm),
+                    (t["Portes"], PlantillaImpreso.EscribirPortes(t, pedido.Portes)),
+                    (t["Moneda"], t.Moneda(pedido.Divisa)),
                 ]);
 
-                LineasImpreso.Escribir(col.Item(),
-                    [new("Cantidad", 60), new("Precio", 70), .. hayDescuentos ? [new ColumnaImpresa("Dto.", 44)] : Array.Empty<ColumnaImpresa>(), new(impuesto, 46), new("Base", 76)],
+                LineasImpreso.Escribir(col.Item(), t,
+                    [new(t["Cantidad"], 60), new(t["Precio"], 70), .. hayDescuentos ? [new ColumnaImpresa(t["Dto."], 44)] : Array.Empty<ColumnaImpresa>(), new(impuesto, 46), new(t["Base"], 76)],
                     pedido.Lineas.Select(l => new LineaImpresa(
-                        c => Descripcion(c, l),
+                        c => Descripcion(c, t, l),
                         [
-                            (l.Cantidad - l.CantidadAnulada).EnEspanol(), Redondeo.FormatearPrecio(l.PrecioUnitario),
-                            .. hayDescuentos ? [PlantillaImpreso.Descuento(l.PorcentajeDescuento)] : Array.Empty<string>(),
-                            porcentajes.TryGetValue(l.CodigoIva, out var iva) ? ContenidoLegalFactura.Porcentaje(iva) : string.Empty,
-                            Redondeo.Formatear(l.Base),
+                            t.Cantidad(l.Cantidad - l.CantidadAnulada), t.Precio(l.PrecioUnitario),
+                            .. hayDescuentos ? [PlantillaImpreso.Descuento(t, l.PorcentajeDescuento)] : Array.Empty<string>(),
+                            porcentajes.TryGetValue(l.CodigoIva, out var iva) ? t.Porcentaje(iva) : string.Empty,
+                            t.Numero(l.Base),
                         ])));
 
                 // Cada cargo y abono, con lo que suma o resta: sin ellos, el total no sale de las líneas.
-                var suma = PlantillaImpreso.SumaConCargos(pedido.Total - pedido.TotalCargos, pedido.Cargos);
+                var suma = PlantillaImpreso.SumaConCargos(t, pedido.Total - pedido.TotalCargos, pedido.Cargos);
                 if (totales is null)
                 {
-                    PlantillaImpreso.EscribirCierre(col, color, null, suma, "Total sin IVA", pedido.Total, pedido.Divisa);
+                    PlantillaImpreso.EscribirCierre(col, t, color, null, suma, t["Total sin IVA"], pedido.Total, pedido.Divisa);
                 }
                 else
                 {
-                    PlantillaImpreso.EscribirCierre(col, color,
+                    PlantillaImpreso.EscribirCierre(col, t, color,
                         totales.Desglose.Select(d => new LineaCuadroImpuestos(d.Porcentaje, d.Base, d.Cuota, d.PorcentajeRecargo, d.Recargo, Impuesto.EsIgic(d.CodigoIva))).ToList(),
                         [
                             .. suma,
-                            ("Base imponible", totales.Base),
+                            (t["Base imponible"], totales.Base),
                             (impuesto, totales.Iva),
-                            .. totales.Recargo != 0m ? [("Recargo de equivalencia", totales.Recargo)] : Array.Empty<(string, decimal)>(),
+                            .. totales.Recargo != 0m ? [(t["Recargo de equivalencia"], totales.Recargo)] : Array.Empty<(string, decimal)>(),
                         ],
-                        "Total", totales.Total, pedido.Divisa);
+                        t["Total"], totales.Total, pedido.Divisa);
                 }
 
-                PlantillaImpreso.EscribirNota(col, "Observaciones", pedido.Observaciones);
+                PlantillaImpreso.EscribirNota(col, t["Observaciones"], pedido.Observaciones);
                 PlantillaImpreso.EscribirMencion(col, pedido.MencionPlastico);
-                PlantillaImpreso.EscribirMencion(col, pedido.Estado == nameof(EstadoPedidoVenta.Borrador) ? "No tiene carácter de factura." : "Confirmación de pedido. No tiene carácter de factura.");
+                PlantillaImpreso.EscribirMencion(col, pedido.Estado == nameof(EstadoPedidoVenta.Borrador) ? t["No tiene carácter de factura."] : t["Confirmación de pedido. No tiene carácter de factura."]);
             });
 
-            pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor));
+            pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor, textos: t));
         })).GeneratePdf();
     }
 
     /// <summary>La descripción y, si no se va a entregar entera, cuánto se pidió.</summary>
-    private static void Descripcion(IContainer celda, LineaPedidoVentaDto linea) =>
+    private static void Descripcion(IContainer celda, TextosImpreso t, LineaPedidoVentaDto linea) =>
         celda.Column(col =>
         {
-            PlantillaImpreso.EscribirDescripcion(col.Item(), linea.Descripcion, linea.ReferenciaCliente, linea.Kit, linea.Cantidad - linea.CantidadAnulada);
+            PlantillaImpreso.EscribirDescripcion(col.Item(), t, linea.Descripcion, linea.ReferenciaCliente, linea.Kit, linea.Cantidad - linea.CantidadAnulada);
             if (linea.CantidadAnulada > 0m)
             {
-                col.Item().Text($"De {linea.Cantidad.EnEspanol()} que se pidieron, ya no se entregan {linea.CantidadAnulada.EnEspanol()}.").FontSize(8).FontColor(PlantillaImpreso.Gris);
+                col.Item().Text(t.Con("De {0} que se pidieron, ya no se entregan {1}.", t.Cantidad(linea.Cantidad), t.Cantidad(linea.CantidadAnulada))).FontSize(8).FontColor(PlantillaImpreso.Gris);
             }
         });
 }

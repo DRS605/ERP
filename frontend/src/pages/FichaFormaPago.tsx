@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { Campo, ErrorFicha, Ficha } from "../components/Ficha";
+import { NombresEnIdiomas } from "../components/NombresEnIdiomas";
 import { eur, fecha } from "../lib/format";
 import {
   efectoMedio,
@@ -14,6 +15,7 @@ import {
   type UsoFormaPago,
 } from "../lib/formasPago";
 import { hoyIso } from "../lib/hoy";
+import { traducidos, type EnIdiomas } from "../lib/idiomas";
 
 /** Cómo vence: en la fecha del documento, en plazos iguales o con un porcentaje por plazo. */
 type Modo = "contado" | "plazos" | "tramos";
@@ -35,6 +37,7 @@ interface FilaTramo {
 export interface FormularioForma {
   codigo: string;
   nombre: string;
+  nombreEnIdiomas: EnIdiomas;
   medio: MedioPago;
   uso: UsoFormaPago;
   registrarPagoAutomatico: boolean;
@@ -53,7 +56,7 @@ const conComa = (n: number) => String(n).replace(".", ",");
 export function formularioDe(f: FormaPago | null): FormularioForma {
   if (!f) {
     return {
-      codigo: "", nombre: "", medio: "NoIndicado", uso: "Ambos", registrarPagoAutomatico: false, modo: "plazos",
+      codigo: "", nombre: "", nombreEnIdiomas: {}, medio: "NoIndicado", uso: "Ambos", registrarPagoAutomatico: false, modo: "plazos",
       diasVencimiento: "30", numeroPlazos: "1", diasEntrePlazos: "30", tramos: [], finDeMes: false, diaPagoFijo: "",
     };
   }
@@ -61,6 +64,7 @@ export function formularioDe(f: FormaPago | null): FormularioForma {
   return {
     codigo: f.codigo ?? "",
     nombre: f.nombre,
+    nombreEnIdiomas: f.nombreEnIdiomas ?? {},
     medio: f.medio ?? "NoIndicado",
     uso: f.uso ?? "Ambos",
     registrarPagoAutomatico: f.registrarPagoAutomatico,
@@ -115,6 +119,7 @@ export function cuerpoForma(form: FormularioForma) {
   return {
     codigo: form.codigo.trim() || null,
     nombre: form.nombre.trim(),
+    nombreEnIdiomas: traducidos(form.nombreEnIdiomas),
     medio: form.medio,
     uso: form.uso,
     registrarPagoAutomatico: form.registrarPagoAutomatico,
@@ -267,6 +272,7 @@ export function FichaFormaPago({ forma, siguienteCodigo, inicial, onCerrar, onGu
           Dar por cobrado o pagado al emitir el documento (entra en la caja del día con el medio)
         </label>
       </div>
+      {form.uso !== "Pagos" && <NombresEnIdiomas id="fp_nombre" que="Nombre" valor={form.nombreEnIdiomas} maxLength={80} onCambio={(v) => set("nombreEnIdiomas", v)} />}
     </div>
   );
 

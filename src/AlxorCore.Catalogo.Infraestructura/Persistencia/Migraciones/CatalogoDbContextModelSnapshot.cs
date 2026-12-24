@@ -1229,6 +1229,13 @@ namespace AlxorCore.Catalogo.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(200)")
                         .HasColumnName("nombre");
 
+                    b.Property<string>("NombreEnIdiomas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("nombre_idiomas")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
                     b.Property<string>("Observaciones")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")

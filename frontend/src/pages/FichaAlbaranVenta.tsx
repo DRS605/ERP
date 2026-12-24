@@ -22,6 +22,7 @@ import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { PORTES } from "../lib/comercioExterior";
 import { cantidad, fecha, fechaHora } from "../lib/format";
+import { EN_ESPANOL, nombreDeIdioma } from "../lib/idiomas";
 import { etiquetaCorta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
 import { conRecuperadas, faltaEnLineas, ivaDeLinea, lineasPorCalcular, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
 import { descargarListado } from "../lib/listadoTerceros";
@@ -130,7 +131,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
     toast(mensaje, "ok");
   };
   const reabrir = () => hacer("reabrir", "Vuelve a estar por facturar.")().catch((e: Error) => toast(e.message, "err"));
-  const imprimir = (valorado: boolean) => descargarListado(`/albaranes-venta/${a.id}/pdf?valorado=${valorado}`, `Albaran-${a.numeroCompleto.replace(/\//g, "-")}.pdf`).catch((e: Error) => toast(e.message, "err"));
+  const imprimir = (valorado: boolean, mas = "") => descargarListado(`/albaranes-venta/${a.id}/pdf?valorado=${valorado}${mas}`, `Albaran-${a.numeroCompleto.replace(/\//g, "-")}.pdf`).catch((e: Error) => toast(e.message, "err"));
 
   const { dinero, unitario } = dineroEn(a.divisa);
   const estado = ESTADOS_ALBARAN[a.estado];
@@ -143,6 +144,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
     [a.pedidos.length === 1 ? "Pedido" : "Pedidos", a.pedidos.length > 0 && <DocumentosEnlazados documentos={a.pedidos} base="/pedidos-venta" />],
     [a.presupuestos?.length === 1 ? "Presupuesto" : "Presupuestos", !!a.presupuestos?.length && <DocumentosEnlazados documentos={a.presupuestos} base="/presupuestos" />],
     [a.facturas.length === 1 ? "Factura" : "Facturas", a.facturas.length > 0 && <DocumentosEnlazados documentos={a.facturas} base="/facturas" />],
+    ["Se le manda en", nombreDeIdioma(a.idioma).toLowerCase()],
     ["Sin facturar", a.basePendiente !== 0 && a.basePendiente !== a.base && dinero(a.basePendiente)],
   ];
 
@@ -216,6 +218,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
             {puede && a.estado === "SinFactura" && <button type="button" className="btn small terciario" onClick={() => void reabrir()}>Volver a abrir</button>}
             {a.estado !== "Anulado" && <button type="button" className="btn small terciario" onClick={() => setDialogo("enviar")}>Enviar</button>}
             <button type="button" className="btn small terciario" onClick={() => void imprimir(!conPrecios)}>{conPrecios ? "Imprimir sin precios" : "Imprimir con precios"}</button>
+            {nombreDeIdioma(a.idioma) && <button type="button" className="btn small terciario" onClick={() => void imprimir(conPrecios, EN_ESPANOL.replace("?", "&"))}>Imprimir en español</button>}
             <button type="button" className="btn small secondary" onClick={() => void imprimir(conPrecios)}>Imprimir</button>
           </>
         }
@@ -279,7 +282,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
         <RecuperarLineas documentos={recuperables.documentos ?? []} albaranes={recuperables.albaranes} puestas={form.lineas} guardadas={guardadas} divisa={form.divisa} onCerrar={() => setRecuperables(null)}
           onRecuperar={(nuevas) => { enLaDeSusDocumentos(recuperables.documentos ?? [], nuevas, { form, poner, cambiarDivisa }); setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperables(null); }} />
       )}
-      {dialogo === "enviar" && <EnviarDocumento que={`el albarán ${a.numeroCompleto}`} ruta={`/albaranes-venta/${a.id}`} onCerrar={() => setDialogo(null)} />}
+      {dialogo === "enviar" && <EnviarDocumento que={`el albarán ${a.numeroCompleto}`} ruta={`/albaranes-venta/${a.id}`} idioma={a.idioma} onCerrar={() => setDialogo(null)} />}
       {dialogo === "facturar" && (
         <FacturarAlbaranes albaranes={[a]} riesgo={riesgo} onCerrar={() => setDialogo(null)}
           onHechas={(f) => { setDialogo(null); toast(facturasEmitidas(f), "ok"); onCambio(); }} />

@@ -28,7 +28,8 @@ uno a otro. Viven en **Facturación** (`Dominio/CargosVenta.cs`: `DatosCargo`, `
 ## Los que se aplican siempre
 
 **Ventas › Cargos y abonos** (`/cargos-abonos`; en la interfaz clásica, Configuración › Cargos y abonos): los que la empresa pone siempre **a todos** los clientes,
-**a los de un tipo** o **a uno**. A cada cliente le llegan los tres. Se pueden desactivar. Ver también `parametros.md`.
+**a los de un tipo** o **a uno**. A cada cliente le llegan los tres. Se pueden desactivar. Los que van aparte llevan su concepto en otros idiomas
+(`idiomas-documentos.md`). Ver también `parametros.md`.
 
 - Los que entran en el **precio** o en el **coste** se ponen en el **primer documento** de la venta (sea presupuesto, pedido, albarán o factura). Lo que viene de
   otro documento ya los lleva y no se le vuelven a poner.

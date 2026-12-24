@@ -1,6 +1,7 @@
 import type { FilaComponente, ReglasComposicion, TipoComposicion } from "./composicion";
 import type { CaracteristicaEfectiva } from "./caracteristicas";
 import type { ValoresFamilia } from "./familias";
+import { traducidos, type EnIdiomas } from "./idiomas";
 import type { RegimenAdr } from "./peligrosas";
 import type { ClavePlastico, DatosPlastico, RegimenPlastico } from "./plastico";
 import type { ProcesoPrecio } from "./tarifas";
@@ -142,6 +143,8 @@ export interface Articulo {
   plazoEntregaDias: number;
   stockSeguridad: number;
   descripcionCorta: string | null;
+  /** Cómo se llama en los documentos en otro idioma, por su código. */
+  nombreEnIdiomas?: EnIdiomas | null;
   descripcion: string | null;
   alias: string | null;
   observaciones: string | null;
@@ -222,6 +225,7 @@ export interface FormularioArticulo {
   clase: ClaseArticulo;
   familiaId: string;
   descripcionCorta: string;
+  nombreEnIdiomas: EnIdiomas;
   descripcion: string;
   alias: string;
   observaciones: string;
@@ -298,7 +302,7 @@ const SIN_REGLAS: ReglasComposicion = { tipo: "Fabricacion", precioSegun: false,
 
 export function formularioVacio(): FormularioArticulo {
   return {
-    referencia: "", nombre: "", clase: "Mercaderia", familiaId: "", descripcionCorta: "", descripcion: "", alias: "", observaciones: "",
+    referencia: "", nombre: "", clase: "Mercaderia", familiaId: "", descripcionCorta: "", nombreEnIdiomas: {}, descripcion: "", alias: "", observaciones: "",
     seVende: true, seCompra: true, precioUnitario: "", precioCompra: "", comisionVenta: "", codigoIva: "", codigoIvaCompra: "", sinRecargo: false, unidad: "", unidadCompra: "", unidadVenta: "", unidades: [], pesoNeto: "", pesoBruto: "", alto: "", ancho: "", fondo: "", paisOrigen: "", codigoIntrastat: "", factorSuplementario: "",
     volumen: "", unidadBulto: "", mercanciaPeligrosaId: "", adrNombreTecnico: "", adrRegimen: "Completo", adrCantidad: "", adrContaminante: false,
     plasticoClave: "", plasticoKg: "", plasticoReciclado: "", plasticoCertificado: "", plasticoRegimen: "Sujeto", plasticoFabricado: false,
@@ -310,7 +314,7 @@ export function formularioVacio(): FormularioArticulo {
 
 export function formularioDe(a: Articulo): FormularioArticulo {
   return {
-    referencia: a.referencia ?? "", nombre: a.nombre, clase: a.clase, familiaId: a.familiaId ?? "", descripcionCorta: a.descripcionCorta ?? "",
+    referencia: a.referencia ?? "", nombre: a.nombre, clase: a.clase, familiaId: a.familiaId ?? "", descripcionCorta: a.descripcionCorta ?? "", nombreEnIdiomas: a.nombreEnIdiomas ?? {},
     descripcion: a.descripcion ?? "", alias: a.alias ?? "", observaciones: a.observaciones ?? "", seVende: a.seVende, seCompra: a.seCompra,
     precioUnitario: txt(a.precioUnitario), precioCompra: txtSinCero(a.precioCompra), comisionVenta: txt(a.comisionVenta), codigoIva: a.codigoIva ?? "", codigoIvaCompra: a.codigoIvaCompra ?? "",
     sinRecargo: !!a.sinRecargo, unidad: a.unidad ?? "ud",
@@ -532,6 +536,7 @@ export function cuerpoArticulo(f: FormularioArticulo) {
     tipo: tipoDeClase(f.clase),
     familiaId: f.familiaId || null,
     descripcionCorta: f.descripcionCorta.trim() || null,
+    nombreEnIdiomas: traducidos(f.nombreEnIdiomas),
     descripcion: f.descripcion.trim() || null,
     alias: f.alias.trim() || null,
     observaciones: f.observaciones.trim() || null,

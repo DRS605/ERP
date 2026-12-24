@@ -1,5 +1,6 @@
 // Los cargos y abonos que la empresa aplica siempre a sus clientes: a todos, a los de un tipo o a uno.
 import type { DatosCargo } from "./cargosVenta";
+import { traducidos, type EnIdiomas } from "./idiomas";
 
 export type AmbitoCargo = "Global" | "TipoCliente" | "Cliente";
 export const AMBITOS_CARGO: { valor: AmbitoCargo; nombre: string }[] = [{ valor: "Global", nombre: "A todos los clientes" }, { valor: "TipoCliente", nombre: "A los de un tipo" }, { valor: "Cliente", nombre: "A un cliente" }];
@@ -12,20 +13,23 @@ export interface CargoDefecto extends DatosCargo {
   ambito: AmbitoCargo;
   tipoClienteDestino: string | null;
   clienteDestinoId: string | null;
+  /** Cómo se llama en los documentos en otro idioma, por su código. */
+  conceptoEnIdiomas?: EnIdiomas | null;
 }
 
-export interface FormularioCargo extends Omit<CargoDefecto, "id" | "valor" | "orden" | "activo" | "porDefecto" | "tipoClienteDestino" | "clienteDestinoId"> {
+export interface FormularioCargo extends Omit<CargoDefecto, "id" | "valor" | "orden" | "activo" | "porDefecto" | "tipoClienteDestino" | "clienteDestinoId" | "conceptoEnIdiomas"> {
+  conceptoEnIdiomas: EnIdiomas;
   valor: string;
   orden: string;
   tipoCliente: string;
   clienteId: string;
 }
 export const formularioCargo = (c: CargoDefecto | null, codigoIva: string): FormularioCargo => ({
-  concepto: c?.concepto ?? "", valor: c ? String(c.valor) : "", calculo: c?.calculo ?? "Importe", esAbono: c?.esAbono ?? false, destino: c?.destino ?? "Aparte", reparto: c?.reparto ?? "PorImporte", base: c?.base ?? "Neto",
+  concepto: c?.concepto ?? "", conceptoEnIdiomas: c?.conceptoEnIdiomas ?? {}, valor: c ? String(c.valor) : "", calculo: c?.calculo ?? "Importe", esAbono: c?.esAbono ?? false, destino: c?.destino ?? "Aparte", reparto: c?.reparto ?? "PorImporte", base: c?.base ?? "Neto",
   codigoIva: c?.codigoIva ?? codigoIva, orden: c ? String(c.orden) : "", ambito: c?.ambito ?? "Global", tipoCliente: c?.tipoClienteDestino ?? "", clienteId: c?.clienteDestinoId ?? "",
 });
 export const cuerpoCargoDefecto = (f: FormularioCargo) => ({
-  concepto: f.concepto.trim(), valor: Number(f.valor) || 0, calculo: f.calculo, esAbono: f.esAbono, destino: f.destino, reparto: f.reparto, base: f.base, codigoIva: f.codigoIva, orden: Math.trunc(Number(f.orden)) || 0,
+  concepto: f.concepto.trim(), conceptoEnIdiomas: traducidos(f.conceptoEnIdiomas), valor: Number(f.valor) || 0, calculo: f.calculo, esAbono: f.esAbono, destino: f.destino, reparto: f.reparto, base: f.base, codigoIva: f.codigoIva, orden: Math.trunc(Number(f.orden)) || 0,
   ambito: f.ambito, tipoClienteDestino: f.ambito === "TipoCliente" ? f.tipoCliente || null : null, clienteDestinoId: f.ambito === "Cliente" ? f.clienteId || null : null,
 });
 

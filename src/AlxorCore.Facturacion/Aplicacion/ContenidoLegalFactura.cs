@@ -46,12 +46,12 @@ public static class ContenidoLegalFactura
 
     /// <summary>
     /// Domicilio del destinatario en líneas: calle; «CP población (provincia)»; y el país cuando no es
-    /// España. Lista vacía si la factura no tiene domicilio.
+    /// España, en el idioma de la factura. Lista vacía si la factura no tiene domicilio.
     /// </summary>
     public static IReadOnlyList<string> DomicilioDestinatario(FacturaDto factura)
     {
         ArgumentNullException.ThrowIfNull(factura);
-        return DomicilioEnLineas.De(factura.ClienteCalle, factura.ClienteCodigoPostal, factura.ClientePoblacion, factura.ClienteProvincia, factura.ClientePais);
+        return DomicilioEnLineas.De(factura.ClienteCalle, factura.ClienteCodigoPostal, factura.ClientePoblacion, factura.ClienteProvincia, factura.ClientePais, factura.Idioma);
     }
 
     /// <summary>

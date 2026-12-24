@@ -91,6 +91,9 @@ public sealed record AlbaranVentaDto(Guid Id, Guid? PedidoId, Guid ClienteId, st
     /// <summary>A quien se factura: al otro cliente o, si no lo hay, al que lo recibe.</summary>
     public Guid PagadorId => FacturarAId ?? ClienteId;
 
+    /// <summary>El idioma en el que lo recibe el cliente. Null = en español. Solo al consultar uno.</summary>
+    public string? Idioma { get; init; }
+
     /// <summary>Cómo paga el cliente al que se factura si el albarán no lo dice. Solo al consultar uno.</summary>
     public string? FormaPagoCliente { get; init; }
 
@@ -482,6 +485,7 @@ public sealed class ObtenerAlbaranVenta
             {
                 Totales = await _totales.CalcularAsync(empresaId, albaran, ct).ConfigureAwait(false),
                 Cartas = await _cartas.DeEntregasAsync(empresaId, [albaranId], [], ct).ConfigureAwait(false),
+                Idioma = await _cabeceras.IdiomaAsync(albaran.ClienteId, ct).ConfigureAwait(false),
                 FormaPagoCliente = await _cabeceras.NombreHabitualAsync(empresaId, albaran.PagadorId, ct).ConfigureAwait(false),
             }, ct).ConfigureAwait(false));
 

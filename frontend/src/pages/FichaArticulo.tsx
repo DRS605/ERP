@@ -17,6 +17,7 @@ import { useUnidades } from "../lib/unidades";
 import { AvisoKit, ComposicionArticulo } from "../components/ComposicionArticulo";
 import { UnidadesArticulo } from "../components/UnidadesArticulo";
 import { MarcaArticulo } from "../components/MarcaArticulo";
+import { NombresEnIdiomas } from "../components/NombresEnIdiomas";
 import { MercanciaArticulo } from "../components/CampoMercancia";
 import { AdrArticulo } from "../components/AdrArticulo";
 import { PlasticoArticulo } from "../components/PlasticoArticulo";
@@ -379,6 +380,7 @@ export function FichaArticulo({ articulo, copiaDe = null, onCerrar, onGuardado, 
                     : "No saldrá en pedidos de compra."}
               </p>
             )}
+            <NombresEnIdiomas id="ar_nombre" que="Nombre" valor={form.nombreEnIdiomas} maxLength={200} onCambio={(v) => set("nombreEnIdiomas", v)} />
             <Campo etiqueta="Descripción comercial" id="ar_desc" ancho={6}>
               <textarea id="ar_desc" rows={4} maxLength={4000} value={form.descripcion} onChange={(e) => set("descripcion", e.target.value)} />
             </Campo>

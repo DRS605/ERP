@@ -81,7 +81,7 @@ public sealed class FacturaImpresaLegalTests : IClassFixture<FabricaApiPruebas>
 
         var texto = await TextoPdfAsync(cliente, factura.Id);
 
-        texto.Should().Contain(Compactar("04700 El Ejido (Almería)PT"));
+        texto.Should().Contain(Compactar("04700 El Ejido (Almería)Portugal"));
     }
 
     [Fact]

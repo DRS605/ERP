@@ -98,6 +98,9 @@ public sealed class CabecerasDeVenta
         return presupuesto.Cabecera!;
     }
 
+    /// <summary>El idioma en el que un cliente recibe sus documentos. Null = en español.</summary>
+    internal async Task<string?> IdiomaAsync(Guid clienteId, CancellationToken ct) => (await _clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false))?.Idioma;
+
     /// <summary>Cómo paga un cliente si no se dice otra cosa: lo que tenga puesto en esta empresa o, si no, su ficha. Igual que al facturarle.</summary>
     internal async Task<FormaPagoHabitual?> HabitualAsync(Guid empresaId, ClienteDto cliente, CancellationToken ct)
     {

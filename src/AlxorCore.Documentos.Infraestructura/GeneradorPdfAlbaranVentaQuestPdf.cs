@@ -26,106 +26,107 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
 
     private static Document Documento(AlbaranImpreso impreso, EmpresaDto emisor)
     {
-        var (albaran, cliente, valorado, facturarA) = impreso;
+        var (albaran, cliente, valorado, facturarA, _) = impreso;
+        var t = TextosImpreso.De(impreso.Idioma);
         var color = PlantillaImpreso.ColorMarca(emisor);
         var hayDescuentos = valorado && albaran.Lineas.Any(l => l.PorcentajeDescuento != 0m);
         var porcentajes = albaran.Totales?.Desglose.GroupBy(d => d.CodigoIva, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Porcentaje, StringComparer.OrdinalIgnoreCase) ?? [];
-        var impuesto = albaran.Lineas.Any(l => Impuesto.EsIgic(l.CodigoIva)) ? "IGIC" : "IVA";
+        var impuesto = t[albaran.Lineas.Any(l => Impuesto.EsIgic(l.CodigoIva)) ? "IGIC" : "IVA"];
 
         return Document.Create(contenedor => contenedor.Page(pagina =>
         {
             PlantillaImpreso.Hoja(pagina);
-            pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, color, new TituloImpreso("Albarán", albaran.NumeroCompleto, $"{albaran.Fecha:dd/MM/yyyy}")
+            pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, color, new TituloImpreso(t["Albarán"], albaran.NumeroCompleto, t.Dia(albaran.Fecha))
             {
-                Anulado = albaran.Estado == nameof(EstadoAlbaranVenta.Anulado) ? "Anulado" : null,
-            }));
+                Anulado = albaran.Estado == nameof(EstadoAlbaranVenta.Anulado) ? t["Anulado"] : null,
+            }, textos: t));
 
             pagina.Content().PaddingTop(16).Column(col =>
             {
                 col.Spacing(14);
-                PlantillaImpreso.EscribirCliente(col, cliente, albaran.DireccionEnvio, facturarA);
-                PlantillaImpreso.EscribirDatos(col, color, Datos(albaran, valorado));
+                PlantillaImpreso.EscribirCliente(col, t, cliente, albaran.DireccionEnvio, facturarA);
+                PlantillaImpreso.EscribirDatos(col, color, Datos(t, albaran, valorado));
 
                 // Con lo de varios pedidos, lo de cada uno debajo de su número.
                 var pedidos = albaran.Pedidos.ToDictionary(p => p.Id);
                 string? Pedido(Guid? id) => pedidos.Count > 1 && id is { } suyo && pedidos.TryGetValue(suyo, out var p)
-                    ? string.Join(" · ", new[] { $"Pedido {p.Numero}", PlantillaImpreso.SuReferencia(p.Referencia) }.OfType<string>())
+                    ? string.Join(" · ", new[] { t.Con("Pedido {0}", p.Numero), PlantillaImpreso.SuReferencia(t, p.Referencia) }.OfType<string>())
                     : null;
-                LineasImpreso.Escribir(col.Item(),
+                LineasImpreso.Escribir(col.Item(), t,
                     !valorado
-                        ? [new("Cantidad", 90)]
+                        ? [new(t["Cantidad"], 90)]
                         :
                         [
-                            new("Cantidad", 60), new("Precio", 70), .. hayDescuentos ? [new ColumnaImpresa("Dto.", 44)] : Array.Empty<ColumnaImpresa>(), new(impuesto, 46), new("Base", 72),
+                            new(t["Cantidad"], 60), new(t["Precio"], 70), .. hayDescuentos ? [new ColumnaImpresa(t["Dto."], 44)] : Array.Empty<ColumnaImpresa>(), new(impuesto, 46), new(t["Base"], 72),
                         ],
                     (pedidos.Count > 1 ? albaran.Lineas.GroupBy(l => l.PedidoId).SelectMany(g => g) : albaran.Lineas).Select(l => new LineaImpresa(
-                        c => Descripcion(c, l),
+                        c => Descripcion(c, t, l),
                         !valorado
-                            ? [l.Cantidad.EnEspanol()]
+                            ? [t.Cantidad(l.Cantidad)]
                             :
                             [
-                                l.Cantidad.EnEspanol(),
-                                l.PrecioUnitario is { } precio ? Redondeo.FormatearPrecio(precio) : "Por fijar",
-                                .. hayDescuentos ? [PlantillaImpreso.Descuento(l.PorcentajeDescuento)] : Array.Empty<string>(),
-                                l.PrecioUnitario is not null && porcentajes.TryGetValue(l.CodigoIva, out var iva) ? ContenidoLegalFactura.Porcentaje(iva) : string.Empty,
-                                l.PrecioUnitario is not null ? Redondeo.Formatear(l.Base) : string.Empty,
+                                t.Cantidad(l.Cantidad),
+                                l.PrecioUnitario is { } precio ? t.Precio(precio) : t["Por fijar"],
+                                .. hayDescuentos ? [PlantillaImpreso.Descuento(t, l.PorcentajeDescuento)] : Array.Empty<string>(),
+                                l.PrecioUnitario is not null && porcentajes.TryGetValue(l.CodigoIva, out var iva) ? t.Porcentaje(iva) : string.Empty,
+                                l.PrecioUnitario is not null ? t.Numero(l.Base) : string.Empty,
                             ],
                         Pedido(l.PedidoId))));
 
                 if (valorado && albaran.Totales is { } totales)
                 {
-                    PlantillaImpreso.EscribirCierre(col, color,
+                    PlantillaImpreso.EscribirCierre(col, t, color,
                         totales.Desglose.Select(d => new LineaCuadroImpuestos(d.Porcentaje, d.Base, d.Cuota, d.PorcentajeRecargo, d.Recargo, Impuesto.EsIgic(d.CodigoIva))).ToList(),
                         [
-                            .. PlantillaImpreso.SumaConCargos(albaran.Lineas.Sum(l => l.Base), albaran.Cargos),
-                            ("Base imponible", totales.Base),
+                            .. PlantillaImpreso.SumaConCargos(t, albaran.Lineas.Sum(l => l.Base), albaran.Cargos),
+                            (t["Base imponible"], totales.Base),
                             (impuesto, totales.Iva),
-                            .. totales.Recargo != 0m ? [("Recargo de equivalencia", totales.Recargo)] : Array.Empty<(string, decimal)>(),
+                            .. totales.Recargo != 0m ? [(t["Recargo de equivalencia"], totales.Recargo)] : Array.Empty<(string, decimal)>(),
                         ],
-                        "Total", totales.Total, albaran.Divisa);
+                        t["Total"], totales.Total, albaran.Divisa);
                 }
 
-                PlantillaImpreso.EscribirNota(col, "Observaciones", albaran.Observaciones);
+                PlantillaImpreso.EscribirNota(col, t["Observaciones"], albaran.Observaciones);
                 PlantillaImpreso.EscribirMencion(col, albaran.MencionPlastico);
 
                 col.Item().PaddingTop(10).ShowEntire().Row(fila =>
                 {
-                    fila.RelativeItem().AlignBottom().Text("Albarán de entrega de mercancía. No tiene carácter de factura.").FontSize(8.5f).FontColor(PlantillaImpreso.Gris);
+                    fila.RelativeItem().AlignBottom().Text(t["Albarán de entrega de mercancía. No tiene carácter de factura."]).FontSize(8.5f).FontColor(PlantillaImpreso.Gris);
                     fila.ConstantItem(26);
-                    fila.RelativeItem().Element(c => PlantillaImpreso.EscribirFirma(c, "Recibí conforme (nombre, DNI y firma)"));
+                    fila.RelativeItem().Element(c => PlantillaImpreso.EscribirFirma(c, t["Recibí conforme (nombre, DNI y firma)"]));
                 });
             });
 
-            pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor));
+            pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor, textos: t));
         }));
     }
 
     /// <summary>La descripción y, debajo, de qué lotes ha salido.</summary>
-    private static void Descripcion(IContainer celda, LineaAlbaranVentaDto linea) =>
+    private static void Descripcion(IContainer celda, TextosImpreso t, LineaAlbaranVentaDto linea) =>
         celda.Column(col =>
         {
-            PlantillaImpreso.EscribirDescripcion(col.Item(), linea.Descripcion, linea.ReferenciaCliente, linea.Kit, linea.Cantidad);
+            PlantillaImpreso.EscribirDescripcion(col.Item(), t, linea.Descripcion, linea.ReferenciaCliente, linea.Kit, linea.Cantidad);
             foreach (var lote in linea.Lotes)
             {
-                col.Item().Text($"Lote {lote.Lote}: {lote.Cantidad.EnEspanol()}").FontSize(8).FontColor(PlantillaImpreso.Gris);
+                col.Item().Text(t.Con("Lote {0}: {1}", lote.Lote, t.Cantidad(lote.Cantidad))).FontSize(8).FontColor(PlantillaImpreso.Gris);
             }
         });
 
-    private static IEnumerable<(string Etiqueta, string? Valor)> Datos(AlbaranVentaDto a, bool valorado) =>
+    private static IEnumerable<(string Etiqueta, string? Valor)> Datos(TextosImpreso t, AlbaranVentaDto a, bool valorado) =>
     [
-        (a.Pedidos.Count > 1 ? "Pedidos" : "Pedido", string.Join(", ", a.Pedidos.Select(p => p.Numero))),
-        ("Su referencia", a.Referencia),
-        ("Comercial", a.ComercialNombre),
-        ("Almacén de salida", a.AlmacenNombre),
-        ("Transportista", a.TransportistaNombre),
-        ("Matrícula", a.Matricula),
-        ("Conductor", a.Conductor),
-        ("Salida", PlantillaImpreso.Dia(a.FechaSalida)),
-        ("Llegada", PlantillaImpreso.Dia(a.FechaLlegada)),
-        ("Bultos", a.Bultos?.ToString(CultureInfo.InvariantCulture)),
-        ("Peso", a.PesoKg is { } peso ? $"{peso.EnEspanol()} kg" : null),
-        ("Incoterm", a.Incoterm),
-        ("Portes", PlantillaImpreso.EscribirPortes(a.Portes)),
-        ("Moneda", valorado ? PlantillaImpreso.Moneda(a.Divisa) : null),
+        (t[a.Pedidos.Count > 1 ? "Pedidos" : "Pedido"], string.Join(", ", a.Pedidos.Select(p => p.Numero))),
+        (t["Su referencia"], a.Referencia),
+        (t["Comercial"], a.ComercialNombre),
+        (t["Almacén de salida"], a.AlmacenNombre),
+        (t["Transportista"], a.TransportistaNombre),
+        (t["Matrícula"], a.Matricula),
+        (t["Conductor"], a.Conductor),
+        (t["Salida"], t.Dia(a.FechaSalida)),
+        (t["Llegada"], t.Dia(a.FechaLlegada)),
+        (t["Bultos"], a.Bultos?.ToString(CultureInfo.InvariantCulture)),
+        (t["Peso"], a.PesoKg is { } peso ? $"{t.Cantidad(peso)} kg" : null),
+        (t["Incoterm"], a.Incoterm),
+        (t["Portes"], PlantillaImpreso.EscribirPortes(t, a.Portes)),
+        (t["Moneda"], valorado ? t.Moneda(a.Divisa) : null),
     ];
 }

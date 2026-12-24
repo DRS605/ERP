@@ -1,5 +1,6 @@
 using AlxorCore.Nucleo.Comun;
 using AlxorCore.Organizacion.Dominio;
+using AlxorCore.Persistencia;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -236,6 +237,8 @@ internal sealed class ConfiguracionFormaPago : IEntityTypeConfiguration<FormaPag
         builder.Property(f => f.Id).HasColumnName("id");
         builder.Property(f => f.EmpresaId).HasColumnName("empresa_id").IsRequired();
         builder.Property(f => f.Nombre).HasColumnName("nombre").HasMaxLength(FormaPago.LongitudMaximaNombre).IsRequired();
+        builder.Property(f => f.NombreEnIdiomas).HasColumnName("nombre_idiomas").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'{}'::jsonb")
+            .HasConversion(ConversionJson.Textos(), ConversionJson.ComparadorTextos());
         builder.Property(f => f.GeneraVencimiento).HasColumnName("genera_vencimiento").IsRequired();
         builder.Property(f => f.DiasVencimiento).HasColumnName("dias_vencimiento").IsRequired();
         builder.Property(f => f.NumeroPlazos).HasColumnName("numero_plazos").IsRequired().HasDefaultValue(1);

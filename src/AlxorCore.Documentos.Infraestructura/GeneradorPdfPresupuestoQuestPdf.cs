@@ -13,87 +13,88 @@ namespace AlxorCore.Documentos.Infraestructura;
 /// </summary>
 internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
 {
-    public byte[] Generar(PresupuestoDto presupuesto, DestinatarioImpreso cliente, DestinatarioImpreso? facturarA, EmpresaDto emisor)
+    public byte[] Generar(PresupuestoDto presupuesto, DestinatarioImpreso cliente, DestinatarioImpreso? facturarA, EmpresaDto emisor, TextosImpreso t)
     {
         ArgumentNullException.ThrowIfNull(presupuesto);
         ArgumentNullException.ThrowIfNull(cliente);
         ArgumentNullException.ThrowIfNull(emisor);
+        ArgumentNullException.ThrowIfNull(t);
 
         var color = PlantillaImpreso.ColorMarca(emisor);
         var aparte = PlantillaImpreso.Aparte(presupuesto.Cargos);
         var cabecera = presupuesto.Cabecera;
         var totales = presupuesto.Totales;
-        var impuesto = Impuesto.NombreDe(presupuesto.Lineas.Select(l => l.CodigoIva).Concat(aparte.Select(c => c.CodigoIva)));
+        var impuesto = t[Impuesto.NombreDe(presupuesto.Lineas.Select(l => l.CodigoIva).Concat(aparte.Select(c => c.CodigoIva)))];
         var sustituido = presupuesto.Estado == nameof(EstadoPresupuesto.Sustituido);
         var hayDescuentos = presupuesto.Lineas.Any(l => l.PorcentajeDescuento != 0m);
         return Document.Create(contenedor => contenedor.Page(pagina =>
         {
             PlantillaImpreso.Hoja(pagina);
-            pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, color, new TituloImpreso("Presupuesto", presupuesto.NumeroCompleto, $"{presupuesto.Fecha:dd/MM/yyyy}")
+            pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, color, new TituloImpreso(t["Presupuesto"], presupuesto.NumeroCompleto, t.Dia(presupuesto.Fecha))
             {
-                Anulado = sustituido ? "Sustituido" : null,
-                Notas = sustituido ? [] : [$"Válido hasta el {presupuesto.Validez:dd/MM/yyyy}"],
-            }));
+                Anulado = sustituido ? t["Sustituido"] : null,
+                Notas = sustituido ? [] : [t.Con("Válido hasta el {0}", t.Dia(presupuesto.Validez))],
+            }, textos: t));
 
             pagina.Content().PaddingTop(16).Column(col =>
             {
                 col.Spacing(14);
-                PlantillaImpreso.EscribirCliente(col, cliente, cabecera?.DireccionEnvio, facturarA);
+                PlantillaImpreso.EscribirCliente(col, t, cliente, cabecera?.DireccionEnvio, facturarA);
                 PlantillaImpreso.EscribirDatos(col, color,
                 [
-                    ("A la atención de", cabecera?.AtencionDe),
-                    ("Su referencia", cabecera?.Referencia),
-                    ("Plazo de entrega", cabecera?.PlazoEntrega),
-                    ("Forma de pago", cabecera?.FormaPagoNombre ?? presupuesto.FormaPagoCliente),
-                    ("Comercial", cabecera?.ComercialNombre),
-                    ("Transportista", cabecera?.TransportistaNombre),
-                    ("Incoterm", cabecera?.Incoterm),
-                    ("Portes", PlantillaImpreso.EscribirPortes(cabecera?.Portes ?? PortesFactura.NoAplica)),
-                    ("Moneda", PlantillaImpreso.Moneda(presupuesto.Divisa)),
+                    (t["A la atención de"], cabecera?.AtencionDe),
+                    (t["Su referencia"], cabecera?.Referencia),
+                    (t["Plazo de entrega"], cabecera?.PlazoEntrega),
+                    (t["Forma de pago"], cabecera?.FormaPagoNombre ?? presupuesto.FormaPagoCliente),
+                    (t["Comercial"], cabecera?.ComercialNombre),
+                    (t["Transportista"], cabecera?.TransportistaNombre),
+                    (t["Incoterm"], cabecera?.Incoterm),
+                    (t["Portes"], PlantillaImpreso.EscribirPortes(t, cabecera?.Portes ?? PortesFactura.NoAplica)),
+                    (t["Moneda"], t.Moneda(presupuesto.Divisa)),
                 ]);
 
-                LineasImpreso.Escribir(col.Item(),
+                LineasImpreso.Escribir(col.Item(), t,
                     [
-                        new("Cantidad", 60), new("Precio", 70), .. hayDescuentos ? [new ColumnaImpresa("Dto.", 44)] : Array.Empty<ColumnaImpresa>(), new(impuesto, 46), new("Base", 72),
+                        new(t["Cantidad"], 60), new(t["Precio"], 70), .. hayDescuentos ? [new ColumnaImpresa(t["Dto."], 44)] : Array.Empty<ColumnaImpresa>(), new(impuesto, 46), new(t["Base"], 72),
                     ],
                     presupuesto.Lineas.Select(l => new LineaImpresa(
-                        c => PlantillaImpreso.EscribirDescripcion(c, l.Descripcion, l.ReferenciaCliente, l.Kit, l.Cantidad),
+                        c => PlantillaImpreso.EscribirDescripcion(c, t, l.Descripcion, l.ReferenciaCliente, l.Kit, l.Cantidad),
                         [
-                            Redondeo.Formatear(l.Cantidad), Redondeo.FormatearPrecio(l.PrecioUnitario),
-                            .. hayDescuentos ? [PlantillaImpreso.Descuento(l.PorcentajeDescuento)] : Array.Empty<string>(),
-                            ContenidoLegalFactura.Porcentaje(l.PorcentajeIva), Redondeo.Formatear(l.Base),
+                            t.Cantidad(l.Cantidad), t.Precio(l.PrecioUnitario),
+                            .. hayDescuentos ? [PlantillaImpreso.Descuento(t, l.PorcentajeDescuento)] : Array.Empty<string>(),
+                            t.Porcentaje(l.PorcentajeIva), t.Numero(l.Base),
                         ])));
 
                 var cuadro = totales.Desglose
                     .GroupBy(d => (Igic: Impuesto.EsIgic(d.CodigoIva), d.Porcentaje, d.PorcentajeRecargo))
                     .Select(g => new LineaCuadroImpuestos(g.Key.Porcentaje, g.Sum(d => d.Base), g.Sum(d => d.Cuota), g.Key.PorcentajeRecargo, g.Sum(d => d.Recargo), g.Key.Igic))
                     .OrderBy(c => c.EsIgic).ThenByDescending(c => c.PorcentajeIva).ToList();
-                PlantillaImpreso.EscribirCierre(col, color, cuadro,
+                PlantillaImpreso.EscribirCierre(col, t, color, cuadro,
                     [
-                        .. PlantillaImpreso.SumaConCargos(presupuesto.NetoLineas, presupuesto.Cargos),
-                        ("Base imponible", totales.Base),
+                        .. PlantillaImpreso.SumaConCargos(t, presupuesto.NetoLineas, presupuesto.Cargos),
+                        (t["Base imponible"], totales.Base),
                         (impuesto, totales.Iva),
-                        .. totales.Recargo != 0m ? [("Recargo de equivalencia", totales.Recargo)] : Array.Empty<(string, decimal)>(),
+                        .. totales.Recargo != 0m ? [(t["Recargo de equivalencia"], totales.Recargo)] : Array.Empty<(string, decimal)>(),
                     ],
-                    "Total", totales.Total, presupuesto.Divisa);
+                    t["Total"], totales.Total, presupuesto.Divisa);
 
-                PlantillaImpreso.EscribirNota(col, "Observaciones", cabecera?.Observaciones);
+                PlantillaImpreso.EscribirNota(col, t["Observaciones"], cabecera?.Observaciones);
                 PlantillaImpreso.EscribirMencion(col, presupuesto.MencionPlastico);
                 PlantillaImpreso.EscribirMencion(col, sustituido
-                    ? "Este presupuesto ya no vale: hay una versión más nueva."
-                    : "Este documento es un presupuesto (oferta) y no tiene carácter de factura. Los importes son válidos hasta la fecha indicada.");
+                    ? t["Este presupuesto ya no vale: hay una versión más nueva."]
+                    : t["Este documento es un presupuesto (oferta) y no tiene carácter de factura. Los importes son válidos hasta la fecha indicada."]);
                 if (presupuesto.Abierto)
                 {
                     col.Item().ShowEntire().Row(fila =>
                     {
                         fila.RelativeItem();
                         fila.ConstantItem(24);
-                        fila.RelativeItem().Element(c => PlantillaImpreso.EscribirFirma(c, "Conforme del cliente (nombre, fecha y firma)"));
+                        fila.RelativeItem().Element(c => PlantillaImpreso.EscribirFirma(c, t["Conforme del cliente (nombre, fecha y firma)"]));
                     });
                 }
             });
 
-            pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor));
+            pagina.Footer().Element(c => PlantillaImpreso.EscribirPie(c, emisor, textos: t));
         })).GeneratePdf();
     }
 }
