@@ -1,5 +1,6 @@
 import { conFecha, diasEntre, type FormularioPresupuesto } from "../lib/presupuestos";
 import { CampoAlmacen, CampoCentro, CampoComercial, CampoFormaPago, type MaestrosVenta } from "./CabeceraVenta";
+import { CampoDivisa, type ControlDivisa } from "./CampoDivisa";
 import { Campo } from "./Ficha";
 
 interface Props {
@@ -11,6 +12,7 @@ interface Props {
   personas: string[];
   /** El almacén con el que se guardó. */
   suAlmacen?: string;
+  divisa: ControlDivisa;
 }
 
 /** Hasta cuándo se mantiene lo que se ofrece, y cuántos días son. */
@@ -25,7 +27,7 @@ export function CampoValidez({ form, poner }: Pick<Props, "form" | "poner">) {
 }
 
 /** De un presupuesto: de cuándo es y hasta cuándo vale, a quién se dirige, para cuándo sería, quién lo vende y cómo se pagaría. */
-export function CamposPresupuesto({ formaPagoCliente, personas, suAlmacen, ...suyos }: Props) {
+export function CamposPresupuesto({ formaPagoCliente, personas, suAlmacen, divisa, ...suyos }: Props) {
   const { form, poner } = suyos;
   return (
     <div className="rejilla">
@@ -40,6 +42,7 @@ export function CamposPresupuesto({ formaPagoCliente, personas, suAlmacen, ...su
       <CampoAlmacen {...suyos} suAlmacen={suAlmacen} />
       <CampoComercial {...suyos} />
       <CampoFormaPago {...suyos} delCliente={formaPagoCliente} />
+      <CampoDivisa {...suyos} divisa={divisa} />
       <CampoCentro {...suyos} />
     </div>
   );

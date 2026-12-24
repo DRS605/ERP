@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ImpuestoFactura } from "../lib/facturas";
-import { cantidad, eur } from "../lib/format";
+import { cantidad } from "../lib/format";
+import { useDinero } from "../lib/moneda";
 import { TotalDocumento } from "./EditorLineasVenta";
 
 interface Props {
@@ -21,15 +22,16 @@ interface Props {
 
 /** Lo que suma una factura: su base, el IVA o el IGIC de cada tipo, el recargo y la retención. */
 export function TotalesFactura({ base, impuestos: tipos = [], cuota, nombre = "IVA", recargo, porcentajeIrpf, retencion, total, calculando, children }: Props) {
-  const deUno = (i: ImpuestoFactura) => `${i.esIgic ? "IGIC" : "IVA"} ${cantidad(i.porcentajeIva)} %${tipos.length > 1 ? ` de ${eur(i.base)}` : ""}`;
+  const { dinero } = useDinero();
+  const deUno = (i: ImpuestoFactura) => `${i.esIgic ? "IGIC" : "IVA"} ${cantidad(i.porcentajeIva)} %${tipos.length > 1 ? ` de ${dinero(i.base)}` : ""}`;
   return (
     <div className={`totales-documento${calculando ? " calculando" : ""}`}>
       {children}
-      <TotalDocumento etiqueta="Base imponible" valor={eur(base)} />
-      {tipos.length > 0 ? tipos.map((i) => <TotalDocumento key={`${i.porcentajeIva}${i.esIgic}`} etiqueta={deUno(i)} valor={eur(i.cuotaIva)} />) : <TotalDocumento etiqueta={nombre} valor={eur(cuota)} />}
-      {!!recargo && <TotalDocumento etiqueta="Recargo de equivalencia" valor={eur(recargo)} />}
-      {!!retencion && <TotalDocumento etiqueta={`Retención IRPF ${cantidad(porcentajeIrpf)} %`} valor={`−${eur(retencion)}`} />}
-      <TotalDocumento etiqueta="Total" valor={eur(total)} fuerte />
+      <TotalDocumento etiqueta="Base imponible" valor={dinero(base)} />
+      {tipos.length > 0 ? tipos.map((i) => <TotalDocumento key={`${i.porcentajeIva}${i.esIgic}`} etiqueta={deUno(i)} valor={dinero(i.cuotaIva)} />) : <TotalDocumento etiqueta={nombre} valor={dinero(cuota)} />}
+      {!!recargo && <TotalDocumento etiqueta="Recargo de equivalencia" valor={dinero(recargo)} />}
+      {!!retencion && <TotalDocumento etiqueta={`Retención IRPF ${cantidad(porcentajeIrpf)} %`} valor={`−${dinero(retencion)}`} />}
+      <TotalDocumento etiqueta="Total" valor={dinero(total)} fuerte />
     </div>
   );
 }

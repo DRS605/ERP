@@ -2,8 +2,10 @@
 import type { KitDeLinea } from "../components/DescripcionLinea";
 import { conPropuesta as ponerPropuesta, escrito as o, NINGUNO, type CabeceraVenta } from "./cabeceraVenta";
 import type { CargoDeLinea, CargoVenta, TotalesVenta } from "./cargosVenta";
+import { EURO } from "./divisas";
 import { hoyIso } from "./hoy";
 import { cuerpoLineaAlbaran, lineaDeAlbaran, type LineaEnAlbaran, type ParaAlbaran } from "./lineasAlbaran";
+import { cuerpoMoneda, monedaEscrita, type ConMoneda } from "./moneda";
 import { aQuienSeFactura } from "./pagadorVenta";
 import type { CondicionPortes } from "./tipos";
 
@@ -52,7 +54,7 @@ export interface LineaAlbaran {
 }
 
 /** GET /albaranes-venta/{id} */
-export interface AlbaranVenta {
+export interface AlbaranVenta extends ConMoneda {
   id: string;
   numeroCompleto: string;
   estado: EstadoAlbaranVenta;
@@ -92,6 +94,8 @@ export interface AlbaranVenta {
   creadoEn: string;
   base: number;
   basePendiente: number;
+  /** Lo que queda por facturar, en euros. */
+  basePendienteEuros?: number;
   pedidos: DocumentoVinculado[];
   /** Los que se entregan con él sin haber pasado por un pedido. */
   presupuestos?: DocumentoVinculado[];
@@ -124,8 +128,13 @@ export interface ResumenAlbaran {
   formaPagoNombre?: string | null;
   lineas: number;
   sinPrecio: number;
+  /** En euros, como lo que falta por facturar. */
   base: number;
   basePendiente: number;
+  /** Lo que suma y lo que falta en su moneda, si no son euros. */
+  divisa?: string;
+  baseDivisa?: number | null;
+  basePendienteDivisa?: number | null;
   pedidos: DocumentoVinculado[];
   facturas: DocumentoVinculado[];
   /** El cliente al que se factura, si es otro. */
@@ -150,11 +159,12 @@ export const filtrosApi = ({ estado, ...resto }: FiltrosAlbaranes) => ({ ...rest
 /** El cliente al que se factura. */
 export const pagadorDe = (a: Pick<ResumenAlbaran, "clienteId" | "facturarAId">) => a.facturarAId ?? a.clienteId;
 /** Por qué no se pueden facturar juntos; null si se puede. */
-export function impedimentoFacturar(albaranes: Pick<ResumenAlbaran, "clienteId" | "facturarAId" | "estado" | "numeroCompleto">[]): string | null {
+export function impedimentoFacturar(albaranes: Pick<ResumenAlbaran, "clienteId" | "facturarAId" | "estado" | "numeroCompleto" | "divisa">[]): string | null {
   if (albaranes.length === 0) return "Elige qué albaranes se facturan.";
   const sinPrecio = albaranes.filter((a) => a.estado === "PendienteValorar");
   if (sinPrecio.length > 0) return `${sinPrecio.map((a) => a.numeroCompleto).join(", ")} ${sinPrecio.length === 1 ? "tiene" : "tienen"} líneas sin precio.`;
   if (new Set(albaranes.map(pagadorDe)).size > 1) return "Se facturan a varios clientes: cada factura va a uno solo.";
+  if (new Set(albaranes.map((a) => a.divisa ?? EURO)).size > 1) return "No están en la misma moneda: cada factura va en una sola.";
   return null;
 }
 
@@ -175,11 +185,11 @@ export interface FormularioAlbaran extends CabeceraVenta {
   lineas: LineaEnAlbaran[];
 }
 export const formularioAlbaranVacio = (): FormularioAlbaran => ({
-  fecha: hoyIso(), almacenId: "", referencia: "", comercialId: "", centroCosteId: "", formaPagoId: "", facturarAId: "", observaciones: "", notasInternas: "", direccionEnvio: "", incoterm: "", transportistaId: "", portes: "NoAplica",
+  fecha: hoyIso(), almacenId: "", referencia: "", comercialId: "", centroCosteId: "", formaPagoId: "", facturarAId: "", divisa: "EUR", cambio: "", observaciones: "", notasInternas: "", direccionEnvio: "", incoterm: "", transportistaId: "", portes: "NoAplica",
   matricula: "", conductor: "", fechaSalida: "", fechaLlegada: "", bultos: "", pesoKg: "", lineas: [],
 });
 export const formularioDeAlbaran = (a: AlbaranVenta): FormularioAlbaran => ({
-  fecha: a.fecha, almacenId: a.almacenId ?? "", referencia: a.referencia ?? "", comercialId: a.comercialId ?? "", centroCosteId: a.centroCosteId ?? "", formaPagoId: a.formaPagoId ?? "", facturarAId: a.facturarAId ?? "", observaciones: a.observaciones ?? "",
+  fecha: a.fecha, almacenId: a.almacenId ?? "", referencia: a.referencia ?? "", comercialId: a.comercialId ?? "", centroCosteId: a.centroCosteId ?? "", formaPagoId: a.formaPagoId ?? "", facturarAId: a.facturarAId ?? "", ...monedaEscrita(a), observaciones: a.observaciones ?? "",
   notasInternas: a.notasInternas ?? "", direccionEnvio: a.direccionEnvio ?? "", incoterm: a.incoterm ?? "", transportistaId: a.transportistaId ?? "", portes: a.portes, matricula: a.matricula ?? "",
   conductor: a.conductor ?? "", fechaSalida: a.fechaSalida ?? "", fechaLlegada: a.fechaLlegada ?? "", bultos: texto(a.bultos), pesoKg: texto(a.pesoKg), lineas: a.lineas.map((l) => lineaDeAlbaran(l, a, conAlgoFacturado(a))),
 });
@@ -190,7 +200,7 @@ const envio = (f: FormularioAlbaran) => ({
 
 /** El cuerpo de PUT /albaranes-venta/{id}: el albarán entero. */
 export const cuerpoAlbaran = (f: FormularioAlbaran, iva: (l: LineaEnAlbaran) => string) => ({
-  facturarAId: aQuienSeFactura(f.facturarAId), fecha: o(f.fecha), almacenId: o(f.almacenId), referencia: o(f.referencia), comercialId: o(f.comercialId), centroCosteId: o(f.centroCosteId), formaPagoId: o(f.formaPagoId), observaciones: o(f.observaciones), notasInternas: o(f.notasInternas),
+  facturarAId: aQuienSeFactura(f.facturarAId), ...cuerpoMoneda(f), fecha: o(f.fecha), almacenId: o(f.almacenId), referencia: o(f.referencia), comercialId: o(f.comercialId), centroCosteId: o(f.centroCosteId), formaPagoId: o(f.formaPagoId), observaciones: o(f.observaciones), notasInternas: o(f.notasInternas),
   direccionEnvio: o(f.direccionEnvio), incoterm: o(f.incoterm), transportistaId: o(f.transportistaId), ...envio(f), lineas: f.lineas.map((l) => cuerpoLineaAlbaran(l, iva(l))),
 });
 
@@ -199,7 +209,7 @@ export const cuerpoAlbaran = (f: FormularioAlbaran, iva: (l: LineaEnAlbaran) => 
  * Menos el almacén: vacío, de donde lo haya.
  */
 export const cuerpoAlbaranNuevo = (clienteId: string, f: FormularioAlbaran, iva: (l: LineaEnAlbaran) => string) => ({
-  clienteId, facturarAId: aQuienSeFactura(f.facturarAId), fecha: o(f.fecha), almacenId: o(f.almacenId), referencia: f.referencia.trim(), notasInternas: o(f.notasInternas), comercialId: f.comercialId || NINGUNO, centroCosteId: f.centroCosteId || NINGUNO,
+  clienteId, facturarAId: aQuienSeFactura(f.facturarAId), ...cuerpoMoneda(f), fecha: o(f.fecha), almacenId: o(f.almacenId), referencia: f.referencia.trim(), notasInternas: o(f.notasInternas), comercialId: f.comercialId || NINGUNO, centroCosteId: f.centroCosteId || NINGUNO,
   transportistaId: f.transportistaId || NINGUNO, formaPagoId: f.formaPagoId || NINGUNO, observaciones: f.observaciones.trim(), direccionEnvio: f.direccionEnvio.trim(), incoterm: f.incoterm, ...envio(f), lineas: f.lineas.map((l) => cuerpoLineaAlbaran(l, iva(l))),
 });
 

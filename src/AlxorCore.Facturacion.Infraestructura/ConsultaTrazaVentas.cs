@@ -230,12 +230,12 @@ internal sealed class ConsultaTrazaVentas : IConsultaTrazaVentas
         }
 
         var hoy = _reloj.Hoy;
-        var documentos = h.Presupuestos.Select(p => new DocumentoDeTraza(DocumentoVenta.Presupuesto, p.Id, p.NumeroCompleto, p.Fecha, p.Situacion(hoy), p.BaseImponible, p.Cabecera?.Referencia, []))
-            .Concat(h.Pedidos.Select(p => new DocumentoDeTraza(DocumentoVenta.Pedido, p.Id, p.NumeroCompleto, p.Fecha, p.Situacion, p.Total, p.Referencia, [])))
-            .Concat(h.Albaranes.Select(a => new DocumentoDeTraza(DocumentoVenta.Albaran, a.Id, a.NumeroCompleto, a.Fecha, a.Estado.ToString(), a.Base, a.Referencia, [])))
+        var documentos = h.Presupuestos.Select(p => new DocumentoDeTraza(DocumentoVenta.Presupuesto, p.Id, p.NumeroCompleto, p.Fecha, p.Situacion(hoy), p.BaseImponible, p.Cabecera?.Referencia, []) { Divisa = p.Divisa })
+            .Concat(h.Pedidos.Select(p => new DocumentoDeTraza(DocumentoVenta.Pedido, p.Id, p.NumeroCompleto, p.Fecha, p.Situacion, p.Total, p.Referencia, []) { Divisa = p.Divisa }))
+            .Concat(h.Albaranes.Select(a => new DocumentoDeTraza(DocumentoVenta.Albaran, a.Id, a.NumeroCompleto, a.Fecha, a.Estado.ToString(), a.Base, a.Referencia, []) { Divisa = a.Divisa }))
             .Concat(cartas.Select(c => new DocumentoDeTraza(DocumentoVenta.CartaPorte, c.Id, c.NumeroCompleto, c.FechaExpedicion, c.Estado.ToString(), null, null, [])))
             .Concat(facturas.Values.Select(f => new DocumentoDeTraza(f.RectificaFacturaId is null ? DocumentoVenta.Factura : DocumentoVenta.Rectificativa, f.Id, f.NumeroCompleto, f.FechaEmision,
-                f.Estado.ToString(), f.BaseImponible, f.Referencia, [])))
+                f.Estado.ToString(), f.BaseDivisa ?? f.BaseImponible, f.Referencia, []) { Divisa = f.Divisa }))
             .OrderBy(d => d.Tipo).ThenBy(d => d.Fecha).ThenBy(d => d.Numero, StringComparer.Ordinal).ToList();
         var origenes = enlaces.ToLookup(e => e.A, e => e.De);
         return documentos.ConvertAll(d => d with { Origenes = documentos.Select(o => o.Id).Where(origenes[d.Id].ToHashSet().Contains).ToList() });

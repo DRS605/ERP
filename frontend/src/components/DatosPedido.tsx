@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { VIAS_PEDIDO, type FormularioPedido, type ViaPedido } from "../lib/pedidosVenta";
 import { CampoAlmacen, CampoCentro, CampoComercial, CampoFormaPago, type MaestrosVenta } from "./CabeceraVenta";
+import { CampoDivisa, type ControlDivisa } from "./CampoDivisa";
 import { Campo } from "./Ficha";
 
 interface Props {
@@ -25,7 +26,7 @@ export function usePersonas(sujetoId: string | null | undefined): string[] {
 }
 
 /** De un pedido: cuándo se hace y para cuándo es, quién lo pide y por dónde, su número en casa del cliente, quién lo vende y cómo se paga. */
-export function CamposPedido({ formaPagoCliente, personas, suAlmacen, fechaFija, ...suyos }: Props & {
+export function CamposPedido({ formaPagoCliente, personas, suAlmacen, fechaFija, divisa, ...suyos }: Props & {
   /** Cómo paga el cliente si no se dice otra cosa. */
   formaPagoCliente?: string | null;
   personas: string[];
@@ -33,6 +34,7 @@ export function CamposPedido({ formaPagoCliente, personas, suAlmacen, fechaFija,
   suAlmacen?: string;
   /** Ya ha salido algo: el día del pedido no cambia. */
   fechaFija?: boolean;
+  divisa: ControlDivisa;
 }) {
   const { form, poner } = suyos;
   return (
@@ -53,6 +55,7 @@ export function CamposPedido({ formaPagoCliente, personas, suAlmacen, fechaFija,
       <CampoAlmacen {...suyos} suAlmacen={suAlmacen} />
       <CampoComercial {...suyos} />
       <CampoFormaPago {...suyos} delCliente={formaPagoCliente} />
+      <CampoDivisa {...suyos} divisa={divisa} />
       <CampoCentro {...suyos} />
       <div className="campo ancho-2 casilla-campo"><label className="casilla"><input type="checkbox" checked={form.urgente} onChange={(e) => poner({ urgente: e.target.checked })} />Urgente</label></div>
     </div>

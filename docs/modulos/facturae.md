@@ -12,7 +12,7 @@ fiscal ya emitido e inmutable.
 `factura.leer`). Contiene:
 
 - **FileHeader** — versión de esquema 3.2.2, modalidad individual, tipo emisor, y el *batch* con los
-  totales (importe de facturas, pendiente y ejecutable) en EUR.
+  totales (importe de facturas, pendiente y ejecutable), en la moneda de la factura y en euros.
 - **Parties** — vendedor (`SellerParty`, la empresa) y comprador (`BuyerParty`, el cliente), cada uno
   con su identificación fiscal (tipo de persona física/jurídica deducido del NIF, residencia) y su
   dirección (nacional o de ultramar). El comprador toma su **dirección congelada** de la factura.
@@ -24,6 +24,8 @@ fiscal ya emitido e inmutable.
 - **Lo que pide y con qué se entregó, en cada línea** (V1b5) — nuestro pedido (`IssuerTransactionReference`), el número de pedido del cliente
   (`ReceiverTransactionReference`) y el albarán con su fecha (`DeliveryNotesReferences`). El formato solo admite 20 caracteres en una referencia: una más larga
   va entera en `AdditionalLineItemInformation`, sin cortarla.
+
+- **En otra moneda** (V2d2b) — los importes van en la de la factura (`InvoiceCurrencyCode`), los impuestos también en euros (`EquivalentInEuros`) y el cambio, en `ExchangeRateDetails`.
 
 Los importes cuadran con el documento fiscal: `TotalExecutableAmount` coincide con el total de la
 factura (base + IVA + recargo − retención).

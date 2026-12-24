@@ -52,7 +52,8 @@ public sealed record DatosCliente(
     AgrupacionFactura AgrupacionFactura = AgrupacionFactura.TodoJunto,
     PeriodicidadFactura PeriodicidadFactura = PeriodicidadFactura.Mensual,
     AgrupacionAlbaran AgrupacionAlbaran = AgrupacionAlbaran.Indiferente,
-    Guid? FacturarAId = null);
+    Guid? FacturarAId = null,
+    string? Divisa = null);
 
 /// <summary>Caso de uso: crear un cliente en la empresa activa.</summary>
 public sealed class CrearCliente
@@ -187,6 +188,11 @@ public sealed class CrearCliente
         if (cliente.EstablecerAgrupacionAlbaran(datos.AgrupacionAlbaran) is { EsFallo: true } albaranes)
         {
             return albaranes;
+        }
+
+        if (cliente.EstablecerDivisa(datos.Divisa) is { EsFallo: true } divisa)
+        {
+            return divisa;
         }
 
         var dir3 = cliente.EstablecerCentrosDir3(datos.EsAdministracionPublica, datos.Dir3OficinaContable, datos.Dir3OrganoGestor, datos.Dir3UnidadTramitadora);

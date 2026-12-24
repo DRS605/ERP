@@ -14,6 +14,7 @@ import { useCargosDocumento } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
 import { useImpuestos } from "../lib/impuestos";
 import { avisoVariosPedidos, conRecuperadas, faltaEnLineas, ivaDeLinea, lineaRecuperada, lineasPorCalcular, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
+import { ContextoMoneda, useCambioDeDivisa, useMonedaDeVenta, useMonedaQueToca } from "../lib/moneda";
 import { aQuienSeFactura, avisoOtrosPagadores, useCambioDePagador, usePagador } from "../lib/pagadorVenta";
 import { useTiposIvaEmpresa } from "../lib/regimenIva";
 import type { Cliente } from "../lib/tipos";
@@ -41,12 +42,15 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
   const direcciones = useDireccionesEnvio(cliente?.sujetoId);
 
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
-  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: lineasPorCalcular(form.lineas, suIva), fecha: form.fecha });
+  const moneda = useMonedaDeVenta(form, form.fecha);
+  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: lineasPorCalcular(form.lineas, suIva), fecha: form.fecha, moneda });
 
   const poner = (cambio: Partial<FormularioAlbaran>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
 
   const cambiarPagador = useCambioDePagador({ form, poner, setLineas, cargos, cliente, actual: pagador, tiposIva, impuestos });
+  const cambiarDivisa = useCambioDeDivisa({ form, poner, setLineas, cargos, moneda, fecha: form.fecha });
+  useMonedaQueToca({ form, documentos: para?.documentos ?? [], delPagador: pagador.divisa, poner, cambiarDivisa });
 
   /** Con el cliente llegan su cabecera habitual y lo que tiene por servir. */
   async function empezar(c: Cliente, documento?: string) {
@@ -105,7 +109,7 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
   const puestos = new Set(form.lineas.map((l) => l.origen?.id));
   const otros = para?.albaranes === "Juntos" && form.lineas.some((l) => l.origen?.tipo === "Pedido") ? para.documentos.filter((d) => d.tipo === "Pedido" && !puestos.has(d.id)) : [];
   return (
-    <>
+    <ContextoMoneda.Provider value={moneda}>
       <Ficha titulo="Nuevo albarán" sigueAbierta textoGuardar="Hacer el albarán" onCerrar={onCerrar} onGuardar={guardar} subtitulo={cliente && <span>{cliente.nombre}</span>}
         pestanas={[
           {
@@ -118,7 +122,7 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
                 )}
                 {cliente && (
                   <>
-                    <CamposAlbaran form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} />
+                    <CamposAlbaran form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} divisa={{ moneda, cambiar: cambiarDivisa, fija: form.lineas.some((l) => l.origen) }} />
                     <h3 className="seccion-ficha">Lo que se entrega</h3>
                     {[varios, otrosPagadores].filter(Boolean).map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
                     {otros.length > 0 && (
@@ -138,9 +142,9 @@ export function NuevoAlbaranVenta({ consulta, onHecho, onCerrar }: Props) {
           { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} poner={poner} salen="en el albarán y en su factura" /> },
         ]} />
       {recuperando && para && (
-        <RecuperarLineas documentos={para.documentos} albaranes={para.albaranes} puestas={form.lineas} onCerrar={() => setRecuperando(false)} onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperando(false); }} />
+        <RecuperarLineas documentos={para.documentos} albaranes={para.albaranes} puestas={form.lineas} divisa={form.divisa} onCerrar={() => setRecuperando(false)} onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperando(false); }} />
       )}
       {riesgo.dialogo}
-    </>
+    </ContextoMoneda.Provider>
   );
 }

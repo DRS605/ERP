@@ -1,11 +1,12 @@
 import { type ReactNode } from "react";
 import {
-  BASES_CARGO, CALCULOS_CARGO, cargoNuevo, cuantoEs, DESTINOS_CARGO, enTotales, enumerarCargos, REPARTOS_CARGO, vanAparte, type BaseCargo, type CalculoCargo, type CargoDeLinea, type CargoEscrito,
+  BASES_CARGO, calculosEn, cargoNuevo, cuantoEs, DESTINOS_CARGO, enTotales, enumerarCargos, REPARTOS_CARGO, vanAparte, type BaseCargo, type CalculoCargo, type CargoDeLinea, type CargoEscrito,
   type CargosPrevistos, type CargoVenta, type ControlCargos, type DatosCargo, type DestinoCargo, type RepartoCargo,
 } from "../lib/cargosVenta";
-import { eur, eurPrecio } from "../lib/format";
 import { etiquetaCorta, impuestosDeVenta, ivaGeneral, type Impuesto } from "../lib/impuestos";
+import { useDinero, useMonedaEnUso } from "../lib/moneda";
 import type { IvaRegimen } from "../lib/regimenIva";
+import { EnEuros } from "./CampoDivisa";
 import { codigoIvaEfectivo, TotalDocumento } from "./EditorLineasVenta";
 import { SelectorIva } from "./SelectorIva";
 
@@ -17,6 +18,8 @@ export function Elegir<T extends string>({ nombre, valor, opciones, onCambio, id
 /** Los cargos y abonos de un documento de venta mientras se escribe: cuánto son, a dónde van y lo que suman. */
 export function CargosDocumento({ control, impuestos, ivaRegimen }: { control: ControlCargos; impuestos: Impuesto[]; ivaRegimen?: IvaRegimen | null }) {
   const { lista, cambiar, enLaFactura, error, previstos } = control;
+  const { divisa } = useMonedaEnUso();
+  const { dinero } = useDinero();
   const deVenta = impuestosDeVenta(impuestos);
   const poner = (clave: string, cambio: Partial<CargoEscrito>) => cambiar((antes) => antes.map((c) => (c.clave === clave ? { ...c, ...cambio } : c)));
   const subir = (i: number) => cambiar((antes) => [...antes.slice(0, i - 1), antes[i], antes[i - 1], ...antes.slice(i + 1)]);
@@ -34,8 +37,8 @@ export function CargosDocumento({ control, impuestos, ivaRegimen }: { control: C
                 <input aria-label={`Concepto de ${c.concepto.trim() ? cual : `cargo ${i + 1}`}`} placeholder="Concepto" maxLength={200} autoFocus={!c.concepto && !c.porDefecto} value={c.concepto} onChange={(e) => poner(c.clave, { concepto: e.target.value })} />
                 <Elegir nombre={`Cargo o abono: ${cual}`} valor={c.esAbono ? "abono" : "cargo"} opciones={[{ valor: "cargo", nombre: "Cargo" }, { valor: "abono", nombre: "Abono" }]} onCambio={(v) => poner(c.clave, { esAbono: v === "abono" })} />
                 <input type="number" step="any" min={0} className="num" aria-label={`Valor de ${cual}`} placeholder="Valor" value={c.valor} onChange={(e) => poner(c.clave, { valor: e.target.value })} />
-                <Elegir<CalculoCargo> nombre={`Cómo se calcula ${cual}`} valor={c.calculo} opciones={CALCULOS_CARGO} onCambio={(calculo) => poner(c.clave, { calculo })} />
-                <span className={`num suma${control.alDia ? "" : " calculando"}`}>{suma && eur(suma.importe)}</span>
+                <Elegir<CalculoCargo> nombre={`Cómo se calcula ${cual}`} valor={c.calculo} opciones={calculosEn(divisa)} onCambio={(calculo) => poner(c.clave, { calculo })} />
+                <span className={`num suma${control.alDia ? "" : " calculando"}`}>{suma && dinero(suma.importe)}</span>
                 <button type="button" className="btn small ghost" aria-label={`Quitar ${cual}`} onClick={() => cambiar((antes) => antes.filter((x) => x.clave !== c.clave))}>×</button>
                 <div className="a-donde">
                   <Elegir<DestinoCargo> nombre={`A dónde va ${cual}`} valor={c.destino} opciones={DESTINOS_CARGO} onCambio={(destino) => poner(c.clave, { destino })} />
@@ -61,7 +64,8 @@ export function CargosDocumento({ control, impuestos, ivaRegimen }: { control: C
 
 /** Los que van aparte y se aplican siempre no están en el documento: los pone la factura. */
 export function EnLaFactura({ cargos }: { cargos: DatosCargo[] }) {
-  return cargos.length === 0 ? null : <p className="nota-totales" role="note">En la factura se {cargos.length === 1 ? "añade" : "añaden"} además {cargos.map((c) => `${c.concepto} (${cuantoEs(c)})`).join(", ")}.</p>;
+  const { divisa } = useMonedaEnUso();
+  return cargos.length === 0 ? null : <p className="nota-totales" role="note">En la factura se {cargos.length === 1 ? "añade" : "añaden"} además {cargos.map((c) => `${c.concepto} (${cuantoEs(c, divisa)})`).join(", ")}.</p>;
 }
 
 /**
@@ -69,15 +73,16 @@ export function EnLaFactura({ cargos }: { cargos: DatosCargo[] }) {
  * @param precio Donde ya se lee el precio con ellos no hace falta: solo se dice lo que lleva.
  */
 export function NotaCargos({ precio, cargos }: { precio?: number | null; cargos: CargoDeLinea[] | undefined }) {
+  const { unitario } = useDinero();
   const suman = (destino: DestinoCargo) => (cargos ?? []).filter((c) => c.destino === destino && c.porUnidad !== 0);
-  const conSigno = (n: number) => `${n < 0 ? "" : "+"}${eurPrecio(n)}`;
+  const conSigno = (n: number) => `${n < 0 ? "" : "+"}${unitario(n)}`;
   const [enPrecio, coste] = [suman("EnElPrecio"), suman("SoloCoste")];
   if (enPrecio.length + coste.length === 0) return null;
   const enumerados = (lista: CargoDeLinea[]) => lista.map((c) => `${c.concepto} ${conSigno(c.porUnidad)}`).join(" y ");
   if (precio === undefined) return <span className="nota-cargos">{[enPrecio.length > 0 && `Incluye ${enumerados(enPrecio)}`, coste.length > 0 && `Al coste, ${enumerados(coste)}`].filter(Boolean).join(". ")}</span>;
   return (
     <span className="nota-cargos">
-      {enPrecio.length > 0 && precio !== null && <>Queda en <strong>{eurPrecio(precio)}</strong> con {enumerados(enPrecio)}. </>}
+      {enPrecio.length > 0 && precio !== null && <>Queda en <strong>{unitario(precio)}</strong> con {enumerados(enPrecio)}. </>}
       {coste.length > 0 && <>A su coste se {coste.length === 1 ? "suma" : "suman"} {enumerados(coste)}.</>}
     </span>
   );
@@ -85,23 +90,25 @@ export function NotaCargos({ precio, cargos }: { precio?: number | null; cargos:
 
 /** Dónde han ido los cargos y abonos de un documento que no se ven en sus líneas: en el precio de la mercancía o solo en su coste. */
 export function ResumenCargos({ cargos }: { cargos: CargoVenta[] | null | undefined }) {
+  const { divisa } = useMonedaEnUso();
   const de = (destino: DestinoCargo) => (cargos ?? []).filter((c) => c.destino === destino);
   const [enPrecio, coste] = [de("EnElPrecio"), de("SoloCoste")];
   return (
     <>
-      {enPrecio.length > 0 && <p className="nota-totales" role="note">Los precios ya llevan: {enumerarCargos(enPrecio)}.</p>}
-      {coste.length > 0 && <p className="nota-totales" role="note">Solo como coste, sin cobrarlo: {enumerarCargos(coste)}.</p>}
+      {enPrecio.length > 0 && <p className="nota-totales" role="note">Los precios ya llevan: {enumerarCargos(enPrecio, divisa)}.</p>}
+      {coste.length > 0 && <p className="nota-totales" role="note">Solo como coste, sin cobrarlo: {enumerarCargos(coste, divisa)}.</p>}
     </>
   );
 }
 
 /** Los totales de un documento con cargos y abonos aparte: lo que suman las líneas, cada uno de ellos y lo que se diga después. */
 export function FilasAparte({ cargos, neto }: { cargos: CargoVenta[] | null | undefined; neto: number }) {
+  const { dinero } = useDinero();
   const aparte = vanAparte(cargos);
   return aparte.length === 0 ? null : (
     <>
-      <TotalDocumento etiqueta="Suma de las líneas" valor={eur(neto)} />
-      {aparte.map((c, i) => <TotalDocumento key={i} etiqueta={enTotales(c)} valor={eur(c.importe)} />)}
+      <TotalDocumento etiqueta="Suma de las líneas" valor={dinero(neto)} />
+      {aparte.map((c, i) => <TotalDocumento key={i} etiqueta={enTotales(c)} valor={dinero(c.importe)} />)}
     </>
   );
 }
@@ -115,16 +122,20 @@ export function TotalesEscritos({ totales, previstos, alDia = true, impuesto, pl
   /** El impuesto de los envases de plástico, que lo calculado en el servidor no lleva. */
   plastico?: { cuota: number; iva: number; rec: number };
 }): ReactNode {
+  const { dinero } = useDinero();
   const p = previstos?.totales;
   const mas = plastico ?? { cuota: 0, iva: 0, rec: 0 };
   const t = p ? { base: p.base + mas.cuota, iva: p.iva + mas.iva, rec: p.recargo + mas.rec, total: p.total + mas.cuota + mas.iva + mas.rec } : totales;
   return (
-    <div className={`totales-documento${alDia ? "" : " calculando"}`}>
-      {previstos && <FilasAparte cargos={previstos.cargos} neto={previstos.netoLineas} />}
-      <TotalDocumento etiqueta="Base imponible" valor={eur(t.base)} />
-      <TotalDocumento etiqueta={impuesto} valor={eur(t.iva)} />
-      {t.rec !== 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={eur(t.rec)} />}
-      <TotalDocumento etiqueta="Total" valor={eur(t.total)} fuerte />
-    </div>
+    <>
+      <div className={`totales-documento${alDia ? "" : " calculando"}`}>
+        {previstos && <FilasAparte cargos={previstos.cargos} neto={previstos.netoLineas} />}
+        <TotalDocumento etiqueta="Base imponible" valor={dinero(t.base)} />
+        <TotalDocumento etiqueta={impuesto} valor={dinero(t.iva)} />
+        {t.rec !== 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={dinero(t.rec)} />}
+        <TotalDocumento etiqueta="Total" valor={dinero(t.total)} fuerte />
+      </div>
+      <EnEuros total={t.total} />
+    </>
   );
 }

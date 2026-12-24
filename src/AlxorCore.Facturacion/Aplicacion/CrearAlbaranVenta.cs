@@ -1,6 +1,7 @@
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
@@ -20,11 +21,17 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <param name="OmitirCargosDefecto">Sin los que la empresa mete siempre en el precio o en el coste.</param>
 /// <param name="FormaPagoId">Cómo se cobra. Null = como digan sus pedidos. Un identificador vacío = como diga la ficha del cliente.</param>
 /// <param name="FacturarAId">A quién se facturará. Null = a quien digan sus pedidos y presupuestos o, si no sale de ninguno, la ficha del cliente; vacío, a él mismo.</param>
+/// <param name="Divisa">En qué moneda van los precios, con su código ISO 4217. Null = la de sus pedidos y presupuestos o, si no sale de ninguno, la del cliente al que se factura.</param>
+/// <param name="Cambio">Las unidades que se dan por un euro, si se ha acordado con el cliente. Null = el acordado en ellos o, si no, el del día; cero = el del día.</param>
 public sealed record CrearAlbaranVentaComando(Guid ClienteId, IReadOnlyList<LineaAlbaranComando> Lineas, DateOnly? Fecha = null, string? Referencia = null, Guid? ComercialId = null,
     Guid? AlmacenId = null, string? DireccionEnvio = null, string? Incoterm = null, Guid? TransportistaId = null, PortesFactura? Portes = null,
     string? Matricula = null, string? Conductor = null, DateOnly? FechaSalida = null, DateOnly? FechaLlegada = null,
     Guid? CentroCosteId = null, string? Observaciones = null, string? NotasInternas = null, int? Bultos = null, decimal? PesoKg = null, bool SoloSiHay = false,
-    IReadOnlyList<CargoComando>? Cargos = null, bool OmitirCargosDefecto = false, Guid? FormaPagoId = null, Guid? FacturarAId = null);
+    IReadOnlyList<CargoComando>? Cargos = null, bool OmitirCargosDefecto = false, Guid? FormaPagoId = null, Guid? FacturarAId = null,
+    string? Divisa = null, decimal? Cambio = null)
+{
+    internal MonedaPedida Moneda => new(Divisa, Cambio);
+}
 
 public sealed record EntregaLineaComando(Guid LineaPedidoId, decimal Cantidad);
 
@@ -119,7 +126,7 @@ public sealed class CrearAlbaranVenta
             return No(noVale);
         }
 
-        var preparadas = await _preparacion.LineasAsync(empresaId, d.ClienteId, cliente, d.FacturarAId, fecha, pedidas, d.Cargos, null, !d.OmitirCargosDefecto, ct).ConfigureAwait(false);
+        var preparadas = await _preparacion.LineasAsync(empresaId, d.ClienteId, cliente, d.FacturarAId, d.Moneda, fecha, pedidas, d.Cargos, null, !d.OmitirCargosDefecto, ct).ConfigureAwait(false);
         if (preparadas.EsFallo)
         {
             return No(preparadas.Error);
@@ -176,6 +183,11 @@ public sealed class CrearAlbaranVenta
         if (albaran.EstablecerFacturarA(pagador.Id, pagador.Nombre) is { EsFallo: true } noAOtro)
         {
             return No(noAOtro.Error);
+        }
+
+        if (albaran.EstablecerMoneda(preparadas.Valor.Moneda) is { EsFallo: true } enOtra)
+        {
+            return No(enOtra.Error);
         }
 
         var riesgo = await _preparacion.RiesgoAsync(pagador, albaran, 0m, ct).ConfigureAwait(false);
@@ -350,6 +362,15 @@ public sealed record DocumentoRecuperable(Guid Id, string Tipo, string NumeroCom
     /// <summary>El cliente al que se factura, si es otro.</summary>
     public ClientePagador? FacturarA { get; init; }
 
+    /// <summary>La moneda en la que están sus precios: lo que salga de él va en la misma.</summary>
+    public string Divisa { get; init; } = DivisasConocidas.Euro;
+
+    /// <summary>Las unidades de esa moneda que se dan por un euro.</summary>
+    public decimal Cambio { get; init; } = 1m;
+
+    /// <summary>Se acordó ese cambio con el cliente: es también el de lo que salga de él.</summary>
+    public bool CambioPactado { get; init; }
+
     internal static ClientePagador? OtroPagador(IDocumentoConPagador d) => d.FacturarAId is { } id ? new ClientePagador(id, d.PagadorNombre) : null;
 }
 
@@ -406,6 +427,9 @@ public sealed class EmpezarAlbaran
             {
                 Cliente = new ClientePagador(p.ClienteId, p.ClienteNombre),
                 FacturarA = DocumentoRecuperable.OtroPagador(p),
+                Divisa = p.Divisa,
+                Cambio = p.Moneda.PorEuro,
+                CambioPactado = p.CambioPactado,
             });
         }
 

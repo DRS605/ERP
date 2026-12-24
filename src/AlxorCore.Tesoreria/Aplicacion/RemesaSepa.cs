@@ -205,6 +205,11 @@ public sealed class CarteraRemesable
             var formas = new Dictionary<Guid, FormaPagoDto?>();
             async Task<string?> MotivoMedioAsync(FacturaDto factura)
             {
+                if (!DivisasConocidas.EsEuro(factura.Divisa))
+                {
+                    return $"está en {factura.Divisa}, y los recibos se domicilian en euros.";
+                }
+
                 if (_formasPago is null || factura.FormaPagoId is not { } fp)
                 {
                     return null;

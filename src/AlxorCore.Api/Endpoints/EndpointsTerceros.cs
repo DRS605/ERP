@@ -947,7 +947,8 @@ public static class EndpointsTerceros
                 AlbaranValorado: ImportacionCsv.Si(fila.Campo("albaranes con precios", "albaran valorado")),
                 AgrupacionAlbaran: ImportacionCsv.AgrupacionAlbaran(fila.Campo("albaranes por pedido", "agrupacion albaran", "agrupacion albaranes", "agrupar albaranes")),
                 AgrupacionFactura: ImportacionCsv.AgrupacionFactura(fila.Campo("agrupacion factura", "agrupacion facturas", "agrupar facturas", "agrupacion")),
-                PeriodicidadFactura: ImportacionCsv.PeriodicidadFactura(fila.Campo("periodicidad factura", "periodicidad facturas", "periodicidad")));
+                PeriodicidadFactura: ImportacionCsv.PeriodicidadFactura(fila.Campo("periodicidad factura", "periodicidad facturas", "periodicidad")),
+                Divisa: fila.Campo("divisa", "moneda"));
             filas.Add(new FilaImportacionCliente(fila.Numero, datos, fila.Campo("se factura a", "facturar a", "cliente factura", "codigo cliente factura")));
         }
 

@@ -76,6 +76,9 @@ internal sealed record OrigenFactura(decimal YaContado, Func<Factura, Resultado>
     /// <summary>Lo que ya sumaban, con IVA, en lo pedido sin servir.</summary>
     public decimal YaPedido { get; init; }
 
+    /// <summary>Los documentos de los que salen las líneas: la factura va en su moneda, y al cambio que se haya acordado en ellos.</summary>
+    public IReadOnlyCollection<IDocumentoConMoneda> Vienen { get; init; } = [];
+
     /// <summary>Los precios de esos documentos: valen aunque la tarifa no deje cambiarlos.</summary>
     public IReadOnlyCollection<PrecioAcordado>? Acordados { get; init; }
 
@@ -88,16 +91,17 @@ internal sealed record OrigenFactura(decimal YaContado, Func<Factura, Resultado>
     public bool EsSuyo(Guid id) => Suyos?.Contains(id) != false;
 }
 
-/// <summary>Cómo saldría una factura si se emitiera ahora. No tiene número ni se guarda.</summary>
+/// <summary>Cómo saldría una factura si se emitiera ahora, en euros. No tiene número ni se guarda.</summary>
 /// <param name="Serie">Null = la de facturas de la empresa.</param>
 /// <param name="AvisoIva">Si su IVA es de un trimestre que ya se ha tenido que declarar.</param>
+/// <param name="TotalDivisa">Lo que pagaría el cliente en su moneda, si no es el euro.</param>
 public sealed record FacturaPrevista(string? Serie, decimal Base, decimal Iva, decimal Recargo, decimal Retencion, decimal Total, string? FormaPago,
-    IReadOnlyList<VencimientoFacturaDto> Vencimientos, string? AvisoRiesgo, string? AvisoIva = null);
+    IReadOnlyList<VencimientoFacturaDto> Vencimientos, string? AvisoRiesgo, string? AvisoIva = null, string Divisa = DivisasConocidas.Euro, decimal? TotalDivisa = null);
 
 /// <summary>Una línea que la factura lleva además de las escritas: un cargo o abono, el descuento por pronto pago o el impuesto de los envases de plástico.</summary>
 public sealed record LineaAnadida(string Descripcion, decimal Cantidad, decimal PrecioUnitario, decimal Base, string CodigoIva, decimal PorcentajeIva);
 
-/// <summary>Cómo quedaría la factura que se está escribiendo.</summary>
+/// <summary>Cómo quedaría la factura que se está escribiendo, en su moneda.</summary>
 /// <param name="NetoLineas">Lo que suman las líneas escritas.</param>
 /// <param name="CuentaCobro">En cuál se le pide que ingrese. Null si no paga ingresando.</param>
 /// <param name="Impedimento">Por qué no se podría emitir tal como está: el cliente pasaría de su límite de riesgo.</param>
@@ -106,6 +110,17 @@ public sealed record FacturaNuevaPrevista(string? Serie, DateOnly FechaEmision, 
     decimal Total, IReadOnlyList<LineaCuadroImpuestos> Impuestos, IReadOnlyList<LineaAnadida> Anadidas, string? FormaPago, IReadOnlyList<VencimientoFacturaDto> Vencimientos, CuentaCobroDto? CuentaCobro,
     string? MencionFiscal, string? Impedimento, bool NecesitaAprobacion, IReadOnlyList<string> Avisos)
 {
+    public string Divisa { get; init; } = DivisasConocidas.Euro;
+
+    /// <summary>Las unidades de su moneda que se dan por un euro.</summary>
+    public decimal Cambio { get; init; } = 1m;
+
+    /// <summary>Es un cambio acordado con el cliente. Si no, el del día de la operación.</summary>
+    public bool CambioPactado { get; init; }
+
+    /// <summary>Lo que suma en euros, que es como se declara y se contabiliza.</summary>
+    public ImportesFactura? EnEuros { get; init; }
+
     /// <summary>Los cargos y abonos de importe fijo de los documentos de los que sale, y si se cobran en esta.</summary>
     public IReadOnlyList<CargosFijosDeDocumento> CargosFijos { get; init; } = [];
 }
@@ -155,8 +170,16 @@ public sealed record EmitirFacturaComando(
     /// <summary>Los pedidos, presupuestos y albaranes de los que sale algo cuyos cargos de importe fijo se cobrarán en otra factura.</summary>
     public IReadOnlyList<Guid>? SinCargosFijosDe { get; init; }
 
-    /// <summary>El total que se ha enseñado antes de emitirla. Si ya no saldría ese, no se emite.</summary>
+    /// <summary>El total que se ha enseñado antes de emitirla, en su moneda. Si ya no saldría ese, no se emite.</summary>
     public decimal? TotalPrevisto { get; init; }
+
+    /// <summary>En qué moneda van sus precios, con el código ISO 4217. Null = la de los documentos de los que sale o, si no sale de ninguno, la del cliente.</summary>
+    public string? Divisa { get; init; }
+
+    /// <summary>Las unidades que se dan por un euro, si se ha acordado con el cliente. Null = el que se acordara en esos documentos o el del día de la operación; cero = el de ese día.</summary>
+    public decimal? Cambio { get; init; }
+
+    internal MonedaPedida Moneda => new(Divisa, Cambio);
 }
 
 /// <summary>
@@ -183,6 +206,7 @@ public sealed class EmitirFactura
     private readonly AlxorCore.Nucleo.Aplicacion.ICondicionesTerceros _condicionesTerceros;
     private readonly CuentasDeCobro _cuentasDeCobro;
     private readonly LineasDeVenta _lineasDeVenta;
+    private readonly MonedasDeVenta _monedas;
     private readonly PlasticoEnVentas _plastico;
     private readonly IRepositorioComerciales _comerciales;
     private readonly AlxorCore.Catalogo.Aplicacion.IConsultaFamilias? _familias;
@@ -221,6 +245,7 @@ public sealed class EmitirFactura
         AlxorCore.Nucleo.Aplicacion.ICondicionesTerceros condicionesTerceros,
         CuentasDeCobro cuentasDeCobro,
         LineasDeVenta lineasDeVenta,
+        MonedasDeVenta monedas,
         PlasticoEnVentas plastico,
         IRepositorioComerciales comerciales,
         IRepositorioTransportistas transportistas,
@@ -250,6 +275,7 @@ public sealed class EmitirFactura
         _condicionesTerceros = condicionesTerceros;
         _cuentasDeCobro = cuentasDeCobro;
         _lineasDeVenta = lineasDeVenta;
+        _monedas = monedas;
         _plastico = plastico;
         _comerciales = comerciales;
         _transportistas = transportistas;
@@ -308,8 +334,8 @@ public sealed class EmitirFactura
         => EmitirAsync(empresaId, comando, solicitanteUsuarioId, null, ct);
 
     /// <summary>Factura un pedido sin entregar: la mercancía sale con la factura.</summary>
-    internal Task<Resultado<FacturaDto>> DePedidoAsync(Guid empresaId, EmitirFacturaComando comando, Guid pedidoId, IReadOnlyList<CargoAparte> cargos, Func<Factura, Resultado> alGuardar, CancellationToken ct = default)
-        => EmitirAsync(empresaId, comando, Guid.Empty, new OrigenFactura(0m, alGuardar, pedidoId, Cargos: cargos), ct);
+    internal Task<Resultado<FacturaDto>> DePedidoAsync(Guid empresaId, EmitirFacturaComando comando, PedidoVenta pedido, IReadOnlyList<CargoAparte> cargos, Func<Factura, Resultado> alGuardar, CancellationToken ct = default)
+        => EmitirAsync(empresaId, comando, Guid.Empty, new OrigenFactura(0m, alGuardar, pedido.Id, Cargos: cargos) { Vienen = [pedido] }, ct);
 
     /// <summary>Factura lo entregado con albaranes.</summary>
     internal Task<Resultado<FacturaDto>> DeAlbaranesAsync(Guid empresaId, EmitirFacturaComando comando, OrigenFactura origen, CancellationToken ct = default)
@@ -326,7 +352,7 @@ public sealed class EmitirFactura
         {
             f.VieneDePresupuesto(presupuesto.Id);
             return presupuesto.MarcarAceptado(f.Id);
-        }), ct);
+        }) { Vienen = [presupuesto] }, ct);
 
     /// <summary>Calcula la factura de unos albaranes con las mismas comprobaciones que al emitirla, sin numerarla ni guardar nada.</summary>
     internal async Task<Resultado<FacturaPrevista>> PreverAsync(Guid empresaId, EmitirFacturaComando comando, OrigenFactura origen, CancellationToken ct = default)
@@ -353,7 +379,8 @@ public sealed class EmitirFactura
 
         var cobro = riesgo.Valor.Cobro;
         return cobro.GenerarVencimientos(f) is { EsFallo: true } noVencen ? Resultado.Fallo<FacturaPrevista>(noVencen.Error)
-            : Resultado.Ok(new FacturaPrevista(p.Serie, f.BaseImponible, f.CuotaIva, f.RecargoTotal, f.RetencionIrpf, f.Total, cobro.FormaPagoNombre, Vencimientos(f), riesgo.Valor.Aviso, AvisoIva(f)));
+            : Resultado.Ok(new FacturaPrevista(p.Serie, f.BaseImponible, f.CuotaIva, f.RecargoTotal, f.RetencionIrpf, f.Total, cobro.FormaPagoNombre, Vencimientos(f), riesgo.Valor.Aviso, AvisoIva(f),
+                f.Divisa, f.TotalDivisa));
     }
 
     /// <summary>Calcula la factura que alguien está escribiendo, con las mismas comprobaciones que al emitirla, sin numerarla ni guardar nada.</summary>
@@ -382,14 +409,20 @@ public sealed class EmitirFactura
         }
 
         var avisos = new[] { riesgo.EsCorrecto ? riesgo.Valor.Aviso : null, AvisoIva(f) }.OfType<string>().ToList();
-        var (escritas, vista) = (p.Comando.Lineas.Count, FacturaDto.Desde(f));
-        return Resultado.Ok(new FacturaNuevaPrevista(p.Serie, f.FechaEmision, f.FechaOperacion, vista.Lineas.Take(escritas).Sum(l => l.Base), f.BaseImponible, f.CuotaIva, f.RecargoTotal, f.PorcentajeIrpf, f.RetencionIrpf,
-            f.Total, vista.Impuestos, vista.Lineas.Skip(escritas).Select(l => new LineaAnadida(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.Base, l.CodigoIva, l.PorcentajeIva)).ToList(), cobro.FormaPagoNombre,
-            Vencimientos(f), CuentaCobroDto.De(await CuentaCobroAsync(empresaId, p, cobro, ct).ConfigureAwait(false)), p.MencionFiscal, riesgo.EsFallo ? riesgo.Error.Mensaje : null,
-            solicitanteUsuarioId != Guid.Empty && await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, f.Total, ct).ConfigureAwait(false), avisos));
+        var (escritas, vista) = (p.Comando.Lineas.Count, FacturaDto.Desde(f).EnSuMoneda());
+        return Resultado.Ok(new FacturaNuevaPrevista(p.Serie, f.FechaEmision, f.FechaOperacion, vista.Lineas.Take(escritas).Sum(l => l.Base), vista.BaseImponible, vista.CuotaIva, vista.RecargoTotal, f.PorcentajeIrpf,
+            vista.RetencionIrpf, vista.Total, vista.Impuestos, vista.Lineas.Skip(escritas).Select(l => new LineaAnadida(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.Base, l.CodigoIva, l.PorcentajeIva)).ToList(), cobro.FormaPagoNombre,
+            vista.Vencimientos ?? [], CuentaCobroDto.De(await CuentaCobroAsync(empresaId, p, cobro, ct).ConfigureAwait(false)), p.MencionFiscal, riesgo.EsFallo ? riesgo.Error.Mensaje : null,
+            solicitanteUsuarioId != Guid.Empty && await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, f.Total, ct).ConfigureAwait(false), avisos)
+        {
+            Divisa = f.Divisa,
+            Cambio = f.Moneda.PorEuro,
+            CambioPactado = f.CambioPactado,
+            EnEuros = f.Moneda.EsEuro ? null : new ImportesFactura(f.BaseImponible, f.CuotaIva, f.RecargoTotal, f.RetencionIrpf, f.Total),
+        });
     }
 
-    private static List<VencimientoFacturaDto> Vencimientos(Factura f) => f.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList();
+    private static List<VencimientoFacturaDto> Vencimientos(Factura f) => f.Vencimientos.OrderBy(v => v.Numero).Select(VencimientoFacturaDto.De).ToList();
 
     /// <summary>En qué cuenta se le pide que ingrese: la elegida o la que le toque según cómo pague.</summary>
     private async Task<CuentaDeCobro?> CuentaCobroAsync(Guid empresaId, FacturaPreparada p, CobroFactura cobro, CancellationToken ct) =>
@@ -419,14 +452,14 @@ public sealed class EmitirFactura
     private sealed record FacturaPreparada(EmitirFacturaComando Comando, ClienteDto Cliente, AlxorCore.Terceros.Dominio.Comercial? Comercial, ClienteFacturado Facturado,
         List<NuevaLinea> Lineas, IReadOnlyList<(decimal PrecioUnitario, decimal PorcentajeDescuento)> Precios, IReadOnlyList<CargoComando> Cargos, decimal ProntoPago, string? MencionPlastico, string? MencionFiscal,
         DateOnly FechaEmision, DateOnly FechaOperacion, decimal PorcentajeIrpf, string? Serie, FormaPagoDto? FormaPago, CobroFactura Cobro, Guid? CuentaCobroId, CuentaDeCobro? CuentaElegida, Transportista? Transportista,
-        bool EntregaIntracomunitaria)
+        bool EntregaIntracomunitaria, MonedaDocumento Moneda)
     {
         /// <summary>La factura con el número 0: para saber lo que suma antes de gastar un número.</summary>
         public Resultado<Factura> Provisional(Guid empresaId, IReloj reloj) => ConNumero(empresaId,
             new NumeroFactura(string.IsNullOrWhiteSpace(Serie) ? SerieNumeracion.PrefijoFacturaPorDefecto : Serie!, FechaEmision.Year, 0), Cobro, reloj);
 
         public Resultado<Factura> ConNumero(Guid empresaId, NumeroFactura numero, CobroFactura cobro, IReloj reloj) =>
-            Factura.Emitir(empresaId, numero, FechaEmision, FechaOperacion, Facturado, Lineas, PorcentajeIrpf, reloj, cobro.Plazos.UltimoVencimiento(FechaEmision), EntregaIntracomunitaria);
+            Factura.Emitir(empresaId, numero, FechaEmision, FechaOperacion, Facturado, Lineas, PorcentajeIrpf, reloj, cobro.Plazos.UltimoVencimiento(FechaEmision), EntregaIntracomunitaria, Moneda);
     }
 
     /// <summary>
@@ -549,9 +582,19 @@ public sealed class EmitirFactura
         }
 
         var ivaRegimen = regimen.Valor;
+        // En qué moneda se le factura. El cambio es el del día en que se devenga, que es con el que se declara.
+        var fechaOperacion = comando.FechaOperacion ?? fechaEmision;
+        var enQue = await _monedas.ResolverAsync(DocumentoConCabecera.Factura, empresaId, comando.Moneda, cliente, fechaOperacion, null, origen?.Vienen ?? [], ct).ConfigureAwait(false);
+        if (enQue.EsFallo)
+        {
+            return Resultado.Fallo<FacturaPreparada>(enQue.Error);
+        }
+
+        var moneda = enQue.Valor;
+
         // Quien la escribe no puede cambiar un precio que la tarifa deja fijo; lo que viene de un pedido, un presupuesto, un
         // proyecto o una periódica lleva el precio que se acordó.
-        var venta = _lineasDeVenta.Venta(cliente.Id, fechaEmision, aMano: solicitanteUsuarioId != Guid.Empty, origen?.Acordados);
+        var venta = _lineasDeVenta.Venta(cliente.Id, fechaEmision, aMano: solicitanteUsuarioId != Guid.Empty, moneda, origen?.Acordados);
         var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, comando.Lineas, venta, ivaRegimen, recargoEquivalencia, ct: ct).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
@@ -562,7 +605,7 @@ public sealed class EmitirFactura
 
         // Los cargos y abonos que se indican y los que la empresa aplica siempre, salvo que se omitan. Los que entran en el precio van dentro de cada línea.
         var puestos = await _cargos.PonerAsync(empresaId, cliente, resolucion.Valor, comando.Lineas.Select(l => l is { Origen: null, Instantanea: null }).ToList(), comando.Cargos, !comando.OmitirCargosDefecto, esFactura: true,
-            ivaRegimen, ct).ConfigureAwait(false);
+            ivaRegimen, moneda, ct).ConfigureAwait(false);
         if (puestos.EsFallo)
         {
             return Resultado.Fallo<FacturaPreparada>(puestos.Error);
@@ -600,8 +643,6 @@ public sealed class EmitirFactura
         lineas = conPlastico.Lineas;
 
         var mencionFiscal = await ResolucionLineasFactura.MencionFiscalAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false);
-        var fechaOperacion = comando.FechaOperacion ?? fechaEmision;
-
         // Forma de pago: la indicada, la de las condiciones del cliente en esta empresa, o su habitual.
         // Las condiciones por empresa (overlay de Terceros) también aportan el plazo y los días de pago del
         // mes. Determina el vencimiento y si el cobro se registra en el acto («ya pagado»).
@@ -678,7 +719,7 @@ public sealed class EmitirFactura
 
         var intracomunitaria = await ResolucionLineasFactura.EsEntregaIntracomunitariaAsync(empresaId, lineas, _resolverIva, ct).ConfigureAwait(false);
         return Resultado.Ok(new FacturaPreparada(comando, cliente, comercial, clienteFacturado, lineas, precios, puestos.Valor.Cargos.Select(c => CargoComando.De(c.Datos)).ToList(), prontoPago, conPlastico.Mencion, mencionFiscal,
-            fechaEmision, fechaOperacion, porcentajeIrpf, serie, formaPago, cobro, condiciones?.CuentaBancariaEmpresaId, cuentaElegida, transportista, intracomunitaria));
+            fechaEmision, fechaOperacion, porcentajeIrpf, serie, formaPago, cobro, condiciones?.CuentaBancariaEmpresaId, cuentaElegida, transportista, intracomunitaria, moneda));
     }
 
     /// <summary>Dónde está el cliente que lo ha recibido, si se factura a otro. Null si es el mismo o si son varios.</summary>
@@ -708,11 +749,11 @@ public sealed class EmitirFactura
             return Resultado.Fallo<FacturaDto>(provisional.Error);
         }
 
-        var total = provisional.Valor.Total;
-        if ((origen?.TotalPrevisto ?? comando.TotalPrevisto) is { } previsto && previsto != total)
+        var (total, aPagar) = (provisional.Valor.Total, provisional.Valor.TotalDocumento);
+        if ((origen?.TotalPrevisto ?? comando.TotalPrevisto) is { } previsto && previsto != aPagar)
         {
             return Resultado.Fallo<FacturaDto>(Error.Conflicto("factura.total_distinto",
-                $"Al prepararla sumaba {Redondeo.Formatear(previsto)} € y ahora sumaría {Redondeo.Formatear(total)} €: algo ha cambiado. Vuelve a prepararla."));
+                $"Al prepararla sumaba {p.Moneda.Formatear(previsto)} y ahora sumaría {p.Moneda.Formatear(aPagar)}: algo ha cambiado. Vuelve a prepararla."));
         }
 
         if (solicitanteUsuarioId != Guid.Empty && await _aprobaciones.RequiereAprobacionAsync(empresaId, TipoDocumentoAprobacion, total, ct).ConfigureAwait(false))
@@ -725,6 +766,7 @@ public sealed class EmitirFactura
                     PrecioUnitario = l.PrecioEnUnidadPrecio is > 0m ? l.PrecioUnitario : p.Precios[i].PrecioUnitario,
                     PorcentajeDescuento = p.Precios[i].PorcentajeDescuento,
                 }).ToList(),
+                Divisa = p.Moneda.Divisa,
                 Cargos = p.Cargos,
                 OmitirCargosDefecto = true,
                 DescuentoProntoPago = p.ProntoPago,

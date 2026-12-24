@@ -22,6 +22,7 @@ import { cantidad, fecha } from "../lib/format";
 import { useImpuestos } from "../lib/impuestos";
 import { conRecuperadas, ivaDeLinea, lineasPorCalcular, type DocumentoRecuperable, type LineaEnAlbaran } from "../lib/lineasAlbaran";
 import { descargarListado } from "../lib/listadoTerceros";
+import { ContextoMoneda, enLaDeSusDocumentos, monedaDe, textoMoneda, useCambioDeDivisa, useMonedaDeVenta } from "../lib/moneda";
 import { aQuienSeFactura, avisoOtrosPagadores, useCambioDePagador, usePagador } from "../lib/pagadorVenta";
 import {
   conEntregas, cuerpoPedido, faltaEnPedido, formularioDePedido, nombreVia, porServir, situacionDe, textoCarga, useCargosDePresupuestos, type FormularioPedido, type LineaPedido, type ParaPedido, type PedidoVenta,
@@ -83,7 +84,8 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
   // Con algo ya entregado, los cargos y abonos no se reparten de nuevo.
   const cerrados = !!p.conMovimiento;
-  const cargos = useCargosDocumento({ clienteId: p.puedeCambiarse ? p.clienteId : "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: edita ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha, repartidos: cerrados });
+  const moneda = useMonedaDeVenta(form, form.fecha, p);
+  const cargos = useCargosDocumento({ clienteId: p.puedeCambiarse ? p.clienteId : "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: edita ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha, repartidos: cerrados, moneda });
   const { empezar } = cargos;
   useCargosDePresupuestos(cargos, form.lineas, documentos, cerrados);
   useEffect(() => {
@@ -94,6 +96,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
   const poner = (cambio: Partial<FormularioPedido>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
   const cambiarPagador = useCambioDePagador({ form, poner, setLineas, cargos, cliente, actual: pagador, tiposIva, impuestos });
+  const cambiarDivisa = useCambioDeDivisa({ form, poner, setLineas, cargos, moneda, fecha: form.fecha, guardada: p });
   const cuerpo = () => ({ ...cuerpoPedido(form, suIva), cargos: cerrados ? null : cargos.cuerpo().cargos });
   const guardado = () => ({ ...cuerpoPedido(formularioDePedido(p), suIva), cargos: cerrados ? null : (p.cargos ?? []).map((c) => cuerpoCargo(cargoEscrito(c))) });
   const cambiado = edita && JSON.stringify(cuerpo()) !== JSON.stringify(guardado());
@@ -142,7 +145,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
     ...(edita ? [] : [
       ["Cliente", <Enlace a={`/clientes/${p.clienteId}`}>{p.clienteNombre}</Enlace>], ["Se factura a", p.facturarAId && <Enlace a={`/clientes/${p.facturarAId}`}>{p.facturarANombre}</Enlace>],
       ["Fecha", fecha(p.fecha)], ["Fecha de entrega", p.fechaEntrega && fecha(p.fechaEntrega)], ["Su número de pedido", p.referencia], ["Solicitado por", p.solicitadoPor], ["Ha llegado por", nombreVia(p.via)],
-      ["Almacén", p.almacenId && <Enlace a={`/almacenes/${p.almacenId}`}>{p.almacenNombre ?? "Almacén"}</Enlace>], ["Comercial", p.comercialNombre], ["Forma de pago", p.formaPagoNombre ?? p.formaPagoCliente],
+      ["Almacén", p.almacenId && <Enlace a={`/almacenes/${p.almacenId}`}>{p.almacenNombre ?? "Almacén"}</Enlace>], ["Comercial", p.comercialNombre], ["Forma de pago", p.formaPagoNombre ?? p.formaPagoCliente], ["Divisa", textoMoneda(p)],
       ["Centro de coste", centro && textoCentro(centro)],
     ] as [string, ReactNode][]),
     ["Lleva", carga],
@@ -158,7 +161,7 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
     : falta && ir ? { texto: entregado ? "Entregar lo que falta" : "Entregar", onHacer: entregar }
     : p.hayQueFacturar ? { texto: "Facturar", onHacer: facturar } : undefined;
   return (
-    <>
+    <ContextoMoneda.Provider value={edita ? moneda : monedaDe(p)}>
       <Ficha titulo={`Pedido ${p.numeroCompleto}`} sigueAbierta soloLectura={!edita} onCerrar={onCerrar} onGuardar={async () => { if (edita) await guardar(); }} principal={principal}
         subtitulo={<><span>{p.clienteNombre}</span><span>· {fecha(p.fecha)}</span><span className={`pill ${situacion.clase}`}>{situacion.nombre}</span>{p.urgente && <span className="pill err">Urgente</span>}</>}
         acciones={
@@ -181,7 +184,8 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
                 {/* Con algo ya entregado, no cambia a quién se factura. */}
                 {edita && <ClienteDocumento cliente={{ id: p.clienteId, nombre: p.clienteNombre, codigo: cliente?.codigo }} pagador={pagador} onPagador={cerrados ? undefined : cambiarPagador} />}
                 <DatosDocumento datos={suyos} />
-                {edita && <CamposPedido form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={personas} suAlmacen={p.almacenId ?? ""} fechaFija={cerrados} />}
+                {edita && <CamposPedido form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={personas} suAlmacen={p.almacenId ?? ""} fechaFija={cerrados}
+                  divisa={{ moneda, cambiar: cambiarDivisa, fija: cerrados || form.lineas.some((l) => l.origen) }} />}
                 <h3 className="seccion-ficha">Lo que se {p.estado === "Cancelado" ? "pidió" : "pide"}</h3>
                 {edita && otrosPagadores && <p className="aviso" role="note">{otrosPagadores}</p>}
                 {edita ? (
@@ -220,12 +224,12 @@ function Pedido({ pedido: p, onCerrar, onCambio }: { pedido: PedidoVenta; onCerr
         </Confirmacion>
       )}
       {dialogo === "recuperar" && (
-        <RecuperarLineas para="pedido" documentos={documentos} puestas={form.lineas} guardadas={guardadas} onCerrar={() => setDialogo(null)}
-          onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setDialogo(null); }} />
+        <RecuperarLineas para="pedido" documentos={documentos} puestas={form.lineas} guardadas={guardadas} divisa={form.divisa} onCerrar={() => setDialogo(null)}
+          onRecuperar={(nuevas) => { enLaDeSusDocumentos(documentos, nuevas, { form, poner, cambiarDivisa }); setLineas((antes) => conRecuperadas(antes, nuevas)); setDialogo(null); }} />
       )}
       {dialogo === "servido" && <DarPorServido pedido={p} onCerrar={() => setDialogo(null)} onHecho={(r) => { onCambio(r); setDialogo(null); toast("Lo que faltaba ya no se espera.", "ok"); }} />}
       {dialogo === "enviar" && <EnviarDocumento que={`el pedido ${p.numeroCompleto}`} ruta={`/pedidos-venta/${p.id}`} onCerrar={() => setDialogo(null)} />}
       {riesgo.dialogo}
-    </>
+    </ContextoMoneda.Provider>
   );
 }

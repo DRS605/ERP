@@ -396,6 +396,32 @@ public sealed class Cliente : RaizAgregadoGrupo<Guid>, IRolDeSujeto
 
     public void EstablecerAlbaranValorado(bool valorado) => AlbaranValorado = valorado;
 
+    /// <summary>La moneda en la que se le factura (código ISO 4217). Null = en euros.</summary>
+    public string? Divisa { get; private set; }
+
+    /// <param name="divisa">Vacía o EUR = en euros.</param>
+    public Resultado EstablecerDivisa(string? divisa)
+    {
+        if (string.IsNullOrWhiteSpace(divisa) || DivisasConocidas.EsEuro(divisa))
+        {
+            Divisa = null;
+            return Resultado.Ok();
+        }
+
+        if (DivisasConocidas.Buscar(divisa) is not { } conocida)
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.divisa", $"No hay ninguna moneda con el código «{divisa.Trim()}»."));
+        }
+
+        if (conocida.Decimales != 2)
+        {
+            return Resultado.Fallo(Error.Validacion("cliente.divisa", $"Todavía no se puede facturar en {conocida.Codigo} ({conocida.Nombre}): es una moneda sin céntimos."));
+        }
+
+        Divisa = conocida.Codigo;
+        return Resultado.Ok();
+    }
+
     /// <summary>Cómo quiere los albaranes de sus pedidos.</summary>
     public AgrupacionAlbaran AgrupacionAlbaran { get; private set; }
 

@@ -3,6 +3,7 @@ using AlxorCore.Nucleo.Dominio;
 namespace AlxorCore.Facturacion.Dominio;
 
 /// <summary>Un vencimiento que se le pone a una factura ya emitida.</summary>
+/// <param name="Importe">En la moneda de la factura.</param>
 public sealed record NuevoVencimiento(DateOnly Fecha, decimal Importe);
 
 /// <summary>Una cuenta de la empresa en la que se cobra, con lo que se imprime de ella.</summary>
@@ -25,13 +26,14 @@ public sealed class VencimientoFactura : EntidadBase<Guid>
     {
     }
 
-    internal VencimientoFactura(Guid empresaId, int numero, DateOnly fecha, decimal importe)
+    internal VencimientoFactura(Guid empresaId, int numero, DateOnly fecha, decimal importe, decimal? importeDivisa = null)
         : base(Guid.NewGuid())
     {
         EmpresaId = empresaId;
         Numero = numero;
         Fecha = fecha;
         Importe = importe;
+        ImporteDivisa = importeDivisa;
     }
 
     public Guid EmpresaId { get; private set; }
@@ -41,5 +43,12 @@ public sealed class VencimientoFactura : EntidadBase<Guid>
 
     public DateOnly Fecha { get; private set; }
 
+    /// <summary>En euros.</summary>
     public decimal Importe { get; private set; }
+
+    /// <summary>Lo que ha de pagar el cliente si la factura no es en euros. Null si lo es.</summary>
+    public decimal? ImporteDivisa { get; private set; }
+
+    /// <summary>En la moneda de la factura.</summary>
+    public decimal ImporteDocumento => ImporteDivisa ?? Importe;
 }

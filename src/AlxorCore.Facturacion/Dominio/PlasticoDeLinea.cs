@@ -41,7 +41,7 @@ public static class PlasticoDocumento
             .Select(g => new NuevaLinea(DescripcionLineaImpuesto, g.Kg, ImpuestoPlastico.EurosPorKg, g.Iva.CodigoIva, g.Iva.PorcentajeIva,
                 // Lo repercutido se ingresa: no deja margen.
                 CosteUnitario: ImpuestoPlastico.EurosPorKg, PorcentajeRecargo: g.Iva.PorcentajeRecargo,
-                UnidadPrecio: "kg", PrecioEnUnidadPrecio: ImpuestoPlastico.EurosPorKg, ImpuestoPlastico: true));
+                UnidadPrecio: "kg", PrecioEnUnidadPrecio: ImpuestoPlastico.EurosPorKg, ImpuestoPlastico: true, EnEuros: true));
         return [.. lineas, .. impuesto];
     }
 

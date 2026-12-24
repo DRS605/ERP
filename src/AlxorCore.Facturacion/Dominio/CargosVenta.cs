@@ -91,6 +91,18 @@ public sealed record DatosCargo(string Concepto, decimal Valor, string CodigoIva
                 calculo, esAbono, destino, reparto, @base, porDefecto));
     }
 
+    /// <summary>El mismo en otra moneda. Un tanto por ciento es igual en todas.</summary>
+    public DatosCargo Pasar(MonedaDocumento de, MonedaDocumento a)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        return Calculo switch
+        {
+            CalculoCargo.Porcentaje => this,
+            CalculoCargo.Importe => this with { Valor = a.Desde(Valor, de) },
+            _ => this with { Valor = Redondeo.Precio(a.PrecioDesde(Valor, de)) },
+        };
+    }
+
     /// <summary>Comprueba que caben en un documento.</summary>
     public static Error? Demasiados(int cuantos) =>
         cuantos > Maximo ? Error.Validacion("cargo.demasiados", $"Un documento admite como mucho {Maximo} cargos y abonos.") : null;

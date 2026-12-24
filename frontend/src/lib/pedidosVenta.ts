@@ -5,6 +5,7 @@ import { conPropuesta, escrito as o, NINGUNO, type CabeceraVenta, type Propuesta
 import { cargoEscrito, cuerpoCargo, sumanAlPrecio, type CargoDeLinea, type CargoEscrito, type CargoVenta, type ControlCargos, type TotalesVenta } from "./cargosVenta";
 import { hoyIso } from "./hoy";
 import { cuerpoLineaAlbaran, type DocumentoRecuperable, type LineaEnAlbaran } from "./lineasAlbaran";
+import { cuerpoMoneda, monedaEscrita, type ConMoneda } from "./moneda";
 import { aQuienSeFactura } from "./pagadorVenta";
 import type { CondicionPortes } from "./tipos";
 
@@ -63,7 +64,7 @@ export interface LineaPedido {
 export interface CargaDeVenta { kilos: number | null; bultos: number; pales: number | null; /** Cuántas líneas no dicen lo que pesan. */ sinPeso: number }
 
 /** GET /pedidos-venta/{id} */
-export interface PedidoVenta {
+export interface PedidoVenta extends ConMoneda {
   id: string;
   estado: "Borrador" | "Confirmado" | "Servido" | "Facturado" | "Cancelado";
   situacion: SituacionPedido;
@@ -132,7 +133,11 @@ export interface ResumenPedido {
   formaPagoNombre: string | null;
   direccionEnvio: string | null;
   lineas: number;
+  /** En euros, como lo que falta por servir y por facturar. */
   base: number;
+  /** Lo que suma en su moneda, si no son euros. */
+  divisa?: string;
+  baseDivisa?: number | null;
   porServir: number;
   porFacturar: number;
   /** El cliente al que se factura, si es otro. */
@@ -183,7 +188,7 @@ export interface FormularioPedido extends CabeceraVenta {
   lineas: LineaEnAlbaran[];
 }
 export const formularioPedidoVacio = (): FormularioPedido => ({
-  fecha: hoyIso(), fechaEntrega: "", almacenId: "", referencia: "", comercialId: "", centroCosteId: "", formaPagoId: "", facturarAId: "", solicitadoPor: "", via: "", urgente: false, observaciones: "", notasInternas: "",
+  fecha: hoyIso(), fechaEntrega: "", almacenId: "", referencia: "", comercialId: "", centroCosteId: "", formaPagoId: "", facturarAId: "", divisa: "EUR", cambio: "", solicitadoPor: "", via: "", urgente: false, observaciones: "", notasInternas: "",
   direccionEnvio: "", incoterm: "", transportistaId: "", portes: "NoAplica", lineas: [],
 });
 
@@ -199,7 +204,7 @@ export const lineaDePedido = (l: LineaPedido, p: Pick<PedidoVenta, "conMovimient
 
 export const formularioDePedido = (p: PedidoVenta): FormularioPedido => ({
   fecha: p.fecha, fechaEntrega: p.fechaEntrega ?? "", almacenId: p.almacenId ?? "", referencia: p.referencia ?? "", comercialId: p.comercialId ?? "", centroCosteId: p.centroCosteId ?? "",
-  formaPagoId: p.formaPagoId ?? "", facturarAId: p.facturarAId ?? "", solicitadoPor: p.solicitadoPor ?? "", via: p.via ?? "", urgente: !!p.urgente, observaciones: p.observaciones ?? "", notasInternas: p.notasInternas ?? "",
+  formaPagoId: p.formaPagoId ?? "", facturarAId: p.facturarAId ?? "", ...monedaEscrita(p), solicitadoPor: p.solicitadoPor ?? "", via: p.via ?? "", urgente: !!p.urgente, observaciones: p.observaciones ?? "", notasInternas: p.notasInternas ?? "",
   direccionEnvio: p.direccionEnvio ?? "", incoterm: p.incoterm ?? "", transportistaId: p.transportistaId ?? "", portes: p.portes ?? "NoAplica", lineas: p.lineas.map((l) => lineaDePedido(l, p)),
 });
 
@@ -211,12 +216,12 @@ const comun = (f: FormularioPedido, iva: (l: LineaEnAlbaran) => string) =>
   ({ fecha: o(f.fecha), fechaEntrega: o(f.fechaEntrega), portes: f.portes, via: f.via || null, urgente: f.urgente, lineas: f.lineas.map((l) => cuerpoLinea(l, iva)) });
 /** El cuerpo de PUT /pedidos-venta/{id}: el pedido entero. */
 export const cuerpoPedido = (f: FormularioPedido, iva: (l: LineaEnAlbaran) => string) => ({
-  ...comun(f, iva), facturarAId: aQuienSeFactura(f.facturarAId), referencia: o(f.referencia), almacenId: o(f.almacenId), direccionEnvio: o(f.direccionEnvio), centroCosteId: o(f.centroCosteId), formaPagoId: o(f.formaPagoId), solicitadoPor: o(f.solicitadoPor),
+  ...comun(f, iva), facturarAId: aQuienSeFactura(f.facturarAId), ...cuerpoMoneda(f), referencia: o(f.referencia), almacenId: o(f.almacenId), direccionEnvio: o(f.direccionEnvio), centroCosteId: o(f.centroCosteId), formaPagoId: o(f.formaPagoId), solicitadoPor: o(f.solicitadoPor),
   notasInternas: o(f.notasInternas), comercialId: o(f.comercialId), transportistaId: o(f.transportistaId), incoterm: o(f.incoterm), observaciones: o(f.observaciones),
 });
 /** El cuerpo de POST /pedidos-venta. Lo que se deja sin decir lo propone el servidor, pero aquí ya se ve lo propuesto: lo que está vacío es que no lleva. */
 export const cuerpoPedidoNuevo = (clienteId: string, f: FormularioPedido, iva: (l: LineaEnAlbaran) => string) => ({
-  clienteId, facturarAId: aQuienSeFactura(f.facturarAId), ...comun(f, iva), comercialId: f.comercialId || NINGUNO, transportistaId: f.transportistaId || NINGUNO, almacenId: f.almacenId || NINGUNO, centroCosteId: f.centroCosteId || NINGUNO,
+  clienteId, facturarAId: aQuienSeFactura(f.facturarAId), ...cuerpoMoneda(f), ...comun(f, iva), comercialId: f.comercialId || NINGUNO, transportistaId: f.transportistaId || NINGUNO, almacenId: f.almacenId || NINGUNO, centroCosteId: f.centroCosteId || NINGUNO,
   formaPagoId: f.formaPagoId || NINGUNO, incoterm: f.incoterm, referencia: f.referencia.trim(), direccionEnvio: f.direccionEnvio.trim(), solicitadoPor: f.solicitadoPor.trim(), notasInternas: f.notasInternas.trim(),
   observaciones: f.observaciones.trim(),
 });

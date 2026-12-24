@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../lib/cliente";
-import { eur, fecha } from "../lib/format";
+import { fecha } from "../lib/format";
+import { dineroEn } from "../lib/moneda";
 import type { PedidoVenta } from "../lib/pedidosVenta";
 import type { Presupuesto } from "../lib/presupuestos";
 import type { FacturaHecha } from "./FacturarAlbaranes";
@@ -34,7 +35,7 @@ export function AceptarPresupuesto({ presupuesto: p, riesgo, onPedido, onParte, 
     { valor: "pedido", nombre: "Hacer un pedido con todo", detalle: "Se entrega y se factura después." },
     { valor: "parte", nombre: "Hacer un pedido con una parte", detalle: "Se elige qué y cuánto: lo demás se podrá pedir en otro." },
     { valor: "albaran", nombre: "Entregarlo ya con un albarán", detalle: "Todo o una parte: lo demás se podrá entregar en otro." },
-    { valor: "factura", nombre: "Facturarlo ya", detalle: `Se emite la factura de ${eur(p.total)} y la mercancía sale con ella.` },
+    { valor: "factura", nombre: "Facturarlo ya", detalle: `Se emite la factura de ${dineroEn(p.divisa).dinero(p.total)} y la mercancía sale con ella.` },
   ];
 
   async function aceptar() {

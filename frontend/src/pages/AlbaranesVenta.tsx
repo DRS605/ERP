@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { EnSuMoneda } from "../components/CampoDivisa";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { DocumentosJuntos } from "../components/DocumentosJuntos";
@@ -88,8 +89,8 @@ export function AlbaranesVenta() {
       { clave: "comercial", titulo: "Comercial", soloExportar: true, valor: (a) => a.comercialNombre ?? "", render: () => null },
       { clave: "transportista", titulo: "Transportista", soloExportar: true, valor: (a) => a.transportistaNombre ?? "", render: () => null },
       // Lo anulado no suma.
-      { clave: "base", titulo: "Base", numerica: true, valor: (a) => (a.estado === "Anulado" ? 0 : a.base), suma: (t) => eur(t), render: (a) => (a.estado === "Anulado" ? <s className="muted">{eur(a.base)}</s> : <>{eur(a.base)}{a.sinPrecio > 0 && <span className="dato-menor mal">{a.sinPrecio === 1 ? "1 línea sin precio" : `${a.sinPrecio} líneas sin precio`}</span>}</>) },
-      { clave: "pendiente", titulo: "Sin facturar", numerica: true, valor: (a) => a.basePendiente, suma: (t) => eur(t), render: (a) => (a.basePendiente !== 0 ? <strong>{eur(a.basePendiente)}</strong> : "") },
+      { clave: "base", titulo: "Base", numerica: true, valor: (a) => (a.estado === "Anulado" ? 0 : a.base), suma: (t) => eur(t), render: (a) => (a.estado === "Anulado" ? <s className="muted">{eur(a.base)}</s> : <>{eur(a.base)}<EnSuMoneda divisa={a.divisa} importe={a.baseDivisa} />{a.sinPrecio > 0 && <span className="dato-menor mal">{a.sinPrecio === 1 ? "1 línea sin precio" : `${a.sinPrecio} líneas sin precio`}</span>}</>) },
+      { clave: "pendiente", titulo: "Sin facturar", numerica: true, valor: (a) => a.basePendiente, suma: (t) => eur(t), render: (a) => (a.basePendiente !== 0 ? <><strong>{eur(a.basePendiente)}</strong><EnSuMoneda divisa={a.divisa} importe={a.basePendienteDivisa} /></> : "") },
     ];
   }, [conAlmacen, elegidos]);
   const tabla = useTabla(columnas, albaranes);

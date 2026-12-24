@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { api } from "../lib/cliente";
 import type { Factura } from "../lib/facturas";
-import { eur } from "../lib/format";
 import { impuestosDeVenta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
+import { simboloDe, useDinero, useMonedaEnUso } from "../lib/moneda";
 import { cuotaPlastico, kgRepercutidos } from "../lib/plastico";
 import { redondear } from "../lib/redondeo";
 import { useToast } from "../lib/toast";
@@ -24,15 +24,17 @@ interface LineaRect {
 
 /** Los campos de una línea, con lo que se escribe en cada uno. */
 const NUMEROS: { campo: "cantidad" | "precioUnitario" | "descuento"; id: string; titulo: string; paso: string }[] = [
-  { campo: "cantidad", id: "cant", titulo: "Cant.", paso: "0.001" }, { campo: "precioUnitario", id: "prec", titulo: "Precio €", paso: "any" }, { campo: "descuento", id: "dto", titulo: "Dto %", paso: "0.01" },
+  { campo: "cantidad", id: "cant", titulo: "Cant.", paso: "0.001" }, { campo: "precioUnitario", id: "prec", titulo: "Precio", paso: "any" }, { campo: "descuento", id: "dto", titulo: "Dto %", paso: "0.01" },
 ];
 
 /**
  * Rectificativa por sustitución: parte de todas las líneas de la factura, con su artículo, para que el almacén se mueva solo por la diferencia. La
- * línea del impuesto de los envases de plástico no se toca: la vuelve a poner el servidor con lo que quede.
+ * línea del impuesto de los envases de plástico no se toca: la vuelve a poner el servidor con lo que quede. Va en la moneda de la factura y con su cambio.
  */
 export function RectificarFactura({ factura, onCerrar, onHecha }: { factura: Factura; onCerrar: () => void; onHecha: (rectificativa: { id: string; numeroCompleto: string } | undefined) => void }) {
   const toast = useToast();
+  const { divisa, aplicado } = useMonedaEnUso();
+  const { dinero } = useDinero();
   const { impuestos, general } = useImpuestos(true);
   const deVenta = useMemo(() => impuestosDeVenta(impuestos), [impuestos]);
   const [motivo, setMotivo] = useState("");
@@ -56,11 +58,12 @@ export function RectificarFactura({ factura, onCerrar, onHecha }: { factura: Fac
     }
     let cuota = 0;
     for (const [codigo, kg] of kgPorIva) {
-      cuota += cuotaPlastico(kg);
-      suma += conIva(cuotaPlastico(kg), codigo);
+      const suya = redondear(cuotaPlastico(kg) * (aplicado ?? 1));
+      cuota += suya;
+      suma += conIva(suya, codigo);
     }
     return { total: redondear(suma), plastico: cuota };
-  }, [lineas, impuestos, general]);
+  }, [lineas, impuestos, general, aplicado]);
 
   async function emitir() {
     if (!motivo.trim()) throw new Error("Indica el motivo de la rectificación.");
@@ -88,7 +91,7 @@ export function RectificarFactura({ factura, onCerrar, onHecha }: { factura: Fac
           <div className="rejilla">
             <Campo etiqueta="Descripción" id={`rc_desc_${i}`} ancho={6}><input id={`rc_desc_${i}`} value={l.descripcion} onChange={(e) => poner(l.clave, { descripcion: e.target.value })} /></Campo>
             {NUMEROS.map((n) => (
-              <Campo key={n.campo} etiqueta={n.titulo} id={`rc_${n.id}_${i}`} ancho={1}>
+              <Campo key={n.campo} etiqueta={n.campo === "precioUnitario" ? `${n.titulo} ${simboloDe(divisa)}` : n.titulo} id={`rc_${n.id}_${i}`} ancho={1}>
                 <input id={`rc_${n.id}_${i}`} type="number" step={n.paso} value={l[n.campo]} onChange={(e) => poner(l.clave, { [n.campo]: e.target.value })} />
               </Campo>
             ))}
@@ -97,8 +100,8 @@ export function RectificarFactura({ factura, onCerrar, onHecha }: { factura: Fac
           </div>
         </div>
       ))}
-      <p className="total-dialogo">Base + {nombreImpuesto(lineas.map((l) => l.codigoIva))} corregidos: <strong>{eur(total)}</strong></p>
-      {plastico > 0 && <p className="nota-totales" role="note">Con {eur(plastico)} del impuesto de los envases de plástico, que se calcula con lo que queda.</p>}
+      <p className="total-dialogo">Base + {nombreImpuesto(lineas.map((l) => l.codigoIva))} corregidos: <strong>{dinero(total)}</strong></p>
+      {plastico > 0 && <p className="nota-totales" role="note">Con {dinero(plastico)} del impuesto de los envases de plástico, que se calcula con lo que queda.</p>}
     </Modal>
   );
 }

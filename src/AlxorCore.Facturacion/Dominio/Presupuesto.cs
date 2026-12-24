@@ -238,7 +238,7 @@ public sealed class LineaPresupuesto : EntidadBase<Guid>
 /// cuando el cliente ya lo tiene, lo que se le ofrece de más o de menos va en una versión nueva con el mismo número. Al aceptarlo se factura entero, o pasa a
 /// pedidos o se entrega con albaranes, de una vez o por partes.
 /// </summary>
-public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos, IDocumentoConPagador
+public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos, IDocumentoConPagador, IDocumentoConMoneda
 {
     private readonly List<LineaPresupuesto> _lineas = [];
     private readonly List<LineaCargoVenta> _cargos = [];
@@ -328,6 +328,24 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
     /// <summary>Dice a quién se facturaría. Null, vacío o el propio cliente = al que lo recibe.</summary>
     public void EstablecerFacturarA(Guid? pagadorId, string? nombre) => (FacturarAId, FacturarANombre) = OtroPagador.De(ClienteId, pagadorId, nombre);
+
+    /// <summary>La moneda en la que están todos sus importes (código ISO 4217).</summary>
+    public string Divisa { get; private set; } = DivisasConocidas.Euro;
+
+    /// <summary>Los euros que vale una unidad de su moneda.</summary>
+    public decimal Cambio { get; private set; } = 1m;
+
+    /// <summary>El cambio se ha acordado con el cliente: es también el de los documentos que salgan de este.</summary>
+    public bool CambioPactado { get; private set; }
+
+    public MonedaDocumento Moneda => new(Divisa, Cambio, CambioPactado);
+
+    /// <summary>Dice en qué moneda está. Sus importes ya han de estar en ella.</summary>
+    public void EstablecerMoneda(MonedaDocumento moneda)
+    {
+        ArgumentNullException.ThrowIfNull(moneda);
+        (Divisa, Cambio, CambioPactado) = moneda;
+    }
 
     public DateOnly Fecha { get; private set; }
 
@@ -564,6 +582,7 @@ public sealed class Presupuesto : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         (nueva.Valor.Version, nueva.Valor.OriginalId) = (version, OriginalId ?? Id);
         nueva.Valor.EstablecerCabecera(Cabecera ?? new CabeceraPresupuesto());
         nueva.Valor.EstablecerFacturarA(FacturarAId, FacturarANombre);
+        nueva.Valor.EstablecerMoneda(Moneda);
         if (Impuestos.Count > 0)
         {
             nueva.Valor.EstablecerImpuestos(Impuestos);

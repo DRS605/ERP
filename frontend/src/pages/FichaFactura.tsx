@@ -1,6 +1,7 @@
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { CentrosDocumento } from "../components/CentroCoste";
 import { nombreIncoterm } from "../components/CabeceraVenta";
+import { EnEuros } from "../components/CampoDivisa";
 import { CobroDeFactura } from "../components/CobroDeFactura";
 import { DescripcionLinea } from "../components/DescripcionLinea";
 import { DialogoMotivo } from "../components/DialogoMotivo";
@@ -17,12 +18,13 @@ import { consultaDocumentos } from "../lib/cartasPorte";
 import { api } from "../lib/cliente";
 import { PORTES } from "../lib/comercioExterior";
 import {
-  cuerpoFactura, domicilioDestinatario, faltaPorRepartir, formularioDeFactura, mismoOrigen, nombreTipoFactura, situacionFactura, type CobroFactura, type Factura, type FormularioFactura, type LineaFactura,
+  cuerpoFactura, domicilioDestinatario, enSuMoneda, faltaPorRepartir, formularioDeFactura, mismoOrigen, nombreTipoFactura, situacionFactura, type CobroFactura, type Factura, type FormularioFactura, type LineaFactura,
 } from "../lib/facturas";
 import type { FormaPago } from "../lib/formasPago";
-import { cantidad, eur, eurPrecio, fecha, fechaHora, trimestre } from "../lib/format";
+import { cantidad, fecha, fechaHora, trimestre } from "../lib/format";
 import { etiquetaCorta, nombreImpuesto } from "../lib/impuestos";
 import { descargarListado } from "../lib/listadoTerceros";
+import { ContextoMoneda, dineroEn, monedaDe, textoMoneda, useDinero } from "../lib/moneda";
 import { useIr } from "../lib/ruta";
 import { sesion } from "../lib/sesion";
 import { useToast } from "../lib/toast";
@@ -54,9 +56,13 @@ export function FichaFactura({ id, onCerrar, onCambio, onAbrir }: Props) {
   return <Emitida factura={factura} cobro={cobro} onCerrar={onCerrar} onAbrir={onAbrir} onCambio={async () => { await leer(); onCambio(); }} />;
 }
 
-function Emitida({ factura: f, cobro, onCerrar, onCambio, onAbrir }: { factura: Factura; cobro: CobroFactura | null; onCerrar: () => void; onCambio: () => Promise<void>; onAbrir: (id: string) => void }) {
+function Emitida({ factura, cobro, onCerrar, onCambio, onAbrir }: { factura: Factura; cobro: CobroFactura | null; onCerrar: () => void; onCambio: () => Promise<void>; onAbrir: (id: string) => void }) {
   const toast = useToast();
   const ir = useIr();
+  // Se ve en la moneda en la que la paga el cliente. Lo que se declara y se cobra va en euros.
+  const f = useMemo(() => enSuMoneda(factura), [factura]);
+  const moneda = useMemo(() => monedaDe(factura), [factura]);
+  const { dinero } = dineroEn(factura.divisa);
   const vale = f.estado === "Emitida";
   const puede = sesion.tienePermiso("factura.emitir");
   const puedeCobrar = vale && sesion.tienePermiso("cobro.registrar");
@@ -73,7 +79,7 @@ function Emitida({ factura: f, cobro, onCerrar, onCambio, onAbrir }: { factura: 
   const poner = (cambio: Partial<FormularioFactura>) => setForm((x) => ({ ...x, ...cambio }));
   const cambiada = puede && JSON.stringify(cuerpoFactura(form)) !== JSON.stringify(cuerpoFactura(formularioDeFactura(f)));
   async function guardar() {
-    if (edita && faltaPorRepartir(form.plazos, f.total) !== 0) throw new ErrorFicha(`Los vencimientos tienen que sumar ${eur(f.total)}.`, "cobro");
+    if (edita && faltaPorRepartir(form.plazos, f.total) !== 0) throw new ErrorFicha(`Los vencimientos tienen que sumar ${dinero(f.total)}.`, "cobro");
     if (form.plazos.some((p) => !p.fecha)) throw new ErrorFicha("Pon la fecha de cada vencimiento.", "cobro");
     await api.put(`/facturas/${f.id}/gestion`, cuerpoFactura(form));
     await onCambio();
@@ -102,16 +108,17 @@ function Emitida({ factura: f, cobro, onCerrar, onCambio, onAbrir }: { factura: 
     ["IVA", f.fechaDevengo && trimestre(f.fechaDevengo) !== trimestre(f.fechaEmision) && `Va en el ${trimestre(f.fechaDevengo)}`],
     ["Comercial", f.comercialNombre],
     ["Forma de pago", f.formaPagoNombre],
+    ["Divisa", textoMoneda(f)],
     ["Pronto pago", !!f.descuentoProntoPago && `${cantidad(f.descuentoProntoPago)} %`],
     ["Enviada", f.tipo !== "Simplificada" && (f.enviadaEn ? <>{fechaHora(f.enviadaEn)}<span className="dato-menor">{f.enviadaA}</span></> : vale && "Sin enviar")],
     ["Su referencia", !edita && f.referencia],
   ];
 
   return (
-    <>
+    <ContextoMoneda.Provider value={moneda}>
       <Ficha titulo={nombre} sigueAbierta soloLectura={!puede} onCerrar={onCerrar} onGuardar={guardar}
         principal={puedeCobrar && pendiente > 0 ? { texto: "Registrar cobro", onHacer: () => cobrar(cobro!.vencimientos.find((v) => v.pendiente > 0)?.pendiente ?? pendiente) } : undefined}
-        subtitulo={<><span>{f.clienteNombre}</span><span>· {fecha(f.fechaEmision)}</span><span>· {eur(f.total)}</span><span className={`pill ${situacion.clase}`}>{situacion.nombre}</span></>}
+        subtitulo={<><span>{f.clienteNombre}</span><span>· {fecha(f.fechaEmision)}</span><span>· {dinero(f.total)}</span><span className={`pill ${situacion.clase}`}>{situacion.nombre}</span></>}
         acciones={
           <>
             {/* La rectificativa se corrige con otra rectificativa, no se anula. */}
@@ -148,6 +155,7 @@ function Emitida({ factura: f, cobro, onCerrar, onCambio, onAbrir }: { factura: 
                 <h3 className="seccion-ficha">Lo que se factura</h3>
                 <Lineas factura={f} />
                 <TotalesFactura base={f.baseImponible} impuestos={f.impuestos} cuota={f.cuotaIva} nombre={nombreImpuesto(f.lineas.map((l) => l.codigoIva))} recargo={f.recargoTotal} porcentajeIrpf={f.porcentajeIrpf} retencion={f.retencionIrpf} total={f.total} />
+                <EnEuros total={f.total} enEuros={factura.total} />
                 <CentrosDocumento partes={f.centrosCoste} />
                 {f.mencionFiscal && <p className="mencion-documento">{f.mencionFiscal}</p>}
                 {f.mencionPlastico && <p className="mencion-documento">{f.mencionPlastico}</p>}
@@ -194,12 +202,13 @@ function Emitida({ factura: f, cobro, onCerrar, onCambio, onAbrir }: { factura: 
         <RegistrarCobro factura={f} pendiente={pendiente} propuesto={cobrando} metodo={metodoDeMedio(formasPago.find((x) => x.id === f.formaPagoId)?.medio)} onCerrar={() => setCobrando(null)}
           onHecho={() => { setCobrando(null); void onCambio(); }} />
       )}
-    </>
+    </ContextoMoneda.Provider>
   );
 }
 
 /** Lo que se factura, con el albarán, el pedido o el presupuesto de los que sale cada parte. */
 function Lineas({ factura: f }: { factura: Factura }) {
+  const { dinero, unitario } = useDinero();
   const conDto = f.lineas.some((l) => l.porcentajeDescuento);
   return (
     <div className="tabla-desplazable">
@@ -214,10 +223,10 @@ function Lineas({ factura: f }: { factura: Factura }) {
               <tr>
                 <td data-titulo="Descripción"><DescripcionLinea linea={l} a={l.productoId ? `/productos/${l.productoId}` : null} /></td>
                 <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
-                <td data-titulo="Precio" className="num">{eurPrecio(l.precioUnitario, 6)}</td>
+                <td data-titulo="Precio" className="num">{unitario(l.precioUnitario, 6)}</td>
                 {conDto && <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>}
                 <td data-titulo="Impuesto">{etiquetaCorta({ codigo: l.codigoIva, porcentaje: l.porcentajeIva })}</td>
-                <td data-titulo="Base" className="num">{eur(l.base)}</td>
+                <td data-titulo="Base" className="num">{dinero(l.base)}</td>
               </tr>
             </Fragment>
           ))}

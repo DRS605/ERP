@@ -23,7 +23,7 @@ public enum OrigenCambio
 public sealed class TipoCambio : RaizAgregadoEmpresa<Guid>
 {
     // Ninguna divisa vale tanto: es un número mal puesto.
-    private const decimal TasaMaxima = 1_000_000m;
+    private const decimal TasaMaxima = TasaDeCambio.Maxima;
 
     private TipoCambio(Guid id)
         : base(id, Guid.Empty)

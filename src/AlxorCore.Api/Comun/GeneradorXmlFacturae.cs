@@ -54,9 +54,6 @@ public static class GeneradorXmlFacturae
 
     private static void EscribirCabecera(XmlWriter w, FacturaDto factura, EmpresaDto emisor)
     {
-        var invoiceTotal = InvoiceTotal(factura);
-        var ejecutable = factura.Total;
-
         Ini(w, "FileHeader");
         El(w, "SchemaVersion", "3.2.2");
         El(w, "Modality", "I"); // I = factura individual
@@ -64,16 +61,11 @@ public static class GeneradorXmlFacturae
         Ini(w, "Batch");
         El(w, "BatchIdentifier", emisor.Nif + factura.NumeroCompleto);
         El(w, "InvoicesCount", "1");
-        Ini(w, "TotalInvoicesAmount");
-        El(w, "TotalAmount", Dec(invoiceTotal));
-        w.WriteEndElement();
-        Ini(w, "TotalOutstandingAmount");
-        El(w, "TotalAmount", Dec(invoiceTotal));
-        w.WriteEndElement();
-        Ini(w, "TotalExecutableAmount");
-        El(w, "TotalAmount", Dec(ejecutable));
-        w.WriteEndElement();
-        El(w, "InvoiceCurrencyCode", "EUR");
+        var (total, enEuros) = (InvoiceTotal(factura.EnSuMoneda()), EnEuros(factura, InvoiceTotal(factura)));
+        EscribirImporte(w, "TotalInvoicesAmount", total, enEuros);
+        EscribirImporte(w, "TotalOutstandingAmount", total, enEuros);
+        EscribirImporte(w, "TotalExecutableAmount", factura.EnDivisa?.Total ?? factura.Total, EnEuros(factura, factura.Total));
+        El(w, "InvoiceCurrencyCode", factura.Divisa);
         w.WriteEndElement(); // Batch
         w.WriteEndElement(); // FileHeader
     }
@@ -212,7 +204,16 @@ public static class GeneradorXmlFacturae
             El(w, "OperationDate", factura.FechaOperacion.ToString("yyyy-MM-dd", Inv));
         }
 
-        El(w, "InvoiceCurrencyCode", "EUR");
+        El(w, "InvoiceCurrencyCode", factura.Divisa);
+        if (factura.EnDivisa is not null)
+        {
+            // Las unidades por euro, como las publica el Banco de España, el día de la operación.
+            Ini(w, "ExchangeRateDetails");
+            El(w, "ExchangeRate", factura.Cambio.ToString("0.00######", Inv));
+            El(w, "ExchangeRateDate", factura.FechaOperacion.ToString("yyyy-MM-dd", Inv));
+            w.WriteEndElement();
+        }
+
         El(w, "TaxCurrencyCode", "EUR");
         El(w, "LanguageName", "es");
         w.WriteEndElement();
@@ -222,10 +223,11 @@ public static class GeneradorXmlFacturae
         foreach (var grupo in factura.Lineas.GroupBy(l => (Codigo: CodigoImpuesto(l), Porcentaje: l.PorcentajeIva)))
         {
             EscribirTax(
-                w, grupo.Key.Codigo, grupo.Key.Porcentaje,
-                grupo.Sum(l => l.Base), grupo.Sum(l => l.CuotaIva),
+                w, factura, grupo.Key.Codigo, grupo.Key.Porcentaje,
+                (grupo.Sum(l => l.BaseDivisa ?? l.Base), grupo.Sum(l => l.Base)),
+                (grupo.Sum(l => l.CuotaIvaDivisa ?? l.CuotaIva), grupo.Sum(l => l.CuotaIva)),
                 grupo.Where(l => l.CuotaRecargo > 0m).Select(l => l.PorcentajeRecargo).DefaultIfEmpty(0m).First(),
-                grupo.Sum(l => l.CuotaRecargo));
+                (grupo.Sum(l => l.CuotaRecargoDivisa ?? l.CuotaRecargo), grupo.Sum(l => l.CuotaRecargo)));
         }
 
         w.WriteEndElement();
@@ -234,7 +236,8 @@ public static class GeneradorXmlFacturae
         if (factura.RetencionIrpf > 0m)
         {
             Ini(w, "TaxesWithheld");
-            EscribirTax(w, "04", factura.PorcentajeIrpf, factura.BaseImponible, factura.RetencionIrpf, 0m, 0m);
+            EscribirTax(w, factura, "04", factura.PorcentajeIrpf, (factura.EnDivisa?.Base ?? factura.BaseImponible, factura.BaseImponible),
+                (factura.EnDivisa?.Retencion ?? factura.RetencionIrpf, factura.RetencionIrpf), 0m, (0m, 0m));
             w.WriteEndElement();
         }
 
@@ -254,13 +257,13 @@ public static class GeneradorXmlFacturae
             return;
         }
 
-        IReadOnlyList<VencimientoFacturaDto> plazos = factura.Vencimientos is { Count: > 0 } suyos ? suyos : [new VencimientoFacturaDto(1, factura.FechaVencimiento, factura.Total)];
+        IReadOnlyList<VencimientoFacturaDto> plazos = factura.Vencimientos is { Count: > 0 } suyos ? suyos : [new VencimientoFacturaDto(1, factura.FechaVencimiento, factura.Total, factura.EnDivisa?.Total)];
         Ini(w, "PaymentDetails");
         foreach (var plazo in plazos.OrderBy(p => p.Fecha).ThenBy(p => p.Numero))
         {
             Ini(w, "Installment");
             El(w, "InstallmentDueDate", plazo.Fecha.ToString("yyyy-MM-dd", Inv));
-            El(w, "InstallmentAmount", Dec(plazo.Importe));
+            El(w, "InstallmentAmount", Dec(plazo.ImporteDivisa ?? plazo.Importe));
             El(w, "PaymentMeans", codigo);
             if (codigo == Transferencia && factura.CuentaCobro is { } cuenta)
             {
@@ -309,8 +312,9 @@ public static class GeneradorXmlFacturae
         w.WriteEndElement();
     }
 
-    private static void EscribirTotales(XmlWriter w, FacturaDto factura)
+    private static void EscribirTotales(XmlWriter w, FacturaDto enEuros)
     {
+        var factura = enEuros.EnSuMoneda();
         var invoiceTotal = InvoiceTotal(factura);
 
         Ini(w, "InvoiceTotals");
@@ -329,15 +333,16 @@ public static class GeneradorXmlFacturae
         Ini(w, "Items");
         foreach (var l in factura.Lineas)
         {
-            var totalCoste = Redondear(l.Cantidad * l.PrecioUnitario);
-            var descuento = Redondear(totalCoste - l.Base);
+            var (precio, baseLinea) = (l.PrecioDivisa ?? l.PrecioUnitario, l.BaseDivisa ?? l.Base);
+            var totalCoste = Redondear(l.Cantidad * precio);
+            var descuento = Redondear(totalCoste - baseLinea);
 
             Ini(w, "InvoiceLine");
             EscribirOrigen(w, l);
             El(w, "ItemDescription", Recorta(l.Descripcion, 2500));
             El(w, "Quantity", Cant(l.Cantidad));
             El(w, "UnitOfMeasure", l.EsImpuestoPlastico ? "03" : "01"); // 01 = unidades, 03 = kilogramos
-            El(w, "UnitPriceWithoutTax", Precio(l.PrecioUnitario));
+            El(w, "UnitPriceWithoutTax", Precio(precio));
             El(w, "TotalCost", Dec(totalCoste));
 
             if (descuento > 0m)
@@ -351,10 +356,10 @@ public static class GeneradorXmlFacturae
                 w.WriteEndElement();
             }
 
-            El(w, "GrossAmount", Dec(l.Base));
+            El(w, "GrossAmount", Dec(baseLinea));
 
             Ini(w, "TaxesOutputs");
-            EscribirTax(w, CodigoImpuesto(l), l.PorcentajeIva, l.Base, l.CuotaIva, l.PorcentajeRecargo, l.CuotaRecargo);
+            EscribirTax(w, factura, CodigoImpuesto(l), l.PorcentajeIva, (baseLinea, l.Base), (l.CuotaIvaDivisa ?? l.CuotaIva, l.CuotaIva), l.PorcentajeRecargo, (l.CuotaRecargoDivisa ?? l.CuotaRecargo, l.CuotaRecargo));
             w.WriteEndElement();
 
             var ademas = new[]
@@ -409,27 +414,38 @@ public static class GeneradorXmlFacturae
     /// <summary>TaxTypeCode de Facturae: 01 = IVA, 03 = IGIC.</summary>
     private static string CodigoImpuesto(LineaFacturaDto linea) => Impuesto.EsIgic(linea.CodigoIva) ? "03" : "01";
 
-    private static void EscribirTax(XmlWriter w, string tipo, decimal tasa, decimal baseImp, decimal cuota, decimal tasaRecargo, decimal cuotaRecargo)
+    /// <summary>Un impuesto: su base y su cuota en la moneda de la factura y, si no es el euro, también en euros.</summary>
+    private static void EscribirTax(XmlWriter w, FacturaDto factura, string tipo, decimal tasa, (decimal Suya, decimal Euros) baseImp, (decimal Suya, decimal Euros) cuota, decimal tasaRecargo,
+        (decimal Suya, decimal Euros) recargo)
     {
         Ini(w, "Tax");
         El(w, "TaxTypeCode", tipo);
         El(w, "TaxRate", tasa.ToString("F2", Inv));
-        Ini(w, "TaxableBase");
-        El(w, "TotalAmount", Dec(Redondear(baseImp)));
-        w.WriteEndElement();
-        Ini(w, "TaxAmount");
-        El(w, "TotalAmount", Dec(Redondear(cuota)));
-        w.WriteEndElement();
-        if (cuotaRecargo > 0m)
+        EscribirImporte(w, "TaxableBase", baseImp.Suya, EnEuros(factura, baseImp.Euros));
+        EscribirImporte(w, "TaxAmount", cuota.Suya, EnEuros(factura, cuota.Euros));
+        if (recargo.Suya > 0m)
         {
             El(w, "EquivalenceSurcharge", tasaRecargo.ToString("F2", Inv));
-            Ini(w, "EquivalenceSurchargeAmount");
-            El(w, "TotalAmount", Dec(Redondear(cuotaRecargo)));
-            w.WriteEndElement();
+            EscribirImporte(w, "EquivalenceSurchargeAmount", recargo.Suya, EnEuros(factura, recargo.Euros));
         }
 
         w.WriteEndElement(); // Tax
     }
+
+    private static void EscribirImporte(XmlWriter w, string nombre, decimal importe, decimal? enEuros)
+    {
+        Ini(w, nombre);
+        El(w, "TotalAmount", Dec(importe));
+        if (enEuros is { } euros)
+        {
+            El(w, "EquivalentInEuros", Dec(euros));
+        }
+
+        w.WriteEndElement();
+    }
+
+    /// <summary>El contravalor que hay que decir. Null si la factura ya está en euros.</summary>
+    private static decimal? EnEuros(FacturaDto factura, decimal importe) => factura.EnDivisa is null ? null : importe;
 
     // --- Utilidades ---
     private static decimal InvoiceTotal(FacturaDto f) => Redondear(f.BaseImponible + f.CuotaIva + f.RecargoTotal);

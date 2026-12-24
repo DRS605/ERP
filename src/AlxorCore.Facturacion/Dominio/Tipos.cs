@@ -62,7 +62,8 @@ public sealed record ClienteFacturado(
 /// <summary>Una base imponible con sus cuotas.</summary>
 public sealed record IvaDeTotal(string CodigoIva, decimal Porcentaje, decimal Base, decimal Cuota, decimal PorcentajeRecargo, decimal Recargo);
 
-/// <summary>Datos de una línea nueva al emitir (entrada del caso de uso).</summary>
+/// <summary>Datos de una línea nueva al emitir (entrada del caso de uso). El precio y los cargos van en la moneda del documento; el coste, en euros.</summary>
+/// <param name="EnEuros">El precio está en euros aunque el documento esté en otra moneda: es un impuesto que se ingresa en euros.</param>
 public sealed record NuevaLinea(
     string Descripcion,
     decimal Cantidad,
@@ -82,7 +83,8 @@ public sealed record NuevaLinea(
     InstantaneaDeLinea? Instantanea = null,
     IReadOnlyList<PlasticoDeLinea>? Plastico = null,
     bool ImpuestoPlastico = false,
-    OrigenDeLinea? Origen = null);
+    OrigenDeLinea? Origen = null,
+    bool EnEuros = false);
 
 /// <summary>De dónde sale lo que factura una línea.</summary>
 /// <param name="Albaran">Con el que se entregó. Null si la mercancía sale con la factura.</param>
@@ -108,7 +110,8 @@ public sealed record ReceptorDeLinea(Guid Id, string Nombre)
 }
 
 /// <summary>El albarán con el que se entregó lo que factura una línea.</summary>
-public sealed record AlbaranDeLinea(Guid Id, string Numero, DateOnly Fecha);
+/// <param name="Tasa">Los euros por unidad con los que se contó al entregarlo, si no estaba en euros: la factura puede llevar otro cambio.</param>
+public sealed record AlbaranDeLinea(Guid Id, string Numero, DateOnly Fecha, decimal? Tasa = null);
 
 /// <summary>El pedido con el que se pidió lo que factura una línea.</summary>
 public sealed record PedidoDeLinea(Guid Id, string Numero);

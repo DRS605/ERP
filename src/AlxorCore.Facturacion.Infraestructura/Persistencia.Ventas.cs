@@ -21,6 +21,7 @@ internal sealed class ConfiguracionPedidoVenta : IEntityTypeConfiguration<Pedido
         builder.Property(p => p.FacturarANombre).HasColumnName("facturar_a_nombre").HasMaxLength(200);
         builder.Ignore(p => p.PagadorId);
         builder.Ignore(p => p.PagadorNombre);
+        builder.EnSuMoneda();
         builder.HasIndex(p => p.FacturarAId).HasDatabaseName("ix_pedido_venta_facturar_a").HasFilter("facturar_a_id IS NOT NULL");
         builder.Property(p => p.Fecha).HasColumnName("fecha").IsRequired();
         builder.Property(p => p.FechaEntrega).HasColumnName("fecha_entrega");
@@ -125,6 +126,7 @@ internal sealed class ConfiguracionAlbaranVenta : IEntityTypeConfiguration<Albar
         builder.Property(a => a.FacturarANombre).HasColumnName("facturar_a_nombre").HasMaxLength(200);
         builder.Ignore(a => a.PagadorId);
         builder.Ignore(a => a.PagadorNombre);
+        builder.EnSuMoneda();
         builder.HasIndex(a => a.FacturarAId).HasDatabaseName("ix_albaran_venta_facturar_a").HasFilter("facturar_a_id IS NOT NULL");
         builder.Property(a => a.Numero).HasColumnName("numero").IsRequired();
         builder.Property(a => a.Fecha).HasColumnName("fecha").IsRequired();
@@ -421,8 +423,9 @@ internal sealed class RepositorioAlbaranesVenta : IRepositorioAlbaranesVenta, IC
         var hayMas = albaranes.Count > FiltroAlbaranesVenta.Maximo;
         var dtos = await ConVinculosAsync(hayMas ? albaranes[..FiltroAlbaranesVenta.Maximo] : albaranes, ct).ConfigureAwait(false);
         return new ListaAlbaranesVenta(dtos.Select(a => new AlbaranVentaResumen(a.Id, a.NumeroCompleto, a.Fecha, a.ClienteId, a.ClienteNombre, a.Referencia, a.Estado,
-            a.ComercialNombre, a.AlmacenNombre, a.TransportistaNombre, a.DireccionEnvio, a.Lineas.Count, a.Lineas.Count(l => l.PrecioUnitario is null), a.Base, a.BasePendiente,
-            a.Pedidos, a.Facturas, a.FormaPagoNombre, a.FacturarAId, a.FacturarANombre)).ToList(), hayMas);
+            a.ComercialNombre, a.AlmacenNombre, a.TransportistaNombre, a.DireccionEnvio, a.Lineas.Count, a.Lineas.Count(l => l.PrecioUnitario is null), a.BaseEuros, a.BasePendienteEuros,
+            a.Pedidos, a.Facturas, a.FormaPagoNombre, a.FacturarAId, a.FacturarANombre, a.Divisa, AlxorCore.Nucleo.Comun.DivisasConocidas.EsEuro(a.Divisa) ? null : a.Base,
+            AlxorCore.Nucleo.Comun.DivisasConocidas.EsEuro(a.Divisa) ? null : a.BasePendiente)).ToList(), hayMas);
     }
 
     /// <summary>Con sus pedidos y sus facturas.</summary>

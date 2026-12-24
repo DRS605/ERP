@@ -1109,6 +1109,19 @@ def main():
     repartir("Beceite", [(productos["LIBRO"], 1)], entrega=False)
     paso(f"2 librerías que reciben y su central, que paga: lo de las dos en la factura {de_la_central['numeroCompleto']}, y el albarán {espera['numeroCompleto']} para la siguiente")
 
+    # Fuera de la zona euro: una distribuidora de libros de Miami paga en dólares, con su tarifa. En el presupuesto se acordó el cambio, que sigue hasta la factura;
+    # un pedido posterior va al de su día.
+    miami = llamar("POST", "/clientes", {"nombre": "Camino Books Inc", "nifIva": "US591234567", "calle": "1200 Brickell Avenue", "codigoPostal": "33131", "poblacion": "Miami", "pais": "US",
+                                         "email": "orders@caminobooks.example", "regimenIva": "Exportacion", "divisa": "USD", "incoterm": "FCA", "tarifaId": exportacion, "formaPagoDefectoId": formas["transferencia30"]})["id"]
+    acordado = llamar("POST", "/presupuestos", {"clienteId": miami, "diasValidez": 30, "cambio": 1.08, "lineas": [{"productoId": productos["LIBRO"], "cantidad": 12}, {"productoId": papel, "cantidad": 2}]})
+    llamar("POST", f"/presupuestos/{acordado['id']}/enviado")
+    embarque = llamar("POST", "/pedidos-venta/desde-presupuesto", {"presupuestoId": acordado["id"], "referencia": "PO-7741", "confirmar": True})
+    embarque = llamar("GET", f"/pedidos-venta/{embarque['id']}")
+    salida = llamar("POST", f"/pedidos-venta/{embarque['id']}/entregar", {"lineas": [{"lineaPedidoId": l["id"], "cantidad": l["cantidad"]} for l in embarque["lineas"]]})
+    en_dolares = llamar("POST", "/albaranes-venta/facturar", {"albaranIds": [salida["id"]]})
+    siguiente = llamar("POST", "/pedidos-venta", {"clienteId": miami, "confirmar": True, "referencia": "PO-7802", "lineas": [{"productoId": productos["LIBRO"], "cantidad": 6}]})
+    paso(f"un cliente de Miami que paga en dólares: la factura {en_dolares['numeroCompleto']}, de {en_dolares['enDivisa']['total']:.2f} USD al cambio acordado, y el pedido {siguiente['numeroCompleto']} al de su día")
+
     # 11) Dos facturas recurrentes (para la vista de facturación periódica).
     #    La primera emisión se fija al mes que viene para que aparezca como próxima
     #    (y no la emita al vuelo el proceso automático en segundo plano).

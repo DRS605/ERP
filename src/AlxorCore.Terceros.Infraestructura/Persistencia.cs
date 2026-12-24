@@ -95,6 +95,7 @@ internal sealed class ConfiguracionCliente : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.ZonaRepartoId).HasColumnName("zona_reparto_id");
         builder.Property(c => c.TransportistaHabitualId).HasColumnName("transportista_habitual_id");
         builder.Property(c => c.FacturarAId).HasColumnName("facturar_a_id");
+        builder.Property(c => c.Divisa).HasColumnName("divisa").HasMaxLength(3);
         builder.Property(c => c.SujetoId).HasColumnName("sujeto_id");
         builder.Property(c => c.Activo).HasColumnName("activo").IsRequired();
         builder.Property(c => c.FechaBaja).HasColumnName("fecha_baja");

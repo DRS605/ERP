@@ -36,7 +36,7 @@ public sealed record LineaPresupuestoDto(
 }
 
 /// <summary>Otra versión del mismo presupuesto.</summary>
-public sealed record VersionPresupuesto(Guid Id, string NumeroCompleto, int Version, DateOnly Fecha, string Situacion, decimal Total);
+public sealed record VersionPresupuesto(Guid Id, string NumeroCompleto, int Version, DateOnly Fecha, string Situacion, decimal Total, string Divisa = DivisasConocidas.Euro);
 
 /// <summary>Vista de un presupuesto.</summary>
 public sealed record PresupuestoDto(
@@ -91,6 +91,15 @@ public sealed record PresupuestoDto(
     /// <summary>Lo que suma por cada tipo de IVA, como se le ofreció.</summary>
     public required TotalesVenta Totales { get; init; }
 
+    /// <summary>En la que están todos sus importes.</summary>
+    public string Divisa { get; init; } = DivisasConocidas.Euro;
+
+    /// <summary>Las unidades de su moneda que se dan por un euro.</summary>
+    public decimal Cambio { get; init; } = 1m;
+
+    /// <summary>Se ha acordado ese cambio con el cliente: es también el de los documentos que salgan de él.</summary>
+    public bool CambioPactado { get; init; }
+
     /// <summary>Lo que pesa y abulta.</summary>
     public CargaDeVenta? Carga { get; init; }
 
@@ -125,6 +134,9 @@ public sealed record PresupuestoDto(
             EnviadoA = p.EnviadoA,
             RechazadoEn = p.RechazadoEn,
             MotivoRechazo = p.MotivoRechazo,
+            Divisa = p.Divisa,
+            Cambio = p.Moneda.PorEuro,
+            CambioPactado = p.CambioPactado,
             Totales = new TotalesVenta(p.BaseImponible, p.CuotaIva, p.CuotaRecargo, p.Total, p.Impuestos.Count > 0 ? p.Impuestos : SegunSusLineas(p, cargos)),
             Carga = CargaDeVenta.De(p.Lineas.Select(l => (l.ProductoId, l.Medidas, l.Cantidad))),
         };
@@ -140,6 +152,7 @@ public sealed record PresupuestoDto(
 }
 
 /// <summary>Resumen de presupuesto para listados.</summary>
+/// <param name="Total">Con impuestos, en euros.</param>
 public sealed record PresupuestoResumen(
     Guid Id, string NumeroCompleto, DateOnly Fecha, DateOnly Validez, string ClienteNombre, decimal Total, string Estado, Guid? FacturaId, Guid? ClienteId = null)
 {
@@ -167,8 +180,16 @@ public sealed record PresupuestoResumen(
 
     public int Lineas { get; init; }
 
-    /// <summary>Lo que suma, sin impuestos.</summary>
+    /// <summary>Lo que suma, sin impuestos y en euros.</summary>
     public decimal Base { get; init; }
+
+    public string Divisa { get; init; } = DivisasConocidas.Euro;
+
+    /// <summary>Lo que suma en su moneda, sin impuestos, si no es el euro.</summary>
+    public decimal? BaseDivisa { get; init; }
+
+    /// <summary>Con impuestos, en su moneda, si no es el euro.</summary>
+    public decimal? TotalDivisa { get; init; }
 
     public DateTimeOffset? EnviadoEn { get; init; }
 
@@ -180,7 +201,7 @@ public sealed record PresupuestoResumen(
     public static PresupuestoResumen De(Presupuesto p, DateOnly hoy)
     {
         ArgumentNullException.ThrowIfNull(p);
-        return new PresupuestoResumen(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.ClienteNombre, p.Total, p.Estado.ToString(), p.FacturaId, p.ClienteId)
+        return new PresupuestoResumen(p.Id, p.NumeroCompleto, p.Fecha, p.Validez, p.ClienteNombre, p.Moneda.AEuros(p.Total), p.Estado.ToString(), p.FacturaId, p.ClienteId)
         {
             FaltaAlgo = !p.Abierto && p.Recuperable && p.ConPendiente,
             Situacion = p.Situacion(hoy),
@@ -192,7 +213,10 @@ public sealed record PresupuestoResumen(
             FormaPagoNombre = p.Cabecera?.FormaPagoNombre,
             FacturarANombre = p.FacturarANombre,
             Lineas = p.Lineas.Count,
-            Base = p.BaseImponible,
+            Base = p.Moneda.AEuros(p.BaseImponible),
+            Divisa = p.Divisa,
+            BaseDivisa = p.Moneda.EsEuro ? null : p.BaseImponible,
+            TotalDivisa = p.Moneda.EsEuro ? null : p.Total,
             EnviadoEn = p.EnviadoEn,
             MotivoRechazo = p.MotivoRechazo,
         };

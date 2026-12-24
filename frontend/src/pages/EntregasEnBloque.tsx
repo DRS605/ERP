@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { AvanceBloque } from "../components/AvanceBloque";
 import { Confirmacion } from "../components/BajaTercero";
 import { BuscadorCliente } from "../components/BuscadorCliente";
+import { EnSuMoneda } from "../components/CampoDivisa";
 import { DocumentosJuntos } from "../components/DocumentosJuntos";
 import { Enlace } from "../components/Enlace";
 import { SelectorMaestro } from "../components/Ficha";
@@ -233,7 +234,7 @@ function FilaEntrega({ e, marcada, abierta, todo, onMarcar, onAbrir, onDejar, on
         <td data-titulo="Se entrega"><span className={`pill ${parte ? "warn" : "ok"}`}>{parte ? "En parte" : "Todo"}</span></td>
         <td data-titulo="Sale de"><div>{e.almacen}{e.transportista && <span className="dato-menor">{e.transportista}</span>}</div></td>
         <td data-titulo="Kilos" className="num"><div>{e.kilos !== null && cantidad(e.kilos)}{e.sinPeso && <span className="dato-menor">{e.kilos === null ? "Sin peso" : "Y algo sin peso"}</span>}</div></td>
-        <td data-titulo="Base" className="num"><strong>{eur(e.base)}</strong></td>
+        <td data-titulo="Base" className="num"><div><strong>{eur(e.base)}</strong><EnSuMoneda divisa={e.divisa} importe={e.baseDivisa} /></div></td>
       </tr>
       {abierta && (
         <tr className="fila-detalle">

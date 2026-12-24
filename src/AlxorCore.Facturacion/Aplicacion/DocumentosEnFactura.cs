@@ -49,15 +49,20 @@ internal sealed class DocumentosEnFactura
 
     private IEnumerable<IDocumentoConCargos> Todos() => _deEntregas.Pedidos.Concat<IDocumentoConCargos>(_deEntregas.Presupuestos).Concat(_entregas.Select(e => e.Albaran).Distinct());
 
-    /// <summary>Lo que la entrega ya sumaba en el riesgo del cliente, sin IVA: deja de estar pendiente de facturar.</summary>
+    /// <summary>Lo que la entrega ya sumaba en el riesgo del cliente, sin IVA y en euros: deja de estar pendiente de facturar.</summary>
     public IReadOnlyList<BasePorIva> YaEntregado() => PendienteVentas.De(_entregas, _deEntregas);
 
-    /// <summary>Lo que ya sumaba, sin IVA y a su precio, en lo pedido sin servir.</summary>
+    /// <summary>Los documentos de los que salen directamente las líneas.</summary>
+    public IReadOnlyCollection<IDocumentoConMoneda> DeDonde() =>
+        [.. _entregas.Select(e => e.Albaran).Distinct(), .. _directas.Select(d => d.Pedido).Distinct(), .. _ofrecidas.Select(o => o.Presupuesto).Distinct()];
+
+    /// <summary>Lo que ya sumaba, sin IVA, a su precio y en euros, en lo pedido sin servir.</summary>
     public IReadOnlyList<BasePorIva> YaPedido()
     {
-        var bases = new SumaPorIva();
+        var pedidas = new List<BasePorIva>();
         foreach (var suyas in _directas.GroupBy(d => d.Pedido))
         {
+            var bases = new SumaPorIva();
             foreach (var d in suyas)
             {
                 bases.Sumar(d.Linea.CodigoIva, d.Linea.BaseDe(d.Cantidad));
@@ -65,9 +70,10 @@ internal sealed class DocumentosEnFactura
 
             // Los de importe fijo ya cuentan con lo entregado, si la factura lleva también algo de eso.
             bases.Sumar(suyas.Key.CargosDe(suyas.Select(d => d.Linea.ParaCargos(d.Cantidad)).ToList(), _conFijos.Contains(suyas.Key.Id) && !_entregas.Any(e => e.Linea.PedidoId == suyas.Key.Id)));
+            pedidas.AddRange(bases.Bases(suyas.Key.Moneda));
         }
 
-        return bases.Bases();
+        return pedidas;
     }
 
     /// <summary>De cada documento, lo que se factura de él: primero los pedidos y presupuestos, después los albaranes.</summary>
@@ -149,7 +155,7 @@ internal sealed class DocumentosEnFactura
         new(e.Cantidad, descripcion ?? e.Linea.Descripcion, e.Linea.PrecioUnitario, e.Linea.CodigoIva, e.Linea.PorcentajeDescuento, e.Linea.ProductoId, e.Linea.CosteUnitario, CantidadEntregada: e.Cantidad)
         {
             Instantanea = e.Linea.Instantanea(),
-            Origen = new OrigenDeLinea(new AlbaranDeLinea(e.Albaran.Id, e.Albaran.NumeroCompleto, e.Albaran.Fecha), pedido is null ? null : new PedidoDeLinea(pedido.Id, pedido.NumeroCompleto),
+            Origen = new OrigenDeLinea(new AlbaranDeLinea(e.Albaran.Id, e.Albaran.NumeroCompleto, e.Albaran.Fecha, e.Albaran.Moneda.EsEuro ? null : e.Albaran.Cambio), pedido is null ? null : new PedidoDeLinea(pedido.Id, pedido.NumeroCompleto),
                 FacturarAlbaranesVenta.SuReferencia(e.Albaran, pedido), Entregado: ReceptorDeLinea.De(e.Albaran)),
         };
 }

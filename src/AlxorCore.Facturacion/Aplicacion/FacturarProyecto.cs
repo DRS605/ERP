@@ -1,4 +1,5 @@
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 
 namespace AlxorCore.Facturacion.Aplicacion;
@@ -77,7 +78,7 @@ public sealed class FacturarProyecto
         }
 
         var comandoFactura = new EmitirFacturaComando(clienteId, lineas, comando.FechaEmision,
-            DiasVencimiento: comando.DiasVencimiento, FormaPagoId: comando.FormaPagoId);
+            DiasVencimiento: comando.DiasVencimiento, FormaPagoId: comando.FormaPagoId) { Divisa = DivisasConocidas.Euro }; // sus costes están en euros
 
         var factura = await _emitir.EjecutarAsync(empresaId, comandoFactura, ct).ConfigureAwait(false);
         if (factura.EsFallo)

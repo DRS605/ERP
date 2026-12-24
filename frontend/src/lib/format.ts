@@ -2,34 +2,38 @@
 import { enLaEmpresa } from "./hoy";
 
 /**
- * Formatea un importe en euros con separador de miles «.» y decimal «,»: 1234.5 → "1.234,50 €".
+ * Formatea un importe con separador de miles «.» y decimal «,» y su moneda: 1234.5 → "1.234,50 €", "1.234,50 USD".
  * Se hace a mano (no vía Intl) para dar un resultado idéntico en el navegador y en las pruebas,
  * con independencia de los datos de ICU disponibles en cada entorno.
  */
-export function eur(n: number | null | undefined): string {
+export function importe(n: number | null | undefined, simbolo: string): string {
   const valor = Number(n) || 0;
   const negativo = valor < 0;
   const [enteraCruda, decimal] = Math.abs(valor).toFixed(2).split(".");
   const entera = enteraCruda.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   // Espacio duro (NBSP) antes del símbolo, como marca la convención española.
-  return `${negativo ? "−" : ""}${entera},${decimal} €`;
+  return `${negativo ? "−" : ""}${entera},${decimal} ${simbolo}`;
 }
+/** Un importe en euros: 1234.5 → "1.234,50 €". */
+export const eur = (n: number | null | undefined): string => importe(n, "€");
 
 /** El trimestre de una fecha ISO: "2026-04-03" → "2T de 2026". */
 export const trimestre = (iso: string): string => `${Math.ceil(Number(iso.slice(5, 7)) / 3)}T de ${iso.slice(0, 4)}`;
 
 /**
- * Formatea un precio unitario en euros con 2 decimales como mínimo y hasta 4 si los tiene
- * (los precios se guardan con 4): 10.5 → "10,50 €", 0.1234 → "0,1234 €".
+ * Formatea un precio unitario con 2 decimales como mínimo y hasta 4 si los tiene
+ * (los precios se guardan con 4) y su moneda: 10.5 → "10,50 €", 0.1234 → "0,1234 USD".
  */
-export function eurPrecio(n: number | null | undefined, decimales = 4): string {
+export function precioDe(n: number | null | undefined, simbolo: string, decimales = 4): string {
   const valor = Number(n) || 0;
   const negativo = valor < 0;
   const [enteraCruda, decimalCrudo] = Math.abs(valor).toFixed(decimales).split(".");
   const decimal = decimalCrudo.slice(0, 2) + decimalCrudo.slice(2).replace(/0+$/, "");
   const entera = enteraCruda.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return `${negativo ? "−" : ""}${entera},${decimal} €`;
+  return `${negativo ? "−" : ""}${entera},${decimal} ${simbolo}`;
 }
+/** Un precio en euros. */
+export const eurPrecio = (n: number | null | undefined, decimales = 4): string => precioDe(n, "€", decimales);
 
 /** Un tanto por ciento, con los decimales que tenga: −16.67 → "−16,67 %". */
 export const tantoPorCiento = (n: number): string => `${n.toLocaleString("es-ES").replace("-", "−")} %`;

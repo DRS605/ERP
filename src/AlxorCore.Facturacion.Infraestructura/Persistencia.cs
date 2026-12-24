@@ -139,6 +139,13 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
         builder.Property(f => f.RecargoEquivalencia).HasColumnName("recargo_equivalencia").IsRequired();
         builder.Property(f => f.RecargoTotal).HasColumnName("recargo_total").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(f => f.Total).HasColumnName("total").HasColumnType("numeric(14,2)").IsRequired();
+        builder.Property(f => f.BaseDivisa).HasColumnName("base_divisa").HasColumnType("numeric(14,2)");
+        builder.Property(f => f.CuotaIvaDivisa).HasColumnName("cuota_iva_divisa").HasColumnType("numeric(14,2)");
+        builder.Property(f => f.RecargoDivisa).HasColumnName("recargo_divisa").HasColumnType("numeric(14,2)");
+        builder.Property(f => f.RetencionDivisa).HasColumnName("retencion_divisa").HasColumnType("numeric(14,2)");
+        builder.Property(f => f.TotalDivisa).HasColumnName("total_divisa").HasColumnType("numeric(14,2)");
+        builder.Ignore(f => f.TotalDocumento);
+        builder.EnSuMoneda();
 
         builder.Property(f => f.Estado).HasColumnName("estado").HasMaxLength(20).HasConversion<string>().IsRequired();
         builder.Property(f => f.TipoFactura).HasColumnName("tipo_factura").HasMaxLength(20).HasConversion<string>().IsRequired();
@@ -190,6 +197,14 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             linea.Property(l => l.Base).HasColumnName("base").HasColumnType("numeric(14,2)").IsRequired();
             linea.Property(l => l.CuotaIva).HasColumnName("cuota_iva").HasColumnType("numeric(14,2)").IsRequired();
             linea.Property(l => l.CuotaRecargo).HasColumnName("cuota_recargo").HasColumnType("numeric(14,2)").IsRequired();
+            linea.Property(l => l.PrecioDivisa).HasColumnName("precio_divisa").HasColumnType("numeric(18,6)");
+            linea.Property(l => l.BaseDivisa).HasColumnName("base_divisa").HasColumnType("numeric(14,2)");
+            linea.Property(l => l.CuotaIvaDivisa).HasColumnName("cuota_iva_divisa").HasColumnType("numeric(14,2)");
+            linea.Property(l => l.CuotaRecargoDivisa).HasColumnName("cuota_recargo_divisa").HasColumnType("numeric(14,2)");
+            linea.Ignore(l => l.PrecioDocumento);
+            linea.Ignore(l => l.BaseDocumento);
+            linea.Ignore(l => l.CuotaIvaDocumento);
+            linea.Ignore(l => l.CuotaRecargoDocumento);
             linea.Property(l => l.CantidadEntregada).HasColumnName("cantidad_entregada").HasColumnType("numeric(14,3)").HasDefaultValue(0m).IsRequired();
             linea.Property(l => l.PorcentajeComision).HasColumnName("porcentaje_comision").HasColumnType("numeric(5,2)");
             linea.Property(l => l.Kit).HasColumnName("kit").HasColumnType("jsonb").HasConversion(AlxorCore.Persistencia.ConversionJson.Objeto<KitDeLinea>());
@@ -231,6 +246,8 @@ internal sealed class ConfiguracionFactura : IEntityTypeConfiguration<Factura>
             venc.Property(v => v.Numero).HasColumnName("numero").IsRequired();
             venc.Property(v => v.Fecha).HasColumnName("fecha").IsRequired();
             venc.Property(v => v.Importe).HasColumnName("importe").HasColumnType("numeric(14,2)").IsRequired();
+            venc.Property(v => v.ImporteDivisa).HasColumnName("importe_divisa").HasColumnType("numeric(14,2)");
+            venc.Ignore(v => v.ImporteDocumento);
             venc.HasIndex("factura_id").HasDatabaseName("ix_vencimiento_factura_factura");
         });
     }
@@ -429,6 +446,8 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             FechaOperacion = f.FechaOperacion,
             FechaDevengo = f.FechaDevengo,
             Referencia = f.Referencia,
+            Divisa = f.Divisa,
+            TotalDivisa = f.TotalDivisa,
             Pedidos = f.Lineas.Select(l => l.PedidoNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
             Albaranes = f.Lineas.Select(l => l.AlbaranNumero).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
         };
@@ -572,7 +591,7 @@ internal sealed class RepositorioFacturas : IRepositorioFacturas, IConsultaFactu
             .Select(f => new
             {
                 f.Id,
-                Vencs = f.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList(),
+                Vencs = f.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe, v.ImporteDivisa)).ToList(),
             })
             .ToListAsync(ct).ConfigureAwait(false);
 
@@ -603,6 +622,7 @@ internal sealed class ConfiguracionPresupuesto : IEntityTypeConfiguration<Presup
         builder.Property(p => p.CuotaIva).HasColumnName("cuota_iva").HasColumnType("numeric(14,2)").IsRequired();
         builder.Property(p => p.CuotaRecargo).HasColumnName("cuota_recargo").HasColumnType("numeric(14,2)").HasDefaultValue(0m).IsRequired();
         builder.Property(p => p.Total).HasColumnName("total").HasColumnType("numeric(14,2)").IsRequired();
+        builder.EnSuMoneda();
         builder.Property(p => p.Impuestos).HasColumnName("impuestos").HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'[]'::jsonb")
             .HasConversion(AlxorCore.Persistencia.ConversionJson.Lista<IvaDeTotal>(), AlxorCore.Persistencia.ConversionJson.ComparadorLista<IvaDeTotal>());
         builder.Property(p => p.FacturaId).HasColumnName("factura_id");
@@ -745,7 +765,7 @@ internal sealed class RepositorioPresupuestos : IRepositorioPresupuestos, IConsu
         var hoy = _reloj.Hoy;
         var todas = await _contexto.Presupuestos.AsNoTracking().Where(p => p.EmpresaId == este.EmpresaId && (p.Id == este.Original || p.OriginalId == este.Original))
             .OrderByDescending(p => p.Version).AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
-        return todas.Count < 2 ? [] : todas.ConvertAll(p => new VersionPresupuesto(p.Id, p.NumeroCompleto, p.Version, p.Fecha, p.Situacion(hoy), p.Total));
+        return todas.Count < 2 ? [] : todas.ConvertAll(p => new VersionPresupuesto(p.Id, p.NumeroCompleto, p.Version, p.Fecha, p.Situacion(hoy), p.Total, p.Divisa));
     }
 
     public async Task<ListaPresupuestos> BuscarAsync(Guid empresaId, FiltroPresupuestos filtro, CancellationToken ct = default)

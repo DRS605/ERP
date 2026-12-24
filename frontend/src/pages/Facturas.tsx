@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { EnSuMoneda } from "../components/CampoDivisa";
 import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { DocumentosJuntos } from "../components/DocumentosJuntos";
 import { FichaEnPagina } from "../components/Ficha";
@@ -6,7 +7,7 @@ import { MarcaFilas, marcarFilas } from "../components/MarcaFilas";
 import { api } from "../lib/cliente";
 import { consultaDe } from "../lib/documentosAlmacen";
 import {
-  filtrosApi, filtrosDeConsulta, nombreTipoFactura, SITUACIONES_FILTRO_FACTURA, situacionFactura, TIPOS_FILTRO_FACTURA, unosCuantos, type FacturaEnLista, type FiltrosFacturas, type ListaFacturas,
+  filtrosApi, loQueSuma, filtrosDeConsulta, nombreTipoFactura, SITUACIONES_FILTRO_FACTURA, situacionFactura, TIPOS_FILTRO_FACTURA, unosCuantos, type FacturaEnLista, type FiltrosFacturas, type ListaFacturas,
 } from "../lib/facturas";
 import { eur, fecha } from "../lib/format";
 import { RutaFicha, useConsulta, useFichaDeLista, useIr } from "../lib/ruta";
@@ -63,7 +64,7 @@ export function Facturas() {
   const poner = (cambio: Partial<FiltrosFacturas>) => setFiltros((f) => ({ ...f, ...cambio }));
   function hecha(f: FacturaHecha) {
     if (f.estado === "PendienteAprobacion") {
-      toast(`Se ha pedido la aprobación de la factura, de ${eur(f.total)}. Se emitirá cuando la aprueben.`, "ok");
+      toast(`Se ha pedido la aprobación de la factura, de ${loQueSuma(f)}. Se emitirá cuando la aprueben.`, "ok");
       return cerrar();
     }
     toast(`Factura ${f.numeroCompleto} emitida.`, "ok");
@@ -100,7 +101,7 @@ export function Facturas() {
     // Lo anulado y lo rectificado no suma: vale su rectificativa.
     {
       clave: "total", titulo: "Total", numerica: true, valor: (f) => (f.situacion === "Anulada" || f.situacion === "Rectificada" ? 0 : f.total), suma: (t) => eur(t),
-      render: (f) => (f.situacion === "Anulada" || f.situacion === "Rectificada" ? <s className="muted">{eur(f.total)}</s> : <strong>{eur(f.total)}</strong>),
+      render: (f) => (f.situacion === "Anulada" || f.situacion === "Rectificada" ? <s className="muted">{eur(f.total)}</s> : <><strong>{eur(f.total)}</strong><EnSuMoneda divisa={f.divisa} importe={f.totalDivisa} /></>),
     },
     { clave: "pendiente", titulo: "Pendiente", numerica: true, valor: (f) => f.pendiente, suma: (t) => eur(t), render: (f) => (f.pendiente ? eur(f.pendiente) : "") },
   ], [conPedido, conPresupuesto, conAlbaran, elegidas, marcar]);

@@ -252,6 +252,31 @@ Lo que se recupera de otro documento trae el suyo.
 - Migraciones `ClienteSeFacturaA` (Terceros) y `FacturarAOtroCliente` (Facturación). En lo que ya había nadie paga lo de otro.
 - **Todavía no**: la rectificativa no dice en cada línea quién la recibió, y las ventas de los informes van por quien paga.
 
+### En la moneda del cliente (V2d2b)
+
+A quien no paga en euros se le hacen el presupuesto, el pedido, el albarán y la factura en su moneda. En la ficha del cliente, pestaña **Comercial**, **«Moneda»** dice en cuál
+(`Cliente.Divisa`; vacía = euros); la propone el del que paga y se puede cambiar en cada documento (`Divisa`, `Cambio`). El cliente ve su moneda en todo; la empresa lleva sus cuentas en euros.
+
+**A qué cambio va** (`MonedasDeVenta`, `MonedaDocumento`): las unidades que se dan por un euro.
+
+| Cómo | Qué cambio lleva | Al documento siguiente |
+|---|---|---|
+| Sin decir nada | El que hay en **Divisas** el día del documento; en la factura, el del día de la operación (art. 79.Once de la Ley del IVA) | Cada uno, el de su día |
+| Acordado con el cliente (`CambioPactado`) | El que se escriba, haya o no uno en Divisas | Pasa tal cual hasta la factura |
+
+- Sin cambio para ese día no se hace el documento (`divisa.sin_tasa`): la pantalla deja **ponerlo ahí mismo** a quien puede. Si el último es de hace más de una semana, o el acordado se aleja del
+  que hay, se hace y se avisa.
+- **Precios**: los de una tarifa en esa moneda van exactos; los que están en euros se convierten, con cuatro decimales. Los cargos y abonos de importe también; los de tanto por ciento no cambian.
+- **Al cambiar de moneda** un documento, lo que no se escriba de nuevo se pasa a la nueva. Al cambiar solo el cambio, los precios se quedan: son los que se le han dicho.
+- **Hasta cuándo se cambia la moneda**: en el pedido, mientras no se haya entregado ni facturado nada (`pedidoventa.divisa_con_entregas`); en el albarán, mientras no se haya facturado
+  (`albaranventa.divisa_facturado`). El cambio se puede corregir después.
+- **Lo que sale de un documento va en su moneda** (`<documento>.otra_divisa`) y no se juntan dos monedas (`<documento>.varias_divisas`). Al facturar en bloque sale una factura por cada una.
+- **Listas, riesgo, ficha de situación y analítica** suman en euros; el importe en la otra moneda sale debajo del de cada documento. La traza enseña cada uno en la suya.
+- **Portal**: ve el catálogo, pide y mira sus documentos en su moneda. Mientras no haya un cambio para ella, en euros.
+- **Impresos**: con el código de la moneda. La factura lleva además su contravalor en euros (ver `facturacion.md`).
+- Van siempre en euros los tickets, las facturas periódicas, las de proyecto y las remesas de recibos. No se admiten monedas sin céntimos (yen, won, corona islandesa).
+- Migraciones `MonedaDelCliente` (Terceros) y `MonedaDeLosDocumentosDeVenta` (Facturación). Lo que ya había queda en euros.
+
 ### Entregar pedidos en bloque (V1b3)
 
 **Ventas › Entregar pedidos en bloque** (`/entregas-bloque`, y el botón «Entregar en bloque» de Pedidos) hace de una vez los
@@ -465,6 +490,9 @@ Las facturas anuladas antes de este cambio se liberan al migrar (`FacturacionPor
     dos pedidos facturado por pedido (PDF, factura electrónica y búsqueda); factura directa de un pedido o de un presupuesto; el número del cliente y hasta cuándo se cambia.
 - **Unitarios** (`PresupuestoTests`, `PresupuestoPorPartesTests`, `FacturacionPedidoVentaTests`, `AlbaranVentaTests`, `PeriodosFacturaTests`, `RepartoDeStockTests`): las mismas reglas sobre el dominio.
 - **React** (`presupuestos.test.tsx`; `pedidos-venta.test.tsx`; `traza-ventas.test.tsx`; `entregas-bloque.test.tsx`; `facturacion-bloque.test.tsx`; `albaranes-venta.test.tsx`): lista, filtros, factura de varios y de una parte, ficha, motivos, impresión y envío.
+
+  - `DivisaVentasEndpointsTests`: del presupuesto a la factura en dólares con el 303, VeriFactu y la factura electrónica en euros; cambio acordado y del día; sin cambio; pasar un pedido de una
+    moneda a otra; monedas que no se juntan y una factura por cada una; vencimientos y rectificativa; tarifas y cargos; asientos; ficha e importación; portal. Las reglas, en `DivisaVentasTests`.
 
 ## Futuro (documentado)
 

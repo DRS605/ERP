@@ -314,6 +314,7 @@ public static class ImpresoListadoTerceros
             new("Dto. pronto pago", c.DescuentoProntoPago > 0m ? Porcentaje(c.DescuentoProntoPago) : "—"),
             .. c.FacturarANombre is { } otro ? [new FichaPdfDato("Se factura a", otro)] : Array.Empty<FichaPdfDato>(),
             new("Se le factura", Facturacion(c)),
+            .. c.Divisa is { } moneda ? [new FichaPdfDato("Moneda", moneda)] : Array.Empty<FichaPdfDato>(),
             new("Albaranes", (c.AlbaranValorado ? "Con precios" : "Sin precios") + c.AgrupacionAlbaran switch
             {
                 AgrupacionAlbaran.UnoPorPedido => ", uno por pedido",

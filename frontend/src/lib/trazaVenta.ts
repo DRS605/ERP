@@ -11,8 +11,9 @@ export interface DocumentoDeTraza {
   numero: string;
   fecha: string;
   estado: string;
-  /** Sin IVA. Null en las cartas de porte. */
+  /** Sin IVA y en su moneda. Null en las cartas de porte. */
   base: number | null;
+  divisa?: string;
   /** El número de pedido que da el cliente. */
   referencia: string | null;
   /** Los documentos de los que salió. */

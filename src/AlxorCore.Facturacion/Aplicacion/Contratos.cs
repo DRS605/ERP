@@ -1,5 +1,6 @@
 using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Consultas;
 
 namespace AlxorCore.Facturacion.Aplicacion;
@@ -13,6 +14,15 @@ public sealed record LineaFacturaDto(
     Guid? ProductoId = null, decimal? PorcentajeComision = null, decimal ImporteComision = 0m, KitDeLinea? Kit = null, string? ReferenciaCliente = null,
     IReadOnlyList<PlasticoDeLinea>? Plastico = null, bool EsImpuestoPlastico = false)
 {
+    /// <summary>El precio, la base y las cuotas en la moneda de la factura. Null si es en euros.</summary>
+    public decimal? PrecioDivisa { get; init; }
+
+    public decimal? BaseDivisa { get; init; }
+
+    public decimal? CuotaIvaDivisa { get; init; }
+
+    public decimal? CuotaRecargoDivisa { get; init; }
+
     /// <summary>El albarán con el que se entregó, si la línea viene de uno.</summary>
     public Guid? AlbaranId { get; init; }
 
@@ -48,7 +58,10 @@ public sealed record LineaMargenDto(
     Guid? ClienteId = null, string ClienteNombre = "",
     Guid? ComercialId = null, string ComercialNombre = "");
 
-/// <summary>Vista de una factura.</summary>
+/// <summary>Lo que suma una factura en una moneda.</summary>
+public sealed record ImportesFactura(decimal Base, decimal Iva, decimal Recargo, decimal Retencion, decimal Total);
+
+/// <summary>Vista de una factura. Sus importes son en euros, en los que se declara y se contabiliza; los de su moneda, si es otra, van aparte.</summary>
 public sealed record FacturaDto(
     Guid Id,
     string NumeroCompleto,
@@ -129,8 +142,41 @@ public sealed record FacturaDto(
     public string? EntregadoA => Lineas.Where(l => l.AlbaranId is not null || l.PedidoId is not null || l.PresupuestoId is not null).DistinctBy(l => l.EntregadoAId).ToList() is [var uno]
         ? uno.EntregadoANombre : null;
 
-    /// <summary>Lo que suma cada tipo de impuesto.</summary>
+    /// <summary>Lo que suma cada tipo de impuesto, en euros.</summary>
     public IReadOnlyList<LineaCuadroImpuestos> Impuestos => ContenidoLegalFactura.CuadroImpuestos(this);
+
+    /// <summary>La moneda en la que se le factura al cliente.</summary>
+    public string Divisa { get; init; } = DivisasConocidas.Euro;
+
+    /// <summary>Las unidades de esa moneda que se dan por un euro.</summary>
+    public decimal Cambio { get; init; } = 1m;
+
+    /// <summary>Es un cambio acordado con el cliente. Si no, el del día de la operación.</summary>
+    public bool CambioPactado { get; init; }
+
+    /// <summary>Lo que se le factura en su moneda. Null si es el euro.</summary>
+    public ImportesFactura? EnDivisa { get; init; }
+
+    /// <summary>Lo que suma cada tipo de impuesto en su moneda. Null si es el euro.</summary>
+    public IReadOnlyList<LineaCuadroImpuestos>? ImpuestosDivisa => EnDivisa is null ? null : ContenidoLegalFactura.CuadroImpuestos(EnSuMoneda());
+
+    /// <summary>La misma factura con los importes en la moneda en la que la paga el cliente. Los costes, los márgenes y las comisiones siguen en euros.</summary>
+    public FacturaDto EnSuMoneda() => EnDivisa is not { } d ? this : this with
+    {
+        BaseImponible = d.Base,
+        CuotaIva = d.Iva,
+        RecargoTotal = d.Recargo,
+        RetencionIrpf = d.Retencion,
+        Total = d.Total,
+        Lineas = Lineas.Select(l => l with
+        {
+            PrecioUnitario = l.PrecioDivisa ?? l.PrecioUnitario,
+            Base = l.BaseDivisa ?? l.Base,
+            CuotaIva = l.CuotaIvaDivisa ?? l.CuotaIva,
+            CuotaRecargo = l.CuotaRecargoDivisa ?? l.CuotaRecargo,
+        }).ToList(),
+        Vencimientos = Vencimientos?.Select(v => v with { Importe = v.ImporteDivisa ?? v.Importe }).ToList(),
+    };
 
     public static FacturaDto Desde(Factura f) => new(
         f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaOperacion, f.FechaVencimiento, f.ClienteId, f.ClienteNombre, f.ClienteNif,
@@ -147,6 +193,7 @@ public sealed record FacturaDto(
             AlbaranId = l.AlbaranId, AlbaranNumero = l.AlbaranNumero, AlbaranFecha = l.AlbaranFecha, PedidoId = l.PedidoId, PedidoNumero = l.PedidoNumero,
             PresupuestoId = l.PresupuestoId, PresupuestoNumero = l.PresupuestoNumero, SuReferencia = l.SuReferencia,
             EntregadoAId = l.EntregadoAId, EntregadoANombre = l.EntregadoANombre,
+            PrecioDivisa = l.PrecioDivisa, BaseDivisa = l.BaseDivisa, CuotaIvaDivisa = l.CuotaIvaDivisa, CuotaRecargoDivisa = l.CuotaRecargoDivisa,
         }).ToList(),
         MencionFiscal: f.MencionFiscal, CentroCosteId: f.CentroCosteId, Referencia: f.Referencia, Observaciones: f.Observaciones,
         ComercialId: f.ComercialId, ComercialNombre: f.ComercialNombre,
@@ -155,7 +202,7 @@ public sealed record FacturaDto(
         DescuentoProntoPago: f.DescuentoProntoPago,
         HuellaAnulacion: f.HuellaAnulacion, HuellaAnteriorAnulacion: f.HuellaAnteriorAnulacion, FechaHoraAnulacion: f.GeneracionAnulacion,
         FormaPagoId: f.FormaPagoId, FormaPagoNombre: f.FormaPagoNombre,
-        Vencimientos: f.Vencimientos.OrderBy(v => v.Numero).Select(v => new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe)).ToList(),
+        Vencimientos: f.Vencimientos.OrderBy(v => v.Numero).Select(VencimientoFacturaDto.De).ToList(),
         ImporteComision: f.ImporteComision, ComisionPorLinea: f.ComisionCongelada,
         CentrosCoste: AlxorCore.Nucleo.Aplicacion.RepartoCentros.Partes(f.CentroCosteId, f.RepartoCentros, f.BaseImponible),
         MencionPlastico: f.MencionPlastico,
@@ -168,6 +215,10 @@ public sealed record FacturaDto(
         CreadaEn = f.CreadoEn,
         EstadoEnvioAeat = f.EstadoEnvioAeat,
         ActividadNegocioId = f.ActividadNegocioId,
+        Divisa = f.Divisa,
+        Cambio = f.Moneda.PorEuro,
+        CambioPactado = f.CambioPactado,
+        EnDivisa = f.Moneda.EsEuro ? null : new ImportesFactura(f.BaseDivisa ?? 0m, f.CuotaIvaDivisa ?? 0m, f.RecargoDivisa ?? 0m, f.RetencionDivisa ?? 0m, f.TotalDocumento),
     };
 
     /// <summary>
@@ -219,6 +270,12 @@ public sealed record FacturaResumen(
     public IReadOnlyList<string> Pedidos { get; init; } = [];
 
     public IReadOnlyList<string> Albaranes { get; init; } = [];
+
+    /// <summary>La moneda en la que se le ha facturado. Todos los importes de aquí son en euros.</summary>
+    public string Divisa { get; init; } = DivisasConocidas.Euro;
+
+    /// <summary>Lo que ha de pagar el cliente en su moneda. Null si es el euro.</summary>
+    public decimal? TotalDivisa { get; init; }
 
     /// <summary>Base de las líneas que no llevan IGIC.</summary>
     public decimal BaseSinIgic => BaseImponible - BaseIgic;
@@ -287,8 +344,16 @@ public sealed record CuentaCobroDto(Guid? CuentaId, string Iban, string? Banco)
     public static CuentaCobroDto? De(CuentaDeCobro? c) => c is null ? null : new CuentaCobroDto(c.CuentaId, c.Iban, c.Banco);
 }
 
-/// <summary>Un vencimiento (plazo de cobro) de una factura: su número de orden, su fecha y su importe.</summary>
-public sealed record VencimientoFacturaDto(int Numero, DateOnly Fecha, decimal Importe);
+/// <summary>Un vencimiento (plazo de cobro) de una factura: su número de orden, su fecha y su importe en euros.</summary>
+/// <param name="ImporteDivisa">Lo que paga el cliente en la moneda de la factura. Null si es el euro.</param>
+public sealed record VencimientoFacturaDto(int Numero, DateOnly Fecha, decimal Importe, decimal? ImporteDivisa = null)
+{
+    public static VencimientoFacturaDto De(VencimientoFactura v)
+    {
+        ArgumentNullException.ThrowIfNull(v);
+        return new VencimientoFacturaDto(v.Numero, v.Fecha, v.Importe, v.ImporteDivisa);
+    }
+}
 
 /// <summary>Suma (base imponible) de facturas imputadas a un centro de coste (null = sin centro) en un periodo.</summary>
 public sealed record TotalCentroFactura(Guid? CentroCosteId, decimal Base);

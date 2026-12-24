@@ -4,21 +4,27 @@ import { CABECERA_FORZAR_RIESGO } from "../lib/api";
 import { api } from "../lib/cliente";
 import { AGRUPACIONES_FACTURA, DE_CADA_VEZ, type AgrupacionFactura, type FacturaDeBloque, type FacturaPropuesta, type PropuestaFacturacion } from "../lib/facturacionBloque";
 import type { FormaPago } from "../lib/formasPago";
-import { cantidad, eur, eurPrecio, fecha } from "../lib/format";
+import { loQueSuma } from "../lib/facturas";
+import { cantidad, eur, fecha } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
+import { EURO } from "../lib/divisas";
+import { dineroEn, enPalabras, esEuro } from "../lib/moneda";
 import { redondear } from "../lib/redondeo";
 import { useIr } from "../lib/ruta";
 import { useSeriesDeFactura } from "../lib/series";
 import { sesion } from "../lib/sesion";
 import type { Cliente } from "../lib/tipos";
+import { EnSuMoneda } from "./CampoDivisa";
 import { PERMISO_FORZAR_RIESGO, type useControlRiesgo } from "./ControlRiesgo";
 import { Campo } from "./Ficha";
 import { Modal } from "./Modal";
 
-type AFacturar = Pick<ResumenAlbaran, "id" | "numeroCompleto" | "fecha" | "clienteId" | "clienteNombre" | "facturarAId" | "facturarANombre" | "estado" | "basePendiente" | "referencia" | "pedidos" | "formaPagoNombre">;
-export interface FacturaHecha { id: string; numeroCompleto: string; total: number }
+type AFacturar = Pick<ResumenAlbaran, "id" | "numeroCompleto" | "fecha" | "clienteId" | "clienteNombre" | "facturarAId" | "facturarANombre" | "estado" | "basePendiente" | "referencia" | "pedidos" | "formaPagoNombre" | "divisa" | "basePendienteDivisa">;
+/** Su total es en euros; lo que suma en su moneda, si es otra, va aparte. */
+export interface FacturaHecha { id: string; numeroCompleto: string; total: number; divisa?: string; enDivisa?: { total: number } | null }
 
 interface Props {
+  /** Lo que les falta va en su moneda. */
   albaranes: AFacturar[];
   /** El control de riesgo de la pantalla: el aviso sigue a la vista cuando esto se cierra. */
   riesgo: ReturnType<typeof useControlRiesgo>;
@@ -27,7 +33,7 @@ interface Props {
 }
 
 /** «Factura F-1 emitida: 10 €.» */
-export const facturasEmitidas = (hechas: FacturaHecha[]) => hechas.length === 1 ? `Factura ${hechas[0].numeroCompleto} emitida: ${eur(hechas[0].total)}.`
+export const facturasEmitidas = (hechas: FacturaHecha[]) => hechas.length === 1 ? `Factura ${hechas[0].numeroCompleto} emitida: ${loQueSuma(hechas[0])}.`
   : `${hechas.length} facturas emitidas, de la ${hechas[0].numeroCompleto} a la ${hechas.slice(-1)[0].numeroCompleto}: ${eur(hechas.reduce((t, f) => t + f.total, 0))}.`;
 
 /** Factura lo que queda de uno o varios albaranes que paga el mismo cliente, o una parte: todo junto o en las facturas que él quiera (una por pedido, por referencia…), que se ven antes de emitirlas. */
@@ -50,6 +56,11 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
   const ids = enOrden.map((a) => a.id).join(",");
   const ir = useIr();
   const clienteId = pagadorDe(enOrden[0]);
+  // El servidor no deja mezclar monedas en una factura: mientras se eligen las facturas se ven en euros.
+  const mezcla = enOrden.some((a) => (a.divisa ?? EURO) !== (enOrden[0].divisa ?? EURO));
+  const divisa = mezcla ? EURO : enOrden[0].divisa;
+  const falta = (a: AFacturar) => (mezcla ? a.basePendiente : a.basePendienteDivisa ?? a.basePendiente);
+  const { dinero, unitario } = dineroEn(divisa);
   const conOtros = enOrden.some((a) => a.facturarAId);
   // Con un solo albarán de un solo pedido no hay nada que repartir.
   const cabenVarias = enOrden.length > 1 || enOrden[0].pedidos.length > 1;
@@ -95,7 +106,7 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
   const deFactura = useSeriesDeFactura(dia);
   const ahora = (l: LineaAlbaran) => (l.id in escrito ? numeroDe(escrito[l.id]) ?? 0 : l.pendienteFacturar);
   const baseDe = (l: LineaAlbaran) => redondear(ahora(l) * (l.precioUnitario ?? 0) * (1 - l.porcentajeDescuento / 100));
-  const base = parte && lineas ? lineas.reduce((t, x) => t + baseDe(x.linea), 0) : enOrden.reduce((t, a) => t + a.basePendiente, 0);
+  const base = parte && lineas ? lineas.reduce((t, x) => t + baseDe(x.linea), 0) : enOrden.reduce((t, a) => t + falta(a), 0);
 
   // Una factura recapitulativa solo reúne operaciones de un mismo mes natural (art. 13 del Reglamento de facturación).
   const meses = new Set(enOrden.map((a) => a.fecha.slice(0, 7))).size;
@@ -174,6 +185,7 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
         <label className="casilla"><input type="checkbox" checked={parte} onChange={(e) => setParte(e.target.checked)} />Facturar solo una parte</label>
         {ir && hechas.length === 0 && <button type="button" className="btn small terciario" onClick={() => ir(`/facturas/nuevo?albaran=${ids}`)}>Añadir algo más a la factura</button>}
       </div>
+      {!repartidas && !esEuro(divisa) && <p className="aviso" role="note">La factura se hace en {enPalabras(divisa)}, como sus albaranes.</p>}
       {meses > 1 && !repartidas && <p className="aviso" role="note">Hay entregas de {meses} meses distintos. Una factura solo puede reunir las de un mismo mes natural: factura las de cada mes por separado.</p>}
       {repartidas && fallo && <p className="aviso error" role="alert">{fallo}</p>}
       {repartidas && (porRiesgo || forzar) && sesion.tienePermiso(PERMISO_FORZAR_RIESGO) && <label className="casilla"><input type="checkbox" checked={forzar} onChange={(e) => setForzar(e.target.checked)} />Facturar aunque supere su límite de riesgo</label>}
@@ -191,11 +203,11 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
                     <input type="number" step="any" min={0} max={l.pendienteFacturar} className="num" aria-label={`Cuánto se factura de ${l.descripcion} del ${albaran.numeroCompleto}`}
                       value={l.id in escrito ? escrito[l.id] : l.pendienteFacturar} onChange={(e) => setEscrito((x) => ({ ...x, [l.id]: e.target.value }))} />
                   </td>
-                  <td data-titulo="Precio" className="num">{eurPrecio(l.precioUnitario, 6)}{l.porcentajeDescuento > 0 && <span className="dato-menor">−{cantidad(l.porcentajeDescuento)} %</span>}</td>
-                  <td data-titulo="Base" className="num">{eur(baseDe(l))}</td>
+                  <td data-titulo="Precio" className="num">{unitario(l.precioUnitario, 6)}{l.porcentajeDescuento > 0 && <span className="dato-menor">−{cantidad(l.porcentajeDescuento)} %</span>}</td>
+                  <td data-titulo="Base" className="num">{dinero(baseDe(l))}</td>
                 </tr>
               ))}
-              <tr className="fila-total"><td colSpan={5}>Base imponible</td><td className="num">{eur(base)}</td></tr>
+              <tr className="fila-total"><td colSpan={5}>Base imponible</td><td className="num">{dinero(base)}</td></tr>
             </tbody>
           </table>
         ) : (
@@ -203,9 +215,9 @@ export function FacturarAlbaranes({ albaranes, riesgo, onHechas, onCerrar }: Pro
             <thead><tr><th>Albarán</th><th>Fecha</th>{conOtros && <th>Entregado a</th>}<th>Referencia</th><th className="num">Por facturar</th></tr></thead>
             <tbody>
               {enOrden.map((a) => (
-                <tr key={a.id}><td data-titulo="Albarán" className="mono">{a.numeroCompleto}</td><td data-titulo="Fecha">{fecha(a.fecha)}</td>{conOtros && <td data-titulo="Entregado a">{a.clienteNombre}</td>}<td data-titulo="Referencia">{a.referencia}</td><td data-titulo="Por facturar" className="num">{eur(a.basePendiente)}</td></tr>
+                <tr key={a.id}><td data-titulo="Albarán" className="mono">{a.numeroCompleto}</td><td data-titulo="Fecha">{fecha(a.fecha)}</td>{conOtros && <td data-titulo="Entregado a">{a.clienteNombre}</td>}<td data-titulo="Referencia">{a.referencia}</td><td data-titulo="Por facturar" className="num">{dinero(falta(a))}</td></tr>
               ))}
-              <tr className="fila-total"><td colSpan={conOtros ? 4 : 3}>Base imponible</td><td className="num">{eur(base)}</td></tr>
+              <tr className="fila-total"><td colSpan={conOtros ? 4 : 3}>Base imponible</td><td className="num">{dinero(base)}</td></tr>
             </tbody>
           </table>
         )}
@@ -229,7 +241,7 @@ function Repartidas({ propuesta, fallo }: { propuesta: PropuestaFacturacion | nu
               <td data-titulo="Factura"><div>{f.detalle ?? fecha(f.periodoHasta)}{notas(f).map((n) => <span key={n} className="dato-menor mal">{n}</span>)}</div></td>
               <td data-titulo="Albaranes" className="mono">{f.albaranes.map((a) => a.numeroCompleto).join(", ")}</td>
               <td data-titulo="Base" className="num">{eur(f.albaranes.reduce((t, a) => t + a.base, 0))}</td>
-              <td data-titulo="Total" className="num">{f.factura && eur(f.factura.total)}</td>
+              <td data-titulo="Total" className="num"><div>{f.factura && <>{eur(f.factura.total)}<EnSuMoneda divisa={f.factura.divisa} importe={f.factura.totalDivisa} /></>}</div></td>
             </tr>
           ))}
           <tr className="fila-total"><td colSpan={3}>{propuesta.facturas.length === 1 ? "Una factura" : `${propuesta.facturas.length} facturas`}</td><td className="num">{eur(total)}</td></tr>

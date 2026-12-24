@@ -54,8 +54,10 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
         return new PngByteQRCode(datos).GetGraphic(12, drawQuietZones: false);
     }
 
-    private static Document FacturaA4(FacturaDto factura, EmpresaDto emisor)
+    private static Document FacturaA4(FacturaDto enEuros, EmpresaDto emisor)
     {
+        // El cliente la ve en su moneda; el QR y el registro que comprueba la AEAT van en euros.
+        var factura = enEuros.EnSuMoneda();
         var color = PlantillaImpreso.ColorMarca(emisor);
         var hayDescuentos = ContenidoLegalFactura.HayDescuentos(factura);
         var impuesto = ContenidoLegalFactura.NombreImpuesto(factura);
@@ -67,7 +69,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
             {
                 Anulado = ContenidoLegalFactura.EsAnulada(factura) ? "Anulada" : null,
             };
-            pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, color, titulo, QrDeCotejo(factura, emisor)));
+            pagina.Header().Element(c => PlantillaImpreso.EscribirCabecera(c, emisor, color, titulo, QrDeCotejo(enEuros, emisor)));
 
             pagina.Content().PaddingTop(16).Column(col =>
             {
@@ -88,6 +90,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                     ("Transportista", factura.TransportistaNombre),
                     ("Incoterm", factura.Incoterm),
                     ("Portes", PlantillaImpreso.EscribirPortes(factura.Portes)),
+                    ("Moneda", PlantillaImpreso.Moneda(factura.Divisa)),
                 ]);
 
                 // Rectificativa: su condición, la factura que rectifica y la causa (art. 15 del RD 1619/2012).
@@ -135,7 +138,11 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                         .. factura.RecargoTotal != 0m ? [("Recargo de equivalencia", factura.RecargoTotal)] : Array.Empty<(string, decimal)>(),
                         .. factura.RetencionIrpf != 0m ? [($"Retención IRPF ({ContenidoLegalFactura.Porcentaje(factura.PorcentajeIrpf)})", -factura.RetencionIrpf)] : Array.Empty<(string, decimal)>(),
                     ],
-                    "Total", factura.Total);
+                    "Total", factura.Total, factura.Divisa);
+                if (factura.EnDivisa is not null)
+                {
+                    PlantillaImpreso.EscribirContravalor(col, enEuros, impuesto);
+                }
 
                 // Los plazos cuando son varios, con la fecha y el importe de cada uno, y la cuenta en la que tiene que ingresar.
                 var plazos = factura.Vencimientos is { Count: > 1 } ? factura.Vencimientos : [];
@@ -152,7 +159,7 @@ internal sealed class GeneradorPdfFacturaQuestPdf : IGeneradorPdfFactura
                                 PlantillaImpreso.Rotulo(venc, "Vencimientos");
                                 foreach (var plazo in plazos.OrderBy(p => p.Fecha).ThenBy(p => p.Numero))
                                 {
-                                    venc.Item().Text($"{plazo.Fecha:dd/MM/yyyy}: {Redondeo.Formatear(plazo.Importe)} €").FontSize(9);
+                                    venc.Item().Text($"{plazo.Fecha:dd/MM/yyyy}: {PlantillaImpreso.Importe(plazo.Importe, factura.Divisa)}").FontSize(9);
                                 }
                             });
                         }

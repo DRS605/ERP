@@ -42,6 +42,18 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("integer")
                         .HasColumnName("bultos");
 
+                    b.Property<decimal>("Cambio")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(24,14)")
+                        .HasDefaultValue(1m)
+                        .HasColumnName("cambio");
+
+                    b.Property<bool>("CambioPactado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("cambio_pactado");
+
                     b.Property<Guid?>("CentroCosteId")
                         .HasColumnType("uuid")
                         .HasColumnName("centro_coste_id");
@@ -86,6 +98,14 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("direccion_envio");
+
+                    b.Property<string>("Divisa")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("EUR")
+                        .HasColumnName("divisa");
 
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
@@ -544,9 +564,25 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(120)")
                         .HasColumnName("almacen_nombre");
 
+                    b.Property<decimal?>("BaseDivisa")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("base_divisa");
+
                     b.Property<decimal>("BaseImponible")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("base_imponible");
+
+                    b.Property<decimal>("Cambio")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(24,14)")
+                        .HasDefaultValue(1m)
+                        .HasColumnName("cambio");
+
+                    b.Property<bool>("CambioPactado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("cambio_pactado");
 
                     b.Property<Guid?>("CentroCosteId")
                         .HasColumnType("uuid")
@@ -614,6 +650,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("cuota_iva");
 
+                    b.Property<decimal?>("CuotaIvaDivisa")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("cuota_iva_divisa");
+
                     b.Property<decimal>("DescuentoProntoPago")
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("descuento_pronto_pago");
@@ -622,6 +662,14 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("direccion_envio");
+
+                    b.Property<string>("Divisa")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("EUR")
+                        .HasColumnName("divisa");
 
                     b.Property<int>("Ejercicio")
                         .HasColumnType("integer")
@@ -792,6 +840,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("presupuesto_id");
 
+                    b.Property<decimal?>("RecargoDivisa")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("recargo_divisa");
+
                     b.Property<bool>("RecargoEquivalencia")
                         .HasColumnType("boolean")
                         .HasColumnName("recargo_equivalencia");
@@ -816,6 +868,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("reparto_centros")
                         .HasDefaultValueSql("'[]'::jsonb");
 
+                    b.Property<decimal?>("RetencionDivisa")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("retencion_divisa");
+
                     b.Property<decimal>("RetencionIrpf")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("retencion_irpf");
@@ -834,6 +890,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                     b.Property<decimal>("Total")
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("total");
+
+                    b.Property<decimal?>("TotalDivisa")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("total_divisa");
 
                     b.Property<Guid?>("TransportistaId")
                         .HasColumnType("uuid")
@@ -1135,6 +1195,18 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("character varying(200)")
                         .HasColumnName("almacen_nombre");
 
+                    b.Property<decimal>("Cambio")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(24,14)")
+                        .HasDefaultValue(1m)
+                        .HasColumnName("cambio");
+
+                    b.Property<bool>("CambioPactado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("cambio_pactado");
+
                     b.Property<Guid?>("CentroCosteId")
                         .HasColumnType("uuid")
                         .HasColumnName("centro_coste_id");
@@ -1166,6 +1238,14 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("direccion_envio");
+
+                    b.Property<string>("Divisa")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("EUR")
+                        .HasColumnName("divisa");
 
                     b.Property<int>("Ejercicio")
                         .HasColumnType("integer")
@@ -1299,6 +1379,18 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("base_imponible");
 
+                    b.Property<decimal>("Cambio")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(24,14)")
+                        .HasDefaultValue(1m)
+                        .HasColumnName("cambio");
+
+                    b.Property<bool>("CambioPactado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("cambio_pactado");
+
                     b.Property<Guid>("ClienteId")
                         .HasColumnType("uuid")
                         .HasColumnName("cliente_id");
@@ -1322,6 +1414,14 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("numeric(14,2)")
                         .HasDefaultValue(0m)
                         .HasColumnName("cuota_recargo");
+
+                    b.Property<string>("Divisa")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("EUR")
+                        .HasColumnName("divisa");
 
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid")
@@ -2041,6 +2141,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(14,2)")
                                 .HasColumnName("base");
 
+                            b1.Property<decimal?>("BaseDivisa")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("base_divisa");
+
                             b1.Property<decimal>("Cantidad")
                                 .HasColumnType("numeric(14,3)")
                                 .HasColumnName("cantidad");
@@ -2072,9 +2176,17 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                                 .HasColumnType("numeric(14,2)")
                                 .HasColumnName("cuota_iva");
 
+                            b1.Property<decimal?>("CuotaIvaDivisa")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("cuota_iva_divisa");
+
                             b1.Property<decimal>("CuotaRecargo")
                                 .HasColumnType("numeric(14,2)")
                                 .HasColumnName("cuota_recargo");
+
+                            b1.Property<decimal?>("CuotaRecargoDivisa")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("cuota_recargo_divisa");
 
                             b1.Property<string>("Descripcion")
                                 .IsRequired()
@@ -2148,6 +2260,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<decimal>("PorcentajeRecargo")
                                 .HasColumnType("numeric(5,2)")
                                 .HasColumnName("porcentaje_recargo");
+
+                            b1.Property<decimal?>("PrecioDivisa")
+                                .HasColumnType("numeric(18,6)")
+                                .HasColumnName("precio_divisa");
 
                             b1.Property<decimal?>("PrecioEnUnidadPrecio")
                                 .HasColumnType("numeric(18,6)")
@@ -2258,6 +2374,10 @@ namespace AlxorCore.Facturacion.Infraestructura.Persistencia.Migraciones
                             b1.Property<decimal>("Importe")
                                 .HasColumnType("numeric(14,2)")
                                 .HasColumnName("importe");
+
+                            b1.Property<decimal?>("ImporteDivisa")
+                                .HasColumnType("numeric(14,2)")
+                                .HasColumnName("importe_divisa");
 
                             b1.Property<int>("Numero")
                                 .HasColumnType("integer")

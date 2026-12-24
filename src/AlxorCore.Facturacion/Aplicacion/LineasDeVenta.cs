@@ -17,8 +17,9 @@ public sealed record PrecioAcordado(Guid ProductoId, decimal Precio, decimal Des
 /// Lo escribe una persona: donde su tarifa no deja cambiar el precio, ha de ser el suyo. Falso en lo que sale de otro documento —la
 /// factura de un pedido o de un presupuesto, una periódica, una rectificativa—, que lleva el precio que se acordó.
 /// </param>
+/// <param name="Moneda">La del documento: en ella salen los precios.</param>
 /// <param name="Acordados">Los precios que el documento ya tenía: valen aunque la tarifa haya cambiado después.</param>
-public sealed record VentaConTarifa(PreciosDeVenta Precios, ReferenciasParaVender Referencias, Guid? ClienteId, DateOnly Fecha, bool AMano, IReadOnlyCollection<PrecioAcordado>? Acordados = null);
+public sealed record VentaConTarifa(PreciosDeVenta Precios, ReferenciasParaVender Referencias, Guid? ClienteId, DateOnly Fecha, bool AMano, MonedaDocumento Moneda, IReadOnlyCollection<PrecioAcordado>? Acordados = null);
 
 /// <summary>El precio y el descuento de cada línea de un documento de venta: los que trae o los que le tocan al cliente ese día por esa cantidad.</summary>
 internal sealed class PreciosDeLineas
@@ -39,32 +40,32 @@ internal sealed class PreciosDeLineas
     public static async Task<PreciosDeLineas> AbrirAsync(Guid? empresaId, VentaConTarifa? venta, IReadOnlyCollection<ProductoDto> articulos, bool faltaAlguno, CancellationToken ct)
     {
         var libro = venta is not null && empresaId is { } id && articulos.Count > 0 && (faltaAlguno || venta.AMano)
-            ? await venta.Precios.DeClienteAsync(id, venta.ClienteId, venta.Fecha, articulos, ct).ConfigureAwait(false)
+            ? await venta.Precios.DeClienteAsync(id, venta.ClienteId, venta.Fecha, articulos, venta.Moneda.EsEuro ? null : (venta.Moneda.Divisa, venta.Moneda.Tasa), ct).ConfigureAwait(false)
             : null;
         return new PreciosDeLineas(libro, venta);
     }
 
     /// <summary>
     /// El precio de una unidad base sin el descuento, y el descuento en %. Lo que venga sin precio ni descuento lleva los de su tarifa;
-    /// un precio sin descuento va sin él, y un descuento sin precio se aplica al de su tarifa.
+    /// un precio sin descuento va sin él, y un descuento sin precio se aplica al de su tarifa. En la moneda del documento.
     /// </summary>
     public Resultado<(decimal Precio, decimal Descuento)> DeLinea(ProductoDto articulo, decimal cantidad, decimal? precio, decimal? descuento)
     {
         if (_libro is null)
         {
-            return Resultado.Ok((precio ?? articulo.PrecioUnitario, descuento ?? 0m));
+            return Resultado.Ok((precio ?? _venta?.Moneda.PrecioDeEuros(articulo.PrecioUnitario) ?? articulo.PrecioUnitario, descuento ?? 0m));
         }
 
-        var suyo = _libro.Precio(articulo, cantidad);
+        var suyo = _libro.Precio(articulo, cantidad).En(_venta!.Moneda.Tasa);
         if (precio is null && descuento is null)
         {
             return Resultado.Ok((suyo.Precio, suyo.Descuento));
         }
 
         var (puesto, conDescuento) = (precio ?? suyo.Precio, descuento ?? 0m);
-        return _venta!.AMano && !suyo.PermiteCambiar && Math.Abs((puesto * (1m - (conDescuento / 100m))) - suyo.Neto) > Tolerancia && !YaLoTenia(articulo.Id, puesto, conDescuento)
+        return _venta.AMano && !suyo.PermiteCambiar && Math.Abs((puesto * (1m - (conDescuento / 100m))) - suyo.Neto) > Tolerancia && !YaLoTenia(articulo.Id, puesto, conDescuento)
             ? Resultado.Fallo<(decimal, decimal)>(Error.Validacion("precio.no_se_puede_cambiar",
-                $"El precio de «{articulo.Nombre}» no se puede cambiar en el documento: {DeDonde(suyo)} lo deja en {Redondeo.FormatearPrecio(suyo.Neto)} €."))
+                $"El precio de «{articulo.Nombre}» no se puede cambiar en el documento: {DeDonde(suyo)} lo deja en {Redondeo.FormatearPrecio(suyo.Neto)} {_venta.Moneda.Simbolo}."))
             : Resultado.Ok((puesto, conDescuento));
     }
 
@@ -103,7 +104,9 @@ public sealed class LineasDeVenta
     }
 
     /// <summary>Los precios de un cliente (o de una venta sin cliente) para un documento de ese día.</summary>
-    public VentaConTarifa Venta(Guid? clienteId, DateOnly fecha, bool aMano, IReadOnlyCollection<PrecioAcordado>? acordados = null) => new(_precios, _referencias, clienteId, fecha, aMano, acordados);
+    /// <param name="moneda">La del documento: en ella salen los precios.</param>
+    public VentaConTarifa Venta(Guid? clienteId, DateOnly fecha, bool aMano, MonedaDocumento moneda, IReadOnlyCollection<PrecioAcordado>? acordados = null) =>
+        new(_precios, _referencias, clienteId, fecha, aMano, moneda, acordados);
 
     /// <summary>Resuelve las líneas. Las que no llevan IVA ni artículo toman el de por defecto de la empresa (ajuste <c>ventas.iva_defecto</c>).</summary>
     public async Task<Resultado<List<NuevaLinea>>> ResolverAsync(Guid empresaId, IReadOnlyList<LineaComando> lineas, VentaConTarifa venta, IvaResuelto? ivaRegimen = null,

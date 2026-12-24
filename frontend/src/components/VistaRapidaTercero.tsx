@@ -363,6 +363,7 @@ export function VistaRapidaCliente({ cliente: c, riesgo, bloqueos, maestros, mar
           filas={[
             ["Se factura a", c.facturarAId ? <Enlace a={`/clientes/${c.facturarAId}`}>{c.facturarANombre}</Enlace> : null],
             ["Forma de pago", nombreDe(formasPago, c.formaPagoDefectoId) ?? "La de la empresa"],
+            ["Divisa", c.divisa],
             ["Comercial", nombreDe(comerciales, c.comercialId) ?? "Sin comercial"],
             ["Tarifa", nombreDe(tarifas, c.tarifaId)],
             ["Zona de reparto", c.zonaRepartoId ? `${nombreDe(zonas, c.zonaRepartoId)}${dias ? ` · ${dias}` : ""}` : null],

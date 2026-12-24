@@ -4,6 +4,7 @@ import { laDelCliente, type CabeceraVenta } from "../lib/cabeceraVenta";
 import { useCentrosCoste } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
+import { leerDivisas, type DivisaConCambio } from "../lib/divisas";
 import type { FormaPago } from "../lib/formasPago";
 import type { Almacen } from "../lib/movimientosStock";
 import type { CondicionPortes, Opcion } from "../lib/tipos";
@@ -25,15 +26,17 @@ export function useMaestrosVenta(activo: boolean) {
   const [transportistas, setTransportistas] = useState<Transportista[]>([]);
   const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
   const [formasPago, setFormasPago] = useState<FormaPago[]>([]);
+  const [divisas, setDivisas] = useState<DivisaConCambio[]>([]);
   const centros = useCentrosCoste();
   useEffect(() => {
     if (!activo) return;
     api.get<Opcion[]>("/comerciales").then((l) => setComerciales(Array.isArray(l) ? l : [])).catch(() => undefined);
     api.get<Transportista[]>("/transportistas").then((l) => setTransportistas(Array.isArray(l) ? l : [])).catch(() => undefined);
     api.get<FormaPago[]>("/formas-pago?uso=cobros").then((l) => setFormasPago(Array.isArray(l) ? l : [])).catch(() => undefined);
+    void leerDivisas().then(setDivisas);
     void leerAlmacenes().then(setAlmacenes);
   }, [activo]);
-  return { comerciales, transportistas, almacenes, centros, formasPago };
+  return { comerciales, transportistas, almacenes, centros, formasPago, divisas };
 }
 
 /** De dónde sale. Con un solo almacén no hay nada que elegir. */

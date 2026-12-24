@@ -63,6 +63,8 @@ public static class DivisasConocidas
 
     public static bool EsEuro(string? codigo) => string.Equals(codigo?.Trim(), Euro, StringComparison.OrdinalIgnoreCase);
 
+    public static bool EsLaMisma(string? una, string? otra) => string.Equals(una?.Trim(), otra?.Trim(), StringComparison.OrdinalIgnoreCase);
+
     public static string? Normalizar(string? codigo) => Buscar(codigo)?.Codigo;
 
     /// <summary>La del código, sin mirar mayúsculas ni espacios. Null si no está en el catálogo.</summary>
@@ -86,6 +88,28 @@ public static class TasaDeCambio
 
     /// <summary>Cuántas unidades se dan por un euro cuando una vale tantos euros.</summary>
     public static decimal PorEuro(decimal tasaEur) => tasaEur > 0m ? Math.Round(1m / tasaEur, DecimalesPorEuro, MidpointRounding.AwayFromZero) : 0m;
+
+    /// <summary>Ninguna moneda vale tantos euros.</summary>
+    public const decimal Maxima = 1_000_000m;
+
+    /// <summary>
+    /// ¿Se aleja demasiado de otro? Se mueve más de una cuarta parte, o se parece más al otro puesto al revés que al otro: un dólar a 0,92 por euro cuando está a 1,08.
+    /// </summary>
+    public static bool SeAleja(decimal tasaEur, decimal otra)
+    {
+        var salto = Math.Abs((tasaEur / otra) - 1m);
+        return salto > 0.25m || (salto > 0.05m && Math.Abs((tasaEur * otra) - 1m) < salto / 2m);
+    }
+
+    /// <summary>
+    /// El precio de una unidad que resulta de un cambio, con los decimales de un precio. El que ya era exacto —el de una tarifa en esa misma moneda, que pasa por
+    /// el euro y vuelve— se queda con los suyos.
+    /// </summary>
+    public static decimal PrecioConvertido(decimal precio)
+    {
+        var exacto = Redondeo.PrecioLinea(precio);
+        return Math.Abs(precio - exacto) < 0.00000001m ? exacto : Redondeo.Precio(precio);
+    }
 
     public static decimal Redondear(decimal tasaEur) => Math.Round(tasaEur, Decimales, MidpointRounding.AwayFromZero);
 }

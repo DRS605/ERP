@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode, type SetStateAction } from "react";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { CamposNotas, nombreIncoterm, useMaestrosVenta } from "../components/CabeceraVenta";
+import { EnEuros } from "../components/CampoDivisa";
 import { ClienteDocumento } from "../components/ClienteDocumento";
 import { CamposAlbaran, CamposEnvio } from "../components/DatosAlbaran";
 import { EnLaFactura, FilasAparte, ResumenCargos } from "../components/CargosDocumento";
@@ -20,10 +21,11 @@ import { cargoEscrito, cuerpoCargo, useCargosDocumento } from "../lib/cargosVent
 import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { PORTES } from "../lib/comercioExterior";
-import { cantidad, eur, eurPrecio, fecha, fechaHora } from "../lib/format";
+import { cantidad, fecha, fechaHora } from "../lib/format";
 import { etiquetaCorta, nombreImpuesto, useImpuestos } from "../lib/impuestos";
 import { conRecuperadas, faltaEnLineas, ivaDeLinea, lineasPorCalcular, type LineaEnAlbaran, type ParaAlbaran } from "../lib/lineasAlbaran";
 import { descargarListado } from "../lib/listadoTerceros";
+import { ContextoMoneda, dineroEn, enLaDeSusDocumentos, monedaDe, textoMoneda, useCambioDeDivisa, useMonedaDeVenta } from "../lib/moneda";
 import { aQuienSeFactura, useCambioDePagador, usePagador } from "../lib/pagadorVenta";
 import { useTiposIvaEmpresa } from "../lib/regimenIva";
 import { rutaCartaDeAlbaranes } from "../lib/cartasPorte";
@@ -81,7 +83,8 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   }, [a.clienteId]);
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
   const cerrados = conAlgoFacturado(a);
-  const cargos = useCargosDocumento({ clienteId: abierto(a.estado) ? a.clienteId : "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: edita ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha, repartidos: cerrados });
+  const moneda = useMonedaDeVenta(form, form.fecha, a);
+  const cargos = useCargosDocumento({ clienteId: abierto(a.estado) ? a.clienteId : "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: edita ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha, repartidos: cerrados, moneda });
   const { empezar } = cargos;
   useEffect(() => {
     setForm(formularioDeAlbaran(a));
@@ -93,6 +96,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   const poner = (cambio: Partial<FormularioAlbaran>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
   const cambiarPagador = useCambioDePagador({ form, poner, setLineas, cargos, cliente, actual: pagador, tiposIva, impuestos });
+  const cambiarDivisa = useCambioDeDivisa({ form, poner, setLineas, cargos, moneda, fecha: form.fecha, guardada: a });
   const guardadas = useMemo(() => formularioDeAlbaran(a).lineas, [a]);
   // Con algo facturado, los cargos y abonos ya no se cambian: no se mandan.
   const cuerpo = () => ({ ...cuerpoAlbaran(form, suIva), cargos: cerrados ? null : cargos.cuerpo().cargos });
@@ -128,6 +132,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   const reabrir = () => hacer("reabrir", "Vuelve a estar por facturar.")().catch((e: Error) => toast(e.message, "err"));
   const imprimir = (valorado: boolean) => descargarListado(`/albaranes-venta/${a.id}/pdf?valorado=${valorado}`, `Albaran-${a.numeroCompleto.replace(/\//g, "-")}.pdf`).catch((e: Error) => toast(e.message, "err"));
 
+  const { dinero, unitario } = dineroEn(a.divisa);
   const estado = ESTADOS_ALBARAN[a.estado];
   const centro = maestros.centros.find((c) => c.id === a.centroCosteId);
   const lista = (datos: [string, ReactNode][]) => <dl className="datos-lote sin-raya">{datos.filter(([, v]) => v).map(([t, v]) => <div key={t}><dt>{t}</dt><dd>{v}</dd></div>)}</dl>;
@@ -138,7 +143,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
     [a.pedidos.length === 1 ? "Pedido" : "Pedidos", a.pedidos.length > 0 && <DocumentosEnlazados documentos={a.pedidos} base="/pedidos-venta" />],
     [a.presupuestos?.length === 1 ? "Presupuesto" : "Presupuestos", !!a.presupuestos?.length && <DocumentosEnlazados documentos={a.presupuestos} base="/presupuestos" />],
     [a.facturas.length === 1 ? "Factura" : "Facturas", a.facturas.length > 0 && <DocumentosEnlazados documentos={a.facturas} base="/facturas" />],
-    ["Sin facturar", a.basePendiente !== 0 && a.basePendiente !== a.base && eur(a.basePendiente)],
+    ["Sin facturar", a.basePendiente !== 0 && a.basePendiente !== a.base && dinero(a.basePendiente)],
   ];
 
   const tipoDe = (codigo: string) => {
@@ -164,10 +169,10 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
               </td>
               <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
               {facturado && <td data-titulo="Facturado" className="num">{l.cantidadFacturada ? cantidad(l.cantidadFacturada) : ""}</td>}
-              <td data-titulo="Precio" className="num">{l.precioUnitario === null ? <span className="mal">Sin precio</span> : eurPrecio(l.precioUnitario, 6)}</td>
+              <td data-titulo="Precio" className="num">{l.precioUnitario === null ? <span className="mal">Sin precio</span> : unitario(l.precioUnitario, 6)}</td>
               <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>
               <td data-titulo="Impuesto">{tipoDe(l.codigoIva)}</td>
-              <td data-titulo="Base" className="num">{l.precioUnitario === null ? "" : eur(l.base)}</td>
+              <td data-titulo="Base" className="num">{l.precioUnitario === null ? "" : dinero(l.base)}</td>
             </tr>
           ))}
         </tbody>
@@ -179,11 +184,12 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
     <>
       <div className="totales-documento">
         <FilasAparte cargos={a.cargos} neto={a.lineas.reduce((suma, l) => suma + l.base, 0)} />
-        <TotalDocumento etiqueta="Base imponible" valor={eur(t.base)} />
-        {t.desglose.filter((d) => d.base !== 0 || t.desglose.length === 1).map((d) => <TotalDocumento key={`${d.codigoIva}`} etiqueta={`${nombreImpuesto([d.codigoIva])} ${cantidad(d.porcentaje)} %${t.desglose.length > 1 ? ` de ${eur(d.base)}` : ""}`} valor={eur(d.cuota)} />)}
-        {t.recargo !== 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={eur(t.recargo)} />}
-        <TotalDocumento etiqueta="Total" valor={eur(t.total)} fuerte />
+        <TotalDocumento etiqueta="Base imponible" valor={dinero(t.base)} />
+        {t.desglose.filter((d) => d.base !== 0 || t.desglose.length === 1).map((d) => <TotalDocumento key={`${d.codigoIva}`} etiqueta={`${nombreImpuesto([d.codigoIva])} ${cantidad(d.porcentaje)} %${t.desglose.length > 1 ? ` de ${dinero(d.base)}` : ""}`} valor={dinero(d.cuota)} />)}
+        {t.recargo !== 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={dinero(t.recargo)} />}
+        <TotalDocumento etiqueta="Total" valor={dinero(t.total)} fuerte />
       </div>
+      <EnEuros total={t.total} />
       <ResumenCargos cargos={a.cargos} />
       <EnLaFactura cargos={cargos.enLaFactura} />
     </>
@@ -198,7 +204,7 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
   ]);
 
   return (
-    <>
+    <ContextoMoneda.Provider value={edita ? moneda : monedaDe(a)}>
       <Ficha titulo={`Albarán ${a.numeroCompleto}`} sigueAbierta soloLectura={!edita} onCerrar={onCerrar}
         onGuardar={async () => { if (edita) await guardar(); }}
         principal={edita ? { texto: "Facturar", onHacer: facturar } : undefined}
@@ -223,8 +229,9 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
                 {sinPrecio > 0 && abierto(a.estado) && <p className="aviso" role="note">{sinPrecio === 1 ? "Hay una línea sin precio" : `Hay ${sinPrecio} líneas sin precio`}: hasta ponerlo no se puede facturar.</p>}
                 {/* Con algo ya facturado, no cambia a quién se factura. */}
                 {edita && <ClienteDocumento cliente={{ id: a.clienteId, nombre: a.clienteNombre, codigo: cliente?.codigo }} pagador={pagador} onPagador={cerrados ? undefined : cambiarPagador} />}
-                {lista([...suyos, ...(edita ? [] : [["Referencia", a.referencia], ["Comercial", a.comercialNombre], ["Forma de pago", a.formaPagoNombre ?? a.formaPagoCliente], ["Centro de coste", centro && textoCentro(centro)]] as [string, ReactNode][])])}
-                {edita && <CamposAlbaran form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} suAlmacen={a.almacenId ?? ""} almacenFijo={conCarta} />}
+                {lista([...suyos, ...(edita ? [] : [["Referencia", a.referencia], ["Comercial", a.comercialNombre], ["Forma de pago", a.formaPagoNombre ?? a.formaPagoCliente], ["Divisa", textoMoneda(a)], ["Centro de coste", centro && textoCentro(centro)]] as [string, ReactNode][])])}
+                {edita && <CamposAlbaran form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} suAlmacen={a.almacenId ?? ""} almacenFijo={conCarta}
+                  divisa={{ moneda, cambiar: cambiarDivisa, fija: cerrados || form.lineas.some((l) => l.origen) }} />}
                 <h3 className="seccion-ficha">Lo que se entregó</h3>
                 {edita && conCarta && <p className="aviso" role="note">Va en la carta de porte {a.cartas[0].numeroCompleto}, que dice qué mercancía lleva: para cambiar lo que se entrega, {a.cartas[0].envios > 1 ? "quítalo de la carta antes, o anúlala" : "anúlala antes"}.</p>}
                 {edita ? (
@@ -269,8 +276,8 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
         </DialogoMotivo>
       )}
       {recuperables && (
-        <RecuperarLineas documentos={recuperables.documentos ?? []} albaranes={recuperables.albaranes} puestas={form.lineas} guardadas={guardadas} onCerrar={() => setRecuperables(null)}
-          onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperables(null); }} />
+        <RecuperarLineas documentos={recuperables.documentos ?? []} albaranes={recuperables.albaranes} puestas={form.lineas} guardadas={guardadas} divisa={form.divisa} onCerrar={() => setRecuperables(null)}
+          onRecuperar={(nuevas) => { enLaDeSusDocumentos(recuperables.documentos ?? [], nuevas, { form, poner, cambiarDivisa }); setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperables(null); }} />
       )}
       {dialogo === "enviar" && <EnviarDocumento que={`el albarán ${a.numeroCompleto}`} ruta={`/albaranes-venta/${a.id}`} onCerrar={() => setDialogo(null)} />}
       {dialogo === "facturar" && (
@@ -278,6 +285,6 @@ function Albaran({ albaran: a, onCerrar, onCambio }: { albaran: AlbaranVenta; on
           onHechas={(f) => { setDialogo(null); toast(facturasEmitidas(f), "ok"); onCambio(); }} />
       )}
       {riesgo.dialogo}
-    </>
+    </ContextoMoneda.Provider>
   );
 }

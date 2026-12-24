@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { EnSuMoneda } from "../components/CampoDivisa";
 import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { FichaEnPagina } from "../components/Ficha";
 import { leerAlmacenes } from "../lib/almacenes";
@@ -74,7 +75,7 @@ export function PedidosVenta() {
     { clave: "transportista", titulo: "Transportista", soloExportar: true, valor: (p) => p.transportistaNombre ?? "", render: () => null },
     { clave: "pago", titulo: "Forma de pago", soloExportar: true, valor: (p) => p.formaPagoNombre ?? "", render: () => null },
     // Lo cancelado no suma.
-    { clave: "base", titulo: "Base", numerica: true, valor: (p) => (p.situacion === "Cancelado" ? 0 : p.base), suma: (t) => eur(t), render: (p) => (p.situacion === "Cancelado" ? <s className="muted">{eur(p.base)}</s> : eur(p.base)) },
+    { clave: "base", titulo: "Base", numerica: true, valor: (p) => (p.situacion === "Cancelado" ? 0 : p.base), suma: (t) => eur(t), render: (p) => (p.situacion === "Cancelado" ? <s className="muted">{eur(p.base)}</s> : <>{eur(p.base)}<EnSuMoneda divisa={p.divisa} importe={p.baseDivisa} /></>) },
     { clave: "servir", titulo: "Por servir", numerica: true, valor: (p) => p.porServir, suma: (t) => eur(t), render: (p) => (p.porServir !== 0 ? <strong>{eur(p.porServir)}</strong> : "") },
     { clave: "facturar", titulo: "Por facturar", numerica: true, valor: (p) => p.porFacturar, suma: (t) => eur(t), render: (p) => (p.porFacturar !== 0 ? eur(p.porFacturar) : "") },
   ], []);

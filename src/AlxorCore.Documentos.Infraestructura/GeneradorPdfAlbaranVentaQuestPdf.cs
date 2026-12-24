@@ -44,7 +44,7 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
             {
                 col.Spacing(14);
                 PlantillaImpreso.EscribirCliente(col, cliente, albaran.DireccionEnvio, facturarA);
-                PlantillaImpreso.EscribirDatos(col, color, Datos(albaran));
+                PlantillaImpreso.EscribirDatos(col, color, Datos(albaran, valorado));
 
                 // Con lo de varios pedidos, lo de cada uno debajo de su número.
                 var pedidos = albaran.Pedidos.ToDictionary(p => p.Id);
@@ -82,7 +82,7 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
                             (impuesto, totales.Iva),
                             .. totales.Recargo != 0m ? [("Recargo de equivalencia", totales.Recargo)] : Array.Empty<(string, decimal)>(),
                         ],
-                        "Total", totales.Total);
+                        "Total", totales.Total, albaran.Divisa);
                 }
 
                 PlantillaImpreso.EscribirNota(col, "Observaciones", albaran.Observaciones);
@@ -111,7 +111,7 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
             }
         });
 
-    private static IEnumerable<(string Etiqueta, string? Valor)> Datos(AlbaranVentaDto a) =>
+    private static IEnumerable<(string Etiqueta, string? Valor)> Datos(AlbaranVentaDto a, bool valorado) =>
     [
         (a.Pedidos.Count > 1 ? "Pedidos" : "Pedido", string.Join(", ", a.Pedidos.Select(p => p.Numero))),
         ("Su referencia", a.Referencia),
@@ -126,5 +126,6 @@ internal sealed class GeneradorPdfAlbaranVentaQuestPdf : IGeneradorPdfAlbaranVen
         ("Peso", a.PesoKg is { } peso ? $"{peso.EnEspanol()} kg" : null),
         ("Incoterm", a.Incoterm),
         ("Portes", PlantillaImpreso.EscribirPortes(a.Portes)),
+        ("Moneda", valorado ? PlantillaImpreso.Moneda(a.Divisa) : null),
     ];
 }

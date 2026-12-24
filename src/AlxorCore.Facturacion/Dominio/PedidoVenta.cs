@@ -251,7 +251,7 @@ public sealed class FacturacionPedidoVenta
 /// factura (generando una factura real con toda su maquinaria fiscal). Congela el nombre del cliente.
 /// Segundo eslabón de la cadena de ventas (presupuesto → pedido → albarán → factura).
 /// </summary>
-public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos, IDocumentoConPagador
+public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos, IDocumentoConPagador, IDocumentoConMoneda
 {
     public const int LongitudMaximaTexto = 200;
     private readonly List<LineaPedidoVenta> _lineas = new();
@@ -289,6 +289,17 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     public Guid PagadorId => FacturarAId ?? ClienteId;
 
     public string PagadorNombre => FacturarANombre ?? ClienteNombre;
+
+    /// <summary>La moneda en la que están todos sus importes (código ISO 4217).</summary>
+    public string Divisa { get; private set; } = DivisasConocidas.Euro;
+
+    /// <summary>Los euros que vale una unidad de su moneda.</summary>
+    public decimal Cambio { get; private set; } = 1m;
+
+    /// <summary>El cambio se ha acordado con el cliente: es también el de los documentos que salgan de este.</summary>
+    public bool CambioPactado { get; private set; }
+
+    public MonedaDocumento Moneda => new(Divisa, Cambio, CambioPactado);
 
     public DateOnly Fecha { get; private set; }
 
@@ -509,6 +520,22 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
 
     public Resultado PuedeFacturarseA(Guid pagadorId) => pagadorId == PagadorId || !ConMovimiento ? Resultado.Ok()
         : Resultado.Fallo(Error.Conflicto("pedidoventa.pagador_con_entregas", $"El pedido {NumeroCompleto} ya tiene algo entregado o facturado: se sigue facturando a {PagadorNombre}."));
+
+    /// <summary>Dice en qué moneda está. Sus importes ya han de estar en ella. Con algo entregado o facturado ya no pasa a otra, pero su cambio sí se puede corregir.</summary>
+    public Resultado EstablecerMoneda(MonedaDocumento moneda)
+    {
+        ArgumentNullException.ThrowIfNull(moneda);
+        if (PuedeEstarEn(moneda) is { EsFallo: true } no)
+        {
+            return no;
+        }
+
+        (Divisa, Cambio, CambioPactado) = moneda;
+        return Resultado.Ok();
+    }
+
+    public Resultado PuedeEstarEn(MonedaDocumento moneda) => Moneda.MismaDivisa(moneda) || !ConMovimiento ? Resultado.Ok()
+        : Resultado.Fallo(Error.Conflicto("pedidoventa.divisa_con_entregas", $"El pedido {NumeroCompleto} ya tiene algo entregado o facturado en {Divisa}: no puede pasar a {moneda.Divisa}."));
 
     /// <summary>Fija cómo paga este pedido. Null/vacío = como diga la ficha del cliente.</summary>
     public void EstablecerFormaPago(Guid? formaPagoId, string? nombre) =>
@@ -915,7 +942,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
     }
 
     /// <summary>
-    /// Lo pedido y aún sin servir, sin IVA y por código, a su precio con descuento. Solo cuentan los pedidos confirmados o en curso. Los
+    /// Lo pedido y aún sin servir, en euros, sin IVA y por código, a su precio con descuento. Solo cuentan los pedidos confirmados o en curso. Los
     /// cargos y abonos porcentuales van sobre ello.
     /// </summary>
     /// <param name="conCargosFijos">Suma también los de importe fijo que aún no se han facturado. No, si van a ir en la factura de lo ya entregado.</param>
@@ -933,7 +960,7 @@ public sealed class PedidoVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos
         }
 
         bases.Sumar(this.CargosDe(Lineas.Where(l => l.PendienteServir > 0m).Select(l => l.ParaCargos(l.PendienteServir)).ToList(), conCargosFijos && bases.Total != 0m));
-        return bases.Bases();
+        return bases.Bases(Moneda);
     }
 
     /// <summary>Se ha entregado algo: se factura lo entregado, no el pedido.</summary>

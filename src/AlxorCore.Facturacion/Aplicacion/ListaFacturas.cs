@@ -29,6 +29,12 @@ public sealed record FacturaEnLista(Guid Id, string NumeroCompleto, string Tipo,
 
     /// <summary>Los clientes que lo recibieron, si no son al que se factura.</summary>
     public IReadOnlyList<string> EntregadoA { get; init; } = [];
+
+    /// <summary>La moneda en la que se le factura. Los importes de la lista son en euros.</summary>
+    public string Divisa { get; init; } = Nucleo.Comun.DivisasConocidas.Euro;
+
+    /// <summary>El total en su moneda. Null si es el euro.</summary>
+    public decimal? TotalDivisa { get; init; }
 }
 
 /// <param name="HayMas">Hay más de las que se enseñan: conviene acotar la búsqueda.</param>

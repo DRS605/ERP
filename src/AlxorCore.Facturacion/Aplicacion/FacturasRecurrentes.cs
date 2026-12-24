@@ -122,7 +122,7 @@ internal static class ResolucionLineasRecurrentes
 
         // La que va según tarifa guarda el precio de ese día para verlo; el bueno se pone al emitir cada factura.
         var pedidas = lineas.Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.SegunTarifa ? null : l.PrecioUnitario, l.CodigoIva, l.SegunTarifa ? null : l.PorcentajeDescuento, l.ProductoId)).ToList();
-        var resueltas = await lineasDeVenta.ResolverAsync(empresaId, pedidas, lineasDeVenta.Venta(clienteId, fecha, aMano: true, acordados), ct: ct).ConfigureAwait(false);
+        var resueltas = await lineasDeVenta.ResolverAsync(empresaId, pedidas, lineasDeVenta.Venta(clienteId, fecha, aMano: true, MonedaDocumento.Euro, acordados), ct: ct).ConfigureAwait(false);
         return resueltas.EsFallo
             ? Resultado.Fallo<List<LineaPlantilla>>(resueltas.Error)
             : Resultado.Ok(resueltas.Valor.Select((l, i) => new LineaPlantilla(l.Descripcion, l.Cantidad, l.PrecioUnitario, l.CodigoIva, l.PorcentajeIva, l.PorcentajeDescuento, l.ProductoId, lineas[i].SegunTarifa)).ToList());
@@ -350,7 +350,7 @@ public sealed class EmitirFacturaRecurrente
                 .Select(l => new LineaComando(l.Cantidad, l.Descripcion, l.SegunTarifa ? null : l.PrecioUnitario, l.CodigoIva, l.SegunTarifa ? null : l.PorcentajeDescuento, l.ProductoId))
                 .ToList(),
             FechaEmision: hoy,
-            PorcentajeIrpf: recurrente.PorcentajeIrpf);
+            PorcentajeIrpf: recurrente.PorcentajeIrpf) { Divisa = DivisasConocidas.Euro }; // los precios de la plantilla están en euros
 
         var factura = await _emitir.EjecutarAsync(empresaId, comando, ct).ConfigureAwait(false);
         if (factura.EsFallo)

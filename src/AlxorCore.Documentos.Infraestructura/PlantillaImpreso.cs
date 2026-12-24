@@ -406,7 +406,8 @@ internal static class PlantillaImpreso
     }
 
     /// <summary>Lo que suma y el total, cada importe a la derecha de su rótulo.</summary>
-    public static void EscribirTotales(IContainer hueco, Color color, IEnumerable<(string Etiqueta, decimal Importe)> sumas, string etiquetaTotal, decimal total) =>
+    /// <param name="moneda">El código de la moneda en la que están los importes. Null = en euros.</param>
+    public static void EscribirTotales(IContainer hueco, Color color, IEnumerable<(string Etiqueta, decimal Importe)> sumas, string etiquetaTotal, decimal total, string? moneda = null) =>
         hueco.Column(col =>
         {
             foreach (var (etiqueta, importe) in sumas)
@@ -414,7 +415,7 @@ internal static class PlantillaImpreso
                 col.Item().PaddingHorizontal(5).PaddingVertical(1.5f).Row(fila =>
                 {
                     fila.RelativeItem().Text(etiqueta);
-                    fila.AutoItem().PaddingLeft(8).Text($"{Redondeo.Formatear(importe)} €");
+                    fila.AutoItem().PaddingLeft(8).Text(Importe(importe, moneda));
                 });
             }
 
@@ -422,13 +423,15 @@ internal static class PlantillaImpreso
             col.Item().PaddingHorizontal(5).PaddingTop(4).Row(fila =>
             {
                 fila.RelativeItem().AlignBottom().Text(etiquetaTotal).Bold().FontSize(13).FontColor(color);
-                fila.AutoItem().PaddingLeft(8).AlignBottom().Text($"{Redondeo.Formatear(total)} €").Bold().FontSize(13).FontColor(color);
+                fila.AutoItem().PaddingLeft(8).AlignBottom().Text(Importe(total, moneda)).Bold().FontSize(13).FontColor(color);
             });
         });
 
     /// <summary>El final de un documento con importes: el cuadro de impuestos a la izquierda y las sumas a la derecha. Entero en la misma página.</summary>
     /// <param name="cuadro">Null = sin cuadro.</param>
-    public static void EscribirCierre(ColumnDescriptor col, Color color, IReadOnlyList<LineaCuadroImpuestos>? cuadro, IEnumerable<(string Etiqueta, decimal Importe)> sumas, string etiquetaTotal, decimal total) =>
+    /// <param name="moneda">El código de la moneda en la que están los importes. Null = en euros.</param>
+    public static void EscribirCierre(ColumnDescriptor col, Color color, IReadOnlyList<LineaCuadroImpuestos>? cuadro, IEnumerable<(string Etiqueta, decimal Importe)> sumas, string etiquetaTotal, decimal total,
+        string? moneda = null) =>
         col.Item().ShowEntire().Row(fila =>
         {
             var conCuadro = cuadro is { Count: > 0 };
@@ -440,8 +443,65 @@ internal static class PlantillaImpreso
                 }
             });
             fila.ConstantItem(26);
-            fila.RelativeItem().Element(c => EscribirTotales(c, color, sumas, etiquetaTotal, total));
+            fila.RelativeItem().Element(c => EscribirTotales(c, color, sumas, etiquetaTotal, total, moneda));
         });
+
+    /// <summary>
+    /// Lo que suma en euros una factura que está en otra moneda, y a qué cambio: la ley deja ponerla en cualquier moneda si el impuesto se dice también en
+    /// euros (art. 12.1 del RD 1619/2012).
+    /// </summary>
+    /// <param name="enEuros">La factura con sus importes en euros.</param>
+    public static void EscribirContravalor(ColumnDescriptor col, FacturaDto enEuros, string impuesto) =>
+        col.Item().ShowEntire().Column(caja =>
+        {
+            caja.Item().LineHorizontal(0.75f).LineColor(Raya);
+            caja.Item().PaddingTop(5).PaddingBottom(3).Text(t =>
+            {
+                t.Span("Contravalor en euros").SemiBold().FontSize(9);
+                t.Span($"  ·  {Cambio(enEuros)}").FontSize(8.5f).FontColor(Gris);
+            });
+            caja.Item().Row(fila =>
+            {
+                fila.RelativeItem(enEuros.RecargoTotal != 0m ? 1.45f : 1.1f).Element(c => EscribirImpuestos(c, enEuros.Impuestos));
+                fila.ConstantItem(26);
+                fila.RelativeItem().DefaultTextStyle(x => x.FontSize(9)).Column(sumas =>
+                {
+                    void Suma(string etiqueta, decimal importe, bool destacada = false) => sumas.Item().PaddingHorizontal(5).PaddingVertical(1.5f).Row(r =>
+                    {
+                        var rotulo = r.RelativeItem().Text(etiqueta);
+                        var cifra = r.AutoItem().PaddingLeft(8).Text(Importe(importe));
+                        if (destacada)
+                        {
+                            rotulo.SemiBold();
+                            cifra.SemiBold();
+                        }
+                    });
+                    Suma("Base imponible", enEuros.BaseImponible);
+                    Suma(impuesto, enEuros.CuotaIva);
+                    if (enEuros.RecargoTotal != 0m)
+                    {
+                        Suma("Recargo de equivalencia", enEuros.RecargoTotal);
+                    }
+
+                    if (enEuros.RetencionIrpf != 0m)
+                    {
+                        Suma("Retención IRPF", -enEuros.RetencionIrpf);
+                    }
+
+                    Suma("Total en euros", enEuros.Total, destacada: true);
+                });
+            });
+        });
+
+    /// <summary>«1 € = 1,0825 USD», y si se acordó con el cliente.</summary>
+    private static string Cambio(FacturaDto f) => $"Cambio{(f.CambioPactado ? " acordado" : string.Empty)}: 1 € = {Redondeo.FormatearPrecio(f.Cambio)} {f.Divisa}";
+
+    /// <summary>«1.234,50 €», o «1.234,50 USD» si está en otra moneda.</summary>
+    /// <param name="moneda">Su código. Null = en euros.</param>
+    public static string Importe(decimal importe, string? moneda = null) => $"{Redondeo.Formatear(importe)} {(moneda is null || DivisasConocidas.EsEuro(moneda) ? "€" : moneda)}";
+
+    /// <summary>«Dólar estadounidense (USD)». Null = en euros, que no hace falta decirlo.</summary>
+    public static string? Moneda(string divisa) => DivisasConocidas.EsEuro(divisa) ? null : DivisasConocidas.Buscar(divisa) is { } d ? $"{d.Nombre} ({d.Codigo})" : divisa;
 
     /// <summary>Los cargos y abonos que ve el cliente: los que van aparte. Los que están en el precio o son solo coste no se imprimen.</summary>
     public static IReadOnlyList<CargoVentaDto> Aparte(IEnumerable<CargoVentaDto> cargos) => cargos.Where(c => c.Destino == DestinoCargo.Aparte && c.Importe != 0m).ToList();

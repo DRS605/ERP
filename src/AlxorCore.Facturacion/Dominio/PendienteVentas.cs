@@ -25,7 +25,9 @@ internal sealed class SumaPorIva
         }
     }
 
-    public IReadOnlyList<BasePorIva> Bases() => _bases.Where(b => b.Value != 0m).Select(b => new BasePorIva(b.Key, Redondeo.Dos(b.Value))).ToList();
+    /// <param name="moneda">En la que se ha sumado.</param>
+    /// <returns>En euros.</returns>
+    public IReadOnlyList<BasePorIva> Bases(MonedaDocumento moneda) => _bases.Where(b => b.Value != 0m).Select(b => new BasePorIva(b.Key, moneda.AEuros(Redondeo.Dos(b.Value)))).ToList();
 }
 
 /// <summary>Lo entregado con un albarán y sin facturar, de uno de los pedidos de los que sale.</summary>
@@ -37,7 +39,7 @@ public sealed record AlbaranSinFacturar(AlbaranVenta Albaran, Guid? PedidoId, IR
 public sealed record PedidoSinServir(PedidoVenta Pedido, IReadOnlyList<BasePorIva> Bases);
 
 /// <summary>
-/// Lo vendido que aún no es una factura, sin IVA y por código: lo entregado con albarán, al precio del albarán, y lo pedido que falta por servir.
+/// Lo vendido que aún no es una factura, en euros, sin IVA y por código: lo entregado con albarán, al precio del albarán, y lo pedido que falta por servir.
 /// </summary>
 public sealed record PendienteVentas(IReadOnlyList<AlbaranSinFacturar> Albaranes, IReadOnlyList<PedidoSinServir> Pedidos)
 {
@@ -62,7 +64,7 @@ public sealed record PendienteVentas(IReadOnlyList<AlbaranSinFacturar> Albaranes
                 var bases = Bases(grupo.Select(l => new EntregaAFacturar(a, l, l.PendienteFacturar)).ToList(), documentos, d => conFijos.Add(d.Id));
                 bases.Sumar(suyos);
                 suyos = []; // los del albarán van con lo primero de él
-                entregado.Add(new AlbaranSinFacturar(a, grupo.Key, bases.Bases()));
+                entregado.Add(new AlbaranSinFacturar(a, grupo.Key, bases.Bases(a.Moneda)));
             }
         }
 
@@ -70,7 +72,7 @@ public sealed record PendienteVentas(IReadOnlyList<AlbaranSinFacturar> Albaranes
         return new PendienteVentas(entregado, sinServir);
     }
 
-    /// <summary>Lo que suma lo que se va a facturar de unos albaranes, con los cargos y abonos de los documentos de los que sale y los suyos.</summary>
+    /// <summary>Lo que suma lo que se va a facturar de unos albaranes, todos en la misma moneda, con los cargos y abonos de los documentos de los que sale y los suyos.</summary>
     public static IReadOnlyList<BasePorIva> De(IReadOnlyList<EntregaAFacturar> entregas, DocumentosDeEntregas documentos)
     {
         ArgumentNullException.ThrowIfNull(entregas);
@@ -81,7 +83,7 @@ public sealed record PendienteVentas(IReadOnlyList<AlbaranSinFacturar> Albaranes
             bases.Sumar(suyas.Key.CargosDe(suyas.Select(e => e.ParaCargos()).ToList()));
         }
 
-        return bases.Bases();
+        return bases.Bases(entregas.Count > 0 ? entregas[0].Albaran.Moneda : MonedaDocumento.Euro);
     }
 
     /// <summary>Lo que suma un albarán de lo que no estaba en un pedido del cliente al que se factura: lo entregado sin él, lo de un pedido que se iba a facturar a otro y sus propios cargos y abonos.</summary>
@@ -91,7 +93,7 @@ public sealed record PendienteVentas(IReadOnlyList<AlbaranSinFacturar> Albaranes
         ArgumentNullException.ThrowIfNull(documentos);
         var bases = Bases(albaran.Lineas.Where(l => l.PendienteFacturar > 0m && (l.PedidoId is null || (documentos.Pedido(l) is { } suyo && suyo.PagadorId != albaran.PagadorId))).Select(l => new EntregaAFacturar(albaran, l, l.PendienteFacturar)).ToList(), documentos, _ => true);
         bases.Sumar(albaran.CargosDe(albaran.ParaCargosPendientes()));
-        return bases.Bases();
+        return bases.Bases(albaran.Moneda);
     }
 
     /// <summary>Lo entregado y los cargos y abonos de los pedidos y presupuestos de los que sale, sin los del propio albarán.</summary>

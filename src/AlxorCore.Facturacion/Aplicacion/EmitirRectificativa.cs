@@ -123,11 +123,11 @@ public sealed class EmitirRectificativa
         var recargoEquivalencia = original.RecargoEquivalencia || ficha?.RecargoEquivalencia == true;
 
         // Una línea sin precio lleva el que le tocaba al cliente el día de la original; corregir el precio es justo a lo que viene.
-        var venta = _lineasDeVenta.Venta(original.ClienteId, original.FechaEmision, aMano: false);
+        var venta = _lineasDeVenta.Venta(original.ClienteId, original.FechaEmision, aMano: false, original.Moneda);
         // Los artículos de la original van como entonces: un kit con lo que llevaba, que es lo que se devuelve.
         var deLaOriginal = original.Lineas.Where(l => l.ProductoId is not null).GroupBy(l => l.ProductoId!.Value).ToDictionary(g => g.Key, g => g.First());
         var lineas = comando.Lineas.Select(l => l.ProductoId is { } id && deLaOriginal.TryGetValue(id, out var suya)
-            ? l with { Instantanea = l.PrecioUnitario is { } precio && Redondeo.PrecioLinea(precio) == suya.PrecioUnitario ? suya.Instantanea() : suya.Instantanea().ConOtroPrecio() } : l).ToList();
+            ? l with { Instantanea = l.PrecioUnitario is { } precio && Redondeo.PrecioLinea(precio) == suya.PrecioDocumento ? suya.Instantanea() : suya.Instantanea().ConOtroPrecio() } : l).ToList();
         var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, lineas, venta, recargoEquivalencia: recargoEquivalencia, ct: ct).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {
@@ -165,7 +165,7 @@ public sealed class EmitirRectificativa
 
         var numeroFactura = new NumeroFactura(numero.Valor.Prefijo, numero.Valor.Ejercicio, numero.Valor.Numero);
         var rectificativa = Factura.EmitirRectificativa(
-            empresaId, numeroFactura, fecha, cliente, lineasNuevas, porcentajeIrpf, facturaOriginalId, comando.Motivo, _reloj);
+            empresaId, numeroFactura, fecha, cliente, lineasNuevas, porcentajeIrpf, facturaOriginalId, comando.Motivo, _reloj, original.Moneda);
         if (rectificativa.EsFallo)
         {
             return Resultado.Fallo<FacturaDto>(rectificativa.Error);

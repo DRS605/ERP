@@ -91,15 +91,17 @@ public sealed class CargosDeVenta
     }
 
     /// <summary>Los que la empresa aplica siempre a ese cliente, en su orden: los de todos, los de su tipo y los suyos.</summary>
-    internal async Task<IReadOnlyList<DatosCargo>> PorDefectoAsync(Guid empresaId, ClienteDto cliente, CancellationToken ct) =>
-        CargosAbonosAplicables.Resolver(await _defecto.ListarActivosAsync(empresaId, ct).ConfigureAwait(false), cliente.Id, cliente.Tipo).Select(c => c.Datos()).ToList();
+    /// <param name="moneda">La del documento. La empresa los tiene puestos en euros.</param>
+    internal async Task<IReadOnlyList<DatosCargo>> PorDefectoAsync(Guid empresaId, ClienteDto cliente, MonedaDocumento moneda, CancellationToken ct) =>
+        CargosAbonosAplicables.Resolver(await _defecto.ListarActivosAsync(empresaId, ct).ConfigureAwait(false), cliente.Id, cliente.Tipo).Select(c => c.Datos().Pasar(MonedaDocumento.Euro, moneda)).ToList();
 
     /// <summary>Los de un documento, comprobados y con el IVA que les toca según el régimen del cliente.</summary>
     /// <param name="deSiempre">
     /// Con los que la empresa aplica siempre. Los que van aparte solo se añaden al facturar: el presupuesto, el pedido y el albarán no los llevan.
     /// </param>
+    /// <param name="moneda">La del documento.</param>
     internal async Task<Resultado<IReadOnlyList<CargoConIva>>> ResolverAsync(Guid empresaId, ClienteDto? cliente, IReadOnlyList<CargoComando>? pedidos, bool deSiempre, bool esFactura, IvaResuelto? regimen,
-        CancellationToken ct)
+        MonedaDocumento moneda, CancellationToken ct)
     {
         var datos = new List<DatosCargo>();
         foreach (var c in pedidos ?? [])
@@ -115,7 +117,7 @@ public sealed class CargosDeVenta
 
         if (deSiempre && cliente is not null)
         {
-            datos.AddRange((await PorDefectoAsync(empresaId, cliente, ct).ConfigureAwait(false)).Where(c => esFactura || c.Destino != DestinoCargo.Aparte));
+            datos.AddRange((await PorDefectoAsync(empresaId, cliente, moneda, ct).ConfigureAwait(false)).Where(c => esFactura || c.Destino != DestinoCargo.Aparte));
         }
 
         if (datos.Count == 0)
@@ -194,9 +196,9 @@ public sealed class CargosDeVenta
     /// <summary>Pone en las líneas de un documento los cargos y abonos que entran en su precio o en su coste.</summary>
     /// <param name="deAqui">Si cada línea se ha escrito en este documento o viene de otro, que ya le puso los que la empresa aplica siempre.</param>
     internal async Task<Resultado<LineasConCargos>> PonerAsync(Guid empresaId, ClienteDto cliente, List<NuevaLinea> lineas, IReadOnlyList<bool> deAqui, IReadOnlyList<CargoComando>? cargos, bool deSiempre,
-        bool esFactura, IvaResuelto? regimen, CancellationToken ct)
+        bool esFactura, IvaResuelto? regimen, MonedaDocumento moneda, CancellationToken ct)
     {
-        var suyos = await ResolverAsync(empresaId, cliente, cargos, deSiempre, esFactura, regimen, ct).ConfigureAwait(false);
+        var suyos = await ResolverAsync(empresaId, cliente, cargos, deSiempre, esFactura, regimen, moneda, ct).ConfigureAwait(false);
         if (suyos.EsFallo)
         {
             return Resultado.Fallo<LineasConCargos>(suyos.Error);
@@ -213,14 +215,14 @@ public sealed class CargosDeVenta
     }
 
     /// <summary>
-    /// El precio de una unidad de cada artículo con los cargos y abonos que la empresa mete siempre en el precio de ese cliente. Los de importe fijo no
+    /// El precio en euros de una unidad de cada artículo con los cargos y abonos que la empresa mete siempre en el precio de ese cliente. Los de importe fijo no
     /// están: dependen de todo lo que lleve el documento.
     /// </summary>
-    public async Task<IReadOnlyDictionary<Guid, decimal>> PreciosAsync(Guid empresaId, ClienteDto cliente, IReadOnlyCollection<(Guid ProductoId, string Nombre, decimal Precio)> articulos, CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<Guid, decimal>> PreciosAsync(Guid empresaId, ClienteDto cliente, IReadOnlyCollection<(Guid ProductoId, string Nombre, decimal Precio)> articulos, MonedaDocumento moneda, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(cliente);
         ArgumentNullException.ThrowIfNull(articulos);
-        var cargos = (await PorDefectoAsync(empresaId, cliente, ct).ConfigureAwait(false)).Where(c => c is { Destino: DestinoCargo.EnElPrecio, EsFijo: false }).ToList();
+        var cargos = (await PorDefectoAsync(empresaId, cliente, moneda, ct).ConfigureAwait(false)).Where(c => c is { Destino: DestinoCargo.EnElPrecio, EsFijo: false }).ToList();
         if (cargos.Count == 0)
         {
             return articulos.ToDictionary(a => a.ProductoId, a => a.Precio);

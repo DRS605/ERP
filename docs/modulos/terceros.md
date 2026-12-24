@@ -967,6 +967,7 @@ indican otra cosa.
 | Descuento por pronto pago | `DescuentoProntoPago` | de 0 a 100 %, con 2 decimales (`cliente.pronto_pago_invalido`) |
 | Portes | `Portes` | `NoAplica` (no se indican) · `Pagados` (los paga la empresa) · `Debidos` (los paga el cliente) |
 | Incoterm | `Incoterm` | Incoterm 2020: EXW, FCA, CPT, CIP, DAP, DPU, DDP, FAS, FOB, CFR, CIF; se guarda en mayúsculas; vacío = ninguno (`cliente.incoterm_invalido`) |
+| Moneda | `Divisa` | en la que se le hacen los presupuestos, pedidos, albaranes y facturas; vacía = euros (`cliente.divisa`). Ver «En la moneda del cliente» en `ventas.md` |
 | Cada cuánto se le factura | `PeriodicidadFactura` | `Mensual` · `Quincenal` · `Semanal` · `Diaria`; lo usa **Facturar en bloque** (ver `ventas.md`) |
 | Qué albaranes van en la misma factura | `AgrupacionFactura` | `TodoJunto` · `PorDireccion` · `PorPedido` · `PorReferencia` · `PorAlbaran` |
 | Sus pedidos, en albaranes | `AgrupacionAlbaran` | `Indiferente` (le da igual) · `UnoPorPedido` · `Juntos` (`cliente.agrupacion_albaran`); lo usan **Entregar en bloque** y el albarán a mano |

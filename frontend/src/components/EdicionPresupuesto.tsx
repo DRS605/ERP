@@ -3,7 +3,8 @@ import { useCargosDocumento } from "../lib/cargosVenta";
 import { api } from "../lib/cliente";
 import { eur } from "../lib/format";
 import { useImpuestos } from "../lib/impuestos";
-import { ivaDeLinea, lineasPorCalcular, type LineaEnAlbaran } from "../lib/lineasAlbaran";
+import { ivaDeLinea, lineasPorCalcular, type DocumentoRecuperable, type LineaEnAlbaran } from "../lib/lineasAlbaran";
+import { useCambioDeDivisa, useMonedaDeVenta, useMonedaQueToca } from "../lib/moneda";
 import { aQuienSeFactura, useCambioDePagador, usePagador } from "../lib/pagadorVenta";
 import {
   conPropuestaDePresupuesto, cuerpoPresupuesto, faltaEnPresupuesto, lineasParaOtroCliente, propuestaDePresupuesto, SIN_PROPUESTA_PRESUPUESTO, situacionPresupuesto, type FormularioPresupuesto, type ParaPresupuesto, type Presupuesto,
@@ -20,14 +21,17 @@ import { EnCurso } from "./DocumentoLeido";
 import { Campo, ErrorFicha, type Pestana } from "./Ficha";
 import { LineasVenta } from "./LineasVenta";
 
+/** Un presupuesto no sale de otro documento. */
+const SIN_DOCUMENTOS: DocumentoRecuperable[] = [];
 const leerPara = (clienteId: string) => api.get<ParaPresupuesto>(`/presupuestos/nuevo?clienteId=${clienteId}`);
 
 /**
  * Un presupuesto que se está haciendo o cambiando: para quién, lo habitual en ese cliente, la cabecera, las líneas y los cargos y abonos.
  * @param activo Se puede cambiar: se leen los maestros en los que se elige.
  * @param suyo El presupuesto guardado y de quién es. Lo que propone la ficha de su cliente solo se pone si se cambia de cliente.
+ * @param opciones.copia Se copia otro: la moneda es la de aquel.
  */
-export function useEdicionPresupuesto(activo: boolean, inicial: () => FormularioPresupuesto, suyo?: Pick<Presupuesto, "id" | "clienteId" | "facturarAId" | "facturarANombre" | "formaPagoCliente">) {
+export function useEdicionPresupuesto(activo: boolean, inicial: () => FormularioPresupuesto, suyo?: Pick<Presupuesto, "id" | "clienteId" | "facturarAId" | "facturarANombre" | "formaPagoCliente" | "fecha" | "divisa" | "cambio" | "cambioPactado">, { copia = false } = {}) {
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [para, setPara] = useState<ParaPresupuesto | null>(null);
   const [form, setForm] = useState<FormularioPresupuesto>(inicial);
@@ -43,16 +47,19 @@ export function useEdicionPresupuesto(activo: boolean, inicial: () => Formulario
   const personas = usePersonas(activo ? cliente?.sujetoId : null);
 
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
-  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: activo ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha });
+  const moneda = useMonedaDeVenta(form, form.fecha, suyo);
+  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: activo ? lineasPorCalcular(form.lineas, suIva) : [], fecha: form.fecha, moneda });
 
   const poner = (cambio: Partial<FormularioPresupuesto>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
 
   const cambiarPagador = useCambioDePagador({ form, poner, setLineas, cargos, cliente, actual: pagador, tiposIva, impuestos });
+  const cambiarDivisa = useCambioDeDivisa({ form, poner, setLineas, cargos, moneda, fecha: form.fecha, guardada: suyo });
 
   /** Lo propuesto se pone donde seguía lo que se proponía antes. En uno guardado, nada hasta que se cambia de cliente. */
   const seAplica = useRef(!suyo);
   const anterior = useRef(SIN_PROPUESTA_PRESUPUESTO);
+  useMonedaQueToca({ form, documentos: SIN_DOCUMENTOS, delPagador: seAplica.current && !copia ? pagador.divisa : null, poner, cambiarDivisa });
   const propuesta = useMemo(() => (para ? propuestaDePresupuesto(para, direcciones?.[0] ?? "") : SIN_PROPUESTA_PRESUPUESTO), [para, direcciones]);
   useEffect(() => {
     const antes = anterior.current;
@@ -89,7 +96,7 @@ export function useEdicionPresupuesto(activo: boolean, inicial: () => Formulario
     return { ...cuerpoPresupuesto(cliente.id, form, suIva), ...cargos.cuerpo() };
   }
 
-  return { suyo, cliente, setCliente, para, setPara, form, setForm, poner, setLineas, eligiendo, error, setError, maestros, impuestos, pagador, cambiarPagador, direcciones, personas, suIva, cargos, empezar, otroCliente, cuerpo };
+  return { suyo, cliente, setCliente, para, setPara, form, setForm, poner, setLineas, eligiendo, error, setError, maestros, impuestos, pagador, cambiarPagador, moneda, cambiarDivisa, direcciones, personas, suIva, cargos, empezar, otroCliente, cuerpo };
 }
 export type EdicionDePresupuesto = ReturnType<typeof useEdicionPresupuesto>;
 
@@ -114,7 +121,7 @@ export function pestanasEditables(e: EdicionDePresupuesto, { aviso, suAlmacen }:
             <>
               <EnCurso uno="Ya tiene un presupuesto sin contestar" varios="presupuestos sin contestar" ruta="/presupuestos" documentos={otros}
                 detalle={(p) => `: ${eur(p.base)}, ${situacionPresupuesto(p).nombre.toLowerCase()}`} />
-              <CamposPresupuesto form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={e.personas} suAlmacen={suAlmacen} />
+              <CamposPresupuesto form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={e.personas} suAlmacen={suAlmacen} divisa={{ moneda: e.moneda, cambiar: e.cambiarDivisa }} />
               <h3 className="seccion-ficha">Lo que se ofrece</h3>
               {aviso && <p className="aviso" role="note">{aviso}</p>}
               <LineasVenta documento="presupuesto" lineas={form.lineas} onCambio={e.setLineas} clienteId={cliente.id} facturarAId={aQuienSeFactura(form.facturarAId)} fecha={form.fecha} almacenId={form.almacenId} impuestos={e.impuestos} ivaRegimen={pagador.ivaRegimen}

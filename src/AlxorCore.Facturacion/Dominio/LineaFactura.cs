@@ -16,7 +16,8 @@ public sealed class LineaFactura : EntidadBase<Guid>
         CodigoIva = null!;
     }
 
-    internal LineaFactura(Guid empresaId, int orden, NuevaLinea datos)
+    /// <param name="moneda">La de la factura. El precio y los cargos de la línea están en ella; la factura se declara y se contabiliza en euros.</param>
+    internal LineaFactura(Guid empresaId, int orden, NuevaLinea datos, MonedaDocumento moneda)
         : base(Guid.NewGuid())
     {
         EmpresaId = empresaId;
@@ -25,15 +26,16 @@ public sealed class LineaFactura : EntidadBase<Guid>
         Descripcion = datos.Descripcion.Trim();
         Cantidad = datos.Cantidad;
         UnidadPrecio = string.IsNullOrWhiteSpace(datos.UnidadPrecio) ? null : datos.UnidadPrecio.Trim();
-        PrecioEnUnidadPrecio = datos.PrecioEnUnidadPrecio;
+        PrecioEnUnidadPrecio = datos is { EnEuros: true, PrecioEnUnidadPrecio: { } enEuros } ? moneda.PrecioDeEuros(enEuros) : datos.PrecioEnUnidadPrecio;
         FactorPrecio = datos.FactorPrecio;
         // Precio por unidad pactada (p. ej. 1,20 €/kg con 400 kg por palé): el precio unitario de la
         // línea (por unidad de cantidad) se deriva del precio en la unidad pactada × su factor.
-        PrecioUnitario = datos.PrecioEnUnidadPrecio is { } precioPactado
+        var precio = datos.PrecioEnUnidadPrecio is { } precioPactado
             ? Redondeo.PrecioLinea(precioPactado * datos.FactorPrecio)
             : Redondeo.PrecioLinea(datos.PrecioUnitario);
+        PrecioUnitario = datos.EnEuros ? precio : moneda.PrecioAEuros(precio);
         // El margen cuenta también lo que cuesta venderla y no se le cobra aparte al cliente (el transporte propio, una comisión…).
-        CosteUnitario = datos.CosteUnitario + CalculoCargos.EnElCoste(datos.Instantanea?.Cargos);
+        CosteUnitario = datos.CosteUnitario + moneda.PrecioAEuros(CalculoCargos.EnElCoste(datos.Instantanea?.Cargos));
         PorcentajeDescuento = datos.PorcentajeDescuento;
         CodigoIva = datos.CodigoIva;
         PorcentajeIva = datos.PorcentajeIva;
@@ -70,9 +72,18 @@ public sealed class LineaFactura : EntidadBase<Guid>
         }
         else
         {
-            Base = Redondeo.Dos(Cantidad * PrecioUnitario * (1 - (PorcentajeDescuento / 100m)));
+            // En otra moneda manda el importe que se le factura al cliente: en euros es lo que vale ese, no otra cuenta con el precio cambiado.
+            var suBase = Redondeo.Dos(Cantidad * precio * (1 - (PorcentajeDescuento / 100m)));
+            Base = datos.EnEuros ? suBase : moneda.AEuros(suBase);
             CuotaIva = Redondeo.Dos(Base * PorcentajeIva / 100m);
             CuotaRecargo = Redondeo.Dos(Base * PorcentajeRecargo / 100m);
+            if (!moneda.EsEuro)
+            {
+                PrecioDivisa = datos.EnEuros ? moneda.PrecioDeEuros(precio) : precio;
+                BaseDivisa = datos.EnEuros ? moneda.DeEuros(suBase) : suBase;
+                CuotaIvaDivisa = Redondeo.Dos(BaseDivisa.Value * PorcentajeIva / 100m);
+                CuotaRecargoDivisa = Redondeo.Dos(BaseDivisa.Value * PorcentajeRecargo / 100m);
+            }
         }
     }
 
@@ -88,12 +99,19 @@ public sealed class LineaFactura : EntidadBase<Guid>
 
     public decimal Cantidad { get; private set; }
 
+    /// <summary>El precio de una unidad en euros.</summary>
     public decimal PrecioUnitario { get; private set; }
+
+    /// <summary>El que se le factura al cliente si la factura no es en euros. Null si lo es.</summary>
+    public decimal? PrecioDivisa { get; private set; }
+
+    /// <summary>El precio de una unidad en la moneda de la factura.</summary>
+    public decimal PrecioDocumento => PrecioDivisa ?? PrecioUnitario;
 
     /// <summary>Unidad en la que se pactó el precio (p. ej. «kg», «caja», «palé»). Null si coincide con la de cantidad.</summary>
     public string? UnidadPrecio { get; private set; }
 
-    /// <summary>Precio en la unidad pactada (p. ej. 1,20 €/kg). Null si el precio se dio por unidad de cantidad.</summary>
+    /// <summary>Precio en la unidad pactada (p. ej. 1,20 €/kg), en la moneda de la factura. Null si el precio se dio por unidad de cantidad.</summary>
     public decimal? PrecioEnUnidadPrecio { get; private set; }
 
     /// <summary>Factor de conversión: unidades de precio por cada unidad de cantidad (p. ej. 400 kg por palé).</summary>
@@ -159,11 +177,11 @@ public sealed class LineaFactura : EntidadBase<Guid>
     /// <summary>Lo que pesa y abulta cada unidad. Null si no es mercancía o el documento es anterior a que se guardara.</summary>
     public MedidasDeLinea? Medidas { get; private set; }
 
-    /// <summary>Los cargos y abonos que van dentro de su precio o cuentan como coste suyo.</summary>
+    /// <summary>Los cargos y abonos que van dentro de su precio o cuentan como coste suyo, en la moneda de la factura.</summary>
     public IReadOnlyList<CargoDeLinea> Cargos { get; private set; } = [];
 
-    /// <summary>El precio de una unidad sin los cargos de este documento.</summary>
-    public decimal PrecioSinCargos => PrecioUnitario - CalculoCargos.EnElPrecio(Cargos, propios: true);
+    /// <summary>El precio de una unidad sin los cargos de este documento, en la moneda de la factura.</summary>
+    public decimal PrecioSinCargos => PrecioDocumento - CalculoCargos.EnElPrecio(Cargos, propios: true);
 
     public InstantaneaDeLinea Instantanea() => InstantaneaDeLinea.Pasar(Kit, ReferenciaCliente, Medidas, Cargos);
 
@@ -187,6 +205,20 @@ public sealed class LineaFactura : EntidadBase<Guid>
 
     /// <summary>Cuota de recargo de equivalencia de la línea (0 si no aplica).</summary>
     public decimal CuotaRecargo { get; private set; }
+
+    /// <summary>Lo mismo en la moneda de la factura. Null si es en euros.</summary>
+    public decimal? BaseDivisa { get; private set; }
+
+    public decimal? CuotaIvaDivisa { get; private set; }
+
+    public decimal? CuotaRecargoDivisa { get; private set; }
+
+    /// <summary>La base, la cuota y el recargo que se le facturan al cliente, en la moneda de la factura.</summary>
+    public decimal BaseDocumento => BaseDivisa ?? Base;
+
+    public decimal CuotaIvaDocumento => CuotaIvaDivisa ?? CuotaIva;
+
+    public decimal CuotaRecargoDocumento => CuotaRecargoDivisa ?? CuotaRecargo;
 
     /// <summary>Coste total de la línea (coste unitario × cantidad).</summary>
     public decimal CosteTotal => Redondeo.Dos(CosteUnitario * Cantidad);

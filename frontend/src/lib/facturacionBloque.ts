@@ -29,6 +29,7 @@ export const PERIODICIDADES_FACTURA: { valor: PeriodicidadFactura; nombre: strin
   { valor: "Diaria", nombre: "Cada día" },
 ];
 
+/** Sus importes son en euros. */
 export interface FacturaPrevista {
   serie: string | null;
   base: number;
@@ -36,6 +37,9 @@ export interface FacturaPrevista {
   recargo: number;
   retencion: number;
   total: number;
+  /** Lo que pagaría el cliente en su moneda, si no son euros. */
+  divisa?: string;
+  totalDivisa?: number | null;
   formaPago: string | null;
   vencimientos: { numero: number; fecha: string; importe: number }[];
   avisoRiesgo: string | null;

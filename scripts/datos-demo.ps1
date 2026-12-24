@@ -1030,6 +1030,19 @@ $espera = Repartir "Calaceite" @(@{ productoId = $papel; cantidad = 2 })
 $null = Repartir "Beceite" @(@{ productoId = $productos["LIBRO"]; cantidad = 1 }) $false
 Paso "2 librerias que reciben y su central, que paga: lo de las dos en la factura $($deLaCentral.numeroCompleto), y el albaran $($espera.numeroCompleto) para la siguiente"
 
+# Fuera de la zona euro: una distribuidora de libros de Miami paga en dolares, con su tarifa. En el presupuesto se acordo el cambio, que sigue hasta la factura;
+# un pedido posterior va al de su dia.
+$miami = (Call POST "/clientes" @{ nombre = "Camino Books Inc"; nifIva = "US591234567"; calle = "1200 Brickell Avenue"; codigoPostal = "33131"; poblacion = "Miami"; pais = "US"
+    email = "orders@caminobooks.example"; regimenIva = "Exportacion"; divisa = "USD"; incoterm = "FCA"; tarifaId = $exportacion; formaPagoDefectoId = $formas.transferencia30 }).id
+$acordado = Call POST "/presupuestos" @{ clienteId = $miami; diasValidez = 30; cambio = 1.08; lineas = @(@{ productoId = $productos["LIBRO"]; cantidad = 12 }, @{ productoId = $papel; cantidad = 2 }) }
+$null = Call POST "/presupuestos/$($acordado.id)/enviado"
+$embarque = Call POST "/pedidos-venta/desde-presupuesto" @{ presupuestoId = $acordado.id; referencia = "PO-7741"; confirmar = $true }
+$embarque = Call GET "/pedidos-venta/$($embarque.id)"
+$salida = Call POST "/pedidos-venta/$($embarque.id)/entregar" @{ lineas = @($embarque.lineas | ForEach-Object { @{ lineaPedidoId = $_.id; cantidad = $_.cantidad } }) }
+$enDolares = Call POST "/albaranes-venta/facturar" @{ albaranIds = @($salida.id) }
+$siguiente = Call POST "/pedidos-venta" @{ clienteId = $miami; confirmar = $true; referencia = "PO-7802"; lineas = @(@{ productoId = $productos["LIBRO"]; cantidad = 6 }) }
+Paso "un cliente de Miami que paga en dolares: la factura $($enDolares.numeroCompleto), de $($enDolares.enDivisa.total) USD al cambio acordado, y el pedido $($siguiente.numeroCompleto) al de su dia"
+
 # 11) Dos facturas recurrentes (para la vista de facturacion periodica).
 #    La primera emision se fija al mes que viene para que aparezca como proxima.
 Write-Host "Facturacion periodica"

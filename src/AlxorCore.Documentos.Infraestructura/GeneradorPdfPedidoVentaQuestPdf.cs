@@ -48,6 +48,7 @@ internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
                     ("Transportista", pedido.TransportistaNombre),
                     ("Incoterm", pedido.Incoterm),
                     ("Portes", PlantillaImpreso.EscribirPortes(pedido.Portes)),
+                    ("Moneda", PlantillaImpreso.Moneda(pedido.Divisa)),
                 ]);
 
                 LineasImpreso.Escribir(col.Item(),
@@ -65,7 +66,7 @@ internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
                 var suma = PlantillaImpreso.SumaConCargos(pedido.Total - pedido.TotalCargos, pedido.Cargos);
                 if (totales is null)
                 {
-                    PlantillaImpreso.EscribirCierre(col, color, null, suma, "Total sin IVA", pedido.Total);
+                    PlantillaImpreso.EscribirCierre(col, color, null, suma, "Total sin IVA", pedido.Total, pedido.Divisa);
                 }
                 else
                 {
@@ -77,7 +78,7 @@ internal sealed class GeneradorPdfPedidoVentaQuestPdf : IGeneradorPdfPedidoVenta
                             (impuesto, totales.Iva),
                             .. totales.Recargo != 0m ? [("Recargo de equivalencia", totales.Recargo)] : Array.Empty<(string, decimal)>(),
                         ],
-                        "Total", totales.Total);
+                        "Total", totales.Total, pedido.Divisa);
                 }
 
                 PlantillaImpreso.EscribirNota(col, "Observaciones", pedido.Observaciones);

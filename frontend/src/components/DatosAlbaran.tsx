@@ -1,5 +1,6 @@
 import type { FormularioAlbaran } from "../lib/albaranesVenta";
 import { CampoAlmacen, CampoCentro, CampoComercial, CampoFormaPago, CampoIncoterm, CamposDestino, type MaestrosVenta } from "./CabeceraVenta";
+import { CampoDivisa, type ControlDivisa } from "./CampoDivisa";
 import { Campo } from "./Ficha";
 
 interface Props {
@@ -9,12 +10,13 @@ interface Props {
 }
 
 /** De un albarán: el día, de dónde sale, quién lo vendió, cómo se paga y con qué referencia. */
-export function CamposAlbaran({ suAlmacen = "", almacenFijo, formaPagoCliente, ...suyos }: Props & {
+export function CamposAlbaran({ suAlmacen = "", almacenFijo, formaPagoCliente, divisa, ...suyos }: Props & {
   /** El almacén con el que se guardó: se cambia por otro, pero ya no se deja sin decir. */
   suAlmacen?: string;
   almacenFijo?: boolean;
   /** Cómo paga el cliente si no se dice otra cosa. */
   formaPagoCliente?: string | null;
+  divisa: ControlDivisa;
 }) {
   const { form, poner } = suyos;
   return (
@@ -24,6 +26,7 @@ export function CamposAlbaran({ suAlmacen = "", almacenFijo, formaPagoCliente, .
       <Campo etiqueta="Referencia" id="av_ref"><input id="av_ref" maxLength={100} value={form.referencia} onChange={(e) => poner({ referencia: e.target.value })} /></Campo>
       <CampoComercial {...suyos} />
       <CampoFormaPago {...suyos} delCliente={formaPagoCliente} />
+      <CampoDivisa {...suyos} divisa={divisa} />
       <CampoCentro {...suyos} />
     </div>
   );

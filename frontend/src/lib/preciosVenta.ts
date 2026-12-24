@@ -1,6 +1,7 @@
 // El precio de cada línea de un documento de venta: el que le toca al cliente ese día por esa cantidad, salvo que se cambie a mano.
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { api } from "./cliente";
+import { EN_EUROS, monedaParaCalcular, type MonedaEnUso } from "./moneda";
 import { useToast } from "./toast";
 import type { PrecioResuelto } from "./tarifas";
 
@@ -57,19 +58,22 @@ export const conPrecios = <L extends PrecioDeLinea>(lineas: L[], pedidas: LineaP
  * Pone a cada línea con artículo su precio y su descuento, y los vuelve a pedir cuando cambian el artículo, la cantidad, el cliente
  * o la fecha.
  * @param facturarAId Quién lo paga: de él depende que el impuesto de los envases vaya aparte.
+ * @param moneda En la que está el documento: los precios llegan en ella. Sin saber su cambio no se piden.
  */
-export function usePreciosVenta<L extends PrecioDeLinea>(lineas: L[], cambiar: Dispatch<SetStateAction<L[]>>, clienteId: string, fecha: string, facturarAId?: string) {
+export function usePreciosVenta<L extends PrecioDeLinea>(lineas: L[], cambiar: Dispatch<SetStateAction<L[]>>, clienteId: string, fecha: string, facturarAId?: string,
+  moneda: MonedaEnUso = EN_EUROS) {
   const toast = useToast();
   const clave = JSON.stringify(lineas.filter((l) => l.productoId && !l.fijado && Number(l.cantidad) > 0).map((l) => ({ productoId: l.productoId, cantidad: Number(l.cantidad) })));
+  const enCual = moneda.aplicado === null ? "" : JSON.stringify(monedaParaCalcular(moneda));
   useEffect(() => {
     const pedidas = JSON.parse(clave) as LineaPedida[];
-    if (pedidas.length === 0) return;
+    if (pedidas.length === 0 || !enCual) return;
     let vigente = true;
     const espera = setTimeout(() => {
-      api.post<PrecioResuelto[]>("/precios-venta", { clienteId: clienteId || null, facturarAId, fecha: fecha || null, lineas: pedidas })
+      api.post<PrecioResuelto[]>("/precios-venta", { clienteId: clienteId || null, facturarAId, fecha: fecha || null, ...JSON.parse(enCual), lineas: pedidas })
         .then((precios) => { if (vigente) cambiar((ls) => conPrecios(ls, pedidas, precios)); })
         .catch((e: Error) => { if (vigente) toast(`No se han podido leer los precios del cliente: ${e.message}`, "err"); });
     }, 150);
     return () => { vigente = false; clearTimeout(espera); };
-  }, [clave, clienteId, fecha, facturarAId, cambiar, toast]);
+  }, [clave, clienteId, fecha, facturarAId, enCual, cambiar, toast]);
 }

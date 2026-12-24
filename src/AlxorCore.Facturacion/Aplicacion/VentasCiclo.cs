@@ -100,6 +100,15 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
     /// <summary>Con su IVA y su recargo. Solo al consultar uno.</summary>
     public TotalesVenta? Totales { get; init; }
 
+    /// <summary>En la que están todos sus importes.</summary>
+    public string Divisa { get; init; } = DivisasConocidas.Euro;
+
+    /// <summary>Las unidades de su moneda que se dan por un euro.</summary>
+    public decimal Cambio { get; init; } = 1m;
+
+    /// <summary>Se ha acordado ese cambio con el cliente: es también el de los documentos que salgan de él.</summary>
+    public bool CambioPactado { get; init; }
+
     /// <summary>Lo que pesa y abulta.</summary>
     public CargaDeVenta? Carga { get; init; }
 
@@ -141,27 +150,31 @@ public sealed record PedidoVentaDto(Guid Id, string Estado, int Ejercicio, int N
         NotasInternas = p.NotasInternas,
         FacturarAId = p.FacturarAId,
         FacturarANombre = p.FacturarANombre,
+        Divisa = p.Divisa,
+        Cambio = p.Moneda.PorEuro,
+        CambioPactado = p.CambioPactado,
         Carga = p.Carga,
     };
 }
 
 /// <summary>Un pedido en la lista.</summary>
-/// <param name="Base">Lo que suma, sin IVA.</param>
-/// <param name="PorServir">Lo que falta por entregar, sin IVA.</param>
-/// <param name="PorFacturar">Lo entregado que aún no tiene factura, sin IVA.</param>
+/// <param name="Base">Lo que suma, sin IVA y en euros.</param>
+/// <param name="PorServir">Lo que falta por entregar, sin IVA y en euros.</param>
+/// <param name="PorFacturar">Lo entregado que aún no tiene factura, sin IVA y en euros.</param>
 /// <param name="FacturarANombre">El cliente al que se factura, si no es el que lo recibe.</param>
+/// <param name="BaseDivisa">Lo que suma en su moneda, si no es el euro.</param>
 public sealed record PedidoVentaResumen(Guid Id, string NumeroCompleto, DateOnly Fecha, DateOnly? FechaEntrega, Guid ClienteId, string ClienteNombre, string? Referencia, string Situacion, bool Urgente,
     ViaPedido? Via, string? SolicitadoPor, string? ComercialNombre, string? AlmacenNombre, string? TransportistaNombre, string? FormaPagoNombre, string? DireccionEnvio, int Lineas, decimal Base,
-    decimal PorServir, decimal PorFacturar, string? FacturarANombre = null)
+    decimal PorServir, decimal PorFacturar, string? FacturarANombre = null, string Divisa = DivisasConocidas.Euro, decimal? BaseDivisa = null)
 {
     public static PedidoVentaResumen De(PedidoVenta p)
     {
         ArgumentNullException.ThrowIfNull(p);
-        var abierto = p.Estado is EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido;
+        var (abierto, moneda) = (p.Estado is EstadoPedidoVenta.Confirmado or EstadoPedidoVenta.Servido, p.Moneda);
         return new PedidoVentaResumen(p.Id, p.NumeroCompleto, p.Fecha, p.FechaEntrega, p.ClienteId, p.ClienteNombre, p.Referencia, p.Situacion, p.Urgente, p.Via, p.SolicitadoPor, p.ComercialNombre,
-            p.AlmacenNombre, p.TransportistaNombre, p.FormaPagoNombre, p.DireccionEnvio, p.Lineas.Count, p.Total,
-            abierto ? Redondeo.Dos(p.Lineas.Sum(l => l.BaseDe(l.PendienteServir))) : 0m, abierto ? Redondeo.Dos(p.Lineas.Sum(l => l.BaseDe(l.ServidoSinFacturar))) : 0m,
-            p.FacturarANombre);
+            p.AlmacenNombre, p.TransportistaNombre, p.FormaPagoNombre, p.DireccionEnvio, p.Lineas.Count, moneda.AEuros(p.Total),
+            abierto ? moneda.AEuros(Redondeo.Dos(p.Lineas.Sum(l => l.BaseDe(l.PendienteServir)))) : 0m, abierto ? moneda.AEuros(Redondeo.Dos(p.Lineas.Sum(l => l.BaseDe(l.ServidoSinFacturar)))) : 0m,
+            p.FacturarANombre, p.Divisa, moneda.EsEuro ? null : p.Total);
     }
 }
 
@@ -250,12 +263,17 @@ public sealed record LineaPedidoVentaComando(string? Descripcion, decimal Cantid
 /// <param name="NotasInternas">Lo que solo se lee dentro.</param>
 /// <param name="Confirmar">Queda ya confirmado, con la mercancía reservada. Si no se puede confirmar, no se guarda.</param>
 /// <param name="FacturarAId">A quién se facturará. Null = a quien digan sus presupuestos o la ficha del cliente; vacío, a él mismo.</param>
+/// <param name="Divisa">En qué moneda van los precios, con su código ISO 4217. Null = la de sus presupuestos o la del cliente al que se factura.</param>
+/// <param name="Cambio">Las unidades que se dan por un euro, si se ha acordado con el cliente. Null = el acordado en ellos o, si no, el del día; cero = el del día.</param>
 public sealed record CrearPedidoVentaComando(Guid ClienteId, IReadOnlyList<LineaPedidoVentaComando> Lineas, DateOnly? Fecha = null,
     Guid? ComercialId = null, Guid? AlmacenId = null, string? DireccionEnvio = null,
     string? Incoterm = null, Guid? TransportistaId = null, PortesFactura? Portes = null,
     Guid? CentroCosteId = null, string? Observaciones = null, IReadOnlyList<CargoComando>? Cargos = null, DateOnly? FechaEntrega = null, string? Referencia = null,
     bool OmitirCargosDefecto = false, Guid? FormaPagoId = null, string? SolicitadoPor = null, ViaPedido? Via = null, bool Urgente = false, string? NotasInternas = null, bool Confirmar = false,
-    Guid? FacturarAId = null);
+    Guid? FacturarAId = null, string? Divisa = null, decimal? Cambio = null)
+{
+    internal MonedaPedida Moneda => new(Divisa, Cambio);
+}
 
 /// <param name="Referencia">El número que le da el cliente al pedido. Null = la referencia del presupuesto.</param>
 /// <param name="Confirmar">Queda ya confirmado y con la mercancía reservada. Si no se puede confirmar, no se crea.</param>
@@ -333,7 +351,7 @@ public sealed class CrearPedidoVenta
             return No(bloqueo);
         }
 
-        var lineas = await _preparacion.LineasAsync(empresaId, cliente.Id, cliente, comando.FacturarAId, fecha, comando.Lineas ?? [], comando.Cargos, null, !comando.OmitirCargosDefecto, ct).ConfigureAwait(false);
+        var lineas = await _preparacion.LineasAsync(empresaId, cliente.Id, cliente, comando.FacturarAId, comando.Moneda, fecha, comando.Lineas ?? [], comando.Cargos, null, !comando.OmitirCargosDefecto, ct).ConfigureAwait(false);
         if (lineas.EsFallo)
         {
             return No(lineas.Error);
@@ -372,6 +390,7 @@ public sealed class CrearPedidoVenta
             : pedido.EstablecerReferencia(c.Referencia) is { EsFallo: true } referencia ? referencia
             : pedido.EstablecerCargos(lineas.Valor.Cargos ?? []) is { EsFallo: true } cargos ? cargos
             : pedido.EstablecerFacturarA(pagador.Id, pagador.Nombre) is { EsFallo: true } aOtro ? aOtro
+            : pedido.EstablecerMoneda(lineas.Valor.Moneda) is { EsFallo: true } enOtra ? enOtra
             : _enPresupuestos.Anotar(pedido, [], lineas.Valor.Presupuestos);
         if (puesto.EsFallo)
         {

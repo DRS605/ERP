@@ -18,7 +18,7 @@ public sealed record NumeroFactura(string Prefijo, int Ejercicio, long Numero)
 /// de la factura sino de cómo se gestiona sí cambia después: cuándo y cómo se cobra, en qué cuenta, la referencia
 /// del cliente, las notas internas y a quién se ha enviado.
 /// </summary>
-public sealed class Factura : RaizAgregadoEmpresa<Guid>
+public sealed class Factura : RaizAgregadoEmpresa<Guid>, IDocumentoConMoneda
 {
     public const decimal IrpfMaximo = 60m;
 
@@ -41,7 +41,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         Pais = null!;
     }
 
-    private Factura(Guid id, Guid empresaId, NumeroFactura numero, DateOnly fechaEmision, DateOnly fechaOperacion, DateOnly fechaVencimiento, ClienteFacturado cliente, decimal porcentajeIrpf, DateTimeOffset ahora)
+    private Factura(Guid id, Guid empresaId, NumeroFactura numero, DateOnly fechaEmision, DateOnly fechaOperacion, DateOnly fechaVencimiento, ClienteFacturado cliente, decimal porcentajeIrpf, DateTimeOffset ahora, MonedaDocumento? moneda = null)
         : base(id, empresaId)
     {
         Prefijo = numero.Prefijo;
@@ -62,6 +62,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         Pais = cliente.Pais;
         ActividadNegocioId = cliente.ActividadNegocioId;
         PorcentajeIrpf = porcentajeIrpf;
+        (Divisa, Cambio, CambioPactado) = moneda ?? MonedaDocumento.Euro;
         Estado = EstadoFactura.Emitida;
         TipoFactura = TipoFactura.Ordinaria;
         CreadoEn = ahora;
@@ -393,6 +394,17 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     public bool ImpuestoPlasticoAparte => _lineas.Exists(l => l.EsImpuestoPlastico);
 
     // --- Importes ---
+    /// <summary>La moneda en la que se le factura al cliente (código ISO 4217). Los importes de aquí debajo son en euros, en los que se declara y se contabiliza.</summary>
+    public string Divisa { get; private set; } = DivisasConocidas.Euro;
+
+    /// <summary>Los euros que vale una unidad de esa moneda.</summary>
+    public decimal Cambio { get; private set; } = 1m;
+
+    /// <summary>Se acordó ese cambio con el cliente. Si no, es el del día en que se devenga.</summary>
+    public bool CambioPactado { get; private set; }
+
+    public MonedaDocumento Moneda => new(Divisa, Cambio, CambioPactado);
+
     public decimal BaseImponible { get; private set; }
     public decimal CuotaIva { get; private set; }
     public decimal PorcentajeIrpf { get; private set; }
@@ -405,6 +417,65 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
     public decimal RecargoTotal { get; private set; }
 
     public decimal Total { get; private set; }
+
+    /// <summary>Lo que se le factura al cliente, en su moneda. Null si es en euros.</summary>
+    public decimal? BaseDivisa { get; private set; }
+
+    public decimal? CuotaIvaDivisa { get; private set; }
+
+    public decimal? RecargoDivisa { get; private set; }
+
+    public decimal? RetencionDivisa { get; private set; }
+
+    public decimal? TotalDivisa { get; private set; }
+
+    /// <summary>Lo que ha de pagar el cliente, en la moneda de la factura.</summary>
+    public decimal TotalDocumento => TotalDivisa ?? Total;
+
+    /// <summary>Pone las líneas y suma la factura.</summary>
+    private void PonerLineas(IReadOnlyList<NuevaLinea> lineas)
+    {
+        var moneda = Moneda;
+        foreach (var datos in lineas)
+        {
+            _lineas.Add(new LineaFactura(EmpresaId, _lineas.Count + 1, datos, moneda));
+        }
+
+        BaseImponible = Redondeo.Dos(_lineas.Sum(l => l.Base));
+        CuotaIva = Redondeo.Dos(_lineas.Sum(l => l.CuotaIva));
+        RecargoTotal = Redondeo.Dos(_lineas.Sum(l => l.CuotaRecargo));
+        RecargoEquivalencia = RecargoTotal > 0m;
+        RetencionIrpf = Redondeo.Dos(BaseImponible * PorcentajeIrpf / 100m);
+        Total = Redondeo.Dos(BaseImponible + CuotaIva + RecargoTotal - RetencionIrpf);
+        if (!moneda.EsEuro)
+        {
+            BaseDivisa = Redondeo.Dos(_lineas.Sum(l => l.BaseDocumento));
+            CuotaIvaDivisa = Redondeo.Dos(_lineas.Sum(l => l.CuotaIvaDocumento));
+            RecargoDivisa = Redondeo.Dos(_lineas.Sum(l => l.CuotaRecargoDocumento));
+            RetencionDivisa = Redondeo.Dos(BaseDivisa.Value * PorcentajeIrpf / 100m);
+            TotalDivisa = Redondeo.Dos(BaseDivisa.Value + CuotaIvaDivisa.Value + RecargoDivisa.Value - RetencionDivisa.Value);
+        }
+    }
+
+    /// <summary>Pone los vencimientos, en la moneda de la factura. Si no es el euro, el último se queda con los céntimos que falten para sumar lo mismo en euros.</summary>
+    /// <param name="quedan">Lo que han de sumar en euros y en la moneda de la factura.</param>
+    private void PonerVencimientos(IReadOnlyList<(int Numero, DateOnly Fecha, decimal Importe)> plazos, (decimal Euros, decimal Documento) quedan)
+    {
+        var asignado = 0m;
+        for (var i = 0; i < plazos.Count; i++)
+        {
+            var (numero, fecha, importe) = plazos[i];
+            if (TotalDivisa is null)
+            {
+                _vencimientos.Add(new VencimientoFactura(EmpresaId, numero, fecha, importe));
+                continue;
+            }
+
+            var euros = i == plazos.Count - 1 || quedan.Documento == 0m ? quedan.Euros - asignado : Redondeo.Dos(quedan.Euros * importe / quedan.Documento);
+            asignado += euros;
+            _vencimientos.Add(new VencimientoFactura(EmpresaId, numero, fecha, euros, importe));
+        }
+    }
 
     // --- Estado y tipo ---
     public EstadoFactura Estado { get; private set; }
@@ -488,13 +559,8 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         bool finDeMes = false, IReadOnlyList<TramoVencimiento>? tramos = null)
     {
         _vencimientos.Clear();
-        var calc = CalendarioVencimientos.CalcularConDiasPago(Total, FechaEmision, generaVencimiento, diasPrimerPlazo, numeroPlazos, diasEntrePlazos, diasPago, finDeMes, tramos);
-        var n = 1;
-        foreach (var v in calc)
-        {
-            _vencimientos.Add(new VencimientoFactura(EmpresaId, n++, v.Fecha, v.Importe));
-        }
-
+        var calc = CalendarioVencimientos.CalcularConDiasPago(TotalDocumento, FechaEmision, generaVencimiento, diasPrimerPlazo, numeroPlazos, diasEntrePlazos, diasPago, finDeMes, tramos);
+        PonerVencimientos(calc.Select((v, i) => (i + 1, v.Fecha, v.Importe)).ToList(), (Total, TotalDocumento));
         FechaVencimiento = _vencimientos[^1].Fecha;
     }
 
@@ -509,7 +575,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         ArgumentNullException.ThrowIfNull(plazos);
         ArgumentNullException.ThrowIfNull(enRemesa);
         var nuevos = plazos.Select(p => p with { Importe = Redondeo.Dos(p.Importe) }).OrderBy(p => p.Fecha).ThenBy(p => p.Importe).ToList();
-        var antes = _vencimientos.Count > 0 ? _vencimientos.Select(v => new NuevoVencimiento(v.Fecha, v.Importe)) : [new NuevoVencimiento(FechaVencimiento, Total)];
+        var antes = _vencimientos.Count > 0 ? _vencimientos.Select(v => new NuevoVencimiento(v.Fecha, v.ImporteDocumento)) : [new NuevoVencimiento(FechaVencimiento, TotalDocumento)];
         if (nuevos.SequenceEqual(antes.OrderBy(p => p.Fecha).ThenBy(p => p.Importe)))
         {
             return Resultado.Ok();
@@ -535,16 +601,16 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo(Error.Validacion("factura.vencimiento", $"El vencimiento del {nuevos[0].Fecha:dd/MM/yyyy} es anterior a la factura, que es del {FechaEmision:dd/MM/yyyy}."));
         }
 
-        if (Total != 0m && nuevos.Exists(p => Math.Sign(p.Importe) != Math.Sign(Total)))
+        if (TotalDocumento != 0m && nuevos.Exists(p => Math.Sign(p.Importe) != Math.Sign(TotalDocumento)))
         {
             return Resultado.Fallo(Error.Validacion("factura.vencimiento_sin_importe", "Cada vencimiento necesita su importe."));
         }
 
         var suma = nuevos.Sum(p => p.Importe);
-        if (suma != Total)
+        if (suma != TotalDocumento)
         {
             return Resultado.Fallo(Error.Validacion("factura.vencimientos_no_suman",
-                $"Los vencimientos suman {Redondeo.Formatear(suma)} € y la factura es de {Redondeo.Formatear(Total)} €."));
+                $"Los vencimientos suman {Moneda.Formatear(suma)} y la factura es de {Moneda.Formatear(TotalDocumento)}."));
         }
 
         // Los que van en una remesa conservan su número, que es por el que se les busca; los demás se numeran por fecha con los que quedan libres.
@@ -552,19 +618,17 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         var libres = nuevos.ToList();
         foreach (var quieto in quietos)
         {
-            if (!libres.Remove(new NuevoVencimiento(quieto.Fecha, quieto.Importe)))
+            if (!libres.Remove(new NuevoVencimiento(quieto.Fecha, quieto.ImporteDocumento)))
             {
                 return Resultado.Fallo(Error.Conflicto("factura.vencimiento_en_remesa",
-                    $"El vencimiento del {quieto.Fecha:dd/MM/yyyy} ({Redondeo.Formatear(quieto.Importe)} €) va en una remesa y no puede cambiar. Para cambiarlo, devuelve antes su recibo o anula la remesa."));
+                    $"El vencimiento del {quieto.Fecha:dd/MM/yyyy} ({Moneda.Formatear(quieto.ImporteDocumento)}) va en una remesa y no puede cambiar. Para cambiarlo, devuelve antes su recibo o anula la remesa."));
             }
         }
 
         _vencimientos.RemoveAll(v => !quietos.Contains(v));
         var numeros = Enumerable.Range(1, nuevos.Count + quietos.Count).Where(n => !quietos.Exists(q => q.Numero == n));
-        foreach (var (plazo, numero) in libres.Zip(numeros))
-        {
-            _vencimientos.Add(new VencimientoFactura(EmpresaId, numero, plazo.Fecha, plazo.Importe));
-        }
+        PonerVencimientos(libres.Zip(numeros, (plazo, numero) => (numero, plazo.Fecha, plazo.Importe)).ToList(),
+            (Total - quietos.Sum(v => v.Importe), TotalDocumento - quietos.Sum(v => v.ImporteDocumento)));
 
         FechaVencimiento = nuevos[^1].Fecha;
         return Resultado.Ok();
@@ -583,20 +647,22 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         var plazos = plazosOriginal.OrderBy(v => v.Numero).ToList();
         if (plazos.Count == 0 || totalOriginal <= 0m || Total <= 0m)
         {
-            _vencimientos.Add(new VencimientoFactura(EmpresaId, 1, FechaEmision, Total));
+            PonerVencimientos([(1, FechaEmision, TotalDocumento)], (Total, TotalDocumento));
         }
         else
         {
-            var asignado = 0m;
+            var (asignado, nuevos) = (0m, new List<(int Numero, DateOnly Fecha, decimal Importe)>());
             for (var i = 0; i < plazos.Count; i++)
             {
                 var importe = i == plazos.Count - 1
-                    ? Total - asignado
-                    : Redondeo.Dos(Total * plazos[i].Importe / totalOriginal);
+                    ? TotalDocumento - asignado
+                    : Redondeo.Dos(TotalDocumento * plazos[i].Importe / totalOriginal);
                 asignado += importe;
                 var fecha = plazos[i].Fecha < FechaEmision ? FechaEmision : plazos[i].Fecha;
-                _vencimientos.Add(new VencimientoFactura(EmpresaId, i + 1, fecha, importe));
+                nuevos.Add((i + 1, fecha, importe));
             }
+
+            PonerVencimientos(nuevos, (Total, TotalDocumento));
         }
 
         FechaVencimiento = _vencimientos[^1].Fecha;
@@ -616,7 +682,8 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         decimal porcentajeIrpf,
         IReloj reloj,
         DateOnly? fechaVencimiento = null,
-        bool entregaIntracomunitaria = false)
+        bool entregaIntracomunitaria = false,
+        MonedaDocumento? moneda = null)
     {
         ArgumentNullException.ThrowIfNull(numero);
         ArgumentNullException.ThrowIfNull(cliente);
@@ -652,21 +719,11 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
             }
         }
 
-        var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, fechaOperacion, fechaVencimiento ?? fechaEmision, cliente, porcentajeIrpf, reloj.AhoraUtc)
+        var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, fechaOperacion, fechaVencimiento ?? fechaEmision, cliente, porcentajeIrpf, reloj.AhoraUtc, moneda)
         {
             FechaDevengo = DevengoIva.Fecha(fechaEmision, fechaOperacion, entregaIntracomunitaria),
         };
-        foreach (var datos in lineas)
-        {
-            factura._lineas.Add(new LineaFactura(empresaId, factura._lineas.Count + 1, datos));
-        }
-
-        factura.BaseImponible = Redondeo.Dos(factura._lineas.Sum(l => l.Base));
-        factura.CuotaIva = Redondeo.Dos(factura._lineas.Sum(l => l.CuotaIva));
-        factura.RecargoTotal = Redondeo.Dos(factura._lineas.Sum(l => l.CuotaRecargo));
-        factura.RecargoEquivalencia = factura.RecargoTotal > 0m;
-        factura.RetencionIrpf = Redondeo.Dos(factura.BaseImponible * porcentajeIrpf / 100m);
-        factura.Total = Redondeo.Dos(factura.BaseImponible + factura.CuotaIva + factura.RecargoTotal - factura.RetencionIrpf);
+        factura.PonerLineas(lineas);
 
         factura.RegistrarEvento(new FacturaEmitida(factura.Id, empresaId, factura.NumeroCompleto, factura.Total, reloj.AhoraUtc));
         return Resultado.Ok(factura);
@@ -708,17 +765,7 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         {
             TipoFactura = TipoFactura.Simplificada,
         };
-        foreach (var datos in lineas)
-        {
-            factura._lineas.Add(new LineaFactura(empresaId, factura._lineas.Count + 1, datos));
-        }
-
-        factura.BaseImponible = Redondeo.Dos(factura._lineas.Sum(l => l.Base));
-        factura.CuotaIva = Redondeo.Dos(factura._lineas.Sum(l => l.CuotaIva));
-        factura.RecargoTotal = Redondeo.Dos(factura._lineas.Sum(l => l.CuotaRecargo));
-        factura.RecargoEquivalencia = factura.RecargoTotal > 0m;
-        factura.RetencionIrpf = 0m;
-        factura.Total = Redondeo.Dos(factura.BaseImponible + factura.CuotaIva + factura.RecargoTotal);
+        factura.PonerLineas(lineas);
 
         if (factura.Total > TicketImporteMaximo)
         {
@@ -745,7 +792,8 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
         decimal porcentajeIrpf,
         Guid facturaOriginalId,
         string? motivo,
-        IReloj reloj)
+        IReloj reloj,
+        MonedaDocumento? moneda = null)
     {
         ArgumentNullException.ThrowIfNull(numero);
         ArgumentNullException.ThrowIfNull(cliente);
@@ -776,23 +824,13 @@ public sealed class Factura : RaizAgregadoEmpresa<Guid>
             }
         }
 
-        var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, fechaEmision, fechaEmision, cliente, porcentajeIrpf, reloj.AhoraUtc)
+        var factura = new Factura(Guid.NewGuid(), empresaId, numero, fechaEmision, fechaEmision, fechaEmision, cliente, porcentajeIrpf, reloj.AhoraUtc, moneda)
         {
             TipoFactura = TipoFactura.Rectificativa,
             RectificaFacturaId = facturaOriginalId,
             MotivoRectificacion = motivo.Trim(),
         };
-        foreach (var datos in lineas)
-        {
-            factura._lineas.Add(new LineaFactura(empresaId, factura._lineas.Count + 1, datos));
-        }
-
-        factura.BaseImponible = Redondeo.Dos(factura._lineas.Sum(l => l.Base));
-        factura.CuotaIva = Redondeo.Dos(factura._lineas.Sum(l => l.CuotaIva));
-        factura.RecargoTotal = Redondeo.Dos(factura._lineas.Sum(l => l.CuotaRecargo));
-        factura.RecargoEquivalencia = factura.RecargoTotal > 0m;
-        factura.RetencionIrpf = Redondeo.Dos(factura.BaseImponible * porcentajeIrpf / 100m);
-        factura.Total = Redondeo.Dos(factura.BaseImponible + factura.CuotaIva + factura.RecargoTotal - factura.RetencionIrpf);
+        factura.PonerLineas(lineas);
 
         factura.RegistrarEvento(new FacturaEmitida(factura.Id, empresaId, factura.NumeroCompleto, factura.Total, reloj.AhoraUtc));
         return Resultado.Ok(factura);

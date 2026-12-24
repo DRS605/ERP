@@ -1,6 +1,7 @@
 import type { KitDeLinea } from "../components/DescripcionLinea";
 import type { ImporteCentro } from "./centrosCoste";
 import { formatearIban } from "./iban";
+import { dineroEn, type ConMoneda } from "./moneda";
 import type { PlasticoDeLinea } from "./plastico";
 import type { CondicionPortes } from "./tipos";
 
@@ -19,8 +20,12 @@ export interface FacturaEnLista {
   clienteNombre: string;
   clienteNif: string | null;
   situacion: SituacionFactura;
+  /** En euros, como lo cobrado y lo que falta. */
   baseImponible: number;
   total: number;
+  /** Lo que se le factura en su moneda, si no son euros. */
+  divisa?: string;
+  totalDivisa?: number | null;
   cobrado: number;
   pendiente: number;
   /** Cuándo vence lo primero que le falta por cobrar. */
@@ -94,6 +99,9 @@ export interface LineaFactura {
   porcentajeDescuento: number;
   porcentajeIva: number;
   base: number;
+  /** En la moneda de la factura, si no son euros. */
+  precioDivisa?: number | null;
+  baseDivisa?: number | null;
   kit?: KitDeLinea | null;
   referenciaCliente?: string | null;
   /** El cliente que lo recibió, si no es al que se factura. */
@@ -127,8 +135,13 @@ export interface Vencimiento {
   numero: number;
   fecha: string;
   importe: number;
+  /** En la moneda de la factura, si no son euros. */
+  importeDivisa?: number | null;
 }
-export interface Factura {
+/** Lo que suma una factura en una moneda. */
+export interface ImportesFactura { base: number; iva: number; recargo: number; retencion: number; total: number }
+/** Sus importes son en euros, en los que se declara; los de su moneda, si es otra, van aparte. */
+export interface Factura extends ConMoneda {
   id: string;
   numeroCompleto: string;
   tipo: TipoFactura;
@@ -154,6 +167,8 @@ export interface Factura {
   recargoTotal: number;
   total: number;
   impuestos?: ImpuestoFactura[];
+  enDivisa?: ImportesFactura | null;
+  impuestosDivisa?: ImpuestoFactura[] | null;
   lineas: LineaFactura[];
   referencia?: string | null;
   observaciones?: string | null;
@@ -190,6 +205,15 @@ export interface Factura {
   rectificaFecha?: string | null;
   centrosCoste?: ImporteCentro[] | null;
 }
+
+/** La factura con los importes en la moneda en la que la paga el cliente. */
+export const enSuMoneda = (f: Factura): Factura => (!f.enDivisa ? f : {
+  ...f, baseImponible: f.enDivisa.base, cuotaIva: f.enDivisa.iva, recargoTotal: f.enDivisa.recargo, retencionIrpf: f.enDivisa.retencion, total: f.enDivisa.total, impuestos: f.impuestosDivisa ?? undefined,
+  lineas: f.lineas.map((l) => ({ ...l, precioUnitario: l.precioDivisa ?? l.precioUnitario, base: l.baseDivisa ?? l.base })),
+  vencimientos: f.vencimientos?.map((v) => ({ ...v, importe: v.importeDivisa ?? v.importe })),
+});
+/** Lo que suma, en su moneda: «1.210,00 USD». */
+export const loQueSuma = (f: { total: number; divisa?: string; enDivisa?: { total: number } | null }) => dineroEn(f.divisa).dinero(f.enDivisa?.total ?? f.total);
 
 /** Cómo va su cobro (GET /facturas/{id}/cobro). */
 export interface CobroFactura {

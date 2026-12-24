@@ -163,7 +163,7 @@ public sealed class EmitirTicket
 
         var hoy = _reloj.Hoy;
         var fecha = comando.FechaEmision ?? hoy;
-        var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, comando.Lineas, _lineasDeVenta.Venta(comando.ClienteId, fecha, aMano: true),
+        var resolucion = await _lineasDeVenta.ResolverAsync(empresaId, comando.Lineas, _lineasDeVenta.Venta(comando.ClienteId, fecha, aMano: true, MonedaDocumento.Euro),
             recargoEquivalencia: recargoEquivalencia, preciosConIvaIncluido: true, ct: ct).ConfigureAwait(false);
         if (resolucion.EsFallo)
         {

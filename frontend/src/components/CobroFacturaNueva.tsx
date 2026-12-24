@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { textoCuenta, CUENTA_DE_LA_EMPRESA, plazoEscrito, type PlazoEscrito } from "../lib/facturas";
 import type { FacturaNuevaPrevista, FormularioNueva } from "../lib/facturaNueva";
+import { importeEn, useMonedaEnUso } from "../lib/moneda";
 import { nombreCuenta, PieVencimientos, useCuentasPropias } from "./CobroDeFactura";
 import { Campo } from "./Ficha";
 
@@ -9,6 +10,7 @@ const LA_QUE_TOCA = "auto";
 /** Cuándo vence la factura que se está escribiendo y en qué cuenta se ingresa: lo que diga su forma de pago, si no se cambia aquí. */
 export function CobroFacturaNueva({ form, poner, prevista }: { form: Pick<FormularioNueva, "plazos" | "cuentaId">; poner: (cambio: Partial<Pick<FormularioNueva, "plazos" | "cuentaId">>) => void; prevista: FacturaNuevaPrevista | null }) {
   const cuentas = useCuentasPropias(true);
+  const { divisa } = useMonedaEnUso();
   const propuestos = useMemo(() => (prevista?.vencimientos ?? []).map(plazoEscrito), [prevista]);
   const plazos = form.plazos ?? propuestos;
   const poneUno = (clave: string, cambio: Partial<PlazoEscrito>) => poner({ plazos: plazos.map((p) => (p.clave === clave ? { ...p, ...cambio } : p)) });
@@ -28,7 +30,7 @@ export function CobroFacturaNueva({ form, poner, prevista }: { form: Pick<Formul
       <h3 className="seccion-ficha">Vencimientos</h3>
       <div className="tabla-desplazable">
         <table className="tabla-ficha tabla-vencimientos" aria-label="Vencimientos de la factura">
-          <thead><tr><th>Fecha</th><th className="num">Importe</th><th /></tr></thead>
+          <thead><tr><th>Fecha</th><th className="num">{importeEn(divisa)}</th><th /></tr></thead>
           <tbody>
             {plazos.map((p, i) => (
               <tr key={p.clave}>

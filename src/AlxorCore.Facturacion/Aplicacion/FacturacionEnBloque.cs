@@ -26,7 +26,7 @@ public sealed record PrepararFacturacionComando(DateOnly? Desde = null, DateOnly
     string? Serie = null, Guid? FormaPagoId = null, IReadOnlyList<Guid>? AlbaranesFuera = null, IReadOnlyList<Guid>? AlbaranIds = null);
 
 /// <summary>Un albarán que entra en una factura.</summary>
-/// <param name="Base">Lo que aporta a la factura, sin IVA.</param>
+/// <param name="Base">Lo que aporta a la factura, sin IVA y en euros.</param>
 /// <param name="Parte">Le queda algo que va en otra factura.</param>
 /// <param name="EntregadoA">El cliente que lo recibió, si no es al que se factura.</param>
 public sealed record AlbaranPropuesto(Guid Id, string NumeroCompleto, DateOnly Fecha, string? Referencia, decimal Base, bool Parte, string? EntregadoA = null);
@@ -144,6 +144,7 @@ public sealed class PrepararFacturacion
         var grupos = Agrupar(elegidos, comando.Agrupacion, solo is null ? null : PeriodicidadFactura.Mensual, pedidos, habituales);
         var variosComerciales = grupos.GroupBy(g => (g.Cliente.Id, g.Periodo)).Where(x => x.Select(g => g.Albaranes[0].ComercialId).Distinct().Count() > 1).Select(x => x.Key).ToHashSet();
         var variasFormas = habituales is null ? [] : grupos.GroupBy(g => (g.Cliente.Id, g.Periodo)).Where(x => x.Select(Forma).Distinct().Count() > 1).Select(x => x.Key).ToHashSet();
+        var variasMonedas = grupos.GroupBy(g => (g.Cliente.Id, g.Periodo)).Where(x => x.Select(g => g.Albaranes[0].Divisa).Distinct().Count() > 1).Select(x => x.Key).ToHashSet();
         var porCalcular = grupos.Take(Maximo).ToList();
         var calculadas = await CalcularAsync(empresaId, porCalcular.ConvertAll(g => new FacturaPorCalcular(g.Cliente.Id, g.Albaranes,
             new FacturarAlbaranesComando(g.Albaranes.ConvertAll(a => a.Id), fecha, FormaPagoId: comando.FormaPagoId,
@@ -173,16 +174,16 @@ public sealed class PrepararFacturacion
                 avisos.Add($"Estas entregas había que facturarlas como muy tarde el {limite:dd/MM/yyyy}.");
             }
 
-            facturas.Add(new FacturaPropuesta(Clave(g), g.Cliente.Id, g.Albaranes[0].PagadorNombre, Detalle(g, pedidos, variosComerciales.Contains((g.Cliente.Id, g.Periodo)), variasFormas.Contains((g.Cliente.Id, g.Periodo))),
+            facturas.Add(new FacturaPropuesta(Clave(g), g.Cliente.Id, g.Albaranes[0].PagadorNombre, Detalle(g, pedidos, variosComerciales.Contains((g.Cliente.Id, g.Periodo)), variasFormas.Contains((g.Cliente.Id, g.Periodo)), variasMonedas.Contains((g.Cliente.Id, g.Periodo))),
                 g.Periodo.Desde, g.Periodo.Hasta, g.Periodo.Hasta <= hasta,
                 g.Albaranes.ConvertAll(a =>
                 {
                     var suyas = g.Lineas.Where(l => l.Albaran == a).Select(l => l.Linea).ToList();
-                    return new AlbaranPropuesto(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, Redondeo.Dos(suyas.Sum(l => l.BaseDe(l.PendienteFacturar))), a.Lineas.Any(l => l.PendienteFacturar > 0m && !suyas.Contains(l)),
+                    return new AlbaranPropuesto(a.Id, a.NumeroCompleto, a.Fecha, a.Referencia, a.Moneda.AEuros(Redondeo.Dos(suyas.Sum(l => l.BaseDe(l.PendienteFacturar)))), a.Lineas.Any(l => l.PendienteFacturar > 0m && !suyas.Contains(l)),
                         a.FacturarAId is null ? null : a.ClienteNombre);
                 }),
                 prevista.EsCorrecto ? prevista.Valor : null, prevista.EsFallo ? prevista.Error.Mensaje : null, prevista.EsFallo ? prevista.Error.Codigo : null, avisos,
-                prevista.EsCorrecto ? peticion with { TotalPrevisto = prevista.Valor.Total } : null));
+                prevista.EsCorrecto ? peticion with { TotalPrevisto = prevista.Valor.TotalDivisa ?? prevista.Valor.Total } : null));
         }
 
         return Resultado.Ok(new PropuestaFacturacion(fecha, facturas, fuera.OrderBy(a => a.ClienteNombre, StringComparer.CurrentCultureIgnoreCase).ThenBy(a => a.Fecha).ToList(),
@@ -235,7 +236,7 @@ public sealed class PrepararFacturacion
         && (c.Periodicidad is null || cliente.PeriodicidadFactura == c.Periodicidad)
         && (string.IsNullOrWhiteSpace(c.TipoCliente) || string.Equals(cliente.Tipo?.Trim(), c.TipoCliente.Trim(), StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Reparte las líneas en facturas: por cliente, periodo, comercial y forma de pago, y además por lo que diga la ficha. Van por orden de cliente y de fecha.</summary>
+    /// <summary>Reparte las líneas en facturas: por cliente, periodo, moneda, comercial y forma de pago, y además por lo que diga la ficha. Van por orden de cliente y de fecha.</summary>
     /// <param name="habituales">Cómo paga cada cliente. Null = no se separan por forma de pago.</param>
     private static List<Grupo> Agrupar(IEnumerable<(AlbaranVenta Albaran, ClienteDto Cliente)> albaranes, AgrupacionFactura? agrupacion, PeriodicidadFactura? periodicidad,
         Dictionary<Guid, PedidoVenta> pedidos, IReadOnlyDictionary<Guid, Guid>? habituales) => albaranes
@@ -251,7 +252,7 @@ public sealed class PrepararFacturacion
                 AgrupacionFactura.PorAlbaran => x.Albaran.Id.ToString("N"),
                 _ => string.Empty,
             };
-            return (x.Cliente.Id, Periodo: PeriodosFactura.De(x.Albaran.Fecha, periodicidad ?? x.Cliente.PeriodicidadFactura), x.Albaran.ComercialId, como, separa,
+            return (x.Cliente.Id, Periodo: PeriodosFactura.De(x.Albaran.Fecha, periodicidad ?? x.Cliente.PeriodicidadFactura), x.Albaran.Divisa, x.Albaran.ComercialId, como, separa,
                 Forma: habituales is null ? null : x.Albaran.FormaPagoId ?? (habituales.TryGetValue(x.Cliente.Id, out var suya) ? suya : (Guid?)null));
         })
         .Select(g => new Grupo(g.First().Cliente, g.Key.Periodo, g.Key.como,
@@ -268,7 +269,7 @@ public sealed class PrepararFacturacion
     private static string? SuReferencia(AlbaranVenta a, LineaAlbaranVenta l, Dictionary<Guid, PedidoVenta> pedidos) =>
         FacturarAlbaranesVenta.SuReferencia(a, l.PedidoId is { } id ? pedidos.GetValueOrDefault(id) : null);
 
-    private static string? Detalle(Grupo g, Dictionary<Guid, PedidoVenta> pedidos, bool conComercial, bool conForma)
+    private static string? Detalle(Grupo g, Dictionary<Guid, PedidoVenta> pedidos, bool conComercial, bool conForma, bool conMoneda)
     {
         var a = g.Albaranes[0];
         var distingue = g.Agrupacion switch
@@ -280,7 +281,8 @@ public sealed class PrepararFacturacion
             _ => null,
         };
         var recibe = g.Albaranes.Exists(x => x.FacturarAId is not null) && g.Albaranes.TrueForAll(x => x.ClienteId == a.ClienteId) ? $"Entregado a {a.ClienteNombre}" : null;
-        var detalle = string.Join(" · ", new[] { recibe, distingue, conComercial ? a.ComercialNombre ?? "Sin comercial" : null, conForma ? a.FormaPagoNombre ?? "Forma de pago del cliente" : null }.OfType<string>());
+        var detalle = string.Join(" · ", new[] { recibe, distingue, conComercial ? a.ComercialNombre ?? "Sin comercial" : null, conForma ? a.FormaPagoNombre ?? "Forma de pago del cliente" : null,
+            conMoneda ? $"En {(a.Moneda.EsEuro ? "euros" : a.Divisa)}" : null }.OfType<string>());
         return detalle.Length == 0 ? null : detalle;
     }
 

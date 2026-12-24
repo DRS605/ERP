@@ -142,8 +142,13 @@ public sealed class LineaAlbaranVenta
     /// <summary>Los que le ha puesto este albarán.</summary>
     internal IReadOnlyList<CargoDeLinea> CargosPropios => Cargos.Where(c => !c.Heredado).ToList();
 
-    /// <summary>Lo que cuesta una unidad: el artículo y lo que se le suma sin cobrarlo aparte. Null si no se conoce.</summary>
-    public decimal? CosteConCargos => CosteUnitario is { } coste ? coste + CalculoCargos.EnElCoste(Cargos) : Cargos.Any(c => c.Destino == DestinoCargo.SoloCoste) ? CalculoCargos.EnElCoste(Cargos) : null;
+    /// <summary>Lo que cuesta en euros una unidad: el artículo y lo que se le suma sin cobrarlo aparte. Null si no se conoce.</summary>
+    /// <param name="moneda">La del albarán, en la que están sus cargos.</param>
+    public decimal? CosteConCargos(MonedaDocumento moneda)
+    {
+        ArgumentNullException.ThrowIfNull(moneda);
+        return CosteUnitario is null && !Cargos.Any(c => c.Destino == DestinoCargo.SoloCoste) ? null : (CosteUnitario ?? 0m) + moneda.PrecioAEuros(CalculoCargos.EnElCoste(Cargos));
+    }
 
     /// <summary>Esas unidades de la línea, a su precio, para los cargos y abonos que van aparte.</summary>
     internal LineaParaCargos ParaCargos(decimal unidades) => new(Descripcion, unidades, PrecioUnitario, PorcentajeDescuento, Medidas);
@@ -212,7 +217,7 @@ public sealed class FacturacionAlbaranVenta
 /// Albarán de venta: lo que se ha entregado a un cliente, a qué precio y qué falta por facturar. Es la salida real del almacén
 /// —la factura que se haga de él ya no lo descuenta— y de él, solo o con otros del mismo cliente, sale la factura.
 /// </summary>
-public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos, IDocumentoConPagador
+public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargos, IDocumentoConPagador, IDocumentoConMoneda
 {
     private readonly List<LineaAlbaranVenta> _lineas = new();
     private readonly List<LineaCargoVenta> _cargos = new();
@@ -251,6 +256,17 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
     public Guid PagadorId => FacturarAId ?? ClienteId;
 
     public string PagadorNombre => FacturarANombre ?? ClienteNombre;
+
+    /// <summary>La moneda en la que están todos sus importes (código ISO 4217).</summary>
+    public string Divisa { get; private set; } = DivisasConocidas.Euro;
+
+    /// <summary>Los euros que vale una unidad de su moneda.</summary>
+    public decimal Cambio { get; private set; } = 1m;
+
+    /// <summary>El cambio se ha acordado con el cliente: es también el de los documentos que salgan de este.</summary>
+    public bool CambioPactado { get; private set; }
+
+    public MonedaDocumento Moneda => new(Divisa, Cambio, CambioPactado);
 
     public int Numero { get; private set; }
 
@@ -440,6 +456,22 @@ public sealed class AlbaranVenta : RaizAgregadoEmpresa<Guid>, IDocumentoConCargo
 
     public Resultado PuedeFacturarseA(Guid pagadorId) => pagadorId == PagadorId || !ConAlgoFacturado ? Resultado.Ok()
         : Resultado.Fallo(Error.Conflicto("albaranventa.pagador_facturado", $"El albarán {NumeroCompleto} ya tiene algo facturado: el resto se sigue facturando a {PagadorNombre}."));
+
+    /// <summary>Dice en qué moneda está. Sus importes ya han de estar en ella. Con algo facturado ya no pasa a otra, pero su cambio sí se puede corregir.</summary>
+    public Resultado EstablecerMoneda(MonedaDocumento moneda)
+    {
+        ArgumentNullException.ThrowIfNull(moneda);
+        if (PuedeEstarEn(moneda) is { EsFallo: true } no)
+        {
+            return no;
+        }
+
+        (Divisa, Cambio, CambioPactado) = moneda;
+        return Resultado.Ok();
+    }
+
+    public Resultado PuedeEstarEn(MonedaDocumento moneda) => Moneda.MismaDivisa(moneda) || !ConAlgoFacturado ? Resultado.Ok()
+        : Resultado.Fallo(Error.Conflicto("albaranventa.divisa_facturado", $"El albarán {NumeroCompleto} ya tiene algo facturado en {Divisa}: no puede pasar a {moneda.Divisa}."));
 
     /// <summary>Fija cómo se cobra lo entregado. Null/vacío = como diga la ficha del cliente.</summary>
     public void EstablecerFormaPago(Guid? formaPagoId, string? nombre) =>

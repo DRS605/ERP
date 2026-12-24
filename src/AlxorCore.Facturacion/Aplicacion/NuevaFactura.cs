@@ -87,6 +87,9 @@ public sealed class NuevaFactura
             NotasInternas = a.NotasInternas,
             Cliente = new ClientePagador(a.ClienteId, a.ClienteNombre),
             FacturarA = DocumentoRecuperable.OtroPagador(a),
+            Divisa = a.Divisa,
+            Cambio = a.Moneda.PorEuro,
+            CambioPactado = a.CambioPactado,
             Impedimento = a.PuedeFacturarse() is { EsFallo: true, Error: var error } ? error.Mensaje : null,
         };
     }
@@ -179,6 +182,7 @@ public sealed class NuevaFactura
         var origen = new OrigenFactura(await _pendiente.ImporteAsync(empresaId, documentos.YaEntregado(), ct).ConfigureAwait(false), f => documentos.Anotar(f.Id), Cargos: documentos.Cargos(conOtroIva))
         {
             YaPedido = await _pendiente.ImporteAsync(empresaId, documentos.YaPedido(), ct).ConfigureAwait(false),
+            Vienen = documentos.DeDonde(),
             Acordados = r.Acordados,
             Suyos = r.Cabeceras.SelectMany(c => new[] { c.ComercialId, c.AlmacenId, c.TransportistaId, c.CentroCosteId, c.FormaPagoId }).OfType<Guid>().ToHashSet(),
         };

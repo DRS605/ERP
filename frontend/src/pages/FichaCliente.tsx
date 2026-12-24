@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/cliente";
 import { Campo, ErrorFicha, Ficha, SelectorMaestro, activos } from "../components/Ficha";
+import { SelectorDivisa } from "../components/CampoDivisa";
 import { AvisoIdentidad, pestanaDeError, SelectorPais, useIdentificacion } from "../components/IdentidadFiscal";
 import { PestanaContacto, PestanaDirecciones, PestanaPersonas, useContactoSujeto } from "../components/ContactoSujeto";
 import { guardarBancosDeFicha, ibanPredeterminado, PestanaBancos, useBancosSujeto } from "../components/BancosSujeto";
@@ -20,6 +21,7 @@ import { provinciaAlCambiarCp } from "../lib/provincias";
 import { INCOTERMS, PORTES } from "../lib/comercioExterior";
 import { EXENCIONES_CLIENTE, type RegimenPlastico } from "../lib/plastico";
 import { AGRUPACIONES_ALBARAN, AGRUPACIONES_FACTURA, PERIODICIDADES_FACTURA, type AgrupacionAlbaran, type AgrupacionFactura, type PeriodicidadFactura } from "../lib/facturacionBloque";
+import { EURO, leerDivisas, type DivisaConCambio } from "../lib/divisas";
 import type { ClientePagador } from "../lib/pagadorVenta";
 import { REGIMENES_IVA } from "../lib/regimenIva";
 import { fecha } from "../lib/format";
@@ -45,6 +47,8 @@ interface Formulario {
   zonaRepartoId: string;
   transportistaHabitualId: string;
   formaPagoDefectoId: string;
+  /** En la que se le factura. */
+  divisa: string;
   porcentajeIrpfDefecto: string;
   recargoEquivalencia: boolean;
   esAdministracionPublica: boolean;
@@ -73,7 +77,7 @@ interface Formulario {
 const vacio: Formulario = {
   codigo: "", nombre: "", nombreComercial: "", nifFiscal: "", nifIva: "", tipo: "", actividadNegocioId: "",
   calle: "", codigoPostal: "", poblacion: "", provincia: "", pais: "ES", email: "",
-  comercialId: "", tarifaId: "", zonaRepartoId: "", transportistaHabitualId: "", formaPagoDefectoId: "",
+  comercialId: "", tarifaId: "", zonaRepartoId: "", transportistaHabitualId: "", formaPagoDefectoId: "", divisa: EURO,
   porcentajeIrpfDefecto: "0", recargoEquivalencia: false, esAdministracionPublica: false,
   dir3OficinaContable: "", dir3OrganoGestor: "", dir3UnidadTramitadora: "",
   esPotencial: false, descuentoProntoPago: "0", portes: "NoAplica", incoterm: "", albaranValorado: false, agrupacionFactura: "TodoJunto", agrupacionAlbaran: "Indiferente", periodicidadFactura: "Mensual", observaciones: "", observacionesDocumentos: "",
@@ -100,6 +104,7 @@ function desde(c: Cliente): Formulario {
     zonaRepartoId: c.zonaRepartoId ?? "",
     transportistaHabitualId: c.transportistaHabitualId ?? "",
     formaPagoDefectoId: c.formaPagoDefectoId ?? "",
+    divisa: c.divisa ?? EURO,
     porcentajeIrpfDefecto: String(c.porcentajeIrpfDefecto ?? 0),
     recargoEquivalencia: !!c.recargoEquivalencia,
     esAdministracionPublica: !!c.esAdministracionPublica,
@@ -154,6 +159,7 @@ function cuerpo(f: Formulario) {
     zonaRepartoId: ref(f.zonaRepartoId),
     transportistaHabitualId: ref(f.transportistaHabitualId),
     formaPagoDefectoId: ref(f.formaPagoDefectoId),
+    divisa: f.divisa === EURO ? null : f.divisa,
     porcentajeIrpfDefecto: numero(f.porcentajeIrpfDefecto) || 0,
     recargoEquivalencia: f.recargoEquivalencia,
     esAdministracionPublica: f.esAdministracionPublica,
@@ -187,8 +193,9 @@ interface Maestros {
   transportistas: Opcion[];
   formasPago: Opcion[];
   tipos: Opcion[];
+  divisas: DivisaConCambio[];
 }
-const sinMaestros: Maestros = { actividades: [], comerciales: [], tarifas: [], zonas: [], transportistas: [], formasPago: [], tipos: [] };
+const sinMaestros: Maestros = { actividades: [], comerciales: [], tarifas: [], zonas: [], transportistas: [], formasPago: [], tipos: [], divisas: [] };
 
 /** Ficha de un cliente: la de la lista de clientes y la que abre la interfaz clásica (ruta /ficha/cliente). */
 interface Props {
@@ -220,8 +227,9 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
       lista("/actividades"), lista("/comerciales"), lista("/tarifas"), lista("/zonas-reparto"),
       lista("/transportistas"), lista("/formas-pago?uso=cobros"), lista("/tipos-tercero"),
     ]).then(([actividades, comerciales, tarifas, zonas, transportistas, formasPago, tipos]) =>
-      setMaestros({ actividades, comerciales, tarifas, zonas, transportistas, formasPago, tipos: tipos.filter((t) => t.ambito !== "Proveedor") }),
+      setMaestros((m) => ({ ...m, actividades, comerciales, tarifas, zonas, transportistas, formasPago, tipos: tipos.filter((t) => t.ambito !== "Proveedor") })),
     );
+    void leerDivisas().then((divisas) => setMaestros((m) => ({ ...m, divisas })));
   }, []);
 
   const identificacion = useIdentificacion(form.nifFiscal, form.nifIva, form.pais);
@@ -481,7 +489,10 @@ export function FichaCliente({ cliente, onCerrar, onGuardado, onCambio, pestana 
           <Campo etiqueta="Forma de pago" id="c_fpago" ancho={3} obligatorio={obligatorios.has("forma_pago")}>
             <SelectorMaestro id="c_fpago" valor={form.formaPagoDefectoId} opciones={maestros.formasPago} onCambio={(v) => set("formaPagoDefectoId", v)} vacioTexto="La de la empresa" />
           </Campo>
-          <Campo etiqueta="Dto. pronto pago (%)" id="c_pp" ancho={3}>
+          <Campo etiqueta="Divisa" id="c_divisa" ancho={3}>
+            <SelectorDivisa id="c_divisa" valor={form.divisa} divisas={maestros.divisas} onCambio={(v) => set("divisa", v)} />
+          </Campo>
+          <Campo etiqueta="Dto. pronto pago (%)" id="c_pp">
             <input id="c_pp" inputMode="decimal" className="num" value={form.descuentoProntoPago} onChange={(e) => set("descuentoProntoPago", e.target.value)} />
           </Campo>
           <Campo etiqueta="Portes" id="c_portes">

@@ -329,13 +329,13 @@ public sealed class PosterDocumento
     private async Task<(List<Parte> Partes, decimal Reconocida)> RepartirAsync(DocumentoPendiente doc, CancellationToken ct)
     {
         var todas = doc.Lineas.Count > 0 ? doc.Lineas : [new LineaContabilizable(doc.ProductoId, doc.BaseImponible, doc.BaseReconocidaPendiente)];
-        var reconocida = todas.Sum(Reconocida);
+        var reconocida = todas.Sum(SuyaReconocida);
 
         // El impuesto de los envases de plástico que se repercute no es ingreso: se debe a Hacienda (consulta 1 del BOICAC 133).
         var impuesto = todas.Where(l => l.Impuesto).ToList();
-        var delImpuesto = impuesto.Sum(l => l.Base - Reconocida(l));
+        var delImpuesto = impuesto.Sum(l => l.Base - SuyaReconocida(l));
         var baseImponible = doc.BaseImponible - impuesto.Sum(l => l.Base);
-        var reconocidaPropia = reconocida - impuesto.Sum(Reconocida);
+        var reconocidaPropia = reconocida - impuesto.Sum(SuyaReconocida);
         List<Parte> partesImpuesto = delImpuesto == 0m ? []
             : [new Parte(new CuentaResuelta(PlanBasico.CuentaImpuestoPlastico, OrigenCuenta.Generica, "Impuesto repercutido de los envases de plástico", PlanBasico.NombreImpuestoPlastico)) { Importe = delImpuesto }];
         IReadOnlyList<LineaContabilizable> lineas = todas.Where(l => !l.Impuesto).ToList();
@@ -373,15 +373,18 @@ public sealed class PosterDocumento
             }
 
             parte.Base += linea.Base;
-            parte.Importe += linea.Base - Reconocida(linea);
+            parte.Importe += linea.Base - SuyaReconocida(linea);
         }
 
         RepartirDescuento(partes, lineas.Where(l => l.Descuento).Sum(l => l.Base));
         Mayor(partes).Importe += baseImponible - reconocidaPropia - partes.Sum(p => p.Importe);
         return ([.. partes, .. partesImpuesto], reconocida);
-    }
 
-    private static decimal Reconocida(LineaContabilizable l) => l.Base > 0m ? Math.Clamp(l.BaseReconocida, 0m, l.Base) : 0m;
+        // De una compra se puede haber recibido más de lo que se factura. De una venta en otra moneda, lo entregado se contó al cambio de ese día: se
+        // regulariza entero y la diferencia ajusta el ingreso, que queda en la base de la factura.
+        decimal SuyaReconocida(LineaContabilizable l) =>
+            l.Base <= 0m ? 0m : doc.Sentido == SentidoContable.Venta ? Math.Max(0m, l.BaseReconocida) : Math.Clamp(l.BaseReconocida, 0m, l.Base);
+    }
 
     private static Parte Mayor(List<Parte> partes) => partes.OrderByDescending(p => Math.Abs(p.Base)).First();
 

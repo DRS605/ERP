@@ -53,6 +53,20 @@ public sealed record PrecioVentaResuelto(Guid ProductoId, decimal Precio, decima
         var precio = Exacto * unidades * (1m + (iva / 100m)) / tasa;
         return (Redondeo.Precio(precio), Redondeo.Precio(precio * (1m - (Descuento / 100m))));
     }
+
+    /// <summary>El mismo precio en otra moneda, para un documento que está en ella.</summary>
+    /// <param name="tasa">Los euros que vale una unidad.</param>
+    public PrecioVentaResuelto En(decimal tasa)
+    {
+        if (tasa == 1m)
+        {
+            return this;
+        }
+
+        var (exacto, neto) = (Exacto / tasa, 1m - (Descuento / 100m));
+        var precio = TasaDeCambio.PrecioConvertido(exacto);
+        return this with { Precio = precio, Neto = Redondeo.PrecioLinea(precio * neto), NetoConIva = Redondeo.Precio(NetoConIva / tasa), Exacto = exacto };
+    }
 }
 
 /// <summary>
@@ -341,16 +355,22 @@ public sealed class PreciosDeVenta
     /// por defecto, por ese orden, y los de la empresa por delante de los del grupo. <paramref name="clienteId"/> null = sin cliente:
     /// la tarifa por defecto. <paramref name="articulos"/> null = todos.
     /// </summary>
-    public async Task<LibroPrecios> DeClienteAsync(Guid empresaId, Guid? clienteId, DateOnly? dia, IReadOnlyCollection<ProductoDto>? articulos, CancellationToken ct = default)
+    public Task<LibroPrecios> DeClienteAsync(Guid empresaId, Guid? clienteId, DateOnly? dia, IReadOnlyCollection<ProductoDto>? articulos, CancellationToken ct = default) =>
+        DeClienteAsync(empresaId, clienteId, dia, articulos, null, ct);
+
+    /// <inheritdoc cref="DeClienteAsync(Guid, Guid?, DateOnly?, IReadOnlyCollection{ProductoDto}?, CancellationToken)"/>
+    /// <param name="cambio">El de un documento que está en otra moneda: con él se leen las tarifas que están en ella, para que su precio sea justo el de la tarifa.</param>
+    public async Task<LibroPrecios> DeClienteAsync(Guid empresaId, Guid? clienteId, DateOnly? dia, IReadOnlyCollection<ProductoDto>? articulos, (string Divisa, decimal Tasa)? cambio,
+        CancellationToken ct = default)
     {
         var fecha = dia ?? Hoy;
         if (clienteId is not { } id || await _clientes.ObtenerAsync(empresaId, id, ct).ConfigureAwait(false) is not { } cliente)
         {
-            return await AbrirAsync(empresaId, (Guid?)null, fecha, articulos, ct).ConfigureAwait(false);
+            return await AbrirAsync(empresaId, await OrdenAsync(empresaId, null, fecha, ct).ConfigureAwait(false), fecha, articulos, ct, cambio: cambio).ConfigureAwait(false);
         }
 
         return await AbrirAsync(empresaId, await OrdenAsync(empresaId, cliente.TarifaId, fecha, ct).ConfigureAwait(false), fecha, articulos, ct,
-            await EspecialesAsync(empresaId, id, cliente.TipoId, fecha, ct).ConfigureAwait(false)).ConfigureAwait(false);
+            await EspecialesAsync(empresaId, id, cliente.TipoId, fecha, ct).ConfigureAwait(false), cambio).ConfigureAwait(false);
     }
 
     /// <summary>Los precios un día (hoy) de los clientes de un tipo sin tarifa ni precios propios: los especiales del tipo y los de la tarifa por defecto.</summary>
@@ -402,13 +422,13 @@ public sealed class PreciosDeVenta
     }
 
     internal async Task<LibroPrecios> AbrirAsync(Guid empresaId, IReadOnlyList<(Tarifa Tarifa, OrigenPrecioVenta Origen)> orden, DateOnly dia, IReadOnlyCollection<ProductoDto>? articulos,
-        CancellationToken ct, IReadOnlyList<(Tarifa Tarifa, OrigenPrecioVenta Origen)>? especiales = null)
+        CancellationToken ct, IReadOnlyList<(Tarifa Tarifa, OrigenPrecioVenta Origen)>? especiales = null, (string Divisa, decimal Tasa)? cambio = null)
     {
         var todas = orden.Concat(especiales ?? []).ToList();
         var ids = articulos?.SelectMany(a => a.ProductoPadreId is { } p ? new[] { a.Id, p } : [a.Id]).Distinct().ToList();
         var lineas = (await _tarifas.LineasParaAsync(todas.Select(o => o.Tarifa.Id).ToList(), ids, ct).ConfigureAwait(false)).ToLookup(l => l.TarifaId);
-        var tasas = await TasasAsync(empresaId, todas.Select(o => o.Tarifa.Divisa), dia, ct).ConfigureAwait(false);
-        LibroPrecios.Hoja Hoja((Tarifa Tarifa, OrigenPrecioVenta Origen) o) => new(o.Tarifa, o.Origen, tasas[o.Tarifa.Divisa], lineas[o.Tarifa.Id]);
+        var tasas = await TasasAsync(empresaId, todas.Select(o => o.Tarifa.Divisa).Where(d => cambio is not { } suyo || !DivisasConocidas.EsLaMisma(d, suyo.Divisa)), dia, ct).ConfigureAwait(false);
+        LibroPrecios.Hoja Hoja((Tarifa Tarifa, OrigenPrecioVenta Origen) o) => new(o.Tarifa, o.Origen, tasas.TryGetValue(o.Tarifa.Divisa, out var tasa) ? tasa : cambio!.Value.Tasa, lineas[o.Tarifa.Id]);
         var familias = lineas.Any(g => g.Any(l => l.FamiliaId is not null)) ? await _familias.ListarTodasAsync(todas[0].Tarifa.GrupoId, ct).ConfigureAwait(false) : [];
         return new LibroPrecios(orden.Select(Hoja).ToList(), familias.ToDictionary(f => f.Id, f => f.PadreId), dia, especiales?.Select(Hoja).ToList());
     }

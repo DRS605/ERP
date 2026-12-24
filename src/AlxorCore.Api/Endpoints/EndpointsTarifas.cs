@@ -31,7 +31,10 @@ public static class EndpointsTarifas
 
     /// <summary>Los artículos de un documento de venta, para saber sus precios.</summary>
     /// <param name="FacturarAId">A quién se factura: cuenta en el impuesto del plástico. Null = a quien diga la ficha del cliente; vacío, a él mismo.</param>
-    public sealed record PreciosDeDocumento(IReadOnlyList<ArticuloVendido>? Lineas, Guid? ClienteId = null, DateOnly? Fecha = null, Guid? FacturarAId = null);
+    /// <param name="Divisa">En qué moneda está el documento: en ella vuelven los precios. Null = en euros.</param>
+    /// <param name="Cambio">Las unidades de esa moneda que se dan por un euro. Null = el cambio de ese día.</param>
+    public sealed record PreciosDeDocumento(IReadOnlyList<ArticuloVendido>? Lineas, Guid? ClienteId = null, DateOnly? Fecha = null, Guid? FacturarAId = null,
+        string? Divisa = null, decimal? Cambio = null);
 
     /// <summary>El fichero con los precios de una tarifa y cómo leerlo.</summary>
     /// <param name="Mapa">En qué columna está cada dato (empezando en 0). Null = las que se reconozcan por su nombre.</param>
@@ -228,7 +231,7 @@ public static class EndpointsTarifas
     private static IResult Cambiados(Resultado<int> r) => r.EsCorrecto ? Results.Ok(new ClientesCambiadosDto(r.Valor)) : ResultadosHttp.AProblema(r.Error);
 
     private static async Task<IResult> PreciosDeDocumentoAsync(PreciosDeDocumento peticion, IContextoEmpresa contexto, IConsultaProductos productos, PreciosDeVenta precios, ReferenciasParaVender referencias,
-        Facturacion.Aplicacion.PlasticoEnVentas plastico, Nucleo.Tiempo.IReloj reloj, CancellationToken ct)
+        Facturacion.Aplicacion.PlasticoEnVentas plastico, Facturacion.Aplicacion.MonedasDeVenta monedas, Nucleo.Tiempo.IReloj reloj, CancellationToken ct)
     {
         if (contexto.EmpresaId is not { } empresaId)
         {
@@ -246,10 +249,17 @@ public static class EndpointsTarifas
             articulos[id] = articulo;
         }
 
-        var libro = await precios.DeClienteAsync(empresaId, peticion.ClienteId, peticion.Fecha, articulos.Values, ct).ConfigureAwait(false);
+        var moneda = await monedas.ParaCalcularAsync(empresaId, peticion.Divisa, peticion.Cambio, peticion.Fecha ?? reloj.Hoy, ct).ConfigureAwait(false);
+        if (moneda.EsFallo)
+        {
+            return ResultadosHttp.AProblema(moneda.Error);
+        }
+
+        var suMoneda = moneda.Valor;
+        var libro = await precios.DeClienteAsync(empresaId, peticion.ClienteId, peticion.Fecha, articulos.Values, suMoneda.EsEuro ? null : (suMoneda.Divisa, suMoneda.Tasa), ct).ConfigureAwait(false);
         var suyas = await referencias.DelDiaAsync(empresaId, peticion.ClienteId, peticion.Fecha, articulos.Keys, ct).ConfigureAwait(false);
         var kgPlastico = await plastico.KgAparteAsync(empresaId, peticion.ClienteId, peticion.FacturarAId, peticion.Fecha ?? reloj.Hoy, articulos.Keys, ct).ConfigureAwait(false);
-        return Results.Ok((peticion.Lineas ?? []).Select(l => PrecioResueltoDto.Desde(libro.Precio(articulos[l.ProductoId], l.Cantidad), suyas.GetValueOrDefault(l.ProductoId),
+        return Results.Ok((peticion.Lineas ?? []).Select(l => PrecioResueltoDto.Desde(libro.Precio(articulos[l.ProductoId], l.Cantidad).En(suMoneda.Tasa), suyas.GetValueOrDefault(l.ProductoId),
             kgPlastico.TryGetValue(l.ProductoId, out var kg) ? kg : null)).ToList());
     }
 

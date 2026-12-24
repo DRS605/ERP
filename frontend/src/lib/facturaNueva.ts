@@ -4,10 +4,11 @@ import { escrito, NINGUNO, type CabeceraVenta, type PropuestaCabecera } from "./
 import { vanAparte, type DatosCargo } from "./cargosVenta";
 import { api } from "./cliente";
 import type { AgrupacionFactura } from "./facturacionBloque";
-import { CUENTA_DE_LA_EMPRESA, type CuentaCobro, type Factura, type ImpuestoFactura, type LineaFactura, type PlazoEscrito, type Vencimiento } from "./facturas";
+import { CUENTA_DE_LA_EMPRESA, type CuentaCobro, type Factura, type ImportesFactura, type ImpuestoFactura, type LineaFactura, type PlazoEscrito, type Vencimiento } from "./facturas";
 import { cantidad } from "./format";
 import { hoyIso } from "./hoy";
 import { cuerpoLineaAlbaran, lineaRecuperada, quedaPorEntregar, type DocumentoRecuperable, type LineaEnAlbaran, type LineaRecuperable, type TipoOrigen } from "./lineasAlbaran";
+import { cuerpoMoneda } from "./moneda";
 import type { ClientePagador } from "./pagadorVenta";
 import { redondear } from "./redondeo";
 
@@ -44,7 +45,7 @@ export interface FormularioNueva extends CabeceraVenta {
 }
 export const formularioNuevaVacio = (): FormularioNueva => ({
   fechaEmision: hoyIso(), fechaOperacion: hoyIso(), serie: "", actividadId: "", irpf: "0", prontoPago: "0", recargo: false, cuentaId: null, plazos: null, sinCargosFijosDe: [], almacenId: "", referencia: "", comercialId: "",
-  centroCosteId: "", formaPagoId: "", facturarAId: "", direccionEnvio: "", incoterm: "", transportistaId: "", portes: "NoAplica", observaciones: "", notasInternas: "", lineas: [],
+  centroCosteId: "", formaPagoId: "", facturarAId: "", divisa: "EUR", cambio: "", direccionEnvio: "", incoterm: "", transportistaId: "", portes: "NoAplica", observaciones: "", notasInternas: "", lineas: [],
 });
 
 // ---------------------------------------------------------------------------- Lo que se propone
@@ -140,7 +141,7 @@ export function cuerpoLineaFactura(l: LineaEnAlbaran, iva: (l: LineaEnAlbaran) =
 }
 /** Lo que decide sus importes y sus vencimientos. Lo que está vacío es que no lleva: lo propuesto ya se ve escrito. */
 export const cuerpoPrevio = (clienteId: string, f: FormularioNueva, iva: (l: LineaEnAlbaran) => string, eligePago = false) => ({
-  clienteId, fechaEmision: f.fechaEmision || null, fechaOperacion: f.fechaOperacion || null, serie: f.serie || null, porcentajeIrpf: Number(f.irpf) || 0, descuentoProntoPago: Number(f.prontoPago) || 0, recargoEquivalencia: f.recargo,
+  clienteId, ...cuerpoMoneda(f), fechaEmision: f.fechaEmision || null, fechaOperacion: f.fechaOperacion || null, serie: f.serie || null, porcentajeIrpf: Number(f.irpf) || 0, descuentoProntoPago: Number(f.prontoPago) || 0, recargoEquivalencia: f.recargo,
   // Si los documentos se cobran de formas distintas no se supone ninguna: el servidor dice cuáles son.
   formaPagoId: f.formaPagoId || (eligePago ? null : NINGUNO), sinCargosFijosDe: f.sinCargosFijosDe, comercialId: f.comercialId || NINGUNO, transportistaId: f.transportistaId || NINGUNO, almacenId: f.almacenId || NINGUNO,
   centroCosteId: f.centroCosteId || NINGUNO, lineas: f.lineas.map((l) => cuerpoLineaFactura(l, iva)),
@@ -179,6 +180,10 @@ export interface FacturaNuevaPrevista {
   impedimento: string | null;
   necesitaAprobacion: boolean;
   avisos: string[];
+  /** La suya: en ella están todos los importes. */
+  divisa?: string;
+  /** Lo que suma en euros, si está en otra. */
+  enEuros?: ImportesFactura | null;
   /** Los cargos y abonos de importe fijo de sus documentos: solo se cobran una vez. */
   cargosFijos: { documentoId: string; tipo: string; numero: string; conceptos: string[]; importe: number; seCobran: boolean }[];
 }
@@ -251,5 +256,5 @@ export function copiaDeFactura(f: Pick<Factura, "id" | "lineas">, deSiempre: Dat
 /** De la cabecera, lo que no cambia con el día. Al rehacer una anulada, también lo que era solo de ella. */
 export const cabeceraCopiada = (f: Factura): Partial<FormularioNueva> => ({
   formaPagoId: f.formaPagoId ?? "", almacenId: f.almacenId ?? "", actividadId: f.actividadNegocioId ?? "", direccionEnvio: f.direccionEnvio ?? "", transportistaId: f.transportistaId ?? "", portes: f.portes ?? "NoAplica",
-  incoterm: f.incoterm ?? "", prontoPago: String(f.descuentoProntoPago ?? 0), irpf: String(f.porcentajeIrpf), ...(f.estado === "Anulada" && { referencia: f.referencia ?? "", observaciones: f.observaciones ?? "", notasInternas: f.notasInternas ?? "" }),
+  incoterm: f.incoterm ?? "", divisa: f.divisa ?? "EUR", prontoPago: String(f.descuentoProntoPago ?? 0), irpf: String(f.porcentajeIrpf), ...(f.estado === "Anulada" && { referencia: f.referencia ?? "", observaciones: f.observaciones ?? "", notasInternas: f.notasInternas ?? "" }),
 });

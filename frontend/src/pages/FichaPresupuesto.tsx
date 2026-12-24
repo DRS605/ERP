@@ -17,8 +17,9 @@ import { cargoEscrito, cuerpoCargo } from "../lib/cargosVenta";
 import { textoCentro } from "../lib/centrosCoste";
 import { api } from "../lib/cliente";
 import { PORTES } from "../lib/comercioExterior";
-import { cantidad, eur, fecha, fechaHora } from "../lib/format";
+import { cantidad, fecha, fechaHora } from "../lib/format";
 import { descargarListado } from "../lib/listadoTerceros";
+import { ContextoMoneda, dineroEn, monedaDe, textoMoneda } from "../lib/moneda";
 import { textoCarga } from "../lib/pedidosVenta";
 import { avanceDe, escritoEn, formularioDePresupuesto, situacionPresupuesto, type LineaPresupuesto, type Presupuesto } from "../lib/presupuestos";
 import { useIr } from "../lib/ruta";
@@ -114,7 +115,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
     ["Cliente", !edita && <Enlace a={`/clientes/${p.clienteId}`}>{p.clienteNombre}</Enlace>], ["Se factura a", !edita && p.facturarAId && <Enlace a={`/clientes/${p.facturarAId}`}>{p.facturarANombre}</Enlace>], ["Enviado", enviado],
     ...(edita ? [] : [
       ["Fecha", fecha(p.fecha)], ["Vale hasta", !(puede && p.abierto) && fecha(p.validez)], ["Su referencia", c?.referencia], ["A la atención de", c?.atencionDe], ["Plazo de entrega", c?.plazoEntrega],
-      ["Almacén", c?.almacenId && <Enlace a={`/almacenes/${c.almacenId}`}>{c.almacenNombre ?? "Almacén"}</Enlace>], ["Comercial", c?.comercialNombre], ["Forma de pago", c?.formaPagoNombre ?? p.formaPagoCliente],
+      ["Almacén", c?.almacenId && <Enlace a={`/almacenes/${c.almacenId}`}>{c.almacenNombre ?? "Almacén"}</Enlace>], ["Comercial", c?.comercialNombre], ["Forma de pago", c?.formaPagoNombre ?? p.formaPagoCliente], ["Divisa", textoMoneda(p)],
       ["Centro de coste", centro && textoCentro(centro)],
     ] as [string, ReactNode][]),
     ["Lleva", !cambiado && textoCarga(p.carga, cantidad)],
@@ -179,7 +180,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
     : p.abierto ? { texto: "Aceptar", onHacer: alDia("aceptar") }
     : falta && ir ? seguir : undefined;
   return (
-    <>
+    <ContextoMoneda.Provider value={edita ? edicion.moneda : monedaDe(p)}>
       <Ficha titulo={`Presupuesto ${p.numeroCompleto}`} sigueAbierta soloLectura={!puede || (!p.abierto && !cambiado)} onCerrar={onCerrar} onGuardar={guardar} principal={principal}
         subtitulo={<><span>{p.clienteNombre}</span><span>· {fecha(p.fecha)}</span><span className={`pill ${situacion.clase}`}>{situacion.nombre}</span></>}
         acciones={
@@ -228,7 +229,7 @@ function Abierto({ presupuesto: p, enviar, onCerrar, onCambio, onAbrir }: Omit<P
           otra={esBorrador ? { texto: "Ya lo tiene: marcarlo como enviado", titulo: "No se manda ningún correo", onHacer: hacer("enviado", "Marcado como enviado.") } : undefined} />
       )}
       {riesgo.dialogo}
-    </>
+    </ContextoMoneda.Provider>
   );
 }
 
@@ -245,7 +246,7 @@ function Versiones({ presupuesto: p }: { presupuesto: Presupuesto }) {
               <td data-titulo="Número">{v.id === p.id ? <strong className="mono">{v.numeroCompleto}</strong> : <Enlace a={`/presupuestos/${v.id}`} className="mono">{v.numeroCompleto}</Enlace>}</td>
               <td data-titulo="Fecha">{fecha(v.fecha)}</td>
               <td data-titulo="Estado"><span className={`pill ${situacionPresupuesto(v).clase}`}>{situacionPresupuesto(v).nombre}</span></td>
-              <td data-titulo="Total" className="num">{eur(v.total)}</td>
+              <td data-titulo="Total" className="num">{dineroEn(v.divisa).dinero(v.total)}</td>
             </tr>
           ))}
         </tbody>

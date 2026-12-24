@@ -1877,7 +1877,11 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
 - **V2d2a Los tipos de cambio** ✅ — la pantalla Divisas solo dejaba mirarlos: ahora se ponen, se corrigen y se quitan, por un euro o por una unidad, y se **traen del Banco Central Europeo**
   (los últimos noventa días, sin tocar los puestos a mano). Avisa si uno parece puesto al revés. El catálogo pasa de 15 a 41 divisas. Migración `OrigenYPrecisionDelCambio`. Ver
   `docs/modulos/divisas.md`.
-- Siguiente: divisa e idioma en los documentos de venta (V2d2 y V2d3), y el diseñador de impresos.
+- **V2d2b Los documentos de venta en la moneda del cliente** ✅ — presupuesto, pedido, albarán y factura en dólares, libras o la que se ponga en su ficha, al cambio del día o al **acordado** con él,
+  que pasa de uno a otro hasta la factura. Los precios y los cargos se convierten solos, y una tarifa en esa moneda da los suyos exactos. El impreso lleva el contravalor en euros, y lo que se declara
+  y se contabiliza va en euros. Las listas suman en euros y enseñan también el importe en la otra. El portal, en la moneda del cliente. Migraciones `MonedaDelCliente` y
+  `MonedaDeLosDocumentosDeVenta`. Ver «En la moneda del cliente» en `docs/modulos/ventas.md`.
+- Siguiente: cobros en divisa con sus diferencias de cambio (V2d2c), idioma del cliente (V2d3) y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).
 

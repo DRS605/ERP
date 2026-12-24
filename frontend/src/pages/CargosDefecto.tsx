@@ -34,7 +34,7 @@ export function CargosDefecto() {
     { clave: "orden", titulo: "Orden", numerica: true, valor: (c) => c.orden, render: (c) => c.orden },
     { clave: "concepto", titulo: "Concepto", valor: (c) => c.concepto, render: (c) => <><strong>{c.concepto}</strong>{!c.activo && <span className="pill err marca-baja">Desactivado</span>}</> },
     { clave: "tipo", titulo: "Suma o resta", filtro: "opciones", valor: (c) => (c.esAbono ? "Abono" : "Cargo"), render: (c) => (c.esAbono ? "Abono" : "Cargo") },
-    { clave: "cuanto", titulo: "Cuánto", numerica: true, valor: (c) => (c.esAbono ? -c.valor : c.valor), render: cuantoEs },
+    { clave: "cuanto", titulo: "Cuánto", numerica: true, valor: (c) => (c.esAbono ? -c.valor : c.valor), render: (c) => cuantoEs(c) },
     { clave: "destino", titulo: "A dónde va", filtro: "opciones", valor: (c) => nombreDe(DESTINOS_CARGO, c.destino), render: (c) => nombreDe(DESTINOS_CARGO, c.destino) },
     { clave: "detalle", titulo: "Reparto, base o impuesto", valor: detalle, render: detalle },
     { clave: "quien", titulo: "Se aplica", valor: aQuien, render: aQuien },

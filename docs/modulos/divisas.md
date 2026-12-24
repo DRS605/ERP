@@ -48,8 +48,9 @@ cualquiera; ponerlos y traerlos pide el permiso `empresa.ajustes`.
 `GET /divisas/convertir?divisa=&importe=&fecha=` convierte un importe en divisa a euros con la tasa
 vigente a la fecha (`importe × tasa`, redondeo a 2 decimales). El euro se convierte a sí mismo (tasa
 1). Si no hay tipo de cambio para esa divisa y fecha, devuelve **404**. El puerto transversal
-`IConversorDivisa` (en el núcleo) permite que otros módulos (Facturación, Gastos…) adopten la divisa
-en el futuro sin acoplarse a la persistencia de Divisas.
+`IConversorDivisa` (en el núcleo) da a los demás módulos el cambio de un día, con la fecha de la que es
+(`CambioVigenteAsync`), sin acoplarse a la persistencia de Divisas. Lo usan las tarifas, los precios de
+compra y los **documentos de venta** (ver «En la moneda del cliente» en `ventas.md`).
 
 ## Diferencias de cambio
 
@@ -84,10 +85,10 @@ Esquema **`divisas`**, tabla `tipo_cambio` (RLS por empresa; índice único `emp
 
 ## Alcance y siguiente paso
 
-Este módulo es la **base multidivisa**: no altera la emisión de facturas ni el IVA/VeriFactu (que
-permanecen en euros ante la AEAT). El paso siguiente —emitir facturas y registrar gastos **en divisa**
-guardando el importe en divisa y su contravalor en euros (tipo de cambio congelado al emitir)— se
-apoya en el puerto `IConversorDivisa` y en el motor de diferencias de cambio ya disponibles aquí.
+El presupuesto, el pedido, el albarán y la factura de venta ya van en la moneda del cliente (V2d2b), con
+su importe en ella y su contravalor en euros al cambio del documento. Lo que se declara y se contabiliza
+va en euros. Falta registrar los **gastos y las compras** en otra moneda y la **revalorización de
+saldos** al cierre del ejercicio.
 
 ## Tests
 

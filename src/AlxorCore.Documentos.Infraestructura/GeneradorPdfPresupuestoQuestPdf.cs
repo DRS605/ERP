@@ -49,6 +49,7 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                     ("Transportista", cabecera?.TransportistaNombre),
                     ("Incoterm", cabecera?.Incoterm),
                     ("Portes", PlantillaImpreso.EscribirPortes(cabecera?.Portes ?? PortesFactura.NoAplica)),
+                    ("Moneda", PlantillaImpreso.Moneda(presupuesto.Divisa)),
                 ]);
 
                 LineasImpreso.Escribir(col.Item(),
@@ -74,7 +75,7 @@ internal sealed class GeneradorPdfPresupuestoQuestPdf : IGeneradorPdfPresupuesto
                         (impuesto, totales.Iva),
                         .. totales.Recargo != 0m ? [("Recargo de equivalencia", totales.Recargo)] : Array.Empty<(string, decimal)>(),
                     ],
-                    "Total", totales.Total);
+                    "Total", totales.Total, presupuesto.Divisa);
 
                 PlantillaImpreso.EscribirNota(col, "Observaciones", cabecera?.Observaciones);
                 PlantillaImpreso.EscribirMencion(col, presupuesto.MencionPlastico);

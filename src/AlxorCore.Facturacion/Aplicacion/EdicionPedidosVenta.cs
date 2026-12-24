@@ -17,10 +17,15 @@ namespace AlxorCore.Facturacion.Aplicacion;
 /// <param name="Cargos">Null = los cargos y abonos que tiene, con los de los presupuestos que se recuperan.</param>
 /// <param name="Confirmar">Si está en borrador, queda ya confirmado y con la mercancía reservada. Si no se puede confirmar, no se guarda.</param>
 /// <param name="FacturarAId">A quién se factura. Null = a quien se iba a facturar; vacío, al cliente que lo recibe. Con algo entregado ya no cambia.</param>
+/// <param name="Divisa">En qué moneda van los precios, con su código ISO 4217. Null = la que tiene. Si cambia, lo que no se escriba de nuevo se pasa a la nueva. Con algo entregado ya no cambia.</param>
+/// <param name="Cambio">Las unidades que se dan por un euro, si se ha acordado con el cliente. Null = el que tiene o, si no se había acordado y cambia de día, el de ese día; cero = el del día.</param>
 public sealed record ModificarPedidoVentaComando(DateOnly? Fecha = null, DateOnly? FechaEntrega = null, string? Referencia = null, Guid? ComercialId = null, Guid? TransportistaId = null,
     Guid? AlmacenId = null, string? DireccionEnvio = null, string? Incoterm = null, PortesFactura Portes = PortesFactura.NoAplica, Guid? CentroCosteId = null, Guid? FormaPagoId = null,
     string? SolicitadoPor = null, ViaPedido? Via = null, bool Urgente = false, string? Observaciones = null, string? NotasInternas = null, IReadOnlyList<LineaPedidoVentaComando>? Lineas = null,
-    IReadOnlyList<CargoComando>? Cargos = null, bool Confirmar = false, Guid? FacturarAId = null);
+    IReadOnlyList<CargoComando>? Cargos = null, bool Confirmar = false, Guid? FacturarAId = null, string? Divisa = null, decimal? Cambio = null)
+{
+    internal MonedaPedida Moneda => new(Divisa, Cambio);
+}
 
 /// <summary>Con qué se empieza un pedido de un cliente: lo habitual en él.</summary>
 /// <param name="Abiertos">Sus pedidos en curso, los últimos primero: para no repetir uno que ya está.</param>
@@ -121,9 +126,10 @@ public sealed class EdicionPedidosVenta
 
         var cliente = await _clientes.ObtenerAsync(pedido.ClienteId, ct).ConfigureAwait(false);
         PedidoPreparado? lineas = null;
-        if (d.Lineas is not null || d.Cargos is not null || d.FacturarAId is not null)
+        var otraMoneda = d.Divisa is not null || d.Cambio is not null || (!pedido.Moneda.EsEuro && fecha != pedido.Fecha);
+        if (d.Lineas is not null || d.Cargos is not null || d.FacturarAId is not null || otraMoneda)
         {
-            var preparadas = await _preparacion.LineasAsync(empresaId, pedido.ClienteId, cliente, d.FacturarAId, fecha, d.Lineas ?? pedido.Lineas.Select(l => new LineaPedidoVentaComando(null, l.Cantidad, Id: l.Id)).ToList(),
+            var preparadas = await _preparacion.LineasAsync(empresaId, pedido.ClienteId, cliente, d.FacturarAId, d.Moneda, fecha, d.Lineas ?? pedido.Lineas.Select(l => new LineaPedidoVentaComando(null, l.Cantidad, Id: l.Id)).ToList(),
                 d.Cargos, pedido, deSiempre: false, ct).ConfigureAwait(false);
             if (preparadas.EsFallo)
             {
@@ -206,6 +212,7 @@ public sealed class EdicionPedidosVenta
 
     private static Resultado Cambiar(PedidoVenta pedido, ModificarPedidoVentaComando d, DateOnly fecha, PedidoPreparado? lineas) =>
         pedido.CambiarFecha(fecha) is { EsFallo: true } otraFecha ? otraFecha
+        : lineas is not null && pedido.EstablecerMoneda(lineas.Moneda) is { EsFallo: true } enOtra ? enOtra
         : lineas is not null && pedido.CambiarLineas(lineas.Lineas) is { EsFallo: true } otrasLineas ? otrasLineas
         : lineas?.Cargos is { } cargos && pedido.EstablecerCargos(cargos) is { EsFallo: true } otrosCargos ? otrosCargos
         : lineas is not null && pedido.EstablecerFacturarA(lineas.Pagador.Id, lineas.Pagador.Nombre) is { EsFallo: true } otroPagador ? otroPagador

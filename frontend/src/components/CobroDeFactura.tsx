@@ -5,6 +5,7 @@ import {
 } from "../lib/facturas";
 import { eur, fecha } from "../lib/format";
 import type { FormaPago } from "../lib/formasPago";
+import { importeEn, useDinero, useMonedaEnUso } from "../lib/moneda";
 import type { Opcion } from "../lib/tipos";
 import { useToast } from "../lib/toast";
 import { Confirmacion } from "./BajaTercero";
@@ -26,12 +27,13 @@ export const nombreCuenta = (c: CuentaPropia) => [c.alias, textoCuenta({ iban: c
 
 /** Añade otro vencimiento con lo que falte por repartir, y dice cuánto falta o sobra. */
 export function PieVencimientos({ plazos, total, otraFecha, onCambio, children }: { plazos: PlazoEscrito[]; total: number; otraFecha: string; onCambio: (plazos: PlazoEscrito[]) => void; children?: ReactNode }) {
+  const { dinero } = useDinero();
   const falta = faltaPorRepartir(plazos, total);
   return (
     <div className="pie-vencimientos">
       <button type="button" className="btn small secondary" onClick={() => onCambio([...plazos, plazoEscrito({ fecha: plazos[plazos.length - 1]?.fecha ?? otraFecha, importe: falta > 0 ? falta : 0 })])}>+ Añadir un vencimiento</button>
       {children}
-      {falta !== 0 && <span className="mal" role="alert">{falta > 0 ? `Faltan ${eur(falta)} por repartir.` : `Suman ${eur(-falta)} de más.`}</span>}
+      {falta !== 0 && <span className="mal" role="alert">{falta > 0 ? `Faltan ${dinero(falta)} por repartir.` : `Suman ${dinero(-falta)} de más.`}</span>}
     </div>
   );
 }
@@ -50,13 +52,17 @@ interface Props {
   onCambio: () => void;
 }
 
-/** Cuándo y cómo se cobra una factura, y lo que ya se ha cobrado. Lo que va en una remesa no se toca: es el recibo que tiene el banco. */
+/** Cuándo y cómo se cobra una factura, y lo que ya se ha cobrado. Los vencimientos van en la moneda de la factura y los cobros, en euros. Lo que va en una remesa no se toca: es el recibo que tiene el banco. */
 export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edita, puedeCobrar, onCambio }: Props) {
   const toast = useToast();
   const cuentas = useCuentasPropias(edita);
+  const { divisa } = useMonedaEnUso();
+  const { dinero } = useDinero();
   const [deshacer, setDeshacer] = useState<CobroFactura["cobros"][number] | null>(null);
 
   const plazo = (p: PlazoEscrito) => cobro?.vencimientos.find((v) => v.numero === p.numero);
+  /** Lo que es un vencimiento en la moneda de la factura. */
+  const importeDe = (v: { numero: number; importe: number }) => f.vencimientos?.find((x) => x.numero === v.numero)?.importe ?? v.importe;
   const ponerPlazo = (clave: string, cambio: Partial<PlazoEscrito>) => poner({ plazos: form.plazos.map((p) => (p.clave === clave ? { ...p, ...cambio } : p)) });
 
   /** Otra forma de pago trae sus vencimientos y dice si hay que ingresar en una cuenta. */
@@ -105,16 +111,16 @@ export function CobroDeFactura({ factura: f, cobro, form, poner, formasPago, edi
       <h3 className="seccion-ficha">Vencimientos</h3>
       <div className="tabla-desplazable">
         <table className="tabla-ficha tabla-vencimientos" aria-label="Vencimientos de la factura">
-          <thead><tr><th>Fecha</th><th className="num">Importe</th><th className="num">Pendiente</th><th>Situación</th>{edita && <th />}</tr></thead>
+          <thead><tr><th>Fecha</th><th className="num">{importeEn(divisa)}</th><th className="num">Pendiente</th><th>Situación</th>{edita && <th />}</tr></thead>
           <tbody>
             {form.plazos.map((p, i) => {
               const v = plazo(p);
               const fijo = !edita || (!!v && v.remesaNumero !== null);
-              const igual = !!v && v.fecha === p.fecha && v.importe === Number(p.importe);
+              const igual = !!v && v.fecha === p.fecha && importeDe(v) === Number(p.importe);
               return (
                 <tr key={p.clave}>
                   <td data-titulo="Fecha">{fijo ? fecha(p.fecha) : <input type="date" aria-label={`Fecha del vencimiento ${i + 1}`} value={p.fecha} min={f.fechaEmision} onChange={(e) => ponerPlazo(p.clave, { fecha: e.target.value })} />}</td>
-                  <td data-titulo="Importe" className="num">{fijo ? eur(Number(p.importe)) : <input className="num" type="number" step="0.01" aria-label={`Importe del vencimiento ${i + 1}`} value={p.importe} onChange={(e) => ponerPlazo(p.clave, { importe: e.target.value })} />}</td>
+                  <td data-titulo="Importe" className="num">{fijo ? dinero(Number(p.importe)) : <input className="num" type="number" step="0.01" aria-label={`Importe del vencimiento ${i + 1}`} value={p.importe} onChange={(e) => ponerPlazo(p.clave, { importe: e.target.value })} />}</td>
                   <td data-titulo="Pendiente" className="num">{igual ? eur(v.pendiente) : ""}</td>
                   <td data-titulo="Situación">{igual && cobro?.situacion !== "Anulada" && cobro?.situacion !== "Rectificada" ? situacion(v) : ""}</td>
                   {edita && <td className="acciones-fila">{!fijo && form.plazos.length > 1 && <button type="button" className="btn small terciario peligro" aria-label={`Quitar el vencimiento ${i + 1}`} onClick={() => poner({ plazos: form.plazos.filter((x) => x.clave !== p.clave) })}>Quitar</button>}</td>}

@@ -49,7 +49,7 @@ internal static class DocumentoContableVenta
 
     /// <summary>
     /// El albarán, valorado línea a línea con sus precios; null si no tiene importe. Cada línea se redondea como lo hará la factura, para que esta regularice el
-    /// mismo importe. De uno cerrado sin facturar solo cuenta lo que se facturó, y de uno anulado, nada.
+    /// mismo importe. En euros, al cambio del albarán. De uno cerrado sin facturar solo cuenta lo que se facturó, y de uno anulado, nada.
     /// </summary>
     /// <param name="impuestoIncluido">El precio lleva dentro el impuesto de los envases de plástico: esa parte no es ingreso.</param>
     public static DocumentoContabilizable? DeAlbaran(AlbaranVenta albaran, bool impuestoIncluido, string? tipoCliente)
@@ -61,7 +61,7 @@ internal static class DocumentoContableVenta
 
         var lineas = albaran.Lineas
             .Select(l => (Linea: l, Cantidad: albaran.Estado is EstadoAlbaranVenta.SinFactura ? l.CantidadFacturada : l.Cantidad))
-            .Select(x => (x.Linea, Importe: x.Linea.BaseDe(x.Cantidad), Impuesto: impuestoIncluido ? PlasticoDocumento.CuotaRepercutida(x.Linea.Plastico, x.Cantidad) : 0m))
+            .Select(x => (x.Linea, Importe: albaran.Moneda.AEuros(x.Linea.BaseDe(x.Cantidad)), Impuesto: impuestoIncluido ? PlasticoDocumento.CuotaRepercutida(x.Linea.Plastico, x.Cantidad) : 0m))
             .Where(x => x.Importe > 0m).ToList();
         var total = lineas.Sum(l => l.Importe);
         return total <= 0m
@@ -91,10 +91,12 @@ internal static class DocumentoContableVenta
                 return [new LineaContabilizable(null, l.Base, Impuesto: true)];
             }
 
-            var entregada = datos is not null && i < datos.Count ? datos[i].CantidadEntregada : 0m;
+            var dato = datos is not null && i < datos.Count ? datos[i] : null;
+            var entregada = dato?.CantidadEntregada ?? 0m;
+            var reconocida = Reconocida(l, entregada, dato?.Origen?.Albaran?.Tasa ?? f.Cambio);
             return aparte || l.ProductoId is null
-                ? [new LineaContabilizable(l.ProductoId, l.Base, Reconocida(l, entregada), Descuento: l.ProductoId is null && l.Base < 0m)]
-                : SinImpuesto(l.ProductoId, l.Base, Reconocida(l, entregada), PlasticoDocumento.CuotaRepercutida(l.Plastico, l.Cantidad), PlasticoDocumento.CuotaRepercutida(l.Plastico, entregada));
+                ? [new LineaContabilizable(l.ProductoId, l.Base, reconocida, Descuento: l.ProductoId is null && l.Base < 0m)]
+                : SinImpuesto(l.ProductoId, l.Base, reconocida, PlasticoDocumento.CuotaRepercutida(l.Plastico, l.Cantidad), PlasticoDocumento.CuotaRepercutida(l.Plastico, entregada));
         });
     }
 
@@ -111,6 +113,15 @@ internal static class DocumentoContableVenta
         return [new LineaContabilizable(productoId, importe - suyo, reconocida - yaReconocido), new LineaContabilizable(null, suyo, yaReconocido, Impuesto: true)];
     }
 
-    private static decimal Reconocida(LineaFactura l, decimal entregada) =>
-        entregada <= 0m || l.Base <= 0m ? 0m : Math.Min(l.Base, Redondeo.Dos(entregada * l.PrecioUnitario * (1m - (l.PorcentajeDescuento / 100m))));
+    /// <summary>Lo que se contó al entregarlo. En otra moneda, al cambio del albarán: puede ser algo más que la base de la línea, si el de la factura es menor.</summary>
+    private static decimal Reconocida(LineaFactura l, decimal entregada, decimal tasa)
+    {
+        if (entregada <= 0m || l.Base <= 0m)
+        {
+            return 0m;
+        }
+
+        var importe = Math.Min(l.BaseDocumento, Redondeo.Dos(entregada * l.PrecioDocumento * (1m - (l.PorcentajeDescuento / 100m))));
+        return l.BaseDivisa is null ? importe : Redondeo.Dos(importe * tasa);
+    }
 }

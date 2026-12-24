@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { cantidad, eur, eurPrecio, fecha } from "../lib/format";
+import { cantidad, fecha } from "../lib/format";
 import { hoyIso } from "../lib/hoy";
 import type { AgrupacionAlbaran } from "../lib/facturacionBloque";
 import { avisoVariosPedidos, lineaRecuperada, quedaPorEntregar, type DocumentoRecuperable, type LineaEnAlbaran } from "../lib/lineasAlbaran";
+import { dineroEn, enPalabras, otraMoneda } from "../lib/moneda";
 import { Campo } from "./Ficha";
 import { MarcaFilas, marcarFilas } from "./MarcaFilas";
 import { Modal } from "./Modal";
@@ -36,14 +37,17 @@ interface Props {
   albaranes?: AgrupacionAlbaran;
   /** Uno de los clientes que lo reciben: se empieza por lo suyo. */
   recibe?: string;
+  /** La moneda del documento: con lo que ya se ha recuperado en una no se junta nada en otra. */
+  divisa: string;
   onRecuperar: (lineas: LineaEnAlbaran[]) => void;
   onCerrar: () => void;
 }
 
 /** Lo que el cliente tiene por servir en sus pedidos y lo que se le ha presupuestado: se elige qué se entrega o se pide y cuánto. */
-export function RecuperarLineas({ para = "albaran", documentos, puestas, guardadas = [], albaranes, recibe = "", onRecuperar, onCerrar }: Props) {
+export function RecuperarLineas({ para = "albaran", documentos, puestas, guardadas = [], albaranes, recibe = "", divisa, onRecuperar, onCerrar }: Props) {
   const textos = TEXTOS[para];
   const deMas = para === "pedido";
+  const puesta = puestas.some((l) => l.origen) ? divisa : undefined;
   const [deQuien, setDeQuien] = useState(recibe);
   // En una factura puede haber lo de varios clientes que paga el mismo.
   const reciben = [...new Map(documentos.flatMap((d) => (para === "factura" && d.cliente ? [[d.cliente.id, d.cliente.nombre] as const] : [])))].sort((a, b) => a[1].localeCompare(b[1]));
@@ -58,6 +62,8 @@ export function RecuperarLineas({ para = "albaran", documentos, puestas, guardad
 
   function recuperar() {
     const nuevas: LineaEnAlbaran[] = [];
+    const monedas = [...new Set(quedan.filter(({ lineas }) => lineas.some((x) => elegidas.has(x.l.id))).map(({ d }) => enPalabras(d.divisa)))];
+    if (monedas.length > 1) throw new Error(`Has elegido documentos en ${monedas.join(" y en ")}: no se pueden juntar.`);
     for (const { d, lineas } of quedan) {
       for (const { l, queda } of lineas.filter((x) => elegidas.has(x.l.id))) {
         const cuanto = escritas[l.id] === undefined ? queda : Number(escritas[l.id]);
@@ -84,28 +90,30 @@ export function RecuperarLineas({ para = "albaran", documentos, puestas, guardad
       )}
       {quedan.length === 0 && <p className="vacio-ficha">{textos.nada}</p>}
       {quedan.map(({ d, lineas }) => {
-        const claves = d.impedimento ? [] : lineas.map((x) => x.l.id);
+        const impedimento = d.impedimento || otraMoneda(d, puesta);
+        const { dinero, unitario } = dineroEn(d.divisa);
+        const claves = impedimento ? [] : lineas.map((x) => x.l.id);
         const decia = DECIA[d.tipo];
         const caducado = d.validez !== null && d.validez < hoyIso();
         return (
           <section key={d.id} className="documento-recuperable">
             <h3>
-              {!d.impedimento && <MarcaFilas claves={claves} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir todo lo del ${d.tipo.toLowerCase()} ${d.numeroCompleto}`} />}
+              {!impedimento && <MarcaFilas claves={claves} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir todo lo del ${d.tipo.toLowerCase()} ${d.numeroCompleto}`} />}
               <span>{d.tipo} <span className="mono">{d.numeroCompleto}</span></span>
               {d.facturarA && <span className="dato">{para === "factura" ? d.cliente?.nombre : `Se factura a ${d.facturarA.nombre}`}</span>}
               {d.referencia && <span className="dato">Su ref. {d.referencia}</span>}
               <span className="dato">{fecha(d.fecha)}</span>
               {d.fechaEntrega && <span className={d.fechaEntrega < hoyIso() ? "dato mal" : "dato"}>Para el {fecha(d.fechaEntrega)}</span>}
               {d.validez && <span className={caducado ? "dato mal" : "dato"}>{caducado ? "Caducó" : "Vale hasta"} el {fecha(d.validez)}</span>}
-              <span className="dato">{eur(d.total)}</span>
+              <span className="dato">{dinero(d.total)}</span>
             </h3>
-            {d.impedimento && <p className="aviso" role="note">{d.impedimento}</p>}
+            {impedimento && <p className="aviso" role="note">{impedimento}</p>}
             <table className="tabla-ficha tabla-lineas" aria-label={`${textos.tabla} ${d.numeroCompleto}`}>
               <thead><tr><th aria-label="Elegir" /><th>Artículo</th><th className="num">{decia}</th><th className="num">Falta</th><th className="num">{textos.columna}</th><th className="num">Precio</th></tr></thead>
               <tbody>
                 {lineas.map(({ l, queda }) => (
                   <tr key={l.id}>
-                    <td>{!d.impedimento && <MarcaFilas claves={[l.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir ${l.descripcion}`} />}</td>
+                    <td>{!impedimento && <MarcaFilas claves={[l.id]} elegidos={elegidas} onMarcar={marcar} etiqueta={`Elegir ${l.descripcion}`} />}</td>
                     <td data-titulo="Artículo">
                       <div>
                         {l.descripcion}{l.referenciaCliente && <span className="dato-menor">Su ref. {l.referenciaCliente}</span>}
@@ -115,10 +123,10 @@ export function RecuperarLineas({ para = "albaran", documentos, puestas, guardad
                     <td data-titulo={decia} className="num">{cantidad(l.cantidad)}</td>
                     <td data-titulo="Falta" className="num">{cantidad(queda)}</td>
                     <td data-titulo={textos.columna} className="num">
-                      <input type="number" step="any" min={0} max={deMas ? undefined : queda} disabled={!!d.impedimento} className="num" aria-label={`${textos.cuanto} ${l.descripcion}`} value={escritas[l.id] ?? String(queda)}
+                      <input type="number" step="any" min={0} max={deMas ? undefined : queda} disabled={!!impedimento} className="num" aria-label={`${textos.cuanto} ${l.descripcion}`} value={escritas[l.id] ?? String(queda)}
                         onChange={(e) => { setEscritas((x) => ({ ...x, [l.id]: e.target.value })); marcar([l.id], Number(e.target.value) > 0); }} />
                     </td>
-                    <td data-titulo="Precio" className="num">{l.sinPrecio ? <span className="mal">Sin precio</span> : eurPrecio(l.precioUnitario, 6)}{l.porcentajeDescuento > 0 && <span className="dato-menor">− {cantidad(l.porcentajeDescuento)} %</span>}</td>
+                    <td data-titulo="Precio" className="num">{l.sinPrecio ? <span className="mal">Sin precio</span> : unitario(l.precioUnitario, 6)}{l.porcentajeDescuento > 0 && <span className="dato-menor">− {cantidad(l.porcentajeDescuento)} %</span>}</td>
                   </tr>
                 ))}
               </tbody>

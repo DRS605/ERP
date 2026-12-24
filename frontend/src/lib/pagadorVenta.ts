@@ -4,6 +4,7 @@ import type { Articulo } from "./articulos";
 import { NINGUNO } from "./cabeceraVenta";
 import type { ControlCargos } from "./cargosVenta";
 import { api } from "./cliente";
+import { EURO } from "./divisas";
 import { ivaGeneral, type Impuesto } from "./impuestos";
 import type { DocumentoRecuperable, LineaEnAlbaran } from "./lineasAlbaran";
 import { ivaDelRegimen, type IvaRegimen, type TipoIvaEmpresa } from "./regimenIva";
@@ -49,6 +50,8 @@ export function usePagador(facturarAId: string, cliente: Cliente | null, tiposIv
     otro: otro as ClientePagador | null,
     ivaRegimen,
     conRecargo: !!paga?.recargoEquivalencia,
+    /** En la que se le hacen los documentos. Null mientras no se sabe. */
+    divisa: paga ? paga.divisa ?? EURO : null,
     formaPago: yaSeSabe ? sabido?.formaPago : forma?.de === id ? forma.nombre : null,
   };
 }

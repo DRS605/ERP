@@ -12,6 +12,9 @@ export interface CabeceraVenta {
   formaPagoId: string;
   /** Vacío: al mismo cliente. */
   facturarAId: string;
+  divisa: string;
+  /** Las unidades por euro que se han acordado. Vacío: no se dice, y vale el que ya tuviera o el del día. */
+  cambio: string;
   direccionEnvio: string;
   incoterm: string;
   transportistaId: string;

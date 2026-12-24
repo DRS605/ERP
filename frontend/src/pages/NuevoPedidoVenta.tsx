@@ -15,6 +15,7 @@ import { api } from "../lib/cliente";
 import { eur, fecha } from "../lib/format";
 import { useImpuestos } from "../lib/impuestos";
 import { conRecuperadas, ivaDeLinea, lineaRecuperada, lineasPorCalcular, type LineaEnAlbaran } from "../lib/lineasAlbaran";
+import { ContextoMoneda, useCambioDeDivisa, useMonedaDeVenta, useMonedaQueToca } from "../lib/moneda";
 import {
   conCargosDePresupuestos, conPropuestaDePedido, copiaDeLineas, cuerpoPedidoNuevo, faltaEnPedido, formularioPedidoVacio, propuestaDePedido, SIN_PROPUESTA_PEDIDO, situacionDe, useCargosDePresupuestos,
   type FormularioPedido, type ParaPedido, type PedidoVenta,
@@ -48,15 +49,18 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
   const personas = usePersonas(cliente?.sujetoId);
 
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
-  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: lineasPorCalcular(form.lineas, suIva), fecha: form.fecha });
+  const moneda = useMonedaDeVenta(form, form.fecha);
+  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", facturarAId: aQuienSeFactura(form.facturarAId), lineas: lineasPorCalcular(form.lineas, suIva), fecha: form.fecha, moneda });
 
   const poner = (cambio: Partial<FormularioPedido>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
 
   const cambiarPagador = useCambioDePagador({ form, poner, setLineas, cargos, cliente, actual: pagador, tiposIva, impuestos });
+  const cambiarDivisa = useCambioDeDivisa({ form, poner, setLineas, cargos, moneda, fecha: form.fecha });
 
   const documentos = useMemo(() => para?.documentos ?? [], [para]);
   useCargosDePresupuestos(cargos, form.lineas, documentos);
+  useMonedaQueToca({ form, documentos, delPagador: consulta.get("copia") ? null : pagador.divisa, poner, cambiarDivisa });
 
   /** Con el cliente llegan lo habitual en él, lo que ya tiene pedido y lo que se le ha presupuestado. */
   async function empezar(c: Cliente, presupuesto?: string) {
@@ -86,7 +90,7 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
       if (!p) return;
       setCopiado(p);
       cargos.empezar(p.clienteId, p.cargos);
-      poner({ solicitadoPor: p.solicitadoPor ?? "", via: p.via ?? "", almacenId: p.almacenId ?? "", centroCosteId: p.centroCosteId ?? "", formaPagoId: p.formaPagoId ?? "", facturarAId: p.facturarAId ?? "", lineas: copiaDeLineas(p) });
+      poner({ solicitadoPor: p.solicitadoPor ?? "", via: p.via ?? "", almacenId: p.almacenId ?? "", centroCosteId: p.centroCosteId ?? "", formaPagoId: p.formaPagoId ?? "", facturarAId: p.facturarAId ?? "", divisa: p.divisa ?? "EUR", lineas: copiaDeLineas(p) });
     }).catch((e: Error) => setError(e.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -119,7 +123,7 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
   const otrosPagadores = avisoOtrosPagadores(form.lineas, documentos, form.facturarAId);
   const repetido = form.referencia.trim() ? abiertos.find((p) => p.referencia?.trim().toLowerCase() === form.referencia.trim().toLowerCase()) : undefined;
   return (
-    <>
+    <ContextoMoneda.Provider value={moneda}>
       <Ficha titulo="Nuevo pedido" sigueAbierta textoGuardar="Dejar en borrador" onCerrar={onCerrar} onGuardar={() => guardar(false)} principal={{ texto: "Confirmar pedido", onHacer: () => guardar(true) }}
         subtitulo={cliente && <span>{cliente.nombre}</span>}
         pestanas={[
@@ -135,7 +139,7 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
                   <>
                     <EnCurso uno="Ya tiene un pedido por entregar" varios="pedidos por entregar" ruta="/pedidos-venta" documentos={abiertos}
                       detalle={(p) => `${p.fechaEntrega ? `, para el ${fecha(p.fechaEntrega)}` : ""}: ${eur(p.base)}, ${situacionDe(p).nombre.toLowerCase()}`} />
-                    <CamposPedido form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={personas} />
+                    <CamposPedido form={form} poner={poner} maestros={maestros} formaPagoCliente={pagador.formaPago} personas={personas} divisa={{ moneda, cambiar: cambiarDivisa, fija: form.lineas.some((l) => l.origen) }} />
                     {repetido && <p className="aviso error" role="alert">Su número {repetido.referencia} ya está en el pedido <Enlace a={`/pedidos-venta/${repetido.id}`} className="mono">{repetido.numeroCompleto}</Enlace>: comprueba que no esté repetido.</p>}
                     <h3 className="seccion-ficha">Lo que se pide</h3>
                     {otrosPagadores && <p className="aviso" role="note">{otrosPagadores}</p>}
@@ -151,9 +155,9 @@ export function NuevoPedidoVenta({ consulta, onHecho, onCerrar }: Props) {
           { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} poner={poner} salen="en el pedido, en su albarán y en su factura" /> },
         ]} />
       {recuperando && (
-        <RecuperarLineas para="pedido" documentos={documentos} puestas={form.lineas} onCerrar={() => setRecuperando(false)} onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperando(false); }} />
+        <RecuperarLineas para="pedido" documentos={documentos} puestas={form.lineas} divisa={form.divisa} onCerrar={() => setRecuperando(false)} onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperando(false); }} />
       )}
       {riesgo.dialogo}
-    </>
+    </ContextoMoneda.Provider>
   );
 }

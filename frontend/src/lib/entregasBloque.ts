@@ -35,7 +35,11 @@ export interface EntregaPropuesta {
   transportista: string | null;
   pedidos: PedidoAEntregar[];
   lineas: LineaAEntregar[];
+  /** En euros. */
   base: number;
+  /** En la moneda de sus pedidos, si es otra. */
+  divisa?: string;
+  baseDivisa?: number | null;
   kilos: number | null;
   /** Lleva algo cuya ficha no dice lo que pesa. */
   sinPeso: boolean;

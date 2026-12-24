@@ -5,6 +5,7 @@ import { cantidad, eur, fecha as fechaCorta } from "../lib/format";
 import type { IvaRegimen } from "../lib/regimenIva";
 import type { ArticuloLeido } from "../lib/codigosBarras";
 import { etiquetaCorta, impuestosDeVenta, ivaGeneral, nombreImpuesto, type Impuesto } from "../lib/impuestos";
+import { useMonedaEnUso } from "../lib/moneda";
 import { cuotaPlastico, kgPlastico } from "../lib/plastico";
 import { redondear } from "../lib/redondeo";
 import { conElSuyo, usePreciosVenta, type PrecioDeLinea } from "../lib/preciosVenta";
@@ -248,6 +249,7 @@ export function EditorLineasVenta({ value, onChange, productos, impuestos, clien
 /** De dónde sale el precio de la línea y, si se ha puesto otro, cuál le toca. */
 export function NotaPrecio({ linea, onPoner, children }: { linea: Pick<PrecioDeLinea, "tarifa" | "aMano">; onPoner: () => void; children?: React.ReactNode }) {
   const t = linea.tarifa;
+  const { divisa } = useMonedaEnUso();
   return (
     <div className="nota-precio">
       {t && (
@@ -255,7 +257,7 @@ export function NotaPrecio({ linea, onPoner, children }: { linea: Pick<PrecioDeL
           {explicaPrecio(t)}
           {t.cantidadDesde > 0 && `, desde ${cantidad(t.cantidadDesde)}`}
           {t.hasta && `, hasta el ${fechaCorta(t.hasta)}`}
-          {linea.aMano && `: ${textoPrecio({ precio: t.precioSinDescuento, descuento: t.descuentoPorcentaje, variacion: 0 }, "EUR")}`}
+          {linea.aMano && `: ${textoPrecio({ precio: t.precioSinDescuento, descuento: t.descuentoPorcentaje, variacion: 0 }, divisa)}`}
         </span>
       )}
       {t && linea.aMano && <button type="button" className="enlace" onClick={onPoner}>Poner su precio</button>}

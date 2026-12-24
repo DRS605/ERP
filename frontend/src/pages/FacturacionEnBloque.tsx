@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { AvanceBloque } from "../components/AvanceBloque";
 import { Confirmacion } from "../components/BajaTercero";
 import { BuscadorCliente } from "../components/BuscadorCliente";
+import { EnSuMoneda } from "../components/CampoDivisa";
 import { PERMISO_FORZAR_RIESGO } from "../components/ControlRiesgo";
 import { DocumentosJuntos } from "../components/DocumentosJuntos";
 import { Enlace } from "../components/Enlace";
@@ -224,14 +225,14 @@ function FilaPropuesta({ f, marcada, abierta, onMarcar, onAbrir, onDejar }: { f:
         <td data-titulo="Cliente"><div>
           <strong>{f.clienteNombre}</strong>
           {f.detalle && <span className="dato-menor">{f.detalle}</span>}
-          {reciben.length > 0 && <span className="dato-menor">{reciben.length === 1 ? `Entregado a ${reciben[0]}` : `Entregado a ${reciben.length} clientes`}</span>}
+          {reciben.length > 0 && !f.detalle?.startsWith("Entregado a ") && <span className="dato-menor">{reciben.length === 1 ? `Entregado a ${reciben[0]}` : `Entregado a ${reciben.length} clientes`}</span>}
           {f.impedimento && <span className="dato-menor impide">{f.impedimento}</span>}
           {f.avisos.map((a) => <span key={a} className="dato-menor mal">{a}</span>)}
         </div></td>
         <td data-titulo="Entregas de"><div>{periodoEnPalabras(f.periodoDesde, f.periodoHasta)}{!f.periodoTerminado && <span className="dato-menor mal">Sin terminar</span>}</div></td>
         <td data-titulo="Albaranes"><button type="button" className="enlace" aria-expanded={abierta} onClick={onAbrir}>{f.albaranes.length === 1 ? `Albarán ${f.albaranes[0].numeroCompleto}` : `${f.albaranes.length} albaranes`}</button></td>
         <td data-titulo="Base" className="num">{f.factura && eur(f.factura.base)}</td>
-        <td data-titulo="Total" className="num">{f.factura && <strong>{eur(f.factura.total)}</strong>}</td>
+        <td data-titulo="Total" className="num"><div>{f.factura && <><strong>{eur(f.factura.total)}</strong><EnSuMoneda divisa={f.factura.divisa} importe={f.factura.totalDivisa} /></>}</div></td>
         <td data-titulo="Vence"><div>{vencimientos.length > 0 && fecha(vencimientos[0].fecha)}{vencimientos.length > 1 && ` y ${vencimientos.length - 1} más`}{f.factura?.formaPago && <span className="dato-menor">{f.factura.formaPago}</span>}</div></td>
       </tr>
       {abierta && (

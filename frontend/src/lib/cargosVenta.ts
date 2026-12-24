@@ -1,8 +1,9 @@
 // Los cargos y abonos de un documento de venta (portes, seguro, envases, comisión, descuento de campaña…): cómo se escriben, qué se manda y cómo queda con ellos el documento.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NINGUNO } from "./cabeceraVenta";
 import { api } from "./cliente";
-import { cantidad, eur, eurPrecio, tantoPorCiento } from "./format";
+import { cantidad, tantoPorCiento } from "./format";
+import { dineroEn, EN_EUROS, monedaParaCalcular, simboloDe, type MonedaEnUso } from "./moneda";
 import { redondear } from "./redondeo";
 
 export type CalculoCargo = "Importe" | "Porcentaje" | "PorKilo" | "PorUnidad" | "PorBulto" | "PorPale";
@@ -15,6 +16,8 @@ export const CALCULOS_CARGO: Opcion<CalculoCargo>[] = [
   { valor: "Importe", nombre: "€ en total" }, { valor: "Porcentaje", nombre: "%" }, { valor: "PorKilo", nombre: "€ por kilo" },
   { valor: "PorUnidad", nombre: "€ por unidad" }, { valor: "PorBulto", nombre: "€ por bulto" }, { valor: "PorPale", nombre: "€ por palé" },
 ];
+/** Los mismos en la moneda de un documento: «USD por kilo». */
+export const calculosEn = (divisa: string) => CALCULOS_CARGO.map((c) => ({ ...c, nombre: c.nombre.replace("€", simboloDe(divisa)) }));
 export const DESTINOS_CARGO: Opcion<DestinoCargo>[] = [
   { valor: "Aparte", nombre: "En una línea aparte" }, { valor: "EnElPrecio", nombre: "Dentro del precio de la mercancía" }, { valor: "SoloCoste", nombre: "Solo como coste: el cliente no lo paga" },
 ];
@@ -52,11 +55,12 @@ export interface CargoVenta extends DatosCargo {
 export interface CargoDeLinea { concepto: string; destino: DestinoCargo; porUnidad: number; orden?: number; heredado?: boolean }
 
 /** Cuánto es: «0,05 € por kilo», «2 %», «30,00 €». Con menos si es un abono. */
-export function cuantoEs(c: Pick<DatosCargo, "calculo" | "valor" | "esAbono">): string {
+export function cuantoEs(c: Pick<DatosCargo, "calculo" | "valor" | "esAbono">, divisa?: string): string {
+  const { dinero, unitario } = dineroEn(divisa);
   const valor = (c.esAbono ? -1 : 1) * (Number(c.valor) || 0);
   if (c.calculo === "Porcentaje") return tantoPorCiento(valor);
-  if (c.calculo === "Importe") return eur(valor);
-  return `${eurPrecio(valor)} ${CALCULOS_CARGO.find((x) => x.valor === c.calculo)?.nombre.replace("€ ", "") ?? ""}`;
+  if (c.calculo === "Importe") return dinero(valor);
+  return `${unitario(valor)} ${CALCULOS_CARGO.find((x) => x.valor === c.calculo)?.nombre.replace("€ ", "") ?? ""}`;
 }
 /** Cómo se llama en los totales: «Envases (10 bultos)», «Seguro (2 %)», «Portes». */
 export function enTotales(c: CargoVenta): string {
@@ -66,7 +70,8 @@ export function enTotales(c: CargoVenta): string {
   return c.calculo === "Porcentaje" ? `${c.concepto} (${tantoPorCiento(c.valor)})` : c.concepto;
 }
 /** «Ecotasa (0,05 € por kilo), 107,40 €; Comisión (2 %), 12,00 €» */
-export const enumerarCargos = (cargos: CargoVenta[]) => cargos.map((c) => (c.calculo === "Importe" ? `${c.concepto}, ${eur(c.importe)}` : `${c.concepto} (${cuantoEs(c)}), ${eur(c.importe)}`)).join("; ");
+export const enumerarCargos = (cargos: CargoVenta[], divisa?: string) =>
+  cargos.map((c) => `${c.concepto}${c.calculo === "Importe" ? "" : ` (${cuantoEs(c, divisa)})`}, ${dineroEn(divisa).dinero(c.importe)}`).join("; ");
 export const vanAparte = <C extends Pick<DatosCargo, "destino">>(cargos: C[] | null | undefined) => (cargos ?? []).filter((c) => c.destino === "Aparte");
 
 // ---------------------------------------------------------------------------- Lo que se escribe
@@ -155,38 +160,53 @@ interface Opciones {
   recargoEquivalencia?: boolean;
   /** Los de las líneas ya no se reparten, porque hay algo facturado: su precio ya los lleva. */
   repartidos?: boolean;
+  /** En la que está el documento. */
+  moneda?: MonedaEnUso;
 }
 
-/** Los que la empresa aplica siempre a un cliente. Null mientras no se sabe. */
-export function useCargosDeSiempre(clienteId: string): DatosCargo[] | null {
+/** Los que la empresa aplica siempre a un cliente, en la moneda del documento. Null mientras no se sabe. */
+export function useCargosDeSiempre(clienteId: string, moneda: MonedaEnUso = EN_EUROS): DatosCargo[] | null {
+  const { divisa, cambio } = monedaParaCalcular(moneda);
+  const ruta = clienteId && cambio !== null ? `/ventas/cargos/cliente/${clienteId}${divisa ? `?divisa=${divisa}&cambio=${cambio}` : ""}` : "";
   const [suyos, setSuyos] = useState<{ de: string; lista: DatosCargo[] } | null>(null);
   useEffect(() => {
-    if (!clienteId) return;
+    if (!ruta) return;
     let vigente = true;
-    api.get<DatosCargo[]>(`/ventas/cargos/cliente/${clienteId}`).then((l) => vigente && setSuyos({ de: clienteId, lista: Array.isArray(l) ? l : [] })).catch(() => vigente && setSuyos(null));
+    api.get<DatosCargo[]>(ruta).then((l) => vigente && setSuyos({ de: ruta, lista: Array.isArray(l) ? l : [] })).catch(() => vigente && setSuyos(null));
     return () => { vigente = false; };
-  }, [clienteId]);
-  return suyos && suyos.de === clienteId ? suyos.lista : null;
+  }, [ruta]);
+  return suyos && suyos.de === ruta ? suyos.lista : null;
 }
 
-export function useCargosDocumento({ clienteId, facturarAId, lineas, fecha = "", esFactura = false, recargoEquivalencia = false, repartidos = false }: Opciones): ControlCargos {
-  const deSiempre = useCargosDeSiempre(clienteId);
+/** Los de siempre que siguen valiendo lo que valían, con lo que valen ahora. */
+const conLosDeHoy = (lista: CargoEscrito[], antes: DatosCargo[], ahora: DatosCargo[]): CargoEscrito[] => lista.map((c) => {
+  if (!c.porDefecto) return c;
+  const suyo = (de: DatosCargo[]) => de.find((d) => d.concepto === c.concepto && d.calculo === c.calculo);
+  const [valia, vale] = [suyo(antes)?.valor, suyo(ahora)?.valor];
+  return vale !== undefined && vale !== valia && Number(c.valor) === valia ? { ...c, valor: String(vale) } : c;
+});
+
+export function useCargosDocumento({ clienteId, facturarAId, lineas, fecha = "", esFactura = false, recargoEquivalencia = false, repartidos = false, moneda = EN_EUROS }: Opciones): ControlCargos {
+  const deSiempre = useCargosDeSiempre(clienteId, moneda);
   // Los que se añaden al facturar son los de quien paga.
   const otroPaga = clienteId && facturarAId && facturarAId !== NINGUNO && facturarAId !== clienteId ? facturarAId : "";
-  const delOtro = useCargosDeSiempre(otroPaga);
+  const delOtro = useCargosDeSiempre(otroPaga, moneda);
   const [puestos, setPuestos] = useState<Puestos>({ de: "", lista: [] });
   const [calculo, setCalculo] = useState<Calculo>(SIN_CALCULAR);
 
-  // Al elegir el cliente entran los suyos, y si se cambia, salen los del anterior. Los que se han escrito se quedan.
+  // Al elegir el cliente entran los suyos, y si se cambia, salen los del anterior. Los que se han escrito se quedan. Con otro cambio valen otra cosa.
+  const leidos = useRef<DatosCargo[]>([]);
   useEffect(() => {
     if (!deSiempre) return;
-    setPuestos((p) => (p.de === clienteId ? p : { de: clienteId, lista: [...p.lista.filter((c) => !c.porDefecto), ...deSiempre.filter((c) => esFactura || c.destino !== "Aparte").map((c) => cargoEscrito({ ...c, porDefecto: true }))] }));
+    const antes = leidos.current;
+    leidos.current = deSiempre;
+    setPuestos((p) => (p.de === clienteId ? { ...p, lista: conLosDeHoy(p.lista, antes, deSiempre) } : { de: clienteId, lista: [...p.lista.filter((c) => !c.porDefecto), ...deSiempre.filter((c) => esFactura || c.destino !== "Aparte").map((c) => cargoEscrito({ ...c, porDefecto: true }))] }));
   }, [deSiempre, clienteId, esFactura]);
 
   const utiles = puestos.lista.filter((c) => !enBlanco(c) && !(repartidos && c.destino !== "Aparte"));
   const suyas = lineas.map((l, i) => ({ l, i })).filter(({ l }) => l.cantidad > 0 && (l.productoId || l.descripcion));
-  const pedido = clienteId && utiles.length > 0 && suyas.length > 0
-    ? JSON.stringify({ clienteId, facturarAId, fecha: fecha || null, recargoEquivalencia, lineas: suyas.map(({ l }) => l), cargos: utiles.map((c) => ({ ...cuerpoCargo(c), concepto: c.concepto.trim() || "Sin nombre" })) }) : "";
+  const pedido = clienteId && utiles.length > 0 && suyas.length > 0 && moneda.aplicado !== null
+    ? JSON.stringify({ clienteId, facturarAId, fecha: fecha || null, recargoEquivalencia, ...monedaParaCalcular(moneda), lineas: suyas.map(({ l }) => l), cargos: utiles.map((c) => ({ ...cuerpoCargo(c), concepto: c.concepto.trim() || "Sin nombre" })) }) : "";
   const [numeros, claves] = [suyas.map(({ i }) => i).join(), utiles.map((c) => c.clave).join()];
   useEffect(() => {
     if (!pedido) { setCalculo(SIN_CALCULAR); return; }

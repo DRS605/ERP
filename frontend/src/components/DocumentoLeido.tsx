@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import type { CargoVenta, DatosCargo, TotalesVenta } from "../lib/cargosVenta";
-import { cantidad, eur, eurPrecio, fecha } from "../lib/format";
+import { cantidad, fecha } from "../lib/format";
 import { etiquetaCorta, nombreImpuesto } from "../lib/impuestos";
+import { useDinero } from "../lib/moneda";
+import { EnEuros } from "./CampoDivisa";
 import { EnLaFactura, FilasAparte, ResumenCargos } from "./CargosDocumento";
 import { DescripcionLinea, type KitDeLinea } from "./DescripcionLinea";
 import { TotalDocumento } from "./EditorLineasVenta";
@@ -34,6 +36,7 @@ export function LineasLeidas<L extends LineaLeida>({ titulo, lineas, totales, av
   avance?: { titulo: string; valor: (l: L) => number | undefined }[];
   nota?: (l: L) => ReactNode;
 }) {
+  const { dinero, unitario } = useDinero();
   const tipoDe = (codigo: string) => {
     const d = totales?.desglose.find((x) => x.codigoIva === codigo);
     return d ? etiquetaCorta({ codigo, porcentaje: d.porcentaje }) : codigo;
@@ -53,10 +56,10 @@ export function LineasLeidas<L extends LineaLeida>({ titulo, lineas, totales, av
               <td data-titulo="Artículo"><div><DescripcionLinea linea={l} a={l.productoId ? `/productos/${l.productoId}` : null} />{nota?.(l)}</div></td>
               <td data-titulo="Cantidad" className="num">{cantidad(l.cantidad)}</td>
               {avance.map((a) => { const v = a.valor(l); return <td key={a.titulo} data-titulo={a.titulo} className="num">{v ? cantidad(v) : ""}</td>; })}
-              <td data-titulo="Precio" className="num">{eurPrecio(l.precioUnitario, 6)}</td>
+              <td data-titulo="Precio" className="num">{unitario(l.precioUnitario, 6)}</td>
               <td data-titulo="Dto. %" className="num">{l.porcentajeDescuento ? cantidad(l.porcentajeDescuento) : ""}</td>
               <td data-titulo="Impuesto">{tipoDe(l.codigoIva)}</td>
-              <td data-titulo="Base" className="num">{eur(l.base)}</td>
+              <td data-titulo="Base" className="num">{dinero(l.base)}</td>
             </tr>
           ))}
         </tbody>
@@ -67,15 +70,17 @@ export function LineasLeidas<L extends LineaLeida>({ titulo, lineas, totales, av
 
 /** Lo que suma un documento de venta que ya no se cambia, con su IVA por tipos, y lo que dicen sus cargos y abonos. */
 export function TotalesLeidos({ totales: t, lineas, cargos, enLaFactura }: { totales: TotalesVenta | null | undefined; lineas: { base: number }[]; cargos?: CargoVenta[]; enLaFactura: DatosCargo[] }) {
+  const { dinero } = useDinero();
   return !t ? null : (
     <>
       <div className="totales-documento">
         <FilasAparte cargos={cargos} neto={lineas.reduce((suma, l) => suma + l.base, 0)} />
-        <TotalDocumento etiqueta="Base imponible" valor={eur(t.base)} />
-        {t.desglose.filter((d) => d.base !== 0 || t.desglose.length === 1).map((d) => <TotalDocumento key={d.codigoIva} etiqueta={`${nombreImpuesto([d.codigoIva])} ${cantidad(d.porcentaje)} %${t.desglose.length > 1 ? ` de ${eur(d.base)}` : ""}`} valor={eur(d.cuota)} />)}
-        {t.recargo !== 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={eur(t.recargo)} />}
-        <TotalDocumento etiqueta="Total" valor={eur(t.total)} fuerte />
+        <TotalDocumento etiqueta="Base imponible" valor={dinero(t.base)} />
+        {t.desglose.filter((d) => d.base !== 0 || t.desglose.length === 1).map((d) => <TotalDocumento key={d.codigoIva} etiqueta={`${nombreImpuesto([d.codigoIva])} ${cantidad(d.porcentaje)} %${t.desglose.length > 1 ? ` de ${dinero(d.base)}` : ""}`} valor={dinero(d.cuota)} />)}
+        {t.recargo !== 0 && <TotalDocumento etiqueta="Recargo de equivalencia" valor={dinero(t.recargo)} />}
+        <TotalDocumento etiqueta="Total" valor={dinero(t.total)} fuerte />
       </div>
+      <EnEuros total={t.total} />
       <ResumenCargos cargos={cargos} />
       <EnLaFactura cargos={enLaFactura} />
     </>

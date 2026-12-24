@@ -1,3 +1,4 @@
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Resultados;
 
 namespace AlxorCore.Facturacion.Aplicacion;
@@ -15,10 +16,14 @@ public enum DocumentoVenta
 
 /// <summary>Un documento de la historia de una venta.</summary>
 /// <param name="Estado">El suyo; si va a medias, lo dice (<c>ServidoParcial</c>, <c>EntregadoParcial</c>…).</param>
-/// <param name="Base">Lo que suma, sin IVA. Null en la carta de porte, que no lleva importes.</param>
+/// <param name="Base">Lo que suma en su moneda, sin IVA. Null en la carta de porte, que no lleva importes.</param>
 /// <param name="Referencia">Con lo que lo identifica el cliente.</param>
 /// <param name="Origenes">De qué documentos de esta misma historia sale.</param>
-public sealed record DocumentoDeTraza(DocumentoVenta Tipo, Guid Id, string Numero, DateOnly Fecha, string Estado, decimal? Base, string? Referencia, IReadOnlyList<Guid> Origenes);
+public sealed record DocumentoDeTraza(DocumentoVenta Tipo, Guid Id, string Numero, DateOnly Fecha, string Estado, decimal? Base, string? Referencia, IReadOnlyList<Guid> Origenes)
+{
+    /// <summary>En qué moneda está.</summary>
+    public string Divisa { get; init; } = DivisasConocidas.Euro;
+}
 
 public interface IConsultaTrazaVentas
 {

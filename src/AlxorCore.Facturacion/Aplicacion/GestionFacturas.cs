@@ -158,7 +158,7 @@ public sealed class GestionFacturas
     }
 
     /// <summary>
-    /// Los vencimientos que le tocarían a la factura con otra forma de pago, contando los días de pago del cliente. Lo que ya va en una remesa se queda
+    /// Los vencimientos que le tocarían a la factura con otra forma de pago, contando los días de pago del cliente y en la moneda de la factura. Lo que ya va en una remesa se queda
     /// como está y se reparte lo demás.
     /// </summary>
     public async Task<Resultado<PropuestaCobroDto>> ProponerAsync(Guid empresaId, Guid id, Guid? formaPagoId, CancellationToken ct = default)
@@ -171,8 +171,8 @@ public sealed class GestionFacturas
         var forma = formaPagoId is { } f ? await _formasPago.ObtenerAsync(f, ct).ConfigureAwait(false) : null;
         var condiciones = factura.ClienteId is { } cliente ? await _condiciones.ClienteAsync(empresaId, cliente, ct).ConfigureAwait(false) : null;
         var enRemesa = await _pagos.PlazosEnRemesaAsync(empresaId, id, ct).ConfigureAwait(false);
-        var quietos = factura.Vencimientos.Where(v => enRemesa.Contains(v.Numero)).Select(v => new VencimientoComando(v.Fecha, v.Importe)).ToList();
-        var resto = factura.Total - quietos.Sum(v => v.Importe);
+        var quietos = factura.Vencimientos.Where(v => enRemesa.Contains(v.Numero)).Select(v => new VencimientoComando(v.Fecha, v.ImporteDocumento)).ToList();
+        var resto = factura.TotalDocumento - quietos.Sum(v => v.Importe);
         IEnumerable<VencimientoComando> calculados = resto == 0m && quietos.Count > 0 ? []
             : PlazosPago.Resolver(forma, condiciones).Calcular(resto, factura.FechaEmision).Select(v => new VencimientoComando(v.Fecha, v.Importe));
         var cuenta = await _cuentas.ParaAsync(empresaId, forma, condiciones?.CuentaBancariaEmpresaId, ct).ConfigureAwait(false);

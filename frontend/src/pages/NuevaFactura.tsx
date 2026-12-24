@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { BuscadorCliente } from "../components/BuscadorCliente";
 import { CampoAlmacen, CampoCentro, CampoComercial, CamposEnvio, CamposNotas, useMaestrosVenta } from "../components/CabeceraVenta";
+import { CampoDivisa, EnEuros } from "../components/CampoDivisa";
 import { CobroFacturaNueva } from "../components/CobroFacturaNueva";
 import { useControlRiesgo } from "../components/ControlRiesgo";
 import { useDireccionesEnvio } from "../components/DireccionEnvio";
@@ -18,17 +19,18 @@ import {
   avisoFacturasSeparadas, avisoVariosMeses, cabeceraCopiada, copiaDeFactura, cuerpoFinal, cuerpoLineaFactura, cuerpoPrevio, documentosDe, faltaEnFactura, formularioNuevaVacio, pagosDistintos, propuestaDeFactura,
   recuperadasDeAnulada, seCalcula, sinPropuesta, useFacturaPrevista, type ControlPrevista, type FacturaNuevaPrevista, type FormularioNueva, type ParaFactura,
 } from "../lib/facturaNueva";
-import { faltaPorRepartir, type Factura } from "../lib/facturas";
-import { eur } from "../lib/format";
+import { EURO } from "../lib/divisas";
+import { enSuMoneda, faltaPorRepartir, type Factura } from "../lib/facturas";
 import { useImpuestos } from "../lib/impuestos";
 import { conRecuperadas, ivaDeLinea, lineaRecuperada, lineasPorCalcular, type LineaEnAlbaran } from "../lib/lineasAlbaran";
+import { ContextoMoneda, dineroEn, useCambioDeDivisa, useDinero, useMonedaDeVenta, useMonedaQueToca } from "../lib/moneda";
 import type { ClientePagador } from "../lib/pagadorVenta";
 import { ivaDelRegimen, useTiposIvaEmpresa } from "../lib/regimenIva";
 import { useSeriesDeFactura } from "../lib/series";
 import type { Actividad, Cliente } from "../lib/tipos";
 
 /** La que se acaba de hacer: emitida o, si por su importe tiene que verla otra persona, pendiente de que la apruebe. */
-export type FacturaHecha = Pick<Factura, "id" | "numeroCompleto" | "estado" | "total">;
+export type FacturaHecha = Pick<Factura, "id" | "numeroCompleto" | "estado" | "total" | "divisa" | "enDivisa">;
 
 interface Props {
   /** Con qué se abre: ?cliente=, ?albaran= (uno o varios, separados por comas), ?pedido= o ?presupuesto= con lo que se factura, o ?copia= con la factura que se repite. */
@@ -62,8 +64,14 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
   const poner = (cambio: Partial<FormularioNueva>) => setForm((f) => ({ ...f, ...cambio }));
   const [setLineas] = useState(() => (cambio: SetStateAction<LineaEnAlbaran[]>) => setForm((f) => ({ ...f, lineas: typeof cambio === "function" ? cambio(f.lineas) : cambio })));
   const suIva = (l: LineaEnAlbaran) => ivaDeLinea(l, impuestos, ivaRegimen);
-  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", lineas: lineasPorCalcular(form.lineas, suIva), fecha: form.fechaEmision, esFactura: true, recargoEquivalencia: form.recargo });
+  // El cambio es el del día de la operación, que es cuando se devenga el impuesto.
+  const diaDelCambio = form.fechaOperacion || form.fechaEmision;
+  const moneda = useMonedaDeVenta(form, diaDelCambio);
+  const { dinero } = dineroEn(form.divisa);
+  const cargos = useCargosDocumento({ clienteId: cliente?.id ?? "", lineas: lineasPorCalcular(form.lineas, suIva), fecha: form.fechaEmision, esFactura: true, recargoEquivalencia: form.recargo, moneda });
   const documentos = useMemo(() => para?.documentos ?? [], [para]);
+  const cambiarDivisa = useCambioDeDivisa({ form, poner: (cambio) => poner({ ...cambio, plazos: null }), setLineas, cargos, moneda, fecha: diaDelCambio });
+  useMonedaQueToca({ form, documentos, delPagador: cliente && !consulta.get("copia") ? cliente.divisa ?? EURO : null, poner, cambiarDivisa });
 
   /** Con el cliente llegan lo habitual en él y todo lo que se le puede facturar. */
   async function empezar(c: Cliente, pedidos: string[] = []): Promise<ParaFactura | null> {
@@ -100,7 +108,8 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
       if (!suCliente) return;
       const c = await api.get<Cliente>(`/clientes/${suCliente}`);
       if (de !== "copia") return void (await empezar(c, cuales));
-      const [f, deSiempre] = await Promise.all([api.get<Factura>(`/facturas/${consulta.get("copia")}`), api.get<DatosCargo[]>(`/ventas/cargos/cliente/${c.id}`).catch(() => [])]);
+      const [suya, deSiempre] = await Promise.all([api.get<Factura>(`/facturas/${consulta.get("copia")}`), api.get<DatosCargo[]>(`/ventas/cargos/cliente/${c.id}`).catch(() => [])]);
+      const f = enSuMoneda(suya);
       const suyo = await empezar(c);
       if (!suyo) return;
       const recuperadas = recuperadasDeAnulada(f, suyo.documentos ?? []);
@@ -157,7 +166,7 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
     // Si acaba de cambiar algo, se calcula de nuevo: se emite por lo que hay escrito.
     const total = previa.alDia && prevista ? prevista.total : (await api.post<FacturaNuevaPrevista>("/facturas/prever", { ...entera, vencimientos: null })).total;
     if (form.plazos?.some((p) => !p.fecha)) throw new ErrorFicha("Pon la fecha de cada vencimiento.", "cobro");
-    if (form.plazos && faltaPorRepartir(form.plazos, total) !== 0) throw new ErrorFicha(`Los vencimientos tienen que sumar ${eur(total)}.`, "cobro");
+    if (form.plazos && faltaPorRepartir(form.plazos, total) !== 0) throw new ErrorFicha(`Los vencimientos tienen que sumar ${dinero(total)}.`, "cobro");
     try {
       await riesgo.ejecutar((cabeceras) => api.post<FacturaHecha>("/facturas", { ...entera, totalPrevisto: total }, cabeceras), onHecha);
     } catch (e) {
@@ -172,9 +181,9 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
   const cabecera = { form, poner, maestros };
   // Sin «Guardar» ni su atajo: emitirla no tiene vuelta atrás y se hace pulsando su botón.
   return (
-    <>
+    <ContextoMoneda.Provider value={moneda}>
       <Ficha titulo="Nueva factura" soloLectura onCerrar={onCerrar} onGuardar={() => undefined} principal={{ texto: prevista?.necesitaAprobacion ? "Pedir su aprobación" : "Emitir factura", onHacer: emitir }}
-        subtitulo={cliente && <><span>{cliente.nombre}</span>{prevista && <span className={previa.alDia ? undefined : "calculando"}>· {eur(prevista.total)}</span>}</>}
+        subtitulo={cliente && <><span>{cliente.nombre}</span>{prevista && <span className={previa.alDia ? undefined : "calculando"}>· {dinero(prevista.total)}</span>}</>}
         pestanas={[
           {
             id: "factura", titulo: "Factura",
@@ -197,7 +206,7 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
                 )}
                 {cliente && (
                   <>
-                    <EnCurso uno="Tiene un albarán sin facturar" varios="albaranes sin facturar" ruta="/albaranes" documentos={sinTraer.map((d) => ({ ...d, referencia: d.referencia ?? null }))} detalle={(d) => `: ${eur(d.total)}`} />
+                    <EnCurso uno="Tiene un albarán sin facturar" varios="albaranes sin facturar" ruta="/albaranes" documentos={sinTraer.map((d) => ({ ...d, referencia: d.referencia ?? null }))} detalle={(d) => `: ${dineroEn(d.divisa).dinero(d.total)}`} />
                     <div className="rejilla">
                       <Campo etiqueta="Fecha de la factura" id="fn_emision"><input id="fn_emision" type="date" value={form.fechaEmision} onChange={(e) => poner({ fechaEmision: e.target.value })} /></Campo>
                       <Campo etiqueta="Fecha de la operación" id="fn_operacion"><input id="fn_operacion" type="date" max={form.fechaEmision} value={form.fechaOperacion} onChange={(e) => poner({ fechaOperacion: e.target.value })} /></Campo>
@@ -214,6 +223,7 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
                           </select>
                         </Campo>
                       )}
+                      <CampoDivisa {...cabecera} divisa={{ moneda, cambiar: cambiarDivisa, fija: form.lineas.some((l) => l.origen) }} />
                       <CampoComercial {...cabecera} />
                       {actividades.length > 0 && <Campo etiqueta="Actividad" id="fn_actividad"><SelectorMaestro id="fn_actividad" valor={form.actividadId} opciones={actividades} onCambio={(actividadId) => poner({ actividadId })} vacioTexto={para?.actividadNegocioId ? laDelCliente(actividadHabitual) : "Sin actividad"} /></Campo>}
                       <CampoCentro {...cabecera} />
@@ -235,10 +245,10 @@ export function NuevaFactura({ consulta, onHecha, onCerrar }: Props) {
           { id: "notas", titulo: "Notas", contenido: <CamposNotas form={form} poner={poner} salen="en la factura" /> },
         ]} />
       {recuperando && (
-        <RecuperarLineas para="factura" recibe={recibe} documentos={documentos} puestas={form.lineas} onCerrar={() => setRecuperando(false)} onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperando(false); }} />
+        <RecuperarLineas para="factura" recibe={recibe} documentos={documentos} puestas={form.lineas} divisa={form.divisa} onCerrar={() => setRecuperando(false)} onRecuperar={(nuevas) => { setLineas((antes) => conRecuperadas(antes, nuevas)); setRecuperando(false); }} />
       )}
       {riesgo.dialogo}
-    </>
+    </ContextoMoneda.Provider>
   );
 }
 
@@ -251,13 +261,14 @@ function ComoQueda({ previa: { prevista: p, error, alDia }, form, poner, recargo
   recargoFijo: boolean;
   errorCargos: string;
 }) {
+  const { dinero } = useDinero();
   const cobrar = (documentoId: string, si: boolean) => poner({ sinCargosFijosDe: si ? form.sinCargosFijosDe.filter((x) => x !== documentoId) : [...form.sinCargosFijosDe, documentoId] });
   return (
     <>
       {p?.cargosFijos.map((c) => (
         <label key={c.documentoId} className="casilla">
           <input type="checkbox" checked={!form.sinCargosFijosDe.includes(c.documentoId)} onChange={(e) => cobrar(c.documentoId, e.target.checked)} />
-          Cobrar ahora {c.conceptos.join(", ")} del {c.tipo} {c.numero}: {eur(c.importe)}
+          Cobrar ahora {c.conceptos.join(", ")} del {c.tipo} {c.numero}: {dinero(c.importe)}
         </label>
       ))}
       <div className="rejilla ajustes-factura">
@@ -270,10 +281,13 @@ function ComoQueda({ previa: { prevista: p, error, alDia }, form, poner, recargo
       {p?.necesitaAprobacion && <p className="aviso" role="note">Por su importe tiene que aprobarla otra persona: hasta entonces no se emite.</p>}
       {p?.avisos.map((a) => <p key={a} className="aviso" role="note">{a}</p>)}
       {p ? (
+        <>
         <TotalesFactura base={p.base} impuestos={p.impuestos} cuota={p.iva} recargo={p.recargo} porcentajeIrpf={p.porcentajeIrpf} retencion={p.retencion} total={p.total} calculando={!alDia}>
-          {p.anadidas.length > 0 && <TotalDocumento etiqueta="Suma de las líneas" valor={eur(p.netoLineas)} />}
-          {p.anadidas.map((a, i) => <TotalDocumento key={i} etiqueta={a.descripcion} valor={eur(a.base)} />)}
+          {p.anadidas.length > 0 && <TotalDocumento etiqueta="Suma de las líneas" valor={dinero(p.netoLineas)} />}
+          {p.anadidas.map((a, i) => <TotalDocumento key={i} etiqueta={a.descripcion} valor={dinero(a.base)} />)}
         </TotalesFactura>
+          <EnEuros total={p.total} enEuros={p.enEuros?.total} />
+        </>
       ) : !error && <p className="nota-totales" role="status">Los importes se calculan al poner cantidad y precio.</p>}
       {p?.mencionFiscal && <p className="mencion-documento">{p.mencionFiscal}</p>}
     </>

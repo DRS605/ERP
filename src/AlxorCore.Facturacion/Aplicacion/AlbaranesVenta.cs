@@ -41,7 +41,7 @@ public sealed record LineaAlbaranVentaDto(Guid? LineaPedidoId, Guid? ProductoId,
 
     public decimal Base { get; init; }
 
-    /// <summary>Lo que cuesta cada unidad, con los cargos que solo son coste.</summary>
+    /// <summary>Lo que cuesta cada unidad, en euros, con los cargos que solo son coste.</summary>
     public decimal? CosteUnitario { get; init; }
 
     public decimal CantidadFacturada { get; init; }
@@ -117,6 +117,21 @@ public sealed record AlbaranVentaDto(Guid Id, Guid? PedidoId, Guid ClienteId, st
     /// <summary>Con su IVA y su recargo. Solo en la ficha y en el impreso.</summary>
     public TotalesVenta? Totales { get; init; }
 
+    /// <summary>Lo que suma, sin IVA y en euros.</summary>
+    public decimal BaseEuros { get; init; }
+
+    /// <summary>Lo que queda por facturar, sin IVA y en euros.</summary>
+    public decimal BasePendienteEuros { get; init; }
+
+    /// <summary>En la que están todos sus importes.</summary>
+    public string Divisa { get; init; } = Nucleo.Comun.DivisasConocidas.Euro;
+
+    /// <summary>Las unidades de su moneda que se dan por un euro.</summary>
+    public decimal Cambio { get; init; } = 1m;
+
+    /// <summary>Se ha acordado ese cambio con el cliente: es también el de los documentos que salgan de él.</summary>
+    public bool CambioPactado { get; init; }
+
     public static AlbaranVentaDto Desde(AlbaranVenta a) => new(a.Id, a.PedidoId, a.ClienteId, a.ClienteNombre, a.Numero, a.NumeroCompleto, a.Fecha, a.Referencia,
         a.ComercialId, a.ComercialNombre, a.AlmacenId, a.AlmacenNombre, a.DireccionEnvio,
         a.Incoterm, a.TransportistaId, a.TransportistaNombre, a.Portes,
@@ -135,7 +150,7 @@ public sealed record AlbaranVentaDto(Guid Id, Guid? PedidoId, Guid ClienteId, st
             PorcentajeDescuento = l.PorcentajeDescuento,
             CodigoIva = l.CodigoIva,
             Base = l.Base,
-            CosteUnitario = l.CosteConCargos,
+            CosteUnitario = l.CosteConCargos(a.Moneda),
             CantidadFacturada = l.CantidadFacturada,
             PendienteFacturar = a.AdmiteFactura ? l.PendienteFacturar : 0m,
         }).ToList(), a.MencionPlastico)
@@ -152,6 +167,11 @@ public sealed record AlbaranVentaDto(Guid Id, Guid? PedidoId, Guid ClienteId, st
         FacturarANombre = a.FacturarANombre,
         Base = a.Base,
         BasePendiente = a.BasePendiente,
+        BaseEuros = a.Moneda.AEuros(a.Base),
+        BasePendienteEuros = a.Moneda.AEuros(a.BasePendiente),
+        Divisa = a.Divisa,
+        Cambio = a.Moneda.PorEuro,
+        CambioPactado = a.CambioPactado,
         Cargos = CargoVentaDto.De(a, a.CargosAparte, a.Lineas.Select(l => (l.Cantidad, l.PorcentajeDescuento, l.Cargos))),
     };
 }
@@ -159,10 +179,14 @@ public sealed record AlbaranVentaDto(Guid Id, Guid? PedidoId, Guid ClienteId, st
 /// <summary>Un albarán en la lista.</summary>
 /// <param name="SinPrecio">Cuántas líneas tiene sin precio.</param>
 /// <param name="FacturarAId">El cliente al que se factura, si no es el que lo recibe.</param>
+/// <param name="Base">Lo que suma, sin IVA y en euros.</param>
+/// <param name="BasePendiente">Lo que queda por facturar, sin IVA y en euros.</param>
+/// <param name="BaseDivisa">Lo que suma en su moneda, si no es el euro.</param>
+/// <param name="BasePendienteDivisa">Lo que queda por facturar en su moneda, si no es el euro.</param>
 public sealed record AlbaranVentaResumen(Guid Id, string NumeroCompleto, DateOnly Fecha, Guid ClienteId, string ClienteNombre, string? Referencia, string Estado,
     string? ComercialNombre, string? AlmacenNombre, string? TransportistaNombre, string? DireccionEnvio, int Lineas, int SinPrecio, decimal Base, decimal BasePendiente,
     IReadOnlyList<DocumentoVinculado> Pedidos, IReadOnlyList<DocumentoVinculado> Facturas, string? FormaPagoNombre = null, Guid? FacturarAId = null,
-    string? FacturarANombre = null);
+    string? FacturarANombre = null, string Divisa = DivisasConocidas.Euro, decimal? BaseDivisa = null, decimal? BasePendienteDivisa = null);
 
 /// <summary>Los albaranes que se buscan, los últimos primero.</summary>
 /// <param name="HayMas">Hay más de los que se enseñan: conviene acotar la búsqueda.</param>
@@ -235,12 +259,17 @@ public sealed record PrecioLineaAlbaranComando(Guid LineaId, decimal? PrecioUnit
 /// <param name="Cargos">Null = los cargos y abonos que tiene.</param>
 /// <param name="FormaPagoId">Null = como diga la ficha del cliente.</param>
 /// <param name="FacturarAId">A quién se factura. Null = a quien se iba a facturar; vacío, al cliente que lo recibe. Con algo facturado ya no cambia.</param>
+/// <param name="Divisa">En qué moneda van los precios, con su código ISO 4217. Null = la que tiene. Si cambia, lo que no se escriba de nuevo se pasa a la nueva. Con algo facturado ya no cambia.</param>
+/// <param name="Cambio">Las unidades que se dan por un euro, si se ha acordado con el cliente. Null = el que tiene o, si no se había acordado y cambia de día, el de ese día; cero = el del día.</param>
 public sealed record ModificarAlbaranVentaComando(string? Referencia = null, Guid? ComercialId = null, string? DireccionEnvio = null,
     string? Incoterm = null, Guid? TransportistaId = null, PortesFactura Portes = PortesFactura.NoAplica,
     string? Matricula = null, string? Conductor = null, DateOnly? FechaSalida = null, DateOnly? FechaLlegada = null,
     Guid? CentroCosteId = null, string? Observaciones = null, string? NotasInternas = null, int? Bultos = null, decimal? PesoKg = null,
     IReadOnlyList<PrecioLineaAlbaranComando>? Precios = null, IReadOnlyList<LineaAlbaranComando>? Lineas = null, DateOnly? Fecha = null, Guid? AlmacenId = null,
-    IReadOnlyList<CargoComando>? Cargos = null, Guid? FormaPagoId = null, Guid? FacturarAId = null);
+    IReadOnlyList<CargoComando>? Cargos = null, Guid? FormaPagoId = null, Guid? FacturarAId = null, string? Divisa = null, decimal? Cambio = null)
+{
+    internal MonedaPedida Moneda => new(Divisa, Cambio);
+}
 
 // ----------------------------------------------------------------------------- Lo que comparten
 
@@ -603,7 +632,7 @@ public sealed class GestionAlbaranesVenta
 
         var cliente = await _clientes.ObtenerAsync(albaran.ClienteId, ct).ConfigureAwait(false);
         var pedidas = d.Lineas ?? ConPrecios(albaran, d.Precios ?? []);
-        var preparadas = await _preparacion.LineasAsync(empresaId, albaran.ClienteId, cliente, d.FacturarAId, d.Fecha ?? albaran.Fecha, pedidas, d.Cargos, albaran, deSiempre: false, ct).ConfigureAwait(false);
+        var preparadas = await _preparacion.LineasAsync(empresaId, albaran.ClienteId, cliente, d.FacturarAId, d.Moneda, d.Fecha ?? albaran.Fecha, pedidas, d.Cargos, albaran, deSiempre: false, ct).ConfigureAwait(false);
         if (preparadas.EsFallo)
         {
             return No(preparadas.Error);
@@ -657,6 +686,12 @@ public sealed class GestionAlbaranesVenta
             return No(otraFecha.Error);
         }
 
+        var otraMoneda = albaran.Moneda != preparadas.Valor.Moneda;
+        if (albaran.EstablecerMoneda(preparadas.Valor.Moneda) is { EsFallo: true } enOtra)
+        {
+            return No(enOtra.Error);
+        }
+
         var cambian = albaran.CambiarLineas(ahora);
         if (cambian.EsFallo)
         {
@@ -694,7 +729,7 @@ public sealed class GestionAlbaranesVenta
         albaran.EstablecerObservaciones(d.Observaciones);
         albaran.EstablecerNotasInternas(d.NotasInternas);
         albaran.EstablecerBultos(d.Bultos, d.PesoKg);
-        return await GuardarAsync(albaran, cambian.Valor || otraFecha.Valor || otroPagador, riesgo.Valor, cambiaMercancia || otraFecha.Valor ? async () =>
+        return await GuardarAsync(albaran, cambian.Valor || otraFecha.Valor || otroPagador || otraMoneda, riesgo.Valor, cambiaMercancia || otraFecha.Valor ? async () =>
         {
             await _stock.DevolverLoQueSobraAsync(empresaId, correccion, $"Cambio del albarán {albaran.NumeroCompleto}", new DocumentoOrigen(OrigenesMovimiento.AlbaranVenta, albaran.Id), ct).ConfigureAwait(false);
             await _preparacion.SacarAsync(albaran, entrega.Valor, falta, ct).ConfigureAwait(false);

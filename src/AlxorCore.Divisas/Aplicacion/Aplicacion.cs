@@ -91,7 +91,7 @@ public sealed class RegistrarTipoCambio
         if (codigo is not null)
         {
             if (tasaEur > 0m && await _consulta.VigenteAsync(empresaId, codigo, fecha.AddDays(-1), ct).ConfigureAwait(false) is { } anterior
-                && EsRaro(tasaEur, anterior.Tasa))
+                && TasaDeCambio.SeAleja(tasaEur, anterior.Tasa))
             {
                 _avisos.Avisar($"El {anterior.Fecha:dd/MM/yyyy} un euro eran {Numero(TasaDeCambio.PorEuro(anterior.Tasa))} {codigo} y ahora son {Numero(TasaDeCambio.PorEuro(tasaEur))}: revisa que el cambio no esté puesto al revés.");
             }
@@ -119,13 +119,6 @@ public sealed class RegistrarTipoCambio
         _repositorio.Agregar(tipo.Valor);
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(TipoCambioDto.Desde(tipo.Valor));
-    }
-
-    /// <summary>Se mueve más de una cuarta parte, o se parece más al último puesto al revés que al último: un dólar a 0,92 por euro cuando ayer estaba a 1,08.</summary>
-    private static bool EsRaro(decimal tasa, decimal anterior)
-    {
-        var salto = Math.Abs((tasa / anterior) - 1m);
-        return salto > 0.25m || (salto > 0.05m && Math.Abs((tasa * anterior) - 1m) < salto / 2m);
     }
 
     private static string Numero(decimal n) => n.ToString("0.####", CultureInfo.InvariantCulture).Replace('.', ',');

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/cliente";
-import { eur, fecha } from "../lib/format";
+import { fecha } from "../lib/format";
+import { dineroEn } from "../lib/moneda";
 import { DOCUMENTOS_VENTA, estadoDeTraza, pasosDeTraza, sinEfecto, type DocumentoDeTraza, type PasoDeTraza, type TipoDocumentoVenta } from "../lib/trazaVenta";
 import { Enlace } from "./Enlace";
 
@@ -60,7 +61,7 @@ function Paso({ paso, este }: { paso: PasoDeTraza; este: string }) {
               </span>
               <span className="fecha-traza">{fecha(d.fecha)}</span>
               <span className="estado-traza"><span className={`pill ${estado.clase}`}>{estado.nombre}</span></span>
-              <span className="num">{d.base !== null && (sinEfecto(d) ? <s className="muted">{eur(d.base)}</s> : eur(d.base))}</span>
+              <span className="num">{d.base !== null && (sinEfecto(d) ? <s className="muted">{dineroEn(d.divisa).dinero(d.base)}</s> : dineroEn(d.divisa).dinero(d.base))}</span>
             </li>
           );
         })}

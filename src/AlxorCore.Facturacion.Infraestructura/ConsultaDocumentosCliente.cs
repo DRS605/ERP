@@ -31,7 +31,7 @@ internal sealed class ConsultaDocumentosCliente : IConsultaDocumentosCliente
             .Where(f => f.EmpresaId == empresaId && f.ClienteId == clienteId)
             .OrderByDescending(f => f.FechaEmision).ThenByDescending(f => f.Numero)
             .ToListAsync(ct).ConfigureAwait(false);
-        return facturas.Select(f => new FacturaClienteDto(f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaVencimiento, f.Total, f.Estado.ToString())).ToList();
+        return facturas.Select(f => new FacturaClienteDto(f.Id, f.NumeroCompleto, f.FechaEmision, f.FechaVencimiento, f.Total, f.Estado.ToString(), f.Divisa, f.TotalDivisa)).ToList();
     }
 
     public async Task<IReadOnlyList<DocumentoClienteDto>> PedidosAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
@@ -40,7 +40,7 @@ internal sealed class ConsultaDocumentosCliente : IConsultaDocumentosCliente
             .Where(p => p.EmpresaId == empresaId && p.ClienteId == clienteId)
             .OrderByDescending(p => p.Fecha).ThenByDescending(p => p.Numero)
             .ToListAsync(ct).ConfigureAwait(false);
-        return pedidos.Select(p => new DocumentoClienteDto(p.Id, "Pedido", p.NumeroCompleto, p.Fecha, p.Total, p.Estado.ToString())).ToList();
+        return pedidos.Select(p => new DocumentoClienteDto(p.Id, "Pedido", p.NumeroCompleto, p.Fecha, p.Total, p.Estado.ToString(), p.Divisa)).ToList();
     }
 
     public async Task<IReadOnlyList<DocumentoClienteDto>> PresupuestosAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
@@ -51,7 +51,7 @@ internal sealed class ConsultaDocumentosCliente : IConsultaDocumentosCliente
             .AsSplitQuery().ToListAsync(ct).ConfigureAwait(false);
         var hoy = _reloj.Hoy;
         return presupuestos.Select(p => new DocumentoClienteDto(p.Id, "Presupuesto", p.NumeroCompleto, p.Fecha, p.Total,
-            p.Estado == EstadoPresupuesto.Enviado ? p.Caducado(hoy) ? "Caducado" : "Pendiente" : p.Estado.ToString())).ToList();
+            p.Estado == EstadoPresupuesto.Enviado ? p.Caducado(hoy) ? "Caducado" : "Pendiente" : p.Estado.ToString(), p.Divisa)).ToList();
     }
 
     public async Task<IReadOnlyList<DocumentoClienteDto>> AlbaranesAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
@@ -67,7 +67,7 @@ internal sealed class ConsultaDocumentosCliente : IConsultaDocumentosCliente
         foreach (var a in albaranes)
         {
             var total = valorados ? (await _totales.CalcularAsync(empresaId, AlbaranVentaDto.Desde(a), ct).ConfigureAwait(false)).Total : 0m;
-            documentos.Add(new DocumentoClienteDto(a.Id, "Albarán", a.NumeroCompleto, a.Fecha, total, a.Estado == EstadoAlbaranVenta.Facturado ? "Facturado" : "Entregado"));
+            documentos.Add(new DocumentoClienteDto(a.Id, "Albarán", a.NumeroCompleto, a.Fecha, total, a.Estado == EstadoAlbaranVenta.Facturado ? "Facturado" : "Entregado", a.Divisa));
         }
 
         return documentos;

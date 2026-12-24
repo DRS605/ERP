@@ -23,19 +23,25 @@ public sealed record PropuestaCabecera(Guid? ComercialId, string? ComercialNombr
     /// <summary>El otro cliente al que se factura lo suyo. Null = a él mismo.</summary>
     public ClientePagador? FacturarA { get; init; }
 
+    /// <summary>La moneda en la que se factura a aquel al que se le factura.</summary>
+    public string Divisa { get; init; } = DivisasConocidas.Euro;
+
     /// <summary>El próximo día en que sale su ruta. Null si no tiene o no sale en días fijos.</summary>
     public DateOnly? ProximoReparto { get; init; }
 }
 
 /// <summary>Cómo se llama un documento al decir qué le pasa a su cabecera.</summary>
 /// <param name="Codigo">Por dónde empiezan sus códigos de error.</param>
-internal sealed record DocumentoConCabecera(string Codigo, string Nombre)
+/// <param name="Uno">Con su artículo.</param>
+internal sealed record DocumentoConCabecera(string Codigo, string Nombre, string Uno)
 {
-    public static readonly DocumentoConCabecera Albaran = new("albaranventa", "albarán");
+    public static readonly DocumentoConCabecera Albaran = new("albaranventa", "albarán", "un albarán");
 
-    public static readonly DocumentoConCabecera Pedido = new("pedido_venta", "pedido");
+    public static readonly DocumentoConCabecera Pedido = new("pedido_venta", "pedido", "un pedido");
 
-    public static readonly DocumentoConCabecera Presupuesto = new("presupuesto", "presupuesto");
+    public static readonly DocumentoConCabecera Presupuesto = new("presupuesto", "presupuesto", "un presupuesto");
+
+    public static readonly DocumentoConCabecera Factura = new("factura", "factura", "una factura");
 }
 
 /// <summary>La cabecera de un presupuesto, de un pedido o de un albarán: lo habitual en el cliente y si vale lo que se elige.</summary>
@@ -75,6 +81,7 @@ public sealed class CabecerasDeVenta
         {
             FormaPago = await HabitualAsync(empresaId, otro ?? cliente, ct).ConfigureAwait(false),
             FacturarA = otro is null ? null : new ClientePagador(otro.Id, otro.Nombre),
+            Divisa = (otro ?? cliente).Divisa ?? DivisasConocidas.Euro,
             ProximoReparto = zona is { Activa: true } ? zona.ProximoReparto(_reloj.Hoy) : null,
         };
     }

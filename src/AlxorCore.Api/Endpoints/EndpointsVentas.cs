@@ -118,10 +118,10 @@ public static class EndpointsVentas
             .RequierePermiso(Permisos.FacturaLeer);
 
         var cargos = rutas.MapGroup("/ventas/cargos").WithTags("Ventas");
-        cargos.MapGet("/cliente/{id:guid}", async (Guid id, IContextoEmpresa c, PreverCargos caso, CancellationToken ct) =>
+        cargos.MapGet("/cliente/{id:guid}", async (Guid id, string? divisa, decimal? cambio, IContextoEmpresa c, PreverCargos caso, CancellationToken ct) =>
                 c.EmpresaId is not { } e ? ResultadosHttp.AProblema(Error.Validacion("empresa.no_seleccionada", "Selecciona una empresa primero."))
-                    : (await caso.DeClienteAsync(e, id, ct).ConfigureAwait(false)).AOk())
-            .WithSummary("Los cargos y abonos que la empresa aplica siempre a un cliente, en su orden.")
+                    : (await caso.DeClienteAsync(e, id, divisa, cambio, ct).ConfigureAwait(false)).AOk())
+            .WithSummary("Los cargos y abonos que la empresa aplica siempre a un cliente, en su orden. Con divisa, sus importes en esa moneda al cambio dicho (unidades por euro) o al de hoy.")
             .RequierePermiso(Permisos.FacturaLeer);
 
         cargos.MapPost("/calcular", async (PreverCargosComando d, IContextoEmpresa c, PreverCargos caso, CancellationToken ct) =>

@@ -158,7 +158,7 @@ public sealed class FacturarAlbaranesVenta
         var yaContado = await _pendiente.ImporteAsync(empresaId, documentos.YaEntregado(), ct).ConfigureAwait(false);
         var cliente = documentos.Pagadores().Any(id => id != primero.PagadorId) ? await _clientes.ObtenerAsync(primero.PagadorId, ct).ConfigureAwait(false) : null;
         var conOtroIva = cliente is null ? null : await _pagadores.ConOtroIvaAsync(cliente, documentos.Pagadores(), ct).ConfigureAwait(false);
-        var origen = new OrigenFactura(yaContado, factura => documentos.Anotar(factura.Id), TotalPrevisto: comando.TotalPrevisto, Cargos: documentos.Cargos(conOtroIva));
+        var origen = new OrigenFactura(yaContado, factura => documentos.Anotar(factura.Id), TotalPrevisto: comando.TotalPrevisto, Cargos: documentos.Cargos(conOtroIva)) { Vienen = documentos.DeDonde() };
         return Resultado.Ok<(EmitirFacturaComando, OrigenFactura, IReadOnlyCollection<PedidoVenta>)>((Comando(comando with { FormaPagoId = formaPago.Valor }, fecha, albaranes, lineas, pedidos), origen, pedidos.Values));
     }
 
@@ -311,7 +311,7 @@ public sealed class FacturarPedidoVenta
             Incoterm: pedido.Incoterm ?? string.Empty,
             TransportistaId: pedido.TransportistaId ?? ninguno,
             Portes: pedido.Portes),
-            pedido.Id, pedido.CargosDe(aFacturar.Select(x => x.Linea.ParaCargos(x.Cantidad)).ToList()), f => pedido.Facturar(f.Id, aFacturar, conCargosFijos), ct).ConfigureAwait(false);
+            pedido, pedido.CargosDe(aFacturar.Select(x => x.Linea.ParaCargos(x.Cantidad)).ToList()), f => pedido.Facturar(f.Id, aFacturar, conCargosFijos), ct).ConfigureAwait(false);
 
         // Si ya no queda nada por servir, lo que siguiera reservado se restaría dos veces.
         if (factura.EsCorrecto && pedido.Lineas.All(l => l.PendienteServir <= 0m))

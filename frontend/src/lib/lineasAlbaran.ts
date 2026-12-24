@@ -7,6 +7,7 @@ import { sumanAlPrecio, type CargoVenta, type LineaPorCalcular } from "./cargosV
 import type { ArticuloLeido } from "./codigosBarras";
 import { fecha } from "./format";
 import type { Impuesto } from "./impuestos";
+import type { ConMoneda } from "./moneda";
 import type { DisponibilidadArticulo } from "./movimientosStock";
 import type { ClientePagador } from "./pagadorVenta";
 import type { PrecioDeLinea } from "./preciosVenta";
@@ -112,7 +113,7 @@ export interface LineaRecuperable {
 }
 
 /** Un pedido con algo por servir, un presupuesto abierto o, para facturarlo, un albarán. */
-export interface DocumentoRecuperable {
+export interface DocumentoRecuperable extends ConMoneda {
   id: string;
   tipo: TipoOrigen;
   numeroCompleto: string;

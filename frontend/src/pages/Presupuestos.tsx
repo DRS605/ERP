@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { EnSuMoneda } from "../components/CampoDivisa";
 import { DataTable, useTabla, type Columna } from "../components/DataTable";
 import { FichaEnPagina } from "../components/Ficha";
 import { api } from "../lib/cliente";
@@ -67,7 +68,7 @@ export function Presupuestos() {
     { clave: "enviado", titulo: "Enviado", soloExportar: true, valor: (p) => (p.enviadoEn ? fechaHora(p.enviadoEn) : ""), render: () => null },
     { clave: "pago", titulo: "Forma de pago", soloExportar: true, valor: (p) => p.formaPagoNombre ?? "", render: () => null },
     { clave: "base", titulo: "Base", numerica: true, valor: (p) => p.base, suma: (t) => eur(t), render: (p) => eur(p.base) },
-    { clave: "total", titulo: "Total", numerica: true, valor: (p) => p.total, suma: (t) => eur(t), render: (p) => <strong>{eur(p.total)}</strong> },
+    { clave: "total", titulo: "Total", numerica: true, valor: (p) => p.total, suma: (t) => eur(t), render: (p) => <><strong>{eur(p.total)}</strong><EnSuMoneda divisa={p.divisa} importe={p.totalDivisa} /></> },
   ], []);
   const tabla = useTabla(columnas, presupuestos);
 

@@ -32,10 +32,12 @@ public sealed record PedidoAEntregar(Guid Id, string NumeroCompleto, DateOnly Fe
 /// <param name="Hay">Lo que se le puede dar de lo pendiente. Null = no sale del almacén.</param>
 /// <param name="Cantidad">Lo que se propone entregar.</param>
 /// <param name="Unidad">En qué se cuenta. Null si la línea no lleva artículo.</param>
+/// <param name="Base">Lo que suma, sin IVA y en euros.</param>
 public sealed record LineaAEntregar(Guid PedidoId, Guid LineaPedidoId, Guid? ProductoId, string? Codigo, string Descripcion, string? Unidad, decimal Pendiente, decimal? Hay, decimal Cantidad, decimal Base);
 
 /// <summary>Un albarán que se propone.</summary>
 /// <param name="Almacen">De dónde sale. Null si no hay nada que sacar.</param>
+/// <param name="Base">Lo que suma, sin IVA y en euros.</param>
 /// <param name="Kilos">Lo que pesa lo que se sabe. Null si no se sabe de nada.</param>
 /// <param name="SinPeso">Lleva algo cuya ficha no dice lo que pesa.</param>
 /// <param name="Peticion">Lo que hay que enviar para hacerlo.</param>
@@ -44,6 +46,12 @@ public sealed record EntregaPropuesta(string Clave, Guid ClienteId, string Clien
 {
     /// <summary>El cliente al que se factura, si no es el que lo recibe.</summary>
     public string? FacturarANombre { get; init; }
+
+    /// <summary>En qué moneda irá el albarán: la de sus pedidos.</summary>
+    public string Divisa { get; init; } = DivisasConocidas.Euro;
+
+    /// <summary>Lo que suma en su moneda, sin IVA, si no es el euro.</summary>
+    public decimal? BaseDivisa { get; init; }
 }
 
 /// <summary>Un pedido del que no se entrega nada, y por qué.</summary>
@@ -201,7 +209,7 @@ public sealed class PrepararEntregas
     /// <summary>Lo que ha de coincidir para que dos pedidos vayan en el mismo albarán.</summary>
     /// <param name="habituales">Cómo paga cada cliente: es lo mismo que el pedido lo diga o no.</param>
     private static string Junta(Servido s, IReadOnlyDictionary<Guid, Guid> habituales) => string.Join('|', s.Pedido.ClienteId, s.Pedido.PagadorId, (s.Pedido.DireccionEnvio ?? string.Empty).Trim().ToUpperInvariant(), s.AlmacenId, s.Pedido.TransportistaId, s.Pedido.ComercialId,
-        s.Pedido.Incoterm, s.Pedido.Portes, s.Pedido.CentroCosteId, s.Pedido.FormaPagoId ?? (habituales.TryGetValue(s.Pedido.PagadorId, out var suya) ? suya : null));
+        s.Pedido.Incoterm, s.Pedido.Portes, s.Pedido.CentroCosteId, s.Pedido.Divisa, s.Pedido.CambioPactado ? s.Pedido.Cambio : null, s.Pedido.FormaPagoId ?? (habituales.TryGetValue(s.Pedido.PagadorId, out var suya) ? suya : null));
 
     /// <summary>Los kilos de cada línea. Un kit sin peso, los de sus componentes. Null = no se sabe.</summary>
     private async Task<Dictionary<Guid, decimal?>> PesosAsync(List<List<Servido>> grupos, CancellationToken ct)
@@ -222,6 +230,8 @@ public sealed class PrepararEntregas
     {
         var primero = grupo[0];
         var lineas = grupo.SelectMany(s => s.Reparto.Lineas.Select(l => (s.Pedido, Reparto: l))).ToList();
+        // Lo de cada pedido, al cambio que tenga: el del albarán se pondrá al hacerlo.
+        var suma = grupo.Sum(s => s.Pedido.Moneda.AEuros(Redondeo.Dos(s.Reparto.Lineas.Sum(l => l.Linea.BaseDe(l.Cantidad)))));
         var pesan = lineas.Where(l => l.Reparto.Cantidad > 0m && pesos.ContainsKey(l.Reparto.Linea.Id)).Select(l => pesos[l.Reparto.Linea.Id]).ToList();
         var propios = avisos.ToList();
         if (que == QueSeEntrega.Todo)
@@ -238,14 +248,16 @@ public sealed class PrepararEntregas
             {
                 var ficha = l.Reparto.Linea.ProductoId is { } id ? fichas.GetValueOrDefault(id) : null;
                 return new LineaAEntregar(l.Pedido.Id, l.Reparto.Linea.Id, l.Reparto.Linea.ProductoId, ficha?.Referencia, l.Reparto.Linea.Descripcion, ficha?.Unidad, l.Reparto.Linea.PendienteServir, l.Reparto.Hay,
-                    l.Reparto.Cantidad, l.Reparto.Linea.BaseDe(l.Reparto.Cantidad));
+                    l.Reparto.Cantidad, l.Pedido.Moneda.AEuros(l.Reparto.Linea.BaseDe(l.Reparto.Cantidad)));
             }),
-            Redondeo.Dos(lineas.Sum(l => l.Reparto.Linea.BaseDe(l.Reparto.Cantidad))), pesan.Exists(p => p is not null) ? pesan.Sum(p => p ?? 0m) : null, pesan.Exists(p => p is null), propios,
+            suma, pesan.Exists(p => p is not null) ? pesan.Sum(p => p ?? 0m) : null, pesan.Exists(p => p is null), propios,
             new CrearAlbaranVentaComando(primero.Pedido.ClienteId,
                 lineas.Where(l => l.Reparto.Cantidad > 0m).Select(l => new LineaAlbaranComando(l.Reparto.Cantidad, PedidoId: l.Pedido.Id, LineaPedidoId: l.Reparto.Linea.Id)).ToList(), fecha,
                 AlmacenId: primero.AlmacenId, Observaciones: observaciones.Count > 1 ? Recortar(string.Join('\n', observaciones)) : null, SoloSiHay: que != QueSeEntrega.Todo))
         {
             FacturarANombre = primero.Pedido.FacturarANombre,
+            Divisa = primero.Pedido.Divisa,
+            BaseDivisa = primero.Pedido.Moneda.EsEuro ? null : Redondeo.Dos(lineas.Sum(l => l.Reparto.Linea.BaseDe(l.Reparto.Cantidad))),
         };
     }
 
@@ -260,7 +272,7 @@ public sealed class PrepararEntregas
 }
 
 /// <summary>Cómo ha ido uno de los albaranes de un bloque: el albarán hecho o por qué no se ha hecho.</summary>
-/// <param name="Base">Lo que suma, sin IVA.</param>
+/// <param name="Base">Lo que suma, sin IVA y en euros.</param>
 public sealed record AlbaranDeBloque(Guid? AlbaranId, string? NumeroCompleto, decimal? Base, string? Error, string? CodigoError);
 
 /// <summary>
@@ -293,7 +305,7 @@ public sealed class EntregarEnBloque
             }
 
             var r = await _aislado.EjecutarAsync<CrearAlbaranVenta, AlbaranVentaDto>(empresaId, caso => caso.EjecutarAsync(empresaId, a, CancellationToken.None)).ConfigureAwait(false);
-            hechos.Add(r.EsCorrecto ? new AlbaranDeBloque(r.Valor.Id, r.Valor.NumeroCompleto, r.Valor.Base, null, null) : new AlbaranDeBloque(null, null, null, r.Error.Mensaje, r.Error.Codigo));
+            hechos.Add(r.EsCorrecto ? new AlbaranDeBloque(r.Valor.Id, r.Valor.NumeroCompleto, r.Valor.BaseEuros, null, null) : new AlbaranDeBloque(null, null, null, r.Error.Mensaje, r.Error.Codigo));
         }
 
         return Resultado.Ok<IReadOnlyList<AlbaranDeBloque>>(hechos);

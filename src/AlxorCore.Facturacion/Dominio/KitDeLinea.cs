@@ -33,6 +33,13 @@ public sealed record InstantaneaDeLinea(KitDeLinea? Kit = null, string? Referenc
 
     /// <summary>Con otro precio puesto a mano, lo que venía dentro del anterior deja de contar. Lo que es solo coste sigue.</summary>
     public InstantaneaDeLinea ConOtroPrecio() => this with { Cargos = Cargos?.Where(c => c.Destino != DestinoCargo.EnElPrecio).ToList() };
+
+    /// <summary>El documento cambia de moneda: lo que llevaba dentro del precio o del coste, en la nueva.</summary>
+    public InstantaneaDeLinea Pasar(MonedaDocumento de, MonedaDocumento a)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        return a.MismaDivisa(de) ? this : this with { Cargos = Cargos?.Select(c => c with { PorUnidad = a.PrecioDesde(c.PorUnidad, de) }).ToList() };
+    }
 }
 
 /// <summary>Lo que sale del almacén por una línea de un documento de venta.</summary>

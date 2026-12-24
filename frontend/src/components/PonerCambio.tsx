@@ -10,6 +10,8 @@ interface Props {
   divisas: DivisaConCambio[];
   /** El que se corrige; si no, es uno nuevo. */
   cambio?: TipoCambio;
+  /** El día que se propone para uno nuevo. Si no, hoy. */
+  dia?: string;
   onCerrar: () => void;
   onGuardado: (cambio: TipoCambio) => void;
 }
@@ -18,9 +20,9 @@ interface Props {
 const escrito = (n: number | undefined) => (n ? String(n) : "");
 
 /** Pone el tipo de cambio de una divisa un día, por un euro o por una unidad: al escribir uno sale el otro. */
-export function PonerCambio({ divisas, cambio, onCerrar, onGuardado }: Props) {
+export function PonerCambio({ divisas, cambio, dia: propuesto, onCerrar, onGuardado }: Props) {
   const [divisa, setDivisa] = useState(cambio?.divisa ?? divisas[0]?.codigo ?? "");
-  const [dia, setDia] = useState(cambio?.fecha ?? hoyIso());
+  const [dia, setDia] = useState(cambio?.fecha ?? (propuesto || hoyIso()));
   const [porEuro, setPorEuro] = useState(escrito(cambio?.porEuro));
   const [tasa, setTasa] = useState(cambio ? escrito(alReves(cambio.porEuro)) : "");
   const [mandaTasa, setMandaTasa] = useState(false);

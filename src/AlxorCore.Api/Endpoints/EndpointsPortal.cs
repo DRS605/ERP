@@ -3,11 +3,14 @@ using AlxorCore.Api.Comun;
 using AlxorCore.Catalogo.Aplicacion;
 using AlxorCore.Documentos.Aplicacion;
 using AlxorCore.Facturacion.Aplicacion;
+using AlxorCore.Facturacion.Dominio;
 using AlxorCore.Informes.Aplicacion;
 using AlxorCore.Nucleo.Autorizacion;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Multiempresa;
 using AlxorCore.Nucleo.Resultados;
 using AlxorCore.Nucleo.Seguridad;
+using AlxorCore.Nucleo.Tiempo;
 using AlxorCore.Organizacion.Aplicacion.Puertos;
 using AlxorCore.Terceros.Aplicacion;
 using Microsoft.Extensions.Logging;
@@ -23,8 +26,9 @@ public sealed record AccesoPortalDto(string Token, DateTimeOffset ExpiraEn, stri
 /// <summary>Un artículo del catálogo del portal, con el precio de la tarifa del cliente y su disponibilidad.</summary>
 /// <param name="Nombre">El que le da el cliente; si no le da ninguno, el nuestro.</param>
 /// <param name="SuReferencia">El código que le da el cliente.</param>
+/// <param name="Divisa">En qué moneda está el precio: la que se le factura.</param>
 public sealed record ArticuloPortalDto(Guid Id, string? Referencia, string Nombre, string Unidad, decimal Precio, decimal PorcentajeIva,
-    string? Familia, bool ControlarStock, decimal Stock, string? SuReferencia = null);
+    string? Familia, bool ControlarStock, decimal Stock, string? SuReferencia = null, string Divisa = DivisasConocidas.Euro);
 
 /// <summary>Línea de un pedido hecho desde el portal (el precio lo pone el servidor, no el cliente).</summary>
 public sealed record LineaPedidoPortalPeticion(Guid ProductoId, decimal Cantidad);
@@ -33,7 +37,8 @@ public sealed record LineaPedidoPortalPeticion(Guid ProductoId, decimal Cantidad
 public sealed record PedidoPortalPeticion(IReadOnlyList<LineaPedidoPortalPeticion> Lineas, string? Referencia = null);
 
 /// <summary>Resultado de crear un pedido desde el portal.</summary>
-public sealed record PedidoPortalCreadoDto(Guid Id, string Numero, decimal Total, string Estado);
+/// <param name="Total">En la moneda del pedido.</param>
+public sealed record PedidoPortalCreadoDto(Guid Id, string Numero, decimal Total, string Estado, string Divisa = DivisasConocidas.Euro);
 
 /// <summary>Línea de un pedido del cliente, para repetir el pedido desde el portal.</summary>
 public sealed record LineaPedidoDetallePortalDto(Guid? ProductoId, string Descripcion, decimal Cantidad);
@@ -49,10 +54,10 @@ public static class AvisoPedidoPortal
     private static readonly System.Globalization.NumberFormatInfo FormatoEs =
         new() { NumberGroupSeparator = ".", NumberDecimalSeparator = ",", NumberDecimalDigits = 2 };
 
-    public static (string Asunto, string Cuerpo) Componer(string clienteNombre, string numero, decimal totalBase) => (
+    public static (string Asunto, string Cuerpo) Componer(string clienteNombre, string numero, decimal totalBase, string divisa = DivisasConocidas.Euro) => (
         $"Nuevo pedido del portal: {numero}",
         $"{clienteNombre} ha realizado un pedido desde el portal del cliente.\n\n" +
-        $"Pedido: {numero}\nImporte (base imponible): {totalBase.ToString("N2", FormatoEs)} €\n\n" +
+        $"Pedido: {numero}\nImporte (base imponible): {totalBase.ToString("N2", FormatoEs)} {(DivisasConocidas.EsEuro(divisa) ? "€" : divisa)}\n\n" +
         "El pedido ha entrado como borrador en Pedidos de venta. Revísalo y confírmalo para reservar stock.");
 }
 
@@ -116,14 +121,15 @@ public static class EndpointsPortal
     }
 
     private static async Task<IResult> CatalogoAsync(ClaimsPrincipal usuario, IContextoEmpresa contexto,
-        ListarProductos productos, PreciosDeVenta precios, ReferenciasParaVender referencias, IConsultaClientes clientes, CargosDeVenta cargos, CancellationToken ct)
+        ListarProductos productos, PreciosDeVenta precios, ReferenciasParaVender referencias, IConsultaClientes clientes, CargosDeVenta cargos, MonedasDeVenta monedas, IReloj reloj, CancellationToken ct)
     {
         if (!TryContexto(usuario, contexto, out var empresaId, out var clienteId) || contexto.GrupoId is not { } grupoId) return NoAutorizado();
-        var (items, _) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, productos, precios, ct).ConfigureAwait(false);
+        var moneda = await MonedaAsync(empresaId, clienteId, clientes, monedas, reloj, ct).ConfigureAwait(false);
+        var (items, _) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, moneda, productos, precios, ct).ConfigureAwait(false);
         if (await clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false) is { } cliente)
         {
             // Con lo que la empresa mete siempre en el precio: es lo que dirá su pedido.
-            var conCargos = await cargos.PreciosAsync(empresaId, cliente, items.Select(i => (i.Id, i.Nombre, i.Precio)).ToList(), ct).ConfigureAwait(false);
+            var conCargos = await cargos.PreciosAsync(empresaId, cliente, items.Select(i => (i.Id, i.Nombre, i.Precio)).ToList(), moneda, ct).ConfigureAwait(false);
             items = items.Select(i => i with { Precio = conCargos[i.Id] }).ToList();
         }
 
@@ -133,7 +139,7 @@ public static class EndpointsPortal
     }
 
     private static async Task<IResult> CrearPedidoAsync(PedidoPortalPeticion? peticion, ClaimsPrincipal usuario, IContextoEmpresa contexto,
-        ListarProductos productos, PreciosDeVenta precios, CrearPedidoVenta caso,
+        ListarProductos productos, PreciosDeVenta precios, CrearPedidoVenta caso, IConsultaClientes clientes, MonedasDeVenta monedas, IReloj reloj,
         IConsultaEmpresas empresas, CompositorCorreo correo, ILoggerFactory logs, CancellationToken ct)
     {
         if (!TryContexto(usuario, contexto, out var empresaId, out var clienteId) || contexto.GrupoId is not { } grupoId) return NoAutorizado();
@@ -144,7 +150,8 @@ public static class EndpointsPortal
             return ResultadosHttp.AProblema(Error.Validacion("pedido.vacio", "El pedido no tiene líneas."));
         }
 
-        var (_, articulos) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, productos, precios, ct).ConfigureAwait(false);
+        var moneda = await MonedaAsync(empresaId, clienteId, clientes, monedas, reloj, ct).ConfigureAwait(false);
+        var (_, articulos) = await CatalogoInternoAsync(empresaId, grupoId, clienteId, moneda, productos, precios, ct).ConfigureAwait(false);
 
         var lineas = new List<LineaPedidoVentaComando>();
         foreach (var l in pedidas)
@@ -159,7 +166,7 @@ public static class EndpointsPortal
             lineas.Add(new LineaPedidoVentaComando(null, l.Cantidad, ProductoId: p.Id));
         }
 
-        var r = await caso.EjecutarAsync(empresaId, new CrearPedidoVentaComando(clienteId, lineas, Referencia: peticion?.Referencia, Via: AlxorCore.Facturacion.Dominio.ViaPedido.Portal), ct).ConfigureAwait(false);
+        var r = await caso.EjecutarAsync(empresaId, new CrearPedidoVentaComando(clienteId, lineas, Referencia: peticion?.Referencia, Via: ViaPedido.Portal, Divisa: moneda.Divisa), ct).ConfigureAwait(false);
         if (r.EsFallo)
         {
             return ResultadosHttp.AProblema(r.Error);
@@ -167,7 +174,7 @@ public static class EndpointsPortal
 
         // Aviso por correo a la empresa (mejor esfuerzo: el pedido ya está creado, un fallo de correo no lo deshace).
         await AvisarEmpresaAsync(empresaId, r.Valor, empresas, correo, logs, ct).ConfigureAwait(false);
-        return Results.Ok(new PedidoPortalCreadoDto(r.Valor.Id, r.Valor.NumeroCompleto, r.Valor.Total, r.Valor.Estado));
+        return Results.Ok(new PedidoPortalCreadoDto(r.Valor.Id, r.Valor.NumeroCompleto, r.Valor.Total, r.Valor.Estado, r.Valor.Divisa));
     }
 
     private static async Task AvisarEmpresaAsync(Guid empresaId, PedidoVentaDto pedido, IConsultaEmpresas empresas, CompositorCorreo correo, ILoggerFactory logs, CancellationToken ct)
@@ -180,7 +187,7 @@ public static class EndpointsPortal
                 return; // sin dirección de aviso configurada
             }
 
-            var (asunto, cuerpo) = AvisoPedidoPortal.Componer(pedido.ClienteNombre, pedido.NumeroCompleto, pedido.Total);
+            var (asunto, cuerpo) = AvisoPedidoPortal.Componer(pedido.ClienteNombre, pedido.NumeroCompleto, pedido.Total, pedido.Divisa);
             await correo.EnviarAsync(empresaId, empresa.EmailContacto!, asunto, cuerpo, Array.Empty<byte>(), string.Empty, ct).ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -202,16 +209,25 @@ public static class EndpointsPortal
         return Results.Ok(new PedidoDetallePortalDto(pedido.Id, pedido.NumeroCompleto, lineas));
     }
 
-    /// <summary>El catálogo de un cliente con sus precios de hoy, y los artículos que puede pedir.</summary>
+    /// <summary>La moneda en la que se le factura, que es en la que ve los precios. Mientras no haya un cambio para ella, en euros.</summary>
+    private static async Task<MonedaDocumento> MonedaAsync(Guid empresaId, Guid clienteId, IConsultaClientes clientes, MonedasDeVenta monedas, IReloj reloj, CancellationToken ct)
+    {
+        var cliente = await clientes.ObtenerAsync(clienteId, ct).ConfigureAwait(false);
+        var pagador = cliente?.FacturarAId is { } otro ? await clientes.ObtenerAsync(otro, ct).ConfigureAwait(false) : cliente;
+        var moneda = await monedas.ParaCalcularAsync(empresaId, pagador?.Divisa, null, reloj.Hoy, ct).ConfigureAwait(false);
+        return moneda.EsCorrecto ? moneda.Valor : MonedaDocumento.Euro;
+    }
+
+    /// <summary>El catálogo de un cliente con sus precios de hoy en su moneda, y los artículos que puede pedir.</summary>
     private static async Task<(IReadOnlyList<ArticuloPortalDto> Items, IReadOnlyDictionary<Guid, ProductoDto> Articulos)> CatalogoInternoAsync(
-        Guid empresaId, Guid grupoId, Guid clienteId, ListarProductos productos, PreciosDeVenta precios, CancellationToken ct)
+        Guid empresaId, Guid grupoId, Guid clienteId, MonedaDocumento moneda, ListarProductos productos, PreciosDeVenta precios, CancellationToken ct)
     {
         var articulos = (await productos.EjecutarAsync(grupoId, null, ct).ConfigureAwait(false))
             .Where(p => p.Activo && p.SeVende && !p.EsPlantilla)
             .ToList();
-        var libro = await precios.DeClienteAsync(empresaId, clienteId, null, null, ct).ConfigureAwait(false);
+        var libro = await precios.DeClienteAsync(empresaId, clienteId, null, null, moneda.EsEuro ? null : (moneda.Divisa, moneda.Tasa), ct).ConfigureAwait(false);
         var items = articulos
-            .Select(p => new ArticuloPortalDto(p.Id, p.Referencia, p.Nombre, p.Unidad, libro.Precio(p, 1m).Neto, p.PorcentajeIva, p.Familia, p.ControlarStock, p.Stock))
+            .Select(p => new ArticuloPortalDto(p.Id, p.Referencia, p.Nombre, p.Unidad, libro.Precio(p, 1m).En(moneda.Tasa).Neto, p.PorcentajeIva, p.Familia, p.ControlarStock, p.Stock, Divisa: moneda.Divisa))
             .OrderBy(x => x.Nombre, StringComparer.OrdinalIgnoreCase)
             .ToList();
         return (items, articulos.ToDictionary(p => p.Id));

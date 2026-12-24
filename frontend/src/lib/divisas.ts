@@ -1,4 +1,5 @@
 /** Divisas y sus tipos de cambio. */
+import { api } from "./cliente";
 import { fecha } from "./format";
 
 export const EURO = "EUR";
@@ -28,6 +29,9 @@ export interface TiposTraidos {
   nuevos: number;
   aPropios: number;
 }
+
+/** Todas las divisas, con su último cambio. */
+export const leerDivisas = (): Promise<DivisaConCambio[]> => api.get<DivisaConCambio[]>("/divisas/cambios").then((l) => (Array.isArray(l) ? l : [])).catch(() => []);
 
 export const nombreOrigenCambio = (o: TipoCambio["origen"]) => (o === "BancoCentralEuropeo" ? "Banco Central Europeo" : "A mano");
 

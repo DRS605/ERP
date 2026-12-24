@@ -32,6 +32,24 @@ cobro** de la interfaz cruza el vencimiento con el saldo de Tesorería para marc
   guardado coinciden. Los importes (base, cuota, total) siguen yendo a 2. Los PDF imprimen el precio
   con sus decimales: 2 como mínimo y hasta 4 (`Redondeo.FormatearPrecio`).
 
+### En otra moneda (V2d2b)
+
+Una factura en dólares, libras… guarda las dos cuentas. La **suya** es la que se le cobra al cliente: precio, base, cuotas y total en su moneda (`*_divisa`), que cuadran entre sí al céntimo. En
+**euros** (`Base`, `CuotaIva`, `Total`…, los campos de siempre) está lo que se declara y se contabiliza: la base de cada línea es lo que vale la suya al cambio de la factura, y sobre ella se calcula el IVA.
+Así todo lo que ya leía una factura —303, 390, 347, 349, SII, VeriFactu, asientos, cartera, comisiones, informes— la ve en euros sin saber que iba en otra moneda.
+
+- `Divisa`, `Cambio` (los euros que vale una unidad) y `CambioPactado` van en la factura y no cambian. El cambio es el del día de la operación o el acordado.
+- **Vencimientos**: se escriben en la moneda de la factura y suman su total; en euros, el último se lleva los céntimos que sobren, para que sumen justo el de euros.
+- **Impreso**: los importes con su código, y debajo el **contravalor en euros** con el cambio y el cuadro de impuestos. La cuota del IVA tiene que ir siempre en euros (art. 12 del Reglamento de
+  facturación). El QR y la huella van con el total en euros.
+- **Factura electrónica**: `InvoiceCurrencyCode` con la moneda, `TaxCurrencyCode` en euros y `ExchangeRateDetails` con el cambio y su fecha.
+- **Rectificativa y anulación**: en la moneda de la que corrigen y a su cambio.
+- **Lo que se debe en euros** (el impuesto de los envases de plástico) se cobra por lo que valga exactamente, sin pasar dos veces por el cambio.
+- Si el albarán se había **contabilizado al entregar** (4309) a otro cambio, el asiento de la factura salda lo reconocido y la diferencia queda en la cuenta de ventas: se ha vendido por lo que dice la factura.
+- Una factura en otra moneda no va en una remesa de recibos: se domicilian en euros.
+
+De dónde sale la moneda y el cambio, y qué pasa en los documentos anteriores: «En la moneda del cliente», en `ventas.md`.
+
 ### Recargo de equivalencia
 
 Cuando el cliente es un **minorista en régimen de recargo de equivalencia**, cada línea añade su
@@ -434,6 +452,8 @@ de una fecha).*
   (migración `GestionFactura`). Las facturas anteriores se quedan sin cuenta ni fecha de envío: no se sabe qué se les dijo.
 - El presupuesto del que sale una línea (`presupuesto_id`, `linea_presupuesto_id`, `presupuesto_numero`) va en `linea_factura`, junto al del albarán y el pedido (migración
   `LineasFacturaDePresupuesto`).
+- La moneda (`divisa`, `cambio` con catorce decimales, `cambio_pactado`) y sus importes (`*_divisa`, nulos si es el euro) van en `factura`, `linea_factura` y `vencimiento_factura` (migración
+  `MonedaDeLosDocumentosDeVenta`).
 - Índice único de número: `(empresa_id, prefijo, ejercicio, numero)`.
 - Índice de barrido de vencidas: `(empresa_id, activa, proxima_emision)`.
 - El repositorio ofrece escritura (`IRepositorioFacturas`) y consultas (`IConsultaFacturas`), que

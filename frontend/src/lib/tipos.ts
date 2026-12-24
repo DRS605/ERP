@@ -97,6 +97,8 @@ export interface Cliente {
   /** Lo que se le vende se factura a otro cliente, que es quien lo paga. */
   facturarAId?: string | null;
   facturarANombre?: string | null;
+  /** En la que se le hacen los documentos. Null: en euros. */
+  divisa?: string | null;
 }
 
 /** Régimen de IVA del cliente (mismos valores que RegimenIvaCliente del servidor). */

@@ -36,7 +36,7 @@
 <script>
 const token=new URLSearchParams(location.hash.slice(1)).get("token");
 const app=document.getElementById("app");
-const eur=n=>(Number(n)||0).toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
+const eur=(n,divisa)=>(Number(n)||0).toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:2})+" "+(!divisa||divisa==="EUR"?"€":divisa);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fdate=s=>s?s.split("-").reverse().join("/"):"";
 function claim(name){ try{ const b=atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")); const json=decodeURIComponent(b.split("").map(c=>"%"+("00"+c.charCodeAt(0).toString(16)).slice(-2)).join("")); return JSON.parse(json)[name]; }catch{ return null; } }
@@ -55,11 +55,11 @@ function pintarCatalogo(filtro){
   const tb=document.getElementById("cat_filas"); if(!tb) return;
   tb.innerHTML=arts.length?arts.map(a=>{
     const disp=a.controlarStock?(a.stock>0?`<span style="color:#15803d;font-size:11px;white-space:nowrap">● En stock</span>`:`<span style="color:#b7791f;font-size:11px;white-space:nowrap">● Sin stock</span>`):'';
-    return `<tr><td><strong>${esc(a.nombre)}</strong>${a.suReferencia||a.referencia?` <span class="muted">· ${esc(a.suReferencia||a.referencia)}</span>`:''}${disp?`<br>${disp}`:''}</td><td class="num muted">${eur(a.precio)}<span style="font-size:11px">/${esc(a.unidad)}</span></td><td class="num"><input type="number" min="0" step="0.001" value="${carrito[a.id]||''}" data-id="${a.id}" oninput="setCant(this)" style="width:84px;text-align:right;padding:5px;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--text)"/></td></tr>`;}).join(""):`<tr><td colspan="3" class="muted">Sin artículos.</td></tr>`;
+    return `<tr><td><strong>${esc(a.nombre)}</strong>${a.suReferencia||a.referencia?` <span class="muted">· ${esc(a.suReferencia||a.referencia)}</span>`:''}${disp?`<br>${disp}`:''}</td><td class="num muted">${eur(a.precio,a.divisa)}<span style="font-size:11px">/${esc(a.unidad)}</span></td><td class="num"><input type="number" min="0" step="0.001" value="${carrito[a.id]||''}" data-id="${a.id}" oninput="setCant(this)" style="width:84px;text-align:right;padding:5px;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--text)"/></td></tr>`;}).join(""):`<tr><td colspan="3" class="muted">Sin artículos.</td></tr>`;
   actualizarCarrito();
 }
 function setCant(inp){ const id=inp.getAttribute("data-id"); const v=parseFloat(inp.value)||0; if(v>0) carrito[id]=v; else delete carrito[id]; actualizarCarrito(); }
-function actualizarCarrito(){ const el=document.getElementById("cart_resumen"),btn=document.getElementById("btn_pedir"); if(!el||!btn) return; const n=carritoLineas(); el.innerHTML=n?`${n} artículo${n===1?'':'s'} · <strong>${eur(carritoTotal())}</strong> <span class="muted">(base, sin IVA)</span>`:'Añade cantidades para hacer un pedido.'; btn.disabled=n===0; }
+function actualizarCarrito(){ const el=document.getElementById("cart_resumen"),btn=document.getElementById("btn_pedir"); if(!el||!btn) return; const n=carritoLineas(); el.innerHTML=n?`${n} artículo${n===1?'':'s'} · <strong>${eur(carritoTotal(),(CATALOGO[0]||{}).divisa)}</strong> <span class="muted">(base, sin IVA)</span>`:'Añade cantidades para hacer un pedido.'; btn.disabled=n===0; }
 async function enviarPedido(){
   const lineas=Object.entries(carrito).filter(([,c])=>c>0).map(([productoId,cantidad])=>({productoId,cantidad:Number(cantidad)}));
   if(!lineas.length) return;
@@ -72,7 +72,7 @@ window.setCant=setCant; window.enviarPedido=enviarPedido; window.filtrarCatalogo
 function filasDoc(lista,tipo,ruta,repetible){
   if(!lista||!lista.length) return `<p class="muted">Sin ${tipo}.</p>`;
   return `<table><thead><tr><th>Número</th><th>Fecha</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead><tbody>`+
-    lista.map(d=>`<tr><td><strong>${esc(d.numeroCompleto)}</strong></td><td class="muted">${fdate(d.fecha)}</td><td class="num">${d.total>0?eur(d.total):"—"}</td><td class="muted">${esc(d.estado)}</td><td class="num" style="white-space:nowrap">${repetible?`<button class="btn" onclick="repetirPedido('${d.id}')">Repetir</button> `:''}<button class="btn" onclick="pdf('/portal/${ruta}/${d.id}/pdf')">PDF</button></td></tr>`).join("")+
+    lista.map(d=>`<tr><td><strong>${esc(d.numeroCompleto)}</strong></td><td class="muted">${fdate(d.fecha)}</td><td class="num">${d.total>0?eur(d.total,d.divisa):"—"}</td><td class="muted">${esc(d.estado)}</td><td class="num" style="white-space:nowrap">${repetible?`<button class="btn" onclick="repetirPedido('${d.id}')">Repetir</button> `:''}<button class="btn" onclick="pdf('/portal/${ruta}/${d.id}/pdf')">PDF</button></td></tr>`).join("")+
     `</tbody></table>`;
 }
 async function repetirPedido(id){
@@ -92,7 +92,7 @@ window.repetirPedido=repetirPedido;
   const nombre=claim("nombre"); if(nombre){ document.getElementById("titulo").textContent=nombre; }
   let r; try{ r=await api("/portal/resumen"); }catch{ app.innerHTML='<div class="aviso">El acceso no es válido o ha caducado. Pide a tu proveedor un enlace nuevo.</div>'; return; }
   const fil=(r.facturas||[]).map(f=>{
-    return `<tr><td><strong>${esc(f.numeroCompleto)}</strong></td><td class="muted">${fdate(f.fechaEmision)}</td><td class="muted ${f.vencida?'vencida':''}">${fdate(f.fechaVencimiento)}</td><td class="num">${eur(f.total)}</td><td class="num ${f.pendiente>0?'pend':''}">${f.pendiente>0?eur(f.pendiente):"Cobrada"}</td><td class="num"><button class="btn" onclick="pdf('/portal/facturas/${f.id}/pdf')">PDF</button></td></tr>`;
+    return `<tr><td><strong>${esc(f.numeroCompleto)}</strong></td><td class="muted">${fdate(f.fechaEmision)}</td><td class="muted ${f.vencida?'vencida':''}">${fdate(f.fechaVencimiento)}</td><td class="num">${f.totalDivisa!=null?`${eur(f.totalDivisa,f.divisa)}<br><span class="muted" style="font-size:11px">${eur(f.total)}</span>`:eur(f.total)}</td><td class="num ${f.pendiente>0?'pend':''}">${f.pendiente>0?eur(f.pendiente):"Cobrada"}</td><td class="num"><button class="btn" onclick="pdf('/portal/facturas/${f.id}/pdf')">PDF</button></td></tr>`;
   }).join("");
   const facturas=(r.facturas&&r.facturas.length)
     ? `<table><thead><tr><th>Número</th><th>Fecha</th><th>Vencimiento</th><th class="num">Total</th><th class="num">Pendiente</th><th></th></tr></thead><tbody>${fil}</tbody></table>`
