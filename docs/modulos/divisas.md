@@ -7,17 +7,41 @@ aporta la base para trabajar con divisas extranjeras: catálogo de divisas, **ti
 
 ## Catálogo de divisas
 
-`DivisasConocidas` es un catálogo estático de las divisas admitidas (ISO 4217: EUR, USD, GBP, CHF,
-JPY, CNY, CAD, MXN, BRL, ARS, SEK, NOK, DKK, PLN, MAD…), cada una con su nombre y número de decimales
-habituales. `GET /divisas` lo expone. El euro es la moneda funcional y no admite tipo de cambio.
+`DivisasConocidas` (en el núcleo, `Nucleo/Comun/Divisas.cs`) es el catálogo de las divisas admitidas:
+las que publica el Banco Central Europeo y las de otros países a los que se vende desde España (norte
+de África, Golfo, Hispanoamérica), cada una con su código ISO 4217, su nombre y sus decimales.
+`GET /divisas` lo expone. El euro es la moneda funcional y no admite tipo de cambio.
 
 ## Tipos de cambio
 
-`TipoCambio` { Divisa (ISO, nunca EUR), Fecha, **TasaEur** } por empresa (RLS). La tasa es **cuántos
-euros vale una unidad** de la divisa (p. ej. USD con tasa `0,92` ⇒ 1 USD = 0,92 €). La **tasa vigente**
-a una fecha es la del registro más reciente con fecha ≤ la buscada. Registrar la misma divisa+fecha
-actualiza la tasa (no duplica; hay índice único `empresa+divisa+fecha`). Validaciones: divisa del
-catálogo, distinta de EUR, tasa > 0.
+`TipoCambio` { Divisa (ISO, nunca EUR), Fecha, **TasaEur**, Origen } por empresa (RLS). La tasa es
+**cuántos euros vale una unidad** (1 USD = 0,92 €) y se lee también al revés, `PorEuro`, **cuántas
+unidades se dan por un euro** (1 € = 1,085 USD), que es como lo publica el Banco Central Europeo. Se
+puede poner de las dos maneras; se guarda con catorce decimales para que lo escrito por un euro se
+vuelva a leer igual, también en divisas que valen muy poco.
+
+La **tasa vigente** a una fecha es la del registro más reciente con fecha ≤ la buscada. Registrar la
+misma divisa y fecha actualiza la tasa (no duplica; hay índice único `empresa+divisa+fecha`).
+Validaciones: divisa del catálogo, distinta de EUR, tasa mayor que cero. Si el cambio nuevo se mueve más
+de una cuarta parte, o se parece más al último **puesto al revés** que al último (0,92 dólares por euro
+cuando ayer eran 1,08), se guarda y se avisa.
+
+Un cambio mal puesto se corrige o se quita: los documentos guardan el suyo y no cambian.
+
+### Del Banco Central Europeo
+
+«Traer del Banco Central Europeo» lee los tipos de referencia de los **últimos noventa días** (un XML
+público, sin clave; no se le manda ningún dato de la empresa) y guarda los que falten. Los puestos a
+mano (`Origen = Manual`) no se tocan. Se pulsa cuando hace falta: no se conecta solo. El Banco Central
+Europeo no publica todas las del catálogo (dírham marroquí, dinar argelino, peso argentino…): esas se
+ponen a mano. La dirección se puede cambiar con `Divisas:UrlBce` en la configuración. Si el servidor no
+tiene salida a Internet, responde **409** `divisa.bce_no_responde` y se dice qué mirar.
+
+### Pantalla
+
+Maestros › Cobros y pagos › **Divisas**: cada divisa con su último cambio, por un euro y por una unidad,
+de qué día es y de dónde sale. Al abrir una se ven todos los suyos, con «Cambiar» y «Quitar». Los mira
+cualquiera; ponerlos y traerlos pide el permiso `empresa.ajustes`.
 
 ## Conversión
 
@@ -44,10 +68,14 @@ ejercicio.
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `GET` | `/divisas` | JWT + empresa | Catálogo de divisas admitidas. |
-| `GET` | `/tipos-cambio` | JWT + empresa | Lista de tipos de cambio de la empresa. |
-| `POST` | `/tipos-cambio` | permiso `empresa.ajustes` | Registra o actualiza un tipo de cambio. **201** |
-| `GET` | `/divisas/convertir` | JWT + empresa | Convierte un importe en divisa a euros a una fecha. |
+| `GET` | `/divisas` | JWT | Catálogo de divisas admitidas. |
+| `GET` | `/divisas/cambios` | JWT + empresa | Las divisas con el último tipo de cambio de cada una. |
+| `GET` | `/divisas/{codigo}/cambio?fecha=` | JWT + empresa | El vigente un día (hoy) y de qué día es. **404** si no hay. |
+| `GET` | `/tipos-cambio?divisa=&limite=` | JWT + empresa | Los tipos de cambio, el más reciente primero. |
+| `POST` | `/tipos-cambio` | permiso `empresa.ajustes` | Registra o actualiza uno: `TasaEur` o `PorEuro`. **201** |
+| `POST` | `/tipos-cambio/bce` | permiso `empresa.ajustes` | Trae los de los últimos noventa días del Banco Central Europeo. |
+| `DELETE` | `/tipos-cambio/{id}` | permiso `empresa.ajustes` | Quita uno mal puesto. |
+| `GET` | `/divisas/convertir` | permiso `contabilidad.leer` | Convierte un importe en divisa a euros a una fecha. |
 | `POST` | `/divisas/diferencias-cambio` | permiso `informe.leer` | Diferencias de cambio de posiciones abiertas. |
 
 ## Persistencia
@@ -63,7 +91,8 @@ apoya en el puerto `IConversorDivisa` y en el motor de diferencias de cambio ya 
 
 ## Tests
 
-- **Unitarios**: conversión a/desde euros; diferencias de cambio (activo que se aprecia → 768, que se
+- **Unitarios**: ida y vuelta entre euros por unidad y unidades por euro; lectura del fichero del Banco
+  Central Europeo; los que se traen no pisan los puestos a mano; aviso de cambio al revés; conversión a/desde euros; diferencias de cambio (activo que se aprecia → 768, que se
   deprecia → 668, y pasivo como inverso); validación de `TipoCambio` (código normalizado, EUR
   rechazado, divisa desconocida y tasa no positiva); catálogo.
 - **Integración**: catálogo; alta/actualización de tipos de cambio y uso de la **tasa vigente** en la

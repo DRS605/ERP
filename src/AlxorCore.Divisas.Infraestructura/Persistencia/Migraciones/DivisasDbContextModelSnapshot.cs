@@ -51,8 +51,16 @@ namespace AlxorCore.Divisas.Infraestructura.Persistencia.Migraciones
                         .HasColumnType("date")
                         .HasColumnName("fecha");
 
+                    b.Property<string>("Origen")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Manual")
+                        .HasColumnName("origen");
+
                     b.Property<decimal>("TasaEur")
-                        .HasColumnType("numeric(18,6)")
+                        .HasColumnType("numeric(24,14)")
                         .HasColumnName("tasa_eur");
 
                     b.HasKey("Id");

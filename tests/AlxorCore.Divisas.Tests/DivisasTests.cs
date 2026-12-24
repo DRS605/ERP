@@ -1,4 +1,5 @@
 using AlxorCore.Divisas.Dominio;
+using AlxorCore.Nucleo.Comun;
 using AlxorCore.Nucleo.Tiempo;
 using FluentAssertions;
 using Xunit;

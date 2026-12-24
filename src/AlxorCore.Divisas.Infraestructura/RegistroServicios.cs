@@ -33,6 +33,14 @@ public static class RegistroServicios
         servicios.AddScoped<IConversorDivisa, ConversorDivisa>();
 
         servicios.AddScoped<RegistrarTipoCambio>();
+        servicios.AddScoped<EliminarTipoCambio>();
+        servicios.AddScoped<TraerTiposBancoCentral>();
+        servicios.AddHttpClient(TiposBancoCentralEuropeo.Cliente, cliente =>
+        {
+            cliente.Timeout = TimeSpan.FromSeconds(20);
+            cliente.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+        });
+        servicios.AddScoped<ITiposBancoCentralEuropeo, TiposBancoCentralEuropeo>();
         servicios.AddScoped<ListarTiposCambio>();
         servicios.AddScoped<ConvertirImporte>();
         servicios.AddScoped<CalcularDiferenciasCambio>();

@@ -431,7 +431,7 @@ public static class EndpointsCatalogo
                 return ResultadosHttp.AProblema(Error.Validacion("proveedores.proveedor_de_baja", $"El proveedor «{proveedor.Nombre}» está de baja: reactívalo para comprarle el artículo."));
             }
 
-            if (l.Divisa is { Length: > 0 } divisa && !AlxorCore.Divisas.Dominio.DivisasConocidas.EsConocida(divisa.Trim()))
+            if (l.Divisa is { Length: > 0 } divisa && !AlxorCore.Nucleo.Comun.DivisasConocidas.EsConocida(divisa.Trim()))
             {
                 return ResultadosHttp.AProblema(Error.Validacion("proveedores.divisa_no_valida", $"La divisa «{divisa}» no está entre las admitidas."));
             }

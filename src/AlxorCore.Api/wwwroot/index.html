@@ -4775,7 +4775,7 @@
     let _divisasCat=[], _difLineas=[];
     async function vDivisas(){
       view('<div class="muted">Cargando…</div>');
-      const [cat,tipos]=await Promise.all([api("/divisas").catch(()=>[]),api("/tipos-cambio").catch(()=>[])]);
+      const [cat,tipos]=await Promise.all([api("/divisas").catch(()=>[]),api("/tipos-cambio?limite=60").catch(()=>[])]);
       _divisasCat=cat;
       const hoy=hoyIso();
       const filasTc=tipos.length?tipos.map(t=>`<tr><td><strong class="mono">${t.divisa}</strong></td><td class="muted">${fdate(t.fecha)}</td><td class="num">${t.tasaEur} €</td></tr>`).join("")

@@ -1874,6 +1874,9 @@ Decisiones tomadas por el usuario (19/12/2026), ver §1.4 de la matriz:
 - **V2d1 Se entrega a uno y se factura a otro** ✅ — en la ficha del cliente se dice a quién **se factura** lo que recibe (la central de una cadena, por ejemplo), y se puede cambiar en cada
   presupuesto, pedido y albarán. Los precios y la entrega son del que recibe; el IVA, la forma de pago y el riesgo, del que paga. En una factura caben los albaranes de varias tiendas, y cada
   línea dice cuál la recibió. Se importa con los clientes. Migraciones `ClienteSeFacturaA` y `FacturarAOtroCliente`. Ver `docs/modulos/ventas.md`.
+- **V2d2a Los tipos de cambio** ✅ — la pantalla Divisas solo dejaba mirarlos: ahora se ponen, se corrigen y se quitan, por un euro o por una unidad, y se **traen del Banco Central Europeo**
+  (los últimos noventa días, sin tocar los puestos a mano). Avisa si uno parece puesto al revés. El catálogo pasa de 15 a 41 divisas. Migración `OrigenYPrecisionDelCambio`. Ver
+  `docs/modulos/divisas.md`.
 - Siguiente: divisa e idioma en los documentos de venta (V2d2 y V2d3), y el diseñador de impresos.
 
 Futuro marcado: Estilo 2 contable (mayor 430 + auxiliares en motor de asientos).

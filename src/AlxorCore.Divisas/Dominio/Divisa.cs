@@ -5,47 +5,14 @@ using AlxorCore.Nucleo.Tiempo;
 
 namespace AlxorCore.Divisas.Dominio;
 
-/// <summary>Una divisa del catálogo (código ISO 4217, nombre y número de decimales habituales).</summary>
-public sealed record DivisaInfo(string Codigo, string Nombre, int Decimales);
-
-/// <summary>
-/// Catálogo de divisas admitidas. La moneda funcional del ERP es el <b>euro</b> (EUR); el resto son
-/// divisas extranjeras que requieren un tipo de cambio para convertirse a euros.
-/// </summary>
-public static class DivisasConocidas
+/// <summary>De dónde sale un tipo de cambio.</summary>
+public enum OrigenCambio
 {
-    public const string Euro = "EUR";
+    /// <summary>Puesto a mano.</summary>
+    Manual = 1,
 
-    /// <summary>Divisas admitidas (las más habituales para una pyme española que opere fuera de la zona euro).</summary>
-    public static readonly IReadOnlyList<DivisaInfo> Todas =
-    [
-        new("EUR", "Euro", 2),
-        new("USD", "Dólar estadounidense", 2),
-        new("GBP", "Libra esterlina", 2),
-        new("CHF", "Franco suizo", 2),
-        new("JPY", "Yen japonés", 0),
-        new("CNY", "Yuan chino", 2),
-        new("CAD", "Dólar canadiense", 2),
-        new("MXN", "Peso mexicano", 2),
-        new("BRL", "Real brasileño", 2),
-        new("ARS", "Peso argentino", 2),
-        new("SEK", "Corona sueca", 2),
-        new("NOK", "Corona noruega", 2),
-        new("DKK", "Corona danesa", 2),
-        new("PLN", "Esloti polaco", 2),
-        new("MAD", "Dírham marroquí", 2),
-    ];
-
-    public static bool EsConocida(string? codigo) =>
-        !string.IsNullOrWhiteSpace(codigo) && Todas.Any(d => string.Equals(d.Codigo, codigo, StringComparison.OrdinalIgnoreCase));
-
-    public static bool EsEuro(string? codigo) => string.Equals(codigo, Euro, StringComparison.OrdinalIgnoreCase);
-
-    public static string? Normalizar(string? codigo)
-    {
-        var c = codigo?.Trim().ToUpperInvariant();
-        return EsConocida(c) ? c : null;
-    }
+    /// <summary>Del Banco Central Europeo.</summary>
+    BancoCentralEuropeo = 2,
 }
 
 /// <summary>
@@ -55,18 +22,22 @@ public static class DivisasConocidas
 /// </summary>
 public sealed class TipoCambio : RaizAgregadoEmpresa<Guid>
 {
+    // Ninguna divisa vale tanto: es un número mal puesto.
+    private const decimal TasaMaxima = 1_000_000m;
+
     private TipoCambio(Guid id)
         : base(id, Guid.Empty)
     {
         Divisa = null!;
     }
 
-    private TipoCambio(Guid id, Guid empresaId, string divisa, DateOnly fecha, decimal tasaEur, DateTimeOffset ahora)
+    private TipoCambio(Guid id, Guid empresaId, string divisa, DateOnly fecha, decimal tasaEur, OrigenCambio origen, DateTimeOffset ahora)
         : base(id, empresaId)
     {
         Divisa = divisa;
         Fecha = fecha;
         TasaEur = tasaEur;
+        Origen = origen;
         CreadoEn = ahora;
         ActualizadoEn = ahora;
     }
@@ -80,11 +51,16 @@ public sealed class TipoCambio : RaizAgregadoEmpresa<Guid>
     /// <summary>Euros por una unidad de la divisa.</summary>
     public decimal TasaEur { get; private set; }
 
+    /// <summary>Cuántas unidades de la divisa se dan por un euro: como lo publica el Banco Central Europeo.</summary>
+    public decimal PorEuro => TasaDeCambio.PorEuro(TasaEur);
+
+    public OrigenCambio Origen { get; private set; }
+
     public DateTimeOffset CreadoEn { get; private set; }
 
     public DateTimeOffset ActualizadoEn { get; private set; }
 
-    public static Resultado<TipoCambio> Crear(Guid empresaId, string? divisa, DateOnly fecha, decimal tasaEur, IReloj reloj)
+    public static Resultado<TipoCambio> Crear(Guid empresaId, string? divisa, DateOnly fecha, decimal tasaEur, IReloj reloj, OrigenCambio origen = OrigenCambio.Manual)
     {
         ArgumentNullException.ThrowIfNull(reloj);
 
@@ -99,26 +75,27 @@ public sealed class TipoCambio : RaizAgregadoEmpresa<Guid>
             return Resultado.Fallo<TipoCambio>(Error.Validacion("divisa.euro", "El euro es la moneda funcional; no necesita tipo de cambio."));
         }
 
-        if (tasaEur <= 0m)
-        {
-            return Resultado.Fallo<TipoCambio>(Error.Validacion("divisa.tasa_invalida", "La tasa debe ser mayor que cero."));
-        }
-
-        return Resultado.Ok(new TipoCambio(Guid.NewGuid(), empresaId, codigo, fecha, tasaEur, reloj.AhoraUtc));
+        var tasa = TasaDeCambio.Redondear(tasaEur);
+        return tasa is <= 0m or > TasaMaxima ? Resultado.Fallo<TipoCambio>(NoValida())
+            : Resultado.Ok(new TipoCambio(Guid.NewGuid(), empresaId, codigo, fecha, tasa, origen, reloj.AhoraUtc));
     }
 
-    public Resultado Actualizar(decimal tasaEur, IReloj reloj)
+    public Resultado Actualizar(decimal tasaEur, IReloj reloj, OrigenCambio origen = OrigenCambio.Manual)
     {
         ArgumentNullException.ThrowIfNull(reloj);
-        if (tasaEur <= 0m)
+        var tasa = TasaDeCambio.Redondear(tasaEur);
+        if (tasa is <= 0m or > TasaMaxima)
         {
-            return Resultado.Fallo(Error.Validacion("divisa.tasa_invalida", "La tasa debe ser mayor que cero."));
+            return Resultado.Fallo(NoValida());
         }
 
-        TasaEur = tasaEur;
+        TasaEur = tasa;
+        Origen = origen;
         ActualizadoEn = reloj.AhoraUtc;
         return Resultado.Ok();
     }
+
+    private static Error NoValida() => Error.Validacion("divisa.tasa_invalida", "El tipo de cambio ha de ser mayor que cero.");
 }
 
 /// <summary>Impacto en resultados de una diferencia de cambio (importe en euros y cuenta contable).</summary>

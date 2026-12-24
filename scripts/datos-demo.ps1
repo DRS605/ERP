@@ -484,7 +484,10 @@ PonerPrecios $mayorista @{} @(@{ descuento = 5 })
 PonerPrecios $mayorista @{ familiaId = $familias["libros"] } @(@{ descuento = 12 }, @{ descuento = 15; cantidadDesde = 25 })
 PonerPrecios $mayorista @{ productoId = $papel; unidad = "caja" } @(@{ precio = 24 }, @{ precio = 22.5; cantidadDesde = 10 }, @{ precio = 21; cantidadDesde = 40 },
     @{ precio = 24.8; desde = "$($anio + 1)-01-01" }, @{ precio = 23.25; cantidadDesde = 10; desde = "$($anio + 1)-01-01" })
-$null = Call POST "/tipos-cambio" @{ divisa = "USD"; fecha = "$anio-01-01"; tasaEur = 0.92 }
+foreach ($c in @(@("USD", 1.087, 1.0925), @("GBP", 0.8405, 0.8462))) {
+    $null = Call POST "/tipos-cambio" @{ divisa = $c[0]; fecha = "$anio-01-01"; porEuro = $c[1] }
+    $null = Call POST "/tipos-cambio" @{ divisa = $c[0]; fecha = $inicioMes.ToString("yyyy-MM-dd"); porEuro = $c[2] }
+}
 $exportacion = (Call POST "/tarifas" @{ codigo = "USD"; nombre = "Exportacion"; descripcion = "Ventas en dolares."; divisa = "USD" }).id
 PonerPrecios $exportacion @{ productoId = $productos["LIBRO"] } @(@{ precio = 27.5 })
 $null = Call PUT "/clientes/$($clientes[2])" @{ tarifaId = $mayorista }

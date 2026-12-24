@@ -1,3 +1,4 @@
+using System.Globalization;
 using AlxorCore.Divisas.Dominio;
 using AlxorCore.Nucleo.Aplicacion;
 using AlxorCore.Nucleo.Comun;
@@ -13,10 +14,17 @@ public sealed record DivisaDto(string Codigo, string Nombre, int Decimales)
 }
 
 /// <summary>Vista de un tipo de cambio.</summary>
-public sealed record TipoCambioDto(Guid Id, string Divisa, DateOnly Fecha, decimal TasaEur)
+/// <param name="TasaEur">Los euros que vale una unidad.</param>
+/// <param name="PorEuro">Las unidades que se dan por un euro.</param>
+public sealed record TipoCambioDto(Guid Id, string Divisa, DateOnly Fecha, decimal TasaEur, decimal PorEuro, OrigenCambio Origen)
 {
-    public static TipoCambioDto Desde(TipoCambio t) => new(t.Id, t.Divisa, t.Fecha, t.TasaEur);
+    public static TipoCambioDto Desde(TipoCambio t) => new(t.Id, t.Divisa, t.Fecha, t.TasaEur, t.PorEuro, t.Origen);
 }
+
+/// <summary>Una divisa con su último tipo de cambio.</summary>
+/// <param name="Ultimo">Null = no tiene ninguno.</param>
+/// <param name="Cambios">Cuántos tiene guardados.</param>
+public sealed record DivisaConCambioDto(string Codigo, string Nombre, int Decimales, TipoCambioDto? Ultimo, int Cambios);
 
 /// <summary>Unidad de trabajo del módulo Divisas.</summary>
 public interface IUnidadDeTrabajoDivisas : IUnidadDeTrabajo;
@@ -29,16 +37,25 @@ public interface IRepositorioTiposCambio
     /// <summary>Tipo de cambio exacto de una divisa en una fecha concreta (para crear o actualizar).</summary>
     Task<TipoCambio?> ObtenerPorDivisaFechaAsync(Guid empresaId, string divisa, DateOnly fecha, CancellationToken ct = default);
 
+    /// <summary>Los de unas fechas, para cambiarlos.</summary>
+    Task<IReadOnlyList<TipoCambio>> DeFechasAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default);
+
     void Agregar(TipoCambio tipoCambio);
 
-    Task<IReadOnlyList<TipoCambio>> ListarAsync(Guid empresaId, CancellationToken ct = default);
+    void Eliminar(TipoCambio tipoCambio);
+
+    /// <summary>El más reciente primero. <paramref name="divisa"/> null = de todas; <paramref name="limite"/> null = todos.</summary>
+    Task<IReadOnlyList<TipoCambio>> ListarAsync(Guid empresaId, string? divisa = null, int? limite = null, CancellationToken ct = default);
+
+    /// <summary>El último de cada divisa y cuántos tiene.</summary>
+    Task<IReadOnlyDictionary<string, (TipoCambio Ultimo, int Cambios)>> UltimosAsync(Guid empresaId, CancellationToken ct = default);
 }
 
 /// <summary>Consulta de la tasa vigente (para conversiones).</summary>
 public interface IConsultaTiposCambio
 {
-    /// <summary>Tasa (EUR por unidad) más reciente de una divisa con fecha ≤ la indicada, o null si no hay.</summary>
-    Task<decimal?> TasaVigenteAsync(Guid empresaId, string divisa, DateOnly fecha, CancellationToken ct = default);
+    /// <summary>El tipo de cambio más reciente de una divisa con fecha ≤ la indicada, o null si no hay.</summary>
+    Task<CambioVigente?> VigenteAsync(Guid empresaId, string divisa, DateOnly fecha, CancellationToken ct = default);
 }
 
 /// <summary>Caso de uso: listar el catálogo de divisas admitidas.</summary>
@@ -51,21 +68,34 @@ public static class ListarDivisas
 public sealed class RegistrarTipoCambio
 {
     private readonly IRepositorioTiposCambio _repositorio;
+    private readonly IConsultaTiposCambio _consulta;
     private readonly IUnidadDeTrabajoDivisas _unidadDeTrabajo;
     private readonly IReloj _reloj;
+    private readonly IAvisosPeticion _avisos;
 
-    public RegistrarTipoCambio(IRepositorioTiposCambio repositorio, IUnidadDeTrabajoDivisas unidadDeTrabajo, IReloj reloj)
+    public RegistrarTipoCambio(IRepositorioTiposCambio repositorio, IConsultaTiposCambio consulta, IUnidadDeTrabajoDivisas unidadDeTrabajo, IReloj reloj, IAvisosPeticion avisos)
     {
         _repositorio = repositorio;
+        _consulta = consulta;
         _unidadDeTrabajo = unidadDeTrabajo;
         _reloj = reloj;
+        _avisos = avisos;
     }
 
-    public async Task<Resultado<TipoCambioDto>> EjecutarAsync(Guid empresaId, string? divisa, DateOnly fecha, decimal tasaEur, CancellationToken ct = default)
+    /// <param name="tasa">Los euros que vale una unidad.</param>
+    /// <param name="porEuro">O, al revés, las unidades que se dan por un euro. Si se dicen los dos, manda este.</param>
+    public async Task<Resultado<TipoCambioDto>> EjecutarAsync(Guid empresaId, string? divisa, DateOnly fecha, decimal? tasa, decimal? porEuro = null, CancellationToken ct = default)
     {
+        var tasaEur = porEuro is > 0m and var alReves ? TasaDeCambio.DePorEuro(alReves) : porEuro ?? tasa ?? 0m;
         var codigo = DivisasConocidas.Normalizar(divisa);
         if (codigo is not null)
         {
+            if (tasaEur > 0m && await _consulta.VigenteAsync(empresaId, codigo, fecha.AddDays(-1), ct).ConfigureAwait(false) is { } anterior
+                && EsRaro(tasaEur, anterior.Tasa))
+            {
+                _avisos.Avisar($"El {anterior.Fecha:dd/MM/yyyy} un euro eran {Numero(TasaDeCambio.PorEuro(anterior.Tasa))} {codigo} y ahora son {Numero(TasaDeCambio.PorEuro(tasaEur))}: revisa que el cambio no esté puesto al revés.");
+            }
+
             var existente = await _repositorio.ObtenerPorDivisaFechaAsync(empresaId, codigo, fecha, ct).ConfigureAwait(false);
             if (existente is not null)
             {
@@ -90,6 +120,115 @@ public sealed class RegistrarTipoCambio
         await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
         return Resultado.Ok(TipoCambioDto.Desde(tipo.Valor));
     }
+
+    /// <summary>Se mueve más de una cuarta parte, o se parece más al último puesto al revés que al último: un dólar a 0,92 por euro cuando ayer estaba a 1,08.</summary>
+    private static bool EsRaro(decimal tasa, decimal anterior)
+    {
+        var salto = Math.Abs((tasa / anterior) - 1m);
+        return salto > 0.25m || (salto > 0.05m && Math.Abs((tasa * anterior) - 1m) < salto / 2m);
+    }
+
+    private static string Numero(decimal n) => n.ToString("0.####", CultureInfo.InvariantCulture).Replace('.', ',');
+}
+
+/// <summary>Caso de uso: quitar un tipo de cambio mal puesto. Los documentos guardan el suyo y no cambian.</summary>
+public sealed class EliminarTipoCambio
+{
+    private readonly IRepositorioTiposCambio _repositorio;
+    private readonly IUnidadDeTrabajoDivisas _unidadDeTrabajo;
+
+    public EliminarTipoCambio(IRepositorioTiposCambio repositorio, IUnidadDeTrabajoDivisas unidadDeTrabajo)
+    {
+        _repositorio = repositorio;
+        _unidadDeTrabajo = unidadDeTrabajo;
+    }
+
+    public async Task<Resultado> EjecutarAsync(Guid id, CancellationToken ct = default)
+    {
+        if (await _repositorio.ObtenerPorIdAsync(id, ct).ConfigureAwait(false) is not { } tipo)
+        {
+            return Resultado.Fallo(Error.NoEncontrado("divisa.cambio_no_encontrado", "No se encontró el tipo de cambio."));
+        }
+
+        _repositorio.Eliminar(tipo);
+        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok();
+    }
+}
+
+/// <summary>Las unidades de una divisa que se dan por un euro un día.</summary>
+public sealed record CambioPublicado(DateOnly Fecha, string Divisa, decimal PorEuro);
+
+/// <summary>Los tipos de cambio de referencia que publica el Banco Central Europeo cada día laborable, a media tarde.</summary>
+public interface ITiposBancoCentralEuropeo
+{
+    /// <summary>Los de los últimos noventa días.</summary>
+    Task<Resultado<IReadOnlyList<CambioPublicado>>> UltimosAsync(CancellationToken ct = default);
+}
+
+/// <summary>Lo que se ha traído del Banco Central Europeo.</summary>
+/// <param name="Fecha">El último día que ha publicado.</param>
+/// <param name="Nuevos">Cuántos no estaban o han cambiado.</param>
+/// <param name="APropios">Cuántos se han dejado como estaban porque se pusieron a mano.</param>
+public sealed record TiposTraidosDto(DateOnly Fecha, int Divisas, int Nuevos, int APropios);
+
+/// <summary>Caso de uso: traer los tipos de cambio de los últimos noventa días del Banco Central Europeo. Los puestos a mano no se tocan.</summary>
+public sealed class TraerTiposBancoCentral
+{
+    private readonly ITiposBancoCentralEuropeo _banco;
+    private readonly IRepositorioTiposCambio _repositorio;
+    private readonly IUnidadDeTrabajoDivisas _unidadDeTrabajo;
+    private readonly IReloj _reloj;
+
+    public TraerTiposBancoCentral(ITiposBancoCentralEuropeo banco, IRepositorioTiposCambio repositorio, IUnidadDeTrabajoDivisas unidadDeTrabajo, IReloj reloj)
+    {
+        _banco = banco;
+        _repositorio = repositorio;
+        _unidadDeTrabajo = unidadDeTrabajo;
+        _reloj = reloj;
+    }
+
+    public async Task<Resultado<TiposTraidosDto>> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
+    {
+        var publicados = await _banco.UltimosAsync(ct).ConfigureAwait(false);
+        if (publicados.EsFallo)
+        {
+            return Resultado.Fallo<TiposTraidosDto>(publicados.Error);
+        }
+
+        var suyos = publicados.Valor.Where(c => c.PorEuro > 0m && !DivisasConocidas.EsEuro(c.Divisa) && DivisasConocidas.EsConocida(c.Divisa)).DistinctBy(c => (c.Fecha, c.Divisa)).ToList();
+        if (suyos.Count == 0)
+        {
+            return Resultado.Fallo<TiposTraidosDto>(Error.Conflicto("divisa.bce_vacio", "El Banco Central Europeo no ha devuelto ningún tipo de cambio. Prueba más tarde o ponlo a mano."));
+        }
+
+        var fecha = suyos.Max(c => c.Fecha);
+        var yaEstan = (await _repositorio.DeFechasAsync(empresaId, suyos.Min(c => c.Fecha), fecha, ct).ConfigureAwait(false)).ToDictionary(t => (t.Fecha, t.Divisa));
+        var (nuevos, propios) = (0, 0);
+        foreach (var c in suyos)
+        {
+            var tasa = TasaDeCambio.DePorEuro(c.PorEuro);
+            if (!yaEstan.TryGetValue((c.Fecha, c.Divisa), out var actual))
+            {
+                if (TipoCambio.Crear(empresaId, c.Divisa, c.Fecha, tasa, _reloj, OrigenCambio.BancoCentralEuropeo) is { EsCorrecto: true, Valor: var nuevo })
+                {
+                    _repositorio.Agregar(nuevo);
+                    nuevos++;
+                }
+            }
+            else if (actual.Origen == OrigenCambio.Manual)
+            {
+                propios++;
+            }
+            else if (actual.TasaEur != tasa && actual.Actualizar(tasa, _reloj, OrigenCambio.BancoCentralEuropeo).EsCorrecto)
+            {
+                nuevos++;
+            }
+        }
+
+        await _unidadDeTrabajo.GuardarCambiosAsync(ct).ConfigureAwait(false);
+        return Resultado.Ok(new TiposTraidosDto(fecha, suyos.Select(c => c.Divisa).Distinct().Count(), nuevos, propios));
+    }
 }
 
 /// <summary>Caso de uso: listar los tipos de cambio de la empresa (más reciente primero).</summary>
@@ -99,10 +238,16 @@ public sealed class ListarTiposCambio
 
     public ListarTiposCambio(IRepositorioTiposCambio repositorio) => _repositorio = repositorio;
 
-    public async Task<IReadOnlyList<TipoCambioDto>> EjecutarAsync(Guid empresaId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<TipoCambioDto>> EjecutarAsync(Guid empresaId, string? divisa = null, int? limite = null, CancellationToken ct = default) =>
+        (await _repositorio.ListarAsync(empresaId, divisa?.Trim().ToUpperInvariant(), limite, ct).ConfigureAwait(false)).Select(TipoCambioDto.Desde).ToList();
+
+    /// <summary>Todas las divisas del catálogo, menos el euro, con el último tipo de cambio de cada una: antes las que tienen alguno.</summary>
+    public async Task<IReadOnlyList<DivisaConCambioDto>> UltimosAsync(Guid empresaId, CancellationToken ct = default)
     {
-        var lista = await _repositorio.ListarAsync(empresaId, ct).ConfigureAwait(false);
-        return lista.OrderByDescending(t => t.Fecha).ThenBy(t => t.Divisa).Select(TipoCambioDto.Desde).ToList();
+        var ultimos = await _repositorio.UltimosAsync(empresaId, ct).ConfigureAwait(false);
+        return DivisasConocidas.Todas.Where(d => !DivisasConocidas.EsEuro(d.Codigo)).Select(d => ultimos.TryGetValue(d.Codigo, out var u)
+            ? new DivisaConCambioDto(d.Codigo, d.Nombre, d.Decimales, TipoCambioDto.Desde(u.Ultimo), u.Cambios) : new DivisaConCambioDto(d.Codigo, d.Nombre, d.Decimales, null, 0))
+            .OrderByDescending(d => d.Cambios > 0).ToList();
     }
 }
 
@@ -129,7 +274,7 @@ public sealed class ConvertirImporte
             return Resultado.Ok(new ConversionDto(codigo, importe, fecha, 1m, Redondeo.Dos(importe)));
         }
 
-        var tasa = await _consulta.TasaVigenteAsync(empresaId, codigo, fecha, ct).ConfigureAwait(false);
+        var tasa = (await _consulta.VigenteAsync(empresaId, codigo, fecha, ct).ConfigureAwait(false))?.Tasa;
         if (tasa is null)
         {
             return Resultado.Fallo<ConversionDto>(Error.NoEncontrado("divisa.sin_tasa", $"No hay tipo de cambio para {codigo} a esa fecha."));
@@ -178,7 +323,7 @@ public sealed class CalcularDiferenciasCambio
                 continue; // el euro no genera diferencias de cambio
             }
 
-            var tasa = await _consulta.TasaVigenteAsync(empresaId, codigo, comando.FechaValoracion, ct).ConfigureAwait(false);
+            var tasa = (await _consulta.VigenteAsync(empresaId, codigo, comando.FechaValoracion, ct).ConfigureAwait(false))?.Tasa;
             if (tasa is null)
             {
                 return Resultado.Fallo<DiferenciasCambioDto>(Error.NoEncontrado("divisa.sin_tasa", $"No hay tipo de cambio para {codigo} a la fecha de valoración."));
@@ -202,16 +347,13 @@ public sealed class ConversorDivisa : IConversorDivisa
 
     public ConversorDivisa(IConsultaTiposCambio consulta) => _consulta = consulta;
 
-    public Task<decimal?> TasaVigenteAsync(Guid empresaId, string divisa, DateOnly fecha, CancellationToken ct = default)
-    {
-        var codigo = DivisasConocidas.Normalizar(divisa);
-        if (codigo is null)
-        {
-            return Task.FromResult<decimal?>(null);
-        }
+    public Task<CambioVigente?> CambioVigenteAsync(Guid empresaId, string divisa, DateOnly fecha, CancellationToken ct = default) =>
+        DivisasConocidas.Normalizar(divisa) is not { } codigo ? Task.FromResult<CambioVigente?>(null)
+        : DivisasConocidas.EsEuro(codigo) ? Task.FromResult<CambioVigente?>(new CambioVigente(1m, fecha))
+        : _consulta.VigenteAsync(empresaId, codigo, fecha, ct);
 
-        return DivisasConocidas.EsEuro(codigo) ? Task.FromResult<decimal?>(1m) : _consulta.TasaVigenteAsync(empresaId, codigo, fecha, ct);
-    }
+    public async Task<decimal?> TasaVigenteAsync(Guid empresaId, string divisa, DateOnly fecha, CancellationToken ct = default) =>
+        (await CambioVigenteAsync(empresaId, divisa, fecha, ct).ConfigureAwait(false))?.Tasa;
 
     public async Task<decimal?> AEurosAsync(Guid empresaId, string divisa, decimal importe, DateOnly fecha, CancellationToken ct = default)
     {

@@ -40,7 +40,9 @@ internal sealed class ConfiguracionTipoCambio : IEntityTypeConfiguration<TipoCam
         b.Property(t => t.EmpresaId).HasColumnName("empresa_id").IsRequired();
         b.Property(t => t.Divisa).HasColumnName("divisa").HasMaxLength(3).IsRequired();
         b.Property(t => t.Fecha).HasColumnName("fecha").IsRequired();
-        b.Property(t => t.TasaEur).HasColumnName("tasa_eur").HasColumnType("numeric(18,6)").IsRequired();
+        b.Property(t => t.TasaEur).HasColumnName("tasa_eur").HasColumnType("numeric(24,14)").IsRequired();
+        b.Property(t => t.Origen).HasColumnName("origen").HasMaxLength(20).HasConversion<string>().HasDefaultValue(OrigenCambio.Manual).HasSentinel((OrigenCambio)0).IsRequired();
+        b.Ignore(t => t.PorEuro);
         b.Property(t => t.CreadoEn).HasColumnName("creado_en").IsRequired();
         b.Property(t => t.ActualizadoEn).HasColumnName("actualizado_en").IsRequired();
 
@@ -63,18 +65,34 @@ internal sealed class RepositorioTiposCambio : IRepositorioTiposCambio, IConsult
 
     public void Agregar(TipoCambio tipoCambio) => _ctx.TiposCambio.Add(tipoCambio);
 
-    public async Task<IReadOnlyList<TipoCambio>> ListarAsync(Guid empresaId, CancellationToken ct = default) =>
-        await _ctx.TiposCambio.Where(t => t.EmpresaId == empresaId).ToListAsync(ct).ConfigureAwait(false);
+    public void Eliminar(TipoCambio tipoCambio) => _ctx.TiposCambio.Remove(tipoCambio);
 
-    public async Task<decimal?> TasaVigenteAsync(Guid empresaId, string divisa, DateOnly fecha, CancellationToken ct = default)
+    public async Task<IReadOnlyList<TipoCambio>> DeFechasAsync(Guid empresaId, DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
+        await _ctx.TiposCambio.Where(t => t.EmpresaId == empresaId && t.Fecha >= desde && t.Fecha <= hasta).ToListAsync(ct).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<TipoCambio>> ListarAsync(Guid empresaId, string? divisa = null, int? limite = null, CancellationToken ct = default)
+    {
+        var suyos = _ctx.TiposCambio.AsNoTracking().Where(t => t.EmpresaId == empresaId && (divisa == null || t.Divisa == divisa)).OrderByDescending(t => t.Fecha).ThenBy(t => t.Divisa);
+        return await (limite is > 0 and var n ? suyos.Take(n) : suyos).ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyDictionary<string, (TipoCambio Ultimo, int Cambios)>> UltimosAsync(Guid empresaId, CancellationToken ct = default)
+    {
+        var porDivisa = await _ctx.TiposCambio.Where(t => t.EmpresaId == empresaId).GroupBy(t => t.Divisa)
+            .Select(g => new { Divisa = g.Key, Fecha = g.Max(t => t.Fecha), Cambios = g.Count() }).ToListAsync(ct).ConfigureAwait(false);
+        var fechas = porDivisa.Select(d => d.Fecha).Distinct().ToList();
+        var candidatos = (await _ctx.TiposCambio.AsNoTracking().Where(t => t.EmpresaId == empresaId && fechas.Contains(t.Fecha)).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(t => (t.Divisa, t.Fecha));
+        return porDivisa.ToDictionary(d => d.Divisa, d => (candidatos[(d.Divisa, d.Fecha)], d.Cambios), StringComparer.Ordinal);
+    }
+
+    public async Task<CambioVigente?> VigenteAsync(Guid empresaId, string divisa, DateOnly fecha, CancellationToken ct = default)
     {
         var codigo = divisa.Trim().ToUpperInvariant();
-        var tasa = await _ctx.TiposCambio
+        return await _ctx.TiposCambio
             .Where(t => t.EmpresaId == empresaId && t.Divisa == codigo && t.Fecha <= fecha)
             .OrderByDescending(t => t.Fecha)
-            .Select(t => (decimal?)t.TasaEur)
+            .Select(t => new CambioVigente(t.TasaEur, t.Fecha))
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        return tasa;
     }
 }
 

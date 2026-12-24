@@ -554,7 +554,9 @@ def main():
     poner(mayorista, [{"descuento": 12}, {"descuento": 15, "cantidadDesde": 25}], familiaId=familias["libros"])
     poner(mayorista, [{"precio": 24}, {"precio": 22.5, "cantidadDesde": 10}, {"precio": 21, "cantidadDesde": 40},
                       {"precio": 24.8, "desde": f"{anio + 1}-01-01"}, {"precio": 23.25, "cantidadDesde": 10, "desde": f"{anio + 1}-01-01"}], productoId=papel, unidad="caja")
-    llamar("POST", "/tipos-cambio", {"divisa": "USD", "fecha": f"{anio}-01-01", "tasaEur": 0.92})
+    for divisa, por_euro, otro in (("USD", 1.087, 1.0925), ("GBP", 0.8405, 0.8462)):
+        llamar("POST", "/tipos-cambio", {"divisa": divisa, "fecha": f"{anio}-01-01", "porEuro": por_euro})
+        llamar("POST", "/tipos-cambio", {"divisa": divisa, "fecha": f"{anio}-{mes_actual:02d}-01", "porEuro": otro})
     exportacion = llamar("POST", "/tarifas", {"codigo": "USD", "nombre": "Exportación", "descripcion": "Ventas en dólares.", "divisa": "USD"})["id"]
     poner(exportacion, [{"precio": 27.5}], productoId=productos["LIBRO"])
     llamar("PUT", f"/clientes/{clientes[2]}", {"tarifaId": mayorista})

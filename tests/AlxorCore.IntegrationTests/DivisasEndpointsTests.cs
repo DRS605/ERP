@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using AlxorCore.Divisas.Aplicacion;
+using AlxorCore.Nucleo.Resultados;
 using FluentAssertions;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace AlxorCore.IntegrationTests;
@@ -95,5 +99,57 @@ public sealed class DivisasEndpointsTests : IClassFixture<FabricaApiPruebas>
         dif.Lineas.Single(l => l.Referencia == "GA-7").DiferenciaEur.Should().Be(60m);
         dif.TotalIngresos.Should().Be(110m);
         dif.TotalGastos.Should().Be(0m);
+    }
+
+    private sealed record TipoConOrigen(Guid Id, string Divisa, DateOnly Fecha, decimal TasaEur, decimal PorEuro, string Origen);
+    private sealed record ConCambio(string Codigo, string Nombre, int Decimales, TipoConOrigen? Ultimo, int Cambios);
+    private sealed record CambioDelDia(string Divisa, DateOnly Fecha, decimal TasaEur, decimal PorEuro);
+    private sealed record Traidos(DateOnly Fecha, int Divisas, int Nuevos, int APropios);
+
+    [Fact]
+    public async Task Se_pone_por_euro_se_ve_el_ultimo_de_cada_divisa_y_se_quita_el_mal_puesto()
+    {
+        var (cli, _) = await Ayudas.ConEmpresaAsync(_fabrica);
+        (await cli.PostAsJsonAsync("/tipos-cambio", new { Divisa = "USD", Fecha = "2026-03-02", PorEuro = 1.085m })).StatusCode.Should().Be(HttpStatusCode.Created);
+        var alReves = await cli.PostAsJsonAsync("/tipos-cambio", new { Divisa = "USD", Fecha = "2026-03-03", PorEuro = 0.9217m });
+        System.Text.Json.JsonSerializer.Deserialize<string[]>(Uri.UnescapeDataString(alReves.Headers.GetValues("X-Avisos").Single()))!.Single().Should().Contain("revisa que el cambio no esté puesto al revés");
+
+        var dolar = (await cli.GetFromJsonAsync<List<ConCambio>>("/divisas/cambios"))![0];
+        (dolar.Codigo, dolar.Cambios, dolar.Ultimo!.PorEuro, dolar.Ultimo.Origen).Should().Be(("USD", 2, 0.9217m, "Manual"));
+
+        (await cli.DeleteAsync($"/tipos-cambio/{dolar.Ultimo.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await cli.DeleteAsync($"/tipos-cambio/{dolar.Ultimo.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await cli.GetFromJsonAsync<CambioDelDia>("/divisas/usd/cambio?fecha=2026-03-08")).Should().Be(new CambioDelDia("USD", new DateOnly(2026, 3, 2), 0.92165898617512m, 1.085m));
+        (await cli.GetAsync("/divisas/usd/cambio?fecha=2026-03-01")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await cli.GetAsync("/divisas/xxx/cambio")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await cli.PostAsJsonAsync("/tipos-cambio", new { Divisa = "USD", Fecha = "2026-03-04", PorEuro = 0m })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await cli.PostAsJsonAsync("/tipos-cambio", new { Divisa = "USD", Fecha = "2026-03-04" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Los_del_Banco_Central_Europeo_se_traen_sin_tocar_los_puestos_a_mano()
+    {
+        var banco = new BancoDePrueba();
+        using var fabrica = _fabrica.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddScoped<ITiposBancoCentralEuropeo>(_ => banco)));
+        var (cli, _) = await Ayudas.ConEmpresaAsync(fabrica);
+        (await cli.PostAsJsonAsync("/tipos-cambio", new { Divisa = "USD", Fecha = "2026-03-03", PorEuro = 1.10m })).IsSuccessStatusCode.Should().BeTrue();
+
+        (await (await cli.PostAsync("/tipos-cambio/bce", null)).Content.ReadFromJsonAsync<Traidos>()).Should().Be(new Traidos(new DateOnly(2026, 3, 3), 2, 2, 1));
+
+        (await cli.GetFromJsonAsync<List<TipoConOrigen>>("/tipos-cambio?divisa=usd"))!.Select(t => (t.Fecha.Day, t.PorEuro, t.Origen)).Should()
+            .Equal((3, 1.10m, "Manual"), (2, 1.08m, "BancoCentralEuropeo"));
+        (await cli.GetFromJsonAsync<List<TipoConOrigen>>("/tipos-cambio?limite=1"))!.Should().ContainSingle();
+
+        banco.Caido = true;
+        (await cli.PostAsync("/tipos-cambio/bce", null)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    private sealed class BancoDePrueba : ITiposBancoCentralEuropeo
+    {
+        public bool Caido { get; set; }
+
+        public Task<Resultado<IReadOnlyList<CambioPublicado>>> UltimosAsync(CancellationToken ct = default) =>
+            Task.FromResult(Caido ? Resultado.Fallo<IReadOnlyList<CambioPublicado>>(Error.Conflicto("divisa.bce_no_responde", "No responde."))
+                : Resultado.Ok<IReadOnlyList<CambioPublicado>>([new(new DateOnly(2026, 3, 3), "USD", 1.0850m), new(new DateOnly(2026, 3, 2), "USD", 1.08m), new(new DateOnly(2026, 3, 3), "GBP", 0.8571m)]));
     }
 }

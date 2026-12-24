@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\AlxorCore.Nucleo\AlxorCore.Nucleo.csproj" />
     <ProjectReference Include="..\..\src\AlxorCore.Divisas\AlxorCore.Divisas.csproj" />
+    <ProjectReference Include="..\..\src\AlxorCore.Divisas.Infraestructura\AlxorCore.Divisas.Infraestructura.csproj" />
   </ItemGroup>
 
   <ItemGroup>
